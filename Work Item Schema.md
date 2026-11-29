@@ -50,6 +50,12 @@ item is not offered for work.
                     "inherited_from": ["work-item id or step-run ref"] },
   "done_criteria": [ { "id": "dc-1", "kind": "executable | checklist",
                        "check": "command or assertion", "owner": "task id" } ],
+  "reproduction":  { "status": "reproduced | missing-information | environment-mismatch | not-in-current-build",
+                     "scenario": "command or minimal input set", "test_ref": "test that acts as the sensor",
+                     "environment": "os, compiler, build flags, version under test",
+                     "observed": "outcome", "expected": "outcome with its source",
+                     "protected": true, "questions": [ "what the reporter must answer" ] },
+  "diagnostic_gaps": [ "missing log field, metric, or contract assertion" ],
   "step_runs":    ["trace-ref …"],
   "links":        { "pull_request": "url or external_ref" },
   "schema_version": 1

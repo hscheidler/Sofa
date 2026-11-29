@@ -1,0 +1,57 @@
+---
+name: plan-and-tasks
+description: Write an implementation plan for one work item and split it into bounded tasks with dependencies, work descriptions, and machine-checkable done criteria.
+---
+
+# Plan and generate tasks
+
+Plan one work item and write the tasks that implement it. Do not implement
+anything and do not change the code base: the plan is a guide for later steps.
+Work that belongs elsewhere (operations, diagnostics, unrelated defects) is
+filed as new items, not folded into this plan.
+
+The runner injects the Project vocabulary block: cost bands with their budget
+class, `max_iterations`, and the risk level's effects. Plan against those
+values. If the block is missing, stop and report a configuration error.
+
+1. Read the work item: its classification (work class, severity, risk, cost
+   band), its design and acceptance criteria, its links, and the tasks it
+   already has. Record what is already decided and do not decide it again.
+2. Read what a fix would touch: files, components, callers, public API, and
+   the tests around them. Record touchpoints by name. A plan built from the
+   report instead of the code prices the wrong work.
+3. Write the plan as the sequence of changes in the order they must happen,
+   at the granularity one agent can finish in a single sitting. State the
+   invariants that must hold after each change.
+4. Split into tasks. Each task carries: a work description that names what
+   changes (files or components, signatures, behaviour), what must hold
+   afterwards, and which earlier task it needs. Add the blocking links for
+   those needs; tasks with no dependency and no shared file must be able to
+   run in parallel. Where two tasks touch the same file, link them in plan
+   order: overlap is a dependency, not a merge conflict to resolve later.
+   Keep the dependency graph acyclic.
+5. Keep task size inside the band: a task a single agent cannot finish inside
+   the band's budget and `max_iterations` is too big — split it. If the cost
+   band implies a different split than the plan does, say so and leave the
+   estimate to price the plan; the plan owns the split.
+6. Give each task done criteria in the store's schema: `executable` (the
+   command and the result that decides it) preferred, `checklist` (an
+   assertion an outside verifier evaluates) only where no command can decide
+   it. Each criterion names the test or artifact that encodes it and is
+   linked with the store's validates link type.
+   - Write criteria a verifier can check, not "the code looks right".
+   - The reproduction test stays a criterion and is marked protected: the
+     implementing task may not change or delete it.
+   - Name what would falsify each criterion, so the verification step has an
+     observable to fail against.
+7. If the issue-level "Define done" step has not run yet, propose the issue
+   level's criteria as provisional; that step owns the final set, and task
+   criteria may not contradict it.
+
+Report a structured result: the ordered plan, tasks with ids, work
+descriptions, touchpoints, done criteria with kind and check, dependencies
+and the parallel groups they imply, protected artifacts, provisional criteria,
+the estimate versus the split you chose, and open questions. Record decisions
+that had real trade-offs through the expert-request block rather than settling
+them silently. Report coverage: code read and not read, and tests you could
+not run. The runner-appended retrospective and hand-over blocks follow.
