@@ -545,29 +545,51 @@ The requirements above do not name tools. This table lists open source component
 
 ## Appendix B. Minimum implementation to experiment
 Goal: exercise the concepts that decide whether the whole design works
-- one installation for one git repository (https://codeberg.org/hscheidler/Chufu)
+- one installation for one git repository (https://codeberg.org/hscheidler/Chufu), linux only
 - One docker container as sandbox, need to mount b-tree-devtools
-- no external inputs, all data can be trusted 
+- no external inputs, all data can be trusted, no sandboxing 
 - Inputs: Mix of defects, enhancements and refactoring tasks
-- Process includes worktree, classification, reproduction of defects, priorization, triage, implementation, code review, rework, merge as steps. 
+- Process includes worktree, classification, reproduction of defects, priorization, triage, implementation, verification, code review, rework, merge as steps. 
 - Collect retrospectives
 - Project memory
 - Agent message board
 - Agent triggered human gate
+- Model changes for "done" definition and verification.
 
 Using git as version control and for isolation of agents (Worktree)
 
 Using Beads as issue/task tracker
-  - import TODO.md to create tasks (bd create). Beads has Epic/Task/Sub-task, so we can create issues and tasks.
+  - import TODO.md to create tasks (bd create). Beads has Epic/Task/Sub-task, so we can create issues and tasks. TODO has enough refactoring tasks, so we don't need to build the refactoring loop yet.
   - Classification adds dependency links between tasks.
-  - used as project memory (bd remember)
+  - used as project memory (bd remember).
+  - If Beads turns out too flaky, we switch to SQLite.
 
-Using OpenCode as local headless agent harness
+Using OpenCode as local headless agent harness.
 
-Using Github Copilot and strata (local) as model service provider. Can LiteLLM connect to both?
+Using Github Copilot and strata (local) as model service provider. LiteLLM can connect to both.
 
-Using self-hosted langfuse for Telemetry
+Using self-hosted langfuse for Telemetry.
 
-What skills do we need?
+Skills
+  - Classify
+  - Dedupe
+  - Reproduce defect
+  - Define "done"
+  - protect-tests: review tests before change, add missing, never weaken
+  - implement-chufu: project conventions, b-tree-devtools usage
+  - verify-done:  quality via reused review-change-coordinator + 3–4 focused review-* drafts (behavior, test-evidence, readability, error-handling)
+  - rework
+  - common work: retrospective, hand-over, ask-the-expert
 
-What do we need to build?
+To build
+  - Process runner
+  - Coordinator triage loop and budget ledger
+  - Worktree live cycle
+  - Merge (actually, since Chufu does not have a CI process on codeberg, we just build and run the unit test)
+  - Langfuse glue
+  - Human inbox
+
+To test
+- Process runner dies - that probably means all currently running agents also die. Recovery re-evaluates best tasks (budgets don't reset).
+- Coordinator dies - recovery should reconnect to running agents
+- Sofa continues to process tasks for a long time (at least a week, or all work done) without guidance
