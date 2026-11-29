@@ -54,6 +54,7 @@ report a configuration error instead of choosing a level.
 
 Return a structured result: category, severity, risk, cost estimate, priority,
 confidence, evidence per factor, rationale, relationship proposals, and
-open questions. If a decision needed real trade-offs, say so explicitly so the
-coordinator can route it to the message board or a human. End with coverage:
-what you read and what you could not access.
+open questions. If a decision needed real trade-offs, emit the expert-request
+block per the appended blurb rather than resolving it silently. Report
+coverage: what you read and what you could not access. The runner-appended
+retrospective and hand-over blocks follow your result.

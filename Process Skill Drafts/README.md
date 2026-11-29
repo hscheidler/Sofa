@@ -15,7 +15,10 @@ vocabulary; the project's configuration supplies the vocabulary and bands.
 | 1b/1h: identify duplicates | [identify-duplicates](identify-duplicates/SKILL.md) |
 
 Both skills are single-item: batching and queue draining belong to the
-process runner, not to the skill.
+process runner, not to the skill. The runner also appends the shared
+[Common Activity Blurbs](../Common%20Activity%20Blurbs/README.md) to every
+inferential step; step skills do not restate retrospective, hand-over, or
+expert-request blocks.
 
 ## Evaluate rather than assume
 

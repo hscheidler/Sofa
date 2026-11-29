@@ -17,8 +17,12 @@ components) and Appendix B (minimum implementation to experiment).
 | [Code Review.md](Code%20Review.md) | Guidelines for bounded, comprehensive reviews of existing systems |
 | [Code Smells.md](Code%20Smells.md) | Code smell catalog with strong/weak symptom labels |
 | [ReadingList.md](ReadingList.md) | Field research: practitioners, research papers, and what they mean for the requirements |
+| [Work Item Schema.md](Work%20Item%20Schema.md) | Metadata schema: Beads' pre-defined fields, the Sofa extension block, data kept outside the tracker |
+| [Project Configuration/](Project%20Configuration/README.md) | Vocabularies (severity, risk, cost bands, priority) where every level defines observable criteria and its effect |
 | [Review Skill Drafts/](Review%20Skill%20Drafts/README.md) | Draft review skills: focused review perspectives (uninstalled drafts) |
 | [Smell Mapping Skill Drafts/](Smell%20Mapping%20Skill%20Drafts/README.md) | Draft skills for mapping code smells (uninstalled drafts) |
+| [Process Skill Drafts/](Process%20Skill%20Drafts/README.md) | Draft skills for the process steps that classify and route work items |
+| [Common Activity Blurbs/](Common%20Activity%20Blurbs/README.md) | Shared instruction fragments appended to every inferential step |
 | [3rd party/](3rd%20party/) | Third-party notes, e.g. [pr-security-review.md](3rd%20party/pr-security-review.md) |
 
 ## Status
