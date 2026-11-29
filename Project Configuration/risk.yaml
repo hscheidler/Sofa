@@ -1,0 +1,54 @@
+# Risk vocabulary: risk of introducing new defects, i.e. complexity of the
+# change the fix would require (§1c factor list, §1g risk-based review rules).
+
+scale: risk
+schema_version: 1
+
+levels:
+  - name: low
+    display: Low
+    criteria:
+      - one file or one function group; behavior-preserving or a local
+        fix with an existing test that pins the behavior
+      - no public API change; no caller-visible behavior change
+    evidence: reading of the affected code and its callers
+    boundary: any public API change raises risk at least one level
+    effect:
+      verify_rounds_max: 2
+      review: single adversarial reviewer (behavior + test evidence)
+      human_gate: none unless §1g path/size rule fires
+  - name: medium
+    display: Medium
+    criteria:
+      - several files, one component; internal behavior correction
+      - affected code has working tests that will pin the fix
+    effect:
+      verify_rounds_max: 3
+      review: two focused reviewers
+      human_gate: none by default
+  - name: high
+    display: High
+    criteria:
+      - public API or wire format changes; several components touched
+      - existing test coverage around the change is thin or missing
+    effect:
+      verify_rounds_max: 4
+      review: full review-perspective set; acceptance tests by separate
+        agent before implementation
+      human_gate: required
+  - name: extreme
+    display: Extreme
+    criteria:
+      - architectural or layer-boundary change; new dependencies between
+        components
+      - or changes in the persistent on-disk b-tree format
+    effect:
+      verify_rounds_max: 4
+      review: full set plus architecture perspectives; plan reviewed
+        before implementation
+      human_gate: required, escalation to product owner
+
+default:
+  unknown_allowed: true
+  on_unknown: treat as high for gates (safe side) and record that the
+    estimate is an assumption, not an evaluation

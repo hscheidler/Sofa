@@ -8,6 +8,13 @@ description: Classify one work item as defect, enhancement, refactoring, or othe
 Classify exactly one issue or task. Do not reproduce, fix, or implement it.
 Work discovered while classifying is filed as a new item, not fixed.
 
+The process runner injects a Project vocabulary block: severity levels with
+their criteria and effects, risk levels with their criteria, and cost bands
+with budgets. Classify only within that block, evaluating the item's evidence
+against each level's criteria and boundary rules. Never classify from level
+names alone. If the block is missing, or a level has no criteria, stop and
+report a configuration error instead of choosing a level.
+
 1. Read the work item, its links, and its history. Separate what the reporter
    states, what you can confirm in the code base, and what you infer. Identify
    a described solution to an unspecified problem; classify by the underlying
@@ -21,9 +28,10 @@ Work discovered while classifying is filed as a new item, not fixed.
    Ambiguous items get their best category with the ambiguity recorded.
 
 3. Classify severity from customer impact: what workflow is blocked or
-   degraded, how often it occurs, and whether a workaround exists. Use the
-   project's severity vocabulary from configuration. Unknown frequency or
-   impact stays unknown; do not invent likelihood.
+   degraded, how often it occurs, and whether a workaround exists. Match the
+   item against each severity level's criteria and boundary rule in the
+   Project vocabulary block; record the criteria that matched. Unknown
+   frequency or impact stays unknown; do not invent likelihood.
 
 4. Classify risk: the complexity of the change the fix would require —
    touchpoints, components, test coverage, and interaction with other

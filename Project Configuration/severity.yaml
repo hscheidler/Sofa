@@ -1,0 +1,64 @@
+# Severity vocabulary, project layer (Chufu).
+# Criteria must be evaluable against evidence available to the classify step:
+# the reproduction scenario, the reporter's statements, and the code base.
+
+scale: severity
+schema_version: 1
+
+levels:
+  - name: critical
+    display: Critical
+    criteria:
+      - no workaround exists for the customer (a caller cannot avoid the
+        defect with the documented API), or the defect corrupts or loses
+        data in the b-tree
+      - the condition occurs in normal use, or severity of outcome is
+        corruption/data loss
+    evidence: reproduction scenario, or reporter statement of impact
+    boundary: both criteria must hold; one criterion holds -> major
+    effect:
+      priority_floor: 0            # urgent: nothing else picked before it
+      gates: [human-approval]      # all PRs fixing it need a human gate
+      verification: every done criterion gets a sensor; extra review pass
+  - name: major
+    display: Major
+    criteria:
+      - a primary use case is broken, degraded, or wrong-result-producing,
+        but a documented workaround exists
+      - frequency: happens regularly, or affects more than one caller site
+        pattern in the code base
+    evidence: reproduction scenario or reporter statement
+    boundary: broken secondary path with regular occurrence -> major;
+      broken secondary path with rare occurrence -> minor
+    effect:
+      priority_floor: 1
+      verification: full sensor list
+  - name: minor
+    display: Minor
+    criteria:
+      - cosmetic, documentation, build-noise or diagnostics defects:
+        wrong message text, missing diagnostic, dead test coverage
+      - or a real defect that a workaround covers, with rare occurrence
+        and localized blast radius
+    evidence: reporter statement sufficient; reproduction optional
+    boundary: wrong results (not cosmetic) is never minor
+    effect:
+      priority_floor: 2
+      verification: default sensors only
+  - name: trivial
+    display: Trivial
+    criteria:
+      - typo or formatting in comments, docs or messages with no meaning
+        change
+      - change touches one file, no behavior change
+    evidence: visible in the report itself
+    boundary: anything behavior-changing is at most minor
+    effect:
+      priority_floor: 3
+      verification: minimal (build + tests only); no multi-reviewer
+      gates: []
+
+default:
+  unknown_allowed: true
+  on_unknown: classify confidence unknown; if the level would change
+    gates or verification, post Ask a Human instead of assuming

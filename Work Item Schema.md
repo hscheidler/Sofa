@@ -1,0 +1,92 @@
+# Work Item Schema
+
+Companion to [Requirements.md](Requirements.md). Defines the metadata every
+issue, task, and step run carries, split into three parts: what Beads (v1.3.4,
+verified November 2026) pre-defines, what Sofa must define on top, and what
+lives outside the tracker. Field names in italics are Beads fields.
+
+## 1. Pre-defined by Beads
+
+| Beads field | Notes | Requirement it covers |
+| --- | --- | --- |
+| *id* | hash-based (bd-a1b2), hierarchical children (.1, .2) | stable unique IDs; no collisions when several agents create items at once |
+| *title*, *description*, *notes* | | item content |
+| *design* | free text | "Design the best solution" output (1e, 1h) |
+| *acceptance_criteria* | free text | machine-verifiable "done" definition; structured form in Sofa metadata (below) |
+| *status* | open → in_progress → closed; *close_reason*, *closed_at*, *closed_by_session* | item lifecycle and closure records |
+| *priority* | integer 0–4, fixed scale (P0 critical … P4 backlog) | Priority; per-project names map onto 0–4 in project config — Beads cannot carry project-specific scales |
+| *issue_type* | bug, feature, task, epic, chore; custom types via types.custom | work class: defect=bug, enhancement=feature, refactoring and KTLO=custom types |
+| *labels* | flat strings | routing labels; security labels go to metadata (below), labels carry no provenance |
+| *assignee*, *owner* | | claimed-by record |
+| *estimated_minutes* | time only | estimate; dollar cost bands go to metadata |
+| *created_by*, *created_at*, *updated_at* | | audit entries at item lifecycle points; full audit trail comes from the Dolt-backed history |
+| *due_at*, *defer_until* | defer_until hides an item from `bd ready` | gates with time limits; parking |
+| *external_ref*, *source_system* | e.g. gh-9, jira-ABC; bidirectional sync | tracker adapters: internal format ↔ external tracker |
+| *dependencies* | blocking: blocks, parent-child, conditional-blocks, waits-for; non-blocking: related, tracks, discovered-from, caused-by, validates, supersedes; graph links: relates-to, duplicates, replies-to | §Work Items relationship types: blocking, parent/child, discovered-from, related, duplicate-of, superseded-by all map; cycles are rejected at write time |
+| gates | `--type=gate`, await-type: gh:pr, gh:run, timer, bead, manual | §Terminology "Gate" — a gate is an issue wired into the dependency graph; gh: awaits need a Codeberg adapter |
+| *comments* | | message-board threads stored on the work item |
+| `bd remember` | memory entries | project memory (MVP-grade; §7 discipline is separate) |
+| *metadata* | validated arbitrary JSON | the extension point: all Sofa fields below |
+| Formulas | TOML/JSON workflow templates | process templates; compare against the bespoke runner before adopting |
+
+## 2. Defined by Sofa (inside Beads *metadata*, key `sofa`)
+
+The runner validates this JSON semantically at create and update time; Beads
+only checks well-formedness. A missing or malformed block is an error: the
+item is not offered for work.
+
+```json
+"sofa": {
+  "work_class":   "defect | enhancement | refactoring | ktlo | operations",
+  "severity":     { "level": "<config vocabulary name>",
+                    "evidence": "reproduction id or reporter statement",
+                    "confidence": "confirmed | reported | unknown" },
+  "risk":         { "level": "<config vocabulary name>",
+                    "factors": ["touchpoints", "components", "test coverage"] },
+  "cost_estimate":{ "band": "<config band name>", "basis": "scope evidence" },
+  "budget":       { "max_cost": 0.0, "max_iterations": 0, "currency": "USD" },
+  "actual_cost":  { "dollars": 0.0, "tokens": 0, "waste": 0.0 },
+  "untrusted":    { "label": true,
+                    "inherited_from": ["work-item id or step-run ref"] },
+  "done_criteria": [ { "id": "dc-1", "kind": "executable | checklist",
+                       "check": "command or assertion", "owner": "task id" } ],
+  "step_runs":    ["trace-ref …"],
+  "links":        { "pull_request": "url or external_ref" },
+  "schema_version": 1
+}
+```
+
+Rules:
+
+- `actual_cost` follows the §3 accounting rules: task = sum of step runs,
+  issue = sum of tasks, waste = cost of failed step runs; counters are
+  maintained by the Coordinator in a ledger, mirrored here for display.
+- `untrusted.inherited_from` is set at creation; every derived item copies it
+  (label inheritance, §6). Trusted internal items omit the block.
+- `done_criteria` entries are linked in Beads with the `validates` dependency
+  type to the test that encodes them; the implementing task's step cannot
+  change those tests (§1f protected-path rule).
+- `severity`, `risk` and `cost_estimate` levels must exist in the project's
+  vocabulary configuration; classifying against a level whose definition has
+  no criteria is an error.
+
+## 3. Outside the tracker
+
+| Data | Home | Link |
+| --- | --- | --- |
+| step-run traces: prompts, model, skill version, tokens, cost, outcome, per-sensor scores | trace database (Langfuse + local ledger) | *metadata.sofa.step_runs* |
+| audit log of gated actions, approvals, security violations (agents cannot modify) | Sofa audit log | audit entries reference work-item ids |
+| budgets: levels, reset periods, soft/hard limits | Coordinator counters | budget limits mirrored into *sofa.budget* per item |
+| message board: question threads and answers | Beads *comments* on the work item | runner posts and reads |
+| project memory entries | `bd remember` (MVP); §7 repository later | entry records source task and step run |
+
+## 4. Open decisions
+
+- Priority scale: map project names to 0–4 in configuration (done in
+  [Project Configuration](Project%20Configuration/priority.yaml)); no anti-starvation
+  rule yet (§Determining Priority gap remains).
+- Gate deadlines and escalation policy for `--type=gate` issues: Beads gates
+  have no timeout semantics beyond `timer`; deadline behavior stays in the
+  runner.
+- Codeberg has no gh: await adapter yet; merge gates work through the merge
+  queue and CI as computational steps instead.
