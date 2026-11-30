@@ -85,8 +85,8 @@ entry for the full factory does not by itself enable a step in M1.
 | `diagnostic-coverage` | File Operations tasks for diagnostic gaps | model · work | `diagnostic-improvements` | `s` | `operations` tasks |
 | `interview` | Ask the reporter/expert for missing information | model · work | `ask-the-expert` | `s` | gate + Ask a Human request |
 | `scope-check` | Is the problem within project scope | model · route | `classify-work-items` | `s` | continue, close, or a scope change (internal) |
-| `understand-problem` | Find the problem behind the request | model · work | (open) | `m` | problem statement |
-| `design` | Design the best solution | model · work | (open) | `l` | design document |
+| `understand-problem` | Find the problem behind the request | model · work | `understand-problem` | `m` | problem statement |
+| `design` | Design the best solution | model · work | `design` | `l` | design document |
 | `classify` | Classify, prioritize, estimate | model · route | `classify-work-items` | `s` | severity, likelihood, risk, priority, cost band |
 | `classify-indirect` | Classify work with indirect customer value | model · route | `classify-indirect` | `s` | same fields, judged against indirect value |
 | `define-done` | Define "done" for the issue | model · work | `define-done` | `m` | `done_criteria[]`, pre-implementation acceptance tests where risk says so |
@@ -97,18 +97,18 @@ entry for the full factory does not by itself enable a step in M1.
 | `implement` | Implementation | model · work | `implement-chufu` | `l` | the change |
 | `check-build` | Run project checks | compute | none (M1 configure, application build, full unit suite; see §1g) | `none` | failures fed back to the implementer |
 | `verify-done` | Success against each "done" criterion | model · sensor | `verify-done` | `m` | one signal per criterion plus an integrity verdict (§2 Sensor signals) |
-| `verify-quality` | Predicts the review verdict | model · sensor | a subset of the review and smell-mapping drafts | `m` | `predicted-pass` or `not-predictable`, against a checklist of the expectations that decide it |
-| `bisect-blame` | Which change introduced the defect | model · sensor | (open) | `m` | blamed change marked defective; runs only after the defect is reproduced |
+| `verify-quality` | Predicts the review verdict | model · sensor | `review-prediction` (full factory); M1 binds `review-change-coordinator` plus a four-item checklist | `m` | `predicted-pass` or `not-predictable`, against a checklist of the expectations that decide it |
+| `bisect-blame` | Which change introduced the defect | model · sensor | `bisect-blame` | `m` | blamed change marked defective; runs only after the defect is reproduced |
 | `review-prepare` | Code review preparation | compute · work in M1 | none | `none` | assemble existing evidence and checklist for the candidate revision |
 | `adversarial-review` | Adversarial code review, one reviewer per perspective | model · sensor | review drafts | `l` | `pass`, `fail` or `blocked` (§2 Sensor signals); findings as records (§2 Finding records) |
 | `merge` | Merge into the delivery process | compute | none | `none` | merged change |
 | `ci-wait` | Wait for the project's checks | compute · sensor | none (`gh:pr`/`gh:run` gate) | `none` | gate close or escalation |
 | `human-gate` | Human gate | human · sensor | none (`human` gate) | `none` | gate resolve, or the task parked for it |
 | `scan-toolchain` | Compare tool chain, BOM, CVEs, API contracts | compute · sensor | none (Renovate, OSV-Scanner, oasdiff) | `none` | `ktlo` items |
-| `assess-finding` | Read release notes, classify risk, state testing needed | model · work | (open) | `s` | per-finding assessment, `untrusted` label |
-| `group-updates` | Group updates by rule, generate issues | model · work | (open) | `s` | issues and tasks |
+| `assess-finding` | Read release notes, classify risk, state testing needed | model · work | `assess-finding` | `s` | per-finding assessment, `untrusted` label |
+| `group-updates` | Group updates by rule, generate issues | model · work | `group-updates` | `s` | issues and tasks |
 | `gather-statistics` | Statistics over changes and defects | compute · sensor | none (jscpd, dependency-cruiser, Stryker) | `none` | `refactoring` items |
-| `generate-refactoring` | Generate issues and tasks | model · work | **not yet drafted** | `s` | issues and tasks |
+| `generate-refactoring` | Generate issues and tasks | model · work | `generate-refactoring` | `s` | issues and tasks |
 | `retrospective` | Retrospective of this step run | model · work | common blurb | `s` | trace entry |
 
 ### Sensor signals
@@ -538,6 +538,29 @@ for the evidence. Each line is a component of the thin process runner in Appendi
     that is missing is an error, never a guess; the one exception is the Project vocabulary block,
     which the classifier steps must receive as definitions (§Configuration: skills classify
     against criteria, never against level names).
+15. **Sandbox, per-step tool and network grants, credential broker, per-platform
+    isolation.** Requirements §6 Security states the rules; the profile's `sandbox`,
+    `grant_default` and `grants` blocks carry the data the runner enforces: a default
+    tool set (workspace fs, sandbox shell) with network denied and credentials none,
+    opened per step through an allow-list; steps that read reporter or untrusted
+    content run with the reduced set — no credentials, no write outside the sandbox;
+    a credential broker outside the sandbox holds the secret and performs the
+    authenticated call for a tool; steps that move information out of the sandbox
+    (`merge`, interview) are gated and protected; output is scanned for secrets before
+    it leaves. Per-platform isolation is explicit: the Windows host never builds or
+    tests Chufu natively — `check-build`, `implement` and `merge` run only inside the
+    linux container. Grants, the broker and the isolation rule are operator-controlled:
+    a project repository may not name a command, credential source or tool endpoint
+    (§Security), so an untrusted config cannot widen a grant.
+16. **Measured-threshold records.** Tenet 4 runs empirically first, then replaces a
+    default with a measured value. A measured threshold is not just a number: it is a
+    record — the value, what it measures, the sample size and the setting run it came from,
+    and the condition under which it reverts to the default. The Coordinator owns these
+    records (Work Item Schema.md §3, `threshold_record`) and updates them from the step-run
+    traces joined to the work item (§6.7); the classifier records the criteria and evidence
+    it matched, which is what a measured threshold is compared against (§6.14). A
+    threshold with no record is an empirical default, not a decision: revert-condition
+    absent, so nothing yet says when it stops being a default.
 
 ## 7. Gaps exposed by writing this down
 
@@ -550,12 +573,12 @@ for the evidence. Each line is a component of the thin process runner in Appendi
 | G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Settled: the runner owns deadlines, watches and on passing closes the gate and opens the alternate branch |
 | G6 | Age-based priority promotion | §3b, `priority.yaml` | Off in M1; distinguish exhausted backlog, blocked work and stalled progress as in §5 |
 | G7 | Budget attribution across flat-rate subscriptions is an estimate, not a measurement | §3 | Open: flag the estimate in the ledger so experiments do not read it as data |
-| G8 | Full-factory steps without drafts: `generate-refactoring`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates` | §1c–§1j | Outside M1. M1 assembles review evidence computationally; its quality checklist names four review perspectives. Drafts still need harness validation. |
+| G8 | Full-factory steps that had no drafts: `generate-refactoring`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates`, plus `review-prediction` behind `verify-quality` and the §2a `observer-retrospective` | §1c–§1j, §2a | Drafted in [Process Skill Drafts](Process%20Skill%20Drafts/README.md) but still outside M1: M1 assembles review evidence computationally and runs no scheduled `refactoring`/`ktlo` producer or Sofa self-improvement graph, so it binds none of them. The drafts are unvalidated on the Chufu target and need harness validation before any of those steps activates. |
 | G9 | Different classification outputs | §1b, §1h | Settled: M1 binds category-only and full classification separately; external scope-check is not active |
 | G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no step: they are enforced on every pull request (§1g `adversarial-review`) and tracked per component | §1g, §1j | Open: add as configured sensors |
 | G11 | MVP budget metering: strata is flat-rate with no per-request dollar cost, so the ledger can only meter tokens and iterations there, dollars on Copilot | §5, Appendix B | Open: needs the configured `input_cost_per_token` rate table per pre-selected Copilot variation |
 | G12 | A `model · sensor` step had no signal set, so "on failure, send to rework" (§1f, §1g) was undefined and convergence unfalsifiable | §1f, §1g | Settled: signals and routes in §2 Sensor signals; findings are records with a signature (§2 Finding records); the M1 profile binds both |
 | G13 | A review had no decision function, so nothing said what a review decides and the review loop could run for ever | §1g, `Review Skill Drafts` | Settled: every review returns LGTM or reject-with-findings. Rounds converge — a round that finds no worse open finding than the previous one ends the review, a round that finds worse ones escalates to the human gate instead of looping |
 | G14 | Effort-proportional verification: nothing let a low-risk change get less verification than a high-risk one | §2, §5 | Deferred, out of MVP scope: `check-build`, `verify-done` and `adversarial-review` stay on at every level. Proportionality is expressed by the severity's and risk's sensor set, reviewer cap, perspective list and round cap. The encoding must not change when the switch comes into scope |
-| G15 | Tenet 4's "empirical first, measured thresholds later" was never operationalized: no step said where the measured value replaces the default | `classify-indirect`, §2a | Partly settled: the ledger records estimate and actual cost per step run, which is the measurement; thresholds are profile data, and M1 configures none for `verify-quality` (a prediction plus Coordinator judgement). The classifier records the criteria and evidence it matched, which is what a measured threshold is compared against |
+| G15 | Tenet 4's "empirical first, measured thresholds later" was never operationalized: no step said where a measured value replaces the default, and there was no record of what a measured value measured or when it reverts | `classify-indirect`, §2a, `review-prediction` | Settled: the Coordinator owns `threshold_record` artifacts (value, measure, sample size, setting run, revert condition — Work Item Schema.md §3) and updates them from the step-run traces joined to the work item (§6.7, §6.16); the ledger's estimate-versus-actual cost per run is the measurement, and the classifier records the criteria and evidence it matched as what a measured threshold is compared against (§6.14). M1 still runs empirical first: it configures no measured threshold for `verify-quality`, only a prediction plus Coordinator judgement, so every record starts at the default with no revert condition yet |
 | G16 | `plan_reviewed_before_implementation` names no step, skill or graph position: no plan is reviewed anywhere, so a level setting the key would fail activation | README § Effect keys, `risk.yaml`, §1c–§1j | Open: deferred with the MVP — no M1 level configures the key. Before any level may set it: add a `review-plan` step to §2 and the processing graphs between `plan-tasks` and `ready-for-implementation`, bind it in the profile, and draft its skill |

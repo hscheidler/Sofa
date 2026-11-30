@@ -25,7 +25,26 @@ and bands.
 | 1j: classify work whose customer value is indirect | [classify-indirect](classify-indirect/SKILL.md) |
 
 All skills are single-item: batching and queue draining belong to the
-process runner, not to the skill. The runner also appends the shared
+process runner, not to the skill.
+
+### Full-factory step drafts — not bound in M1
+
+These steps belong to the full factory: the drafts exist so they can be
+written, read and argued about, but M1 binds none of them, runs no scheduled
+`refactoring` or `ktlo` producer, and runs no Sofa self-improvement graph
+(Gap G8). They need the same harness validation on the Chufu target before any
+step activates them.
+
+| Step | Draft | Where |
+|---|---|---|
+| 1e: find the problem behind the request | [understand-problem](understand-problem/SKILL.md) | `understand-problem` |
+| 1e: design the best solution | [design](design/SKILL.md) | `design` |
+| 1c/1h: which change introduced a reproduced defect (sensor, after `reproduce`) | [bisect-blame](bisect-blame/SKILL.md) | `bisect-blame` |
+| 1j: assess a ktlo finding from a toolchain scan | [assess-finding](assess-finding/SKILL.md) | `assess-finding` |
+| 1j: group updates into issues and ordered tasks | [group-updates](group-updates/SKILL.md) | `group-updates` |
+| 1j: turn statistics into refactoring issues and tasks | [generate-refactoring](generate-refactoring/SKILL.md) | `generate-refactoring` |
+| 1f after build: predict the review verdict at lower cost (sensor) | [review-prediction](review-prediction/SKILL.md) | `verify-quality` |
+| 2a: a different model's retrospective of a completed step (sensor) | [observer-retrospective](observer-retrospective/SKILL.md) | `retrospective`/self-improvement | The runner also appends the shared
 [Common Activity Blurbs](../Common%20Activity%20Blurbs/README.md) selected for the milestone:
 retrospective and hand-over in M1, expert-request from M2. A necessary decision in M1
 goes to a manual Beads gate; it does not require the future inbox.
@@ -83,7 +102,11 @@ Decisions are recorded in [Process Definition.md](../Process%20Definition.md).
 
 ## Still open
 
-- The full-factory steps listed in Gap G8 still need skills. M1 assembles the review evidence
-  computationally and runs no scheduled refactoring producer or Sofa-self improvement graph.
+- The full-factory steps in Gap G8 now have drafts (listed above), but M1 binds none of them:
+  it assembles review evidence computationally and runs no scheduled `refactoring` or `ktlo`
+  producer or Sofa self-improvement graph. The drafts are unvalidated on the Chufu target —
+  the "Evaluate rather than assume" experiments below apply to them before any of those steps
+  activates. `verify-quality` stays bound to the review coordinator's four-item checklist in
+  M1; `review-prediction` is the full-factory skill behind that step.
 - The M1 bindings are drafts: validate their output on the Chufu harness before activating them.
 

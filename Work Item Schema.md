@@ -115,6 +115,23 @@ Rules:
 | human decisions and approvals | manual Beads gates in M1; M2 inbox over the same records | owner, deadline, decision, actor and time on the affected item |
 | agent message board (M2) | Beads *comments* on the work item | runner posts and reads |
 | project memory entries | `bd remember` (MVP); §7 repository later | entry records source task and step run |
+| measured-threshold records | Coordinator counters; joined to the work item and the traces | the classifier and review steps read the current value; the Coordinator writes it |
+
+A measured threshold is not a bare number — it is a `threshold_record` the
+Coordinator updates from step-run traces (§Process Definition.md §6.16):
+
+| Field | Meaning |
+|---|---|
+| `value` | the number now in force (a `verify-quality` prediction cut, a reviewer cap, a promotion age, a per-step cost reservation) |
+| `measure` | the quantity it measures, and the observable it is read from, so a later comparison is like-for-like |
+| `sample_size` | how many step runs it was measured over; below a configured minimum it is still the default, not a decision |
+| `setting_run` | the experiment or ledger range that set it, so the value can be traced to the runs that produced it |
+| `revert_condition` | what returns it to the empirical default — a stale `setting_run`, a shrinking `sample_size`, or a step whose criteria changed |
+
+A threshold with no `threshold_record` is an empirical default: Tenet 4 runs
+empirically first, so M1 carries none of these set from measurement, and the
+absence of a `revert_condition` is what marks a value as still a default rather
+than a decision.
 
 ## 4. Open decisions
 

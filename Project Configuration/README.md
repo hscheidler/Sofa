@@ -57,6 +57,16 @@ called done without evidence, which no level may allow (§Goedel's Law).
 
 Skills read this block through the runner; they never open these files.
 
+The **sandbox and grants** data (`sandbox`, `grant_default`, `grants` in
+[process.mvp.yaml](process.mvp.yaml): per-step tool and network grants, the
+credential broker, per-platform isolation) encodes [Requirements.md](../Requirements.md)
+§6 Security. It is not a vocabulary effect — it is a security rule the runner
+enforces, and it is operator-controlled: configuration stored in a project
+repository is treated as untrusted and may not name a command, credential source,
+or tool endpoint, so it cannot widen a grant or move the broker. The profile states
+per-platform isolation explicitly — the Windows host never builds or tests Chufu
+natively; `check-build`, `implement` and `merge` run only inside the linux container.
+
 [process.mvp.yaml](process.mvp.yaml) specifies Chufu Milestone 1. Budget policy lives there, not
 in the priority vocabulary. All classes draw from the same pool. Severity has separate
 `indirect_criteria` for maintenance work. Risk sets the task's **corrective rounds**;

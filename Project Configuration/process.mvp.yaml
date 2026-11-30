@@ -257,6 +257,41 @@ project_checks:
     merge_success: successful build and all unit tests passed on the same candidate revision
     extend_later: [fuzz testing, frontend tests]
 
+# --- Sandbox, grants, credential broker, per-platform isolation ---------
+# Machine-readable encoding of Requirements §6 Security: the rules live there, this
+# is the data the thin runner enforces. These are operator-controlled — a project
+# repository may not name a command, credential source, or tool endpoint
+# (§Security: configuration in a project repository is untrusted).
+sandbox:
+  per_task: create-per-task-and-discard-on-close     # reused when the same task returns as rework (§6.11)
+  platform_isolation: linux-in-container              # the Windows host never builds or tests Chufu natively: check-build, implement and merge run only inside the linux container
+  write_scope: workspace-only                          # an agent writes only inside its task worktree; anything crossing out is a gated step
+  credential_broker: broker-outside-sandbox            # holds the secret and performs the authenticated call for a tool; a credential is never in an agent's environment or prompt
+  secret_scan_on_exit: true                            # output scanned for secrets before a commit, comment or message leaves the sandbox
+  audit_log: runner-owned-and-unmodifiable              # gated actions, approvals, config changes, violations; agents cannot modify it
+  violation_coordinator: runner-protected                # watches tool use, flags violations, quarantines the tainted issues and tasks
+  untrusted_label_inherited: true                        # everything derived from a labelled input inherits the label (§6.13)
+grant_default:
+  tools: [workspace-fs, sandbox-shell]                 # the full environment is inside the sandbox: an agent may run shell and write scripts there
+  network: deny                                        # denied by default, opened per step through an allow-list
+  credentials: none
+grants:                                                # only the steps that differ from grant_default; a grant naming a tool or endpoint off the operator allow-list fails activation
+  reproduce:            { network: deny, credentials: none, untrusted_inputs: [report-artifacts] }
+  separate-defects:     { network: deny, credentials: none }
+  dedupe:               { network: deny, credentials: none }
+  classify:             { network: deny, credentials: none }
+  classify-indirect:    { network: deny, credentials: none }
+  implement:            { network: deny, credentials: none }
+  protect-tests:        { network: deny, credentials: none }
+  verify-done:          { network: deny, credentials: none }
+  adversarial-review:   { network: deny, credentials: none }   # reviewer_inputs already carry permission_and_budget_limits
+  merge:                { gated: crosses-out-of-sandbox, credentials: broker }   # delivery is a gated, protected step (§Security)
+  # Full-factory steps follow the same defaults when activated (none is bound in
+  # M1): `design` gets network: research-allowlist with its results labelled
+  # untrusted and re-checked against the code; `assess-finding`, `group-updates`
+  # and `understand-problem` run with the reduced set on untrusted advisory and
+  # release content.
+
 # --- Budgets -----------------------------------------------------------
 budgets:
   period: monthly
@@ -323,7 +358,10 @@ absent:
     sanitize and quarantine: there is no external tracker adapter, TODO.md items are
     imported into internal-issues for classification and deduplication
   - >-
-    scheduled KTLO and Refactoring producers; imported refactoring uses the shared budget
+    scheduled KTLO and Refactoring producers; imported refactoring uses the shared budget.
+    The steps they would use (`assess-finding`, `group-updates`, `generate-refactoring`,
+    `understand-problem`, `design`, `bisect-blame`) and the full-factory `review-prediction`
+    and `observer-retrospective` have drafts in Process Skill Drafts but bind nothing here
   - >-
     merge queue (Gap G3, deferred at this stage): serialization, rebase onto the current
     target, re-verify and bisect of a failing batch; `merge` runs one change at a time
