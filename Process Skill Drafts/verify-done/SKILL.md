@@ -12,7 +12,7 @@ fix, do not change, do not improve: a failing change is reported, and what it
 takes to fix it belongs to the next round's implementer.
 
 The runner injects the Project vocabulary block: the risk level's effects, the
-cost band and its round limit, the severity level's verification effects, and
+task's remaining corrective rounds, the severity level's verification effects, and
 the project's configured build and test commands. Score against those, and
 stop with a configuration error if the block is missing.
 
@@ -75,10 +75,8 @@ stop with a configuration error if the block is missing.
    and why, the touchpoints the change did not reach, and the parts of the
    code base you did not read. Unverified is not verified.
 
-10. Do not route and do not decide what happens next. Whether a failure goes
-   back to the implementation step or reopens as a fresh item is the runner's
-   rule and stays open in the process definition; you emit per-criterion
-   signals with their evidence and their severity.
+10. Do not route. Emit per-criterion signals with evidence and severity; the
+    runner owns retry, rework and parking on the same task.
 
 Return a structured result: the integrity verdict with the exact offending
 lines when it fails, the scope verdict with files outside the touchpoints, one

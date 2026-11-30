@@ -26,9 +26,9 @@ and bands.
 
 All skills are single-item: batching and queue draining belong to the
 process runner, not to the skill. The runner also appends the shared
-[Common Activity Blurbs](../Common%20Activity%20Blurbs/README.md) to every
-inferential step; step skills do not restate retrospective, hand-over, or
-expert-request blocks.
+[Common Activity Blurbs](../Common%20Activity%20Blurbs/README.md) selected for the milestone:
+retrospective and hand-over in M1, expert-request from M2. A necessary decision in M1
+goes to a manual Beads gate; it does not require the future inbox.
 
 ## Evaluate rather than assume
 
@@ -47,35 +47,32 @@ to the same experiment. See [2c. A/B Experiments for Skill Changes](../Requireme
 
 ## Resolved against the process definition
 
-Decisions are recorded in [Process Definition.md](../Process%20Definition.md); the drafts follow
-them, the requirements body is not yet changed.
+Decisions are recorded in [Process Definition.md](../Process%20Definition.md).
 
 - **Step order: classify → define-done → plan-tasks** in both 1c and 1e. Task criteria derive from
   the issue's criteria and must not contradict them, and `define-done` is where risk-triggered
-  acceptance tests get written before implementation. §1c's list is the copy slip. The dependency is
+  acceptance tests get written before implementation. The dependency is
   stated in the process graphs, not in `plan-and-tasks`.
 - **`diagnostic-coverage` runs after `reproduce` in 1c and 1h**, and 1d's second step runs the same
   skill rather than re-deriving the improvements. `reproduce` records `diagnostic_gaps[]`; without
-  this step they have no consumer. Proposed change to §1c and §1h in the requirements, not yet
-  applied.
+  this step they have no consumer. Resulting Operations tasks enter implementation.
 - **Internal enhancements are not a separate graph.** 1h separates and routes; the enhancement
   graph is 1e running on `internal-enhancements`. The internal variant differs in two points only:
-  out of scope may change scope instead of closing, and internal attachments are already safe.
+  scope conflicts go to the operator and the internal source skips the external adapter.
+  Imported Chufu defects, enhancements and refactors all start with classification and deduplication.
 - **`verify-quality` predicts the review, it does not repeat it.** Its score is the probability that
   this change passes `adversarial-review`, read off a checklist of the expectations that decide that
   review — the highest-value subset of `Review Skill Drafts` and `Smell Mapping Skill Drafts`, not all
-  of them. The Coordinator judges whether that probability is high enough to open the review at all,
-  because a loop-back at review level costs more than one in the implement loop. Gap G2 narrows: no
-  risk-based score threshold is needed any more.
-- **`check-build` is the project's build with every check enabled**: `./c.sh -c -d -s -a` (clang debug
-  with the static analyzer and the address-sanitizer options), then `./b.sh -a -u` (unit tests under
-  those options). `define-done`'s crash drill runs the reproduction and the normal paths under the
+  of them. M1 uses behavior, test evidence, readability and error handling for this prediction.
+  The Coordinator decides whether to open the review; all corrections share one risk-based cap.
+- **`check-build`** configures the clang debug build with static analysis and address sanitizer,
+  builds the Chufu application, and runs all unit tests using the commands in the M1 profile.
+  `define-done`'s crash drill runs the reproduction and the normal paths under the
   same flags, so a change that only stops crashing is still unproven. Fuzz and frontend tests are
   added later.
-- **An empty `ready-for-implementation` is not an alarm in this build** (Gap G6): it means the offered
-  work is done. The wrong state is a feeding queue that still holds work that could fill it, so
-  `priority.yaml` carries `starvation: allowed` with `promote_on_age: never` instead of the unresolved
-  rule, and the runner's job is to run the feeding graphs and report why an empty queue stayed empty.
+- **An empty `ready-for-implementation` is not itself an alarm** (Gap G6).
+  Check upstream work, rework and Operations before reporting healthy idle. If work is blocked,
+  name the blocker; alarm if runnable work stalls. M1 does not promote by age.
 - **The anti-cheating rule is written as sensor integrity**, since "a different model verifies the
   change" cannot be enforced by a model alone: `protect-tests` proves a guard is a guard by
   introducing the wrong change in a scratch copy, checking that a test fails, and reverting it, so
@@ -86,14 +83,7 @@ them, the requirements body is not yet changed.
 
 ## Still open
 
-- `generate-refactoring` (the §1j producer), `review-prepare` (the §1f preparer), `bisect-blame`,
-  `understand-problem`, `design`, `assess-finding`, `group-updates` have no draft. `define-done`,
-  `related-tasks`, `classify-indirect`, and the three steps the MVP binds by name with no draft to
-  copy (`protect-tests`, `implement-chufu`, `verify-done`) now have one, so Gap G8's second half is
-  closed and the MVP's remaining unbound choice is `verify-quality`'s review subset. Gap G8 in the
-  process definition.
-- `separate-defects` and `scope-check` reuse `classify-work-items` with different outputs; one skill
-  with a mode, or two skills, is undecided. Gap G9.
-- The `internal-enhancements` queue that §2a writes into belongs to the Sofa-self project: in this
-  single-project build the hand-off is an intentional dead end, not a missing consumer.
+- The full-factory steps listed in Gap G8 still need skills. M1 assembles the review evidence
+  computationally and runs no scheduled refactoring producer or Sofa-self improvement graph.
+- The M1 bindings are drafts: validate their output on the Chufu harness before activating them.
 

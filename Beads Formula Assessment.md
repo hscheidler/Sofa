@@ -61,9 +61,9 @@ compound graph, `--ref arm-{{name}}` → dynamic bonding, `--dry-run` → previe
 | 2 | Branching on results: reproducible, duplicate verdict, severity, risk, work class | `condition` is evaluated against pour variables at pour time, before any step ran; a step whose dependency was dropped fails validation after v1.3.2 | runner creates the next issues and `bd dep add`s them; or bonds a sub-molecule at the decision point |
 | 3 | Step→skill, model, reasoning effort, sandbox, cost class | formula steps have no model/skill/cost field; `execution_suggested_model`, `execution_reasoning_effort`, `execution_agent_type` are advisory metadata for agents, "capability-tier suggestions, not runtime bindings" | runner config, hints mirrored into `metadata` for observability |
 | 4 | Budgets: per project, per queue share, per reporter at intake, per step estimate vs actual, waste | no cost, budget or consumption concept anywhere in the store (the only `Cost` in the docs is a free-text lint section) | ledger in the runner, joined to step runs |
-| 5 | Priority: project-specific scale, overrides, starvation prevention | priority is one integer 0–4; `--sort` offers `priority`, `hybrid`, `oldest` but no promotion rule and no per-queue share | `priority.yaml` mapping + runner rule (`starvation: unresolved`) |
+| 5 | Priority: project-specific scale, overrides, starvation prevention | priority is one integer 0–4; `--sort` offers `priority`, `hybrid`, `oldest` but no promotion rule and no per-queue share | `priority.yaml` mapping; no age promotion in M1 |
 | 6 | Deadline-triggered branch: "if the reporter does not answer in time, continue with the second step" | gates wait; `timer` closes when the duration elapses and `gh:*` timeouts escalate rather than act; no timeout semantics beyond `timer` | runner watches deadlines, closes the gate and opens the alternate branch (Gap G5) |
-| 7 | CI wait | gates watch GitHub only: `gh:run` and `gh:pr` via `gh`. Chufu is on Codeberg: no adapter exists | MVP uses build + `make test` in the container as a compute step, no gate ([Appendix B](Requirements.md)) |
+| 7 | CI wait | gates watch GitHub only: `gh:run` and `gh:pr` via `gh`. Chufu is on Codeberg: no adapter exists | M1 builds the application and runs all unit tests locally; no hosted CI gate ([Appendix B](Requirements.md)) |
 | 8 | Step-run audit: prompts, responses, tool calls, tokens, cost, duration, outcome, skill version, experiment assignment | the audit trail records issue mutations, not model runs; `metadata` can hold the ids | Langfuse traces, joined by step-run id; ids on the bead |
 | 9 | Triggers: interval, calendar, condition, event, manual, push/pull, idempotent | none; `due_at`/`defer_until` park work but nothing fires it | runner |
 | 10 | Pause a project or the installation; adopt running agents after a restart; concurrency limits per project/queue/provider/resource | nothing schedules; `--claim` is atomic but unbounded | runner |
@@ -109,8 +109,9 @@ compound graph, `--ref arm-{{name}}` → dynamic bonding, `--dry-run` → previe
 
 ## Consequence for Appendix B
 
-Adopt from Beads: the store, epic/child structure, link types, labels as queues, gates for the
-interview and human decisions, `bd merge-slot`, `bd remember`, `bd serve` as transport.
+Adopt from Beads in M1: the store, epic/child structure, link types, labels as queues,
+manual decision gates, `bd remember` and `bd serve` as transport. The local build/test
+merge metric does not require `bd merge-slot`; that primitive is for the later merge queue.
 
 Build in the runner: the process graph, queue draining, budget ledger, priority mapping and
 starvation, deadline-triggered branches, retries and the failed-work queue, step→skill/model

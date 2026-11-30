@@ -1,7 +1,7 @@
 # Retrospective blurb
 
-Appended to every inferential step by the process runner; the step must end
-with this block. The runner records it on the step run. A field with no
+Appended to every inferential step by the process runner, immediately before
+the hand-over. The runner records it on the step run. A field with no
 finding stays `none`, never blank: `none` means you looked.
 
 ```

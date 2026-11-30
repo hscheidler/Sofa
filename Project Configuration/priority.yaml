@@ -10,18 +10,40 @@ levels:
   - name: urgent
     display: Urgent
     beads_priority: 0
+    criteria: [critical defect by the severity rules or an urgent override below]
+    effect: dispatch before other eligible work
+    boundary: a large change alone is not urgent
   - name: high
     display: High
     beads_priority: 1
+    criteria: [a primary workflow is broken or blocked, or this item unblocks other high-impact work]
+    effect: dispatch ahead of normal work within budget
+    boundary: use normal for a useful improvement without a blocked workflow or high-impact dependency
   - name: normal
     display: Normal
     beads_priority: 2
+    criteria: [documented benefit to a supported workflow or recurring maintenance task]
+    effect: use the normal ready queue order
+    boundary: use low for localized optional improvements with little cost of delay
   - name: low
     display: Low
     beads_priority: 3
+    criteria: [limited impact on one secondary path with a workaround or an optional local cleanup]
+    effect: dispatch after normal work when budget permits
+    boundary: use backlog when there is no identified affected caller or current maintenance need
   - name: backlog
     display: Backlog
     beads_priority: 4
+    criteria: [speculative improvement with no identified current beneficiary or blocker]
+    effect: leave behind work with evidenced value
+    boundary: missing evidence is unknown rather than proof of low value
+
+resolution: >-
+  Match impact first, using indirect maintenance value for refactoring. On a
+  boundary prefer the higher priority for a smaller, lower-risk change.
+  Apply a class default only without a stronger match, then any severity floor
+  (lower Beads number wins), then a forced queue or class priority.
+  Unknown priority needs a manual decision before dispatch to implementation.
 
 overrides:
   - queue: rework                 # §1f: rework is always urgent
@@ -33,18 +55,10 @@ overrides:
   - class: refactoring
     default: normal               # budget share set separately (§1j)
 
-budget_shares:                    # §1j: configurable share of project budget
-  development: 0.55
-  refactoring: 0.25
-  ktlo: 0.20
-  # shares are shares of the project budget per reset period;
-  # the Coordinator may request changes based on failure rates
-
-# §Determining Priority gap: no aging rule yet. The runner refuses to start
-# while `state` is unresolved rather than choosing a rule silently.
+# Budgets, including whether classes have reservations, belong to the process profile.
 starvation:
-  state: allowed            # §5: an empty ready-for-implementation means the offered work is done
-  promote_on_age: never     # off in this build: nothing waits behind anything yet
+  state: allowed            # eligibility and urgency, not waiting time, determine dispatch in M1
+  promote_on_age: never
   note: >-
     the wrong state is a feeding queue that still holds work which could fill it
     (process.mvp.yaml ready-for-implementation.refill_rule), not an empty queue;

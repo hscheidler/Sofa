@@ -29,8 +29,8 @@ merge code, or change anything besides links, comments, and status.
      steps, environment, version, frequency, attachments, and reporter
      context, each attributed to its source
    - close the duplicate with a one-line reason naming the original
-   - tell the reporter on the external tracker that their item duplicates
-     the original and what was added to it
+   - for external tracker input, notify the reporter through the adapter;
+     for an internal TODO import, record the disposition in Beads only
 
 5. If not a duplicate, leave the item open and report the candidates checked
    with the reason each was rejected.

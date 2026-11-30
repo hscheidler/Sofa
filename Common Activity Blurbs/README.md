@@ -3,16 +3,20 @@
 Shared instruction fragments for §Common Activities. They are fragments, not
 skills: the process runner appends them to every inferential step's prompt
 (cross-cutting, §Configuration), after the step skill and the Project
-vocabulary block. Skills never restate them.
+vocabulary block. The active milestone determines which activities exist.
 
 | Blurb | Activity | Injection |
 |---|---|---|
 | [retrospective.md](retrospective.md) | Retrospective (mandatory, sensor) | every inferential step |
 | [hand-over.md](hand-over.md) | Hand-over (mandatory, guide) | every inferential step |
-| [ask-the-expert.md](ask-the-expert.md) | Ask the Expert (optional, guide) | every inferential step; the coordinator also forces it on time/token overrun |
+| [ask-the-expert.md](ask-the-expert.md) | Ask the Expert (optional, guide) | from Chufu M2; the Coordinator can also force it on time/token overrun |
 
 Rules:
 
+- In Chufu M1 append only retrospective and hand-over. Tell the agent that the expert-request
+  instructions apply only when the expert blurb is supplied. If a necessary decision cannot
+  be made from evidence or policy, request a manual Beads decision; never wait for an expert
+  thread that does not exist. Ask a Human uses the same durable decision in the M2 inbox.
 - Each blurb stays under ~35 lines; focus beats completeness (§context
   constraint). Current drafts are 33/31/35 lines, 4,937 characters ≈ 1.4k
   tokens appended to **every** inferential step. That is the overhead §2d

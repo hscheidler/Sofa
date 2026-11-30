@@ -29,6 +29,8 @@ components) and Appendix B (minimum implementation to experiment).
 
 ## Status
 
-Design phase. The experimental implementation is sketched in Appendix B of the
-requirements; it runs one installation against one git repository using Beads,
-OpenCode, LiteLLM and self-hosted Langfuse.
+Design phase. [Appendix B](Requirements.md#appendix-b-minimum-implementation-to-experiment)
+defines two milestones: first classify and work Chufu's trusted TODO backlog with one shared
+budget and manual Beads approvals; then add the agent message board and human inbox while
+Chufu continues running. A local application build and full unit-suite pass count as a
+successful merge in this experiment, not as evidence of sustained quality.

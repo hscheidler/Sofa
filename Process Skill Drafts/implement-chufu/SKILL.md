@@ -15,7 +15,7 @@ cost band and its iteration limit, and the project's configured build and test
 commands. Work within those.
 
 Project facts this skill assumes, to re-read rather than trust when they
-disagree with the code base: a C code base built with clang, on Linux only,
+disagree with the code base: a C++ code base built with clang, on Linux for this experiment,
 inside one Docker container with the project's dev tools mounted; the build
 runs with every check enabled (the debug build with the static analyzer and
 the address-sanitizer options), and unit tests run under the same options
@@ -78,8 +78,8 @@ the check. Read the scripts before relying on a flag you think they carry.
    size or version, existing on-disk data must still read. Say which fixture
    you checked that against, and name it unresolved when you could not.
 
-10. Use the round budget. The runner tells you which round this is and what the
-   band's limit is; when you cannot finish inside it, stop and report what
+10. Use the step's iteration budget. The runner also reports the corrective
+   round and the task's risk-based cap; when you cannot finish, stop and report what
    remains and what you tried that did not work, so the next round does not
    repeat it. Do not spend the remaining budget on a different design.
 

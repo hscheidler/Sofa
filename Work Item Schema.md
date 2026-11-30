@@ -21,7 +21,7 @@ lives outside the tracker. Field names in italics are Beads fields.
 | *estimated_minutes* | time only | estimate; dollar cost bands go to metadata |
 | *created_by*, *created_at*, *updated_at* | | audit entries at item lifecycle points; full audit trail comes from the Dolt-backed history |
 | *due_at*, *defer_until* | defer_until hides an item from `bd ready` | gates with time limits; parking |
-| *external_ref*, *source_system* | e.g. gh-9, jira-ABC; bidirectional sync | tracker adapters: internal format ↔ external tracker |
+| *external_ref*, *source_system* | e.g. gh-9, jira-ABC; in M1, Chufu TODO entry identity and import source | tracker sync or repeatable local import without duplicating an issue |
 | *dependencies* | blocking: blocks, parent-child, conditional-blocks, waits-for; non-blocking: related, tracks, discovered-from, caused-by, validates, supersedes; graph links: relates-to, duplicates, replies-to | §Work Items relationship types: blocking, parent/child, discovered-from, related, duplicate-of, superseded-by all map; cycles are rejected at write time |
 | gates | `--type=gate`, await-type: gh:pr, gh:run, timer, bead, manual | §Terminology "Gate" — a gate is an issue wired into the dependency graph; gh: awaits need a Codeberg adapter |
 | *comments* | | message-board threads stored on the work item |
@@ -34,6 +34,11 @@ lives outside the tracker. Field names in italics are Beads fields.
 The runner validates this JSON semantically at create and update time; Beads
 only checks well-formedness. A missing or malformed block is an error: the
 item is not offered for work.
+
+Validate against the **current step**, not fields that only a later step can produce.
+A fresh TODO bead needs its source reference, source text, `schema_version` and
+`sofa:q-internal-issues`, not a guessed work class, severity or estimate. Ready tasks
+need classification, cost, risk, priority, dependencies and verifiable done criteria.
 
 ```json
 "sofa": {
@@ -68,6 +73,9 @@ Rules:
 - `actual_cost` follows the §3 accounting rules: task = sum of step runs,
   issue = sum of tasks, waste = cost of failed step runs; counters are
   maintained by the Coordinator in a ledger, mirrored here for display.
+- Persist the task's process version, workspace reference, correction count, any outstanding
+  Beads decision and the candidate revision with its build and full unit-test outcome. These
+  records and the ledger must still agree after recovery; a move to `rework` is not a new task.
 - `untrusted.inherited_from` is set at creation; every derived item copies it
   (label inheritance, §6). Trusted internal items omit the block.
 - `done_criteria` entries are linked in Beads with the `validates` dependency
@@ -89,7 +97,8 @@ Rules:
 | step-run traces: prompts, model, skill version, tokens, cost, outcome, per-sensor scores | trace database (Langfuse + local ledger) | *metadata.sofa.step_runs* |
 | audit log of gated actions, approvals, security violations (agents cannot modify) | Sofa audit log | audit entries reference work-item ids |
 | budgets: levels, reset periods, soft/hard limits | Coordinator counters | budget limits mirrored into *sofa.budget* per item |
-| message board: question threads and answers | Beads *comments* on the work item | runner posts and reads |
+| human decisions and approvals | manual Beads gates in M1; M2 inbox over the same records | owner, deadline, decision, actor and time on the affected item |
+| agent message board (M2) | Beads *comments* on the work item | runner posts and reads |
 | project memory entries | `bd remember` (MVP); §7 repository later | entry records source task and step run |
 
 ## 4. Open decisions
@@ -100,5 +109,5 @@ Rules:
 - Gate deadlines and escalation policy for `--type=gate` issues: Beads gates
   have no timeout semantics beyond `timer`; deadline behavior stays in the
   runner.
-- Codeberg has no gh: await adapter yet; merge gates work through the merge
-  queue and CI as computational steps instead.
+- Codeberg has no gh: await adapter. M1 records local build and full unit-suite success,
+  not a hosted PR/CI result.

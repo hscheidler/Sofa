@@ -23,9 +23,35 @@ Contract:
 
 Skills read this block through the runner; they never open these files.
 
-`process.mvp.yaml` is the other half of the project layer: queues, steps, process
-graphs, gates, budgets and scheduling for the Appendix B build. Same contract
-applies — the runner reads it, skills never do, and a value written as
-`unresolved` makes the runner refuse to start that process rather than choose
-one for it. Every open point it names maps to a gap in
-[Process Definition.md](../Process%20Definition.md).
+[process.mvp.yaml](process.mvp.yaml) specifies Chufu Milestone 1. Budget policy lives there, not
+in the priority vocabulary. All classes draw from the same pool. Severity has separate
+`indirect_criteria` for maintenance work. Risk sets the task's **corrective rounds**;
+cost band sets a single step's **agent iterations**. Neither resets on rework or recovery
+of the same task or step, respectively. Infrastructure `retry.max` includes the first
+attempt; there must be exactly `max - 1` delays.
+
+### Required operator settings
+
+`operator.<name>` refers to an operator-controlled installation binding. These values depend
+on the subscription, host or recovery objectives; a missing binding is a configuration error,
+not zero, infinity, or permission to guess.
+
+| Binding | Required value and validation |
+|---|---|
+| `soft_limit_usd`, `hard_limit_usd` | Per Chufu budget period, `0 < soft <= hard`; warn at soft, refuse spending beyond hard. An estimate of subscription dollars is not a provider quota; respect the provider's actual limits as well. |
+| `budget_classes` | `minimal`, `standard`, `generous`, each with a positive token ceiling and a positive USD reservation for priced models; ceilings are nondecreasing. Strata still has token, iteration and host limits. |
+| `copilot_variants`, `strata_model` | Two distinct Copilot variants per tier (cheap, medium, expensive), with provider/model/version/options, positive input/output USD per token for estimated attribution and an output-token ceiling; one named local model. Check actual identities on fallback; if independence from the implementer cannot be met, wait or park rather than self-verify. |
+| `gate_timeout`, `stall_timeout`, `step_timeout` | Positive durations; stall timeout cannot exceed step timeout. Beads gate expiry parks and notifies; it does not approve. |
+| `recent_closed_window`, `diagnostic_task_limit` | Positive lookback duration for deduplication against closed items and positive maximum number of diagnostic tasks per source issue. |
+| `host_limits` | Finite worker CPU quota, memory bytes, workspace/artifact bytes, and minimum free memory and disk bytes reserved for the runner/store. Reject settings incompatible with host capacity. Pause admission and notify before consuming the reserve. |
+| `recovery_limits` | Finite retention periods and byte caps for logs/traces, artifacts and backups; positive backup interval, retained recovery window, restore-time target, and a backup destination outside the instance. The window must cover at least one backup interval. Never evict the only recoverable copy of open work to meet a cap. |
+
+### Activation and preview
+
+Validate the **effective** profile before dispatch. Resolve operator values and skill bindings
+(including review perspectives), check vocabulary keys and limits, walk each input and failure
+route, and reject queues with neither a consumer nor an explicit operator/terminal outcome.
+Refuse to start metered work if the ledger or required gateway metering is unavailable.
+Preview the route and budget pool for one imported defect, enhancement and refactor, including
+duplicate, failed review, exhausted round limit and manual approval outcomes. Preview must not
+create items, start agents or spend budget. Existing work keeps its validated profile version.

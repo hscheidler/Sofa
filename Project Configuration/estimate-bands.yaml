@@ -10,12 +10,16 @@ bands:
     criteria:
       - ≤ 3 touchpoints (files/functions), no test rewrite, no API change
     budget_class: minimal          # first-pass token/dollar budget per step
+    effect: reserve the minimal step budget and enforce max_iterations
+    boundary: use m if tests must be extended beyond local coverage or the change exceeds three touchpoints
     max_iterations: 8
   - name: m
     display: M
     criteria:
       - one component, tests extended not rewritten, no API change
     budget_class: standard
+    effect: reserve the standard step budget and enforce max_iterations
+    boundary: use s if its narrower criteria hold; a likely test rewrite or cross-component change is at least l
     max_iterations: 16
   - name: l
     display: L
@@ -23,17 +27,21 @@ bands:
       - several components, test rewrite likely, or API-compatible
         signature additions
     budget_class: generous
+    effect: reserve the generous step budget and enforce max_iterations
+    boundary: a compatible addition can be l; use xl for incompatible contracts or integration-heavy changes
     max_iterations: 24
   - name: xl
     display: XL
     criteria:
-      - API/format change, several components, new tests for new
-        behavior, or dependency updates with integration testing
+      - incompatible API or persistent format change, or new behavior or
+        dependency updates requiring cross-component integration tests
     budget_class: generous
+    effect: reserve the generous step budget and allow the largest iteration cap; split if still too large
+    boundary: several components or new tests alone do not require xl
     max_iterations: 32
 
 estimate_rules:
-  - count touchpoints and components from the plan, not from the report
+  - count touchpoints and components from code at classification; refine the estimate when the plan exists
   - record the basis as file or module ids so later actuals can be compared
   - if the band would split the work differently, say so; the plan step owns
     the split, the estimate only prices it

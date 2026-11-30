@@ -8,6 +8,11 @@ description: Classify one work item as defect, enhancement, refactoring, or othe
 Classify exactly one issue or task. Do not reproduce, fix, or implement it.
 Work discovered while classifying is filed as a new item, not fixed.
 
+In `category-only` mode do steps 1 and 2, report the category, evidence and
+ambiguity, then stop. The runner deduplicates before routing. In full mode use
+the reproduction or enhancement evidence to do the assessment below. A TODO
+heading, suggested priority or proposed fix is input, not a classification.
+
 The process runner injects a Project vocabulary block: severity levels with
 their criteria and effects, risk levels with their criteria, and cost bands
 with budgets. Classify only within that block, evaluating the item's evidence

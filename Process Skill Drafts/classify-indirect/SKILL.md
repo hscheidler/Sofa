@@ -6,7 +6,7 @@ description: Classify work whose value to the customer is indirect - refactoring
 # Classify indirect-value work
 
 Classify exactly one item whose value is not customer-facing: refactoring and
-quality work from the statistics steps. Do not implement it and do not propose
+quality work from the statistics steps or an imported Chufu TODO entry. Do not implement it and do not propose
 a different restructuring: this is a routing and pricing decision.
 
 `classify-work-items` judges customer impact, and that is not what this work
@@ -19,8 +19,9 @@ configuration error: never classify from level names.
 1. Read the item and how it was produced: the statistic that named it
    (duplicated blocks, dependency and cycle counts, test kill rate, change and
    defect density), the period it covers, and the components it names. A
-   quality item with no statistic behind it has no evidence: report it as
-   unmeasurable instead of pricing it.
+   TODO entry need not have scheduled statistics: check the named code,
+   callers or tests for concrete evidence. Report unavailable measurements
+   as unknown rather than inventing a statistic or skipping classification.
 
 2. Read the component's development weight, because indirect value starts
    there: how much other work depends on the component — its callers and
@@ -38,7 +39,8 @@ configuration error: never classify from level names.
    build-and-verify rounds and review rounds per later change — and how much of
    the project's development that component carries.
 
-5. Severity from that value, not from customer impact: the level whose criteria
+5. Severity from that value, not from customer impact: use `indirect_criteria`
+   and `indirect_boundary` from the severity vocabulary. Select the level whose criteria
    the evidence meets for development being slowed down or later defect and
    change risk raised. State the criteria that matched. A component nobody
    works in is low value regardless of how unclean it is: say so, and do not
@@ -52,13 +54,11 @@ configuration error: never classify from level names.
    the verification this change gets.
 
 7. Estimate the cost band from the scope: touchpoints, components, tests that
-   must change. Count from the plan, not from the report.
+   must change. Count from code or an existing plan, not from the report alone.
 
 8. Derive priority from indirect value, cost and risk, in that order of weight,
-   against the block's priority scale and its overrides. The budget share for
-   refactoring is set separately so indirect value is not outranked by direct
-   value: do not raise priority to win that share, and say if the item's value
-   is too small to compete for it.
+   against the block's priority scale and its overrides. Do not adjust priority
+   to win budget: M1 has one shared pool; later profiles can reserve class shares.
 
 9. Record the boundary: if the change adds, removes or changes a public API, a
    file format, or caller-visible behaviour, this is not indirect work. State
