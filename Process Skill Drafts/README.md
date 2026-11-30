@@ -17,6 +17,9 @@ and bands.
 | 1c: reproduce the defect (sensor) | [reproduce-defect](reproduce-defect/SKILL.md) |
 | 1c/1e: create an implementation plan and generate tasks (guide) | [plan-and-tasks](plan-and-tasks/SKILL.md) |
 | 1d step 2, and 1c/1h after reproduce: turn diagnostic gaps into Operations tasks | [diagnostic-improvements](diagnostic-improvements/SKILL.md) |
+| 1c/1e: define what done means — design, criteria, acceptance tests before code changes | [define-done](define-done/SKILL.md) |
+| 1f before implement: find tasks the same change could solve | [related-tasks](related-tasks/SKILL.md) |
+| 1j: classify work whose customer value is indirect | [classify-indirect](classify-indirect/SKILL.md) |
 
 All skills are single-item: batching and queue draining belong to the
 process runner, not to the skill. The runner also appends the shared
@@ -55,14 +58,28 @@ them, the requirements body is not yet changed.
 - **Internal enhancements are not a separate graph.** 1h separates and routes; the enhancement
   graph is 1e running on `internal-enhancements`. The internal variant differs in two points only:
   out of scope may change scope instead of closing, and internal attachments are already safe.
+- **`verify-quality` predicts the review, it does not repeat it.** Its score is the probability that
+  this change passes `adversarial-review`, read off a checklist of the expectations that decide that
+  review — the highest-value subset of `Review Skill Drafts` and `Smell Mapping Skill Drafts`, not all
+  of them. The Coordinator judges whether that probability is high enough to open the review at all,
+  because a loop-back at review level costs more than one in the implement loop. Gap G2 narrows: no
+  risk-based score threshold is needed any more.
+- **`check-build` is the project's build with every check enabled**: `./c.sh -c -d -s -a` (clang debug
+  with the static analyzer and the address-sanitizer options), then `./b.sh -a -u` (unit tests under
+  those options). `define-done`'s crash drill runs the reproduction and the normal paths under the
+  same flags, so a change that only stops crashing is still unproven. Fuzz and frontend tests are
+  added later.
+- **An empty `ready-for-implementation` is not an alarm in this build** (Gap G6): it means the offered
+  work is done. The wrong state is a feeding queue that still holds work that could fill it, so
+  `priority.yaml` carries `starvation: allowed` with `promote_on_age: never` instead of the unresolved
+  rule, and the runner's job is to run the feeding graphs and report why an empty queue stayed empty.
 
 ## Still open
 
-- Three steps have no draft, and the drafts README cannot supply them: `define-done` (issue-level
-  criteria plus risk-triggered acceptance tests), `related-tasks` (the §1f guide step), and
-  `classify-indirect` plus the §1j generator, which must not be `classify-work-items` because
-  refactoring's value is indirect — it keeps development from slowing down and reduces later defect
-  rate and change risk. Gap G8 in the process definition.
+- `generate-refactoring` (the §1j producer), `review-prepare` (the §1f preparer), `bisect-blame`,
+  `understand-problem`, `design`, `assess-finding`, `group-updates` have no draft. `define-done`,
+  `related-tasks` and `classify-indirect` do now, so Gap G8's first line shrank. Gap G8 in the
+  process definition.
 - `separate-defects` and `scope-check` reuse `classify-work-items` with different outputs; one skill
   with a mode, or two skills, is undecided. Gap G9.
 - The `internal-enhancements` queue that §2a writes into belongs to the Sofa-self project: in this

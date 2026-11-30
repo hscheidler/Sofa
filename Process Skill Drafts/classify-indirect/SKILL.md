@@ -1,0 +1,79 @@
+---
+name: classify-indirect
+description: Classify work whose value to the customer is indirect - refactoring and internal quality work - by the development value it returns, using the same severity, risk, cost and priority scales as the ordinary classify step but judged against different evidence.
+---
+
+# Classify indirect-value work
+
+Classify exactly one item whose value is not customer-facing: refactoring and
+quality work from the statistics steps. Do not implement it and do not propose
+a different restructuring: this is a routing and pricing decision.
+
+`classify-work-items` judges customer impact, and that is not what this work
+returns: refactoring's value is indirect, it keeps development from slowing
+down and it lowers the later defect rate and the later change risk. Judge
+against that, on the same scales. If a level in the injected Project
+vocabulary block has no criteria, or a scale is missing, stop and report a
+configuration error: never classify from level names.
+
+1. Read the item and how it was produced: the statistic that named it
+   (duplicated blocks, dependency and cycle counts, test kill rate, change and
+   defect density), the period it covers, and the components it names. A
+   quality item with no statistic behind it has no evidence: report it as
+   unmeasurable instead of pricing it.
+
+2. Read the component's development weight, because indirect value starts
+   there: how much other work depends on the component — its callers and
+   included-by edges, how often it appears in the touchpoints of other open
+   items, whether its build cost per check dominates the project's loop.
+
+3. Measure the density evidence available to this step: defects filed against
+   the component per change, how often a change to it introduced a defect,
+   how weak its tests are (survivors and unpinned assertions), how much
+   duplicated or cyclic structure the component holds.
+
+4. Value, in one paragraph per factor, each with its number or the reason it is
+   unknown: how much the change makes later work cheaper — fewer touchpoints a
+   later fix must find, lower risk of a later change to this component, fewer
+   build-and-verify rounds and review rounds per later change — and how much of
+   the project's development that component carries.
+
+5. Severity from that value, not from customer impact: the level whose criteria
+   the evidence meets for development being slowed down or later defect and
+   change risk raised. State the criteria that matched. A component nobody
+   works in is low value regardless of how unclean it is: say so, and do not
+   raise severity for its size.
+
+6. Risk from the change's complexity: touchpoints, components, and whether
+   tests exist that will pin behaviour as being preserved. Refactoring has no
+   failing test to reproduce, so its guard is the tests the behaviour already
+   passes: a component with weak or absent tests raises risk, because there is
+   nothing to show behaviour was preserved. Use the level's effects, which set
+   the verification this change gets.
+
+7. Estimate the cost band from the scope: touchpoints, components, tests that
+   must change. Count from the plan, not from the report.
+
+8. Derive priority from indirect value, cost and risk, in that order of weight,
+   against the block's priority scale and its overrides. The budget share for
+   refactoring is set separately so indirect value is not outranked by direct
+   value: do not raise priority to win that share, and say if the item's value
+   is too small to compete for it.
+
+9. Record the boundary: if the change adds, removes or changes a public API, a
+   file format, or caller-visible behaviour, this is not indirect work. State
+   that the item belongs to the enhancement path and leave the decision to the
+   runner rather than re-classifying it here yourself.
+
+10. Record relationships with evidence: which items, defects and statistics
+   this work came from or would resolve, and which items it blocks because it
+   would move the code they touch. Unconfirmed relationships stay candidates.
+
+Return a structured result: the value judgement with its numbers or unknowns
+per factor, severity, risk, cost band, priority, and the confidence you hold,
+each with the criteria matched and the rationale per factor. Report the
+statistics and periods you read, and name the evidence you could not measure,
+because the estimate is compared against actuals later. If a factor needed a
+real trade-off, emit the expert-request block instead of resolving it. Report
+coverage: what you read and what you could not access. The runner-appended
+retrospective and hand-over blocks follow your result.

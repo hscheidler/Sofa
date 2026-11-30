@@ -34,8 +34,13 @@ queues:
   - name: unreproducible-defects
     goal: empty
   - name: ready-for-implementation
-    goal: never-empty
-    starvation: unresolved                # Gap G6: no age-based promotion rule yet
+    goal: work-done            # empty is fine: it means the offered work is done (Gap G6)
+    starvation: allowed        # not an alarm in this build; age-based promotion stays off
+    refill: [external-defects, external-enhancements, internal-issues, internal-enhancements, rework, operations]
+    refill_rule: >-
+       when this queue is empty and any queue in refill is not, run the graphs that feed it;
+       when one of those holds items that cannot move, record the item and the blocker as the
+       reason the queue is empty
     budget_refusal: pause                 # never drained by refusal, see budgets below
   - name: rework
     goal: empty
@@ -55,19 +60,23 @@ steps:
   reproduce:           { mechanism: model, role: sensor, skill: reproduce-defect,     cost: m, retry: { max: 2, delays: [10m, 30m] } }
   diagnostic-coverage: { mechanism: model, role: work,  skill: diagnostic-improvements, cost: s }
   classify:            { mechanism: model, role: route, skill: classify-work-items,   cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
-  classify-indirect:   { skill: unresolved }          # Gap G8: must not be classify-work-items, refactoring's value is indirect
-  define-done:         { skill: unresolved }          # Gap G8: skill not drafted yet
+  classify-indirect:   { mechanism: model, role: route, skill: classify-indirect,      cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
+  define-done:         { mechanism: model, role: work,  skill: define-done,           cost: m, retry: { max: 3, delays: [5m, 15m] } }
   plan-tasks:          { mechanism: model, role: work, skill: plan-and-tasks,         cost: m, retry: { max: 3, delays: [5m, 15m] } }
   worktree:            { mechanism: compute, role: work }
+  related-tasks:       { mechanism: model, role: work,  skill: related-tasks,        cost: s }
   protect-tests:       { mechanism: model, role: sensor, skill: protect-tests,        cost: m }
   implement:           { mechanism: model, role: work, skill: implement-chufu,        cost: l }
-  check-build:         { mechanism: compute, role: sensor }   # make + make test in the container
+  check-build:         { mechanism: compute, role: sensor, commands_ref: project_checks.chufu }  # all checks enabled
   verify-done:         { mechanism: model, role: sensor, skill: verify-done,          cost: m }
   verify-quality:      { mechanism: model, role: sensor, skill: unresolved, cost: m }
-                                                            # a project decision, not a gap: the subset of
-                                                            # Review Skill Drafts and Smell Mapping Skill
-                                                            # Drafts that measures quality here. The runner
-                                                            # refuses to run the step until it is chosen.
+                                                            # predicts whether this change passes adversarial-review
+                                                            # and scores a probability, against a checklist of the
+                                                            # expectations that decide that review: the highest-value
+                                                            # subset of Review Skill Drafts and Smell Mapping Skill
+                                                            # Drafts, not all of them. Which subset is a project
+                                                            # decision, so the runner refuses to run the step
+                                                            # until it is chosen.
   review-prepare:      { skill: unresolved }          # Gap G8: §1f step has no skill yet
   adversarial-review:  { mechanism: model, role: sensor, skill: all-review-drafts, cost: l }
                                                             # every review-* draft in Review Skill Drafts/
@@ -99,15 +108,25 @@ processes:
       change scope instead of closing, and attachments are already safe.
   - name: implement                    # 1f
     in: ready-for-implementation
-    graph: worktree -> protect-tests -> implement -> check-build
+    graph: worktree -> related-tasks -> protect-tests -> implement -> check-build
            -> verify-done -> verify-quality -> review-prepare
     out: pull-request
     model_rule: verification steps run under a model different from `implement`
     loop_back:
       sensors: [check-build, verify-done, verify-quality]   # the shape is fixed by these three
-      loops_back_on: unresolved         # Gap G2: which sensor failure returns to `implement`: which failure loops back, and which reopens in rework
-      max_rounds_from_cost_band: true   # estimate-bands.yaml max_iterations
-      test_only_rounds_count: unresolved  # Gap G2: does a round that only changes tests count
+      verify_quality_is_a_prediction: true                  # a probability the change passes the
+                                                            # review, not a grade: no threshold is
+                                                            # configured here
+      review_opened_when: coordinator-judgement             # the Coordinator decides whether the
+                                                            # probability is high enough to run the
+                                                            # full review: a loop-back at review
+                                                            # level costs more than one here
+      loops_back_on: unresolved                             # Gap G2: which failure returns to
+                                                            # `implement` in this workspace and
+                                                            # which closes the task and files a
+                                                            # fresh item in `rework`
+      max_rounds_from_cost_band: true                       # estimate-bands.yaml max_iterations
+      test_only_rounds_count: unresolved                    # Gap G2
   - name: validate-and-merge           # 1g
     in: pull-request
     graph: adversarial-review -> merge
@@ -117,6 +136,20 @@ processes:
     gates: []                           # no CI on Codeberg (Gap G4), no human approval in the MVP
     merge_queue: absent                 # deferred at this implementation stage (Gap G3):
                                         # `merge` runs one change at a time, no rebase or bisect
+
+# --- Project checks ----------------------------------------------------
+# `check-build` is the project's own build with every check enabled, run in the
+# container: Chufu is linux only and its build scripts are in the repository.
+project_checks:
+  chufu:
+    container: one Docker container with b-tree-devtools mounted   # linux only
+    commands:
+      - { name: build-checks, cmd: "./c.sh -c -d -s -a", expect: clean,
+          note: clang debug build with the static analyzer and the address-sanitizer options }
+      - { name: unit-tests, cmd: "./b.sh -a -u", expect: clean,
+          note: unit tests run with the address-sanitizer options }
+    any_diagnostic_is_a_failure: true   # a sanitizer or analyzer diagnostic fails the step
+    extend_later: [fuzz testing, frontend tests]
 
 # --- Budgets -----------------------------------------------------------
 budgets:
@@ -190,4 +223,4 @@ absent:
     target, re-verify and bisect of a failing batch; `merge` runs one change at a time
   - >-
     CI gate (Gap G4): Chufu has no CI on Codeberg and Beads gates watch GitHub only, so
-    build plus `make test` in the container is the check
+    `check-build` runs the project's checks itself in the container (see project_checks.chufu)

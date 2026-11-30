@@ -24,7 +24,7 @@ triggers. Graphs below name queues, never positions.
 | `internal-issues` | operators, agents, alarms, CI and deployment adapters, 2a | 1h | empty |
 | `internal-enhancements` | 1h routes defects from `internal-issues`; 2a writes from the Sofa-self project | 1e (internal variant) | empty |
 | `unreproducible-defects` | 1c, 1h | 1d | empty |
-| `ready-for-implementation` | 1c, 1e, 1h, 1i, 1j, MVP import | 1f | never empty; budget refusal pauses, see §5 |
+| `ready-for-implementation` | 1c, 1e, 1h, 1i, 1j, MVP import | 1f | may be empty when the work is done, see §5; budget refusal pauses, see §5 |
 | `rework` | 1f verification loop, 1g review failure | 1f | empty, `Urgent` priority |
 | `operations` | 1c diagnostic coverage, 1d | 1f | empty |
 | `ktlo` | scheduled scan (compute), CVE event | 1i | empty |
@@ -89,16 +89,16 @@ that exists yet — they are listed in Gap G8.
 | `understand-problem` | Find the problem behind the request | model · work | (open) | `m` | problem statement |
 | `design` | Design the best solution | model · work | (open) | `l` | design document |
 | `classify` | Classify, prioritize, estimate | model · route | `classify-work-items` | `s` | severity, likelihood, risk, priority, cost band |
-| `classify-indirect` | Classify work with indirect customer value | model · route | **not yet drafted** | `s` | same fields, judged against indirect value |
-| `define-done` | Define "done" for the issue | model · work | **not yet drafted** | `m` | `done_criteria[]`, pre-implementation acceptance tests where risk says so |
+| `classify-indirect` | Classify work with indirect customer value | model · route | `classify-indirect` | `s` | same fields, judged against indirect value |
+| `define-done` | Define "done" for the issue | model · work | `define-done` | `m` | `done_criteria[]`, pre-implementation acceptance tests where risk says so |
 | `plan-tasks` | Implementation plan and tasks | model · work | `plan-and-tasks` | `m` | tasks with work description and per-task criteria |
 | `worktree` | Create the isolated workspace | compute | none (git worktree) | `none` | workspace |
-| `related-tasks` | Tasks the same change could solve | model · work | **not yet drafted** | `s` | extra tasks pulled into this change |
+| `related-tasks` | Tasks the same change could solve | model · work | `related-tasks` | `s` | extra tasks pulled into this change |
 | `protect-tests` | Current tests guard against this change | model · sensor | `protect-tests` | `m` | added tests, verdict; tests may not be weakened |
 | `implement` | Implementation | model · work | `implement-chufu` | `l` | the change |
-| `check-build` | Format, lint, build, unit tests | compute | none | `none` | failures fed back to the implementer |
+| `check-build` | Format, lint, build, unit tests | compute | none (`./c.sh -c -d -s -a`, `./b.sh -a -u`) | `none` | failures fed back to the implementer |
 | `verify-done` | Success against each "done" criterion | model · sensor | `verify-done` | `m` | one score per criterion |
-| `verify-quality` | Code quality | model · sensor | a subset of the review and smell-mapping drafts | `m` | quality scores |
+| `verify-quality` | Predicts the review verdict | model · sensor | a subset of the review and smell-mapping drafts | `m` | probability the change passes `adversarial-review`, against a checklist of the expectations that decide it |
 | `bisect-blame` | Which change introduced the defect | model · sensor | (open) | `m` | blamed change marked defective |
 | `review-prepare` | Code review preparation | model · work | (open) | `m` | review evidence in the pull request |
 | `adversarial-review` | Adversarial code review | model · sensor | review drafts | `l` | verdict, rework or continue |
@@ -192,14 +192,23 @@ The steps after `check-build` run under a **different model** than `implement`, 
 model from cheating". Exceeding the configured maximum of failures triggers the message board or a
 human.
 
-**Gap G2 — the failure rule of the verify loop.** The loop's shape is fixed by its three sensors:
-`check-build` (compute), `verify-done` (one signal per "done" criterion), `verify-quality` (scores).
-What is not defined is (a) what makes a `verify-quality` score a failure — §Goals needs effort
-proportional to risk, so the threshold must be a function of the risk classification, not one
-project-wide constant, (b) which failure loops back to `implement` inside the same workspace and
-which closes the task and files a fresh item in `rework`, and (c) whether a round that only changes
-tests counts against the same maximum. Encoded in the MVP config as `loop.sensors` (fixed) and
-`loop.failure_rule` (unresolved).
+**Gap G2 — the failure rule of the verify loop, narrowed.** The loop's shape is fixed by its three
+sensors: `check-build` (compute), `verify-done` (one signal per "done" criterion), `verify-quality`
+(a prediction, see below). What is not defined is (a) which failure loops back to `implement`
+inside the same workspace and which closes the task and files a fresh item in `rework`, and (b)
+whether a round that only changes tests counts against the same maximum. Encoded in the MVP config
+as `loop_back.sensors` (fixed) and `loop_back.loops_back_on` plus `test_only_rounds_count`
+(unresolved).
+
+**Decision — `verify-quality` predicts the review, it does not repeat it.** Repeating the whole
+adversarial review inside the loop costs more than the loop saves: a loop-back at review level is
+the expensive path. So `verify-quality` states a probability that this change would pass
+`adversarial-review`, against a checklist of the expectations that decide that review — the
+highest-value checks from `Review Skill Drafts` and `Smell Mapping Skill Drafts`, not all of them.
+The Coordinator makes the judgement call whether the probability is high enough to open the
+review at all: a low probability keeps the change in the implement loop, where another round costs
+less than a failed review would. The checklist is a project decision; the step is a sensor because
+its score feeds that judgement, not because it gates on a threshold.
 
 ### 1g. Pull request validation
 
@@ -209,8 +218,10 @@ ci-wait (gate, only when the project has CI) → adversarial-review ⊣ [fail �
 ```
 
 Human approval is required for all pull requests or by rule: changed paths, size, or a risk
-classification made by the review step. In the MVP there is no CI on Codeberg: build plus `make test`
-in the container is the check, so `ci-wait` is absent.
+classification made by the review step. In the MVP there is no CI on Codeberg: the project's checks
+run in the container, `./c.sh -c -d -s -a` (clang debug build with the static analyzer and the
+address-sanitizer options) and `./b.sh -a -u` (unit tests under the address-sanitizer options), so
+`ci-wait` is absent; fuzz and frontend tests are added later.
 
 **Gap G3 — the merge queue, deferred.** §1g requires serialization (rebase onto the current target,
 re-verify, bisect a failing batch). The MVP has one project, one merge slot and no CI, so the merge
@@ -313,6 +324,15 @@ by refusal. When remaining budget cannot cover the cheapest ready task: raise an
 does not grow unboundedly. If the provider reports when its budget resets, unpause automatically at
 that time; otherwise the alarm is the action the operator takes.
 
+**Decision — an empty `ready-for-implementation` is not an alarm in this build.** It means the
+offered work is done. The wrong state is an input queue that still holds work that could fill it:
+when the queue is empty and any feeding queue (`external-defects`, `external-enhancements`,
+`internal-issues`, `internal-enhancements`, `rework`, `operations`) is not, the runner runs the
+feeding graphs; when one of those holds items that cannot move, it records the item and the
+blocker that holds it as the reason the queue is empty. Age-based promotion is off here —
+`priority.yaml` carries that state rather than a rule — so Gap G6 stays open for the case where
+items really do wait behind each other.
+
 Verified November 2026, LiteLLM:
 
 - Budgets are enforced against spend read from a database, so they need a database (Postgres) in
@@ -364,7 +384,9 @@ for the evidence. Each line is a component of the thin process runner in Appendi
    claim (`--claim`, or `bd update <id> --claim`).
 2. **Ordering beyond priority.** Priority is a fixed integer 0–4, so the project's scale is a
    config mapping, and the starvation rule (age → promotion) is a runner rule. **Gap G6**: no
-   anti-starvation rule exists; `priority.yaml` carries `starvation: unresolved`.
+   anti-starvation rule exists; `priority.yaml` carries the state instead, and §5 says an empty
+   `ready-for-implementation` is a normal state in this build — the runner's job is to run the
+   feeding graphs and to report why an empty queue stayed empty.
 3. **Budget ledger and pause.** §5 above: the ledger, the refusal alarm, and unpause at
    `budget_reset_at`.
 4. **Concurrency and agent pools.** Limits per project, queue, model provider and shared resource;
@@ -393,13 +415,13 @@ for the evidence. Each line is a component of the thin process runner in Appendi
 | # | Gap | Where | Status |
 |---|---|---|---|
 | G1 | Queue ownership per project vs per installation | §1 | Deferred with multi-tenancy; the encoding must stay stable |
-| G2 | The verify loop's failure rule: the risk-based score threshold, which failures loop back vs. go to `rework`, whether test-only rounds count | §1f | Open — needs a rule per sensor |
+| G2 | The verify loop's failure rule: which failures loop back vs. go to `rework`, whether test-only rounds count | §1f | Narrowed: `verify-quality` is a review prediction the Coordinator judges, so no score threshold is needed (see §1f). Open: which failure loops back vs. reopens in `rework`, and whether test-only rounds count |
 | G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Out of scope at this implementation stage; open in the requirements |
-| G4 | `ci-wait` needs a CI gate; Beads gates watch GitHub (`gh:run`, `gh:pr`) and Chufu is on Codeberg | §1g | MVP uses build plus `make test` in the container; the adapter is a future component |
+| G4 | `ci-wait` needs a CI gate; Beads gates watch GitHub (`gh:run`, `gh:pr`) and Chufu is on Codeberg | §1g | MVP runs the project's checks itself: `./c.sh -c -d -s -a` then `./b.sh -a -u` in the container, all checks enabled; fuzz and frontend tests are added later |
 | G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Runner owns deadlines |
-| G6 | No anti-starvation rule for `ready-for-implementation`, which must never be empty | §3b, `priority.yaml` | Open — needs an age-based promotion rule |
+| G6 | No anti-starvation rule for `ready-for-implementation`, which must never be empty | §3b, `priority.yaml` | Settled for the prototype: an empty queue means the offered work is done, see §5; age-based promotion stays unresolved for items that wait behind each other |
 | G7 | Budget attribution across flat-rate subscriptions is an estimate, not a measurement | §3 | Flag the estimate in the ledger so experiments do not read it as data |
-| G8 | Steps with no skill drafted. Never drafted: `define-done`, `related-tasks`, `classify-indirect`, `generate-refactoring`, `review-prepare`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates`. Bound by name in the MVP with no draft to copy: `protect-tests`, `implement-chufu`, `verify-done` | §1c–§1j, Appendix B | `define-done`, `related-tasks`, `classify-indirect` are the next drafts; the MVP's three are written when the build starts |
+| G8 | Steps with no skill drafted. Never drafted: `generate-refactoring`, `review-prepare`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates`. Bound by name in the MVP with no draft to copy: `protect-tests`, `implement-chufu`, `verify-done` | §1c–§1j, Appendix B | `define-done`, `related-tasks`, `classify-indirect` drafted in `Process Skill Drafts/`; the rest are still open, and the MVP's three are written when the build starts |
 | G9 | `scope-check` and `separate-defects` reuse `classify-work-items` with different outputs; one skill with a mode or two skills | §1b, §1h | Decide before installing the skills |
 | G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no step: they are enforced on every pull request (§1g `adversarial-review`) and tracked per component | §1g, §1j | Add as configured sensors |
 | G11 | MVP budget metering: strata is flat-rate with no per-request dollar cost, so the ledger can only meter tokens and iterations there, dollars on Copilot | §5, Appendix B | Needs the configured `input_cost_per_token` rate table per pre-selected Copilot variation |
