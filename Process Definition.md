@@ -1,14 +1,13 @@
 # Process Definition
 
-The concrete form of the processes in [Requirements.md](Requirements.md) §1a–§1j and §2a–§2d.
-One registry of queues, one registry of steps, the step graph of each process, the gates, the
-budgets, the triggers. Written so that the process runner can read it and so that every
+The concrete form of §1a–§1j and §2a–§2d of [Requirements.md](Requirements.md): one registry of
+queues, one registry of steps, the step graph of each process, the gates, the budgets, and the
+division of labour between the work-item store and the process runner. Written so that every
 under-specified point shows up as a gap instead of being papered over in prose.
 
 Points where the requirements leave a choice are marked **Decision** with the reason. Points the
-requirements do not settle are marked **Gap** and collected at the end. The MVP subset that
-[Appendix B](Requirements.md) actually runs is encoded in
-[Project Configuration/process.mvp.yaml](Project%20Configuration/process.mvp.yaml).
+requirements do not settle are marked **Gap** and collected in §7. The subset the MVP runs is
+encoded in [Project Configuration/process.mvp.yaml](Project%20Configuration/process.mvp.yaml).
 
 ## 1. Queues
 
@@ -193,7 +192,7 @@ merge: serialized by the merge queue; rebase onto current target and re-verify;
 
 Human approval is required for all pull requests or by rule: changed paths, size, or a risk
 classification made by the review step. In the MVP there is no CI on Codeberg: build and `make test`
-in the container is the gate ([Appendix B](Requirements.md)), so `ci-wait` is absent and `merge`
+in the container is the check ([Appendix B](Requirements.md)), so `ci-wait` is absent and `merge`
 follows the compute step.
 
 **Gap G3 — the merge queue is not specified as a step graph.** §1g describes it in one sentence;
@@ -300,7 +299,22 @@ for the evidence. Each line is a component of the thin process runner in Appendi
 12. **Retry with increasing delays, and the failed-work queue.**
 13. **Untrusted-label inheritance** along links. Nothing in Beads propagates labels.
 
-## 6. Gaps exposed by writing this down
+## 6. Budgets
+
+| Ledger | Scope | Rule |
+|---|---|---|
+| Project budget | per period | limits which tasks get implemented and total throughput (§Goals) |
+| Queue share | per queue | `priority.yaml budget_shares`: development / refactoring / ktlo, so refactoring and KTLO are not permanently outranked (§1j) |
+| Intake budget | per reporter, per period | a flood of issues cannot use up the project budget (§1a) |
+| Step estimate | per step, before running | band from `estimate-bands.yaml`; the runner reserves the band's `budget_class`, then records `actual_cost` |
+| Step actual | per step run | the number that enters the ledger; attributed to the run, not to the model |
+| Sofa's own budget | separate | Sofa is its own customer (§2a) |
+
+Attribution, per §3: issue cost = sum of task costs, task cost = sum of step runs, waste = cost of
+failed step runs; a flat-rate subscription's dollars are distributed over the steps that used it
+proportional to tokens, and unused quota is waste that is **not** attributed to a task.
+
+## 7. Gaps exposed by writing this down
 
 | # | Gap | Where | Needs |
 |---|---|---|---|

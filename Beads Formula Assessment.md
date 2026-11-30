@@ -1,143 +1,125 @@
 # Beads Formula Assessment
 
-Question: can Sofa's workflow be expressed as a Beads formula, or does it need features Beads
-does not have? Answered against Beads' documentation, November 2026 (the repository moved from
-`steveyegge/beads` to `gastownhall/beads`).
+**Question:** can Sofa's workflow be carried by a Beads formula, or does it need features Beads
+does not have?
+
+**Sources:** Beads docs, read November 2026 — `/workflows/formulas`, `/workflows/gates`,
+`/workflows/molecules`, `cli-reference/ready`, `cli-reference/merge-slot`, `core-concepts/labels`,
+`core-concepts/metadata`. Beads v1.3.4 baseline; repository `gastownhall/beads`.
 
 ## Verdict
 
-A formula carries the **shape of one work item's process** — steps, order, fan-in, async waits,
-optional steps. It does not carry **the factory's decisions**: branching on values discovered
-during the process, budgets, priority policy, scheduling, or the audit trail. Those are the thin
-process runner's job, and the runner is what Appendix B says to build anyway.
+A formula carries **one work item's step graph and its waits**. Sofa needs that shape, so the
+formula vocabulary is worth knowing. It does not carry **the factory**: routing between queues,
+branching on values that only exist after a step ran, budgets, scheduling, the audit trail, or the
+step→skill/model binding. Those are the runner. The recommendation is therefore: use Beads for
+storage, claims, dependency semantics, link types and gates; keep the process graph in the
+runner's own configuration ([process.mvp.yaml](Project%20Configuration/process.mvp.yaml)) and not
+in formulas. The reasons are below, and the same page lists what Beads gives us so that the runner
+stays thin.
 
-For the MVP: do not use formulas. Use plain epics with children and dependencies — Beads' own docs
-say "a formula is optional — any epic with children is a molecule", and everything valuable about
-molecules (`bd ready --mol`, `bd close --continue`, `bd blocked`, `bd mol progress`, gate resume via
-`bd ready --gated`) works on an epic without one. The runner materializes the next step when it
-decides to. A formula would move the graph into TOML while leaving every decision the runner owns
-outside it, and it adds four failure modes of its own (below). Revisit formulas only if the step
-graphs become data-driven across projects.
-
-## What Beads gives us
-
-| Feature | Command / field | Used for |
-|---|---|---|
-| Ready-work query, blocker-aware, sorted | `bd ready --label … --sort priority --claim --json` | Queue drain and atomic claim |
-| Queue filtering | `--label`, `--label-any`, `--label-pattern`, `--label-regex`, `--exclude-label`, `--exclude-type`, `-p/--priority`, `--metadata-field`, `--has-metadata-key`, `-a/--assignee`, `-u/--unassigned` | Queues as labels; see Process Definition.md §1 |
-| Molecules as step graphs | epic + children, `bd dep add`, `bd ready --mol`, `bd close --continue`, `bd mol bond`, `--ref arm-{{name}}` | One issue = one molecule; steps = children |
-| Link types | `blocks`, `parent-child`, `conditional-blocks`, `waits-for`, and non-blocking `related`, `discovered-from`, `replies-to` | `discovered-from` for issues an agent files during a step; `conditional-blocks` for error paths |
-| Gates | `human`, `timer`, `gh:run`, `gh:pr`, `bead`; `[steps.gate]` in formulas; `bd gate check` | CI waits, cooldowns, sign-offs — not polling agents |
-| Exclusive access | `bd merge-slot create/check/acquire/release`, `metadata.holder`, `metadata.waiters` | The merge queue's serialization is a Beads primitive, not ~200 lines of bespoke code |
-| Execution hints | metadata keys `execution_suggested_model`, `execution_reasoning_effort` (`low|medium|high|xhigh`), `execution_agent_type` | Per-step model routing — Beads' own vocabulary, reuse it instead of inventing one |
-| Project memory | `bd remember`, `bd recall` | Appendix B's memory usage |
-| Summarizing old items | `bd mol squash`, `bd mol burn`, wisps | Requirement 7: history searchable without filling context |
-| HTTP work surface | `bd serve` (OpenAPI at `/v0`, claims arbitrated in the SQL server) | The runner talks to one server instead of forking `bd` per call |
-
-## What a formula expresses
+## What a formula actually expresses
 
 ```toml
+formula = "external-defect"
+version = 1
+type  = "workflow"
+
+[vars.work_item]
+required = true
+
 [[steps]]
 id = "reproduce"
-title = "Reproduce the defect"
+title = "Reproduce {{work_item}}"
+description = "…"
 needs = ["classify"]
-
-[steps.gate]              # entry-gate: the step waits for the gate before starting
-type = "bead"
-await_id = "reporter-reply"
-timeout = "24h"
+condition = "{{reproducible}} == true"     # evaluated at POUR time, not at step time
 
 [[steps]]
-id = "approve-deploy"     # exit-gate: this step is the prep work, the gate blocks after it
-type = "gate"
+id = "approve-deploy"
+type = "gate"                            # step is the prep task, gate blocks after it
 [steps.gate]
-type = "human"
+type = "human"                           # human | timer | gh:run | gh:pr | bead
 
 [[steps]]
-id = "deploy"
-needs = ["approve-deploy"]
-
-[[steps]]
-id = "deploy"
-condition = "{{deploy}} == true"     # omitted from the pour when false
-
-[[steps]]
-id = "summarize"
+id = "merge-results"
 needs = ["fan-out"]
-waits_for = "all-children"           # dynamic fan-in on children created at runtime
-
-[[advice]]                           # aspect formulas inject steps cross-cuttingly
-target = "*.deploy"
+waits_for = "all-children"               # fan-in over children created at runtime
 ```
 
-Plus bond points for composition, and `type = "gate"` without a `[steps.gate]` block for a hand-
-resolved wait.
+Step fields per the docs: `id`, `title`, `description`, `needs`, `condition`, `waits_for`,
+`type` (issue type or `"gate"`), `[steps.gate]`, `{{var}}` substitution. Gate fields: `type`,
+`await_id`, `timeout`, `repo`. Formula types: `workflow`, `expansion`, `aspect`.
+`bd cook` → proto, `bd mol pour` → molecule, `bd mol bond` A B [--type parallel|conditional] →
+compound graph, `--ref arm-{{name}}` → dynamic bonding, `--dry-run` → preview.
 
-## What it cannot express
+## Where the formula does not fit
 
-Each line is a requirement in [Requirements.md](Requirements.md) with no Beads counterpart; the
-runner must supply it. Numbered as in Process Definition.md §5.
+| # | Requirement | Formula gap | What carries it |
+|---|---|---|---|
+| 1 | §1a–§1j are ten processes over shared queues; an item enters at a queue decided by its class | A formula instantiates one graph; it cannot move an item between graphs | runner: queue label + `bd ready --label=…` |
+| 2 | Branching on results: reproducible, duplicate verdict, severity, risk, work class | `condition` is evaluated against pour variables at pour time, before any step ran; a step whose dependency was dropped fails validation after v1.3.2 | runner creates the next issues and `bd dep add`s them; or bonds a sub-molecule at the decision point |
+| 3 | Step→skill, model, reasoning effort, sandbox, cost class | formula steps have no model/skill/cost field; `execution_suggested_model`, `execution_reasoning_effort`, `execution_agent_type` are advisory metadata for agents, "capability-tier suggestions, not runtime bindings" | runner config, hints mirrored into `metadata` for observability |
+| 4 | Budgets: per project, per queue share, per reporter at intake, per step estimate vs actual, waste | no cost, budget or consumption concept anywhere in the store (the only `Cost` in the docs is a free-text lint section) | ledger in the runner, joined to step runs |
+| 5 | Priority: project-specific scale, overrides, starvation prevention | priority is one integer 0–4; `--sort` offers `priority`, `hybrid`, `oldest` but no promotion rule and no per-queue share | `priority.yaml` mapping + runner rule (`starvation: unresolved`) |
+| 6 | Deadline-triggered branch: "if the reporter does not answer in time, continue with the second step" | gates wait; `timer` closes when the duration elapses and `gh:*` timeouts escalate rather than act; no timeout semantics beyond `timer` | runner watches deadlines, closes the gate and opens the alternate branch (Gap G5) |
+| 7 | CI wait | gates watch GitHub only: `gh:run` and `gh:pr` via `gh`. Chufu is on Codeberg: no adapter exists | MVP uses build + `make test` in the container as a compute step, no gate ([Appendix B](Requirements.md)) |
+| 8 | Step-run audit: prompts, responses, tool calls, tokens, cost, duration, outcome, skill version, experiment assignment | the audit trail records issue mutations, not model runs; `metadata` can hold the ids | Langfuse traces, joined by step-run id; ids on the bead |
+| 9 | Triggers: interval, calendar, condition, event, manual, push/pull, idempotent | none; `due_at`/`defer_until` park work but nothing fires it | runner |
+| 10 | Pause a project or the installation; adopt running agents after a restart; concurrency limits per project/queue/provider/resource | nothing schedules; `--claim` is atomic but unbounded | runner |
+| 11 | Untrusted-label inheritance along links | nothing propagates labels or metadata | runner |
+| 12 | Retries with increasing delays, then the failed-work queue | none | runner |
 
-1. **Routing on mid-flight values.** A formula's `condition` is evaluated against the *pour's
-   variables*, before the process runs, and a step whose dependency was dropped fails validation.
-   Sofa branches on severity, risk, reproducibility, duplicate verdicts — values that only exist
-   after a step ran. Beads' mechanism for late shape is `bd mol bond` with `--ref`, driven by code.
-   The graph extension is the runner's decision, in every case.
-2. **Budgets and cost.** No cost, budget, or consumption concept anywhere in the issue model.
-3. **Priority policy.** Priority is a fixed integer 0–4; the project's scale is a config mapping
-   and the anti-starvation rule is a runner rule (Gap G6).
-4. **Concurrency and agent pools.** Limits per project, queue, provider and shared resource; pool
-   size between min and max. Nothing schedules.
-5. **Triggers.** Interval, calendar, condition, event, manual, push and pull events, idempotence.
-   `defer_until`/`due_at` park work; no engine fires it.
-6. **Pause and resume.**
-7. **Step-run audit.** The audit trail records issue mutations. Prompts, responses, tool calls,
-   token counts, cost, duration, outcome and skill version belong to Langfuse, joined by step-run
-   id.
-8. **Deadline-triggered branches.** `bd gate check` closes a gate when its condition is met; a
-   `gh:*` timeout escalates, a `timer` gate has no timeout semantics beyond waiting. "If the
-   reporter does not answer in time, continue with the second step" is a branch, and a gate cannot
-   carry one (Gap G5) — the runner watches deadlines.
-9. **Label inheritance along links.** Nothing propagates `sofa:untrusted` to derived items — the
-   security requirement is unmet by the tracker.
-10. **Rollback and roll-forward of policy.** Skill and model versions per step run are ours.
+## What Beads gives us — keep, do not rebuild
 
-## Beads traps found while reading
+| Feature | Use |
+|---|---|
+| Epic + children = molecule; steps flow through `bd ready` | one Sofa issue = one molecule; tasks and plan steps are its children |
+| `blocks`, `parent-child`, `conditional-blocks`, `waits-for` blocking; `related`, `discovered-from`, `replies-to` non-blocking | `conditional-blocks` is the error-handling path (§1f loop-back); `discovered-from` is how an agent files an issue it found during a step (§1h) |
+| `bd ready --label … --label-any … --label-pattern 'sofa:q-*' --exclude-label … --metadata-field k=v --has-metadata-key … --sort priority|hybrid|oldest --limit -n --unassigned --claim --json` | queue drain and atomic claim in one step |
+| `bd ready --mol <id>`, `--gated`, `--parent` | resume the right molecule after a gate closed |
+| `bd blocked`, `bd dep tree`, `bd mol show --parallel`, `bd mol progress` | the dashboard's blocked-work and throughput views |
+| `bd close <id> --continue`, `--reason`; closing the last step closes the root when the root is a poured molecule or a `template` epic, otherwise `bd epic close-eligible` | step sequencing without the runner guessing the next step. Note: `bd close` refuses when actor ≠ assignee; with `--json` the entry names the root or the reason |
+| `bd gate create/add-waiter/check/resolve`, `[steps.gate]` | interview loops, cooldowns, human sign-off — waits, not polling agents |
+| `bd merge-slot create/check/acquire/release`, `metadata.holder`, priority-ordered `metadata.waiters` | the merge queue's exclusive-access primitive; build rebase-onto-target, re-verify and bisect on top of it (Appendix A updated) |
+| `bd remember` / recall | project memory (§7), used by Appendix B |
+| wisps, `bd mol squash`, `bd mol burn`, `template` label | ephemeral bookkeeping, and history summarized instead of filling context |
+| `bd serve` (OpenAPI at `/v0`, claims arbitrated in the SQL server, token-file auth, loopback) | one transport for the runner instead of forking `bd` per call. Note: hooks and the per-command auto-commit do **not** run under `bd serve` |
+| `metadata` as arbitrary JSON | the Sofa extension block, kept out of core fields (Beads' own project charter says prefer metadata over new native fields) |
 
-- **Unknown keys in TOML are dropped silently.** Verify with `bd formula show <formula> --json`
-  before pouring. A silent drop is how a gate or a condition disappears.
-- **Gas Town issue types need registration.** `merge-request`, `convoy`, `molecule`, `gate`,
-  `event`, `agent`, `role`, `rig` are listed in `--help` but rejected until `bd config set
-  types.custom` (or `types.custom` in `.beads/config.yaml`) names them; a step type that is neither
+## Traps found while reading
+
+- **Custom issue types need registration.** `merge-request`, `convoy`, `molecule`, `gate`, `event`,
+  `agent`, `role`, `rig` are advertised in `--help` but rejected until
+  `bd config set types.custom` names them (issue #1727); a formula step type that is neither
   built in nor registered falls back to `task` with a warning. Core types: `bug, task, feature,
   chore, epic, decision, spike, story, milestone` plus system types `message, molecule, gate,
   event`.
-- **Gates watch GitHub only.** `gh:run` and `gh:pr` use `gh`. Chufu is on Codeberg: there is no
-  adapter, so the CI gate cannot exist there (Appendix B replaces it with build plus `make test`
-  in the container).
-- **Cross-rig bead gates never resolve on their own** and prefix routing cannot open a proxied
-  target rig ([#5861](https://github.com/gastownhall/beads/issues/5861)). Single rig for the MVP,
-  so this does not bite now, but multi-project work must not rely on it.
-- **A `timer` gate counts from the pour**, not from when its blockers close: an exit-gate timer
-  runs alongside its preparation task. Right for a cooldown, wrong for a deadline-after-an-event.
-- **`bd close` refuses when the actor is not the assignee** and a completed molecule root stays
-  open when pinned or blocked; with `--json` the step's entry names the root or the reason. The
-  runner must handle the root-not-closed case, not assume it.
-- **Step-completion hooks are not runnable formula actions.** `on_complete.run` is not a formula
-  field; the historical example was invalid. Do not plan side effects on step completion.
-- **Hooks and auto-commit do not run under `bd serve`**, and an HTTP claim does not fire
-  `on_update`. Anything the runner wants on a mutation must be in the runner, not a hook.
-- **Untrusted text must never reach a gate's `await_id` or a gate reason verbatim** — gates are
-  evaluated against the real world and their reasons are rendered into agent context.
+- **Cross-rig bead gates never resolve on their own**, and prefix routing cannot open a proxied
+  target rig (issue #5861). Multi-project work must not rely on either.
+- **A `timer` gate counts from when the molecule is poured**, not from when its blockers close. An
+  exit-gate timer runs *alongside* its task. Fine for a cooldown, wrong for a deadline-after-event.
+- **`waits_for = "all-children"` / `"any-children"` need `needs`** naming the spawner; a bare gate
+  with neither is rejected at cook time.
+- **Steps run in parallel unless `needs` says otherwise**, and a numbered title does not create
+  sequence. Dependency direction reads "B needs A": `bd dep add B A`.
+- **`metadata` values are not propagated by any link**, and `--metadata-field` matches
+  top-level string fields only — hence the queue-as-label decision in
+  [Process Definition.md](Process%20Definition.md).
 
 ## Consequence for Appendix B
 
-Adopting formulas now would buy a declarative graph file and `bd mol pour`, at the cost of: no
-runtime branching, no budgets, no deadline branches, no audit, no routing policy, plus the silent
-key-drop failure mode. The thin runner is the same code either way, so the graph definition lives
-in the runner's own configuration ([process.mvp.yaml](Project%20Configuration/process.mvp.yaml))
-and survives the planned switch to SQLite unchanged, which a formula would not.
+Adopt from Beads: the store, epic/child structure, link types, labels as queues, gates for the
+interview and human decisions, `bd merge-slot`, `bd remember`, `bd serve` as transport.
 
-Adopt from Beads instead: epics, dependency and link types, labels as queues, gates where a wait is
-real, `bd merge-slot` for the merge queue, `execution_*` metadata keys, `bd remember`,
-`bd mol squash`, and `bd serve` as the runner's transport.
+Build in the runner: the process graph, queue draining, budget ledger, priority mapping and
+starvation, deadline-triggered branches, retries and the failed-work queue, step→skill/model
+binding, agent pools and concurrency limits, triggers, pause/resume, audit join, untrusted-label
+inheritance. That is the "thin bespoke process runner" of Appendix B, and its duties are
+enumerated in [Process Definition.md §5](Process%20Definition.md).
+
+Do not adopt formulas now: they would carry neither the queue level nor the mid-flight branching,
+and every reason to keep the graph outside Beads is also a reason to keep it in the runner's own
+config — where the MVP can read it, and where switching to SQLite per Appendix B does not force a
+rewrite. Reconsider only if graphs become shared across projects, where `bd cook` +
+`bd mol bond --ref` could then carry fan-out.
