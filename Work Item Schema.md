@@ -54,8 +54,9 @@ item is not offered for work.
                      "scenario": "command or minimal input set", "test_ref": "test that acts as the sensor",
                      "environment": "os, compiler, build flags, version under test",
                      "observed": "outcome", "expected": "outcome with its source",
-                     "protected": true, "questions": [ "what the reporter must answer" ] },
-  "diagnostic_gaps": [ "missing log field, metric, or contract assertion" ],
+                     "protected": true, "questions": [ "what the reporter must answer" ],
+                     "external_info_used": false },
+  "diagnostic_gaps": [ "missing log field, metric, or contract assertion" ],  # consumed by diagnostic-improvements
   "step_runs":    ["trace-ref …"],
   "links":        { "pull_request": "url or external_ref" },
   "schema_version": 1
@@ -72,6 +73,11 @@ Rules:
 - `done_criteria` entries are linked in Beads with the `validates` dependency
   type to the test that encodes them; the implementing task's step cannot
   change those tests (§1f protected-path rule).
+- `reproduction` is written by the reproduce step (1c, 1h) and is the input to
+  `diagnostic-improvements`: that skill also runs on a *reproduced* defect when
+  `external_info_used` is true, because the factory needed information its own
+  diagnostics do not produce. `diagnostic_gaps` are recorded, never filed as
+  items, by the reproduce step.
 - `severity`, `risk` and `cost_estimate` levels must exist in the project's
   vocabulary configuration; classifying against a level whose definition has
   no criteria is an error.
