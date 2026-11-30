@@ -36,9 +36,13 @@ Defects you find along the way are filed as new work items, not fixed here.
    the kind: missing information (which question the reporter must answer),
    environment mismatch (which fact differs), or current build no longer shows
    it (which version was tested). Do not close anything yourself.
-7. Record what would have made the next occurrence reproducible: the missing
-   diagnostic, log field, metric, or API contract assertion. That is what the
-   operations tasks are built from.
+7. Record what would have made the next occurrence detectable and diagnosable
+   from the system's own output: the missing diagnostic, log field, metric,
+   or API contract assertion. Record these as gaps on this item only; the
+   Operations tasks come from the diagnostic-improvements step, not here.
+   State explicitly whether reproducing needed information the code base does
+   not produce itself (a reporter's log, dump, or manual inspection): that is
+   what triggers the operations step even on a defect that reproduced.
 8. File every other defect you observed with its evidence and the queue its
    origin implies (external artifacts re-enter external intake; findings from
    reading this code base go to internal intake). Link each to this defect

@@ -16,6 +16,7 @@ and bands.
 | 1b/1h: identify duplicates | [identify-duplicates](identify-duplicates/SKILL.md) |
 | 1c: reproduce the defect (sensor) | [reproduce-defect](reproduce-defect/SKILL.md) |
 | 1c/1e: create an implementation plan and generate tasks (guide) | [plan-and-tasks](plan-and-tasks/SKILL.md) |
+| 1d step 2, and 1c/1h after reproduce: turn diagnostic gaps into Operations tasks | [diagnostic-improvements](diagnostic-improvements/SKILL.md) |
 
 All skills are single-item: batching and queue draining belong to the
 process runner, not to the skill. The runner also appends the shared
@@ -51,3 +52,13 @@ to the same experiment. See [2c. A/B Experiments for Skill Changes](../Requireme
   must run first in both processes; 1c lists classify before plan, 1e lists it
   before "Define done" and plan. State the dependency in the process
   definition, not in the skill.
+- The Operations queue has one producer in [Requirements.md](../Requirements.md):
+  1d's second step, for defects that failed to reproduce. Diagnostic gaps found
+  elsewhere have no consumer. Suggested insertion, after the reproduce step in
+  1c and 1h:
+  `- Step (sensor): Diagnostic coverage. When reproduction needed information
+  the code base does not produce itself, or left diagnostic gaps, create
+  Operations tasks for the diagnostics that would have made the next
+  occurrence detectable and diagnosable at the customer.`
+  and change 1d's second step to run the same skill rather than re-deriving the
+  improvements. The skill, not this note, decides what a task is.
