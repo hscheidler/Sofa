@@ -313,17 +313,42 @@ by refusal. When remaining budget cannot cover the cheapest ready task: raise an
 does not grow unboundedly. If the provider reports when its budget resets, unpause automatically at
 that time; otherwise the alarm is the action the operator takes.
 
-Verified November 2026, LiteLLM: budgets are enforced against spend read from a database, so a
-DB-less proxy fails open — `max_budget` is skipped and a warning is logged once at startup, and
-requests keep being served past the limit. Budgets therefore need a database (Postgres) in this
-build. The reset time is readable: `/key/info` returns `model_max_budget_usage[].budget_reset_at`
-(ISO 8601 UTC, since v1.107.0), `GET /provider/budgets` returns per-provider `budget_limit`,
-`spend`, `time_period`, `budget_reset_at`, and the Prometheus metric
-`litellm_provider_remaining_budget_metric{api_provider=…}` gives remaining dollars. Exceeding a
-budget is a 422 with `"type": "budget_exceeded"` — that is the signal that triggers the alarm.
-Per-tag budgets exist (`/tag/new` with `max_budget`, `budget_duration`) but are Enterprise, so the
-ledger stays ours: one budgeted virtual key per (project, provider), our own per-step attribution.
-A window opens with the first request that finished on a model, not on a calendar boundary.
+Verified November 2026, LiteLLM:
+
+- Budgets are enforced against spend read from a database, so they need a database (Postgres) in
+  this build: a DB-less proxy fails open — `max_budget` is skipped, a warning is logged once at
+  startup, and requests keep being served past the limit. Key, team and user budgets are
+  unavailable there at all, since virtual keys cannot be resolved without a database.
+- The reset time is readable, so unpause can be automatic: `/key/info` returns
+  `model_max_budget_usage` with a `budget_reset_at` per modelled budget (ISO 8601 UTC, added in
+  v1.107.0), plus a top-level `budget_reset_at` for the overall `budget_duration` budget. The
+  Prometheus side is better for the runner: `litellm_remaining_api_key_budget_metric` and
+  `litellm_api_key_budget_remaining_hours_metric` per key, and
+  `prometheus_initialize_budget_metrics: true` emits them for every key every 5 minutes, so a key
+  that is parked still reports its remaining dollars and hours to reset. `litellm_provider_remaining_budget_metric`
+  exists only when provider budget routing is configured.
+- A budget window opens with the first request that finished on a model, even a $0 one, and lasts
+  `time_period` from that moment — not a calendar boundary. So "monthly" is not the month: pin the
+  ledger's period to the reset timestamps, not to the wall clock.
+- The exceeded signal has a type but no stable code: `"type": "budget_exceeded"` (429 on an
+  internal-user model budget, 401 on an end-user budget, an `ExceededTokenBudget` detail string on a
+  key). Match on the type, not the status.
+- Budget reservation is on by default: LiteLLM estimates the request's maximum cost from the body and
+  the model's pricing, reserves it, and rejects before the provider is called. The estimate uses
+  `max_tokens` when present, otherwise a built-in static guess, so the runner declares
+  `default_estimated_output_tokens[_per_model]` per key from observed output distributions: an
+  under-declaration admits too much concurrent work and overruns the window, an over-declaration
+  refuses work the window could have served.
+- Multiple windows on one key are supported through `budget_limits` (for example $10/24h and
+  $100/30d), tracked and reset independently. That is how a daily guardrail and a monthly ceiling
+  are carried at once.
+- Models configured with `input_cost_per_token: 0` **and** `output_cost_per_token: 0` explicitly skip
+  budget checks entirely, and unpriced models are not treated as free. This is the trap for this
+  build: the local strata endpoint is free, so the gateway cannot stop it. Strata work is metered by
+  the runner (tokens and iterations), dollars only on the metered Copilot path — Gap G11.
+- One budget per (project, provider) as a budgeted virtual key: per-tag budgets exist
+  (`/tag/new` with `max_budget` and `budget_duration`) but are Enterprise, so the ledger and its
+  per-step attribution stay ours.
 
 Attribution, per §3: issue cost = sum of task costs, task cost = sum of step runs, waste = cost of
 failed step runs; a flat-rate subscription's dollars are distributed over the steps that used it

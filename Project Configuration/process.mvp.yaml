@@ -124,12 +124,20 @@ budgets:
     pause_graphs: feeding-ready-for-implementation
     unpause:
       when_reported_by_provider: true   # LiteLLM reports the reset time
+      read_reset_from: ["/key/info model_max_budget_usage[].budget_reset_at",
+                        "/key/info top-level budget_reset_at",
+                        "litellm_api_key_budget_remaining_hours_metric"]
       otherwise: manual                 # the alarm is the action the operator takes
-    metering_needs_database: true       # LiteLLM budgets are enforced against spend read
-                                        # from a database; DB-less fails open
-    read_reset_from: ["/key/info model_max_budget_usage[].budget_reset_at",
-                      "GET /provider/budgets"]
-    exceeded_signal: { http: 422, type: budget_exceeded }
+    match_signal_on: error_type         # "budget_exceeded"; the status code varies by budget level
+    metering_needs_database: true       # budgets are enforced against spend read from a database;
+                                        # a DB-less proxy fails open
+    period_from_reset_not_calendar: true  # a window opens with the first finished request on the
+                                        # model, then lasts time_period
+    reservation: enabled                # LiteLLM reserves an estimated cost per request; the
+                                        # estimate is only as good as max_tokens or the declared
+                                        # default_estimated_output_tokens, measured per model later
+    free_models_skip_checks: true       # explicit input_cost_per_token: 0 and output_cost_per_token:
+                                        # 0 bypass budgets, so strata cannot be capped here
   projects:
     chufu:
       total: unresolved                 # operator sets it
