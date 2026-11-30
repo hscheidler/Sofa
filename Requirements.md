@@ -335,7 +335,7 @@ All agents provide a retrospective of their task. Other models can review the ta
 - **Step:** Generate issues to improve model routing.
 - **Step (sensor):** Compare actual cost against estimates. Improve the estimation process.
 - **Step:** Create experiments for model or skill changes.
-- **Output queue:** Enhancements. Here changes are reviewed against project goals and can get a human review.
+- **Output queue:** internal-enhancements. Here changes are reviewed against project goals and can get a human review.
 
 This creates issues for Sofa itself. Sofa is therefore its own customer and needs its own budget.
 
@@ -441,7 +441,7 @@ Scheduling:
 - The number of agents for a queue scales with the waiting work between a configured minimum and maximum.
 - Processes can be triggered by a fixed interval, a calendar schedule, a condition check, an event, or manually. Because events can arrive more than once, triggered actions must be safe to repeat. We have both push and pull events, e.g. a pull event could be an empty implementation ready queue and trigger more external defect reviews, a push event could be too many rework tasks trigger a pause of all processes that create more implementation ready tasks.
 - An operator can pause all work of a project or of the whole installation at once.
-- The coordinator can adapt to bottlenecks, e.g. too much work in progress triggers reduction of new issues/tasks being picked up. Too many unreviewed changes triggers a shift of budget from development to review. CI overload because too many mergesets break the build and disection is too expensive triggers increased quality bar for code reviews.
+- The coordinator can adapt to bottlenecks, e.g. too much work in progress triggers reduction of new issues/tasks being picked up. Too many unreviewed changes triggers a shift of budget from development to review. CI overload because too many mergesets break the build and bisection is too expensive triggers increased quality bar for code reviews.
 
 Reliability:
 
@@ -470,7 +470,7 @@ Budgets and models:
 - When a model or model version changes, the skills and process definitions that use it are checked again against the benchmark sets before the new model does live work.
 - Relevant budgets: 
   - CPU on service hosts limits how many agents can run in parallel
-  - Rate limits per serive provider determine the max number of parallel agents using a model from that provider
+  - Rate limits per service provider determine the max number of parallel agents using a model from that provider
   - Rate limits per model determine the max number of parallel agents using that model
   - Token budgets per model and per service provider per time determine how many steps can be executed with that model/provider per time.
 
@@ -483,7 +483,7 @@ a) Triage
   - Report idle when the backlog is finished; identify blockers when work remains and alarm on a stall or a missed deadline.
   - Trigger an alarm if budget is zero
 b) Pick the right model for the task
-  - Each task is classified for its complexity. Maybe the estimated effort is sufficient for that, but there might be low-complexity tasks that just require a lot of work, and we might need an additiona complexity attribute. Each step has a prefered model variant per complexity, e.g. for implementation task of low complexity use Opus 4.8 High, for implementation task of high complexity use Fable 6.2 Medium. These are initially a preference in configuration and are updated by experiments. If multiple models can handle the task step, pick the lowest cost in $, if there is still no winner, pick lowest wall clock time.
+  - Each task is classified for its complexity. Maybe the estimated effort is sufficient for that, but there might be low-complexity tasks that just require a lot of work, and we might need an additional complexity attribute. Each step has a preferred model variant per complexity, e.g. for implementation task of low complexity use Opus 4.8 High, for implementation task of high complexity use Fable 6.2 Medium. These are initially a preference in configuration and are updated by experiments. If multiple models can handle the task step, pick the lowest cost in $, if there is still no winner, pick lowest wall clock time.
 
 ## 6. Security
 
@@ -553,7 +553,7 @@ The requirements above do not name tools. This table lists open source component
 
 ## Appendix B. Minimum implementation to experiment
 
-The experiment runs one installation against [Chufu](https://codeberg.org/hscheidler/Chufu) on Linux, in a Docker container with b-tree-devtools mounted. Its only imported input is Chufu's own `TODO.md`; no external tracker, sanitizer or agent sandbox is required for this trusted-input experiment. This is not a decision about which third-party scanners or sandboxes to use for external inputs (§6).
+The experiment runs one installation against [Chufu](https://codeberg.org/hscheidler/Chufu, or ../b-tree) on Linux, in a Docker container with b-tree-devtools mounted. Its only imported input is Chufu's own `TODO.md`; no external tracker, sanitizer or agent sandbox is required for this trusted-input experiment. This is not a decision about which third-party scanners or sandboxes to use for external inputs (§6).
 
 ### Milestone 1: run Chufu's backlog
 

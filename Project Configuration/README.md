@@ -19,7 +19,34 @@ Contract:
 - Display names are configurable (localization): the internal name is the
   stable key; `display` is what the Workbench and trackers show.
 - The runner validates: unique names, criteria reference observable facts,
-  effects name real gates or queues.
+  effects name real ids and every effect key appears in the table below. An
+  effect whose value does not resolve fails activation (§Configuration:
+  validated before it becomes active).
+
+### Effect keys
+
+Effects are machine-readable on purpose: the runner acts on them, so prose in an
+effect is a note the factory cannot validate or measure, and a sensor signal
+that only a sentence describes cannot be checked against the change (§Goedel's
+Law).
+
+| Key | Value | The runner resolves it against |
+|---|---|---|
+| `verify_rounds_max` | positive integer: corrective rounds the task may still use | — |
+| `review_perspectives` | list of review skill ids | skill bindings in the process profile |
+| `review_extra_perspectives` | list of review skill ids added to the above | ditto |
+| `reviewers_max` | positive integer: separate reviewer agents | — |
+| `verification_sensors` | `default`, `full`, or any other name in the profile's `sensor_sets` | the process profile's steps |
+| `crash_drill` | `true|false`: run the reproduction scenario and the normal paths under the configured debug build, require no new diagnostic | `project_checks` commands |
+| `acceptance_tests_pre_implementation` | `true|false` | the `define-done` step |
+| `plan_reviewed_before_implementation` | `true|false` | the plan is reviewed before `implement` runs |
+| `human_gate` | `none` or `required` | the profile's `manual_gate` channel |
+| `priority_floor` | a level name in the priority vocabulary, never a Beads integer | the runner maps it to Beads 0–4 |
+
+Combining two vocabularies on one task: caps take the **minimum**, lists take
+the **union**, `human_gate` is `required` if either says so, booleans are **or**.
+An effect key outside this table is a configuration error, not a comment. A level
+may omit a key it does not change; omitting `verification_sensors` means `default`.
 
 Skills read this block through the runner; they never open these files.
 

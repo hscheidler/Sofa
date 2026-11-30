@@ -1,5 +1,9 @@
 # Risk vocabulary: risk of introducing new defects, i.e. complexity of the
 # change the fix would require (§1c factor list, §1g risk-based review rules).
+#
+# Effects are machine-readable: the runner resolves every value against the
+# process profile. The keys and how severity and risk combine are in
+# README.md (§ Effect keys). Do not add a key here that the table lacks.
 
 scale: risk
 schema_version: 1
@@ -15,8 +19,11 @@ levels:
     boundary: any public API change raises risk at least one level
     effect:
       verify_rounds_max: 2
-      review: single adversarial reviewer (behavior + test evidence)
-      human_gate: none unless §1g path/size rule fires
+      reviewers_max: 1
+      review_perspectives: [review-behavior, review-test-evidence]
+      crash_drill: false
+      acceptance_tests_pre_implementation: false
+      human_gate: none
   - name: medium
     display: Medium
     criteria:
@@ -25,8 +32,11 @@ levels:
     boundary: use low for a local pinned change; missing protection for a behavioral change raises it to high
     effect:
       verify_rounds_max: 3
-      review: two focused reviewers
-      human_gate: none by default
+      reviewers_max: 2
+      review_perspectives: [review-behavior, review-test-evidence, review-error-handling]
+      crash_drill: true
+      acceptance_tests_pre_implementation: false
+      human_gate: none
   - name: high
     display: High
     criteria:
@@ -35,8 +45,12 @@ levels:
     boundary: a public contract change or thin coverage of changed behavior suffices; on-disk format or layer-boundary changes are extreme
     effect:
       verify_rounds_max: 4
-      review: full review-perspective set; acceptance tests by separate
-        agent before implementation
+      reviewers_max: 3
+      review_perspectives: [review-behavior, review-test-evidence, review-readability,
+        review-error-handling, review-component-design, review-state-resources,
+        review-data-durability, review-architecture]
+      crash_drill: true
+      acceptance_tests_pre_implementation: true
       human_gate: required
   - name: extreme
     display: Extreme
@@ -46,10 +60,19 @@ levels:
       - or changes in the persistent on-disk b-tree format
     boundary: either change suffices; touching several components without changing their boundaries is not by itself extreme
     effect:
+      # high and extreme share the round cap: rounds are the task's ceiling, the
+      # difference between them is review effort and what must be reviewed before
+      # implementation, not more attempts.
       verify_rounds_max: 4
-      review: full set plus architecture perspectives; plan reviewed
-        before implementation
-      human_gate: required, escalation to product owner
+      reviewers_max: 4
+      review_perspectives: [review-behavior, review-test-evidence, review-readability,
+        review-error-handling, review-component-design, review-state-resources,
+        review-data-durability, review-architecture, review-api-contract,
+        review-api-consumer-fit]
+      crash_drill: true
+      acceptance_tests_pre_implementation: true
+      plan_reviewed_before_implementation: true
+      human_gate: required      # the manual gate is answered by the product owner
 
 default:
   # Maximum corrective rounds per task across verification, review and rework;

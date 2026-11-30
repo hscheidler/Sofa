@@ -1,6 +1,8 @@
 # Severity vocabulary, project layer (Chufu).
 # Criteria must be evaluable against evidence available to the classify step:
 # the reproduction scenario, the reporter's statements, and the code base.
+# Effects use the machine-readable keys in README.md (§ Effect keys); priority
+# floors name the priority vocabulary, never a Beads integer.
 
 scale: severity
 schema_version: 1
@@ -22,10 +24,10 @@ levels:
     boundary: >-
       both criteria must hold; one criterion holds -> major
     effect:
-      priority_floor: 0            # urgent: nothing else picked before it
-      gates: [human-approval]      # all PRs fixing it need a human gate
-      verification: >-
-        every done criterion gets a sensor; extra review pass
+      priority_floor: urgent          # priority.yaml level name; the runner maps it to Beads 0
+      human_gate: required            # all changes closing it wait for a manual approval
+      review_extra_perspectives: [review-architecture, review-data-durability]
+      verification_sensors: full      # every done criterion is a sensor of its own
 
   - name: major
     display: Major
@@ -43,9 +45,8 @@ levels:
       broken secondary path with regular occurrence -> major;
       broken secondary path with rare occurrence -> minor
     effect:
-      priority_floor: 1
-      verification: >-
-        full sensor list
+      priority_floor: high
+      verification_sensors: full     # every sensor the profile defines for a task
 
   - name: minor
     display: Minor
@@ -62,9 +63,8 @@ levels:
     boundary: >-
       wrong results (not cosmetic) is never minor
     effect:
-      priority_floor: 2
-      verification: >-
-        default sensors only
+      priority_floor: normal
+      verification_sensors: default
 
   - name: trivial
     display: Trivial
@@ -80,14 +80,13 @@ levels:
     boundary: >-
       anything behavior-changing is not trivial; evaluate minor, major or critical by impact
     effect:
-      priority_floor: 3
-      verification: >-
-        minimal (build + tests only); no multi-reviewer
-      gates: []
+      priority_floor: low
+      verification_sensors: minimal      # build and done criteria only; review stays minimal
+      reviewers_max: 1                   # no multi-reviewer
 
 default:
   indirect_boundary: match the highest evidenced indirect criterion; if none fits record unknown, not customer impact
   unknown_allowed: true
   on_unknown: >-
-    classify confidence unknown; if the level would change
-    gates or verification, post Ask a Human instead of assuming
+    classify confidence unknown; if the level would change human_gate or
+    verification_sensors, post Ask a Human instead of assuming

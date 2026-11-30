@@ -85,11 +85,20 @@ and affected paths or scenarios. Attribute findings to the change, including
 newly exposed existing defects; list unrelated pre-existing risks separately.
 Record unavailable baseline evidence instead of assuming a regression.
 
-Each skill asks for a compact coverage ledger. The coordinator should merge
-ledgers, reconcile contradictory findings, deduplicate overlapping findings,
-and list unreviewed perspectives and evidence gaps. A finding's severity
-depends on impact and likelihood in the stated environment; unknown likelihood
-must remain unknown. Code locations should be precise where available.
+Each skill produces a compact coverage ledger: its scope, what it checked, and
+its evidence gaps. The coordinator merges ledgers, reconciles findings that share
+a `signature`, and lists unreviewed perspectives and evidence gaps.
+
+Findings are records, not prose: each perspective reports them against the finding
+contract in [Process Definition.md](../Process%20Definition.md) (§2 Finding records),
+with `id`, `signature`, `location`, `attribution`, `scenario`, `expected`,
+`observed`, `evidence`, `impact`, `likelihood`, `confidence`, `severity`,
+`disposition`, `owner` and `fix`. Merging by `signature` rather than by text is
+what keeps two perspectives on the same code one finding, and what stops a rework
+round from reading a restated finding as new work. A finding's severity is the
+project's severity level matched from `impact` and `likelihood` in the stated
+environment; unknown likelihood keeps severity unknown. Code locations are `path`
+plus base and head ranges, precise where available.
 
 ## Evaluate rather than assume
 

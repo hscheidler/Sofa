@@ -62,6 +62,8 @@ need classification, cost, risk, priority, dependencies and verifiable done crit
                      "protected": true, "questions": [ "what the reporter must answer" ],
                      "external_info_used": false },
   "diagnostic_gaps": [ "missing log field, metric, or contract assertion" ],  # consumed by diagnostic-improvements
+  "findings":       [ { "id": "finding-1", "signature": "attribution + location + scenario or criterion",
+                        "...": "remaining fields per Process Definition.md §2 Finding records" } ],
   "step_runs":    ["trace-ref …"],
   "links":        { "pull_request": "url or external_ref" },
   "schema_version": 1
@@ -81,6 +83,12 @@ Rules:
 - `done_criteria` entries are linked in Beads with the `validates` dependency
   type to the test that encodes them; the implementing task's step cannot
   change those tests (§1f protected-path rule).
+- `findings` live on the change record, not on the defect: review perspectives
+  report them against the contract in [Process Definition.md](Process%20Definition.md)
+  §2 (Finding records), and the runner merges by `signature`. A rework round
+  re-checks the open signatures instead of recounting restated findings as new work.
+  A finding stays in this block until the operator or the owner files it as a work
+  item; only then does it get a Beads *priority* and a severity `effect`.
 - `reproduction` is written by the reproduce step (1c, 1h) and is the input to
   `diagnostic-improvements`: that skill also runs on a *reproduced* defect when
   `external_info_used` is true, because the factory needed information its own

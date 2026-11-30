@@ -62,8 +62,12 @@ criteria, stop and report a configuration error instead of choosing.
    invent your own scale. A low-risk change gets the defect's test and one
    API guard; the level's criteria decide, and if the test set you can build
    does not satisfy the level's effect, raise the risk to the level your
-   evidence supports and say why. For every risk level at or above medium,
-   add a crash drill: run the reproduction scenario and the normal paths under
+   evidence supports and say why. The block names the switches for the level:
+   `crash_drill` and `acceptance_tests_pre_implementation`. Add the crash drill
+   when its level's effect says `crash_drill: true`, and pre-implementation
+   acceptance tests only when that effect says true; never rank level names
+   against each other, those keys are the only switches. The crash drill runs
+   the reproduction scenario and the normal paths under
    the project's debug build with the checks the configured build command
    enables (the static analyzer, the sanitizers, the option flags this
    project's build scripts carry), and require no new diagnostic. A change

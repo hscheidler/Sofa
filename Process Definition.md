@@ -96,11 +96,11 @@ entry for the full factory does not by itself enable a step in M1.
 | `protect-tests` | Current tests guard against this change | model · sensor | `protect-tests` | `m` | added tests, verdict; tests may not be weakened |
 | `implement` | Implementation | model · work | `implement-chufu` | `l` | the change |
 | `check-build` | Run project checks | compute | none (M1 configure, application build, full unit suite; see §1g) | `none` | failures fed back to the implementer |
-| `verify-done` | Success against each "done" criterion | model · sensor | `verify-done` | `m` | one score per criterion |
-| `verify-quality` | Predicts the review verdict | model · sensor | a subset of the review and smell-mapping drafts | `m` | probability the change passes `adversarial-review`, against a checklist of the expectations that decide it |
+| `verify-done` | Success against each "done" criterion | model · sensor | `verify-done` | `m` | one signal per criterion plus an integrity verdict (§2 Sensor signals) |
+| `verify-quality` | Predicts the review verdict | model · sensor | a subset of the review and smell-mapping drafts | `m` | `predicted-pass` or `not-predictable`, against a checklist of the expectations that decide it |
 | `bisect-blame` | Which change introduced the defect | model · sensor | (open) | `m` | blamed change marked defective |
 | `review-prepare` | Code review preparation | compute · work in M1 | none | `none` | assemble existing evidence and checklist for the candidate revision |
-| `adversarial-review` | Adversarial code review | model · sensor | review drafts | `l` | verdict, rework or continue |
+| `adversarial-review` | Adversarial code review | model · sensor | review drafts | `l` | `pass`, `fail` or `blocked` (§2 Sensor signals); findings as records (§2 Finding records) |
 | `merge` | Merge into the delivery process | compute | none | `none` | merged change |
 | `ci-wait` | Wait for the project's checks | compute · sensor | none (`gh:pr`/`gh:run` gate) | `none` | gate close or escalation |
 | `human-approval` | Human approval | human · sensor | none (`human` gate) | `none` | gate resolve |
@@ -110,6 +110,72 @@ entry for the full factory does not by itself enable a step in M1.
 | `gather-statistics` | Statistics over changes and defects | compute · sensor | none (jscpd, dependency-cruiser, Stryker) | `none` | `refactoring` items |
 | `generate-refactoring` | Generate issues and tasks | model · work | **not yet drafted** | `s` | issues and tasks |
 | `retrospective` | Retrospective of this step run | model · work | common blurb | `s` | trace entry |
+
+### Sensor signals
+
+A `role: sensor` step declares the signals it returns and what each one does.
+Without that contract its verdict is prose the runner cannot route on, and the
+loop that uses it cannot be shown to converge (§Goedel's Law: convergence needs
+a clear, machine-verifiable definition of done). The process profile binds these
+signals to routes; a signal the profile does not route is a configuration error.
+
+| Sensor | Signals | Route |
+|---|---|---|
+| `reproduce` | `reproduced` · `not-reproduced` with kind `missing-information` · `environment-mismatch` · `not-in-current-build` | `not-reproduced → unreproducible-defects` |
+| `check-build` | `pass` · `fail` · `inconclusive` | `fail → implement`; `inconclusive` re-enters with the missing evidence and is never a pass |
+| `protect-tests` | `protected` · `protected-after-additions` · `unprotected-with-reasons` | `unprotected` raises the task's risk under the block's criteria and re-enters `protect-tests`; the test set is never weakened |
+| `verify-done` | integrity `sensors-intact` · `sensors-touched` · `out-of-scope`, then one signal per `done_criteria` id: `pass` · `fail` · `unverifiable` | `sensors-touched` stops the round as a hard failure; any other non-`pass` → `implement` |
+| `verify-quality` | `predicted-pass` (probability plus the checklist items it judged) · `not-predictable` | Coordinator judgement only: M1 configures no threshold, and `not-predictable` opens the review rather than skipping it |
+| `adversarial-review` | `pass` · `fail` · `blocked` (a required perspective or its evidence was unavailable) | `fail → rework`; `blocked` → the manual gate, never a pass; repeated `fail` → message board or human |
+| `bisect-blame` | `blamed` with the change id · `not-determinable` | `blamed` marks that change defective for metrics; no route |
+
+**Decision — `inconclusive` and `blocked` are signals, not absences.** A sensor that
+could not run says it could not run. Recording the unknown as a pass is the one way
+a loop looks like it converged while nothing was checked, and it is the same rule
+[Code Review.md](Code%20Review.md) §9 states ("Where evidence is missing, record an
+unknown, not a pass").
+
+**Decision — the severity level chooses the sensor set, not the graph.**
+`severity.yaml`'s `verification_sensors` names a set the process profile defines
+(`sensor_sets`); a sensor step in the graph that is not in the set is skipped for
+that task, which is not a pass for it. `check-build`, `verify-done` and
+`adversarial-review` are always on, so nothing merges or closes unverified while
+effort stays proportional to the change's risk and severity (§Goals) without a
+second graph per level.
+
+### Finding records
+
+Review findings are records, not prose: two perspectives that reach the same code
+must become one finding, and a rework round must not read a restated finding as new
+work. Every perspective reports each finding with these fields; `unknown` is a
+permitted value wherever noted, and an absent field is a malformed finding:
+
+| Field | Values |
+|---|---|
+| `id` | `finding-<n>` within this change |
+| `signature` | `attribution` + `location` + `scenario or criterion` — the dedup key; equal signatures are one finding |
+| `location` | `path` with base and head ranges, or `unchanged` for a defect outside the diff |
+| `attribution` | `introduced` · `newly-exposed` · `pre-existing-unrelated` |
+| `scenario` | input or call sequence that reaches it |
+| `expected` / `observed` | the contract or requirement source, and what the code does |
+| `evidence` | the check that ran and its output, or `static reasoning` when nothing ran |
+| `impact` | `data-loss` · `corruption` · `wrong-result` · `crash` · `build-noise` · `none-observed` |
+| `likelihood` | `always` · `sometimes` · `once` · `unknown` — never invented |
+| `confidence` | `confirmed-by-check` · `static-reasoning` · `hypothesis` |
+| `severity` | the project severity level the classify step matches from `impact` × `likelihood`; `unknown` while `likelihood` is unknown |
+| `disposition` | `fix` · `investigate` · `accept-risk` · `defer` |
+| `owner` | the task or end-state criterion it belongs to, or `none` |
+| `fix` | the next check or change, or the investigation that would decide |
+
+**Decision — one finding vocabulary, not four.** `impact`, `likelihood` and
+`confidence` are the finding's observable evidence and the inputs the classify step
+matches against `severity.yaml`'s criteria; they are not a second scale. The
+**confirmed behavior / risk / unverified hypothesis** trichotomy in
+[Code Review.md](Code%20Review.md) §9 is `confidence`'s three values, and "material"
+is a report filter, not a level: a finding is material when `impact` is observed or
+`confidence` is `confirmed-by-check`, otherwise it is a lead. Findings carry no
+Beads `priority` and no integer severity: they are classified once they become work
+items, and only then does `severity.yaml`'s `effect` apply to them.
 
 ## 3. Process graphs
 
@@ -188,7 +254,9 @@ Input queues: `ready-for-implementation`, `rework` (Urgent), `operations`.
 
 The steps after `check-build` run under a **different model** than `implement`, "to prevent a lazy
 model from cheating". Exceeding the configured maximum of failures triggers the message board or a
-human.
+human. "A sensor fails" means a signal listed in §2 Sensor signals that is not the sensor's pass
+signal: an unavailable check reports `inconclusive` or `blocked`, which re-enters or escalates and
+is never read as a pass.
 
 **Decision G2 — one corrective-round counter per task.** Failed pre-review checks return to
 `implement` in place. Failed review or merge checks return the same task to `rework` with its
@@ -213,6 +281,12 @@ its score feeds that judgement, not because it gates on a threshold.
 ci-wait (gate, only when the project has CI) → adversarial-review ⊣ [fail → rework, repeated fail → message board or human]
 → human-approval (gate, only when required by rule) → merge
 ```
+
+`adversarial-review` returns `pass`, `fail` or `blocked` (§2 Sensor signals): `blocked` means a
+required perspective or its evidence was unavailable, and it goes to the manual gate rather than a
+second attempt, because the same evidence gap would repeat. Findings are records with a
+`signature` (§2 Finding records), so a rework round re-checks open findings instead of treating a
+restated one as new work.
 
 Human approval is required for all pull requests or by rule: changed paths, size, or a risk
 classification made by the review step. For Chufu, use a manual Beads approval when required.
@@ -432,3 +506,4 @@ for the evidence. Each line is a component of the thin process runner in Appendi
 | G9 | Different classification outputs | §1b, §1h | M1 binds category-only and full classification separately; external scope-check is not active |
 | G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no step: they are enforced on every pull request (§1g `adversarial-review`) and tracked per component | §1g, §1j | Add as configured sensors |
 | G11 | MVP budget metering: strata is flat-rate with no per-request dollar cost, so the ledger can only meter tokens and iterations there, dollars on Copilot | §5, Appendix B | Needs the configured `input_cost_per_token` rate table per pre-selected Copilot variation |
+| G12 | A `model · sensor` step had no signal set, so "on failure, send to rework" (§1f, §1g) was undefined and convergence unfalsifiable | §1f, §1g | Settled: signals and routes in §2 Sensor signals; findings are records with a signature (§2 Finding records); the M1 profile binds both |

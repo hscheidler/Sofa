@@ -226,6 +226,14 @@ For each finding, distinguish **confirmed behavior**, **risk**, and **unverified
 5. **Recommendation or next experiment**, including compatibility and tradeoffs
 6. **Owner and disposition:** Fix, investigate, accept risk, or defer
 
+Sofa writes these as the finding record in [Process Definition.md](Process%20Definition.md)
+§2 (Finding records): **confirmed behavior / risk / unverified hypothesis** is the
+`confidence` field (`confirmed-by-check`, `static-reasoning`, `hypothesis`); **scope
+and likelihood** are `impact` and `likelihood`; **owner and disposition** are `owner`
+and `disposition`; the recommendation is `fix`. Each finding also carries an `id` and
+a `signature`, so a second perspective on the same code, and a later rework round,
+are recognised as the same finding rather than new work.
+
 Example:
 
 > **Risk:** A client retries a create operation after a timeout, but the provider does not deduplicate requests.  

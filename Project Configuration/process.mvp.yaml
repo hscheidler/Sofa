@@ -69,7 +69,9 @@ step_defaults:
 steps:
   separate-defects:    { mechanism: model, role: route, skill: classify-work-items, mode: category-only, cost: s, retry: { max: 3, delays: [1m, 5m] } }
   dedupe:              { mechanism: model, role: route, skill: identify-duplicates, recent_window: operator.recent_closed_window, cost: s, retry: { max: 3, delays: [1m, 5m] } }
-  reproduce:           { mechanism: model, role: sensor, skill: reproduce-defect,     cost: m, retry: { max: 2, delays: [10m] } }
+  reproduce:           { mechanism: model, role: sensor, skill: reproduce-defect,     cost: m, retry: { max: 2, delays: [10m] },
+                         signals: [reproduced, not-reproduced],
+                         not_reproduced_kinds: [missing-information, environment-mismatch, not-in-current-build] }
   diagnostic-coverage: { mechanism: model, role: work, skill: diagnostic-improvements, cost: s, emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit }
   classify:            { mechanism: model, role: route, skill: classify-work-items,   cost: s, retry: { max: 3, delays: [1m, 5m] } }
   classify-indirect:   { mechanism: model, role: route, skill: classify-indirect,      cost: s, retry: { max: 3, delays: [1m, 5m] } }
@@ -77,20 +79,56 @@ steps:
   plan-tasks:          { mechanism: model, role: work, skill: plan-and-tasks,         cost: m, retry: { max: 3, delays: [5m, 15m] } }
   worktree:            { mechanism: compute, role: work }
   related-tasks:       { mechanism: model, role: work,  skill: related-tasks,        cost: s }
-  protect-tests:       { mechanism: model, role: sensor, skill: protect-tests,        cost: m }
+  protect-tests:       { mechanism: model, role: sensor, skill: protect-tests,        cost: m,
+                         signals: [protected, protected-after-additions, unprotected-with-reasons] }
   implement:           { mechanism: model, role: work, skill: implement-chufu,        cost: l }
-  check-build:         { mechanism: compute, role: sensor, commands_ref: project_checks.chufu }  # all checks enabled
-  verify-done:         { mechanism: model, role: sensor, skill: verify-done,          cost: m }
+  check-build:         { mechanism: compute, role: sensor, commands_ref: project_checks.chufu,   # all checks enabled
+                         signals: [pass, fail, inconclusive] }
+  verify-done:         { mechanism: model, role: sensor, skill: verify-done,          cost: m,
+                         signals: { integrity: [sensors-intact, sensors-touched, out-of-scope],
+                                    per_criterion: [pass, fail, unverifiable] } }
   verify-quality:
     mechanism: model
     role: sensor
     skill: review-change-coordinator
     checklist: [review-behavior, review-test-evidence, review-readability, review-error-handling]
-    output: predicted review pass probability with evidence; not the final review
+    signals: [predicted-pass, not-predictable]
+    output: >-
+      predicted probability that this change passes adversarial-review, with the
+      checklist item each judgement rests on; not the review itself and not a
+      grade: no threshold is configured here
     cost: m
   review-prepare:      { mechanism: compute, role: work, output: assemble checklist and recorded evidence by task and revision }
-  adversarial-review:  { mechanism: model, role: sensor, skill: review-change-coordinator, perspectives_from: risk.effect.review, cost: l }
-  merge:               { mechanism: compute, role: work, commands_ref: project_checks.chufu, output: tested revision and results }
+  adversarial-review:
+    mechanism: model
+    role: sensor
+    skill: review-change-coordinator
+    perspectives_from: risk.effect.review_perspectives            # skill ids, resolved below
+    extra_perspectives_from: severity.effect.review_extra_perspectives   # lists union, caps minimum
+    reviewers_cap_from: [risk.effect.reviewers_max, severity.effect.reviewers_max]
+    perspectives_must_be_in: review_skills                       # an id off that list fails activation
+    signals: [pass, fail, blocked]
+    findings: Process Definition.md §2 Finding records           # merged by signature, not by text
+    cost: l
+  merge:               { mechanism: compute, role: work, commands_ref: project_checks.chufu,
+                         signals: [pass, fail], output: tested revision and results }
+
+# --- Review configuration -----------------------------------------------
+# Vocabulary effects resolve against these ids: an effect naming a perspective or
+# sensor that is not listed here fails activation (§Configuration: validated before
+# active). Review effort follows risk and severity through these lists, not the
+# number of changes.
+review_skills: [review-behavior, review-test-evidence, review-readability, review-error-handling,
+  review-component-design, review-state-resources, review-data-durability, review-architecture,
+  review-api-contract, review-api-consumer-fit]
+sensor_sets:
+  minimal: [check-build, verify-done, adversarial-review]                    # trivial severity
+  default: [check-build, protect-tests, verify-done, adversarial-review]     # minor
+  full:    [check-build, protect-tests, verify-done, verify-quality, adversarial-review]   # major, critical
+always_on_sensors: [check-build, verify-done, adversarial-review]
+  # activation rejects a set that drops one of these: a change never merges or closes
+  # unverified. bisect-blame belongs to the full factory's full set and has no draft
+  # in M1 (Gap G8), so it is absent from the M1 sets.
 
 # --- Processes ---------------------------------------------------------
 # Outcomes beginning with closed- are terminal. manual-decision suspends the
@@ -129,6 +167,7 @@ processes:
     model_rule: implement must differ from define-done and all model verification and review steps, including on fallback
     loop_back:
       sensors: [check-build, verify-done, verify-quality]   # the shape is fixed by these three
+                                                            # where the task's sensor set includes them
       verify_quality_is_a_prediction: true                  # a probability the change passes the
                                                             # review, not a grade: no threshold is
                                                             # configured here
@@ -146,9 +185,10 @@ processes:
     graph: adversarial-review -> merge
     out: closed-successful
     routes:
-      adversarial-review: { fail: rework }
+      adversarial-review: { fail: rework, blocked: manual-decision }
       merge: { fail: rework }
-    before_merge: manual Beads approval when required by severity or risk
+    before_merge: required-approval   # manual_gate.applies_to; fires when severity.effect.human_gate
+                                      # or risk.effect.human_gate is required, or §1g's path/size rule
     on_correction_limit: failed-work
     merge_queue: absent                 # No forge operation or hosted CI in this metric.
 
