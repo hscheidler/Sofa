@@ -18,6 +18,8 @@ components) and Appendix B (minimum implementation to experiment).
 | [Code Smells.md](Code%20Smells.md) | Code smell catalog with strong/weak symptom labels |
 | [ReadingList.md](ReadingList.md) | Field research: practitioners, research papers, and what they mean for the requirements |
 | [Work Item Schema.md](Work%20Item%20Schema.md) | Metadata schema: Beads' pre-defined fields, the Sofa extension block, data kept outside the tracker |
+| [Process Definition.md](Process%20Definition.md) | The concrete process: queue registry, step registry, step graphs for §1a–§1j and §2a–§2d, gates, budgets, runner responsibilities, gaps |
+| [Beads Formula Assessment.md](Beads%20Formula%20Assessment.md) | Whether a Beads formula can carry the workflow: what it expresses, what the runner must supply, Beads' traps |
 | [Project Configuration/](Project%20Configuration/README.md) | Vocabularies (severity, risk, cost bands, priority) where every level defines observable criteria and its effect |
 | [Review Skill Drafts/](Review%20Skill%20Drafts/README.md) | Draft review skills: focused review perspectives (uninstalled drafts) |
 | [Smell Mapping Skill Drafts/](Smell%20Mapping%20Skill%20Drafts/README.md) | Draft skills for mapping code smells (uninstalled drafts) |

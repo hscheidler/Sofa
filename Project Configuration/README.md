@@ -22,3 +22,10 @@ Contract:
   effects name real gates or queues.
 
 Skills read this block through the runner; they never open these files.
+
+`process.mvp.yaml` is the other half of the project layer: queues, steps, process
+graphs, gates, budgets and scheduling for the Appendix B build. Same contract
+applies — the runner reads it, skills never do, and a value written as
+`unresolved` makes the runner refuse to start that process rather than choose
+one for it. Every open point it names maps to a gap in
+[Process Definition.md](../Process%20Definition.md).

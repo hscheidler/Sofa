@@ -1,0 +1,145 @@
+# The MVP process: the subset of Process Definition.md that Appendix B runs against
+# Chufu (https://codeberg.org/hscheidler/Chufu). One installation, one git repository,
+# linux only, one Docker container with b-tree-devtools mounted.
+#
+# This file is read by the process runner, not by skills. Skills receive the Project
+# vocabulary block from the runner and never open these files.
+#
+# Anything the requirements leave open is written as `unresolved:` and the runner must
+# refuse to start on it rather than pick a value silently.
+
+schema_version: 1
+project: chufu
+store: beads            # Appendix B; SQLite if Beads turns out too flaky
+
+# --- Queues ------------------------------------------------------------
+# Encoded as labels `sofa:q-<name>` on the work item (see Process Definition.md §1).
+queues:
+  - name: external-input
+    goal: empty
+    producer: github-codeberg-adapter     # not built in the MVP: TODO.md import instead
+  - name: external-defects
+    goal: empty
+  - name: external-enhancements
+    goal: empty
+  - name: unreproducible-defects
+    goal: empty
+  - name: ready-for-implementation
+    goal: never-empty
+    starvation: unresolved                # Gap G6: no age-based promotion rule yet
+  - name: rework
+    goal: empty
+    priority: urgent
+  - name: operations
+    goal: empty
+  - name: pull-request
+    goal: empty
+  - name: failed-work
+    goal: empty
+
+# --- Steps -------------------------------------------------------------
+# id: mechanism · role · skill · cost band (estimate-bands.yaml) · retry
+steps:
+  sanitize:            { mechanism: model, role: route, skill: classify-work-items, cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
+  dedupe:              { mechanism: model, role: route, skill: identify-duplicates,  cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
+  reproduce:           { mechanism: model, role: sensor, skill: reproduce-defect,     cost: m, retry: { max: 2, delays: [10m, 30m] } }
+  diagnostic-coverage: { mechanism: model, role: work,  skill: diagnostic-improvements, cost: s }
+  classify:            { mechanism: model, role: route, skill: classify-work-items,  cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
+  define-done:         { skill: unresolved }          # Gap G8: skill not drafted yet
+  plan-tasks:          { mechanism: model, role: work, skill: plan-and-tasks,        cost: m, retry: { max: 3, delays: [5m, 15m] } }
+  worktree:            { mechanism: compute, role: work }
+  protect-tests:       { mechanism: model, role: sensor, skill: protect-tests,       cost: m }
+  implement:           { mechanism: model, role: work, skill: implement-chufu,       cost: l }
+  check-build:         { mechanism: compute, role: sensor }      # make + make test in the container
+  verify-done:         { mechanism: model, role: sensor, skill: verify-done,         cost: m }
+  verify-quality:      { mechanism: model, role: sensor, skill: verify-done,         cost: m }
+  review-prepare:      { skill: unresolved }          # Gap: §1f step has no skill yet
+  adversarial-review:  { mechanism: model, role: sensor, cost: l }
+  merge:               { mechanism: compute, role: work }
+
+# --- Processes ---------------------------------------------------------
+# Only the MVP subset. No interview step: there is no human in the loop while the
+# experiment runs unattended, so unreproducible defects always take the second branch.
+processes:
+  - name: external-intake
+    in: external-input
+    graph: dedupe -> classify
+    out: [external-defects, external-enhancements]
+  - name: external-defect
+    in: external-defects
+    graph: reproduce -> diagnostic-coverage -> classify -> define-done -> plan-tasks
+    out: ready-for-implementation
+    routes:
+      reproduce: { not-reproducible: unreproducible-defects }
+  - name: external-enhancement
+    in: external-enhancements
+    graph: classify -> define-done -> plan-tasks
+    out: ready-for-implementation
+    notes: understand-problem and design are skipped in the MVP; TODO.md items
+      already state the problem
+  - name: implement
+    in: ready-for-implementation
+    graph: worktree -> protect-tests -> implement -> check-build
+           -> verify-done -> verify-quality -> review-prepare
+    out: pull-request
+    model_rule: verification steps run under a model different from `implement`
+    loop_back:
+      on: unresolved                    # Gap G2
+      max_rounds_from_cost_band: true   # estimate-bands.yaml max_iterations
+  - name: validate-and-merge
+    in: pull-request
+    graph: adversarial-review -> merge
+    out: rework
+    routes:
+      adversarial-review: { fail: rework, repeated-fail: failed-work }
+    gates: []                           # no CI on Codeberg, no human approval in the MVP
+    merge_queue:
+      serialize: true
+      rebase_onto_current_target: true
+      re_verify: check-build
+      bisect_failing_batch: true
+      on_bisect: unresolved             # Gap G3
+
+# --- Budgets -----------------------------------------------------------
+budgets:
+  period: monthly
+  ledger_attribution: step-run           # cost belongs to the run, not to the model
+  projects:
+    chufu:
+      total: unresolved                  # operator sets it
+      shares:
+        refactoring: 0                   # not produced in the MVP: tasks imported from TODO.md
+        ktlo: 0
+    sof-self:
+      total: unresolved                  # §2a: Sofa is its own customer
+providers:
+  strata:
+    kind: flat-rate
+    metering: estimate-only              # Gap G7: dollar attribution is an estimate
+    concurrency_max: 1                   # shares CPU and memory with the runner, one request at a time
+    models: [one]
+  copilot:
+    kind: subscription
+    tiers: [cheap, medium, expensive]    # pre-selected variations for the coordinator
+    rate_table: unresolved               # LiteLLM needs input_cost_per_token per tier
+
+# --- Scheduling --------------------------------------------------------
+scheduling:
+  selection: { order: [priority, oldest-first-within-priority] }
+  concurrency:
+    per_project: 1
+    per_queue: unresolved
+    per_provider: { strata: 1 }
+    per_resource: { host_cpu: unresolved, git_host: 1 }
+  agent_pool: { min: 1, max: unresolved }  # strata caps at 1 for local models
+  triggers:
+    - { process: external-intake, kind: interval, every: 15m, idempotent: true }
+  pause: manual                          # operator can pause the project
+
+# --- Not built in the MVP ---------------------------------------------
+absent:
+  - interviews, message board, human gates, Workbench inbox
+  - 1i KTLO and 1j Refactoring producer processes (TODO.md is imported straight
+    into ready-for-implementation)
+  - CI gate: Chufu has no CI on Codeberg, build plus `make test` in the container is the check
+  - Codeberg tracker adapter (Beads has no `gh:` adapter for Codeberg)
