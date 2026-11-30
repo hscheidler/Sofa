@@ -1,19 +1,21 @@
 # The MVP process: the subset of Process Definition.md that Appendix B runs against
 # Chufu (https://codeberg.org/hscheidler/Chufu). One installation, one git repository,
-# linux only, one Docker container with b-tree-devtools mounted.
+# linux only, one Docker container with b-tree-devtools mounted, no CI on the forge.
 #
 # This file is read by the process runner, not by skills. Skills receive the Project
 # vocabulary block from the runner and never open these files.
 #
-# Anything the requirements leave open is written as `unresolved:` and the runner must
-# refuse to start on it rather than pick a value silently.
+# Anything the requirements leave open is written as `unresolved: <gap id>` and the
+# runner must refuse to start that process rather than pick a value silently. Every
+# gap id here matches a row in Process Definition.md §7.
 
 schema_version: 1
 project: chufu
 store: beads            # Appendix B; SQLite if Beads turns out too flaky
 
 # --- Queues ------------------------------------------------------------
-# Encoded as labels `sofa:q-<name>` on the work item (see Process Definition.md §1).
+# Encoded as labels `sofa:q-<name>` on the work item (Process Definition.md §1).
+# Graphs and this file name queues, never positions.
 queues:
   - name: external-input
     goal: empty
@@ -22,11 +24,19 @@ queues:
     goal: empty
   - name: external-enhancements
     goal: empty
+  - name: internal-issues
+    goal: empty
+    note: >-
+      only the Sofa-self project produces these in the MVP; Chufu's operators file
+      them by hand
+  - name: internal-enhancements
+    goal: empty
   - name: unreproducible-defects
     goal: empty
   - name: ready-for-implementation
     goal: never-empty
     starvation: unresolved                # Gap G6: no age-based promotion rule yet
+    budget_refusal: pause                 # never drained by refusal, see budgets below
   - name: rework
     goal: empty
     priority: urgent
@@ -40,88 +50,107 @@ queues:
 # --- Steps -------------------------------------------------------------
 # id: mechanism · role · skill · cost band (estimate-bands.yaml) · retry
 steps:
-  sanitize:            { mechanism: model, role: route, skill: classify-work-items, cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
-  dedupe:              { mechanism: model, role: route, skill: identify-duplicates,  cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
+  separate-defects:    { mechanism: model, role: route, skill: classify-work-items,   cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
+  dedupe:              { mechanism: model, role: route, skill: identify-duplicates,   cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
   reproduce:           { mechanism: model, role: sensor, skill: reproduce-defect,     cost: m, retry: { max: 2, delays: [10m, 30m] } }
   diagnostic-coverage: { mechanism: model, role: work,  skill: diagnostic-improvements, cost: s }
-  classify:            { mechanism: model, role: route, skill: classify-work-items,  cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
+  classify:            { mechanism: model, role: route, skill: classify-work-items,   cost: s, retry: { max: 3, delays: [1m, 5m, 15m] } }
+  classify-indirect:   { skill: unresolved }          # Gap G8: must not be classify-work-items, refactoring's value is indirect
   define-done:         { skill: unresolved }          # Gap G8: skill not drafted yet
-  plan-tasks:          { mechanism: model, role: work, skill: plan-and-tasks,        cost: m, retry: { max: 3, delays: [5m, 15m] } }
+  plan-tasks:          { mechanism: model, role: work, skill: plan-and-tasks,         cost: m, retry: { max: 3, delays: [5m, 15m] } }
   worktree:            { mechanism: compute, role: work }
-  protect-tests:       { mechanism: model, role: sensor, skill: protect-tests,       cost: m }
-  implement:           { mechanism: model, role: work, skill: implement-chufu,       cost: l }
-  check-build:         { mechanism: compute, role: sensor }      # make + make test in the container
-  verify-done:         { mechanism: model, role: sensor, skill: verify-done,         cost: m }
-  verify-quality:      { mechanism: model, role: sensor, skill: verify-done,         cost: m }
-  review-prepare:      { skill: unresolved }          # Gap: §1f step has no skill yet
+  protect-tests:       { mechanism: model, role: sensor, skill: protect-tests,        cost: m }
+  implement:           { mechanism: model, role: work, skill: implement-chufu,        cost: l }
+  check-build:         { mechanism: compute, role: sensor }   # make + make test in the container
+  verify-done:         { mechanism: model, role: sensor, skill: verify-done,          cost: m }
+  verify-quality:      { mechanism: model, role: sensor, cost: m }
+                                                            # skill bound to a subset of Review Skill Drafts
+                                                            # and Smell Mapping Skill Drafts: a project decision
+  review-prepare:      { skill: unresolved }          # Gap G8: §1f step has no skill yet
   adversarial-review:  { mechanism: model, role: sensor, cost: l }
   merge:               { mechanism: compute, role: work }
 
 # --- Processes ---------------------------------------------------------
-# Only the MVP subset. No interview step: there is no human in the loop while the
-# experiment runs unattended, so unreproducible defects always take the second branch.
+# Only the MVP subset. No interview step: nothing in this build is attended while it
+# runs, so unreproducible defects always take the second branch.
 processes:
-  - name: external-intake
+  - name: external-intake              # 1a + 1b
     in: external-input
-    graph: dedupe -> classify
+    graph: separate-defects -> dedupe
     out: [external-defects, external-enhancements]
-  - name: external-defect
+    absent_in_mvp: sanitize            # no external tracker adapter; TODO.md items are ours
+  - name: external-defect              # 1c
     in: external-defects
     graph: reproduce -> diagnostic-coverage -> classify -> define-done -> plan-tasks
     out: ready-for-implementation
     routes:
       reproduce: { not-reproducible: unreproducible-defects }
-  - name: external-enhancement
+  - name: enhancement                  # 1e, external variant
     in: external-enhancements
     graph: classify -> define-done -> plan-tasks
     out: ready-for-implementation
-    notes: understand-problem and design are skipped in the MVP; TODO.md items
-      already state the problem
-  - name: implement
+    notes: >-
+      understand-problem and design are skipped in the MVP because imported TODO.md items
+      already state the problem; scope-check is skipped because this build has no product
+      owner to ask. The internal variant of 1e differs by two points only: out of scope may
+      change scope instead of closing, and attachments are already safe.
+  - name: implement                    # 1f
     in: ready-for-implementation
     graph: worktree -> protect-tests -> implement -> check-build
            -> verify-done -> verify-quality -> review-prepare
     out: pull-request
     model_rule: verification steps run under a model different from `implement`
     loop_back:
-      on: unresolved                    # Gap G2
+      sensors: [check-build, verify-done, verify-quality]   # the shape is fixed by these three
+      on: unresolved                    # Gap G2: which failure loops back, and which reopens in rework
       max_rounds_from_cost_band: true   # estimate-bands.yaml max_iterations
-  - name: validate-and-merge
+      test_only_rounds_count: unresolved  # Gap G2: does a round that only changes tests count
+  - name: validate-and-merge           # 1g
     in: pull-request
     graph: adversarial-review -> merge
     out: rework
     routes:
       adversarial-review: { fail: rework, repeated-fail: failed-work }
-    gates: []                           # no CI on Codeberg, no human approval in the MVP
-    merge_queue:
-      serialize: true
-      rebase_onto_current_target: true
-      re_verify: check-build
-      bisect_failing_batch: true
-      on_bisect: unresolved             # Gap G3
+    gates: []                           # no CI on Codeberg (Gap G4), no human approval in the MVP
+    merge_queue: absent                 # deferred at this implementation stage (Gap G3):
+                                        # `merge` runs one change at a time, no rebase or bisect
 
 # --- Budgets -----------------------------------------------------------
 budgets:
   period: monthly
-  ledger_attribution: step-run           # cost belongs to the run, not to the model
+  ledger_attribution: step-run          # cost belongs to the run, not to the model
+  budget_refusal:                       # never drains ready-for-implementation
+    alarm: budget-exhausted             # severity level the alarm carries
+    pause_graphs: feeding-ready-for-implementation
+    unpause:
+      when_reported_by_provider: true   # LiteLLM reports the reset time
+      otherwise: manual                 # the alarm is the action the operator takes
+    metering_needs_database: true       # LiteLLM budgets are enforced against spend read
+                                        # from a database; DB-less fails open
+    read_reset_from: ["/key/info model_max_budget_usage[].budget_reset_at",
+                      "GET /provider/budgets"]
+    exceeded_signal: { http: 422, type: budget_exceeded }
   projects:
     chufu:
-      total: unresolved                  # operator sets it
+      total: unresolved                 # operator sets it
       shares:
-        refactoring: 0                   # not produced in the MVP: tasks imported from TODO.md
+        development: 1
+        refactoring: 0                  # no producer in the MVP: tasks imported from TODO.md
         ktlo: 0
-    sof-self:
-      total: unresolved                  # §2a: Sofa is its own customer
-providers:
-  strata:
-    kind: flat-rate
-    metering: estimate-only              # Gap G7: dollar attribution is an estimate
-    concurrency_max: 1                   # shares CPU and memory with the runner, one request at a time
-    models: [one]
-  copilot:
-    kind: subscription
-    tiers: [cheap, medium, expensive]    # pre-selected variations for the coordinator
-    rate_table: unresolved               # LiteLLM needs input_cost_per_token per tier
+    sofa-self:   # Sofa as its own customer (§2a); one project in this build
+      total: unresolved                 # §2a: Sofa is its own customer
+      output_queue: internal-enhancements
+      dead_end: intentional             # one project in this build, so 1e/1h never read it
+  providers:
+    strata:
+      kind: flat-rate
+      metering: [tokens, iterations]    # Gap G11: no dollar cost per request here
+      concurrency_max: 1                # one request at a time, shares CPU with the runner
+      models: [one]
+    copilot:
+      kind: subscription
+      tiers: [cheap, medium, expensive]
+      rate_table: unresolved            # Gap G11: LiteLLM needs input_cost_per_token per tier
 
 # --- Scheduling --------------------------------------------------------
 scheduling:
@@ -131,15 +160,23 @@ scheduling:
     per_queue: unresolved
     per_provider: { strata: 1 }
     per_resource: { host_cpu: unresolved, git_host: 1 }
-  agent_pool: { min: 1, max: unresolved }  # strata caps at 1 for local models
+  agent_pool: { min: 1, max: unresolved }   # strata caps at 1 for local models
   triggers:
     - { process: external-intake, kind: interval, every: 15m, idempotent: true }
-  pause: manual                          # operator can pause the project
+  pause: manual                         # operator can pause the project
 
 # --- Not built in the MVP ---------------------------------------------
 absent:
-  - interviews, message board, human gates, Workbench inbox
-  - 1i KTLO and 1j Refactoring producer processes (TODO.md is imported straight
-    into ready-for-implementation)
-  - CI gate: Chufu has no CI on Codeberg, build plus `make test` in the container is the check
-  - Codeberg tracker adapter (Beads has no `gh:` adapter for Codeberg)
+  - >-
+    interviews, message board, human gates, Workbench inbox
+  - >-
+    sanitize and quarantine: there is no external tracker adapter, TODO.md items are
+    imported straight into ready-for-implementation
+  - >-
+    1i KTLO and 1j Refactoring producer processes: their queue shares are 0 above
+  - >-
+    merge queue (Gap G3, deferred at this stage): serialization, rebase onto the current
+    target, re-verify and bisect of a failing batch; `merge` runs one change at a time
+  - >-
+    CI gate (Gap G4): Chufu has no CI on Codeberg and Beads gates watch GitHub only, so
+    build plus `make test` in the container is the check

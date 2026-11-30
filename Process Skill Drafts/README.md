@@ -39,26 +39,32 @@ overlap the same file without a dependency, and criteria no verifier can
 check as defects in the skill. Cost, context size, and wall-clock time belong
 to the same experiment. See [2c. A/B Experiments for Skill Changes](../Requirements.md).
 
-## Open items from writing these skills
+## Resolved against the process definition
 
-- Step order disagrees between [1c](../Requirements.md) (plan and tasks, then
-  "Define done") and [1e](../Requirements.md) ("Define done", then plan and
-  tasks). Task criteria must not contradict the issue's criteria, so one order
-  is right and the other looks like a copy slip; pick one and say why.
-- "Define done" as its own step still needs a skill: it owns the issue-level
-  criteria and, where risk says so, the acceptance tests written before
-  implementation.
-- `plan-and-tasks` reads the cost band to size tasks, so the classify step
-  must run first in both processes; 1c lists classify before plan, 1e lists it
-  before "Define done" and plan. State the dependency in the process
-  definition, not in the skill.
-- The Operations queue has one producer in [Requirements.md](../Requirements.md):
-  1d's second step, for defects that failed to reproduce. Diagnostic gaps found
-  elsewhere have no consumer. Suggested insertion, after the reproduce step in
-  1c and 1h:
-  `- Step (sensor): Diagnostic coverage. When reproduction needed information
-  the code base does not produce itself, or left diagnostic gaps, create
-  Operations tasks for the diagnostics that would have made the next
-  occurrence detectable and diagnosable at the customer.`
-  and change 1d's second step to run the same skill rather than re-deriving the
-  improvements. The skill, not this note, decides what a task is.
+Decisions are recorded in [Process Definition.md](../Process%20Definition.md); the drafts follow
+them, the requirements body is not yet changed.
+
+- **Step order: classify → define-done → plan-tasks** in both 1c and 1e. Task criteria derive from
+  the issue's criteria and must not contradict them, and `define-done` is where risk-triggered
+  acceptance tests get written before implementation. §1c's list is the copy slip. The dependency is
+  stated in the process graphs, not in `plan-and-tasks`.
+- **`diagnostic-coverage` runs after `reproduce` in 1c and 1h**, and 1d's second step runs the same
+  skill rather than re-deriving the improvements. `reproduce` records `diagnostic_gaps[]`; without
+  this step they have no consumer. Proposed change to §1c and §1h in the requirements, not yet
+  applied.
+- **Internal enhancements are not a separate graph.** 1h separates and routes; the enhancement
+  graph is 1e running on `internal-enhancements`. The internal variant differs in two points only:
+  out of scope may change scope instead of closing, and internal attachments are already safe.
+
+## Still open
+
+- Three steps have no draft, and the drafts README cannot supply them: `define-done` (issue-level
+  criteria plus risk-triggered acceptance tests), `related-tasks` (the §1f guide step), and
+  `classify-indirect` plus the §1j generator, which must not be `classify-work-items` because
+  refactoring's value is indirect — it keeps development from slowing down and reduces later defect
+  rate and change risk. Gap G8 in the process definition.
+- `separate-defects` and `scope-check` reuse `classify-work-items` with different outputs; one skill
+  with a mode, or two skills, is undecided. Gap G9.
+- The `enhancements` queue that §2a writes into is a queue of the Sofa-self project: in this
+  single-project build the hand-off is an intentional dead end, not a missing consumer.
+

@@ -12,56 +12,70 @@ encoded in [Project Configuration/process.mvp.yaml](Project%20Configuration/proc
 ## 1. Queues
 
 A queue is a name, not a data structure: items wait in the work-item store and carry their queue
-as a label. Queues exist to be measured (§3a, §3b) and to be the subject of triggers.
+as a label `sofa:q-<name>`. Queues exist to be measured (§3a, §3b) and to be the subject of
+triggers. Graphs below name queues, never positions.
 
-| # | Queue | Produced by | Consumed by | Goal |
-|---|---|---|---|---|
-| Q1 | `external-input` | GitHub/Codeberg adapter (compute) | 1a | empty |
-| Q2 | `quarantine` | 1a rejects content | operator, then release or discard | empty |
-| Q3 | `external-defects` | 1a, 1d (reporter answered) | 1c | empty |
-| Q4 | `external-enhancements` | 1a | 1e | empty |
-| Q5 | `unreproducible-defects` | 1c, 1h | 1d | empty |
-| Q6 | `internal-issues` | operators, agents, alarms, CI and deployment adapters, 2a | 1h | empty |
-| Q7 | `ready-for-implementation` | 1c, 1e, 1h, 1i, 1j, MVP import | 1f | **may never be empty**; never emptied by budget refusal |
-| Q8 | `rework` | 1f verification loop, 1g review failure | 1f | empty, `Urgent` priority |
-| Q9 | `operations` | 1c diagnostic coverage, 1d | 1f | empty |
-| Q10 | `ktlo` | scheduled scan (compute), CVE event | 1i | empty |
-| Q11 | `refactoring` | scheduled statistics (compute), external triggers | 1j | empty |
-| Q12 | `pull-request` | 1f | 1g | empty |
-| Q13 | `enhancements` | 2a | — | **Gap**: no consumer process is defined; see Gap G4 |
-| Q14 | `failed-work` | any step past its retry limit | operator review | empty |
+| Queue | Produced by | Consumed by | Goal |
+|---|---|---|---|
+| `external-input` | GitHub/Codeberg adapter (compute) | 1a | empty |
+| `quarantine` | 1a rejects content | operator, then release or discard | empty |
+| `external-defects` | 1a, 1d (reporter answered) | 1c | empty |
+| `external-enhancements` | 1a | 1e | empty |
+| `internal-issues` | operators, agents, alarms, CI and deployment adapters, 2a | 1h | empty |
+| `internal-enhancements` | 1h routes defects from `internal-issues`; 2a writes from the Sofa-self project | 1e (internal variant) | empty |
+| `unreproducible-defects` | 1c, 1h | 1d | empty |
+| `ready-for-implementation` | 1c, 1e, 1h, 1i, 1j, MVP import | 1f | never empty; budget refusal pauses, see §5 |
+| `rework` | 1f verification loop, 1g review failure | 1f | empty, `Urgent` priority |
+| `operations` | 1c diagnostic coverage, 1d | 1f | empty |
+| `ktlo` | scheduled scan (compute), CVE event | 1i | empty |
+| `refactoring` | scheduled statistics (compute), external triggers | 1j | empty |
+| `pull-request` | 1f | 1g | empty |
+| `failed-work` | any step past its retry limit | operator review | empty |
 
-**Decision — queue encoding.** A queue is a label `sofa:q-<name>`, not metadata. `bd ready` filters
-labels first-class (`--label`, `--label-pattern`, `--label-regex`, `--exclude-label`), which is how
-the runner drains one queue at a time and how the dashboard counts per queue. Metadata is read
-after an item is selected, never filtered on. The full label set per item: `sofa:q-<queue>`,
-`sofa:work-class-<defect|enhancement|refactoring|ktlo>`, `sofa:untrusted` where content is tainted.
+**Decision — queue encoding.** A queue is a label, not metadata. `bd ready` filters labels
+first-class (`--label`, `--label-pattern`, `--label-regex`, `--exclude-label`), which is how the
+runner drains one queue and how the dashboard counts per queue. Metadata is read after an item is
+selected, never filtered on. Other labels per item: `sofa:work-class-<defect|enhancement|refactoring|ktlo>`,
+`sofa:untrusted` where content is tainted.
+
+**Decision — internal enhancements are not a separate process.** §1h's enhancement steps are a
+hand-off: 1h separates and routes, the enhancement graph is 1e running on `internal-enhancements`.
+The internal variant differs in exactly two points:
+- **Out of scope is not a close.** An internal request comes from inside the factory, so a scope
+  conflict can mean the project's scope must change: post Ask a Human to the product owner, who
+  either restates the scope (the request continues) or rejects it (close with the reason). Externally,
+  out of scope closes and tells the reporter, because the reporter's scope is not ours to change.
+- **Attached documents are safe.** Internal attachments come from operators, our CI, our deployment
+  and our own agents; they get no sanitization and no `sofa:untrusted` label. External attachments
+  keep both. Untrusted content that reaches an internal issue by way of an external one still
+  inherits `sofa:untrusted` — the inheritance rule is about provenance, not about the queue.
 
 **Gap G1 — queue ownership.** Nothing states whether a queue is per project or per installation.
-The label encoding above is per project (labels live in the project's store). Multi-tenancy is out
-of scope, so this is deferred, but the encoding must not change when it comes into scope.
+Labels live in the project's store, so the encoding above is per project. Multi-tenancy is out of
+scope, so this is deferred, but the encoding must not change when it comes into scope.
 
 ## 2. Steps
 
-A step is identified by a short id, and has two independent attributes the requirements mix
-together in the `(sensor)` and `(guide)` annotations:
+A step has a short id and two independent attributes that the requirements' `(sensor)` and `(guide)`
+annotations mix together:
 
 | Field | Values | Why it matters |
 |---|---|---|
 | `mechanism` | `compute` (no model) · `model` | §2d and the A/B experiments measure inferential steps; computational steps have no cost uncertainty |
-| `role` | `sensor` (produces a signal: pass/fail/score against a fixed rubric) · `work` (produces an artifact a later step consumes) · `route` (decides the next queue) | A `sensor` step's output is a score that can be aggregated and gamed against; a `route` step's output changes the graph; a `work` step's output is judged by later steps |
+| `role` | `sensor` (produces a signal: pass/fail/score against a fixed rubric) · `work` (produces an artifact a later step consumes) · `route` (decides the next queue) | A `sensor` output can be aggregated and gamed against; a `route` output changes the graph; a `work` output is judged by later steps |
 | `skill` | skill name, or `none` for compute | Per-project configuration; the same step id may bind a different skill in a different project |
-| `cost class` | a band in `Project Configuration/estimate-bands.yaml` (`s`, `m`, `l`, `xl`), or `none` for a `compute` step | The runner's budget estimate before the step runs; `actual_cost` recorded after. Bands also carry `max_iterations`, which is where the loop limits in §1f come from |
-| `retry` | max attempts, delay sequence | §"Failed steps are retried with increasing delays up to a maximum number of attempts. Work that exceeds the maximum goes to a failed-work queue" |
+| `cost class` | a band in `Project Configuration/estimate-bands.yaml` (`s`, `m`, `l`, `xl`), or `none` for a `compute` step | The runner's budget estimate before the step runs; `actual_cost` recorded after. Bands carry `max_iterations`, which is where the §1f loop limits come from |
+| `retry` | max attempts, delay sequence | "Failed steps are retried with increasing delays… work that exceeds the maximum goes to a failed-work queue" |
 
-The two annotations in the requirements stay as shorthands: `(sensor)` = `role: sensor`, `(guide)`
-= `role: work` with the common activity blurbs appended. Not every `(sensor)` is `mechanism:
-compute`, and the table below says which.
+`(sensor)` = `role: sensor`; `(guide)` = `role: work` with the Common Activity blurbs appended.
+Not every `(sensor)` is `mechanism: compute`, and the registry says which.
 
 ### Step registry
 
-`mechanism` and `cost class` in brackets. Cost classes are the bands in
-[estimate-bands.yaml](Project%20Configuration/estimate-bands.yaml).
+Only five skills have a draft in [Process Skill Drafts](Process%20Skill%20Drafts/README.md):
+`classify-work-items`, `identify-duplicates`, `reproduce-defect`, `plan-and-tasks`,
+`diagnostic-improvements`. Any other bare name below is a name the runner would bind, not a draft
+that exists yet — they are listed in Gap G8.
 
 | id | title | mechanism · role | skill | cost | produces |
 |---|---|---|---|---|---|
@@ -71,10 +85,11 @@ compute`, and the table below says which.
 | `reproduce` | Reproduce the defect | model · sensor | `reproduce-defect` | `m` | reproduction artifact, `reproduction.*`, `diagnostic_gaps[]` |
 | `diagnostic-coverage` | File Operations tasks for diagnostic gaps | model · work | `diagnostic-improvements` | `s` | `operations` tasks |
 | `interview` | Ask the reporter/expert for missing information | model · work | `ask-the-expert` | `s` | gate + Ask a Human request |
-| `scope-check` | Is the problem within project scope | model · route | `classify-work-items` | `s` | continue or close with explanation |
+| `scope-check` | Is the problem within project scope | model · route | `classify-work-items` | `s` | continue, close, or a scope change (internal) |
 | `understand-problem` | Find the problem behind the request | model · work | (open) | `m` | problem statement |
 | `design` | Design the best solution | model · work | (open) | `l` | design document |
 | `classify` | Classify, prioritize, estimate | model · route | `classify-work-items` | `s` | severity, likelihood, risk, priority, cost band |
+| `classify-indirect` | Classify work with indirect customer value | model · route | **not yet drafted** | `s` | same fields, judged against indirect value |
 | `define-done` | Define "done" for the issue | model · work | **not yet drafted** | `m` | `done_criteria[]`, pre-implementation acceptance tests where risk says so |
 | `plan-tasks` | Implementation plan and tasks | model · work | `plan-and-tasks` | `m` | tasks with work description and per-task criteria |
 | `worktree` | Create the isolated workspace | compute | none (git worktree) | `none` | workspace |
@@ -83,203 +98,252 @@ compute`, and the table below says which.
 | `implement` | Implementation | model · work | `implement-chufu` | `l` | the change |
 | `check-build` | Format, lint, build, unit tests | compute | none | `none` | failures fed back to the implementer |
 | `verify-done` | Success against each "done" criterion | model · sensor | `verify-done` | `m` | one score per criterion |
-| `verify-quality` | Code quality | model · sensor | `verify-done` | `m` | quality scores |
+| `verify-quality` | Code quality | model · sensor | a subset of the review and smell-mapping drafts | `m` | quality scores |
 | `bisect-blame` | Which change introduced the defect | model · sensor | (open) | `m` | blamed change marked defective |
 | `review-prepare` | Code review preparation | model · work | (open) | `m` | review evidence in the pull request |
 | `adversarial-review` | Adversarial code review | model · sensor | review drafts | `l` | verdict, rework or continue |
-| `merge` | Merge into the delivery process | compute | none (merge queue) | `none` | merged change |
+| `merge` | Merge into the delivery process | compute | none | `none` | merged change |
 | `ci-wait` | Wait for the project's checks | compute · sensor | none (`gh:pr`/`gh:run` gate) | `none` | gate close or escalation |
 | `human-approval` | Human approval | human · sensor | none (`human` gate) | `none` | gate resolve |
 | `scan-toolchain` | Compare tool chain, BOM, CVEs, API contracts | compute · sensor | none (Renovate, OSV-Scanner, oasdiff) | `none` | `ktlo` items |
 | `assess-finding` | Read release notes, classify risk, state testing needed | model · work | (open) | `s` | per-finding assessment, `untrusted` label |
 | `group-updates` | Group updates by rule, generate issues | model · work | (open) | `s` | issues and tasks |
 | `gather-statistics` | Statistics over changes and defects | compute · sensor | none (jscpd, dependency-cruiser, Stryker) | `none` | `refactoring` items |
-| `generate-refactoring` | Generate issues and tasks | model · work | (open, distinct from `classify-work-items`) | `s` | issues and tasks |
+| `generate-refactoring` | Generate issues and tasks | model · work | **not yet drafted** | `s` | issues and tasks |
 | `retrospective` | Retrospective of this step run | model · work | common blurb | `s` | trace entry |
 
 ## 3. Process graphs
 
-Notation: `→` is a dependency; `⊣` is a route decision with the branch in brackets; a
-bracketed gate name is a wait, not work.
+Notation: `→` is a dependency; `⊣` is a route decision with the branch in brackets; a bracketed
+gate name is a wait, not work.
 
 ### 1a. External input
 
 ```
-sanitize ⊣ [rejected → Q2 quarantine with the reason, operator may release | accepted → Q3 or Q4 by type]
+sanitize ⊣ [rejected → quarantine with the reason, operator may release | accepted → external-defects or external-enhancements by type]
 ```
 
 `sanitize` is one step per item, not one per batch: batching belongs to the runner. Intake is
 rate-limited per reporter and has its own budget, so a flood of issues cannot use up the project
-budget. Sanitized content is still not trusted: reporter-originated text and attachments keep
+budget. Sanitization does not make content trusted: reporter-originated text and attachments keep
 `sofa:untrusted` in every later step.
 
-### 1b. External defects intake (sanitization, dedupe, classify)
+### 1b. External defect or enhancement processing
 
 ```
-separate-defects ⊣ [defect → Q3 | enhancement → Q4 | neither → answer or close with reason]
+separate-defects ⊣ [defect → external-defects | enhancement → external-enhancements | neither → answer or close with reason]
 dedupe ⊣ [duplicate → close with duplicate-of link, information merged into the original,
-       │            reporter told, stop
-       └ unique → Q3 or Q4]
+       │           reporter told, stop
+       └ unique → continue to external-defects or external-enhancements]
 ```
 
 Similarity search over open and recently closed issues first, a model confirms the match.
 
-### 1c. External defects
+### 1c. External defect processing
 
 ```
-reproduce → diagnostic-coverage → classify → define-done → plan-tasks → Q7
-reproduce ⊣ [not reproducible → Q5 unreproducible-defects]
+reproduce → diagnostic-coverage → classify → define-done → plan-tasks → ready-for-implementation
+reproduce ⊣ [not reproducible → unreproducible-defects]
 ```
 
-**Decision — `define-done` before `plan-tasks`.** §1c and §1e disagree. Task criteria are derived
-from issue criteria and must not contradict them, and `define-done` is where the risk-triggered
-acceptance tests get written before implementation. One order: classify → define-done →
-plan-tasks. §1c's list is the copy slip.
+**Decision — `define-done` before `plan-tasks`.** §1c and §1e disagree. Task criteria derive from
+issue criteria and must not contradict them, and `define-done` is where the risk-triggered
+acceptance tests get written before implementation. One order: classify → define-done → plan-tasks.
+§1c's list is the copy slip.
 
-**Decision — `diagnostic-coverage` runs after `reproduce`.** The reproduce step records
-`diagnostic_gaps[]`; this step turns them into Operations tasks. Without it the gaps have no
-consumer. Proposed change to §1c and §1h in the requirements (not yet applied to the body).
+**Decision — `diagnostic-coverage` runs after `reproduce`.** `reproduce` records `diagnostic_gaps[]`;
+this step turns them into `operations` tasks. Without it the gaps have no consumer. Proposed change
+to §1c and §1h in the requirements.
 
 ### 1d. Unreproducible defects
 
 ```
-interview (gate: `bead`, generous time limit) ⊣ [reporter answered, now reproducible → Q3 |
-                                               no answer in time → diagnostic-improvements]
+interview (gate: `bead`, generous time limit) ⊣ [reporter answered and now reproducible → external-defects |
+                                                no answer in time → diagnostic-improvements]
 diagnostic-improvements → close issue as unsuccessful
 ```
 
-The interview is skipped when an agent, an alarm or an adapter filed the issue (§1h). In the MVP
-there is no human in the loop, so the interview is absent and everything takes the second branch
-([Appendix B](Requirements.md)).
+The interview is skipped when an agent, an alarm or an adapter filed the issue (§1h), and it is
+absent in the MVP, where everything takes the second branch.
 
-### 1e. External enhancement requests
+### 1e. Enhancement requests — external and internal
 
 ```
-understand-problem (gate: interview loop) → scope-check ⊣ [out of scope → close with explanation]
-→ design → classify → define-done → plan-tasks → Q7
+understand-problem (gate: interview loop) → scope-check ⊣ [external: out of scope → close with explanation to the reporter]
+                                                       ⊣ [internal: out of scope → Ask a Human to the product owner ⊣ [restated → continue | rejected → close with reason]]
+                        → design → classify → define-done → plan-tasks → ready-for-implementation
 ```
+
+Input queue: `external-enhancements` and `internal-enhancements`. The internal run differs only by
+the two points in §1: scope conflict may change scope, and attachments are already safe.
 
 ### 1f. Implementation
 
 ```
 worktree → related-tasks → protect-tests → implement
   → check-build → verify-done → verify-quality → bisect-blame (defects only)
-  → review-prepare → Q12 pull-request
-implement-and-verify rounds: bounded loop back to `implement` on a failed sensor
+  → review-prepare → pull-request
+loop back to `implement` while a sensor fails and rounds remain
 ```
 
-The steps after `check-build` run under a **different model** than `implement` ("to prevent a lazy
-model from cheating"). Exceeding the configured maximum of failures triggers the message board or
-a human.
+Input queues: `ready-for-implementation`, `rework` (Urgent), `operations`.
 
-**Gap G2 — the loop's shape is not defined.** §1f says "A failed step can loop back to the
-implementation step" and "the number of implement-and-verify rounds and of CI rounds per task is
-limited by a configurable maximum". Undefined: which sensor failures loop back (build failure? a
-failed "done" criterion? a quality score below threshold?), the threshold that makes a score a
-failure, and whether a loop-back reuses the workspace (§1f requires reuse for rework) or is a fresh
-task in `rework`. Encoded as `loop_back` and `failure_rule` in the MVP config with the thresholds
-flagged unresolved.
+The steps after `check-build` run under a **different model** than `implement`, "to prevent a lazy
+model from cheating". Exceeding the configured maximum of failures triggers the message board or a
+human.
+
+**Gap G2 — the failure rule of the verify loop.** The loop's shape is fixed by its three sensors:
+`check-build` (compute), `verify-done` (one signal per "done" criterion), `verify-quality` (scores).
+What is not defined is (a) what makes a `verify-quality` score a failure — §Goals needs effort
+proportional to risk, so the threshold must be a function of the risk classification, not one
+project-wide constant, (b) which failure loops back to `implement` inside the same workspace and
+which closes the task and files a fresh item in `rework`, and (c) whether a round that only changes
+tests counts against the same maximum. Encoded in the MVP config as `loop.sensors` (fixed) and
+`loop.failure_rule` (unresolved).
 
 ### 1g. Pull request validation
 
 ```
-ci-wait (gate, only when the project has CI) → adversarial-review ⊣ [fail → Q8 rework,
-                                          repeated fail → message board or human]
+ci-wait (gate, only when the project has CI) → adversarial-review ⊣ [fail → rework, repeated fail → message board or human]
 → human-approval (gate, only when required by rule) → merge
-merge: serialized by the merge queue; rebase onto current target and re-verify;
-       a failing batch is bisected
 ```
 
 Human approval is required for all pull requests or by rule: changed paths, size, or a risk
-classification made by the review step. In the MVP there is no CI on Codeberg: build and `make test`
-in the container is the check ([Appendix B](Requirements.md)), so `ci-wait` is absent and `merge`
-follows the compute step.
+classification made by the review step. In the MVP there is no CI on Codeberg: build plus `make test`
+in the container is the check, so `ci-wait` is absent.
 
-**Gap G3 — the merge queue is not specified as a step graph.** §1g describes it in one sentence;
-bisecting a failing batch re-enters `adversarial-review` or `rework` for the offending change, and
-nothing states which, nor whether a bisected change returns to `Q12` or `Q8`.
+**Gap G3 — the merge queue, deferred.** §1g requires serialization (rebase onto the current target,
+re-verify, bisect a failing batch). The MVP has one project, one merge slot and no CI, so the merge
+queue is out of this implementation stage: `merge` runs as one compute step at a time. The gap
+remains in the requirements: what a bisected change does, and which queue it returns to.
 
-### 1h. Internal defects and enhancements
-
-Same graph as 1c/1e with the external-only steps removed: no `sanitize`, no `quarantine`, no rate
-limit. `dedupe` and `separate-defects` run first. An internal issue derived from untrusted content
-inherits `sofa:untrusted`. Issues filed by an agent link to the work item and step run they came
-from; issues filed per period are capped so the factory cannot flood itself.
-
-### 1i. KTLO
+### 1h. Internal defects — routing and reproduction
 
 ```
-scan-toolchain (scheduled compute) → assess-finding → group-updates → Q7
-CVE event trigger → Q10 at once, bypassing schedule and limits
+separate-defects ⊣ [defect → continue | enhancement → internal-enhancements (1e owns the graph)]
+dedupe → reproduce → diagnostic-coverage → classify → define-done → plan-tasks → ready-for-implementation
+reproduce ⊣ [not reproducible → unreproducible-defects]
 ```
 
-CVE findings are `very high` priority; other findings normal or low. Updates below a configured
-risk level merge without further review. Vulnerability fixes bypass the schedule and the limit on
-open updates.
+No `sanitize`, no `quarantine`, no rate limit: the source is trusted. An internal item that derives
+from untrusted content — discovered while working on an external item — inherits `sofa:untrusted`.
+An item filed by an agent links to the work item and the step run it came from. The number of items
+agents file per period is capped so the factory cannot flood itself.
+
+Proposed change to §1h: its enhancement steps are replaced by the hand-off to `internal-enhancements`,
+so enhancement design work is written once, in §1e.
+
+### 1i. Keep The Lights On (KTLO)
+
+```
+scan-toolchain (scheduled compute) → assess-finding → group-updates → ready-for-implementation
+CVE event trigger → ktlo at once, bypassing schedule and limits
+```
+
+CVE findings are Urgent; other findings normal or low. Updates below a configured risk level merge
+without further review. Vulnerability fixes bypass the schedule and the limit on open updates.
+Release notes are internet content and carry `sofa:untrusted`.
 
 ### 1j. Refactoring
 
 ```
-gather-statistics (scheduled compute) → generate-refactoring → Q7
+gather-statistics (scheduled statistics) → generate-refactoring → ready-for-implementation
 ```
 
-Refactoring and KTLO get a configurable share of the project budget so they are not outranked by
-work with direct customer value; the Coordinator can ask for budget changes based on failure and
-missed-defect rates.
+**Decision — refactoring is not valueless, so it is not classified by `classify-work-items`.**
+Refactoring's value is indirect: it keeps the development process from slowing down, and it reduces
+the defect rate and the risk of later changes. The classification therefore measures that value —
+component importance, defect and change density, how much the change makes later work cheaper —
+instead of impact on the customer's workflow. This is why the registry has `classify-indirect`, and
+why the §1j generator skill is separate. The budget share in `priority.yaml` exists so this indirect
+value is not outranked by direct value (§1j).
 
 ### 2a. Self-improvement
 
 ```
 scan-retrospectives → generate-retrospectives → tooling/skills/routing issues
-→ compare-actual-to-estimate → experiments → Q13 enhancements
+→ compare-actual-to-estimate → experiments → internal-enhancements of the Sofa-self project
 ```
 
-Sofa is its own customer and needs its own budget. **Gap G4: `Q13 enhancements` has no consumer
-process.** §2a ends by writing into it; no process reads it, so these changes can never reach
-`Q7`.
+**Decision — the output is a queue in another project.** Sofa is its own customer: §2a writes into
+the `internal-issues` / `internal-enhancements` queues of the Sofa project, where 1h and 1e pick the
+work up. The MVP has one project, so the hand-off is intentionally a dead end: the items are parked
+in the store and nothing consumes them. That dead end is a feature of the single-project build, not
+a gap; when multi-tenancy comes into scope, the queue belongs to the Sofa project, not the
+installation.
 
 ## 4. Gates
 
-A gate is a wait expressed as an issue that blocks its waiters, not an agent that polls
-(Beads' own words). Two deadlines are configured per gate and the action on passing is defined,
-because these are exactly the points where the factory gets stuck quietly.
+A gate is a wait expressed as an issue that blocks its waiters, not an agent that polls. Deadlines
+are configured per gate and the action on passing is defined, because these are exactly the points
+where the factory gets stuck quietly.
 
 | Gate | Beads type | Deadline | On passing |
 |---|---|---|---|
-| Interview loop (1d, 1e, `ask-the-expert`) | `bead` for a reply, `human` for a decision | 1d: generous; 1e and `ask-the-expert`: the deadlines in Common Activities | 1d continues to the second step; 1e and `ask-the-expert` escalate per the blurb's contract |
-| CI checks (1g) | `gh:run` / `gh:pr` | per project, `timeout` on the gate | escalate: the change is not merged |
-| Human approval (1g) | `human` | per project | the change is parked; the Workbench inbox carries the decision |
+| Interview loop (1d, 1e, `ask-the-expert`) | `bead` for a reply, `human` for a decision | 1d generous; 1e and Ask a Human per Common Activities | 1d takes the second branch; 1e and Ask a Human escalate per the blurb's contract |
+| CI checks (1g) | `gh:run` / `gh:pr` | per project | escalate: the change is not merged |
+| Human approval (1g) | `human` | per project | the change is parked; the inbox carries the decision |
 | Cooldown (1i) | `timer` | configured | integration proceeds |
+| Budget pause (§5) | runner, not a gate | the provider's reset time | unpause |
 
-`bd gate check` must run on a schedule or nothing closes: it is the runner's job (§5). A
-`timer` gate counts from when the molecule is poured, not from when its blockers close
-(Beads' own caveat) — an exit-gate timer therefore runs alongside its preparation task, which is
-what a cooldown wants and not what a deadline-after-an-event wants.
+`bd gate check` must run on a schedule or nothing closes; that is the runner's job (§5). A `timer`
+gate counts from when the molecule is poured, not from when its blockers close (Beads' own caveat),
+so an exit-gate timer runs alongside its preparation task — right for a cooldown, wrong for a
+deadline after an event.
 
-**Gap G5 — gate deadline semantics are missing for the decisions we need.** Beads has no
-timeout semantics beyond `timer`, and `gh:*` timeouts escalate rather than act. Our requirements
-need "if the reporter does not answer in time, continue with the second step" — a *branch* on
-timeout, which a gate cannot express. The runner must own that: watch the deadline, and on passing,
-close the gate and take the alternate branch.
+**Gap G5 — a gate cannot branch on its own timeout.** Beads gates have no timeout semantics beyond
+`timer`, and a `gh:*` timeout escalates rather than acts. "If the reporter does not answer in time,
+continue with the second step" is a branch. The runner owns deadlines: watch, and on passing, close
+the gate and open the alternate branch.
 
-## 5. What the runner must supply
+## 5. Budgets
+
+| Ledger | Scope | Rule |
+|---|---|---|
+| Project budget | per period | limits which tasks get implemented and total throughput (§Goals) |
+| Queue share | per queue | `priority.yaml budget_shares`: development / refactoring / ktlo, so indirect value is not outranked (§1j) |
+| Intake budget | per reporter, per period | a flood of issues cannot use up the project budget (§1a) |
+| Step estimate | per step, before running | band from `estimate-bands.yaml`; the runner reserves the band, then records `actual_cost` |
+| Step actual | per step run | the number that enters the ledger; attributed to the run, not to the model |
+| Sofa's own budget | separate | Sofa is its own customer (§2a) |
+
+**Decision — budget refusal pauses, it never drains.** `ready-for-implementation` is never emptied
+by refusal. When remaining budget cannot cover the cheapest ready task: raise an alarm at
+`budget-exhausted` severity and pause the process graphs that feed the queue, so work in progress
+does not grow unboundedly. If the provider reports when its budget resets, unpause automatically at
+that time; otherwise the alarm is the action the operator takes.
+
+Verified November 2026, LiteLLM: budgets are enforced against spend read from a database, so a
+DB-less proxy fails open — `max_budget` is skipped and a warning is logged once at startup, and
+requests keep being served past the limit. Budgets therefore need a database (Postgres) in this
+build. The reset time is readable: `/key/info` returns `model_max_budget_usage[].budget_reset_at`
+(ISO 8601 UTC, since v1.107.0), `GET /provider/budgets` returns per-provider `budget_limit`,
+`spend`, `time_period`, `budget_reset_at`, and the Prometheus metric
+`litellm_provider_remaining_budget_metric{api_provider=…}` gives remaining dollars. Exceeding a
+budget is a 422 with `"type": "budget_exceeded"` — that is the signal that triggers the alarm.
+Per-tag budgets exist (`/tag/new` with `max_budget`, `budget_duration`) but are Enterprise, so the
+ledger stays ours: one budgeted virtual key per (project, provider), our own per-step attribution.
+A window opens with the first request that finished on a model, not on a calendar boundary.
+
+Attribution, per §3: issue cost = sum of task costs, task cost = sum of step runs, waste = cost of
+failed step runs; a flat-rate subscription's dollars are distributed over the steps that used it
+proportional to tokens, and unused quota is waste that is **not** attributed to a task.
+
+## 6. What the runner must supply
 
 These are the requirements' features that Beads has no concept for. Verified against Beads'
 documentation in November 2026; see [Beads Formula Assessment.md](Beads%20Formula%20Assessment.md)
 for the evidence. Each line is a component of the thin process runner in Appendix B.
 
-1. **Queue drain and selection.** `bd ready --label=sofa:q-<queue> --sort=priority` plus
-   atomic claim (`--claim`, or `bd update <id> --claim`).
-2. **Ordering beyond priority.** Priority is a fixed integer 0–4, so the project's priority scale
-   is a config mapping, and the starvation rule (age → priority promotion) is a runner rule.
-   **Gap G6**: no anti-starvation rule exists; `Project Configuration/priority.yaml` carries
-   `starvation: unresolved`.
-3. **Budget ledger.** No cost or budget concept in Beads. Ledger per installation/project/period,
-   cost attributed to the step run, rolled up task → issue; `waste` = failed step runs;
-   flat-rate subscriptions distributed over steps proportional to tokens.
+1. **Queue drain and selection.** `bd ready --label=sofa:q-<queue> --sort=priority` plus atomic
+   claim (`--claim`, or `bd update <id> --claim`).
+2. **Ordering beyond priority.** Priority is a fixed integer 0–4, so the project's scale is a
+   config mapping, and the starvation rule (age → promotion) is a runner rule. **Gap G6**: no
+   anti-starvation rule exists; `priority.yaml` carries `starvation: unresolved`.
+3. **Budget ledger and pause.** §5 above: the ledger, the refusal alarm, and unpause at
+   `budget_reset_at`.
 4. **Concurrency and agent pools.** Limits per project, queue, model provider and shared resource;
-   pool size between a configured minimum and maximum scaled with waiting work. Beads has no
-   scheduler.
+   pool size between a configured minimum and maximum scaled with waiting work.
 5. **Triggers.** Interval, calendar, condition check, event, manual; push and pull events;
    idempotence of repeated events. `defer_until`/`due_at` exist in Beads; the trigger engine does
    not.
@@ -288,43 +352,29 @@ for the evidence. Each line is a component of the thin process runner in Appendi
    skill version, experiment assignment. Beads' audit trail records issue mutations, not model
    runs: this is Langfuse, joined to the work item.
 8. **Step configuration.** Which skill, which model, which reasoning effort runs a step. Beads'
-   own advisory keys (`execution_suggested_model`, `execution_reasoning_effort`,
-   `execution_agent_type`) carry the hint; the runner enforces it, because those keys are
+   advisory keys (`execution_suggested_model`, `execution_reasoning_effort`,
+   `execution_agent_type`) carry the hint; the runner enforces it, because they are
    "capability-tier suggestions, not runtime bindings".
 9. **Graph extension at runtime.** Branching on values discovered mid-flight (severity, risk,
-   reproducible, duplicate) cannot come from a formula condition; the runner creates the next
-   issues and dependencies.
+   reproducibility, duplicate verdict) cannot come from a formula condition.
 10. **Gate evaluation loop.** `bd gate check` on a schedule; deadline handling per Gap G5.
-11. **Sandbox and workspace lifecycle.** git worktree creation, container, removal after close.
-12. **Retry with increasing delays, and the failed-work queue.**
+11. **Workspace and sandbox lifecycle.** git worktree creation, the container, removal after close;
+    reuse when the same task comes back as rework.
+12. **Retry with increasing delays, and the `failed-work` queue.**
 13. **Untrusted-label inheritance** along links. Nothing in Beads propagates labels.
-
-## 6. Budgets
-
-| Ledger | Scope | Rule |
-|---|---|---|
-| Project budget | per period | limits which tasks get implemented and total throughput (§Goals) |
-| Queue share | per queue | `priority.yaml budget_shares`: development / refactoring / ktlo, so refactoring and KTLO are not permanently outranked (§1j) |
-| Intake budget | per reporter, per period | a flood of issues cannot use up the project budget (§1a) |
-| Step estimate | per step, before running | band from `estimate-bands.yaml`; the runner reserves the band's `budget_class`, then records `actual_cost` |
-| Step actual | per step run | the number that enters the ledger; attributed to the run, not to the model |
-| Sofa's own budget | separate | Sofa is its own customer (§2a) |
-
-Attribution, per §3: issue cost = sum of task costs, task cost = sum of step runs, waste = cost of
-failed step runs; a flat-rate subscription's dollars are distributed over the steps that used it
-proportional to tokens, and unused quota is waste that is **not** attributed to a task.
 
 ## 7. Gaps exposed by writing this down
 
-| # | Gap | Where | Needs |
+| # | Gap | Where | Status |
 |---|---|---|---|
-| G1 | Queue ownership per project vs per installation | §1 | Deferred with multi-tenancy; keep the encoding stable |
-| G2 | The implement-and-verify loop's shape: which failures loop back, the score threshold that is a failure, workspace reuse | §1f | A rule per sensor, plus thresholds in configuration |
-| G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Specify; currently one sentence |
-| G4 | `enhancements` queue (§2a output) has no consumer process | §2a | A process that reads it, or route §2a output into `Q6 internal-issues` |
-| G5 | Gate deadlines need a branch on timeout, which gates cannot express | §1d, §1e, §1g | Runner-owned deadline handling |
-| G6 | No anti-starvation rule for `ready-for-implementation`, which must never be empty | §3b, `priority.yaml` | Age-based promotion rule |
-| G7 | Budget attribution across flat-rate subscriptions is an estimate, not a measurement | §374 | Keep the estimate flag in the ledger so experiments do not read it as data |
-| G8 | Three steps have no skill drafted yet: `define-done`, `related-tasks`, and the §1j generator that must differ from `classify-work-items` | §1c, §1f, §1j | Draft them |
-| G9 | `separate-defects` and `scope-check` reuse `classify-work-items` with different outputs; nothing says whether that is one skill with a mode or two skills | §1h, §1e | Decide before installing |
-| G10 | The two named "architecture rules" and quality-grade sensors in §1j are listed as requirements but appear in no step: they are enforced on every pull request (§1g `adversarial-review`) and tracked per component, and neither step is in a graph | §1g, §1j | Add as configured sensors of `adversarial-review` |
+| G1 | Queue ownership per project vs per installation | §1 | Deferred with multi-tenancy; the encoding must stay stable |
+| G2 | The verify loop's failure rule: the risk-based score threshold, which failures loop back vs. go to `rework`, whether test-only rounds count | §1f | Open — needs a rule per sensor |
+| G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Out of scope at this implementation stage; open in the requirements |
+| G4 | `ci-wait` needs a CI gate; Beads gates watch GitHub (`gh:run`, `gh:pr`) and Chufu is on Codeberg | §1g | MVP uses build plus `make test` in the container; the adapter is a future component |
+| G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Runner owns deadlines |
+| G6 | No anti-starvation rule for `ready-for-implementation`, which must never be empty | §3b, `priority.yaml` | Open — needs an age-based promotion rule |
+| G7 | Budget attribution across flat-rate subscriptions is an estimate, not a measurement | §3 | Flag the estimate in the ledger so experiments do not read it as data |
+| G8 | Steps with no skill drafted. Never drafted: `define-done`, `related-tasks`, `classify-indirect`, `generate-refactoring`, `review-prepare`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates`. Bound by name in the MVP with no draft to copy: `protect-tests`, `implement-chufu`, `verify-done` | §1c–§1j, Appendix B | `define-done`, `related-tasks`, `classify-indirect` are the next drafts; the MVP's three are written when the build starts |
+| G9 | `scope-check` and `separate-defects` reuse `classify-work-items` with different outputs; one skill with a mode or two skills | §1b, §1h | Decide before installing the skills |
+| G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no step: they are enforced on every pull request (§1g `adversarial-review`) and tracked per component | §1g, §1j | Add as configured sensors |
+| G11 | MVP budget metering: strata is flat-rate with no per-request dollar cost, so the ledger can only meter tokens and iterations there, dollars on Copilot | §5, Appendix B | Needs the configured `input_cost_per_token` rate table per pre-selected Copilot variation |
