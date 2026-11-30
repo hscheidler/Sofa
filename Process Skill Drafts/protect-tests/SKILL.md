@@ -1,0 +1,95 @@
+---
+name: protect-tests
+description: Before implementing a change, verify that the current unit tests can detect a wrong change at each touchpoint, and add the regression guards they lack, so the existing test set is the sensor the implementation step is measured against.
+---
+
+# Protect the system against this change
+
+Run before the change exists. Decide whether the current tests would catch a
+wrong change at this task's touchpoints, and add the guards they do not have.
+Those tests are the regression sensors the implementation step is measured
+against. Do not implement the change and do not change behaviour: the only
+edits you make are test additions, and one temporary experiment you revert.
+
+The runner injects the Project vocabulary block: risk levels with their
+criteria and effects, and the project's configured build and test commands.
+Protect against those; if the block is missing, stop and report a
+configuration error.
+
+1. Read what must hold after the change: the plan's touchpoints by name, the
+   design's promised boundaries (behaviour that stays unchanged, API that
+   stays compatible), the done criteria and their checks from `define-done`,
+   and the other tasks this change finishes together from `related-tasks`.
+   Write down each promise as something a test can be wrong about.
+
+2. Inventory the existing test set around those touchpoints: which tests
+   exercise which file, symbol or call path, what each asserts, and how the
+   project runs them. Record ids and counts. A test that never runs in the
+   project's configured test command is not a sensor: record it as dead.
+
+3. Run the current test set against the unchanged code and record its state.
+   The baseline must be green. Where it is not, that is a defect against the
+   baseline, not something this change caused: report which test is red
+   before the change and file it as a new work item, because a red baseline
+   makes every later judgement about this change meaningless.
+
+4. Decide per touchpoint whether the current set protects it. A touchpoint is
+   protected only if some existing test would fail for a plausible wrong
+   change there: a wrong constant, an off-by-one, a dropped edge case, a
+   returned pointer no longer freed, a node split that loses a key, a
+   serialised record that changes size. Name the wrong change for each
+   touchpoint you claim is protected: protection without a named wrong
+   change is an unproven claim.
+
+5. Prove the claim, then undo it. Introduce the wrong change you named in a
+   scratch copy, run the project's test command, and record whether a test
+   failed. Revert it and confirm the tree is unchanged. Repeat for each
+   touchpoint. This is the only temporary edit you make, and it is evidence,
+   not part of the change.
+
+6. Add a guard for every unprotected touchpoint, and for every promised
+   boundary the current set does not pin. Each guard must fail for the wrong
+   change you named, so run the proof in step 5 against it before you finish:
+   a guard that stays green through the wrong change guards nothing and is
+   not a guard.
+   - assert the documented contract, the requirement, or a decision item
+     never the behaviour the code produces now: a guard written from the
+     current output is what lets a wrong change pass
+   - pin public API and caller-visible behaviour the design promised to keep
+   - where the change is allowed to alter behaviour, guard what must not
+     change instead, and name the difference the change is expected to make
+
+7. Never weaken what already exists. Do not edit an existing assertion,
+   delete a test, add a skip, widen a tolerance, relax an input, or change a
+   fixture to make a test easier. Where an existing test is wrong, misleading
+   or duplicated, leave it and file a new item with the reason: the test set
+   is not yours to clean up here.
+
+8. Keep the protected set protected. The acceptance tests that encode the
+   done criteria, and every guard you added, belong to the protected set the
+   implementing agent may not edit. Do not duplicate an acceptance test that
+   already exists: add only what is missing, and say which criterion each new
+   test carries, so `verify-done` can report per criterion.
+
+9. Where a touchpoint cannot be guarded at all, say so instead of skipping it
+   quietly: name what is missing (no harness for that layer, behaviour that
+   depends on state the test cannot set, no documented expectation the
+   assertion could pin). That is what raises the change's risk under the
+   block's criteria, so a thin-coverage claim must come with the missing
+   guard you could not write.
+
+10. File every defect you noticed while reading the test set or the touched
+   code, each with its evidence and the queue its origin implies. Work found
+   during a step is filed, not fixed and not dropped.
+
+Return a structured result: verdict (protected, protected-after-additions,
+unprotected-with-reasons), per touchpoint the wrong change you named and
+whether an existing test failed for it, every test you added with the wrong
+change it catches and the criterion or promise it carries, the baseline state
+of the existing set, the touchpoints with no possible guard and what is
+missing at each, and the new items you filed with queue and link type. Report
+coverage: which tests you ran and how many, which commands you ran, and what
+you could not reach. State the proof method you used, so a later round's
+verdict is comparable. Append the retrospective and hand-over block: the
+hand-over names the guards that must still be green after the change, and
+`implement` reads it first.

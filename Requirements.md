@@ -179,7 +179,7 @@ A step can host several sensors; they are listed below the step. Each sensor rep
 
 ### 1f. Implementation
 
-- **Input queue:** Ready for implementation, ordered by priority. This queue may never be empty.
+- **Input queue:** Ready for implementation, ordered by priority. If this queue runs empty we either have a factory meltdown or run out of work, trigger alarm.
 - **Input queue:** Rework. Goal: keep this queue empty. Rework has Urgent priority to minimize the amount of unfinished work in progress.
 - **Input queue:** Operations. Goal: keep this queue empty.
 - **Step:** Create a worktree.

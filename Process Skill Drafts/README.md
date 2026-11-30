@@ -19,6 +19,9 @@ and bands.
 | 1d step 2, and 1c/1h after reproduce: turn diagnostic gaps into Operations tasks | [diagnostic-improvements](diagnostic-improvements/SKILL.md) |
 | 1c/1e: define what done means — design, criteria, acceptance tests before code changes | [define-done](define-done/SKILL.md) |
 | 1f before implement: find tasks the same change could solve | [related-tasks](related-tasks/SKILL.md) |
+| 1f before implement: the current tests must be able to catch a wrong change here (sensor) | [protect-tests](protect-tests/SKILL.md) |
+| 1f: implementation in the target code base | [implement-chufu](implement-chufu/SKILL.md) |
+| 1f after build: one score per done criterion, sensors checked before the change is judged (sensor) | [verify-done](verify-done/SKILL.md) |
 | 1j: classify work whose customer value is indirect | [classify-indirect](classify-indirect/SKILL.md) |
 
 All skills are single-item: batching and queue draining belong to the
@@ -73,12 +76,21 @@ them, the requirements body is not yet changed.
   work is done. The wrong state is a feeding queue that still holds work that could fill it, so
   `priority.yaml` carries `starvation: allowed` with `promote_on_age: never` instead of the unresolved
   rule, and the runner's job is to run the feeding graphs and report why an empty queue stayed empty.
+- **The anti-cheating rule is written as sensor integrity**, since "a different model verifies the
+  change" cannot be enforced by a model alone: `protect-tests` proves a guard is a guard by
+  introducing the wrong change in a scratch copy, checking that a test fails, and reverting it, so
+  protection is never a claim; `implement-chufu` refuses to pass a check by editing the check and
+  names protected tests as untouchable; `verify-done` checks the sensors before it judges the change
+  at all, and reports a sensor that changed as a hard failure with the offending line rather than
+  running the change under altered tests.
 
 ## Still open
 
 - `generate-refactoring` (the §1j producer), `review-prepare` (the §1f preparer), `bisect-blame`,
   `understand-problem`, `design`, `assess-finding`, `group-updates` have no draft. `define-done`,
-  `related-tasks` and `classify-indirect` do now, so Gap G8's first line shrank. Gap G8 in the
+  `related-tasks`, `classify-indirect`, and the three steps the MVP binds by name with no draft to
+  copy (`protect-tests`, `implement-chufu`, `verify-done`) now have one, so Gap G8's second half is
+  closed and the MVP's remaining unbound choice is `verify-quality`'s review subset. Gap G8 in the
   process definition.
 - `separate-defects` and `scope-check` reuse `classify-work-items` with different outputs; one skill
   with a mode, or two skills, is undecided. Gap G9.
