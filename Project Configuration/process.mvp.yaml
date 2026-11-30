@@ -63,11 +63,14 @@ steps:
   implement:           { mechanism: model, role: work, skill: implement-chufu,        cost: l }
   check-build:         { mechanism: compute, role: sensor }   # make + make test in the container
   verify-done:         { mechanism: model, role: sensor, skill: verify-done,          cost: m }
-  verify-quality:      { mechanism: model, role: sensor, cost: m }
-                                                            # skill bound to a subset of Review Skill Drafts
-                                                            # and Smell Mapping Skill Drafts: a project decision
+  verify-quality:      { mechanism: model, role: sensor, skill: unresolved, cost: m }
+                                                            # a project decision, not a gap: the subset of
+                                                            # Review Skill Drafts and Smell Mapping Skill
+                                                            # Drafts that measures quality here. The runner
+                                                            # refuses to run the step until it is chosen.
   review-prepare:      { skill: unresolved }          # Gap G8: §1f step has no skill yet
-  adversarial-review:  { mechanism: model, role: sensor, cost: l }
+  adversarial-review:  { mechanism: model, role: sensor, skill: all-review-drafts, cost: l }
+                                                            # every review-* draft in Review Skill Drafts/
   merge:               { mechanism: compute, role: work }
 
 # --- Processes ---------------------------------------------------------
@@ -102,7 +105,7 @@ processes:
     model_rule: verification steps run under a model different from `implement`
     loop_back:
       sensors: [check-build, verify-done, verify-quality]   # the shape is fixed by these three
-      on: unresolved                    # Gap G2: which failure loops back, and which reopens in rework
+      loops_back_on: unresolved         # Gap G2: which sensor failure returns to `implement`: which failure loops back, and which reopens in rework
       max_rounds_from_cost_band: true   # estimate-bands.yaml max_iterations
       test_only_rounds_count: unresolved  # Gap G2: does a round that only changes tests count
   - name: validate-and-merge           # 1g

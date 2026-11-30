@@ -65,6 +65,6 @@ them, the requirements body is not yet changed.
   rate and change risk. Gap G8 in the process definition.
 - `separate-defects` and `scope-check` reuse `classify-work-items` with different outputs; one skill
   with a mode, or two skills, is undecided. Gap G9.
-- The `enhancements` queue that §2a writes into is a queue of the Sofa-self project: in this
+- The `internal-enhancements` queue that §2a writes into belongs to the Sofa-self project: in this
   single-project build the hand-off is an intentional dead end, not a missing consumer.
 
