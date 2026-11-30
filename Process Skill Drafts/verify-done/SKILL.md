@@ -43,10 +43,13 @@ stop with a configuration error if the block is missing.
    exit status, or a diff property — and record the evidence: the command, its
    exit status, and the output that decides it.
    - a criterion with no bound check is unverifiable: report it as such, never
-     as passed, and say so the criterion gets written with a check
+     as passed. The criterion belongs to this task, so a criterion that is not
+     verified as met is not met: the round fails and the criterion gets rewritten
+     with a check
    - a check that cannot run here (missing environment fact, dependency, or a
-     result that holds on one platform only) is unverifiable with the reason:
-     it is neither a pass nor a failure
+     result that holds on one platform only) is unverifiable with the reason it
+     could not run: it counts against the task, and re-running where the check
+     can run is what decides it
    - score the criterion for the task it belongs to, so a batch reports which
      task within it failed, not just that the batch failed
 
@@ -56,14 +59,16 @@ stop with a configuration error if the block is missing.
    implementation; a test that was already green cannot show this defect is
    fixed.
 
-7. Run the project's full checks with every check enabled, and compare
-   diagnostics against the pre-change baseline. A new sanitizer or analyzer
-   diagnostic is a failure. A diagnostic that no longer appears because a flag
-   or a suppression changed is not progress: compare the build configuration,
-   not only the output. For a defect, the crash drill the criteria name — the
-   reproduction scenario plus the normal paths under the all-checks build —
-   must produce no new diagnostic: "it stopped crashing" without that is a
-   failure, because the crash may have moved instead of gone.
+7. Run the project's full checks: the configured build with every check enabled,
+   and the full unfiltered unit-test suite. Compare diagnostics against the
+   pre-change baseline. A new compiler, analyzer or sanitizer diagnostic is a
+   failure, and so is a suite that did not pass unfiltered. A diagnostic that
+   stopped appearing because a flag or a suppression changed is not progress:
+   compare the build configuration, not only the output. This rule is the same
+   for every task at every risk and severity level — no level switches it off.
+   Where the criteria name a reproduction scenario, run it as well and require
+   no new diagnostic: "it stopped crashing" without that run is a failure,
+   because the crash may have moved instead of gone.
 
 8. Check the promises the design states, from the diff rather than from the
    prose: public API and caller-visible behaviour that was to stay unchanged,

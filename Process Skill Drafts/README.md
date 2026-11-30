@@ -67,9 +67,9 @@ Decisions are recorded in [Process Definition.md](../Process%20Definition.md).
   The Coordinator decides whether to open the review; all corrections share one risk-based cap.
 - **`check-build`** configures the clang debug build with static analysis and address sanitizer,
   builds the Chufu application, and runs all unit tests using the commands in the M1 profile.
-  `define-done`'s crash drill runs the reproduction and the normal paths under the
-  same flags, so a change that only stops crashing is still unproven. Fuzz and frontend tests are
-  added later.
+  Those checks run for every task at every risk and severity level — the build with every
+  check enabled and the full unfiltered unit-test suite must pass with no new diagnostic — so a
+  change that only stops crashing is still unproven. Fuzz and frontend tests are added later.
 - **An empty `ready-for-implementation` is not itself an alarm** (Gap G6).
   Check upstream work, rework and Operations before reporting healthy idle. If work is blocked,
   name the blocker; alarm if runnable work stalls. M1 does not promote by age.

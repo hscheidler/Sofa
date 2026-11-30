@@ -4,6 +4,11 @@
 # Effects are machine-readable: the runner resolves every value against the
 # process profile. The keys and how severity and risk combine are in
 # README.md (§ Effect keys). Do not add a key here that the table lacks.
+#
+# Risk never switches the build rule: the configured build and the full unit-test
+# suite must pass without a new diagnostic for a task at ANY level. Risk sets how
+# many corrective rounds remain, how many reviewers run and which perspectives
+# they take, and whether done criteria are fixed before implementation.
 
 scale: risk
 schema_version: 1
@@ -21,7 +26,6 @@ levels:
       verify_rounds_max: 2
       reviewers_max: 1
       review_perspectives: [review-behavior, review-test-evidence]
-      crash_drill: false
       acceptance_tests_pre_implementation: false
       human_gate: none
   - name: medium
@@ -34,7 +38,6 @@ levels:
       verify_rounds_max: 3
       reviewers_max: 2
       review_perspectives: [review-behavior, review-test-evidence, review-error-handling]
-      crash_drill: true
       acceptance_tests_pre_implementation: false
       human_gate: none
   - name: high
@@ -49,7 +52,6 @@ levels:
       review_perspectives: [review-behavior, review-test-evidence, review-readability,
         review-error-handling, review-component-design, review-state-resources,
         review-data-durability, review-architecture]
-      crash_drill: true
       acceptance_tests_pre_implementation: true
       human_gate: required
   - name: extreme
@@ -69,10 +71,10 @@ levels:
         review-error-handling, review-component-design, review-state-resources,
         review-data-durability, review-architecture, review-api-contract,
         review-api-consumer-fit]
-      crash_drill: true
       acceptance_tests_pre_implementation: true
-      plan_reviewed_before_implementation: true
-      human_gate: required      # the manual gate is answered by the product owner
+      # plan_reviewed_before_implementation not set: no step consumes the key yet
+      # (Gap G16); a level that set it would fail activation.
+      human_gate: required      # the human gate is answered by the product owner
 
 default:
   # Maximum corrective rounds per task across verification, review and rework;

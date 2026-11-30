@@ -23,7 +23,7 @@ Contract:
   effect whose value does not resolve fails activation (§Configuration:
   validated before it becomes active).
 
-### Effect keys
+## Effect keys
 
 Effects are machine-readable on purpose: the runner acts on them, so prose in an
 effect is a note the factory cannot validate or measure, and a sensor signal
@@ -37,16 +37,23 @@ Law).
 | `review_extra_perspectives` | list of review skill ids added to the above | ditto |
 | `reviewers_max` | positive integer: separate reviewer agents | — |
 | `verification_sensors` | `default`, `full`, or any other name in the profile's `sensor_sets` | the process profile's steps |
-| `crash_drill` | `true|false`: run the reproduction scenario and the normal paths under the configured debug build, require no new diagnostic | `project_checks` commands |
 | `acceptance_tests_pre_implementation` | `true|false` | the `define-done` step |
 | `plan_reviewed_before_implementation` | `true|false` | the plan is reviewed before `implement` runs |
-| `human_gate` | `none` or `required` | the profile's `manual_gate` channel |
-| `priority_floor` | a level name in the priority vocabulary, never a Beads integer | the runner maps it to Beads 0–4 |
+| `human_gate` | `none` or `required` | the profile's human-gate channel: the task is marked for the gate and waits there; the MVP has no inbox yet, so marking it is the whole effect |
+| `priority_floor` | integer 0–4, the Beads scale | Beads *priority* directly. The priority vocabulary's display names are localization only: a floor never names a level, because a project may rename or add levels while Beads' integer scale is fixed |
 
 Combining two vocabularies on one task: caps take the **minimum**, lists take
 the **union**, `human_gate` is `required` if either says so, booleans are **or**.
 An effect key outside this table is a configuration error, not a comment. A level
 may omit a key it does not change; omitting `verification_sensors` means `default`.
+
+**No level turns the build rule off.** The configured checks (`check-build`) and the
+task's own done criteria run for every task at every risk and severity level: the
+application build and the full unit-test suite must pass on the candidate revision
+without a new compiler or analyzer diagnostic. Risk and severity decide how much
+review follows and how many corrective rounds are left, never whether a clean build
+and passing tests are required — a task that skips that check is a task that can be
+called done without evidence, which no level may allow (§Goedel's Law).
 
 Skills read this block through the runner; they never open these files.
 
@@ -57,7 +64,7 @@ cost band sets a single step's **agent iterations**. Neither resets on rework or
 of the same task or step, respectively. Infrastructure `retry.max` includes the first
 attempt; there must be exactly `max - 1` delays.
 
-### Required operator settings
+## Required operator settings
 
 `operator.<name>` refers to an operator-controlled installation binding. These values depend
 on the subscription, host or recovery objectives; a missing binding is a configuration error,
@@ -73,12 +80,12 @@ not zero, infinity, or permission to guess.
 | `host_limits` | Finite worker CPU quota, memory bytes, workspace/artifact bytes, and minimum free memory and disk bytes reserved for the runner/store. Reject settings incompatible with host capacity. Pause admission and notify before consuming the reserve. |
 | `recovery_limits` | Finite retention periods and byte caps for logs/traces, artifacts and backups; positive backup interval, retained recovery window, restore-time target, and a backup destination outside the instance. The window must cover at least one backup interval. Never evict the only recoverable copy of open work to meet a cap. |
 
-### Activation and preview
+## Activation and preview
 
 Validate the **effective** profile before dispatch. Resolve operator values and skill bindings
 (including review perspectives), check vocabulary keys and limits, walk each input and failure
 route, and reject queues with neither a consumer nor an explicit operator/terminal outcome.
 Refuse to start metered work if the ledger or required gateway metering is unavailable.
 Preview the route and budget pool for one imported defect, enhancement and refactor, including
-duplicate, failed review, exhausted round limit and manual approval outcomes. Preview must not
+duplicate, failed review, exhausted round limit and human-gate approval outcomes. Preview must not
 create items, start agents or spend budget. Existing work keeps its validated profile version.

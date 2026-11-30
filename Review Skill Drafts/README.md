@@ -89,15 +89,44 @@ Each skill produces a compact coverage ledger: its scope, what it checked, and
 its evidence gaps. The coordinator merges ledgers, reconciles findings that share
 a `signature`, and lists unreviewed perspectives and evidence gaps.
 
+## A review decides
+
+Every review ends in a decision, not in a report: **LGTM** for this change, or
+**reject** naming the findings that cause it. A review that ends in prose has no
+effect on the graph, and a review loop with no decision cannot be shown to
+converge (§Goedel's Law: convergence needs a machine-verifiable definition of
+done). The decision is the coordinator's: it merges the perspectives, not the
+reviewers' — a reviewer that found something bad but was outweighed still
+contributed evidence.
+
+Rounds converge or they escalate. A rework round re-checks the open finding
+signatures; when a round finds no finding worse than the ones the previous round
+opened, the review is done. A round that finds **worse** findings than the
+previous one escalates to the human gate rather than looping again, because each
+correction costs and an improving-finding sequence never ends. The combined `verify_rounds_max` from the risk and
+severity effects caps those rounds. `blocked` — a required
+perspective or its evidence was unavailable — goes to the human gate, never to a
+pass and never to a second attempt, since the same gap would repeat.
+
+How many reviewers run and which perspective each takes is process data, not
+skill code: the profile resolves `review_perspectives`, `review_extra_perspectives`
+and `reviewers_max` from the risk and severity effects, and the runner starts one
+reviewer agent per perspective with its own model, budget and permission limits. A
+skill cannot start agents; the coordinator skill only merges what the runner hands
+it, by `signature`.
+
 Findings are records, not prose: each perspective reports them against the finding
 contract in [Process Definition.md](../Process%20Definition.md) (§2 Finding records),
 with `id`, `signature`, `location`, `attribution`, `scenario`, `expected`,
-`observed`, `evidence`, `impact`, `likelihood`, `confidence`, `severity`,
-`disposition`, `owner` and `fix`. Merging by `signature` rather than by text is
-what keeps two perspectives on the same code one finding, and what stops a rework
-round from reading a restated finding as new work. A finding's severity is the
+`observed`, `evidence`, `impact`, `likelihood`, `evidence-strength`, `source-trust`,
+`severity`, `disposition`, `owner` and `fix`. Merging by `signature` rather than by
+text is what keeps two perspectives on the same code one finding, and what stops a
+rework round from reading a restated finding as new work. A finding's severity is the
 project's severity level matched from `impact` and `likelihood` in the stated
-environment; unknown likelihood keeps severity unknown. Code locations are `path`
+environment; unknown likelihood keeps severity unknown. `evidence-strength` is how
+firmly the reviewing agent established the finding about the code it examined;
+`source-trust` is how much a reporter's claim is trusted before it is confirmed in
+the code. Neither is a severity, and neither is ever a pass. Code locations are `path`
 plus base and head ranges, precise where available.
 
 ## Evaluate rather than assume

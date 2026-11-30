@@ -14,13 +14,16 @@ The runner injects the Project vocabulary block: the risk level's effects, the
 cost band and its iteration limit, and the project's configured build and test
 commands. Work within those.
 
-Project facts this skill assumes, to re-read rather than trust when they
-disagree with the code base: a C++ code base built with clang, on Linux for this experiment,
-inside one Docker container with the project's dev tools mounted; the build
-runs with every check enabled (the debug build with the static analyzer and
-the address-sanitizer options), and unit tests run under the same options
-through the project's own scripts. The forge has no CI, so those scripts are
-the check. Read the scripts before relying on a flag you think they carry.
+This skill holds no project fact. The project supplies them: the code base's own
+`AGENTS.md` in the workspace is the authority on language, tool chain, build
+commands, flags, conventions and structure, and the runner injects the project's
+configured build and test commands with the risk level's effects and the cost
+band's iteration limit. Read `AGENTS.md` and the build and test scripts before
+relying on anything you think they carry. When `AGENTS.md`, a script or the code
+disagree with a claim in this file, they win; a fact you cannot read there is
+missing configuration to report, not a fact to assume. That is what makes this
+skill reusable: the same instructions drive any project, and its own `AGENTS.md`
+decides what the project is built with and how it is checked.
 
 1. Read the hand-over blocks in this order: the plan and the task's work
    description, the done criteria with the check each is bound to, the guards
@@ -66,7 +69,8 @@ the check. Read the scripts before relying on a flag you think they carry.
    treat a diagnostic as a defect, not as noise. Fix it; do not silence it, do
    not suppress it, do not change a build flag to hide it, and never widen
    what the sandbox may run or reach in order to satisfy a check or a report.
-   An address-sanitizer report you left standing is a finding you must report,
+   A sanitizer or static-analysis report you left standing is a finding you must
+   report,
    not something to mention in prose as "known".
 
 8. Memory discipline is what this project's checks exist to catch: every

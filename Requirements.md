@@ -65,7 +65,13 @@ Software is replaced when it is no longer useful or when it becomes a maintenanc
 | Project | A code base together with its own configuration of queues, processes, steps, skills, budgets and permissions. One Sofa installation serves several teams and projects. |
 | Operator | An internal human (user, product owner) who answers questions, approves gated steps and configures Sofa. |
 | Reporter | An external customer, not necessarily human, who files an issue. Anything a reporter writes is untrusted input. |
+| Work class | What a work item is: `defect`, `enhancement`, `refactoring`, `ktlo` or `operations`. These five are the canonical vocabulary; only their display names are configurable (localization). A class never encodes a cause or an origin: a CVE, a tool-chain release and a BOM change are all `ktlo` items, and the cause is a label (`sofa:cve`, `sofa:changelog`, `sofa:bom`, `sofa:api-contract`). A class is also never an input channel: any of the five can be filed by an operator, an agent, an adapter or a scheduled producer. |
 | Priority | Determines the order in which waiting work is picked up. The scale and the names of its levels are configured per project. The value depends on the importance of the issue or task and on its estimated effort. |
+| Impact | How much damage the defect does to the customer's workflow when it occurs: what is blocked, degraded or wrong, and whether a workaround exists. |
+| Likelihood | How often the defect occurs: always in normal use, regularly, once in a rare path, or unknown. Never a substitute for impact. |
+| Severity | The level the project's severity vocabulary matches from impact and likelihood. Severity is that combination, not a third measurement. |
+| Source trust | How much the factory trusts what a reporter claims before it is confirmed in the code: confirmed in the code · reported only · unknown. This qualifies a report; it never qualifies an agent's own reading of the code. |
+| Evidence strength | How firmly an agent established something about the code it examined: confirmed by a check that ran · reasoned from the code without running anything · hypothesis. This qualifies the agent's finding; it never qualifies the reporter's claim. |
 | Budget | The amount of money or tokens that may be spent. Budgets exist at several levels (see Coordinator). |
 | Gate | A point where work waits for something outside the agent: a human decision, a timer, or an external event such as a CI run. |
 | Guides | (feedforward controls) - anticipate the agent's behaviour and aim to steer it before it acts. Guides increase the probability that the agent creates good results in the first attempt. From Birgitta Boeckeler, [Harness engineering for coding agent users](https://martinfowler.com/articles/harness-engineering.html) |
@@ -154,7 +160,6 @@ A step can host several sensors; they are listed below the step. Each sensor rep
 - **Output queue:** Ready for implementation.
 - **Output queue:** Unreproducible defects.
 - The generated tasks record the dependencies between them, so that independent tasks can run in parallel and dependent tasks wait.
-
 
 ### 1d. Unreproducible Defects
 
@@ -268,8 +273,8 @@ This process runs on a schedule or is triggered by events such as a CVE. Its tas
 The process:
 
 - **Scheduled step (sensor):** Scan for the changes listed above: compare the tool chain and the BOM against available releases, match the BOM against vulnerability databases, and compare API contract definitions. Populate the KTLO queue. This is a computational step.
-- **Event trigger:** A newly published CVE that matches the BOM populates the KTLO queue at once.
-- **Input queue:** KTLO.
+- **Event trigger:** A newly published CVE that matches the BOM populates the KTLO queue at once, as a `ktlo` item labelled `sofa:cve`.
+- **Input queue:** KTLO. The class is a valid input on its own: an operator, an agent or an adapter can file a `ktlo` item directly for one of the findings above, and the item then carries the label of its cause. The queue records where work waits, not where it came from.
 - **Step (guide):** Assess each finding: read release notes and changelogs, identify breaking changes, classify the risk and state the testing it requires (parallel tool chain, dedicated integration testing). Release notes are internet content and carry the untrusted label (see Security). For BOM components, apply the dependency review from Security.
 - **Step (guide):** Group updates by rule, generate issues and tasks, classify, prioritize, estimate.
 - **Output queue:** Ready for implementation.
@@ -303,7 +308,8 @@ The process:
 
 - **Scheduled step (sensor):** Gather statistics daily/weekly/monthly/yearly over code changes and defects. Populate the Refactoring queue.
 - **Scheduled step (sensor):** Monitor external triggers. Populate the Refactoring queue.
-- **Input queue:** Refactoring.
+- **Scheduled step (sensor):** Monitor the tool chain, the BOM and the API contracts of producers and consumers we integrate with. A detected change populates the KTLO queue as a `ktlo` item labelled with its cause (see §1i).
+- **Input queue:** Refactoring, and KTLO items that require work in the code base. A `ktlo` item is processed like a refactoring item — indirect-value classification, definition of done, task plan, implementation, review — and keeps its own work class and cause label so audits can tell the two apart.
 - **Step (guide):** Generate issues and tasks, classify, prioritize, estimate. This requires a different skill than classifying defects or enhancements, because refactoring and KTLO usually have no direct customer value.
 - **Output queue:** Ready for implementation.
 
@@ -550,10 +556,13 @@ The requirements above do not name tools. This table lists open source component
 | Workbench inbox and chat adapters | Build (single web page, one action per request, over the work-item gate records); messaging adapters per Interfaces for chat and e-mail | Situation, choices and consequences presentation, deadlines, escalation, recorded answers |
 | Published practices (not components) | Stripe Minions, OpenAI harness engineering, StrongDM Software Factory, Gas Town, Anthropic harness design | Computational steps mixed with inferential steps, a limit on CI rounds, isolated environments; repository as the system of record, documentation upkeep by agents, lint messages that explain the fix, quality grades; tests the implementer cannot change; merge queue; re-testing when the model changes |
 
-
 ## Appendix B. Minimum implementation to experiment
 
-The experiment runs one installation against [Chufu](https://codeberg.org/hscheidler/Chufu, or ../b-tree) on Linux, in a Docker container with b-tree-devtools mounted. Its only imported input is Chufu's own `TODO.md`; no external tracker, sanitizer or agent sandbox is required for this trusted-input experiment. This is not a decision about which third-party scanners or sandboxes to use for external inputs (§6).
+The experiment runs one installation against [Chufu](https://codeberg.org/hscheidler/Chufu) (local checkout:
+[`../b-tree`](../b-tree)) on Linux, in a Docker container with b-tree-devtools mounted. Its only imported
+input is Chufu's own `TODO.md`; no external tracker, sanitizer or agent sandbox is required for this
+trusted-input experiment. This is not a decision about which third-party scanners or sandboxes to use
+for external inputs (§6).
 
 ### Milestone 1: run Chufu's backlog
 
@@ -570,7 +579,7 @@ Add the agent message board (Ask the Expert) and the human inbox (agent-triggere
 
 ### Acceptance and evidence
 
-- Preview a mixed import; import it twice. Demonstrate classification and deduplication, a defect reproduction and an unreproducible outcome, an enhancement, an imported refactor, task dependencies, a failed review followed by rework, and a manual gate while another task progresses.
+- Preview a mixed import; import it twice. Demonstrate classification and deduplication, a defect reproduction and an unreproducible outcome, an enhancement, an imported refactor, task dependencies, a failed review followed by rework, and a human gate while another task progresses.
 - Interrupt the runner and Coordinator separately, including after a check completes but before its outcome is reported. Recover live agents or resume from recorded progress. Verify consistent work and spending, no duplicate tasks or counted merges, no budget reset, and visible accounting for work that had to be repeated. Exercise a resource pause, restore, and operator resume (§5).
 - Run for at least a week or until the offered work is exhausted; report the actual duration, successful merges, parked/blocked work, waste, peak work in progress, and spend against limits. An early finish is backlog completion, not a week of uptime.
 - **Sustained quality is a hypothesis, not a pass condition established by green tests.** Record the starting revision and compare review failures, rework, later defects/reverts and their observation windows with the cost and throughput of the run. Report negative or inconclusive results, including too few changes or too little follow-up. Neither a green build nor a short soak establishes indefinite quality.

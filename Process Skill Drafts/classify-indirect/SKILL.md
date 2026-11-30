@@ -65,15 +65,28 @@ configuration error: never classify from level names.
    that the item belongs to the enhancement path and leave the decision to the
    runner rather than re-classifying it here yourself.
 
-10. Record relationships with evidence: which items, defects and statistics
+10. Where the statistic that named this item used a threshold to name it — a
+    duplication rate, a dependency or cycle count, a test kill rate, a defect or
+    change density — record the threshold that fired and the value that was
+    measured next to it, with the period it covers. Thresholds start empirical
+    and are replaced by values measured from the ledger: this step is where the
+    pair is visible, so the comparison that improves the rule later exists at
+    all. Report threshold and measurement, never the verdict alone: a rule that
+    cannot be compared against evidence cannot be improved, and an unrecorded
+    threshold is a guess the next round cannot see (Tenet 4).
+
+11. Record relationships with evidence: which items, defects and statistics
    this work came from or would resolve, and which items it blocks because it
    would move the code they touch. Unconfirmed relationships stay candidates.
 
 Return a structured result: the value judgement with its numbers or unknowns
-per factor, severity, risk, cost band, priority, and the confidence you hold,
-each with the criteria matched and the rationale per factor. Report the
-statistics and periods you read, and name the evidence you could not measure,
-because the estimate is compared against actuals later. If a factor needed a
-real trade-off, emit the expert-request block instead of resolving it. Report
-coverage: what you read and what you could not access. The runner-appended
-retrospective and hand-over blocks follow your result.
+per factor, severity with the impact and likelihood that matched it indirectly,
+risk, cost band, priority, and your own `evidence-strength` (this step has no
+reporter, so `source-trust` does not apply), each with the criteria matched and
+the rationale per factor. Report the threshold and the measured value for every
+statistic that named the item, the statistics and periods you read, and name the
+evidence you could not measure, because the estimate is compared against actuals
+later. If a factor needed a real trade-off, emit the expert-request block
+instead of resolving it. Report coverage: what you read and what you could not
+access. The runner-appended retrospective and hand-over blocks follow your
+result.

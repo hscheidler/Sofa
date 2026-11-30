@@ -25,7 +25,7 @@ components) and Appendix B (minimum implementation to experiment).
 | [Smell Mapping Skill Drafts/](Smell%20Mapping%20Skill%20Drafts/README.md) | Draft skills for mapping code smells (uninstalled drafts) |
 | [Process Skill Drafts/](Process%20Skill%20Drafts/README.md) | Draft skills for the process steps: classify, route, define done, plan, protect sensors, implement, verify |
 | [Common Activity Blurbs/](Common%20Activity%20Blurbs/README.md) | Shared instruction fragments appended to every inferential step |
-| [3rd party/](3rd%20party/) | Third-party notes, e.g. [pr-security-review.md](3rd%20party/pr-security-review.md) |
+| [3rd party/](3rd%20party/) | Third-party notes and examples, e.g. [pr-security-review.md](3rd%20party/pr-security-review.md): gathered ideas and reference material, **not an active input** — no process step or skill reads them |
 
 ## Status
 

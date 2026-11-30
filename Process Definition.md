@@ -28,7 +28,7 @@ triggers. Graphs below name queues, never positions.
 | `ready-for-implementation` | planned tasks from 1c, 1e, 1h, 1i or 1j; never raw TODO entries | 1f | may be empty when work is done; budget refusal pauses, see §5 |
 | `rework` | 1g review or merge-check failure | 1f resumes the same task | empty, `Urgent` priority |
 | `operations` | 1c diagnostic coverage, 1d | 1f | empty |
-| `ktlo` | scheduled scan (compute), CVE event | 1i | empty |
+| `ktlo` | scheduled scan (compute), CVE event trigger, or a `ktlo` item filed directly by an operator, an agent or an adapter | 1i, then 1j for the work in the code base | empty |
 | `refactoring` | scheduled statistics, external triggers; classified internal refactors in M1 | 1j or M1 `imported-refactoring` | empty |
 | `pull-request` | 1f | 1g | empty |
 | `failed-work` | any step past its retry limit | operator review | empty |
@@ -36,7 +36,7 @@ triggers. Graphs below name queues, never positions.
 **Decision — queue encoding.** A queue is a label, not metadata. `bd ready` filters labels
 first-class (`--label`, `--label-pattern`, `--label-regex`, `--exclude-label`), which is how the
 runner drains one queue and how the dashboard counts per queue. Metadata is read after an item is
-selected, never filtered on. Other labels per item: `sofa:work-class-<defect|enhancement|refactoring|ktlo>`,
+selected, never filtered on. Other labels per item: `sofa:work-class-<defect|enhancement|refactoring|ktlo|operations>`,
 `sofa:untrusted` where content is tainted.
 
 **Decision — internal enhancements are not a separate process.** §1h's enhancement steps are a
@@ -98,12 +98,12 @@ entry for the full factory does not by itself enable a step in M1.
 | `check-build` | Run project checks | compute | none (M1 configure, application build, full unit suite; see §1g) | `none` | failures fed back to the implementer |
 | `verify-done` | Success against each "done" criterion | model · sensor | `verify-done` | `m` | one signal per criterion plus an integrity verdict (§2 Sensor signals) |
 | `verify-quality` | Predicts the review verdict | model · sensor | a subset of the review and smell-mapping drafts | `m` | `predicted-pass` or `not-predictable`, against a checklist of the expectations that decide it |
-| `bisect-blame` | Which change introduced the defect | model · sensor | (open) | `m` | blamed change marked defective |
+| `bisect-blame` | Which change introduced the defect | model · sensor | (open) | `m` | blamed change marked defective; runs only after the defect is reproduced |
 | `review-prepare` | Code review preparation | compute · work in M1 | none | `none` | assemble existing evidence and checklist for the candidate revision |
-| `adversarial-review` | Adversarial code review | model · sensor | review drafts | `l` | `pass`, `fail` or `blocked` (§2 Sensor signals); findings as records (§2 Finding records) |
+| `adversarial-review` | Adversarial code review, one reviewer per perspective | model · sensor | review drafts | `l` | `pass`, `fail` or `blocked` (§2 Sensor signals); findings as records (§2 Finding records) |
 | `merge` | Merge into the delivery process | compute | none | `none` | merged change |
 | `ci-wait` | Wait for the project's checks | compute · sensor | none (`gh:pr`/`gh:run` gate) | `none` | gate close or escalation |
-| `human-approval` | Human approval | human · sensor | none (`human` gate) | `none` | gate resolve |
+| `human-gate` | Human gate | human · sensor | none (`human` gate) | `none` | gate resolve, or the task parked for it |
 | `scan-toolchain` | Compare tool chain, BOM, CVEs, API contracts | compute · sensor | none (Renovate, OSV-Scanner, oasdiff) | `none` | `ktlo` items |
 | `assess-finding` | Read release notes, classify risk, state testing needed | model · work | (open) | `s` | per-finding assessment, `untrusted` label |
 | `group-updates` | Group updates by rule, generate issues | model · work | (open) | `s` | issues and tasks |
@@ -124,10 +124,10 @@ signals to routes; a signal the profile does not route is a configuration error.
 | `reproduce` | `reproduced` · `not-reproduced` with kind `missing-information` · `environment-mismatch` · `not-in-current-build` | `not-reproduced → unreproducible-defects` |
 | `check-build` | `pass` · `fail` · `inconclusive` | `fail → implement`; `inconclusive` re-enters with the missing evidence and is never a pass |
 | `protect-tests` | `protected` · `protected-after-additions` · `unprotected-with-reasons` | `unprotected` raises the task's risk under the block's criteria and re-enters `protect-tests`; the test set is never weakened |
-| `verify-done` | integrity `sensors-intact` · `sensors-touched` · `out-of-scope`, then one signal per `done_criteria` id: `pass` · `fail` · `unverifiable` | `sensors-touched` stops the round as a hard failure; any other non-`pass` → `implement` |
+| `verify-done` | integrity `sensors-intact` · `sensors-touched` · `out-of-scope`, then one signal per `done_criteria` id: `pass` · `fail` · `unverifiable` | `sensors-touched` stops the round as a hard failure. A criterion counts as met only when a check verified it: `fail` or `unverifiable` is a failure and returns to `implement`, because the criterion belongs to this task and unverified is not verified. `unverifiable` names the check that could not run and why |
 | `verify-quality` | `predicted-pass` (probability plus the checklist items it judged) · `not-predictable` | Coordinator judgement only: M1 configures no threshold, and `not-predictable` opens the review rather than skipping it |
-| `adversarial-review` | `pass` · `fail` · `blocked` (a required perspective or its evidence was unavailable) | `fail → rework`; `blocked` → the manual gate, never a pass; repeated `fail` → message board or human |
-| `bisect-blame` | `blamed` with the change id · `not-determinable` | `blamed` marks that change defective for metrics; no route |
+| `adversarial-review` | `pass` · `fail` · `blocked` (a required perspective or its evidence was unavailable) | A review always decides: `pass` is LGTM for this change, `fail` rejects it with the findings that cause it. `blocked` → the human gate, never a pass. `fail → rework`, and rounds converge: a round that finds no worse open finding than the previous round ends the review; a round that finds worse ones escalates to the human gate instead of looping, so the loop cannot exceed `verify_rounds_max` (Tenet 4) |
+| `bisect-blame` | `blamed` with the change id · `not-determinable` | `blamed` marks that change defective in the store, so its step runs and cost are attributed by §2d. Runs only after the defect is reproduced — bisecting needs the scenario — and is skipped for work that has no reproduction |
 
 **Decision — `inconclusive` and `blocked` are signals, not absences.** A sensor that
 could not run says it could not run. Recording the unknown as a pass is the one way
@@ -159,23 +159,31 @@ permitted value wherever noted, and an absent field is a malformed finding:
 | `scenario` | input or call sequence that reaches it |
 | `expected` / `observed` | the contract or requirement source, and what the code does |
 | `evidence` | the check that ran and its output, or `static reasoning` when nothing ran |
-| `impact` | `data-loss` · `corruption` · `wrong-result` · `crash` · `build-noise` · `none-observed` |
-| `likelihood` | `always` · `sometimes` · `once` · `unknown` — never invented |
-| `confidence` | `confirmed-by-check` · `static-reasoning` · `hypothesis` |
-| `severity` | the project severity level the classify step matches from `impact` × `likelihood`; `unknown` while `likelihood` is unknown |
+| `impact` | How much damage to the customer's workflow when it occurs: `data-loss` · `corruption` · `wrong-result` · `crash` · `build-noise` · `none-observed` |
+| `likelihood` | How often it occurs: `always` · `sometimes` · `once` · `unknown` — never invented |
+| `evidence-strength` | How firmly the agent established this about the code it examined: `confirmed-by-check` · `static-reasoning` · `hypothesis` |
+| `source-trust` | How much the reporter's claim is trusted before it is confirmed in the code: `confirmed-in-code` · `reported-only` · `unknown`. A finding an agent reached on its own has no reporter, so it is `confirmed-in-code` when a check ran and `static-reasoning` otherwise |
+| `severity` | The project severity level the classify step matches from `impact` × `likelihood`; `unknown` while `likelihood` is unknown |
 | `disposition` | `fix` · `investigate` · `accept-risk` · `defer` |
 | `owner` | the task or end-state criterion it belongs to, or `none` |
 | `fix` | the next check or change, or the investigation that would decide |
 
-**Decision — one finding vocabulary, not four.** `impact`, `likelihood` and
-`confidence` are the finding's observable evidence and the inputs the classify step
-matches against `severity.yaml`'s criteria; they are not a second scale. The
+**Decision — one finding vocabulary, not four.** `impact`, `likelihood` and `evidence-strength`
+are the finding's observable evidence and the inputs the classify step matches against
+`severity.yaml`'s criteria; they are not a second scale. The
 **confirmed behavior / risk / unverified hypothesis** trichotomy in
-[Code Review.md](Code%20Review.md) §9 is `confidence`'s three values, and "material"
+[Code Review.md](Code%20Review.md) §9 is `evidence-strength`'s three values, and "material"
 is a report filter, not a level: a finding is material when `impact` is observed or
-`confidence` is `confirmed-by-check`, otherwise it is a lead. Findings carry no
-Beads `priority` and no integer severity: they are classified once they become work
-items, and only then does `severity.yaml`'s `effect` apply to them.
+`evidence-strength` is `confirmed-by-check`, otherwise it is a lead.
+
+**Decision — two trust notions, never one field.** `source-trust` is how much the factory
+believes a reporter before anything is confirmed in the code; `evidence-strength` is how
+firmly an agent established something about the code it examined. Both can be low on the same
+item — a credible reporter describing an unconfirmed defect — and one field cannot hold both.
+Severity is matched from `impact` × `likelihood` only: neither trust value moves an item across
+the severity ladder, and no trust value is ever a pass. Findings carry no Beads `priority` and
+no integer severity: they are classified once they become work items, and only then does
+`severity.yaml`'s `effect` apply to them.
 
 ## 3. Process graphs
 
@@ -207,7 +215,7 @@ Similarity search over open and recently closed issues first, a model confirms t
 ### 1c. External defect processing
 
 ```
-reproduce → diagnostic-coverage → classify → define-done → plan-tasks → ready-for-implementation
+reproduce → bisect-blame (defects only) → diagnostic-coverage → classify → define-done → plan-tasks → ready-for-implementation
 reproduce ⊣ [not reproducible → unreproducible-defects]
 ```
 
@@ -245,10 +253,16 @@ the two points in §1: scope conflict may change scope, and the internal source 
 
 ```
 worktree → related-tasks → protect-tests → implement
-  → check-build → verify-done → verify-quality → bisect-blame (defects only)
+  → check-build → verify-done → verify-quality
   → review-prepare → pull-request
 loop back to `implement` while a sensor fails and rounds remain
 ```
+
+**Decision — `bisect-blame` runs after `reproduce`, not here.** Bisecting needs the reproduction
+scenario, so the step sits in the defect graphs (§1c, §1h) behind `reproduce`: it identifies the
+change that introduced the defect, marks that change defective in the store, and §2d then
+attributes its step runs and cost to it. Work with no reproduction skips it. It has no draft and
+is absent from the M1 sensor sets (Gap G8).
 
 Input queues: `ready-for-implementation`, `rework` (Urgent), `operations`.
 
@@ -278,15 +292,19 @@ its score feeds that judgement, not because it gates on a threshold.
 ### 1g. Pull request validation
 
 ```
-ci-wait (gate, only when the project has CI) → adversarial-review ⊣ [fail → rework, repeated fail → message board or human]
-→ human-approval (gate, only when required by rule) → merge
+ci-wait (gate, only when the project has CI) → adversarial-review ⊣ [fail → rework, worse-findings round or blocked → human-gate]
+→ human-gate (gate, only when required by rule) → merge
 ```
 
 `adversarial-review` returns `pass`, `fail` or `blocked` (§2 Sensor signals): `blocked` means a
-required perspective or its evidence was unavailable, and it goes to the manual gate rather than a
-second attempt, because the same evidence gap would repeat. Findings are records with a
-`signature` (§2 Finding records), so a rework round re-checks open findings instead of treating a
-restated one as new work.
+required perspective or its evidence was unavailable, and it goes to the human gate rather than a
+second attempt, because the same evidence gap would repeat. The review ends in one verdict for the
+change: **LGTM** or **reject** naming the findings that cause it (Gap G13) — a review ending in
+prose is a review the graph cannot route on. Rounds converge: a rework round re-checks the open
+signatures, a round that finds no finding worse than the ones the previous round opened ends the
+review, and a round that finds **worse** findings escalates to the human gate instead of looping,
+because each correction costs and an improving sequence of findings never ends. Rework rounds
+count against the combined `verify_rounds_max`, and exhaustion goes to `failed-work`.
 
 Human approval is required for all pull requests or by rule: changed paths, size, or a risk
 classification made by the review step. For Chufu, use a manual Beads approval when required.
@@ -312,7 +330,7 @@ in the code cited by the TODO; it does not depend on running the scheduled stati
 
 ```
 separate-defects ⊣ [defect → continue | enhancement → internal-enhancements (1e owns the graph)]
-dedupe → reproduce → diagnostic-coverage → classify → define-done → plan-tasks → ready-for-implementation
+dedupe → reproduce → bisect-blame (defects only) → diagnostic-coverage → classify → define-done → plan-tasks → ready-for-implementation
 reproduce ⊣ [not reproducible → unreproducible-defects]
 ```
 
@@ -327,13 +345,26 @@ so enhancement design work is written once, in §1e.
 ### 1i. Keep The Lights On (KTLO)
 
 ```
-scan-toolchain (scheduled compute) → assess-finding → group-updates → ready-for-implementation
-CVE event trigger → ktlo at once, bypassing schedule and limits
+scan-toolchain (scheduled compute) → assess-finding → group-updates
+                                                        ⊣ [needs work in the code base → classify-indirect → define-done → plan-tasks → ready-for-implementation
+                                                         └ no work → closed-recorded
+CVE event trigger → a `ktlo` item labelled `sofa:cve` at once, bypassing schedule and limits
+a directly filed `ktlo` item → joins at assess-finding with the label of its cause
 ```
 
-CVE findings are Urgent; other findings normal or low. Updates below a configured risk level merge
-without further review. Vulnerability fixes bypass the schedule and the limit on open updates.
-Release notes are internet content and carry `sofa:untrusted`.
+`ktlo` is a work class, not an input channel: an operator, an agent, an adapter or the scheduled
+scan can file the item, and the queue name only says where it waits. The cause is a label —
+`sofa:cve`, `sofa:changelog`, `sofa:bom`, `sofa:api-contract` — never a class name, so a CVE
+release note and a BOM bump stay comparable in metrics while remaining distinct work.
+
+CVE findings are Urgent; other findings normal or low. A `ktlo` item that needs code work takes
+the same processing as a refactoring item — `classify-indirect`, `define-done`, `plan-tasks` — so
+it is measured by indirect value, not by customer impact, and it keeps its class and cause label
+through implementation and review, so an audit can tell the two classes apart. A dependency or
+API-contract change carries `define-done`'s compatibility criterion; a vulnerability finding
+carries the security and license review before delivery. Updates below a configured risk level
+merge without further review. Vulnerability fixes bypass the schedule and the limit on open
+updates. Release notes are internet content and carry `sofa:untrusted`.
 
 ### 1j. Refactoring
 
@@ -348,6 +379,11 @@ component importance, defect and change density, how much the change makes later
 instead of impact on the customer's workflow. This is why the registry has `classify-indirect`, and
 why the §1j generator skill is separate. A full factory reserves funds by class (§1j);
 Chufu M1 shares its budget across backlog classes and does not run this producer.
+
+`ktlo` items that need work in the code base join this chain at `classify-indirect` (see §1i): the
+same indirect-value judgement, the same definition of done and the same task plan. They keep their
+own class and cause label, so a metric that separates refactoring from KTLO does not have to infer
+it from the work item's text.
 
 ### 2a. Self-improvement
 
@@ -371,7 +407,7 @@ where the factory gets stuck quietly.
 |---|---|---|---|
 | Interview loop (1d, 1e, `ask-the-expert`) | `bead` for a reply, `human` for a decision | 1d generous; 1e and Ask a Human per Common Activities | 1d takes the second branch; 1e and Ask a Human escalate per the blurb's contract |
 | CI checks (1g) | `gh:run` / `gh:pr` | per project | escalate: the change is not merged |
-| Human approval (1g) | `human` | per project | the change is parked; the inbox carries the decision |
+| Human gate (1g) | `human` | per project | the change is marked for the gate and parked there: it does not move forward. The MVP has no inbox yet, so the parked marking and the Beads gate are the record of the request |
 | Cooldown (1i) | `timer` | configured | integration proceeds |
 | Budget pause (§5) | runner, not a gate | the provider's reset time | unpause |
 
@@ -482,7 +518,11 @@ for the evidence. Each line is a component of the thin process runner in Appendi
 8. **Step configuration.** Which skill, which model, which reasoning effort runs a step. Beads'
    advisory keys (`execution_suggested_model`, `execution_reasoning_effort`,
    `execution_agent_type`) carry the hint; the runner enforces it, because they are
-   "capability-tier suggestions, not runtime bindings".
+   "capability-tier suggestions, not runtime bindings". The same entry resolves the reviewer fan-out
+   of a review step: `perspectives_from` and `reviewers_cap_from` decide one reviewer agent per
+   perspective, each with its own model and budget, and the coordinator merges their findings by
+   `signature` and returns the one verdict. A skill cannot start agents, so fan-out is runner and
+   process-profile data, never code inside the coordinator skill.
 9. **Graph extension at runtime.** Branching on values discovered mid-flight (severity, risk,
    reproducibility, duplicate verdict) cannot come from a formula condition.
 10. **Gate evaluation loop.** `bd gate check` on a schedule; deadline handling per Gap G5.
@@ -490,6 +530,14 @@ for the evidence. Each line is a component of the thin process runner in Appendi
     reuse when the same task comes back as rework.
 12. **Retry with increasing delays, and the `failed-work` queue.**
 13. **Untrusted-label inheritance** along links. Nothing in Beads propagates labels.
+14. **Step data contracts.** Every step declares in the profile what it needs (`requires:` — item
+    fields, evidence artifacts such as `reproduction` or `item.done_criteria`, vocabulary blocks,
+    project facts such as `project_facts.agents_md`). The runner resolves those names against the
+    work item, the store and the operator bindings and injects them into the step. A name the
+    profile cannot resolve fails activation. Skills never open configuration files, so a value
+    that is missing is an error, never a guess; the one exception is the Project vocabulary block,
+    which the classifier steps must receive as definitions (§Configuration: skills classify
+    against criteria, never against level names).
 
 ## 7. Gaps exposed by writing this down
 
@@ -498,12 +546,16 @@ for the evidence. Each line is a component of the thin process runner in Appendi
 | G1 | Queue ownership per project vs per installation | §1 | Deferred with multi-tenancy; the encoding must stay stable |
 | G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap including test-only corrections |
 | G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Out of scope at this implementation stage; open in the requirements |
-| G4 | No hosted CI for Chufu | §1g | M1 counts local application build and full unit-suite pass on the candidate as merge success |
-| G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Runner owns deadlines |
+| G4 | No hosted CI for Chufu | §1g | Settled for M1: local application build and full unit-suite pass on the candidate is merge success |
+| G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Settled: the runner owns deadlines, watches and on passing closes the gate and opens the alternate branch |
 | G6 | Age-based priority promotion | §3b, `priority.yaml` | Off in M1; distinguish exhausted backlog, blocked work and stalled progress as in §5 |
-| G7 | Budget attribution across flat-rate subscriptions is an estimate, not a measurement | §3 | Flag the estimate in the ledger so experiments do not read it as data |
+| G7 | Budget attribution across flat-rate subscriptions is an estimate, not a measurement | §3 | Open: flag the estimate in the ledger so experiments do not read it as data |
 | G8 | Full-factory steps without drafts: `generate-refactoring`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates` | §1c–§1j | Outside M1. M1 assembles review evidence computationally; its quality checklist names four review perspectives. Drafts still need harness validation. |
-| G9 | Different classification outputs | §1b, §1h | M1 binds category-only and full classification separately; external scope-check is not active |
-| G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no step: they are enforced on every pull request (§1g `adversarial-review`) and tracked per component | §1g, §1j | Add as configured sensors |
-| G11 | MVP budget metering: strata is flat-rate with no per-request dollar cost, so the ledger can only meter tokens and iterations there, dollars on Copilot | §5, Appendix B | Needs the configured `input_cost_per_token` rate table per pre-selected Copilot variation |
+| G9 | Different classification outputs | §1b, §1h | Settled: M1 binds category-only and full classification separately; external scope-check is not active |
+| G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no step: they are enforced on every pull request (§1g `adversarial-review`) and tracked per component | §1g, §1j | Open: add as configured sensors |
+| G11 | MVP budget metering: strata is flat-rate with no per-request dollar cost, so the ledger can only meter tokens and iterations there, dollars on Copilot | §5, Appendix B | Open: needs the configured `input_cost_per_token` rate table per pre-selected Copilot variation |
 | G12 | A `model · sensor` step had no signal set, so "on failure, send to rework" (§1f, §1g) was undefined and convergence unfalsifiable | §1f, §1g | Settled: signals and routes in §2 Sensor signals; findings are records with a signature (§2 Finding records); the M1 profile binds both |
+| G13 | A review had no decision function, so nothing said what a review decides and the review loop could run for ever | §1g, `Review Skill Drafts` | Settled: every review returns LGTM or reject-with-findings. Rounds converge — a round that finds no worse open finding than the previous one ends the review, a round that finds worse ones escalates to the human gate instead of looping |
+| G14 | Effort-proportional verification: nothing let a low-risk change get less verification than a high-risk one | §2, §5 | Deferred, out of MVP scope: `check-build`, `verify-done` and `adversarial-review` stay on at every level. Proportionality is expressed by the severity's and risk's sensor set, reviewer cap, perspective list and round cap. The encoding must not change when the switch comes into scope |
+| G15 | Tenet 4's "empirical first, measured thresholds later" was never operationalized: no step said where the measured value replaces the default | `classify-indirect`, §2a | Partly settled: the ledger records estimate and actual cost per step run, which is the measurement; thresholds are profile data, and M1 configures none for `verify-quality` (a prediction plus Coordinator judgement). The classifier records the criteria and evidence it matched, which is what a measured threshold is compared against |
+| G16 | `plan_reviewed_before_implementation` names no step, skill or graph position: no plan is reviewed anywhere, so a level setting the key would fail activation | README § Effect keys, `risk.yaml`, §1c–§1j | Open: deferred with the MVP — no M1 level configures the key. Before any level may set it: add a `review-plan` step to §2 and the processing graphs between `plan-tasks` and `ready-for-implementation`, bind it in the profile, and draft its skill |

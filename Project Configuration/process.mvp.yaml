@@ -17,8 +17,12 @@ import:
   unit: actionable entry with its heading and supporting text
   repeat: reuse the existing Beads item for the same source entry
 common_activities: [retrospective, hand-over]
-manual_gate:
+# The human gate: a task that reaches it is marked for the gate and does not move
+# forward until an operator answers. In M1 the answer is a manual Beads approval;
+# there is no Workbench inbox yet (see absent).
+human_gate:
   channel: beads
+  gate_type: manual                # Beads' await-type name; the Sofa concept above it is the human gate
   applies_to: [required-approval, decision-needed]
   deadline: operator.gate_timeout
   on_timeout: park-and-notify
@@ -38,12 +42,15 @@ queues:
     goal: empty
   - name: refactoring
     goal: empty
+  - name: ktlo
+    goal: empty
+    producer: directly filed `ktlo` item (operator, agent, adapter); the scheduled scan is absent in M1
   - name: unreproducible-defects
     goal: empty
   - name: ready-for-implementation
     goal: work-done            # empty is fine; check upstream, rework, operations and gates first
     starvation: allowed        # not an alarm in this build; age-based promotion stays off
-    refill: [internal-issues, internal-defects, internal-enhancements, refactoring]
+    refill: [internal-issues, internal-defects, internal-enhancements, refactoring, ktlo]
     refill_rule: >-
        when this queue is empty and any queue in refill is not, run the graphs that feed it;
        when one of those holds items that cannot move, record the item and the blocker as the
@@ -67,24 +74,48 @@ step_defaults:
   timeout: operator.step_timeout
   stalled_after: operator.stall_timeout
 steps:
-  separate-defects:    { mechanism: model, role: route, skill: classify-work-items, mode: category-only, cost: s, retry: { max: 3, delays: [1m, 5m] } }
-  dedupe:              { mechanism: model, role: route, skill: identify-duplicates, recent_window: operator.recent_closed_window, cost: s, retry: { max: 3, delays: [1m, 5m] } }
-  reproduce:           { mechanism: model, role: sensor, skill: reproduce-defect,     cost: m, retry: { max: 2, delays: [10m] },
+  separate-defects:    { mechanism: model, role: route, skill: classify-work-items, mode: category-only,
+                         requires: [item.title, item.description, source_reference],
+                         cost: s, retry: { max: 3, delays: [1m, 5m] } }
+  dedupe:              { mechanism: model, role: route, skill: identify-duplicates,
+                         requires: [item, items-in-recent-window], recent_window: operator.recent_closed_window,
+                         cost: s, retry: { max: 3, delays: [1m, 5m] } }
+  reproduce:           { mechanism: model, role: sensor, skill: reproduce-defect,
+                         requires: [item, workspace, project_checks.chufu],
+                         cost: m, retry: { max: 2, delays: [10m] },
                          signals: [reproduced, not-reproduced],
                          not_reproduced_kinds: [missing-information, environment-mismatch, not-in-current-build] }
-  diagnostic-coverage: { mechanism: model, role: work, skill: diagnostic-improvements, cost: s, emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit }
-  classify:            { mechanism: model, role: route, skill: classify-work-items,   cost: s, retry: { max: 3, delays: [1m, 5m] } }
-  classify-indirect:   { mechanism: model, role: route, skill: classify-indirect,      cost: s, retry: { max: 3, delays: [1m, 5m] } }
-  define-done:         { mechanism: model, role: work,  skill: define-done,           cost: m, retry: { max: 3, delays: [5m, 15m] } }
-  plan-tasks:          { mechanism: model, role: work, skill: plan-and-tasks,         cost: m, retry: { max: 3, delays: [5m, 15m] } }
-  worktree:            { mechanism: compute, role: work }
-  related-tasks:       { mechanism: model, role: work,  skill: related-tasks,        cost: s }
-  protect-tests:       { mechanism: model, role: sensor, skill: protect-tests,        cost: m,
+  diagnostic-coverage: { mechanism: model, role: work, skill: diagnostic-improvements,
+                         requires: [reproduction, reproduction.diagnostic_gaps],
+                         emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s }
+  classify:            { mechanism: model, role: route, skill: classify-work-items,
+                         requires: [item, reproduction, project_vocabulary.severity, project_vocabulary.priority, project_vocabulary.risk, project_vocabulary.cost_bands],
+                         cost: s, retry: { max: 3, delays: [1m, 5m] } }
+  classify-indirect:   { mechanism: model, role: route, skill: classify-indirect,
+                         requires: [item, reproduction, produced_by, statistics_or_todo_evidence, project_vocabulary.severity, project_vocabulary.priority, project_vocabulary.risk, project_vocabulary.cost_bands],
+                         cost: s, retry: { max: 3, delays: [1m, 5m] } }
+  define-done:         { mechanism: model, role: work, skill: define-done,
+                         requires: [item, item.design, reproduction, project_vocabulary.risk, project_vocabulary.severity],
+                         cost: m, retry: { max: 3, delays: [5m, 15m] } }
+  plan-tasks:          { mechanism: model, role: work, skill: plan-and-tasks,
+                         requires: [item, item.design, item.done_criteria, project_vocabulary],
+                         after_step: define-done,   # task criteria derive from the issue's; the runner runs define-done first
+                         cost: m, retry: { max: 3, delays: [5m, 15m] } }
+  worktree:            { mechanism: compute, role: work, requires: [task, base_revision] }
+  related-tasks:       { mechanism: model, role: work, skill: related-tasks,
+                         requires: [task, task.work_description, task.done_criteria], cost: s }
+  protect-tests:       { mechanism: model, role: sensor, skill: protect-tests,
+                         requires: [task.done_criteria, project_checks.chufu, workspace],
+                         cost: m,
                          signals: [protected, protected-after-additions, unprotected-with-reasons] }
-  implement:           { mechanism: model, role: work, skill: implement-chufu,        cost: l }
-  check-build:         { mechanism: compute, role: sensor, commands_ref: project_checks.chufu,   # all checks enabled
+  implement:           { mechanism: model, role: work, skill: implement-chufu,
+                         requires: [task.work_description, task.done_criteria, workspace, base_revision, project_vocabulary.risk, project_checks.chufu, project_facts.agents_md],
+                         cost: l }
+  check-build:         { mechanism: compute, role: sensor, commands_ref: project_checks.chufu,   # all checks enabled, every task at every level
+                         requires: [workspace, project_checks.chufu],
                          signals: [pass, fail, inconclusive] }
   verify-done:         { mechanism: model, role: sensor, skill: verify-done,          cost: m,
+                         requires: [change.diff-vs-base, task.done_criteria, acceptance_tests_pre_implementation, base_revision, project_checks.chufu, project_vocabulary.risk],
                          signals: { integrity: [sensors-intact, sensors-touched, out-of-scope],
                                     per_criterion: [pass, fail, unverifiable] } }
   verify-quality:
@@ -92,13 +123,16 @@ steps:
     role: sensor
     skill: review-change-coordinator
     checklist: [review-behavior, review-test-evidence, review-readability, review-error-handling]
+    requires: [change.diff-vs-base, base_revision, head_revision, task.done_criteria, checklist]
     signals: [predicted-pass, not-predictable]
     output: >-
       predicted probability that this change passes adversarial-review, with the
       checklist item each judgement rests on; not the review itself and not a
       grade: no threshold is configured here
     cost: m
-  review-prepare:      { mechanism: compute, role: work, output: assemble checklist and recorded evidence by task and revision }
+  review-prepare:      { mechanism: compute, role: work,
+                         requires: [base_revision, head_revision, task.done_criteria, recorded_check_results],
+                         output: assemble checklist and recorded evidence by task and revision }
   adversarial-review:
     mechanism: model
     role: sensor
@@ -107,10 +141,22 @@ steps:
     extra_perspectives_from: severity.effect.review_extra_perspectives   # lists union, caps minimum
     reviewers_cap_from: [risk.effect.reviewers_max, severity.effect.reviewers_max]
     perspectives_must_be_in: review_skills                       # an id off that list fails activation
+    fan_out: runner-starts-one-reviewer-per-perspective           # the reviewer agents and their models are
+                                                                  # chosen here, not by the skill: a skill cannot
+                                                                  # start agents, so fan-out is process data
+    reviewer_inputs: [base_revision, head_revision, requirements_or_design, assigned_paths, scenarios, permission_and_budget_limits]
+    coordinator_step: merge-findings-by-signature-then-decide     # one verdict for the change
+    decision: { pass: ltm-for-this-change, fail: reject-with-the-findings-that-cause-it }
+    convergence: no-worse-open-findings-than-previous-round       # a round that finds worse findings than
+                                                                  # the one before escalates to the human
+                                                                  # gate instead of looping: the review
+                                                                  # cannot run indefinitely (Tenet 4)
+    requires: [change.diff-vs-base, base_revision, head_revision, requirements_or_design, perspectives]
     signals: [pass, fail, blocked]
     findings: Process Definition.md §2 Finding records           # merged by signature, not by text
     cost: l
   merge:               { mechanism: compute, role: work, commands_ref: project_checks.chufu,
+                         requires: [candidate_revision, project_checks.chufu],
                          signals: [pass, fail], output: tested revision and results }
 
 # --- Review configuration -----------------------------------------------
@@ -131,15 +177,16 @@ always_on_sensors: [check-build, verify-done, adversarial-review]
   # in M1 (Gap G8), so it is absent from the M1 sets.
 
 # --- Processes ---------------------------------------------------------
-# Outcomes beginning with closed- are terminal. manual-decision suspends the
-# current step until its Beads gate is resolved; refusal or timeout never advances it.
+# Outcomes beginning with closed- are terminal. `human-gate` suspends the current
+# step until its Beads gate is resolved: the item is marked for the gate and does
+# not move forward; refusal or timeout never advances it.
 processes:
   - name: internal-intake              # 1h, not external intake
     in: internal-issues
     graph: separate-defects -> dedupe
     routes:
-      dedupe: { duplicate: closed-duplicate, unresolved: manual-decision }
-    out_by_class: { defect: internal-defects, enhancement: internal-enhancements, refactoring: refactoring, other: closed-with-reason }
+      dedupe: { duplicate: closed-duplicate, unresolved: human-gate }
+    out_by_class: { defect: internal-defects, enhancement: internal-enhancements, refactoring: refactoring, ktlo: ktlo, other: closed-with-reason }
   - name: internal-defect
     in: internal-defects
     graph: reproduce -> diagnostic-coverage -> classify -> define-done -> plan-tasks
@@ -156,6 +203,10 @@ processes:
     out: ready-for-implementation
   - name: imported-refactoring
     in: refactoring
+    graph: classify-indirect -> define-done -> plan-tasks
+    out: ready-for-implementation
+  - name: imported-ktlo                # a directly filed ktlo item: same processing as refactoring
+    in: ktlo
     graph: classify-indirect -> define-done -> plan-tasks
     out: ready-for-implementation
   - name: implement                    # 1f
@@ -185,10 +236,10 @@ processes:
     graph: adversarial-review -> merge
     out: closed-successful
     routes:
-      adversarial-review: { fail: rework, blocked: manual-decision }
+      adversarial-review: { fail: rework, blocked: human-gate }
       merge: { fail: rework }
-    before_merge: required-approval   # manual_gate.applies_to; fires when severity.effect.human_gate
-                                      # or risk.effect.human_gate is required, or §1g's path/size rule
+    before_merge: human-gate            # human_gate.applies_to; fires when severity.effect.human_gate
+                                        # or risk.effect.human_gate is required, or §1g's path/size rule
     on_correction_limit: failed-work
     merge_queue: absent                 # No forge operation or hosted CI in this metric.
 

@@ -13,30 +13,46 @@ ambiguity, then stop. The runner deduplicates before routing. In full mode use
 the reproduction or enhancement evidence to do the assessment below. A TODO
 heading, suggested priority or proposed fix is input, not a classification.
 
-The process runner injects a Project vocabulary block: severity levels with
-their criteria and effects, risk levels with their criteria, and cost bands
-with budgets. Classify only within that block, evaluating the item's evidence
-against each level's criteria and boundary rules. Never classify from level
-names alone. If the block is missing, or a level has no criteria, stop and
-report a configuration error instead of choosing a level.
+The process runner injects a Project vocabulary block: the work-class values and
+what each one is, severity levels with their criteria and effects, risk levels
+with their criteria, cost bands with budgets, and priority levels. This step is
+the exception to the rule that skills never read definitions: a classification
+that does not know the values it may choose and the criteria that decide them is
+a guess no sensor can check, so the block is required here and nowhere else.
+Classify only within that block, evaluating the item's evidence against each
+level's criteria and boundary rules. Never classify from level names alone. If
+the block is missing, or a value or level has no definition or criteria, stop
+and report a configuration error instead of choosing.
 
 1. Read the work item, its links, and its history. Separate what the reporter
    states, what you can confirm in the code base, and what you infer. Identify
    a described solution to an unspecified problem; classify by the underlying
    problem and record the interpretation.
 
-2. Choose one category:
-   - **defect**: observed behavior deviates from expected behavior
-   - **enhancement**: a new capability or changed behavior is requested
-   - **refactoring**: a behavior-preserving restructuring or quality change
-   - **other**: question, support request, spam — state the reason
-   Ambiguous items get their best category with the ambiguity recorded.
+2. Choose one work class from the block's definitions, with the evidence and the
+   ambiguity that made it uncertain:
+    - **defect**: observed behavior deviates from expected behavior
+    - **enhancement**: a new capability or changed behavior is requested
+    - **refactoring**: a behavior-preserving restructuring or quality change
+    - **ktlo**: keeping the lights on — a tool-chain release, a BOM component
+      release, a CVE, or a changed API contract of a producer or consumer we
+      integrate with. The cause is a label on the item, never part of the class:
+      all four are `ktlo`
+    - **operations**: work whose product is the factory's own diagnostics
+    - **other**: question, support request, spam — state the reason
+   The block's definitions win where they differ from this list. A class never
+   encodes who filed it: an operator, an agent, an adapter or a scheduled
+   producer may file any of these. An ambiguous item gets its best class with
+   the ambiguity recorded.
 
-3. Classify severity from customer impact: what workflow is blocked or
-   degraded, how often it occurs, and whether a workaround exists. Match the
-   item against each severity level's criteria and boundary rule in the
-   Project vocabulary block; record the criteria that matched. Unknown
-   frequency or impact stays unknown; do not invent likelihood.
+3. Classify severity as the combination of two measurements: **impact** — how
+   much damage the defect does to the customer's workflow when it occurs, that
+   is what is blocked, degraded or wrong, and whether a workaround exists — and
+   **likelihood** — how often it occurs: always in normal use, regularly, once
+   in a rare path, or unknown. Match the pair against each severity level's
+   criteria and boundary rule in the Project vocabulary block; record the
+   criteria that matched. One measurement never substitutes for the other, and
+   an unknown frequency or impact stays unknown: never invent likelihood.
 
 4. Classify risk: the complexity of the change the fix would require —
    touchpoints, components, test coverage, and interaction with other
@@ -57,9 +73,13 @@ report a configuration error instead of choosing a level.
    Do not create links for suspected but unconfirmed relationships; list them
    as candidates.
 
-Return a structured result: category, severity, risk, cost estimate, priority,
-confidence, evidence per factor, rationale, relationship proposals, and
-open questions. If a decision needed real trade-offs, emit the expert-request
-block per the appended blurb rather than resolving it silently. Report
-coverage: what you read and what you could not access. The runner-appended
-retrospective and hand-over blocks follow your result.
+Return a structured result: work class with its cause label where the class is
+`ktlo`, severity level with the impact and likelihood that matched, risk with its
+factors, cost estimate, priority with one line of rationale per factor, the
+reporter's `source-trust` (confirmed-in-code · reported-only · unknown) separate
+from your own `evidence-strength` (confirmed-by-check · static-reasoning ·
+hypothesis), evidence per factor, the criteria and boundary rules you applied,
+relationship proposals, and open questions. If a decision needed real trade-offs,
+emit the expert-request block per the appended blurb rather than resolving it
+silently. Report coverage: what you read and what you could not access. The
+runner-appended retrospective and hand-over blocks follow your result.

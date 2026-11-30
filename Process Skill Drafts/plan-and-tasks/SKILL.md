@@ -44,9 +44,12 @@ values. If the block is missing, stop and report a configuration error.
      implementing task may not change or delete it.
    - Name what would falsify each criterion, so the verification step has an
      observable to fail against.
-7. If the issue-level "Define done" step has not run yet, propose the issue
-   level's criteria as provisional; that step owns the final set, and task
-   criteria may not contradict it.
+7. `define-done` runs before this step: the task's criteria derive from the issue's
+   criteria and may not contradict them. If the item carries no `done_criteria`
+   block, the dependency was not met: stop and report that `define-done` must run
+   first, so the runner runs it and re-runs this step behind it. Do not invent
+   issue-level criteria here — two criteria sets for one item is how a change
+   gets called done against a weaker rule than the one it was planned for.
 
 Report a structured result: the ordered plan, tasks with ids, work
 descriptions, touchpoints, done criteria with kind and check, dependencies

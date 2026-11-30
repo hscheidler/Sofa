@@ -15,7 +15,7 @@ lives outside the tracker. Field names in italics are Beads fields.
 | *acceptance_criteria* | free text | machine-verifiable "done" definition; structured form in Sofa metadata (below) |
 | *status* | open → in_progress → closed; *close_reason*, *closed_at*, *closed_by_session* | item lifecycle and closure records |
 | *priority* | integer 0–4, fixed scale (P0 critical … P4 backlog) | Priority; per-project names map onto 0–4 in project config — Beads cannot carry project-specific scales |
-| *issue_type* | bug, feature, task, epic, chore; custom types via types.custom | work class: defect=bug, enhancement=feature, refactoring and KTLO=custom types |
+| *issue_type* | bug, feature, task, epic, chore; custom types via types.custom | work class: defect=bug, enhancement=feature, refactoring, ktlo and operations are custom types (`types.custom`); the class is one value, its cause is a label, never a type |
 | *labels* | flat strings | routing labels; security labels go to metadata (below), labels carry no provenance |
 | *assignee*, *owner* | | claimed-by record |
 | *estimated_minutes* | time only | estimate; dollar cost bands go to metadata |
@@ -44,8 +44,10 @@ need classification, cost, risk, priority, dependencies and verifiable done crit
 "sofa": {
   "work_class":   "defect | enhancement | refactoring | ktlo | operations",
   "severity":     { "level": "<config vocabulary name>",
+                    "impact": "damage to the customer's workflow when it occurs",
+                    "likelihood": "always | sometimes | once | unknown",
                     "evidence": "reproduction id or reporter statement",
-                    "confidence": "confirmed | reported | unknown" },
+                    "source_trust": "confirmed-in-code | reported-only | unknown" },
   "risk":         { "level": "<config vocabulary name>",
                     "factors": ["touchpoints", "components", "test coverage"] },
   "cost_estimate":{ "band": "<config band name>", "basis": "scope evidence" },
@@ -89,6 +91,11 @@ Rules:
   re-checks the open signatures instead of recounting restated findings as new work.
   A finding stays in this block until the operator or the owner files it as a work
   item; only then does it get a Beads *priority* and a severity `effect`.
+- Two trust notions, two places: `severity.source_trust` says how much the factory
+  trusts what a *reporter* claims before it is confirmed in the code; a finding's
+  `evidence-strength` says how firmly an *agent* established something about the code
+  it examined. `severity.impact` × `severity.likelihood` decide the level; neither
+  trust value moves it, and neither is ever a pass.
 - `reproduction` is written by the reproduce step (1c, 1h) and is the input to
   `diagnostic-improvements`: that skill also runs on a *reproduced* defect when
   `external_info_used` is true, because the factory needed information its own

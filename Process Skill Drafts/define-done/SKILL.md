@@ -58,21 +58,19 @@ criteria, stop and report a configuration error instead of choosing.
      test: an agent must not edit an acceptance test to make it pass, and the
      review step reports any edit to one
 
-6. Scale the acceptance set by the risk level, from the block's effects. Do not
-   invent your own scale. A low-risk change gets the defect's test and one
-   API guard; the level's criteria decide, and if the test set you can build
-   does not satisfy the level's effect, raise the risk to the level your
-   evidence supports and say why. The block names the switches for the level:
-   `crash_drill` and `acceptance_tests_pre_implementation`. Add the crash drill
-   when its level's effect says `crash_drill: true`, and pre-implementation
-   acceptance tests only when that effect says true; never rank level names
-   against each other, those keys are the only switches. The crash drill runs
-   the reproduction scenario and the normal paths under
-   the project's debug build with the checks the configured build command
-   enables (the static analyzer, the sanitizers, the option flags this
-   project's build scripts carry), and require no new diagnostic. A change
-   that "stops crashing" without this is unproven: the sanitizer diagnostic is
-   what shows whether the crash moved or hid.
+6. Follow the risk level's effects for the acceptance set. Do not invent your own
+   scale. The block names exactly one switch for this step: `acceptance_tests_pre_implementation`.
+   Write the pre-implementation acceptance tests only when that effect says true,
+   and never rank level names against each other — the keys are the switches.
+
+   The build rule is the same for every task at every level: the project's
+   configured build, with every check its command enables (the static analyzer,
+   the sanitizers, the option flags the project's build scripts carry), and its
+   full unfiltered unit-test suite must pass on the candidate revision without a
+   new compiler, analyzer or sanitizer diagnostic. Record the exact commands and
+   what they enable. A change that "stops crashing" without that run is unproven:
+   the diagnostic is what shows whether the defect moved or hid, and no level may
+   turn this rule off.
 
 7. Bind the criteria to the tasks. Name which criterion each task in the plan
    can be checked against, and which criterion can only be checked at the end.
@@ -87,7 +85,8 @@ Report a structured result: the design with its rejected alternative and
 boundaries, the criteria each as check plus source plus the task or end-state
 it belongs to, the acceptance tests you wrote with their path and observed
 state before the change, the regression guards with their state before the
-change, the crash drill as the exact command with the checks it enables, the
+change, the project's build and full unit-test commands with the checks they
+enable and the no-new-diagnostic rule that applies to every task, the
 risk you assigned with the criteria that met it, the criteria with no check and
 the tasks with no criterion, and the questions routed to Ask a Human. Report
 coverage: what you read and ran, which tests exist now and which you added,
