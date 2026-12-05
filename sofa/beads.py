@@ -1,0 +1,90 @@
+"""M1.1 work-store adapter. All HTTP requests stay on the operator's loopback service."""
+
+import ipaddress
+import json
+import subprocess
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import quote, urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+
+class BeadsError(RuntimeError):
+    def __init__(self, method, path, status, problem):
+        self.status = status
+        self.code = problem.get("code")
+        super().__init__(f"Beads {method} {path}: HTTP {status} {self.code}: {problem.get('detail', '')}")
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class Beads:
+    def __init__(self, endpoint, token_file, workspace):
+        url = urlsplit(endpoint)
+        if not (url.scheme == "http" and url.hostname and ipaddress.ip_address(url.hostname).is_loopback
+                and url.port and not url.username and not url.password and url.path in ("", "/")
+                and not url.query and not url.fragment):
+            raise ValueError("Beads endpoint must be a numeric loopback HTTP origin with an explicit port")
+        self.endpoint = endpoint.rstrip("/") + "/v0/beads/"
+        self.token_file = Path(token_file)
+        self.workspace = Path(workspace).resolve(strict=True)
+        self.http = build_opener(ProxyHandler({}), _NoRedirect())
+        context = self.request("GET", "context")
+        if Path(context["beads_dir"]).resolve() != self.workspace / ".beads":
+            raise ValueError("Beads endpoint does not serve the selected workspace")
+        needs = {"issues.create", "issues.get", "issues.claimNext", "dependencies.add",
+                 "dependencies.list", "memories.get"}
+        if missing := needs - set(context["capabilities"]):
+            raise ValueError(f"Beads lacks required operations: {sorted(missing)}")
+
+    def request(self, method, path, body=None, **query):
+        token = self.token_file.read_text().strip()
+        if not token or len(token.splitlines()) != 1:
+            raise ValueError("expected one Beads client token")
+        url = self.endpoint + path + ("?" + urlencode(query) if query else "")
+        req = Request(url, data=json.dumps(body).encode() if body is not None else None, method=method,
+                      headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+        try:
+            with self.http.open(req, timeout=65) as response:
+                return json.load(response)
+        except HTTPError as exc:
+            with exc:
+                raise BeadsError(method, path, exc.code, json.load(exc)) from exc
+
+    def issue(self, issue_id):
+        return self.request("GET", "issues/" + quote(issue_id, safe=""))
+
+    def create(self, **fields):
+        return self.request("POST", "issues", {"actor": "sofa", **fields})
+
+    def link(self, dependent, prerequisite, kind):
+        edge = {"issue_id": dependent, "depends_on_id": prerequisite, "type": kind}
+        return self.request("POST", "dependencies:add", {"actor": "sofa", "edges": [edge]})
+
+    def claim_next(self, actor, queue):
+        if not actor.strip():
+            raise ValueError("claim requires a named actor")
+        return self.request("POST", "issues:claimNext", {"actor": actor},
+                            label="sofa:q-" + queue, unassigned="true").get("claimed")
+
+    def native(self, *args):
+        return subprocess.check_output(["bd", "-C", str(self.workspace), "--sandbox", "--actor", "sofa",
+                                        *args], text=True)
+
+    def manual_gate(self, waiter, question):
+        # v1.3.4's HTTP create operation cannot set await_type; use the native gate, not a label.
+        return json.loads(self.native("gate", "create", "--type", "manual", "--blocks", waiter,
+                                      "--title", question, "--json"))
+
+    def remember(self, key, text, task, step_run):
+        if not all(s.strip() for s in (key, text, task, step_run)):
+            raise ValueError("project memory requires a key, content, source task and step run")
+        value = {"text": text, "source_task": task, "source_step_run": step_run}
+        self.native("remember", "--key", key, "--", json.dumps(value))
+        return self.recall(key)
+
+    def recall(self, key):
+        return json.loads(self.request("GET", "memories/" + quote(key, safe=""))["value"])

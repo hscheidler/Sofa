@@ -1,0 +1,89 @@
+"""Import reviewed Chufu TODO entries into an explicitly selected Beads workspace."""
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from .beads import Beads, BeadsError
+from .preview import proposed_issue, select_entries, source_entries
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def proposals(snapshot, revision, lines=None):
+    entries = list(source_entries(snapshot))
+    snapshot_hash = sha256(snapshot)
+    seen = set()
+    records = []
+    for entry in entries:
+        key = sha256(json.dumps(["chufu", "TODO.md", entry["heading"], entry["title"]],
+                                ensure_ascii=False, separators=(",", ":")).encode())
+        if key in seen:
+            raise ValueError(f"ambiguous TODO identity at line {entry['line']}; distinguish the source titles")
+        seen.add(key)
+        source = {"path": "TODO.md", "revision": revision, "snapshot_sha256": snapshot_hash,
+                  "line": entry["line"], "end_line": entry["end_line"], "heading": entry["heading"],
+                  "context": entry["context"], "entry_sha256": sha256(entry["text"].encode())}
+        issue = proposed_issue(entry, "internal-issues")
+        issue.update(id="sofa-" + key[:32], external_ref="chufu:TODO.md:" + key)
+        issue["metadata"]["sofa"]["source"] = source
+        records.append(issue)
+    if lines is None:
+        return records
+    by_line = {r["metadata"]["sofa"]["source"]["line"]: r for r in records}
+    return [by_line[e["line"]] for e in select_entries(entries, lines)]
+
+
+def import_records(store, records):
+    for record in records:
+        try:
+            saved = store.create(**record)
+            outcome = "created"
+        except BeadsError as exc:
+            if (exc.status, exc.code) != (409, "already_exists"):
+                raise
+            saved = store.issue(record["id"])
+            old = saved.get("metadata", {}).get("sofa", {}).get("source", {})
+            new = record["metadata"]["sofa"]["source"]
+            if (saved.get("external_ref") != record["external_ref"] or
+                    any(old.get(k) != new[k] for k in ("heading", "context", "entry_sha256"))):
+                raise ValueError(f"{record['id']}: source identity or context changed; reconcile before import")
+            outcome = "reused"
+        if saved["id"] != record["id"]:
+            raise ValueError("Beads returned a different issue ID")
+        yield {"id": saved["id"], "outcome": outcome}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkout", type=Path, default=Path("/workspaces/b-tree"))
+    parser.add_argument("--base", default="HEAD")
+    parser.add_argument("--workspace", type=Path, required=True, help="private initialized Beads repository")
+    parser.add_argument("--endpoint", required=True)
+    parser.add_argument("--token-file", type=Path, required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--all", action="store_true", help="import the entire offered TODO snapshot")
+    group.add_argument("--line", action="append", type=int, help="select by line in the pinned TODO (repeatable)")
+    args = parser.parse_args()
+    if args.workspace.resolve().is_relative_to(args.checkout.resolve()):
+        raise ValueError("use a separate work store outside the Chufu checkout")
+    git = ["git", "-C", str(args.checkout)]
+    revision = subprocess.check_output([*git, "rev-parse", "--verify", "--end-of-options",
+                                        args.base + "^{commit}"], text=True).strip()
+    snapshot = subprocess.check_output([*git, "show", revision + ":TODO.md"])
+    records = proposals(snapshot, revision, args.line)
+    store = Beads(args.endpoint, args.token_file, args.workspace)
+    for result in import_records(store, records):
+        print(json.dumps(result), flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, BeadsError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"intake blocked: {exc}")

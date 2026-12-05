@@ -29,6 +29,8 @@ Implementation: see [Running M1.0](README.md#running-m10) for the preview, valid
 
 ### M1.1 - Make work records and intake repeatable (after M1.0)
 
+Implementation and reproducible store checks: [Running M1.1](README.md#running-m11).
+
 **Build:** Use `bd serve` for Beads work records, labels, parent/child and blocking links, atomic claims and manual gates; use `bd remember` for sourced project memory. Probe these capabilities against a disposable store, including persistence after restart (the HTTP service does not run per-command auto-commit hooks). If Beads cannot meet the contract, record the failing test and operator decision, then run the same conformance tests against the SQLite fallback before proceeding.
 
 **Pass when:**
