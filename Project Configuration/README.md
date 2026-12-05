@@ -99,3 +99,22 @@ Refuse to start metered work if the ledger or required gateway metering is unava
 Preview the route and budget pool for one imported defect, enhancement and refactor, including
 duplicate, failed review, exhausted round limit and human-gate approval outcomes. Preview must not
 create items, start agents or spend budget. Existing work keeps its validated profile version.
+
+### Operator file for the M1.0 CLI
+
+Pass `--operator PATH` before `validate`, `preview` or `baseline`. The YAML
+file is an operator-owned mapping keyed by the binding names above (no
+`operator.` prefix). Keep it outside Chufu. No subscription rates or model IDs
+are supplied by Sofa. The nested shapes are:
+
+| Binding | Shape |
+| --- | --- |
+| `budget_classes` | `minimal`, `standard`, `generous`: each has integer `tokens` and numeric `usd`. |
+| `copilot_variants` | `cheap`, `medium`, `expensive`: two mappings each. Each has `provider: copilot`, `model`, quoted `version`, `options` (mapping), `input_usd_per_token`, `output_usd_per_token`, `max_output_tokens`. Identity includes options; changing a price is not a different identity. |
+| `host_limits` | Numeric `cpu` (cores), integer `memory_bytes`, `workspace_bytes`, `min_free_memory_bytes`, `min_free_disk_bytes`. Workspace includes artifacts; worker allocation plus reserve must fit available capacity. |
+| `recovery_limits` | Integer `log_bytes` (logs and traces), `artifact_bytes`, `backup_bytes`; durations `log_retention`, `artifact_retention`, `backup_interval`, `backup_window`, `restore_target`; `backup_destination` as an off-instance `s3`, `ssh` or `https` URI without credentials. M1.0 checks its form, not its reachability or recoverability. |
+
+Duration bindings use a positive integer followed by `s`, `m`, `h` or `d`.
+The four scalar timeouts/windows, `diagnostic_task_limit`, `strata_model`,
+`soft_limit_usd` and `hard_limit_usd` are also required. The validation command
+does not probe paid providers or start workers.

@@ -1,0 +1,160 @@
+import contextlib
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from sofa import preflight
+from sofa.baseline import run_baseline
+from sofa.operator import blockers
+from sofa.profile import ROOT, load_profile, load_yaml
+
+
+def bindings():
+    return {
+        "soft_limit_usd": 1, "hard_limit_usd": 2,
+        "budget_classes": {k: {"tokens": 10, "usd": 0.01} for k in ("minimal", "standard", "generous")},
+        "copilot_variants": {tier: [
+            dict(provider="copilot", model=f"fixture-{tier}", version="test", options={"effort": i},
+                 input_usd_per_token=0.01, output_usd_per_token=0.02, max_output_tokens=10)
+            for i in (1, 2)] for tier in ("cheap", "medium", "expensive")},
+        "strata_model": "fixture", "gate_timeout": "1d", "recent_closed_window": "7d",
+        "stall_timeout": "2m", "step_timeout": "5m", "diagnostic_task_limit": 1,
+        "host_limits": dict(cpu=1, memory_bytes=100, min_free_memory_bytes=20,
+                            workspace_bytes=200, min_free_disk_bytes=30),
+        "recovery_limits": dict(log_bytes=10, artifact_bytes=20, backup_bytes=30, log_retention="1d",
+                                artifact_retention="2d", backup_interval="1h", backup_window="2h",
+                                restore_target="15m", backup_destination="s3://fixture-bucket/backups"),
+    }
+
+
+class ConfigTests(unittest.TestCase):
+    def test_missing_bindings_and_unsafe_values(self):
+        p, _ = load_profile()
+        capacity = {"cpu": 2, "memory": 120, "disk": 230}
+        self.assertEqual(blockers(p, bindings(), capacity), [])
+        self.assertIn("missing operator.copilot_variants", blockers(p, {}, capacity))
+        config = bindings()
+        del config["copilot_variants"]["cheap"][0]["output_usd_per_token"]
+        config["copilot_variants"]["expensive"][1] = config["copilot_variants"]["medium"][0]
+        config["host_limits"]["memory_bytes"] += 1
+        config["recovery_limits"]["backup_window"] = "59m"
+        reasons = "\n".join(blockers(p, config, capacity))
+        for reason in ("output_usd_per_token", "duplicate identity", "exceeds", "backup_window"):
+            self.assertIn(reason, reasons)
+
+    def test_broken_graph_effect_and_skill_block_static_validation(self):
+        from sofa.profile import validate_profile
+        voc = {}
+        for name in ("estimate-bands", "severity", "priority", "risk"):
+            v = load_yaml((ROOT / "Project Configuration" / (name + ".yaml")).read_bytes())
+            voc[name] = v.get("levels", v.get("bands"))
+        profile, _ = load_profile()
+        profile["queues"].append({"name": "unused"})
+        with self.assertRaisesRegex(ValueError, "no consumer: unused"):
+            validate_profile(profile, voc)
+        profile["queues"].pop()
+        voc["risk"][0]["effect"]["unbound"] = True
+        with self.assertRaisesRegex(ValueError, "vocabulary effect unbound"):
+            validate_profile(profile, voc)
+        del voc["risk"][0]["effect"]["unbound"]
+        profile["processes"][-1]["routes"]["merge"]["fail"] = "closed-successful"
+        with self.assertRaisesRegex(ValueError, "merge.fail route"):
+            validate_profile(profile, voc)
+        with patch.object(Path, "is_file", autospec=True, side_effect=lambda f: (
+                f.parent.name != "review-api-contract" and f.exists())):
+            with self.assertRaisesRegex(ValueError, "unresolved or ambiguous skill: review-api-contract"):
+                load_profile()
+
+
+class PreviewTests(unittest.TestCase):
+    def test_two_previews_only_read_snapshot_and_capacity(self):
+        data = (b"# Backlog\n## Design\n- New allocator\n  - bound RAM\n"
+                b"  ```\n# not a heading\n  ```\n## Findings\n- Wrong key\nSuggested fix: codec.\n"
+                b"- Extract helper\n## Not Tasks\n- Not an action\n")
+        sandbox = Mock(spec_set=["id", "revision", "read", "capacity"])
+        sandbox.id = "test"
+        sandbox.revision.return_value = "abc"
+        sandbox.capacity.return_value = {"cpu": 2, "memory": 1000, "disk": 1000}
+        sandbox.read.side_effect = lambda *a: {("git", "show", "abc:TODO.md"): data}[a]
+        outputs = []
+        with patch.object(preflight, "Sandbox", return_value=sandbox), patch.object(
+            sys, "argv", ["preflight", "preview", "--line", "4", "--line", "9", "--line", "11"]
+        ), patch("subprocess.Popen", side_effect=AssertionError("preview launched a process")), patch(
+            "socket.socket.connect", side_effect=AssertionError("preview contacted a service")
+        ):
+            for _ in range(2):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(preflight.main(), 0)
+                outputs.append(json.loads(out.getvalue()))
+        self.assertEqual(outputs[0], outputs[1])
+        self.assertEqual([c[0] for c in sandbox.method_calls], ["revision", "read", "capacity"] * 2)
+        entries = outputs[0]["entries"]
+        self.assertEqual(len(entries), 3)
+        self.assertIn("# not a heading", entries[0]["proposed"]["description"])
+        self.assertEqual(entries[1]["source"]["heading"], ["Backlog", "Findings"])
+        self.assertIn("Suggested fix: codec.", entries[1]["proposed"]["description"])
+        self.assertTrue(all(e["work_class"] == "unclassified" and
+                            e["proposed"]["labels"] == ["sofa:q-internal-issues"] for e in entries))
+
+
+class BaselineTests(unittest.TestCase):
+    def run_case(self, directory, summary, configure_exit=0, sanitizer=False):
+        box = Mock()
+        commands = []
+
+        def read(*args, **kwargs):
+            if args[0] == "mktemp":
+                return b"/private/fixture\n"
+            if args[:2] == ("git", "rev-parse"):
+                return b"fixture\n"
+            if args[0] == "find" and sanitizer:
+                return b"./build/ASAN_output.42\0"
+            if args[0] == "cat":
+                return b"ERROR: AddressSanitizer"
+            if "--list-tests" in args:
+                return b"<MatchingTests>" + b"<TestCase/>" * 8 + b"</MatchingTests>"
+            return b""
+
+        def run(command, stdout, stderr):
+            cmd = tuple(command[command.index("10") + 1:])
+            commands.append(" ".join(cmd))
+            if cmd[0] == "./b.sh":
+                stdout.write(summary)
+            return subprocess.CompletedProcess(command, configure_exit if cmd[0] == "./c.sh" else 0)
+
+        box.read.side_effect = read
+        box.command.side_effect = lambda *args, **kwargs: list(args)
+        with patch("subprocess.run", side_effect=run):
+            report = run_baseline(box, directory, {"base_revision": "fixture"}, b"# todo\n")
+        self.assertEqual(report, json.loads((directory / "manifest.json").read_text()))
+        self.assertEqual((directory / "TODO.md").read_bytes(), b"# todo\n")
+        self.assertEqual(report["accepted_merges"], 0)
+        self.assertIn("worktree", box.read.call_args.args)
+        return report, commands
+
+    def test_only_complete_clean_checks_pass(self):
+        cases = (
+            (b"All tests passed (24 assertions in 8 test cases)\n", False, "passed"),
+            (b"test cases: 8 | 7 passed | 1 skipped\n", False, "blocked"),
+            (b"test started but never finished\n", False, "blocked"),
+            (b"All tests passed (24 assertions in 3 test cases)\n", False, "blocked"),
+            (b"x.cpp:3:4: warning: diagnostic\nAll tests passed (24 assertions in 8 test cases)\n",
+             False, "blocked"),
+            (b"All tests passed (24 assertions in 8 test cases)\n", True, "blocked"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, (text, sanitizer, expected) in enumerate(cases):
+                with self.subTest(text=text, sanitizer=sanitizer):
+                    report, commands = self.run_case(Path(tmp) / str(i), text, sanitizer=sanitizer)
+                    self.assertEqual(commands, ["./c.sh -c -d -s -a", "./b.sh -a -u"])
+                    self.assertEqual(report["baseline"], expected)
+            report, commands = self.run_case(Path(tmp) / "red", b"", configure_exit=2)
+            self.assertEqual(commands, ["./c.sh -c -d -s -a"])
+            self.assertEqual(report["checks"][-1]["status"], "not-run")
+            self.assertEqual(report["baseline"], "blocked")

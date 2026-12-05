@@ -1,0 +1,141 @@
+"""Capture local baseline evidence. No work item, provider or agent integration."""
+
+import json
+import re
+import shlex
+import subprocess
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+
+
+# Only these operator-reviewed commands may be executed, never arbitrary project YAML.
+CHECKS = (
+    ("configure", "./c.sh -c -d -s -a", "exit-zero"),
+    ("unit-tests", "./b.sh -a -u", "full-unfiltered-suite-passed"),
+)
+ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+DIAGNOSTIC = re.compile(
+    r"(?:\b(?:warning|error|fatal error):|CMake (?:Error|Warning)\b|runtime error:"
+    r"|(?:ERROR|SUMMARY): (?:Address|Leak|UndefinedBehavior)Sanitizer"
+    r"|:\d+(?::\d+)?: (?:style|performance|portability|information):"
+    r"|\]: \((?:error|warning|style|performance|portability)\))", re.I)
+
+
+def evidence(path):
+    counts = None
+    diagnostics = []
+    with path.open(encoding="utf-8", errors="replace") as log:
+        for raw in log:
+            line = ANSI.sub("", raw).strip()
+            if DIAGNOSTIC.search(line):
+                diagnostics.append(line)
+            match = re.fullmatch(r"test cases:\s*(\d+)((?:\s*\|.*)?)", line, re.I)
+            if match:
+                counts = {"total": int(match[1]), **{
+                    label.lower(): int(n) for n, label in
+                    re.findall(r"(\d+)\s+(passed|failed as expected|failed|skipped)\b", match[2], re.I)
+                }}
+            match = re.fullmatch(r"All tests passed \(\d+ assertions? in (\d+) test cases?\)", line, re.I)
+            if not match:
+                match = re.fullmatch(r"Passed (?:all |both )?(\d+) test cases? with \d+ assertions?\.", line, re.I)
+            if match:
+                counts = {"total": int(match[1]), "passed": int(match[1])}
+    return counts, diagnostics
+
+
+def save(directory, report):
+    tmp = directory / "manifest.tmp"
+    tmp.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(directory / "manifest.json")
+
+
+def run_baseline(box, directory, manifest, snapshot, *, timeout=None):
+    directory.mkdir(parents=True, exist_ok=False)
+    (directory / "TODO.md").write_bytes(snapshot)
+    checks = [{"name": name, "command": cmd, "status": "not-run"} for name, cmd, _ in CHECKS]
+    report = {**manifest, "baseline": "incomplete", "checks": checks, "accepted_merges": 0,
+              "started_at": datetime.now(timezone.utc).isoformat(),
+              "baseline_blockers": ["No completed baseline verdict yet."]}
+    save(directory, report)
+    state = box.read("mktemp", "-d", "/var/tmp/sofa-m10.XXXXXXXX").decode().strip()
+    repo, tree = state + "/repo.git", state + "/baseline"
+    ref = "refs/sofa/experiment"
+    report.update(container_state=state, experiment_ref=ref)
+    save(directory, report)
+    box.read("git", "init", "--bare", "--quiet", repo)
+    git = ("git", "--git-dir", repo)
+    sha = report["base_revision"]
+    box.read(*git, "fetch", "--quiet", "--no-tags", box.checkout, f"{sha}:{ref}")
+    box.read(*git, "worktree", "add", "--quiet", "--detach", tree, ref)
+    try:
+        for check in checks:
+            log = directory / (check["name"] + ".log")
+            actual = box.read("git", "rev-parse", "HEAD", cwd=tree).decode().strip()
+            if actual != sha or box.read("git", "status", "--porcelain", "-uno", cwd=tree):
+                raise ValueError("baseline no longer matches the unchanged selected revision")
+            check.update(status="incomplete", revision=actual, log=log.name)
+            save(directory, report)
+            with log.open("wb") as stream:
+                bound = ["timeout", "--kill-after=10s", f"{timeout}s"] if timeout is not None else []
+                result = subprocess.run(box.command("env", "TERM=dumb",
+                                                    f"CHUFU_TEST_DB_DIR={tree}/build/test_database",
+                                                    f"CHUFU_TEST_LOG_DIR={tree}/build/logs",
+                                                    *bound, "nice", "-n", "10",
+                                                    *shlex.split(check["command"]), cwd=tree),
+                                        stdout=stream, stderr=subprocess.STDOUT)
+            counts, diagnostics = evidence(log)
+            check.update(exit_code=result.returncode, diagnostics=diagnostics)
+            if check["name"] == "unit-tests":
+                check["test_counts"] = counts
+                if not result.returncode:
+                    try:
+                        inventory = box.read("./build/Chufu_Database_unittests", "--list-tests",
+                                             "--reporter", "xml", cwd=tree)
+                        (directory / "unit-inventory.xml").write_bytes(inventory)
+                        root = ET.fromstring(inventory)
+                        tests = root if root.tag == "MatchingTests" else root.find(".//MatchingTests")
+                        check["expected_tests"] = len(tests.findall("TestCase")) if tests is not None else 0
+                    except subprocess.CalledProcessError as exc:
+                        diagnostics.append(f"Catch2 unit inventory exited {exc.returncode}")
+                    except ET.ParseError as exc:
+                        diagnostics.append(f"invalid Catch2 unit inventory: {exc}")
+                files = box.read("find", ".", "-type", "f", "(", "-name", "ASAN_output*",
+                                 "-o", "-name", "UBSan_output*", "-o", "-name", "LSAN_output*",
+                                 "-o", "-name", "TSAN_output*", ")", "-print0", cwd=tree)
+                for i, file in enumerate(filter(None, files.split(b"\0"))):
+                    name = f"sanitizer-{i}.log"
+                    (directory / name).write_bytes(box.read("cat", file.decode(), cwd=tree))
+                    diagnostics.append(f"{file.decode()}: {name}")
+            if timeout is not None and result.returncode in (124, 137):
+                check.update(status="incomplete", timeout_seconds=timeout)
+            elif result.returncode or diagnostics:
+                check["status"] = "failed"
+            elif check["name"] == "unit-tests" and not (
+                counts and counts["total"] > 0 and
+                counts["total"] == counts.get("passed") == check.get("expected_tests")
+            ):
+                check["status"] = "incomplete"
+            else:
+                check["status"] = "passed"
+            save(directory, report)
+            if result.returncode:
+                for pending in checks:
+                    if pending["status"] == "not-run":
+                        pending["blocked_by"] = check["name"]
+                break
+        if box.read("git", "rev-parse", "HEAD", cwd=tree).decode().strip() != sha or box.read(
+                "git", "status", "--porcelain", "-uno", cwd=tree):
+            raise ValueError("baseline changed the revision or tracked files")
+        report["baseline"] = ("passed" if all(c["status"] == "passed" for c in checks)
+                              else "blocked")
+        report["baseline_blockers"] = [f"{c['name']}: {c['status']}" for c in checks
+                                       if c["status"] != "passed"]
+        report["finished_at"] = datetime.now(timezone.utc).isoformat()
+        save(directory, report)
+    except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
+        report.update(baseline="incomplete", baseline_blockers=[
+            f"{type(exc).__name__}: {exc}; private worktree retained for inspection"])
+        save(directory, report)
+        raise
+    box.read(*git, "worktree", "remove", "--force", tree)
+    return report

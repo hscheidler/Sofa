@@ -1,0 +1,202 @@
+"""Resolve the M1 project profile and the files it actually binds."""
+
+import hashlib
+import re
+from pathlib import Path
+
+import yaml
+
+from .baseline import CHECKS
+
+ROOT = Path(__file__).resolve().parents[1]
+TERMINALS = {"closed-duplicate", "closed-with-reason", "closed-unsuccessful", "closed-successful"}
+
+
+class _Loader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        result = super().construct_mapping(node, deep)
+        require(len(result) == len(node.value), f"duplicate YAML key at {node.start_mark}")
+        return result
+
+
+def load_yaml(data):
+    return yaml.load(data, Loader=_Loader)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def unique(rows, what):
+    names = [row["name"] for row in rows]
+    require(all(isinstance(n, str) and n for n in names) and len(set(names)) == len(names),
+            f"invalid or duplicate {what} name")
+    return set(names)
+
+
+def positive_int(value):
+    return type(value) is int and value > 0
+
+
+def validate_profile(p, voc):
+    require((p["schema_version"], p["project"], p["milestone"]) == (1, "chufu", 1),
+            "expected Chufu M1 profile version 1")
+    chufu = p["project_checks"]["chufu"]
+    unique(chufu["commands"], "check")
+    commands = {c["name"]: c for c in chufu["commands"]}
+    require(tuple((name, commands[name]["cmd"], commands[name]["expect"])
+                  for name in chufu["baseline"]) == CHECKS,
+            "baseline command contract differs from reviewed M1 checks")
+    require(p["import"]["source"] == "TODO.md" and p["import"]["into"] == "internal-issues",
+            "M1 only imports TODO.md into internal-issues")
+    pool = p["budgets"]["projects"]
+    require(set(pool) == {"chufu"} and pool["chufu"]["pool"] == "shared-across-all-work-classes",
+            "expected one shared Chufu budget")
+    budgets = p["budgets"]
+    require(budgets["providers"]["strata"]["concurrency_max"] == 1 and
+            set(budgets["providers"]["strata"]["metering"]) == {"tokens", "iterations"} and
+            budgets["budget_refusal"]["metering_needs_database"] is True and
+            budgets["on_metering_unavailable"] == "pause-and-notify", "unsafe M1 metering policy")
+    concurrency = p["scheduling"]["concurrency"]
+    require(all(type(n) is int and n == 1 for n in (
+        concurrency["per_project"], concurrency["per_queue"],
+        concurrency["per_provider"]["strata"], concurrency["per_provider"]["copilot"],
+        concurrency["per_resource"]["git_host"], p["scheduling"]["agent_pool"]["max"],
+    )), "M1 concurrency limits must be one")
+    queues, steps = unique(p["queues"], "queue"), p["steps"]
+    unique(p["processes"], "process")
+    consumers = {}
+    destinations = queues | TERMINALS | {"human-gate"}
+
+    def target(name):
+        require(name in destinations, f"unresolved route: {name}")
+
+    for process in p["processes"]:
+        graph = [s.strip() for s in process["graph"].split("->")]
+        require(set(graph) <= steps.keys(), f"unknown graph step in {process['name']}")
+        inputs = process["in"] if isinstance(process["in"], list) else [process["in"]]
+        for q in inputs:
+            require(q in queues and q not in consumers, f"invalid or ambiguous input queue: {q}")
+            consumers[q] = process["name"]
+        for step, outcomes in process.get("routes", {}).items():
+            require(step in graph, f"unknown failure route step: {step}")
+            for name in outcomes.values():
+                target(name)
+        for key in ("out", "before_merge", "on_correction_limit"):
+            if key in process:
+                target(process[key])
+        for name in process.get("out_by_class", {}).values():
+            target(name)
+        require("out" in process or process.get("out_by_class"), f"missing output: {process['name']}")
+        loop = process.get("loop_back")
+        if loop:
+            target(loop["on_exhaustion"])
+            require(loop["resume_at"] in graph and set(loop["sensors"]) <= set(graph),
+                    f"invalid correction loop: {process['name']}")
+        for q, step in process.get("resume_at", {}).items():
+            require(q in inputs and step in graph, f"invalid resume route: {q} -> {step}")
+    routes_by_name = {proc["name"]: proc for proc in p["processes"]}
+    for proc, step, outcome, required_target in (
+        ("internal-intake", "dedupe", "duplicate", "closed-duplicate"),
+        ("internal-intake", "dedupe", "unresolved", "human-gate"),
+        ("internal-defect", "reproduce", "not-reproduced", "unreproducible-defects"),
+        ("validate-and-merge", "adversarial-review", "blocked", "human-gate"),
+        ("validate-and-merge", "adversarial-review", "fail", "rework"),
+        ("validate-and-merge", "merge", "fail", "rework"),
+    ):
+        actual = routes_by_name[proc].get("routes", {}).get(step, {}).get(outcome)
+        require(actual == required_target, f"invalid {step}.{outcome} route: expected {required_target}")
+    require(routes_by_name["validate-and-merge"].get("before_merge") == "human-gate"
+            and routes_by_name["implement"]["loop_back"]["on_exhaustion"] == "failed-work",
+            "missing human approval or correction exhaustion gate")
+    gate = p["human_gate"]
+    require(gate["gate_type"] == "manual" and gate["on_timeout"] == "park-and-notify" and
+            gate["on_denial"] == "park-with-reason" and gate["release_worker_while_waiting"] is True,
+            "unsafe manual gate policy")
+    for q in p["queues"]:
+        require(q["name"] in consumers or q.get("consumer") == "operator",
+                f"queue has no consumer: {q['name']}")
+        require(set(q.get("refill", [])) <= queues, f"invalid refill queue: {q['name']}")
+
+    review = set(p["review_skills"])
+    sensors = p["sensor_sets"]
+    always = set(p["always_on_sensors"])
+    require({"check-build", "verify-done", "adversarial-review"} <= always, "missing mandatory sensors")
+    for name, members in sensors.items():
+        require(always <= set(members) <= steps.keys(), f"invalid sensor set: {name}")
+    for levels in voc.values():
+        unique(levels, "vocabulary")
+        for level in levels:
+            require(all(level.get(k) for k in ("criteria", "boundary", "effect")),
+                    f"incomplete vocabulary level: {level['name']}")
+    for level in voc["risk"] + voc["severity"]:
+        for key, value in level["effect"].items():
+            if key in {"review_perspectives", "review_extra_perspectives"}:
+                valid = isinstance(value, list) and set(value) <= review
+            elif key in {"verify_rounds_max", "reviewers_max"}:
+                valid = positive_int(value)
+            elif key == "verification_sensors":
+                valid = value in sensors
+            elif key == "human_gate":
+                valid = value in ("none", "required")
+            elif key == "priority_floor":
+                valid = type(value) is int and 0 <= value <= 4
+            elif key in {"acceptance_tests_pre_implementation", "plan_reviewed_before_implementation"}:
+                valid = type(value) is bool
+            else:
+                valid = False
+            require(valid, f"unknown or invalid vocabulary effect {key}: {value}")
+    require(sorted(level["beads_priority"] for level in voc["priority"]) == list(range(5)),
+            "priority levels must map to Beads 0-4")
+    bands = unique(voc["estimate-bands"], "cost band")
+    for b in voc["estimate-bands"]:
+        require(positive_int(b["max_iterations"]) and b["budget_class"] in
+                {"minimal", "standard", "generous"}, f"invalid cost band: {b['name']}")
+    for name, step in steps.items():
+        retry = step.get("retry", p["step_defaults"]["retry"])
+        require(positive_int(retry["max"]) and len(retry["delays"]) == retry["max"] - 1 and
+                all(re.fullmatch(r"[1-9]\d*[smhd]", str(d)) for d in retry["delays"]),
+                f"invalid retry limits: {name}")
+        if step["mechanism"] == "model":
+            require(step.get("skill") and step.get("cost") in bands, f"invalid model step: {name}")
+        else:
+            require(step["mechanism"] == "compute", f"unknown step mechanism: {name}")
+        if "emits_tasks_to" in step:
+            require(step["emits_tasks_to"] in queues, f"unknown emitted queue: {name}")
+        require(set(step.get("checklist", [])) <= review, f"unresolved review checklist: {name}")
+
+
+def load_profile(root=ROOT):
+    versions = {}
+
+    def read(path):
+        data = path.read_bytes()
+        versions[path.relative_to(root).as_posix()] = digest(data)
+        return data
+
+    config = root / "Project Configuration"
+    p = load_yaml(read(config / "process.mvp.yaml"))
+    voc = {}
+    for name in ("estimate-bands", "risk", "severity", "priority"):
+        v = load_yaml(read(config / (name + ".yaml")))
+        voc[name] = v["bands" if name == "estimate-bands" else "levels"]
+    validate_profile(p, voc)
+    bound = set(p["review_skills"]) | {s["skill"] for s in p["steps"].values() if "skill" in s}
+    for name in sorted(bound):
+        require(re.fullmatch(r"[a-z0-9-]+", name), f"invalid skill id: {name}")
+        paths = [root / area / name / "SKILL.md" for area in ("Review Skill Drafts", "Process Skill Drafts")]
+        matches = [path for path in paths if path.is_file()]
+        require(len(matches) == 1, f"unresolved or ambiguous skill: {name}")
+        parts = read(matches[0]).decode("utf-8-sig").splitlines()
+        require(parts and parts[0] == "---" and "---" in parts[1:], f"missing skill metadata: {name}")
+        meta = load_yaml("\n".join(parts[1:parts.index("---", 1)]))
+        require(meta["name"] == name, f"skill identity mismatch: {name}")
+    for name in p["common_activities"]:
+        require(name in {"hand-over", "retrospective"}, f"unknown M1 common activity: {name}")
+        read(root / "Common Activity Blurbs" / (name + ".md"))
+    return p, versions

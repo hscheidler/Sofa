@@ -564,6 +564,8 @@ input is Chufu's own `TODO.md`; no external tracker, sanitizer or agent sandbox 
 trusted-input experiment. This is not a decision about which third-party scanners or sandboxes to use
 for external inputs (§6).
 
+See the [implementation plan and milestone tests](Appendix%20B%20Implementation%20Plan.md) for delivery order, devcontainer checks and acceptance drills.
+
 ### Milestone 1: run Chufu's backlog
 
 - Import each actionable TODO entry, including its context, into Beads as an **unclassified internal issue**. Retrying an import of the same entries must not create duplicates. Skip only external-input processing: classify the kind, check for duplicates, reproduce defects, classify impact (indirect value for refactoring), risk, cost and priority, define done, then create tasks with dependency links for triage. No imported entry goes straight to implementation. There is no need for a scheduled refactoring producer.

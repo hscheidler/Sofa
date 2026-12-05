@@ -29,8 +29,55 @@ components) and Appendix B (minimum implementation to experiment).
 
 ## Status
 
-Design phase. [Appendix B](Requirements.md#appendix-b-minimum-implementation-to-experiment)
+The M1.0 preflight is implemented; work import, dispatch and model integrations are not.
+[Appendix B](Requirements.md#appendix-b-minimum-implementation-to-experiment)
 defines two milestones: first classify and work Chufu's trusted TODO backlog with one shared
 budget and manual Beads approvals; then add the agent message board and human inbox while
 Chufu continues running. A local application build and full unit-suite pass count as a
 successful merge in this experiment, not as evidence of sustained quality.
+
+## Running M1.0
+
+From Sofa on the host, use Python 3.10+, the Docker CLI, and the already-running
+Chufu devcontainer for the sibling `b-tree` checkout. Install the host dependency
+with `python -m pip install -r requirements.txt` if needed. Nothing needs to be
+installed in Chufu. The CLI selects the container by workspace label and runs
+Linux commands as `vscode` with the mounted devtools.
+
+```powershell
+python -m sofa.preflight preview --line 10 --line 32 --line 47
+python -m sofa.preflight --operator D:\sofa-settings\chufu.yaml validate
+python -m sofa.preflight baseline --output .sofa-runs\baseline-01
+python -m unittest discover -s tests -v
+```
+
+* **Preview** reads `TODO.md` at the selected commit (`--base HEAD` by default).
+  Pass lines inside the desired top-level list entries; the example selects an
+  enhancement proposal, a reported defect and a refactor at `c46e692`. A line in
+  a nested bullet or continuation selects its containing entry. The output shows
+  heading, source span, full text, proposed unclassified record, shared pool and
+  possible routes; **it does not classify or import**. Preview and validate have
+  no provider, agent, work-store or ledger client. Neither creates a worktree.
+* **Validate** checks the profile, bound skills, vocabularies and
+  [operator settings](Project%20Configuration/README.md#operator-file-for-the-m10-cli)
+  against the container's CPU, available memory and free working disk. Missing
+  bindings appear as blockers, not defaults. Exit zero means configuration
+  validation passed, not that live dispatch or external services are ready.
+* **Baseline** configures with `./c.sh -c -d -s -a`, then runs `./b.sh -a -u`,
+  which already builds the unit-test target before running it. It does not
+  build the application separately or certify a candidate merge. It fetches the
+  selected local commit into a **private** bare repository in the container,
+  pins `refs/sofa/experiment`, builds in a detached worktree, and removes the
+  worktree on completion. It does not check out, push, or modify Chufu's branch.
+  Use a **new** host output directory for each attempt. `manifest.json` is
+  updated at check boundaries; it records the base SHA, input/config/skill
+  digests, tool versions, configuration blockers and per-command evidence.
+  The TODO snapshot, command logs, unit inventory and any sanitizer reports
+  stay with the manifest. An incomplete or failed baseline blocks the live
+  run; even a green baseline counts as **zero** accepted changes.
+* Allow time for a fresh Clang/static-analysis build. For a bounded manual run,
+  add e.g. `--timeout 1800` (seconds **per check**); a timeout or missing/partial
+  suite is not success. Exit nonzero means a blocker or execution error. An
+  interrupted run with a manifest still marked `incomplete` must not be used
+  as a passing baseline. The manifest names the private container state; the
+  private ref is retained for subsequent experiment work.
