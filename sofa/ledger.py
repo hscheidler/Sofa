@@ -1,0 +1,296 @@
+"""Chufu's single-slot budget ledger. An uncertain request keeps its reservation."""
+
+import argparse
+import json
+import sqlite3
+import time
+import uuid
+from contextlib import contextmanager
+from decimal import Decimal
+from pathlib import Path
+
+
+class Refused(RuntimeError):
+    pass
+
+
+class HardLimit(Refused):
+    pass
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=True, sort_keys=True, allow_nan=False, separators=(",", ":"))
+
+
+def units(usd):
+    """Integer pico-dollars. Reject rather than silently round an operator's rate."""
+    amount = Decimal(str(usd)) * 10**12
+    if not amount.is_finite() or amount != amount.to_integral_value() or not 0 <= amount < 2**62:
+        raise ValueError("USD amount outside the ledger's exact precision/range")
+    return int(amount)
+
+
+def identity(route):
+    return {key: route[key] for key in ("provider", "model", "version", "options")}
+
+
+INDEPENDENT = {"define-done", "protect-tests", "verify-done", "verify-quality", "adversarial-review"}
+
+
+class Ledger:
+    @classmethod
+    def create(cls, path, soft, hard):
+        soft, hard = units(soft), units(hard)
+        if not 0 < soft <= hard:
+            raise ValueError("invalid Chufu pool limits")
+        Path(path).touch(mode=0o600, exist_ok=False)
+        ledger = cls(path)
+        with ledger.transaction() as db:
+            for statement in (
+                "CREATE TABLE pool(soft INTEGER,hard INTEGER,period INTEGER,paused TEXT,reset_at INTEGER)",
+                "CREATE TABLE runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step TEXT, pin TEXT,"
+                " period INTEGER, ceiling INTEGER, tokens INTEGER, iterations INTEGER, state TEXT,"
+                " trace TEXT UNIQUE, output TEXT, report TEXT, timestamp TEXT DEFAULT CURRENT_TIMESTAMP)",
+                "CREATE UNIQUE INDEX slot ON runs((1)) WHERE state NOT IN ('done','failed','cancelled')",
+                "CREATE TABLE requests(id TEXT PRIMARY KEY,run TEXT REFERENCES runs(id),route TEXT,"
+                " max_input INTEGER,max_output INTEGER,state TEXT,receipt TEXT UNIQUE,actual TEXT,"
+                " input INTEGER,output INTEGER,cost INTEGER)",
+                "CREATE TABLE corrections(item TEXT,round_id TEXT,cap INTEGER,PRIMARY KEY(item,round_id))",
+                "CREATE TABLE events(at TEXT DEFAULT CURRENT_TIMESTAMP,kind TEXT,detail TEXT)",
+            ):
+                db.execute(statement)
+            db.execute("INSERT INTO pool VALUES(?,?,1,NULL,NULL)", (soft, hard))
+        return ledger
+
+    def __init__(self, path):
+        # mode=rw: losing the DB never creates an empty pool and fresh spending authority.
+        self.uri = Path(path).resolve().as_uri() + "?mode=rw"
+
+    @contextmanager
+    def transaction(self):
+        db = sqlite3.connect(self.uri, uri=True, isolation_level=None, timeout=5)
+        db.row_factory = sqlite3.Row
+        try:
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+            db.commit()
+        finally:
+            db.close()
+
+    @staticmethod
+    def event(db, kind, detail):
+        db.execute("INSERT INTO events(kind,detail) VALUES(?,?)", (kind, detail))
+
+    def admit(self, candidates):
+        """Candidates ordered by priority/age. Reserve only the first affordable step."""
+        candidates = list(candidates)
+        if not candidates:
+            return None
+        with self.transaction() as db:
+            p = db.execute("SELECT * FROM pool").fetchone()
+            if p["paused"]:
+                raise Refused(p["paused"])
+            if db.execute("SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')").fetchone():
+                raise Refused("Chufu slot occupied; reconcile or publish the active run first")
+            spent, = db.execute("SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run "
+                                "WHERE period=?", (p["period"],)).fetchone()
+            for pin in candidates:
+                ceiling = units(pin["reserve_usd"])
+                if not all(type(pin[k]) is int and pin[k] > 0 for k in ("tokens", "iterations")):
+                    raise ValueError("step requires finite positive token and iteration limits")
+                if spent + ceiling > p["hard"]:
+                    continue
+                run = uuid.uuid4().hex
+                pin = {**pin, "session": "ses_" + run}
+                db.execute("INSERT INTO runs(id,item,family,step,pin,period,ceiling,tokens,iterations,"
+                           "state,trace) VALUES(?,?,?,?,?,?,?,?,?,'reserved',?)",
+                           (run, pin["item"], pin["family"], pin["step"], encode(pin), p["period"],
+                            ceiling, pin["tokens"], pin["iterations"], uuid.uuid4().hex))
+                if spent + ceiling >= p["soft"]:
+                    self.event(db, "soft-limit", run)
+                return run
+            self._pause(db, "budget-exhausted", None)
+        raise HardLimit("budget-exhausted; work remains queued")
+
+    def get(self, run):
+        with self.transaction() as db:
+            row = db.execute("SELECT * FROM runs WHERE id=?", (run,)).fetchone()
+            if row is None:
+                raise ValueError("unknown step run")
+            return dict(row)
+
+    @staticmethod
+    def _pause(db, reason, reset_at):
+        db.execute("UPDATE pool SET paused=?,reset_at=?", (reason, reset_at))
+        Ledger.event(db, "alarm", reason)
+
+    def pause(self, reason, provider_reset_at=None):
+        if provider_reset_at is not None and (type(provider_reset_at) is not int or provider_reset_at <= time.time()):
+            raise ValueError("invalid provider reset timestamp")
+        with self.transaction() as db:
+            self._pause(db, reason, provider_reset_at)
+
+    def resume(self, *, operator=None, new_period=False):
+        """Operator-only control surface. A health repair does not reset spending."""
+        with self.transaction() as db:
+            p = db.execute("SELECT * FROM pool").fetchone()
+            if not p["paused"]:
+                raise Refused("project not paused")
+            elapsed = p["reset_at"] is not None and time.time() >= p["reset_at"]
+            if not elapsed and not (isinstance(operator, str) and operator.strip()):
+                raise Refused("waiting for authorized operator or provider reset")
+            if db.execute("SELECT 1 FROM requests WHERE state='pending'").fetchone():
+                raise Refused("unreconciled request")
+            if db.execute("SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')").fetchone():
+                raise Refused("reconcile active reservation before resuming")
+            db.execute("UPDATE pool SET paused=NULL,reset_at=NULL,period=period+?", (int(elapsed or new_period),))
+            self.event(db, "resume", operator or "provider reset")
+
+    def cancel(self, run, reason):
+        with self.transaction() as db:
+            uncertain = db.execute("SELECT 1 FROM requests WHERE run=? AND state='pending'", (run,)).fetchone()
+            if uncertain:
+                self._pause(db, "unreconciled provider request", None)
+                db.execute("UPDATE runs SET report=? WHERE id=?", (reason, run))
+            elif db.execute("UPDATE runs SET state='failed',report=? WHERE id=? AND state='reserved'",
+                            (reason, run)).rowcount != 1:
+                raise Refused("reservation no longer cancellable")
+            self.event(db, "failed", reason)
+        if uncertain:
+            raise Refused("unreconciled provider request; reservation retained")
+
+    def correction(self, item, round_id, limit):
+        if not item or not round_id or type(limit) is not int or limit < 0:
+            raise ValueError("invalid corrective round or cap")
+        with self.transaction() as db:
+            cap = db.execute("SELECT cap FROM corrections WHERE item=? LIMIT 1", (item,)).fetchone()
+            if cap and cap[0] != limit:
+                raise Refused("task correction policy changed")
+            if db.execute("SELECT 1 FROM corrections WHERE item=? AND round_id=?", (item, round_id)).fetchone():
+                return
+            if db.execute("SELECT COUNT(*) FROM corrections WHERE item=?", (item,)).fetchone()[0] >= limit:
+                raise Refused("task correction limit")
+            db.execute("INSERT INTO corrections VALUES(?,?,?)", (item, round_id, limit))
+
+    def begin_request(self, run, route, max_input, max_output):
+        if any(type(v) is not int or v <= 0 for v in (max_input, max_output)):
+            raise ValueError("invalid request token bounds")
+        with self.transaction() as db:
+            r = db.execute("SELECT * FROM runs WHERE id=? AND state='reserved'", (run,)).fetchone()
+            if r is None or db.execute("SELECT paused FROM pool").fetchone()[0]:
+                raise Refused("run not admitted or project paused")
+            if route not in json.loads(r["pin"])["routes"]:
+                raise Refused("route not pinned")
+            # Options/effort are not a different model for independence purposes.
+            for past in db.execute("SELECT step,actual FROM requests JOIN runs ON runs.id=run "
+                                   "WHERE family=? AND actual IS NOT NULL", (r["family"],)):
+                other = json.loads(past["actual"])
+                if ({past["step"], r["step"]} & INDEPENDENT and "implement" in (past["step"], r["step"])
+                        and route["model"] == other["model"]):
+                    raise Refused("model independence conflict")
+            count, pending, tokens, spent = db.execute(
+                "SELECT COUNT(*),COUNT(CASE WHEN state='pending' THEN 1 END),"
+                "COALESCE(SUM(input+output),0),COALESCE(SUM(cost),0) FROM requests WHERE run=?", (run,)
+            ).fetchone()
+            if pending or count >= r["iterations"]:
+                raise Refused("pending request or step iteration limit")
+            worst = (max_input * units(route["input_usd_per_token"]) +
+                     max_output * units(route["output_usd_per_token"]))
+            if (max_input + max_output + tokens > r["tokens"] or worst + spent > r["ceiling"]
+                    or max_output > route["max_output_tokens"]):
+                raise Refused("request exceeds step reservation or model cap")
+            request = uuid.uuid4().hex
+            db.execute("INSERT INTO requests(id,run,route,max_input,max_output,state) "
+                       "VALUES(?,?,?,?,?,'pending')", (request, run, encode(route), max_input, max_output))
+            return request
+
+    def not_sent(self, request):
+        """Only on definitive pre-inference refusal, never on timeout or ambiguous HTTP failure."""
+        with self.transaction() as db:
+            if db.execute("UPDATE requests SET state='not-sent' WHERE id=? AND state='pending'",
+                          (request,)).rowcount != 1:
+                raise Refused("request not pending")
+
+    def settle(self, request, receipt, actual_route, input_tokens, output_tokens):
+        if not isinstance(receipt, str) or not receipt.strip() or any(type(n) is not int or n < 0 for n in
+                                                                     (input_tokens, output_tokens)):
+            raise ValueError("invalid metering receipt")
+        actual = encode(identity(actual_route))
+        cost = input_tokens * units(actual_route["input_usd_per_token"]) + output_tokens * units(
+            actual_route["output_usd_per_token"])
+        evidence = (receipt, actual, input_tokens, output_tokens, cost)
+        with self.transaction() as db:
+            q = db.execute("SELECT * FROM requests WHERE id=?", (request,)).fetchone()
+            if q is None:
+                raise Refused("unknown provider request")
+            if q["state"] == "settled":
+                if tuple(q[k] for k in ("receipt", "actual", "input", "output", "cost")) != evidence:
+                    raise Refused("conflicting receipt replay")
+                return
+            if q["state"] != "pending":
+                raise Refused("receipt for request that did not run")
+            mismatch = (encode(json.loads(q["route"])) != encode(actual_route) or
+                        input_tokens > q["max_input"] or output_tokens > q["max_output"])
+            db.execute("UPDATE requests SET state='settled',receipt=?,actual=?,input=?,output=?,cost=? WHERE id=?",
+                       (*evidence, request))
+            if mismatch:
+                self._pause(db, "unexpected identity or usage; output quarantined", None)
+                db.execute("UPDATE runs SET state='failed',report='quarantined receipt' WHERE id=?", (q["run"],))
+        if mismatch:
+            raise Refused("unexpected identity or usage; charged actuals, refused transition")
+
+    def complete(self, run, output):
+        value = encode(output)
+        with self.transaction() as db:
+            r = db.execute("SELECT state,output FROM runs WHERE id=?", (run,)).fetchone()
+            if r and r["state"] in ("publishing", "done") and r["output"] == value:
+                return
+            last = db.execute("SELECT state FROM requests WHERE run=? ORDER BY rowid DESC LIMIT 1",
+                              (run,)).fetchone()
+            if not r or r["state"] != "reserved" or not last or last[0] != "settled":
+                raise Refused("conflicting completion or missing settlement")
+            db.execute("UPDATE runs SET state='publishing',output=? WHERE id=?", (value, run))
+
+    def published(self, run):
+        with self.transaction() as db:
+            if db.execute("UPDATE runs SET state='done' WHERE id=? AND state IN ('publishing','done')",
+                          (run,)).rowcount != 1:
+                raise Refused("no completion to publish")
+
+    def usage(self, run):
+        with self.transaction() as db:
+            return [dict(row) for row in db.execute("SELECT * FROM requests WHERE run=? ORDER BY rowid", (run,))]
+
+
+def report(path, run=None):
+    from contextlib import closing
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        pool = dict(db.execute("SELECT * FROM pool").fetchone())
+        pool["spent"], = db.execute("SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run "
+                                    "WHERE period=?", (pool["period"],)).fetchone()
+        out = {"project": "chufu", "currency_unit": "pico-USD", "pool": pool,
+               "runs": [dict(r) for r in db.execute("SELECT id,item,step,state,trace FROM runs ORDER BY rowid")],
+               "events": [dict(e) for e in db.execute("SELECT * FROM events ORDER BY rowid")]}
+        if run is not None:
+            row = db.execute("SELECT * FROM runs WHERE id=?", (run,)).fetchone()
+            if row is None:
+                raise ValueError("unknown step run")
+            attempt = dict(row)
+            attempt["pin"] = json.loads(attempt["pin"])
+            if attempt["output"] is not None:
+                attempt["output"] = json.loads(attempt["output"])
+            out["attempt"] = attempt
+            out["requests"] = [dict(q) for q in db.execute(
+                "SELECT * FROM requests WHERE run=? ORDER BY rowid", (run,))]
+        return out
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Read-only Chufu budget and step-run evidence; never dispatches")
+    parser.add_argument("ledger", type=Path)
+    parser.add_argument("--run", help="include this run's pins, request receipts and structured result")
+    args = parser.parse_args()
+    print(json.dumps(report(args.ledger, args.run), indent=2))

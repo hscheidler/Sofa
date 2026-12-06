@@ -39,6 +39,15 @@ Implementation and reproducible store checks: [Running M1.1](README.md#running-m
 
 ### M1.2 - Admit, run and account for one step (after M1.0; integrate with M1.1)
 
+Implementation and no-spend conformance: [Running M1.2](README.md#running-m12).
+Local conformance uses real OpenCode and Beads. A separate **three-model live pilot** in Chufu
+ran three synthetic category-only items through Beads -> Sofa -> OpenCode -> LiteLLM and back
+to Beads, one each on local Strata/Qwen, OpenRouter Nemotron 3 Ultra Free and ERNIE 5.5 Flash
+Preview Free. The shared ledger settled three distinct receipts (3,073 input and 2,595 output
+tokens, $0); the two dedupe cursors and one clarification cursor survived a Beads HTTP restart.
+Each run retained its handover and retrospective. Langfuse delivery was explicitly deferred,
+not acknowledged. The pilot did not activate the Chufu backlog or validate the Copilot tiers.
+
 **Build:** Coordinator selects unblocked affordable work by priority, oldest first on ties. Runner claims it, opens/reuses its worktree and invokes headless OpenCode with a pinned skill, session and requested model. Join work item, step attempt, actual model, process version, hand-over, retrospective and self-hosted Langfuse trace by durable IDs. Reserve before dispatch and settle usage once per request in a durable ledger, not from trace counts.
 
 **Pass when:**

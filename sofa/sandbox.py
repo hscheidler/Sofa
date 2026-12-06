@@ -41,8 +41,11 @@ class Sandbox:
                          base + "^{commit}").decode().strip()
 
     def capacity(self):
-        return json.loads(self.read("python3", "-c", """
-import json, os, shutil
+        return json.loads(self.read("python3", "-c", CAPACITY_PROBE, "/var/tmp"))
+
+
+CAPACITY_PROBE = """
+import json, os, shutil, sys
 from pathlib import Path
 cpu = len(os.sched_getaffinity(0))
 cg = Path('/sys/fs/cgroup')
@@ -53,5 +56,5 @@ mem = int(Path('/proc/meminfo').read_text().split('MemAvailable:')[1].split()[0]
 cap = (cg / 'memory.max').read_text().strip()
 if cap != 'max':
     mem = min(mem, int(cap) - int((cg / 'memory.current').read_text()))
-print(json.dumps(dict(cpu=cpu, memory=mem, disk=shutil.disk_usage('/var/tmp').free)))
-"""))
+print(json.dumps(dict(cpu=cpu, memory=mem, disk=shutil.disk_usage(sys.argv[1]).free)))
+"""

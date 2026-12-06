@@ -74,6 +74,32 @@ class Beads:
         return subprocess.check_output(["bd", "-C", str(self.workspace), "--sandbox", "--actor", "sofa",
                                         *args], text=True)
 
+    def step_ready(self, queue, *, actor=None, priority=None):
+        args = ["ready", "--label", "sofa:q-" + queue, "--exclude-label", "sofa:step-pending",
+                "--unassigned", "--sort", "oldest", "--limit", "0", "--json"]
+        if actor is not None:
+            args += ["--actor", actor, "--claim", "--priority", str(priority)]
+        return json.loads(self.native(*args))
+
+    def release(self, item, actor):
+        self.native("update", item, "--if-assignee", actor, "--if-status", "in_progress",
+                    "--status", "open", "--assignee", "")
+
+    def project_step(self, item, run, actor, trace, pin, output):
+        issue = self.issue(item)
+        meta = issue["metadata"]["sofa"]
+        if trace in meta.get("step_runs", []):
+            return
+        # One guarded mutation: record the result and release the owner together.
+        meta.update(step_runs=[*meta.get("step_runs", []), trace], last_step_run=run,
+                    process_version=pin["version"], workspace=pin["workspace"],
+                    next_step=("human-gate" if output["disposition"] == "clarification-needed"
+                               else pin["next"]), work_class=output["work_class"],
+                    disposition=output["disposition"])
+        self.native("update", item, "--if-assignee", actor, "--if-status", "in_progress",
+                    "--metadata", json.dumps(issue["metadata"]), "--add-label", "sofa:step-pending",
+                    "--status", "open", "--assignee", "")
+
     def manual_gate(self, waiter, question):
         # v1.3.4's HTTP create operation cannot set await_type; use the native gate, not a label.
         return json.loads(self.native("gate", "create", "--type", "manual", "--blocks", waiter,

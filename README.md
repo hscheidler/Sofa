@@ -29,8 +29,9 @@ components) and Appendix B (minimum implementation to experiment).
 
 ## Status
 
-The M1.0 preflight and M1.1 trusted TODO intake are implemented. Dispatch, classification
-and model integrations are not.
+The M1.0 preflight, M1.1 trusted TODO intake and M1.2 one-step coordinator are
+implemented. The coordinator has a no-spend conformance run; live provider
+dispatch is **not enabled**. Backlog classification and task planning are M1.3.
 [Appendix B](Requirements.md#appendix-b-minimum-implementation-to-experiment)
 defines two milestones: first classify and work Chufu's trusted TODO backlog with one shared
 budget and manual Beads approvals; then add the agent message board and human inbox while
@@ -154,3 +155,128 @@ text under the same key or ambiguous identical headings/titles blocks import for
 reconciliation; a renamed title or heading is a different source key. Semantic
 overlap is not source identity: two independent reports stay separate until
 intake explicitly links them.
+
+## Running M1.2
+
+From Sofa on the Windows host, with the existing Chufu container running:
+
+```powershell
+python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p m12_sandbox.py -v
+python -B tests\opencode_conformance.py ..\b-tree
+```
+
+The second command stages a validated fixture profile and Python sources in a
+temporary directory. It runs **real OpenCode, Git worktrees and Beads/Dolt** in
+the container. The provider, LiteLLM spend database and Langfuse ingestion
+endpoint are **local fixtures**, not live services. The test runs in a
+loopback-only network namespace (`unshare -Urn`). No operator bindings or
+API credentials are needed. The fixture prints the run, bead and trace IDs,
+actual fixture variant, usage, hand-over and retrospective; it removes its
+databases and worktrees on exit. The retained 173-item store is not opened.
+The third command separately exercises the real OpenCode transport, including
+denied tools, truncated output and timeout handling.
+
+The [coordinator](sofa/runner.py) activates one step, `internal-intake /
+separate-defects`. It offers blocker-free work by native priority then age,
+reserves before claiming, and runs the pinned category-only skill in a sparse
+detached worktree with a private OpenCode session and no tools. It projects
+the next cursor (`dedupe` or a pending `human-gate`) into Beads; it does not
+execute that cursor, open the M1.3 decision gate or dispatch implementation.
+The [gateway bridge](sofa/gateway.py) admits at most one upstream request per
+turn. A definitive pre-inference refusal permits an eligible fallback; a
+timeout or missing receipt does not. An unexpected actual model or usage is
+accounted for but its result cannot advance the step.
+
+The [SQLite ledger](sofa/ledger.py) owns the shared Chufu pool, reservations,
+request receipts and completion records. Projection into Langfuse and Beads
+can be replayed by run ID without another inference. The sandbox test interrupts
+publication both before and after the Beads write; replay leaves one charged
+request, one trace and one transition. It also races two offers on the flat-rate
+route: one runs and records tokens and an iteration, at zero dollars. To inspect
+a **retained** ledger without creating or changing it:
+
+```sh
+python3 -m sofa.ledger /path/to/runner/ledger.db
+python3 -m sofa.ledger /path/to/runner/ledger.db --run RUN_ID
+```
+
+A hard refusal leaves the bead queued and records an alarm. There is no
+calendar reset. Only a reported shared-key budget reset that has elapsed, or
+an authorized operator action, permits resume. Ordinary manual resume preserves
+spend. If an attempt may have reached a provider, reconcile its receipt first;
+do not release the reservation, erase the ledger or retry inference to recover.
+
+**Live acceptance is still gated.** The conformance command has no live mode.
+Before enabling dispatch, require a passing baseline, operator-approved limits
+and six priced variants, a verified mapping of actual deployment IDs to model
+versions/options, and a DB-backed LiteLLM key bound to that same spend DB.
+The one-turn aliases must have gateway retries, caching and transparent
+fallback disabled. Smoke-test the Copilot and local Strata routes and the
+self-hosted Langfuse acknowledgement with those operator-owned services first.
+The local run does not certify those services or change the baseline skip policy.
+
+### Local Strata gateway
+
+The [LiteLLM deployment](gateway/strata.yaml) exposes the alias `strata`.
+It targets `http://localhost:8080/v1` from the **gateway process**. Set the
+operator binding `strata_model: qwen3.8-flash-next-coder-iq1_m`; the LiteLLM
+deployment ID is `strata-qwen3.8-flash-next-coder-iq1_m`. To try the standalone
+route on the Windows host, set a private `LITELLM_MASTER_KEY` for the proxy,
+then run:
+
+```powershell
+litellm --config .\gateway\strata.yaml --host 127.0.0.1 --port 4000
+```
+
+The proxy key authenticates callers to **LiteLLM**, not to **Strata**. Both
+model discovery and a synthetic chat completion on Strata succeeded without
+an Authorization header. The OpenAI-compatible SDK in LiteLLM uses a literal
+placeholder so it never picks up a real OpenAI key for this route. The
+host-side proxy smoke test returned the expected deployment and token usage.
+This is not authorization to run the Chufu backlog.
+
+Inside the Chufu devcontainer, `localhost` means the container. Its existing
+`host.docker.internal` mapping reaches Strata on port 8080. For LiteLLM
+**inside Chufu**, use `http://host.docker.internal:8080/v1` as the Strata
+deployment's `api_base` in the gateway's config. Credential-free `/v1/models`
+discovery from Chufu succeeded after allowing `host.docker.internal` in
+Strata's `allowed_hosts`. No inbound container port is needed.
+
+The [OpenCode configuration](sofa/opencode.py) is injected per turn, not
+installed globally. OpenCode sees only the `sofa` provider and a pinned
+`sofa/route-<hash>` model; its `baseURL` is the runner's one-turn loopback
+bridge, **not** port 8080. The bridge selects the LiteLLM deployment and
+accounts for the request.
+
+### OpenRouter Gemma through LiteLLM
+
+The same [gateway config](gateway/strata.yaml) defines `gemma-4-31b-free`,
+pinned to `openrouter/google/gemma-4-31b-it:free` with no paid fallback.
+Set `OPENROUTER_API_KEY` for the **process that starts LiteLLM**, not for the
+OpenCode client. If you launch LiteLLM manually in a container, run this in
+the container's Bash terminal, then launch the proxy from that same terminal:
+
+```bash
+read -rs -p 'OpenRouter key: ' OPENROUTER_API_KEY && export OPENROUTER_API_KEY
+printf '\n'
+```
+
+If Docker starts the gateway for you, you don't need to export anything in an
+interactive shell. For Chufu, keep a private file at
+`%USERPROFILE%\.sofa-openrouter.env` on Windows, with one line:
+
+```dotenv
+OPENROUTER_API_KEY=<replacement key>
+```
+
+The launcher passes `--env-file "$HOME\.sofa-openrouter.env"` to `docker exec`
+**when starting the gateway process**. This explicitly injects the variable
+into that process; it does not mount the file inside Chufu or set the variable
+for unrelated processes. Treat the file as a secret and keep it out of Git.
+
+If Docker Compose starts the proxy, inject the key into **the LiteLLM service**
+using its private `env_file` outside the repo, then recreate just that service.
+Setting a variable in a new Windows terminal or `docker exec` shell cannot
+change the environment of an already-running proxy. Clients still authenticate
+to LiteLLM with their gateway key, **not** the OpenRouter key.
