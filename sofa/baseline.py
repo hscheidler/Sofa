@@ -6,6 +6,7 @@ import shlex
 import subprocess
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from pathlib import PurePosixPath
 
 
 # Only these operator-reviewed commands may be executed, never arbitrary project YAML.
@@ -13,6 +14,11 @@ CHECKS = (
     ("configure", "./c.sh -c -d -s -a", "exit-zero"),
     ("unit-tests", "./b.sh -a -u", "full-unfiltered-suite-passed"),
 )
+APPLICATION = ("build-chufu", "cmake --build build --target Chufu_Database", "exit-zero")
+CRC_PATH = "test/LogManagerTests.cpp"
+CRC_BLOB = "2b13ec0dc1a00fec678e19313515ae7e39fe4e2c"
+CRC_CASE = "WAL record roundtrip + CRC validation"
+CRC_REASON = "CRC disabled for performance"
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 DIAGNOSTIC = re.compile(
     r"(?:\b(?:warning|error|fatal error):|CMake (?:Error|Warning)\b|runtime error:"
@@ -43,13 +49,36 @@ def evidence(path):
     return counts, diagnostics
 
 
+def allowed_crc_skip(log, inventory, tree, blob, counts):
+    """The count alone cannot distinguish the approved case from a newly skipped test."""
+    if not counts or blob != CRC_BLOB or counts != {
+            "total": counts["total"], "passed": counts["total"] - 1, "skipped": 1}:
+        return False
+    path = str(PurePosixPath(tree) / CRC_PATH)
+    root = ET.fromstring(inventory)
+    cases = root.findall("TestCase")
+    if len(cases) != counts["total"] or sum(
+        c.findtext("Name") == CRC_CASE and c.findtext("SourceInfo/File") == path
+        and c.findtext("SourceInfo/Line") == "233" for c in cases
+    ) != 1:
+        return False
+    skips = []
+    with log.open(encoding="utf-8", errors="replace") as lines:
+        for raw in lines:
+            line = ANSI.sub("", raw).strip()
+            if re.search(r":\d+: skipped:", line):
+                skips.append((line, ANSI.sub("", next(lines, "")).strip()))
+    return (len(skips) == 1 and skips[0][0] == f"{path}:234: skipped: '{CRC_REASON}'"
+            and re.fullmatch(r"\d+\.\d+ s: " + re.escape(CRC_CASE), skips[0][1]) is not None)
+
+
 def save(directory, report):
     tmp = directory / "manifest.tmp"
     tmp.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(directory / "manifest.json")
 
 
-def run_baseline(box, directory, manifest, snapshot, *, timeout=None):
+def run_baseline(box, directory, manifest, snapshot, *, timeout=None, allow_crc_skip=False):
     directory.mkdir(parents=True, exist_ok=False)
     (directory / "TODO.md").write_bytes(snapshot)
     checks = [{"name": name, "command": cmd, "status": "not-run"} for name, cmd, _ in CHECKS]
@@ -60,7 +89,7 @@ def run_baseline(box, directory, manifest, snapshot, *, timeout=None):
     state = box.read("mktemp", "-d", "/var/tmp/sofa-m10.XXXXXXXX").decode().strip()
     repo, tree = state + "/repo.git", state + "/baseline"
     ref = "refs/sofa/experiment"
-    report.update(container_state=state, experiment_ref=ref)
+    report.update(container_state=state, experiment_ref=ref, allow_crc_skip=allow_crc_skip)
     save(directory, report)
     box.read("git", "init", "--bare", "--quiet", repo)
     git = ("git", "--git-dir", repo)
@@ -95,6 +124,10 @@ def run_baseline(box, directory, manifest, snapshot, *, timeout=None):
                         root = ET.fromstring(inventory)
                         tests = root if root.tag == "MatchingTests" else root.find(".//MatchingTests")
                         check["expected_tests"] = len(tests.findall("TestCase")) if tests is not None else 0
+                        if allow_crc_skip and counts and counts.get("skipped") and allowed_crc_skip(
+                                log, inventory, tree, box.read("git", "rev-parse", f"{sha}:{CRC_PATH}",
+                                                             cwd=tree).decode().strip(), counts):
+                            check["allowed_skip"] = CRC_CASE
                     except subprocess.CalledProcessError as exc:
                         diagnostics.append(f"Catch2 unit inventory exited {exc.returncode}")
                     except ET.ParseError as exc:
@@ -112,7 +145,8 @@ def run_baseline(box, directory, manifest, snapshot, *, timeout=None):
                 check["status"] = "failed"
             elif check["name"] == "unit-tests" and not (
                 counts and counts["total"] > 0 and
-                counts["total"] == counts.get("passed") == check.get("expected_tests")
+                counts["total"] == check.get("expected_tests") and
+                (counts == {"total": counts["total"], "passed": counts["total"]} or check.get("allowed_skip"))
             ):
                 check["status"] = "incomplete"
             else:

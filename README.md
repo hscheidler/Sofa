@@ -29,8 +29,8 @@ components) and Appendix B (minimum implementation to experiment).
 
 ## Status
 
-The M1.0 preflight, M1.1 trusted TODO intake, M1.2 metered coordinator and
-[M1.3 classification and planning](#running-m13) are implemented. The
+The M1.0 preflight, M1.1 trusted TODO intake, M1.2 metered coordinator,
+[M1.3 classification and planning](#running-m13) and [M1.4 local delivery](#running-m14) are implemented. The
 coordinator has no-spend conformance runs; unattended backlog dispatch is **not enabled**.
 [Appendix B](Requirements.md#appendix-b-minimum-implementation-to-experiment)
 defines two milestones: first classify and work Chufu's trusted TODO backlog with one shared
@@ -340,3 +340,73 @@ gate alone is not an approval. Run `tick` at startup and periodically while
 idle (also called by `refill`); expiry records a durable `sofa:notify` item
 for the owner, not an email. Denial and expiry park the waiter. Approval
 resumes it once, without claiming a worker while the decision is open.
+
+## Running M1.4
+
+From Sofa on the host, with the Chufu devcontainer running:
+
+```powershell
+python -m unittest discover -s tests -p m14_sandbox.py -v
+```
+
+This is a compiled fixture, not a Chufu backlog merge. It uses an isolated Beads/Dolt
+store, two deterministic model identities behind the budget bridge, a real compiler
+and a private Git target. It exercises a red pre-review check, a review rejection,
+a test-only correction, a red merge check, a weakened sensor, correction exhaustion,
+SHA-bound manual approval and completion replay. A successful run prints the path
+to its retained JSON report under `.sofa-runs`. That report includes the accepted
+base/head, step runs, checks, verdicts, findings, corrections and decisions.
+
+**Real Chufu build probe.** For a bounded, offline attempt using the pinned TODO's
+ObjectManager header typo, run the following from Sofa. This needs the retained
+baseline evidence and the existing public Catch2 v3.16.0 Git object in the devcontainer.
+It does not modify or reclassify the original baseline.
+
+```powershell
+$env:PYTHONPATH = (Get-Location).Path
+python .\tests\m14_real_probe.py --baseline .sofa-runs\m10-757a76f-suite --output .sofa-runs\m14-probe-new --timeout 900
+```
+
+The probe creates a full detached worktree and runs the profile checks against its
+real candidate SHA. It never advances the ref, invokes a model, or claims a retained
+task. The host output records the private evidence directory and the unchanged ref;
+nonzero exit means the checks did not pass. At `757a76f`, the header-comment candidate
+configured, but the application failed to compile in `table_window.cpp`. The old unit
+baseline therefore cannot be used as a substitute for application-link evidence.
+
+**Intentional skip.** Baseline and delivery remain strict by default. For a new
+baseline, `python -m sofa.preflight baseline --allow-crc-skip --output <new-directory>`
+opts into exactly one named exception: `WAL record roundtrip + CRC validation`.
+The runner checks its registered name, unchanged test source blob and declaration
+line, skip site, reason (`CRC disabled for performance`), observed case and complete
+inventory/totals. Any other skip or diagnostic still blocks; the skipped case is
+reported, not relabelled as passed. Delivery pins this decision for the task.
+
+**Coordinator integration.** On the host, `freeze_delivery(settings, capacity,
+owner=..., local_models=[...])` pins the skills, review policy and budgets. In Chufu,
+`initialize(state, checkout, full_base_sha)` creates a **new** experiment; for the
+pinned Chufu build call `offline_catch(state, checkout / "build/_deps/catch2-src")`
+once to import the trusted dependency into its private bare mirror. Construct
+[`Delivery`](sofa/delivery.py) with this state, the shared ledger, the M1.3 Beads
+store, frozen bundles, metered gateway, trace sink, OpenCode `run_turn`, and a
+`select_route(step, reviewer_index)` selector. Source-bearing turns accept only
+operator-bound local deployments. One local model under two names is not a second
+model; the two free hosted routes are not authorized for this path.
+
+`claim()` selects a native-ready task (including urgent rework). Call
+`advance(item)` for **one** transition. At `review-prepare`, the coordinator supplies
+`open_review=True` or `False` after reading the prediction; there is no automatic
+probability threshold. At `human-gate`, use the M1.3 `decide`/`tick` protocol and
+resume only on approval. Optional `approval_paths` globs, `approval_lines` (added
+plus deleted lines, inclusive), and risk/severity rules gate the **reviewed SHA**.
+Failed checks retain evidence and reuse the workspace; a check timeout is an
+incomplete infrastructure attempt, not a new corrective round.
+
+The implementer submits bounded text edits, not shell commands. A protected case
+must fail against a named wrong change in a disposable worktree. Candidate checks
+use fresh build outputs for each phase, offline Linux namespaces and Landlock; the
+runner checks application linking, full-suite inventory and diagnostics on the same
+SHA. Accepted deliveries compare-and-swap only `refs/sofa/experiment` in the private
+bare repository. `python -m sofa.ledger <ledger-path>` reports distinct accepted
+tasks/candidates separately from model runs. No forge push, developer checkout,
+production activation or external trace acknowledgement is implied.

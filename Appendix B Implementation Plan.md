@@ -85,6 +85,11 @@ measurement capability from a speedup claim. Its isolated Beads cursor reached
 
 Those two commands cover the M1.0 baseline. For the M1.4 **merge** metric the profile also requires evidence that `Chufu_Database` itself linked at this revision; the wrapper's `-u` target does not link the application.
 
+Operator-approved exception for the experiment: strict is the default. An explicitly
+enabled run may accept the single pinned `WAL record roundtrip + CRC validation`
+skip, with its original reason, source blob and full inventory. Keep it visible as a
+skip; do not waive any other failure or retrospectively mark the original baseline green.
+
 **Pass when:**
 - Retain base and candidate SHAs, commands, exits, suite selection and totals, analyzer/sanitizer diagnostics, per-criterion verdicts, review and any required approval. The unfiltered unit suite must finish and pass on the **same revision** that built the application. Demonstrate rejection of a filtered or interrupted suite, missing evidence, a changed revision, a weakened protected test, a failed criterion, and a diagnostic even if the wrapper exits zero. A review prediction is not a review verdict.
 - Force a pre-review failure, a review rejection and a failed merge check. Pre-review correction stays in place; the latter two route the **same task** to urgent rework with the same worktree, evidence and counters. With correction allowance `N`, allow exactly `N` corrective rounds after the initial attempt, including a test-only correction; the next required correction parks the task in `failed-work`. An infrastructure retry is not a fresh allowance.

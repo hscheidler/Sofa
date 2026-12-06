@@ -18,6 +18,10 @@ class HardLimit(Refused):
     pass
 
 
+class CorrectionLimit(Refused):
+    pass
+
+
 def encode(value):
     return json.dumps(value, ensure_ascii=True, sort_keys=True, allow_nan=False, separators=(",", ":"))
 
@@ -170,7 +174,7 @@ class Ledger:
             if db.execute("SELECT 1 FROM corrections WHERE item=? AND round_id=?", (item, round_id)).fetchone():
                 return
             if db.execute("SELECT COUNT(*) FROM corrections WHERE item=?", (item,)).fetchone()[0] >= limit:
-                raise Refused("task correction limit")
+                raise CorrectionLimit("task correction limit")
             db.execute("INSERT INTO corrections VALUES(?,?,?)", (item, round_id, limit))
 
     def begin_request(self, run, route, max_input, max_output):
@@ -274,6 +278,10 @@ def report(path, run=None):
         out = {"project": "chufu", "currency_unit": "pico-USD", "pool": pool,
                "runs": [dict(r) for r in db.execute("SELECT id,item,step,state,trace FROM runs ORDER BY rowid")],
                "events": [dict(e) for e in db.execute("SELECT * FROM events ORDER BY rowid")]}
+        out["accepted_candidates"] = ([dict(r) for r in db.execute(
+            "SELECT item,base,head FROM deliveries WHERE state='accepted' ORDER BY rowid")]
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='deliveries'").fetchone() else [])
+        out["accepted_merges"] = len(out["accepted_candidates"])
         if run is not None:
             row = db.execute("SELECT * FROM runs WHERE id=?", (run,)).fetchone()
             if row is None:

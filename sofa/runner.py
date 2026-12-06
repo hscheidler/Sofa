@@ -21,7 +21,7 @@ FIELDS = {
 
 
 def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):
-    """Return a portable pinned intake/planning step, never an implementation bundle."""
+    """Return the reviewed skill, policy and budget for one graph step."""
     from .operator import blockers, duration, resolve
     from .profile import ROOT, digest, load_profile, load_yaml
     p, versions = load_profile()
@@ -37,20 +37,22 @@ def freeze(settings, capacity, *, process="internal-intake", step="separate-defe
         return data.decode("utf-8-sig")
 
     from .planning import CONTRACTS, PLANNING_PROCESSES
-    if process not in PLANNING_PROCESSES:
-        raise Refused("not an intake/planning process")
+    from .delivery import DELIVERY_CONTRACTS
+    delivery = process in ("implement", "validate-and-merge")
+    if process not in PLANNING_PROCESSES and not delivery:
+        raise Refused("unsupported process")
     proc, = (proc for proc in p["processes"] if proc["name"] == process)
     graph = [s.strip() for s in proc["graph"].split("->")]
     index = graph.index(step)
     next_step = graph[index+1] if index+1 < len(graph) else proc.get("out")
     spec = p["steps"][step]
-    skill = "Process Skill Drafts/" + spec["skill"] + "/SKILL.md"
+    skill, = [path for path in versions if path.endswith("/" + spec["skill"] + "/SKILL.md")]
     vocab = {s: pinned(f"Project Configuration/{s}.yaml") for s in ("risk", "severity", "priority",
                                                                        "estimate-bands")}
     band, = (b for b in load_yaml(vocab["estimate-bands"])["bands"] if b["name"] == spec["cost"])
     budget = settings["budget_classes"][band["budget_class"]]
     contract = ("Mode: category-only. Return work_class, disposition, evidence (nonempty text)."
-                if step == "separate-defects" else CONTRACTS[step])
+                if step == "separate-defects" else (DELIVERY_CONTRACTS if delivery else CONTRACTS)[step])
     prompt = "\n\n".join((pinned(skill), contract, "Project vocabulary:",
                            encode(p["classification"]), *vocab.values(),
                            *(pinned(f"Common Activity Blurbs/{s}.md") for s in p["common_activities"]),
@@ -61,6 +63,8 @@ def freeze(settings, capacity, *, process="internal-intake", step="separate-defe
                   options={}, input_usd_per_token=0, output_usd_per_token=0,
                   max_output_tokens=budget["tokens"])
     return {"step": step, "next": next_step, "queue": proc["in"], "process": proc["name"],
+            **({"perspectives": {k: pinned("Review Skill Drafts/" + k + "/SKILL.md") for k in p["review_skills"]},
+                "checklist": p["steps"]["verify-quality"]["checklist"]} if delivery else {}),
             "version": version, "skill": spec["skill"], "skill_version": versions[skill], "prompt": prompt,
             "classes": list(next(q["out_by_class"] for q in p["processes"] if q["name"] == "internal-intake")),
             "dispositions": list(p["classification"]["dispositions"]),

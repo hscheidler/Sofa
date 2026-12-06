@@ -104,10 +104,10 @@ def tick(store, now=None):
     return results
 
 
-def validate_task(store, task):
+def validate_task(store, task, *, resume=False):
     m = task.get("metadata", {}).get("sofa", {})
     need(task["issue_type"] == "task" and not m.get("untrusted") and m.get("schema_version") == 1
-         and m.get("next_step") == "worktree" and m.get("origin_run")
+         and (resume or m.get("next_step") == "worktree") and m.get("origin_run")
          and m.get("released_by") == m["origin_run"] and m.get("pool") == "chufu",
          "task is not a released Chufu plan")
     need(plannable(m["assessment"]) and type(m.get("approval_required")) is bool, "task lacks release policy")
@@ -140,14 +140,18 @@ def offers(store, actor=None):
         text(actor, "actor")
     with writer(store):
         ready, blocked = [], []
-        queues = ("operations", "ready-for-implementation")
+        queues = ("rework", "operations", "ready-for-implementation")
         for q in queues:
             label = "sofa:q-" + q
             native = json.loads(store.native("ready", "--label", label, "--exclude-label", "sofa:waiting",
                                             "--unassigned", "--json", "--limit", "0"))
             for task in native:
                 try:
-                    validate_task(store, task)
+                    validate_task(store, task, resume=q == "rework")
+                    if q == "rework":
+                        m = task["metadata"]["sofa"]
+                        need(task["priority"] == 0 and m.get("next_step") == "implement" and
+                             m.get("delivery", {}).get("route") == "rework", "not a candidate rework cursor")
                 except (Refused, KeyError, TypeError, ValueError) as exc:
                     blocked.append({"item": task["id"], "reason": str(exc)})
                 else:
@@ -161,7 +165,7 @@ def offers(store, actor=None):
         ready.sort(key=lambda t: (t["priority"], t["created_at"], t["id"]))
         if actor and ready:
             tid = ready[0]["id"]
-            q = "operations" if ready[0]["metadata"]["sofa"]["work_class"] == "operations" else "ready-for-implementation"
+            q, = [q for q in queues if "sofa:q-" + q in ready[0]["labels"]]
             claimed = json.loads(store.native("ready", "--label", "sofa:task-" + tid, "--label", "sofa:q-" + q,
                                               "--exclude-label", "sofa:waiting", "--type", "task", "--unassigned",
                                               "--actor", actor, "--claim", "--json"))
@@ -230,7 +234,8 @@ def recover_projections(ledger, store, traces):
     from .planning import park_failed
     from .runner import publish
     with ledger.transaction() as db:
-        publishing = db.execute("SELECT id FROM runs WHERE state='publishing'").fetchall()
+        publishing = db.execute("SELECT id FROM runs WHERE state='publishing' AND "
+                                "json_extract(pin,'$.delivery') IS NULL").fetchall()
     for row in publishing:
         publish(ledger, store, traces, row["id"])
     for item in rows(store, "--status", "in_progress"):

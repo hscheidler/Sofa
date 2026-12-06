@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from .baseline import CHECKS
+from .baseline import APPLICATION, CHECKS
 
 ROOT = Path(__file__).resolve().parents[1]
 TERMINALS = {"closed-duplicate", "closed-with-reason", "closed-unsuccessful", "closed-successful"}
@@ -54,6 +54,8 @@ def validate_profile(p, voc):
     chufu = p["project_checks"]["chufu"]
     unique(chufu["commands"], "check")
     commands = {c["name"]: c for c in chufu["commands"]}
+    require(tuple((c["name"], c["cmd"], c["expect"]) for c in chufu["commands"])
+            == (CHECKS[0], APPLICATION, CHECKS[1]), "candidate command contract changed")
     require(tuple((name, commands[name]["cmd"], commands[name]["expect"])
                   for name in chufu["baseline"]) == CHECKS,
             "baseline command contract differs from reviewed M1 checks")

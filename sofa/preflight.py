@@ -28,6 +28,7 @@ def main():
     baseline = actions.add_parser("baseline", help="run Chufu checks in a new private worktree")
     baseline.add_argument("--output", type=Path, required=True, help="new host evidence directory")
     baseline.add_argument("--timeout", type=int, help="manual baseline time limit in seconds per check")
+    baseline.add_argument("--allow-crc-skip", action="store_true", help="allow only the pinned Chufu WAL CRC skip")
     args = parser.parse_args()
     profile, versions = load_profile()
     box = Sandbox(args.checkout)
@@ -52,7 +53,8 @@ def main():
             result["tool_versions"][tool] = box.read(tool, "--version").decode().strip()
         if args.timeout is not None and args.timeout <= 0:
             raise ValueError("baseline timeout must be positive")
-        result = run_baseline(box, args.output, result, snapshot, timeout=args.timeout)
+        result = run_baseline(box, args.output, result, snapshot, timeout=args.timeout,
+                              allow_crc_skip=args.allow_crc_skip)
     print(json.dumps(result, indent=2, ensure_ascii=True))
     if ((args.action == "validate" and errors) or
             (args.action == "baseline" and result["baseline"] != "passed")):

@@ -3,6 +3,7 @@
 import io
 import json
 import subprocess
+import tempfile
 import unittest
 import zipfile
 
@@ -12,7 +13,7 @@ from sofa.sandbox import Sandbox
 from test_preflight import bindings
 
 
-def sandbox_case(pattern, *, planning=False):
+def sandbox_case(pattern, *, planning=False, delivery=False):
     box = Sandbox(ROOT.parent / "b-tree")
     settings = bindings()
     settings["budget_classes"] = {name: {"tokens": 200000, "usd": .15}
@@ -20,7 +21,10 @@ def sandbox_case(pattern, *, planning=False):
     for variants in settings["copilot_variants"].values():
         for r in variants:
             r.update(input_usd_per_token=.0000001, output_usd_per_token=.0000002, max_output_tokens=1024)
-    if planning:
+    if delivery:
+        from sofa.delivery import freeze_delivery
+        bundle = freeze_delivery(settings, box.capacity(), owner="operator", local_models=["independent-fixture"])
+    elif planning:
         from sofa.decisions import freeze_planner
         bundle = freeze_planner(settings, box.capacity(), owner="operator")
     else:
@@ -28,7 +32,8 @@ def sandbox_case(pattern, *, planning=False):
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as z:
         for file in [*(ROOT / "sofa").glob("*.py"),
-                     *(ROOT / "tests" / name for name in ("beads_conformance.py", "test_runner.py", pattern))]:
+                     *(ROOT / "tests" / name for name in {"beads_conformance.py", "test_runner.py", pattern}
+                       | ({"planning_conformance.py"} if delivery else set()))]:
             z.write(file, file.relative_to(ROOT).as_posix())
         z.writestr("fixture.json", json.dumps(bundle))
     stage = """
@@ -41,12 +46,24 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
     zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())).extractall(src)
     os.environ['PATH'] = os.path.expanduser(
         '~/.local/share/sofa/tools/beads-1.3.4-dolt-2.8.0/bin:') + os.environ['PATH']
-    sys.exit(subprocess.call([sys.executable,'-m','unittest','discover','-s','tests',
-                              '-p',sys.argv[1],'-v'], cwd=src))
+    rc = subprocess.call([sys.executable,'-m','unittest','discover','-s','tests','-p',sys.argv[1],'-v'], cwd=src)
+    if not rc and sys.argv[1] == 'delivery_conformance.py':
+        with open(os.path.join(src, 'delivery-evidence.json')) as f:
+            print('M14_EVIDENCE=' + f.read())
+    sys.exit(rc)
 """
     command = box.command("unshare", "-Urn", "python3", "-c", stage, pattern)
     command.insert(2, "-i")  # docker exec must attach stdin for the staged archive.
-    subprocess.run(command, input=archive.getvalue(), check=True)
+    proc = subprocess.run(command, input=archive.getvalue(), check=True, stdout=subprocess.PIPE if delivery else None)
+    if delivery:
+        evidence, = [json.loads(line.removeprefix(b"M14_EVIDENCE=")) for line in proc.stdout.splitlines()
+                     if line.startswith(b"M14_EVIDENCE=")]
+        output = ROOT / ".sofa-runs"
+        output.mkdir(exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", prefix="m14-fixture-", suffix=".json", dir=output,
+                                         delete=False, encoding="utf8") as f:
+            json.dump(evidence, f, indent=2)
+            print("Compiled fixture evidence:", f.name)
 
 
 class M12Sandbox(unittest.TestCase):
