@@ -22,10 +22,14 @@ def sandbox_case(pattern, *, planning=False, delivery=False):
         for r in variants:
             r.update(input_usd_per_token=.0000001, output_usd_per_token=.0000002, max_output_tokens=1024)
     if delivery:
-        if pattern == "recovery_conformance.py":
+        if pattern in ("recovery_conformance.py", "experiment_conformance.py"):
             settings["host_limits"]["workspace_bytes"] = 128 * 1024 * 1024
         from sofa.delivery import freeze_delivery
         bundle = freeze_delivery(settings, box.capacity(), owner="operator", local_models=["independent-fixture"])
+        if pattern == "experiment_conformance.py":
+            from sofa.decisions import freeze_planner
+            bundle = dict(delivery=bundle, planner=freeze_planner(settings, box.capacity(), owner="operator"),
+                          limits={k: settings[k] for k in ("soft_limit_usd", "hard_limit_usd", "host_limits")})
     elif planning:
         from sofa.decisions import freeze_planner
         bundle = freeze_planner(settings, box.capacity(), owner="operator")
@@ -49,7 +53,7 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
     os.environ['PATH'] = os.path.expanduser(
         '~/.local/share/sofa/tools/beads-1.3.4-dolt-2.8.0/bin:') + os.environ['PATH']
     rc = subprocess.call([sys.executable,'-m','unittest','discover','-s','tests','-p',sys.argv[1],'-v'], cwd=src)
-    if not rc and sys.argv[1] in ('delivery_conformance.py', 'recovery_conformance.py'):
+    if not rc and sys.argv[1] in ('delivery_conformance.py', 'recovery_conformance.py', 'experiment_conformance.py'):
         with open(os.path.join(src, sys.argv[1].split('_')[0] + '-evidence.json')) as f:
             print('DRILL_EVIDENCE=' + f.read())
     sys.exit(rc)
@@ -62,7 +66,8 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
                      if line.startswith(b"DRILL_EVIDENCE=")]
         output = ROOT / ".sofa-runs"
         output.mkdir(exist_ok=True)
-        prefix = "m15-recovery-" if pattern == "recovery_conformance.py" else "m14-fixture-"
+        prefix = {"experiment_conformance.py": "m16-fixture-", "recovery_conformance.py": "m15-recovery-",
+                  "delivery_conformance.py": "m14-fixture-"}[pattern]
         with tempfile.NamedTemporaryFile(mode="w", prefix=prefix, suffix=".json", dir=output,
                                          delete=False, encoding="utf8") as f:
             json.dump(evidence, f, indent=2)

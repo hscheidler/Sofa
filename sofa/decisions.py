@@ -251,7 +251,7 @@ def recover_projections(ledger, store, traces):
             park_failed(store, pin, actor, run, row["report"])
 
 
-def refill(ledger, store, traces, gateway, bundles, *, select_routes, **options):
+def refill(ledger, store, traces, gateway, bundles, *, select_routes, defer_steps=(), **options):
     """Run one metered upstream step only when there is no eligible implementation task."""
     from .runner import dispatch
     recover_projections(ledger, store, traces)
@@ -262,6 +262,8 @@ def refill(ledger, store, traces, gateway, bundles, *, select_routes, **options)
         return status
     for u in status["upstream"]:
         step, q = u["step"], u["queue"]
+        if step in defer_steps:
+            continue
         if not store.step_ready(q, **({"step": step} if step != "separate-defects" else {})):
             continue
         bundle = bundles[q][step]

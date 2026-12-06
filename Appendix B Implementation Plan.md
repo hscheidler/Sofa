@@ -105,6 +105,11 @@ skip; do not waive any other failure or retrospectively mark the original baseli
 
 ### M1.6 - Run and report the experiment (after M1.5)
 
+Implementation and replay commands: [Running M1.6](README.md#running-m16).
+The bounded devcontainer run is a fixture, not live acceptance. The real
+offered snapshot at `757a76f` has 173 source items; live start remains gated
+on passing base checks and operator-qualified runtime settings.
+
 Record start time, actual base SHA, input digest and limits; distinguish fixtures/baseline checks from live Chufu work. Run for **at least seven days or until the offered work is exhausted**. Waiting for approval, budget or resources is not exhaustion. Record stop time and reason; label early exhaustion as backlog completion, not a week of uptime.
 
 **Pass when:** An operator can reproduce the report from work records, checks and ledger: elapsed time, unique successful merges, throughput, parked/blocked IDs and reasons, peak work in progress, repeated-work waste, tokens/iterations and attributed spend versus limits. From the starting revision, compare review failures, rework and later defects/reverts with cost and throughput; give counts, denominators and observation windows. State when too few changes or too little follow-up make the result inconclusive. A green run is evidence for the local merge metric, not for sustained quality.

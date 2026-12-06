@@ -184,7 +184,9 @@ No model runs, real charges, retained experiment writes or external services.
    refused, not silently dropped. Do not bypass a refusal by omitting required
    session data: establish a supported recovery path first.
 3. `publish(ledger, archive, point, transfer)` places a source hold pending the
-   receiver's SHA-256 acknowledgment. Host `receive_point` needs an **empty
+   receiver's SHA-256 acknowledgment. The verified header is recorded as a
+   `backup-receipt` ledger event; live M1.6 admission checks its point timestamp
+   against the configured interval. Host `receive_point` needs an **empty
    private directory**, the complete occupied backup byte count and the
    operator's byte cap. It writes exclusively, flushes and rereads the
    archive, checks the point, and writes `receipt.json` last. A partial ZIP is

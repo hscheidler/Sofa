@@ -35,6 +35,8 @@ def publish(ledger, archive, point, transfer):
     ledger.hold(key, {"point": point["id"], "waiting_for_host_sha256": header["sha256"]})
     if transfer(archive, header) != header["sha256"]:
         raise Refused("missing host acknowledgment; publication hold remains")
+    with ledger.transaction() as db:
+        ledger.event(db, "backup-receipt", encode(header))
     ledger.unhold(key, "verified off-instance receiver")
     return header
 
@@ -136,7 +138,7 @@ def _payload(state):
     # Fail rather than silently lose an unfamiliar store (or archive a credential-bearing worker HOME).
     allowed = (r"(?:repo\.git|source\.git|catch\.git|[0-9a-f]{32}|task-[\w-]+|check-build-[\w-]+|"
                r"merge-[\w-]+|correction-[\w-]+\.json|(?:delivery|recovery)\.lock|config|disposable|model-cwd|"
-               r"logs|traces|artifacts)")
+               r"logs|traces|artifacts|origin\.json)")
     _root(state)
     for path, mode in _walk(state):
         name = path.relative_to(state).as_posix()

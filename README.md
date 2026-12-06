@@ -31,8 +31,9 @@ components) and Appendix B (minimum implementation to experiment).
 
 The M1.0 preflight, M1.1 trusted TODO intake, M1.2 metered coordinator,
 [M1.3 classification and planning](#running-m13), [M1.4 local delivery](#running-m14)
-and [M1.5 recovery drills](#running-m15) are implemented. The
-coordinator has no-spend conformance runs; unattended backlog dispatch is **not enabled**.
+and [M1.5 recovery drills](#running-m15) are implemented. The [M1.6 experiment
+controller and report](#running-m16) have a separate fixture run; the live
+Chufu experiment has **not started**.
 [Appendix B](Requirements.md#appendix-b-minimum-implementation-to-experiment)
 defines two milestones: first classify and work Chufu's trusted TODO backlog with one shared
 budget and manual Beads approvals; then add the agent message board and human inbox while
@@ -473,3 +474,98 @@ outstanding upstream planning projection remains the M1.3 `recover_projections`
 operation; the delivery controller refuses competing admission rather than
 claiming that planner work. See the [backup and retention configuration](Project%20Configuration/README.md)
 before attempting a restore.
+
+## Running M1.6
+
+**Prepare is not start.** From Sofa on the host, capture the *working-file bytes*
+of Chufu's `TODO.md`, the actual `HEAD`, all offered source IDs, current host
+capacity, effective profile digest and limits. The output must be a new
+directory outside Chufu. Preparation never claims work, runs a model, or
+starts the clock. It writes the manifest even when validation returns nonzero.
+
+```powershell
+python -m sofa.experiment prepare --checkout ..\b-tree --baseline .sofa-runs\m10-757a76f-suite\manifest.json --output .sofa-runs\m16-readiness-new
+python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p m16_sandbox.py -v
+```
+
+For live preparation add `--operator <approved YAML>` and `--base-check
+<manifest.json>` from an M1.4 `run_checks(worktree, base, "check-build", ...)`
+on the **unchanged base**, alongside a passing M1.0 `--baseline`. A green
+fixture, the old strict unit run, or a check on a different candidate SHA cannot
+substitute for either. The no-spend preparation at `757a76f` found 173 offered
+source entries, no operator bindings supplied, and no qualifying green base
+evidence. A refused start is **not** a zero-throughput run or backlog completion.
+
+**Activate only after the live prerequisites are qualified.** Keep the prepared
+manifest and snapshot together in operator-owned storage. Stage those files in
+the devcontainer. Use a **dedicated new experiment** at that base, private Beads
+workspace and fresh shared ledger under `state/ledger.db`, not a pilot ledger
+or the developer checkout. Do not run other dispatchers against it. Provision the
+real metered gateway, verified local model identities, trace policy and M1.5
+off-instance backup/retention schedule first. A current acknowledged point from
+`backup.publish` is required for live start and subsequent dispatch; an overdue
+point blocks work. A fixture restore is not qualification of the live payload.
+
+Use the operator's M1.3 frozen `planner` bundles and M1.5 `control` instance
+(the latter wraps the configured `Delivery` worker). The local `strata_model` in
+the planner must differ from the implementer; verification and review also use
+independent pinned local deployments. Hosted free routes are not substitutes.
+In the trusted Linux supervisor:
+
+```python
+from pathlib import Path
+from sofa.experiment import Experiment
+
+exp = Experiment(control, planner, Path("/workspaces/b-tree"))
+exp.start(Path(prepared_directory), owner=decision_owner)  # once; imports the frozen offer
+result = exp.run(poll_seconds=30, review=review_judgement, observations=reproduction_evidence)
+```
+
+`review_judgement(task)` returns a coordinator decision, **not** a human
+approval or an inferred threshold. Without it the coordinator waits at that
+step. Reproduction observations are keyed by source ID. Human decisions still
+use `sofa.decisions`. `turn()` drives at most one planner step, claim or delivery
+transition. After restart reconstruct `Experiment` on the same instance and
+call `run`/`turn`, **not** `start`. `observe()` checkpoints without dispatch.
+To stop early, quiesce the supervisor and call `observe(stop="operator reason")`;
+this records an operator stop, not milestone acceptance. A terminal checkpoint
+fences further admissions. A repair hold is independent of a stop: inspect and
+repair its cause before releasing it. Do not clear it by resetting spending.
+
+**Reproduce the report.** Inside Linux, export the recorded point before
+discarding detailed evidence. Replaying it needs neither Beads nor a model:
+
+```sh
+python3 -m sofa.experiment report "$state/ledger.db"
+python3 -m sofa.experiment export "$state/ledger.db" > checkpoint.json
+python3 -m sofa.experiment replay checkpoint.json
+```
+
+* The stop conditions are **all offered roots and their linked work terminal**
+  (a planned parent may remain open once its children finish), or **seven
+  supervised days**. Parked items, pending receipts, approvals, unavailable
+  resources and budget pauses are not exhaustion. Wall time and supervised
+  time are separate; a restart does not credit downtime. Throughput is unique
+  accepted merges per elapsed 24 hours, not per busy day.
+* An acceptance must join the Beads task and its revision-bound check/build and
+  merge manifests to the ledger's accepted base/head/evidence chain and the
+  private Git ref. Peak WIP counts simultaneous native claims (including the
+  single-slot upstream turns); peak open deliveries also includes gated and
+  rework tasks. Each request attempt consumes an iteration; only settled
+  receipts contribute tokens and spend, in integer pico-USD. Pending and
+  definitively unsent attempts stay visible. Per-run and per-period limits,
+  repeat-only waste, and costs of unsuccessful work are included.
+* Review failures count **task/head/round**, not reviewer perspectives.
+  Corrected and uncorrected cohorts show costs and throughput over the same
+  window. To attribute a verified later observation, use `followup LEDGER
+  --item ID --head SHA --kind defect|revert|checked --reference EVIDENCE
+  --actor NAME`. Replaying that reference does not double count it. Follow-up
+  extends quality observation, not the original throughput/spend window.
+  No linked observation means *unknown*, not “defect-free.” Green local
+  checks alone do not establish sustained quality.
+
+The sandbox command above goes all the way from a dirty **synthetic** TODO
+snapshot through metered planning, compiled checks, approval, acceptance and
+report replay. Its dated checkpoint is labelled `fixture`; it cannot be
+combined with a live outcome. No seven-day result is simulated by that drill.
