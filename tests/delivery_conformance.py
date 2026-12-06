@@ -57,6 +57,22 @@ def edit(old, new):
     return dict(path="value.h", old=f"return {old};", new=f"return {new};")
 
 
+def plan_task(store, base, policy, title, risk):
+    rating_ = rating("enhancement", risk)
+    c = dict(id="value", kind="executable", check="run nonnegative value",
+             artifact="test/unit.cpp", expected="nonnegative result")
+    t = dict(key="first", title=title, description="Keep value nonnegative", depends_on=[],
+             criteria=["value"], touchpoints=["value.h"])
+    meta = dict(source={"revision": base}, work_class="enhancement", assessment=rating_, done_criteria=[c], plan=[t])
+    parent = store.create(title=title, issue_type="feature", metadata={"sofa": meta})
+    task = child_task(store, parent, "plan", dict(version="fixture", policy=policy), t,
+                      criteria([c]), rating_, diagnostic=False)
+    parent["metadata"]["sofa"]["planned_tasks"] = [task]
+    persist(store, parent)
+    release_task(store, store.issue(task), "plan", policy, "ready-for-implementation")
+    return task
+
+
 class CompiledDelivery(unittest.TestCase):
     def test_real_claim_checks_review_rework_and_idempotent_merge(self):
         bundles = json.loads(Path("fixture.json").read_text())
@@ -97,23 +113,9 @@ class CompiledDelivery(unittest.TestCase):
                         route = lambda step, i: bundles[step]["routes"][int(step != "implement")]
                         worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model,
                                           transport=model.transport, select_route=route, approval_paths=["value.h"])
-                        a = rating("enhancement", "medium")
-                        c = dict(id="value", kind="executable", check="run nonnegative value",
-                                 artifact="test/unit.cpp", expected="nonnegative result")
                         policy = bundles["implement"]["policy"]
                         def plan(title, risk):
-                            rating_ = dict(a, change_risk=risk)
-                            t = dict(key="first", title=title, description="Keep value nonnegative", depends_on=[],
-                                     criteria=["value"], touchpoints=["value.h"])
-                            meta = dict(source={"revision": base}, work_class="enhancement", assessment=rating_,
-                                        done_criteria=[c], plan=[t])
-                            parent = store.create(title=title, issue_type="feature", metadata={"sofa": meta})
-                            task = child_task(store, parent, "plan", dict(version="fixture", policy=policy), t,
-                                              criteria([c]), rating_, diagnostic=False)
-                            parent["metadata"]["sofa"]["planned_tasks"] = [task]
-                            persist(store, parent)
-                            release_task(store, store.issue(task), "plan", policy, "ready-for-implementation")
-                            return task
+                            return plan_task(store, base, policy, title, risk)
                         iid = plan("Compiled change", "medium")
                         def meta():
                             return store.issue(iid)["metadata"]["sofa"]

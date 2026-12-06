@@ -69,6 +69,39 @@ class Ledger:
     def __init__(self, path):
         # mode=rw: losing the DB never creates an empty pool and fresh spending authority.
         self.uri = Path(path).resolve().as_uri() + "?mode=rw"
+        with self.transaction() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS holds(key TEXT PRIMARY KEY,detail TEXT NOT NULL)")
+
+    def hold(self, key, detail):
+        if not key or not detail:
+            raise ValueError("hold needs a key and evidence")
+        with self.transaction() as db:
+            if db.execute("INSERT INTO holds VALUES(?,?) ON CONFLICT(key) DO UPDATE SET detail=excluded.detail "
+                          "WHERE detail<>excluded.detail", (key, encode(detail))).rowcount:
+                self.event(db, "notify", encode({"hold": key, "detail": detail}))
+
+    def unhold(self, key, actor):
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError("named operator required")
+        with self.transaction() as db:
+            if db.execute("DELETE FROM holds WHERE key=?", (key,)).rowcount != 1:
+                raise Refused("no such hold: " + key)
+            self.event(db, "repair", encode({"hold": key, "actor": actor}))
+
+    def holds(self):
+        with self.transaction() as db:
+            return {r["key"]: json.loads(r["detail"]) for r in db.execute("SELECT * FROM holds")}
+
+    @staticmethod
+    def check_holds(db):
+        if row := db.execute("SELECT * FROM holds ORDER BY key LIMIT 1").fetchone():
+            raise Refused(f"recovery hold {row['key']}: {row['detail']}")
+
+    @staticmethod
+    def active_event(db):
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_ops'").fetchone():
+            return db.execute("SELECT id,item,state FROM recovery_ops WHERE state IN "
+                              "('submitted','running','backoff')").fetchone()
 
     @contextmanager
     def transaction(self):
@@ -92,9 +125,15 @@ class Ledger:
         if not candidates:
             return None
         with self.transaction() as db:
+            self.check_holds(db)
             p = db.execute("SELECT * FROM pool").fetchone()
             if p["paused"]:
                 raise Refused(p["paused"])
+            if event := self.active_event(db):
+                candidates = [p for p in candidates if p.get("recovery_event") == event["id"]
+                              and p["item"] == event["item"] and event["state"] == "running"]
+                if not candidates:
+                    raise Refused("recovery event owns Chufu slot: " + event["id"])
             if db.execute("SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')").fetchone():
                 raise Refused("Chufu slot occupied; reconcile or publish the active run first")
             spent, = db.execute("SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run "
@@ -111,6 +150,8 @@ class Ledger:
                            "state,trace) VALUES(?,?,?,?,?,?,?,?,?,'reserved',?)",
                            (run, pin["item"], pin["family"], pin["step"], encode(pin), p["period"],
                             ceiling, pin["tokens"], pin["iterations"], uuid.uuid4().hex))
+                if pin.get("recovery_event"):
+                    db.execute("UPDATE recovery_ops SET progress=? WHERE id=?", (time.time(), pin["recovery_event"]))
                 if spent + ceiling >= p["soft"]:
                     self.event(db, "soft-limit", run)
                 return run
@@ -181,6 +222,7 @@ class Ledger:
         if any(type(v) is not int or v <= 0 for v in (max_input, max_output)):
             raise ValueError("invalid request token bounds")
         with self.transaction() as db:
+            self.check_holds(db)
             r = db.execute("SELECT * FROM runs WHERE id=? AND state='reserved'", (run,)).fetchone()
             if r is None or db.execute("SELECT paused FROM pool").fetchone()[0]:
                 raise Refused("run not admitted or project paused")
@@ -238,6 +280,9 @@ class Ledger:
                         input_tokens > q["max_input"] or output_tokens > q["max_output"])
             db.execute("UPDATE requests SET state='settled',receipt=?,actual=?,input=?,output=?,cost=? WHERE id=?",
                        (*evidence, request))
+            pin = json.loads(db.execute("SELECT pin FROM runs WHERE id=?", (q["run"],)).fetchone()[0])
+            if pin.get("recovery_event"):
+                db.execute("UPDATE recovery_ops SET progress=? WHERE id=?", (time.time(), pin["recovery_event"]))
             if mismatch:
                 self._pause(db, "unexpected identity or usage; output quarantined", None)
                 db.execute("UPDATE runs SET state='failed',report='quarantined receipt' WHERE id=?", (q["run"],))
@@ -282,6 +327,19 @@ def report(path, run=None):
             "SELECT item,base,head FROM deliveries WHERE state='accepted' ORDER BY rowid")]
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='deliveries'").fetchone() else [])
         out["accepted_merges"] = len(out["accepted_candidates"])
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='holds'").fetchone():
+            out["holds"] = {r["key"]: json.loads(r["detail"]) for r in db.execute("SELECT * FROM holds")}
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_ops'").fetchone():
+            out["recovery_events"] = [dict(row) for row in db.execute("SELECT id,item,state,attempt,due,"
+                "progress,result,reason FROM recovery_ops ORDER BY rowid")]
+            out["repeated_checks"] = [dict(row) for row in db.execute(
+                "SELECT event,revision,directory FROM check_attempts WHERE state='waste' ORDER BY rowid")]
+            # A settled request is wasted only if its unsuccessful step was actually repeated.
+            out["repeated_model_work"] = [dict(row) for row in db.execute(
+                "SELECT r.id,r.item,SUM(q.cost) AS cost,SUM(q.input+q.output) AS tokens "
+                "FROM runs r JOIN requests q ON q.run=r.id AND q.state='settled' WHERE r.state='failed' AND "
+                "EXISTS (SELECT 1 FROM runs later WHERE later.rowid>r.rowid AND "
+                "json_extract(later.pin,'$.delivery_key')=json_extract(r.pin,'$.delivery_key')) GROUP BY r.id")]
         if run is not None:
             row = db.execute("SELECT * FROM runs WHERE id=?", (run,)).fetchone()
             if row is None:

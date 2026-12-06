@@ -22,6 +22,8 @@ def sandbox_case(pattern, *, planning=False, delivery=False):
         for r in variants:
             r.update(input_usd_per_token=.0000001, output_usd_per_token=.0000002, max_output_tokens=1024)
     if delivery:
+        if pattern == "recovery_conformance.py":
+            settings["host_limits"]["workspace_bytes"] = 128 * 1024 * 1024
         from sofa.delivery import freeze_delivery
         bundle = freeze_delivery(settings, box.capacity(), owner="operator", local_models=["independent-fixture"])
     elif planning:
@@ -33,7 +35,7 @@ def sandbox_case(pattern, *, planning=False, delivery=False):
     with zipfile.ZipFile(archive, "w") as z:
         for file in [*(ROOT / "sofa").glob("*.py"),
                      *(ROOT / "tests" / name for name in {"beads_conformance.py", "test_runner.py", pattern}
-                       | ({"planning_conformance.py"} if delivery else set()))]:
+                       | ({"planning_conformance.py", "delivery_conformance.py"} if delivery else set()))]:
             z.write(file, file.relative_to(ROOT).as_posix())
         z.writestr("fixture.json", json.dumps(bundle))
     stage = """
@@ -47,20 +49,21 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
     os.environ['PATH'] = os.path.expanduser(
         '~/.local/share/sofa/tools/beads-1.3.4-dolt-2.8.0/bin:') + os.environ['PATH']
     rc = subprocess.call([sys.executable,'-m','unittest','discover','-s','tests','-p',sys.argv[1],'-v'], cwd=src)
-    if not rc and sys.argv[1] == 'delivery_conformance.py':
-        with open(os.path.join(src, 'delivery-evidence.json')) as f:
-            print('M14_EVIDENCE=' + f.read())
+    if not rc and sys.argv[1] in ('delivery_conformance.py', 'recovery_conformance.py'):
+        with open(os.path.join(src, sys.argv[1].split('_')[0] + '-evidence.json')) as f:
+            print('DRILL_EVIDENCE=' + f.read())
     sys.exit(rc)
 """
     command = box.command("unshare", "-Urn", "python3", "-c", stage, pattern)
     command.insert(2, "-i")  # docker exec must attach stdin for the staged archive.
     proc = subprocess.run(command, input=archive.getvalue(), check=True, stdout=subprocess.PIPE if delivery else None)
     if delivery:
-        evidence, = [json.loads(line.removeprefix(b"M14_EVIDENCE=")) for line in proc.stdout.splitlines()
-                     if line.startswith(b"M14_EVIDENCE=")]
+        evidence, = [json.loads(line.removeprefix(b"DRILL_EVIDENCE=")) for line in proc.stdout.splitlines()
+                     if line.startswith(b"DRILL_EVIDENCE=")]
         output = ROOT / ".sofa-runs"
         output.mkdir(exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode="w", prefix="m14-fixture-", suffix=".json", dir=output,
+        prefix = "m15-recovery-" if pattern == "recovery_conformance.py" else "m14-fixture-"
+        with tempfile.NamedTemporaryFile(mode="w", prefix=prefix, suffix=".json", dir=output,
                                          delete=False, encoding="utf8") as f:
             json.dump(evidence, f, indent=2)
             print("Compiled fixture evidence:", f.name)

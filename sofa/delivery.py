@@ -112,6 +112,9 @@ def commit_edits(tree, head, edits, scope, *, guards=False):
         snapshot = index("write-tree")
     rev = git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost", "commit-tree", snapshot,
               "-p", head, "-m", "Protect acceptance sensors" if guards else "Implement linked criteria")
+    from .recovery import current_operation
+    if op := current_operation.get():
+        rev = op.edit(tree, head, rev, digest(edits))
     git(tree, "checkout", "--quiet", "--detach", rev)
     return rev
 
@@ -136,14 +139,22 @@ def inventory(report):
 
 
 def prove_guards(tree, head, guards, scope, base_check, **options):
+    from .recovery import current_operation
+    op = current_operation.get()
     proofs = []
     names = inventory(base_check)
     for guard in guards:
         name = text(guard["case"], "registered guard case")
         need(name in names and not builtin_sensor(guard["mutation"]["path"])
              and guard["mutation"]["path"] in scope, "mutation must challenge a registered test through task code")
-        scratch = tree.parent / ("mutation-" + uuid.uuid4().hex)
-        git(tree.parent / "repo.git", "worktree", "add", "--quiet", "--detach", str(scratch), head)
+        suffix = digest([op.id, head, guard])[:32] if op else uuid.uuid4().hex
+        scratch = tree.parent / ("mutation-" + suffix)
+        if op and scratch.exists():
+            need(git(scratch, "rev-parse", "--path-format=absolute", "--git-common-dir") == str(tree.parent/"repo.git"),
+                 "mutation workspace mismatch")
+            op.prepare_tree(scratch, head)
+        else:
+            git(tree.parent / "repo.git", "worktree", "add", "--quiet", "--detach", str(scratch), head)
         try:
             mutant = commit_edits(scratch, head, [guard["mutation"]], scope)
             proof = run_checks(scratch, mutant, "check-build", confirm_failure=name, **options)
@@ -217,6 +228,8 @@ class Delivery:
         with (self.state / "delivery.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             with self.ledger.transaction() as db:
+                self.ledger.check_holds(db)
+                need(not self.ledger.active_event(db), "recovery event owns Chufu slot")
                 paused, = db.execute("SELECT paused FROM pool").fetchone()
                 need(not paused, "delivery admission paused: " + str(paused))
                 need(not db.execute("SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')").fetchone(),
@@ -267,10 +280,15 @@ class Delivery:
         with self.ledger.transaction() as db:
             old = db.execute("SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? "
                              "AND state IN ('publishing','done')", (key,)).fetchone()
-        run = old[0] if old else self.ledger.admit([dict(pin, delivery_key=key)])
+        from .recovery import current_operation
+        op = current_operation.get()
+        run = old[0] if old else self.ledger.admit([dict(pin, delivery_key=key, recovery_event=op.id if op else None)])
         if not old:
             try:
-                self.gateway.health(route)
+                if op:
+                    op.provider_health(self.gateway, route)
+                else:
+                    self.gateway.health(route)
                 prompt = b["prompt"] + ("\n" + b["perspectives"][perspective] if perspective else "")
                 prompt += "\nRevision-bound inputs:\n" + encode(context)
                 room = self.state / "model-cwd"
@@ -284,6 +302,8 @@ class Delivery:
                 self.ledger.complete(run, result(raw, b))
             except Exception as exc:
                 if self.ledger.get(run)["state"] == "reserved":
+                    if op and any(q["state"] == "settled" for q in self.ledger.usage(run)):
+                        raise Refused("metered turn lacks a durable result: " + run) from exc
                     self.ledger.cancel(run, type(exc).__name__ + ": " + str(exc))
                 raise
         row = self.ledger.get(run)
@@ -324,6 +344,8 @@ class Delivery:
         open_decision(self.store, task, key, question + " " + d["head"], self.bundles["implement"]["policy"],
                       "pull-request", resume)
         m["decision"]["revision"] = d["head"]
+        if "recovery_event" in m:
+            m["decision"]["recovery_event"] = m["recovery_event"]
         if resume == "merge":
             d["approval_gate"] = m["decision"]["id"]
         m["next_step"] = "human-gate"
@@ -384,6 +406,14 @@ class Delivery:
             return self._advance(item, open_review)
 
     def _advance(self, iid, open_review):
+        from .recovery import current_operation
+        op = current_operation.get()
+        with self.ledger.transaction() as db:
+            self.ledger.check_holds(db)
+            event = self.ledger.active_event(db)
+            need(not event or op and (op.id, iid) == (event["id"], event["item"]), "recovery event owns Chufu slot")
+            paused, = db.execute("SELECT paused FROM pool").fetchone()
+            need(not paused, "delivery paused: " + str(paused))
         task = self.store.issue(iid)
         m = task["metadata"]["sofa"]
         step, d = m["next_step"], m["delivery"]
@@ -409,6 +439,9 @@ class Delivery:
         tree = workspace(self.state, iid)
         need(tree.name == d["workspace"], "workspace changed")
         head = d["head"]
+        if op:
+            op.prepare_tree(tree, head)
+            m["recovery_event"] = op.id
         clean(tree, head)
         self.capacity()
         defined = criteria(m["done_criteria"])

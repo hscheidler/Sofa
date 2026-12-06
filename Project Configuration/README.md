@@ -145,3 +145,104 @@ Duration bindings use a positive integer followed by `s`, `m`, `h` or `d`.
 The four scalar timeouts/windows, `diagnostic_task_limit`, `strata_model`,
 `soft_limit_usd` and `hard_limit_usd` are also required. The validation command
 does not probe paid providers or start workers.
+
+## M1.5 — cold backup, fenced restore and retention
+
+**Run the drill from Windows, not inside Docker:**
+
+```powershell
+python -m unittest discover -s tests -p m15_backup_sandbox.py -v
+```
+
+It uses the running Chufu devcontainer via `sofa.sandbox.Sandbox`, with private
+user, PID, mount and loopback-only network namespaces for each instance. Only
+the pinned Beads 1.3.4/Dolt 2.8.0 executables are exposed from the shared home;
+the home and developer checkout are then hidden. The drill creates its own Git
+history, managed-local Dolt database, SQLite ledger, HOME and bearer token.
+No model runs, real charges, retained experiment writes or external services.
+
+### Operator procedure
+
+1. **Quiesce the entire experiment.** Stop Coordinator, workers, callbacks and
+   human writers; leave only the private native store available to the backup
+   operator. Hold admissions independently if the supervisor might restart.
+   A SQLite lock alone cannot freeze Git and Beads. Use a single trusted
+   operator, a private staging directory on the instance, and an independently
+   provisioned destination outside its failure domain.
+2. `sofa.backup.snapshot(instance, new_stage, prefix=...)` expects
+   `instance/beads` (private Beads workspace) and `instance/state` (including
+   `ledger.db`, experiment repositories/worktrees, evidence and frozen versions
+   under `config`). It verifies the local managed database, refuses an existing
+   backup route, and uses **`bd backup init/sync/remove`**, not a live copy of
+   `.beads` or a JSONL import. `bd export --all` is comparison evidence only.
+   SQLite's backup API includes committed WAL frames and extension tables.
+   The copied ledger gets its own `restore:<point>` hold **before** packing.
+   The source is checked again for drift. Supply only self-contained,
+   credential-free experiment payloads, including all configuration versions
+   referenced by open work. Unrecognized state roots (including worker homes),
+   symlinks, hardlinks, alternate Git object stores and special files are
+   refused, not silently dropped. Do not bypass a refusal by omitting required
+   session data: establish a supported recovery path first.
+3. `publish(ledger, archive, point, transfer)` places a source hold pending the
+   receiver's SHA-256 acknowledgment. Host `receive_point` needs an **empty
+   private directory**, the complete occupied backup byte count and the
+   operator's byte cap. It writes exclusively, flushes and rereads the
+   archive, checks the point, and writes `receipt.json` last. A partial ZIP is
+   **not** a published backup. In this drill the receiver is a Windows ACL-
+   restricted `.sofa-runs\m15-backup-<unique-id>` directory, not a container
+   mount. Only after this acknowledgment does the source perform later work;
+   `later.json` witnesses it separately. Source processes and mounts exit before
+   the host reads the media back. Protect the receipt as well as the archive:
+   a digest is an integrity check, not authentication against a compromised host.
+4. **Recover at the identical absolute logical path on a fresh instance.**
+   `restore(archive, receipt_sha256, instance, new_stage, policy, later=...)`
+   requires an absent root and private same-filesystem staging. Do not
+   relocate or rewrite Git worktree pointers, Beads workspace metadata,
+   `deliveries.repo`, recovery/check keys, evidence directories, manifests or
+   seals. Reprovision credentials outside the archive. Native `--force` is
+   used only after creating the private target, verifying its managed-local
+   endpoint and finding zero exported records. Restore detaches the native
+   staging route, compares records, file bytes/modes and sealed ledger state,
+   and measures against **the operator's** `restore_target`.
+5. **Verified is not authorized to resume.** Read the restore hold and host
+   proof. Compare the point with independent later observations (`observe`),
+   receipts and operator decisions. Reconcile changed request IDs/costs,
+   claims, gates, refs and worktree changes before any dispatch. Missing
+   later evidence means **unknown**, not “no change.” A missed time target,
+   an unaccounted receipt, or an unknowable outcome stays fenced. Only after
+   reconciliation and independent verification may a named operator release
+   the specific hold with `Ledger.unhold`; never reset a period, reservation,
+   correction counter, or another hold to make the restored state runnable.
+
+### Retention and evidence
+
+Run `retain` cold, passing the complete private host backup inventory (sizes
+and last acknowledged point time). Schedule it and a new backup at the
+configured interval; these functions are not a scheduler. `raw_copy` registers
+only **extra copies** in the dedicated log/artifact spools. The sweep deletes
+an individual registered file only on age/byte pressure, with matching digest,
+a native **closed** work item, terminal run, persisted outcome and no pending
+receipt. It counts protected checks, artifacts and logs against their caps;
+it never unlinks original evidence, worktrees, directories, receipts or backup
+points. Retaining all points preserves the recovery window conservatively.
+If protected data exceeds a cap, a point is overdue, or inventory is unsafe,
+inspect the durable `retention`/`retention-sweep:<id>` hold and `notify` ledger
+event. Provision capacity or reconcile; a later sweep does not silently lift
+an earlier pressure hold. Other systems' storage needs independent accounting.
+
+Measured Windows round trip (point `b9487133f0ea4a2280ef41a2ec45259a`):
+
+| Check | Result |
+| --- | --- |
+| Off-instance media and restore time | 135,705 bytes; 3.38 s native restore and verification; **4.36 s host end-to-end / 90 s target**. A separate 1 s target with injected provisioning delay missed at 4.52 s and remained held. |
+| Known point | 83 original Dolt commits, open manual gate and blocking edge, memory, profile hash, staged/unstaged/untracked Git bytes, executable bit, absolute evidence and SQLite seal matched. A newly provisioned token served the restored store. |
+| Synthetic spend | 27,000,000 pico-USD settled, 10,000,000,000 pico-USD reservation and one pending request at the point. Later witness: 34,000,000 pico-USD, changed Beads item and task file. No inference, charge replay, reset or resume. |
+| Retention | Nominal 4,096 bytes each for logs/artifacts, 32 MiB backup cap, 1 d raw retention, 1 h interval, 2 d window. An age-only sweep dropped a closed copy; 1-byte caps dropped another, retained open/changed/unknown files and the sole backup, and raised an independent hold. Outcomes and costs remained queryable. |
+
+The printed directory contains `point.zip`, `receipt.json`, the separate
+witness and `proof.json`. This exercises a **container/instance failure**, not
+loss of the Windows disk, site or operator account. It does not validate a
+production `s3`/`ssh`/`https` transport, a timer spanning the full recovery
+window, full-size Chufu restore performance, or automatic recovery of live
+worker sessions. Qualify the actual media, payload, secrets provisioning and
+restore time separately before unattended operation.

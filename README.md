@@ -30,7 +30,8 @@ components) and Appendix B (minimum implementation to experiment).
 ## Status
 
 The M1.0 preflight, M1.1 trusted TODO intake, M1.2 metered coordinator,
-[M1.3 classification and planning](#running-m13) and [M1.4 local delivery](#running-m14) are implemented. The
+[M1.3 classification and planning](#running-m13), [M1.4 local delivery](#running-m14)
+and [M1.5 recovery drills](#running-m15) are implemented. The
 coordinator has no-spend conformance runs; unattended backlog dispatch is **not enabled**.
 [Appendix B](Requirements.md#appendix-b-minimum-implementation-to-experiment)
 defines two milestones: first classify and work Chufu's trusted TODO backlog with one shared
@@ -410,3 +411,65 @@ SHA. Accepted deliveries compare-and-swap only `refs/sofa/experiment` in the pri
 bare repository. `python -m sofa.ledger <ledger-path>` reports distinct accepted
 tasks/candidates separately from model runs. No forge push, developer checkout,
 production activation or external trace acknowledgement is implied.
+
+## Running M1.5
+
+From Sofa on the host, with the Chufu devcontainer running:
+
+```powershell
+python -m unittest discover -s tests -p m15_sandbox.py -v
+python -m unittest discover -s tests -p m15_backup_sandbox.py -v
+```
+
+These are **fault-injection drills**, not permission to start the week-long run. The
+first uses a compiled fixture, private Beads/Dolt, real processes, and deterministic
+model responses. It kills only its own processes and changes only experiment caps;
+it neither stops the devcontainer nor fills its disk. The second exercises the
+off-instance backup and restore boundary. Keep the evidence reports separate from
+production outcomes.
+
+For new experiments use the [recovery controller](sofa/recovery.py) around the M1.4
+delivery worker. `Recovery.from_profile(worker)` uses the pinned step retry delays
+and operator stall deadline. `claim()` reconciles native claims, dependencies,
+gates, worktrees, evidence, accepted refs and outstanding receipts before selecting
+a task. The coordinator calls `submit(item, event_id, open_review=...)`; use a
+stable ID for the **intended transition** and persist it on the caller side. A
+separate runner calls `execute(event_id)`. A restarted coordinator resubmits that
+same ID, not a new turn. A live runner retains its lock; a restarted runner resumes
+the recorded cursor. A delivered event returns its recorded result on replay.
+Do not mix this control loop with a second raw delivery or planning dispatcher.
+The starting ref and frozen configuration must be known; do not infer them from a
+dirty checkout when adopting older state.
+
+The runner records check attempts outside the candidate worktree. Reuse requires
+matching task/event, revision, phase, options and intact logs/inventory. A
+partial check that has to run again appears in `repeated_checks`; consuming a
+completed check or a settled, published model response is not waste. The owner
+may inspect a hold without clearing it:
+
+```sh
+# In a separate process in the runner's Linux PID namespace
+python3 -m sofa.recovery "$state/ledger.db"
+python3 -m sofa.ledger "$state/ledger.db"
+```
+
+The probe reports IDs, last progress, backoff deadlines, limiting resources and
+park reasons. Nonzero status signals a hold, lost runner, or stalled step. A
+stalled process is **not** permission to start a second worker. Diagnose it and
+stop only the identified experiment-owned process if necessary. For capacity,
+the probe checks free CPU, memory and disk against the configured reserves, and
+measures the experiment's workspace against its byte cap before admission. Repair
+the shortage and call `resume_capacity(owner)`; if re-probing fails the hold
+remains. A definitive provider refusal uses the pinned, finite retry sequence;
+credentials go directly to a named-owner notification. Once repaired, call
+`repair(parked_event, owner)` and submit a **new** event for that same task/round.
+Repair does not create a new budget period or erase usage or corrections.
+
+For an unknown provider outcome, inspect the run and request IDs, reconcile
+against the authoritative provider receipt, and keep the reservation and task
+parked until that is possible. Do not use `not_sent` on a timeout, issue another
+inference, or reset the pool to make a blocked run green. Recovering an
+outstanding upstream planning projection remains the M1.3 `recover_projections`
+operation; the delivery controller refuses competing admission rather than
+claiming that planner work. See the [backup and retention configuration](Project%20Configuration/README.md)
+before attempting a restore.

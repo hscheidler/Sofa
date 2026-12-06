@@ -1,6 +1,7 @@
 """Revision-bound Chufu checks. Run inside the Linux devcontainer, never in the developer checkout."""
 
 import hashlib
+import json
 import os
 import re
 import shlex
@@ -33,6 +34,7 @@ def initialize(state, checkout, base):
     git(state, "init", "--quiet", "--bare", str(repo))
     git(repo, "fetch", "--quiet", "--no-tags", str(checkout), f"{base}:{REF}")
     need(git(repo, "rev-parse", REF + "^{commit}") == base, "experiment base mismatch")
+    (state / "origin.json").write_text(json.dumps({"ref": REF, "base": base}))
     return repo
 
 
@@ -102,14 +104,23 @@ exec setpriv --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-
 
 
 def run_checks(tree, revision, phase, *, timeout, allow_crc_skip=False, confirm_failure=None):
+    from .recovery import current_operation
+    options = dict(timeout=timeout, allow_crc_skip=allow_crc_skip, confirm_failure=confirm_failure)
+    if op := current_operation.get():
+        return op.check(tree, revision, phase, options)
+    return _run_checks(tree, revision, phase, **options)
+
+
+def _run_checks(tree, revision, phase, *, timeout, allow_crc_skip, confirm_failure, out=None, lock_fd=None):
     need(phase in ("check-build", "merge") and type(timeout) is int and timeout > 0, "invalid check or deadline")
     tree = tree.resolve(strict=True)
     repo = tree.parent / "repo.git"
     need(git(tree, "rev-parse", "--path-format=absolute", "--git-common-dir") == str(repo),
          "not a private experiment worktree")
     clean(tree, revision)
-    out = tree.parent / (phase + "-" + uuid.uuid4().hex)
-    out.mkdir(mode=0o700)
+    if out is None:
+        out = tree.parent / (phase + "-" + uuid.uuid4().hex)
+        out.mkdir(mode=0o700)
     (out / "build").mkdir()
     (out / "build.log").touch()
     if (tree / "include").is_dir():
@@ -132,13 +143,17 @@ def run_checks(tree, revision, phase, *, timeout, allow_crc_skip=False, confirm_
             return subprocess.run(["timeout", "--kill-after=10s", str(timeout), "nice", "-n", "10",
                                    "unshare", "-Urnimpf", "--mount-proc", "bash", "-c", ISOLATE,
                                    "check", tree, out, repo, *args], env=env, cwd=tree,
-                                  stdout=stream, stderr=subprocess.STDOUT).returncode
+                                  stdout=stream, stderr=subprocess.STDOUT,
+                                  pass_fds=(lock_fd,) if lock_fd is not None else ()).returncode
 
     # Empty mountpoints, created exclusively; do not remove anything supplied by the repository.
     (tree / "build").mkdir()
     try:
         (tree / "build.log").touch(exist_ok=False)
         try:
+            if lock_fd is not None:
+                (out / "mountpoints.json").write_text(json.dumps({
+                    n: (tree/n).stat().st_ino for n in ("build", "build.log")}))
             for name, command, _ in COMMANDS:
                 log = out / (name + ".log")
                 rc = execute(shlex.split(command), log)
@@ -193,8 +208,20 @@ def run_checks(tree, revision, phase, *, timeout, allow_crc_skip=False, confirm_
         (tree / "build").rmdir()
     clean(tree, revision)
     report["passed"] = checks_pass(report, revision, phase)
+    if lock_fd is not None:
+        report["files_sha256"] = {p.name: file_hash(p) for p in out.iterdir() if p.is_file() and
+                                 p.name not in ("manifest.json", ".active", "mountpoints.json")}
+        report["complete"] = True
     save(out, report)
     return report
+
+
+def file_hash(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def checks_pass(report, head, phase):

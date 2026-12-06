@@ -64,6 +64,9 @@ def freeze(settings, capacity, *, process="internal-intake", step="separate-defe
                   max_output_tokens=budget["tokens"])
     return {"step": step, "next": next_step, "queue": proc["in"], "process": proc["name"],
             **({"perspectives": {k: pinned("Review Skill Drafts/" + k + "/SKILL.md") for k in p["review_skills"]},
+                "stall_seconds": duration(settings["stall_timeout"]),
+                "recovery_retries": {k: [duration(delay) for delay in v.get("retry", p["step_defaults"]["retry"])["delays"]]
+                                     for k, v in p["steps"].items()},
                 "checklist": p["steps"]["verify-quality"]["checklist"]} if delivery else {}),
             "version": version, "skill": spec["skill"], "skill_version": versions[skill], "prompt": prompt,
             "classes": list(next(q["out_by_class"] for q in p["processes"] if q["name"] == "internal-intake")),

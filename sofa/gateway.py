@@ -21,6 +21,10 @@ class NotDispatched(RuntimeError):
     """A trusted adapter proved no inference took place. Only this permits fallback."""
 
 
+class CredentialsExpired(NotDispatched):
+    """The deployment refused authentication before inference. Operator repair required."""
+
+
 def local_origin(url):
     u = urlsplit(url)
     if not (u.scheme == "http" and u.hostname and ipaddress.ip_address(u.hostname).is_loopback and u.port
@@ -84,10 +88,18 @@ class LiteLLM:
                                         "max_tokens": max_output}, self.timeout)
         except HTTPError as exc:
             with exc:
-                error = json.load(exc).get("error", {})
-            if error.get("type") == "budget_exceeded":
+                try:
+                    body = json.load(exc)
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    if exc.code not in (401, 403):
+                        raise
+                    body = None
+            error = body.get("error") if isinstance(body, dict) else None
+            if isinstance(error, dict) and error.get("type") == "budget_exceeded":
                 raise BudgetExceeded("gateway budget-exhausted") from exc
-            if exc.code == 404 and error.get("code") == "model_not_found":
+            if exc.code in (401, 403):
+                raise CredentialsExpired("deployment authorization refused") from exc
+            if exc.code == 404 and isinstance(error, dict) and error.get("code") == "model_not_found":
                 raise NotDispatched("pinned model not served") from exc
             raise
         except URLError as exc:
