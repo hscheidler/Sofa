@@ -57,11 +57,21 @@ not acknowledged. The pilot did not activate the Chufu backlog or validate the C
 
 ### M1.3 - Turn unclassified issues into eligible tasks and durable decisions (after M1.1-2)
 
+Implementation and reproducible acceptance: [Running M1.3](README.md#running-m13).
+The mixed-excerpt test uses the real store and ledger with deterministic model
+results. Human decision deadlines belong to the runner, not a Beads timer.
+A separate local Strata run classified the real benchmark-driver entry against
+the pinned generator CLI (`--duration 60` rejected), distinguishing a new
+measurement capability from a speedup claim. Its isolated Beads cursor reached
+`define-done`, not implementation. No production issue or approval was changed.
+
 **Build:** Apply the profile's category and semantic dedupe steps first. Reproduce defects; record indirect value for refactoring. Classify impact, risk, cost and priority, then define observable done criteria **before** planning linked tasks. The runner owns deadlines; a manual Beads gate suspends only its waiter.
 
 **Pass when:**
 - Replay a labeled mixed excerpt against deterministic step results: one confirmed duplicate is linked and closed; one reproduced defect has expected/observed evidence and a regression sensor; one not reproduced records the reason and routes to diagnostic coverage/unsuccessful closure, not implementation. One enhancement and one imported refactor reach planning with direct and indirect value respectively. Any diagnostic tasks are bounded, linked and charged to Chufu. Confirm a live representative case against its evidence, not just its queue label.
 - Plan tasks A and B with B blocked by A. Only A is claimable until A closes; no task without criteria, classification or required links is offered. An empty implementation queue with upstream work triggers intake; one with gates or blockers reports why it is empty.
+- In the classification report, sort localized labels by their numeric prefix. An unmeasured performance-only enhancement ranks `4-Backlog`; a scope choice that changes cost gives `Clarification needed` and unknown cost without erasing an independently supported priority. No `N/A` priority or display-only rank is written to Beads.
+- Exercise the one-way-door rule on the same otherwise-local change: a verified local rollback leaves ordinary risk unchanged, a coordinated restore is at least high, and irreversible effects without verified recovery are extreme. An easy revert must not lower an already extreme architectural risk.
 - Open a required decision or risk approval on A. Persist question, owner and deadline; another eligible task progresses in the released slot. Test manual approval, denial and expiry separately: record actor/time and answer or timeout; only approval resumes the waiter, once. Denial parks with a reason; timeout parks and notifies even after restart.
 
 ### M1.4 - Deliver one locally verified candidate, including rework (after M1.2-3)

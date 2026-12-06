@@ -20,8 +20,8 @@ FIELDS = {
 }
 
 
-def freeze(settings, capacity):
-    """Run on the operator side; return a portable pinned category-only step bundle."""
+def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):
+    """Return a portable pinned intake/planning step, never an implementation bundle."""
     from .operator import blockers, duration, resolve
     from .profile import ROOT, digest, load_profile, load_yaml
     p, versions = load_profile()
@@ -36,27 +36,43 @@ def freeze(settings, capacity):
             raise Refused("profile changed while freezing step: " + name)
         return data.decode("utf-8-sig")
 
-    proc, = (proc for proc in p["processes"] if proc["name"] == "internal-intake")
-    step, next_step = (s.strip() for s in proc["graph"].split("->"))
+    from .planning import CONTRACTS, PLANNING_PROCESSES
+    if process not in PLANNING_PROCESSES:
+        raise Refused("not an intake/planning process")
+    proc, = (proc for proc in p["processes"] if proc["name"] == process)
+    graph = [s.strip() for s in proc["graph"].split("->")]
+    index = graph.index(step)
+    next_step = graph[index+1] if index+1 < len(graph) else proc.get("out")
     spec = p["steps"][step]
-    if step != "separate-defects" or spec["mode"] != "category-only":
-        raise Refused("M1.2 only activates the category-only intake step")
     skill = "Process Skill Drafts/" + spec["skill"] + "/SKILL.md"
     vocab = {s: pinned(f"Project Configuration/{s}.yaml") for s in ("risk", "severity", "priority",
                                                                        "estimate-bands")}
     band, = (b for b in load_yaml(vocab["estimate-bands"])["bands"] if b["name"] == spec["cost"])
     budget = settings["budget_classes"][band["budget_class"]]
-    prompt = "\n\n".join((pinned(skill), "Mode: category-only. Project vocabulary:",
+    contract = ("Mode: category-only. Return work_class, disposition, evidence (nonempty text)."
+                if step == "separate-defects" else CONTRACTS[step])
+    prompt = "\n\n".join((pinned(skill), contract, "Project vocabulary:",
                            encode(p["classification"]), *vocab.values(),
                            *(pinned(f"Common Activity Blurbs/{s}.md") for s in p["common_activities"]),
-                           "Return one JSON object: work_class, disposition, evidence (nonempty text), "
-                           "retrospective and handover (objects, all named fields nonempty strings)."))
+                           "Return one raw JSON object including retrospective and handover; "
+                           "their fields must be nonempty strings. Required keys: " + encode(FIELDS) +
+                           ". retrospective.cheaper is yes, no or unsure."))
     strata = dict(provider="strata", model=settings["strata_model"], version=settings["strata_model"],
                   options={}, input_usd_per_token=0, output_usd_per_token=0,
                   max_output_tokens=budget["tokens"])
     return {"step": step, "next": next_step, "queue": proc["in"], "process": proc["name"],
             "version": version, "skill": spec["skill"], "skill_version": versions[skill], "prompt": prompt,
-            "classes": list(proc["out_by_class"]), "dispositions": list(p["classification"]["dispositions"]),
+            "classes": list(next(q["out_by_class"] for q in p["processes"] if q["name"] == "internal-intake")),
+            "dispositions": list(p["classification"]["dispositions"]),
+            "policy": {"ranks": p["classification"]["report_ranks"],
+                       "risk": {v["name"]: v["effect"] for v in load_yaml(vocab["risk"])["levels"]},
+                       "severity": {v["name"]: v["effect"] for v in load_yaml(vocab["severity"])["levels"]},
+                       "class_queues": next(q["out_by_class"] for q in p["processes"] if q["name"] == "internal-intake"),
+                       "entry_steps": {q["in"]: q["graph"].split(" -> ")[0] for q in p["processes"]
+                                       if q["name"] in PLANNING_PROCESSES},
+                       "owner": gate_owner, "gate_seconds": duration(settings["gate_timeout"]),
+                       "recent_seconds": duration(settings["recent_closed_window"]),
+                       "diagnostic_limit": settings["diagnostic_task_limit"]},
             "routes": [r for rows in settings["copilot_variants"].values() for r in rows] + [strata],
             "tokens": budget["tokens"], "iterations": band["max_iterations"], "reserve_usd": budget["usd"],
             "host_limits": settings["host_limits"], "timeout": duration(settings["step_timeout"])}
@@ -92,7 +108,8 @@ def worktree(state, checkout, revision, name):
 
 def result(text, bundle):
     value = json.loads(text)
-    if (value["work_class"] not in bundle["classes"] or value["disposition"] not in bundle["dispositions"]
+    if bundle.get("step", "separate-defects") == "separate-defects" and (
+            value["work_class"] not in bundle["classes"] or value["disposition"] not in bundle["dispositions"]
             or not isinstance(value["evidence"], str) or not value["evidence"].strip()):
         raise ValueError("invalid category-only result")
     for name, fields in FIELDS.items():
@@ -117,12 +134,15 @@ def publish(ledger, store, traces, run):
     ledger.published(run)
 
 
-def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport):
+def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
+             observations=None):
     if (not routes or any(r not in bundle["routes"] for r in routes) or
             type(output_cap) is not int or output_cap <= 0):
         raise ValueError("expected pinned route selection and positive output cap")
     queue = bundle["queue"]
-    ready = sorted(store.step_ready(queue), key=lambda i: (i["priority"],
+    planning = bundle["step"] != "separate-defects"
+    selector = {"step": bundle["step"]} if planning else {}
+    ready = sorted(store.step_ready(queue, **selector), key=lambda i: (i["priority"],
                    datetime.fromisoformat(i["created_at"].replace("Z", "+00:00")), i["id"]))
     if ready:
         capacity = json.loads(subprocess.check_output([sys.executable, "-c", CAPACITY_PROBE, str(state)]))
@@ -135,7 +155,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
     candidates = []
     for item in ready:
         meta = item["metadata"]["sofa"]
-        if (meta["schema_version"] != 1 or meta.get("untrusted") or meta.get("next_step")
+        if (meta["schema_version"] != 1 or meta.get("untrusted")
+                or (meta.get("next_step") != bundle["step"] if planning else
+                    meta.get("next_step") not in (None, "separate-defects"))
                 or meta["source"]["path"] != "TODO.md" or not item["title"] or not item["description"]):
             raise Refused("invalid trusted intake record: " + item["id"])
         candidates.append({**{k: bundle[k] for k in ("queue", "step", "process", "next", "version", "skill",
@@ -145,7 +167,11 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                            "priority": item["priority"], "item": item["id"], "family": item["id"],
                            "workspace": hashlib.sha256(item["id"].encode()).hexdigest()[:32],
                            "base": meta["source"]["revision"], "routes": routes,
-                           "source_version": meta["source"]["entry_sha256"]})
+                           "source_version": meta["source"]["entry_sha256"],
+                           **({"input_version": hashlib.sha256(encode(meta).encode()).hexdigest()} if planning else {}),
+                           **({"policy": bundle["policy"]} if bundle.get("policy", {}).get("owner") else {})})
+    if planning and not bundle.get("policy", {}).get("owner"):
+        raise Refused("planning requires a named decision owner")
     try:
         run = ledger.admit(candidates)
     except HardLimit:
@@ -157,6 +183,15 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         return None
     pin = json.loads(ledger.get(run)["pin"])
     actor = "sofa-" + run
+    context = {}
+    if planning:
+        from .planning import step_context
+        try:
+            item = next(i for i in ready if i["id"] == pin["item"])
+            context = step_context(store, item, pin, (observations or {}).get(item["id"]))
+        except Exception as exc:
+            ledger.cancel(run, "missing planning input: " + str(exc))
+            raise
     try:
         for route in routes:
             gateway.health(route)
@@ -165,7 +200,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         ledger.pause("metering unavailable")
         raise
     # Recheck readiness atomically in Beads itself, not just at list time.
-    claimed = store.step_ready(queue, actor=actor, priority=pin["priority"])
+    claimed = store.step_ready(queue, actor=actor, priority=pin["priority"], **selector)
     if isinstance(claimed, list):
         claimed = claimed[0] if claimed else None
     if not claimed or claimed["id"] != pin["item"]:
@@ -177,11 +212,15 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         item = store.issue(pin["item"])
         if (item["assignee"] != actor or item["status"] != "in_progress" or
                 item["metadata"]["sofa"]["source"]["revision"] != pin["base"] or
+                (planning and hashlib.sha256(encode(item["metadata"]["sofa"]).encode()).hexdigest()
+                 != pin["input_version"]) or
                 hashlib.sha256(item["description"].encode()).hexdigest() != pin["source_version"]):
             raise Refused("claim or source changed")
         tree = worktree(state, checkout, pin["base"], pin["workspace"])
         prompt = bundle["prompt"] + "\nWork item data:\n" + encode({k: item[k] for k in (
             "id", "title", "description", "metadata")})
+        if planning:
+            prompt += "\nRunner evidence:\n" + encode(context)
         deadline = time.monotonic() + bundle["timeout"]
         for index, route in enumerate(routes):
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
@@ -196,7 +235,11 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                                      max_output_tokens=cap, timeout=timeout)
                 if not turn["charged"]:
                     raise Refused("assistant output without a settled request")
-                ledger.complete(run, result(text, bundle))
+                output = result(text, bundle)
+                if planning:
+                    from .planning import checked_output
+                    output = checked_output(pin, item, output, context)
+                ledger.complete(run, output)
                 break
             except BudgetExceeded:
                 store.release(pin["item"], actor)
@@ -209,6 +252,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
     except Exception as exc:
         if ledger.get(run)["state"] == "reserved":
             ledger.cancel(run, f"{type(exc).__name__}: {exc}")
+            if pin.get("policy") and ledger.get(run)["state"] == "failed":
+                from .planning import park_failed
+                park_failed(store, pin, actor, run, str(exc) if isinstance(exc, Refused) else type(exc).__name__)
         raise
     publish(ledger, store, traces, run)
     return run

@@ -9,12 +9,12 @@ Classify exactly one issue or task. Do not reproduce, fix, or implement it.
 Work discovered while classifying is filed as a new item, not fixed.
 
 In `category-only` mode do steps 1 and 2, report the category, evidence and
-ambiguity, then stop. The runner deduplicates before routing. In full mode use
+ambiguity and disposition, then stop. The runner deduplicates before routing. In full mode use
 the reproduction or enhancement evidence to do the assessment below. A TODO
 heading, suggested priority or proposed fix is input, not a classification.
 
 The process runner injects a Project vocabulary block: the work-class values and
-what each one is, severity levels with their criteria and effects, risk levels
+classification dispositions and what each means, severity levels with their criteria and effects, risk levels
 with their criteria, cost bands with budgets, and priority levels. This step is
 the exception to the rule that skills never read definitions: a classification
 that does not know the values it may choose and the criteria that decide them is
@@ -43,7 +43,13 @@ and report a configuration error instead of choosing.
    The block's definitions win where they differ from this list. A class never
    encodes who filed it: an operator, an agent, an adapter or a scheduled
    producer may file any of these. An ambiguous item gets its best class with
-   the ambiguity recorded.
+   the ambiguity recorded. Select a separate classification disposition from
+   the project vocabulary. If materially different readings need a decision,
+   use `clarification-needed`, give the alternatives and the deciding question;
+   keep supported fields, report dependent ratings as `unknown`, and do not
+   route `other` to closure just because its intent is unclear. If a check
+   rather than a decision would settle it, use `evidence-needed`. A clear
+   performance proposal phrased as a guardrail is still an enhancement.
 
 3. Classify severity as the combination of two measurements: **impact** — how
    much damage the defect does to the customer's workflow when it occurs, that
@@ -56,7 +62,12 @@ and report a configuration error instead of choosing.
 
 4. Classify risk: the complexity of the change the fix would require —
    touchpoints, components, test coverage, and interaction with other
-   components. Higher risk means more verification gates.
+   components. Ask the one-way-door question after the change has been used:
+   what restores the prior working state, including data and consumers? Record
+   the rollback action, evidence and residual effects. Apply the project's
+   reversibility floor without reducing any other risk; an unknown recovery
+   path is not in itself proof of irreversible effects. Higher risk means
+   more verification gates.
 
 5. Estimate implementation cost in the project's bands from scope evidence:
    files or modules affected, tests that must change, and how many related
@@ -65,7 +76,10 @@ and report a configuration error instead of choosing.
 
 6. Derive priority from customer impact, cost, and risk, in that order of
    weight. State one line of rationale per factor. If a factor is unknown,
-   lower confidence instead of assuming a value.
+   lower confidence instead of assuming a value. Apply the project's backlog
+   rule for performance enhancements without supporting measurements. Never
+   return N/A for priority. Structured values use stable keys; rank prefixes
+   belong only to localized report displays.
 
 7. Record relationships you can support with evidence: dependency on or
    blocking of other known items, related items, and the work item or step

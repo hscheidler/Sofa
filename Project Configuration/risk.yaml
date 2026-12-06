@@ -1,5 +1,5 @@
-# Risk vocabulary: risk of introducing new defects, i.e. complexity of the
-# change the fix would require (§1c factor list, §1g risk-based review rules).
+# Risk vocabulary: complexity of the change and the cost of undoing a bad
+# decision after it has taken effect (§1c factors, §1g review rules).
 #
 # Effects are machine-readable: the runner resolves every value against the
 # process profile. The keys and how severity and risk combine are in
@@ -21,7 +21,9 @@ levels:
         fix with an existing test that pins the behavior
       - no public API change; no caller-visible behavior change
     evidence: reading of the affected code and its callers
-    boundary: any public API change raises risk at least one level
+    boundary: >-
+      any public API change raises risk at least one level; low also requires
+      a credible local rollback that restores the prior state
     effect:
       verify_rounds_max: 2
       reviewers_max: 1
@@ -33,7 +35,9 @@ levels:
     criteria:
       - several files, one component; internal behavior correction
       - affected code has working tests that will pin the fix
-    boundary: use low for a local pinned change; missing protection for a behavioral change raises it to high
+    boundary: >-
+      use low for a local pinned change; missing protection for a behavioral
+      change or a rollback requiring coordination, migration or restore is at least high
     effect:
       verify_rounds_max: 3
       reviewers_max: 2
@@ -45,7 +49,10 @@ levels:
     criteria:
       - public API or wire format changes; several components touched
       - existing test coverage around the change is thin or missing
-    boundary: a public contract change or thin coverage of changed behavior suffices; on-disk format or layer-boundary changes are extreme
+      - or restoring the previous working state requires coordination, a migration or a restore
+    boundary: >-
+      a public contract change, thin coverage of changed behavior or coordinated
+      rollback suffices; on-disk format or layer-boundary changes are extreme
     effect:
       verify_rounds_max: 4
       reviewers_max: 3
@@ -60,7 +67,10 @@ levels:
       - architectural or layer-boundary change; new dependencies between
         components
       - or changes in the persistent on-disk b-tree format
-    boundary: either change suffices; touching several components without changing their boundaries is not by itself extreme
+      - or irreversible effects have no verified recovery path
+    boundary: >-
+      any one criterion suffices; touching several components without changing
+      their boundaries is not by itself extreme
     effect:
       # high and extreme share the round cap: rounds are the task's ceiling, the
       # difference between them is review effort and what must be reviewed before
@@ -77,6 +87,14 @@ levels:
       human_gate: required      # the human gate is answered by the product owner
 
 default:
+  reversibility: >-
+    Assess rollback after use, not merely whether the patch reverts. Name the
+    action that restores the previous working state, affected data and consumers,
+    and evidence or limits of recovery. Apply the higher of ordinary change risk
+    and the rollback floor: coordinated (including migration or restore) at least
+    high; one-way (irreversible effects without verified recovery) extreme.
+    A readily reversible change never reduces another risk. Missing evidence
+    is unknown, not proof of irreversibility or an easy revert.
   # Maximum corrective rounds per task across verification, review and rework;
   # initial implementation is not a correction. Not an LLM iteration limit.
   unknown_allowed: true

@@ -43,13 +43,16 @@ need classification, cost, risk, priority, dependencies and verifiable done crit
 ```json
 "sofa": {
   "work_class":   "defect | enhancement | refactoring | ktlo | operations",
+  "disposition":  "assessed | clarification-needed | evidence-needed | context-only",
   "severity":     { "level": "<config vocabulary name>",
                     "impact": "damage to the customer's workflow when it occurs",
-                    "likelihood": "always | sometimes | once | unknown",
+                    "likelihood": "always | regular | rare | once | unknown | not-applicable",
                     "evidence": "reproduction id or reporter statement",
                     "source_trust": "confirmed-in-code | reported-only | unknown" },
   "risk":         { "level": "<config vocabulary name>",
-                    "factors": ["touchpoints", "components", "test coverage"] },
+                    "factors": ["touchpoints", "components", "test coverage"],
+                    "reversibility": "readily-reversible | coordinated | one-way | unknown | not-applicable",
+                    "rollback": "restoration action, affected state/consumers, evidence and residual effects" },
   "cost_estimate":{ "band": "<config band name>", "basis": "scope evidence" },
   "budget":       { "max_cost": 0.0, "max_iterations": 0, "currency": "USD" },
   "actual_cost":  { "dollars": 0.0, "tokens": 0, "waste": 0.0 },
@@ -104,6 +107,20 @@ Rules:
 - `severity`, `risk` and `cost_estimate` levels must exist in the project's
   vocabulary configuration; classifying against a level whose definition has
   no criteria is an error.
+- Classification disposition is not work class or priority. A decision that
+  would change a rating leaves that rating `unknown`; retain the alternatives
+  and deciding question with the assessment. Numeric prefixes are for
+  [sortable report displays](Project%20Configuration/README.md) only. Neither
+  unknown nor a prefix is a writable native Beads priority.
+- In M1.3, `sofa.assessment` is the frozen classification for the planning
+  cursor: vocabulary keys plus the value, scope/measurement basis and rollback
+  evidence. Tasks retain this assessment, the originating run, parent and
+  exact `required_links` (including native `validates` edges to criterion
+  records). A criterion carries both the check and the expected result. The
+  coordinator checks those links and the parent's plan again before claiming.
+- A `sofa.decision` identifies its native manual gate, owner, deadline, question
+  and resume cursor. Resolutions retain the actor, answer and time in decision
+  history; a timed-out waiter also has a durable notification for its owner.
 
 ## 3. Outside the tracker
 

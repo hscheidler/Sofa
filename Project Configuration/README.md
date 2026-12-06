@@ -18,6 +18,33 @@ Contract:
   a level to fit.
 - Display names are configurable (localization): the internal name is the
   stable key; `display` is what the Workbench and trackers show.
+- In classification reports, render each categorical field as
+  `<ASCII rank>-<localized display>`, using `classification.report_ranks` in
+  [the profile](process.mvp.yaml). Sort ascending; never derive the number
+  from translated text. Severity, risk and cost show the largest first.
+  Work class and disposition use a fixed grouping order, not a value judgment.
+  Impact groups the stated workflow outcome (blocked, wrong result, degraded),
+  indirect maintenance value, or a prospective benefit. Likelihood describes
+  **occurrence in that workflow**, not confidence or a customer incident rate
+  inferred from a test; distinguish recurring, rare and single observations.
+  Preserve the narrative and population alongside both labels.
+- `8-Unknown` means no supported rating; `9-Not applicable` is used only
+  where the dimension does not apply. **Priority never uses N/A**. Its
+  known ranks are the Beads integers 0–4; `8-Unknown` is a display label,
+  not a sixth Beads priority and never a value to write to the native field.
+- Return a `disposition` independently of class and priority. **Clarification
+  needed** identifies an intent, contract or scope choice that changes a
+  rating or whether work exists. State the alternatives, ask the deciding
+  question and keep only ratings true across them. **Evidence needed** means
+  the intent is known and a check or measurement is missing. **Context only**
+  requires a reason, not a rank invented for a non-task. **Assessed** does
+  not mean approved. An unmeasured performance enhancement is positively
+  classified as backlog by the [priority rule](priority.yaml), not unknown.
+- The [risk rubric](risk.yaml) includes reversibility **after use**. A rollback
+  requiring coordination, migration or restore is at least **High**; irreversible
+  effects without a verified recovery path are **Extreme**. A cheap revert never
+  cancels a higher risk from an API, architectural change or missing test coverage.
+  Record how prior state would be restored, not just that a commit could be reverted.
 - The runner validates: unique names, criteria reference observable facts,
   effects name real ids and every effect key appears in the table below. An
   effect whose value does not resolve fails activation (§Configuration:

@@ -51,7 +51,10 @@ configuration error: never classify from level names.
    failing test to reproduce, so its guard is the tests the behaviour already
    passes: a component with weak or absent tests raises risk, because there is
    nothing to show behaviour was preserved. Use the level's effects, which set
-   the verification this change gets.
+   the verification this change gets. Assess reversibility after use, not just
+   the Git revert: name the rollback action, affected consumers or data,
+   recovery evidence and residual effects. Apply the project's rollback risk
+   floor even to changes described as behavior-preserving.
 
 7. Estimate the cost band from the scope: touchpoints, components, tests that
    must change. Count from code or an existing plan, not from the report alone.
@@ -59,6 +62,7 @@ configuration error: never classify from level names.
 8. Derive priority from indirect value, cost and risk, in that order of weight,
    against the block's priority scale and its overrides. Do not adjust priority
    to win budget: M1 has one shared pool; later profiles can reserve class shares.
+   Report `unknown`, never N/A, when priority cannot be assigned.
 
 9. Record the boundary: if the change adds, removes or changes a public API, a
    file format, or caller-visible behaviour, this is not indirect work. State
@@ -78,6 +82,12 @@ configuration error: never classify from level names.
 11. Record relationships with evidence: which items, defects and statistics
    this work came from or would resolve, and which items it blocks because it
    would move the code they touch. Unconfirmed relationships stay candidates.
+
+Report the separate project classification disposition. If two plausible scopes
+would change a rating, use `clarification-needed`, state the deciding question,
+retain independent ratings and withhold the dependent ones as `unknown`. If the
+scope is clear but a check is missing, use `evidence-needed` instead. Return
+stable keys, not localized report strings.
 
 Return a structured result: the value judgement with its numbers or unknowns
 per factor, severity with the impact and likelihood that matched it indirectly,

@@ -29,9 +29,9 @@ components) and Appendix B (minimum implementation to experiment).
 
 ## Status
 
-The M1.0 preflight, M1.1 trusted TODO intake and M1.2 one-step coordinator are
-implemented. The coordinator has a no-spend conformance run; live provider
-dispatch is **not enabled**. Backlog classification and task planning are M1.3.
+The M1.0 preflight, M1.1 trusted TODO intake, M1.2 metered coordinator and
+[M1.3 classification and planning](#running-m13) are implemented. The
+coordinator has no-spend conformance runs; unattended backlog dispatch is **not enabled**.
 [Appendix B](Requirements.md#appendix-b-minimum-implementation-to-experiment)
 defines two milestones: first classify and work Chufu's trusted TODO backlog with one shared
 budget and manual Beads approvals; then add the agent message board and human inbox while
@@ -125,7 +125,7 @@ PATH as above:
 umask 077
 state=$(mktemp -d "$HOME/sofa-m11.XXXXXXXX")
 git init -q "$state/work"
-bd -C "$state/work" --sandbox init --proxied-server --non-interactive --skip-hooks --skip-agents -p sofa
+(cd "$state/work" && bd --sandbox init --proxied-server --proxied-server-idle-timeout 0 --non-interactive --skip-hooks --skip-agents -p sofa)
 bd -C "$state/work" config set types.custom gate
 python3 -c 'import secrets; print(secrets.token_hex(32))' > "$state/client-token"
 echo "Store and token directory: $state"
@@ -177,7 +177,7 @@ databases and worktrees on exit. The retained 173-item store is not opened.
 The third command separately exercises the real OpenCode transport, including
 denied tools, truncated output and timeout handling.
 
-The [coordinator](sofa/runner.py) activates one step, `internal-intake /
+The M1.2 conformance run activates one [coordinator](sofa/runner.py) step, `internal-intake /
 separate-defects`. It offers blocker-free work by native priority then age,
 reserves before claiming, and runs the pinned category-only skill in a sparse
 detached worktree with a private OpenCode session and no tools. It projects
@@ -280,3 +280,63 @@ using its private `env_file` outside the repo, then recreate just that service.
 Setting a variable in a new Windows terminal or `docker exec` shell cannot
 change the environment of an already-running proxy. Clients still authenticate
 to LiteLLM with their gateway key, **not** the OpenRouter key.
+
+## Running M1.3
+
+On the host, with Chufu running, run the deterministic planning acceptance:
+
+```powershell
+python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p m13_sandbox.py -v
+```
+
+The second command uses real Beads/Dolt, detached worktrees, the shared Sofa
+ledger and budget bridge, with deterministic model responses and a fixture trace
+sink in a private loopback network. It imports a mixed excerpt at `757a76f`
+into a **temporary store**, checks a representative benchmark request against
+the generator at that revision, and restarts Beads/Dolt with a decision pending.
+It does not run an implementation worker or modify the retained backlog.
+
+The [planner](sofa/planning.py) consumes the M1.2 category cursor. Dedupe
+compares open and recently closed source issues before routing. For a defect,
+the runner requires a revision-bound observation from a trusted check
+(`scenario`, `environment`, `expected`, `observed`, `source`, `status`,
+`diagnostic_gaps`, and either a regression `test_ref` or a non-reproduction
+`reason`). A model statement alone is not a reproduction. No commands from a
+work item or model response are executed. Diagnostics enter `operations` with
+executable criteria and a `discovered-from` link; they share the Chufu pool.
+
+For a performance-only proposal, a supporting observation needs a `measurement`
+with `workload`, `metric`, `result` and `reference`; a model's unsupported
+measurement claim does not lift backlog priority. A measurement **tool** can
+deliver independent value even if the workload never gets faster.
+
+On the operator side, `freeze_planner(settings, capacity, owner=...)` pins
+the configured skills, routing, vocabulary, limits and human decision owner.
+In Chufu, call `refill(ledger, store, traces, gateway, bundles,
+select_routes=..., output_cap=..., checkout=..., state=..., transport=...,
+observations=...)` once per coordinator turn. The selector returns eligible
+routes from that step's bundle; observations are keyed by source bead ID.
+It replays unfinished projections, parks definitively failed runs whose Beads
+update was interrupted, services deadlines and runs **at most one** metered upstream step when
+there is no eligible implementation task. It returns offers or blockers,
+not an implementation dispatch. The M1.2 live activation gates still apply.
+
+With the code staged in Chufu and an explicitly selected Beads workspace:
+
+```sh
+control() { python3 -m sofa.decisions --workspace "$state/work" --endpoint "$endpoint" \
+  --token-file "$state/client-token" "$@"; }
+control status
+control report --sort change_risk
+control tick
+control decide approved --item "$waiter" --gate "$gate" --actor "$owner" --answer "Reviewed the rollback evidence"
+```
+
+`status` is read-only. `claim --actor NAME` takes only a validated, native-ready
+task. Decisions are operator operations: keep the Beads workspace and token
+away from agents. Use `decide`, not a raw `bd gate resolve`: closing a native
+gate alone is not an approval. Run `tick` at startup and periodically while
+idle (also called by `refill`); expiry records a durable `sofa:notify` item
+for the owner, not an email. Denial and expiry park the waiter. Approval
+resumes it once, without claiming a worker while the decision is open.

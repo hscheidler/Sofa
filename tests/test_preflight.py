@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from sofa import preflight
 from sofa.baseline import run_baseline
 from sofa.operator import blockers
-from sofa.profile import ROOT, load_profile, load_yaml
+from sofa.profile import ROOT, classification_label, load_profile, load_yaml
 
 
 def bindings():
@@ -33,6 +33,14 @@ def bindings():
 
 
 class ConfigTests(unittest.TestCase):
+    def test_sortable_priority_uses_native_rank_not_translated_text(self):
+        profile, _ = load_profile()
+        labels = [classification_label(profile, "priority", key, text) for key, text in
+                  (("backlog", "AAA"), ("unknown", "BBB"), ("high", "ZZZ"), ("normal", "YYY"))]
+        self.assertEqual(sorted(labels), ["1-ZZZ", "2-YYY", "4-AAA", "8-BBB"])
+        with self.assertRaises(KeyError):
+            classification_label(profile, "priority", "not-applicable", "N/A")
+
     def test_missing_bindings_and_unsafe_values(self):
         p, _ = load_profile()
         capacity = {"cpu": 2, "memory": 120, "disk": 230}

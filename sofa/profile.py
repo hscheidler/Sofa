@@ -43,6 +43,11 @@ def positive_int(value):
     return type(value) is int and value > 0
 
 
+def classification_label(profile, field, key, display):
+    rank = profile["classification"]["report_ranks"][field][key]
+    return f"{rank}-{display}"
+
+
 def validate_profile(p, voc):
     require((p["schema_version"], p["project"], p["milestone"]) == (1, "chufu", 1),
             "expected Chufu M1 profile version 1")
@@ -104,6 +109,11 @@ def validate_profile(p, voc):
     for proc, step, outcome, required_target in (
         ("internal-intake", "dedupe", "duplicate", "closed-duplicate"),
         ("internal-intake", "dedupe", "unresolved", "human-gate"),
+        ("internal-intake", "separate-defects", "clarification-needed", "human-gate"),
+        ("internal-defect", "classify", "clarification-needed", "human-gate"),
+        ("enhancement", "classify", "clarification-needed", "human-gate"),
+        ("imported-refactoring", "classify-indirect", "clarification-needed", "human-gate"),
+        ("imported-ktlo", "classify-indirect", "clarification-needed", "human-gate"),
         ("internal-defect", "reproduce", "not-reproduced", "unreproducible-defects"),
         ("validate-and-merge", "adversarial-review", "blocked", "human-gate"),
         ("validate-and-merge", "adversarial-review", "fail", "rework"),
@@ -153,6 +163,20 @@ def validate_profile(p, voc):
             require(valid, f"unknown or invalid vocabulary effect {key}: {value}")
     require(sorted(level["beads_priority"] for level in voc["priority"]) == list(range(5)),
             "priority levels must map to Beads 0-4")
+    ranks = p["classification"]["report_ranks"]
+    for field, mapping in ranks.items():
+        require(all(type(n) is int and 0 <= n <= 9 for n in mapping.values())
+                and len(set(mapping.values())) == len(mapping),
+                f"ambiguous classification report ranks: {field}")
+        for key, n in (("unknown", 8), ("not-applicable", 9)):
+            require(mapping.get(key, n) == n, f"invalid {key} rank: {field}")
+    for field, scale in (("severity", "severity"), ("change_risk", "risk"), ("cost_band", "estimate-bands")):
+        require(set(ranks[field]) == {row["name"] for row in voc[scale]} | {"unknown", "not-applicable"},
+                f"classification report ranks do not cover {scale}")
+    require(ranks["priority"] == {**{v["name"]: v["beads_priority"] for v in voc["priority"]}, "unknown": 8},
+            "priority report ranks differ from native priorities")
+    require(set(ranks["disposition"]) == set(p["classification"]["dispositions"]),
+            "disposition report ranks differ from classification vocabulary")
     bands = unique(voc["estimate-bands"], "cost band")
     for b in voc["estimate-bands"]:
         require(positive_int(b["max_iterations"]) and b["budget_class"] in

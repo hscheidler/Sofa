@@ -23,6 +23,19 @@ classification:
     evidence-needed: The intent is clear but a measurement, reproduction, or code check is missing. Record the check, not a speculative rating.
     assessed: The evidence supports the triage decision for the stated scope. This does not make the item ready for implementation.
     context-only: Historical explanation or context with no standalone change or open decision. Record the reason and leave priority unknown.
+  # Export "<rank>-<localized display>"; never persist these strings as vocabulary keys.
+  report_ranks:
+    work_class: {defect: 0, enhancement: 1, refactoring: 2, ktlo: 3, operations: 4, other: 5, unknown: 8}
+    disposition: {clarification-needed: 0, evidence-needed: 1, assessed: 2, context-only: 3}
+    impact: {blocked: 0, wrong-result: 1, degraded: 2, indirect: 3, prospective-benefit: 4, unknown: 8, not-applicable: 9}
+    likelihood: {always: 0, regular: 1, rare: 2, once: 3, unknown: 8, not-applicable: 9}
+    severity: {critical: 0, major: 1, minor: 2, trivial: 3, unknown: 8, not-applicable: 9}
+    change_risk: {extreme: 0, high: 1, medium: 2, low: 3, unknown: 8, not-applicable: 9}
+    reversibility: {one-way: 0, coordinated: 1, readily-reversible: 2, unknown: 8, not-applicable: 9}
+    cost_band: {xl: 0, l: 1, m: 2, s: 3, unknown: 8, not-applicable: 9}
+    priority: {urgent: 0, high: 1, normal: 2, low: 3, backlog: 4, unknown: 8}
+    source_trust: {confirmed-in-code: 0, reported-only: 1, unknown: 8, not-applicable: 9}
+    evidence_strength: {confirmed-by-check: 0, static-reasoning: 1, hypothesis: 2, unknown: 8}
 # The human gate: a task that reaches it is marked for the gate and does not move
 # forward until an operator answers. In M1 the answer is a manual Beads approval;
 # there is no Workbench inbox yet (see absent).
@@ -200,6 +213,7 @@ processes:
     out: ready-for-implementation
     routes:
       reproduce: { not-reproduced: unreproducible-defects }
+      classify: { clarification-needed: human-gate }
   - name: unreproducible               # 1d without an external reporter
     in: unreproducible-defects
     graph: diagnostic-coverage
@@ -207,14 +221,20 @@ processes:
   - name: enhancement
     in: internal-enhancements
     graph: classify -> define-done -> plan-tasks
+    routes:
+      classify: { clarification-needed: human-gate }
     out: ready-for-implementation
   - name: imported-refactoring
     in: refactoring
     graph: classify-indirect -> define-done -> plan-tasks
+    routes:
+      classify-indirect: { clarification-needed: human-gate }
     out: ready-for-implementation
   - name: imported-ktlo                # a directly filed ktlo item: same processing as refactoring
     in: ktlo
     graph: classify-indirect -> define-done -> plan-tasks
+    routes:
+      classify-indirect: { clarification-needed: human-gate }
     out: ready-for-implementation
   - name: implement                    # 1f
     in: [ready-for-implementation, operations, rework]

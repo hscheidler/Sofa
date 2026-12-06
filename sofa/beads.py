@@ -74,8 +74,9 @@ class Beads:
         return subprocess.check_output(["bd", "-C", str(self.workspace), "--sandbox", "--actor", "sofa",
                                         *args], text=True)
 
-    def step_ready(self, queue, *, actor=None, priority=None):
-        args = ["ready", "--label", "sofa:q-" + queue, "--exclude-label", "sofa:step-pending",
+    def step_ready(self, queue, *, actor=None, priority=None, step=None):
+        cursor = ["--label", "sofa:next-" + step] if step else ["--exclude-label", "sofa:step-pending"]
+        args = ["ready", "--label", "sofa:q-" + queue, *cursor,
                 "--unassigned", "--sort", "oldest", "--limit", "0", "--json"]
         if actor is not None:
             args += ["--actor", actor, "--claim", "--priority", str(priority)]
@@ -86,6 +87,9 @@ class Beads:
                     "--status", "open", "--assignee", "")
 
     def project_step(self, item, run, actor, trace, pin, output):
+        if pin["step"] != "separate-defects" or pin.get("policy"):
+            from .planning import project
+            return project(self, item, run, actor, trace, pin, output)
         issue = self.issue(item)
         meta = issue["metadata"]["sofa"]
         if trace in meta.get("step_runs", []):
@@ -98,6 +102,7 @@ class Beads:
                     disposition=output["disposition"])
         self.native("update", item, "--if-assignee", actor, "--if-status", "in_progress",
                     "--metadata", json.dumps(issue["metadata"]), "--add-label", "sofa:step-pending",
+                    "--add-label", "sofa:next-" + meta["next_step"],
                     "--status", "open", "--assignee", "")
 
     def manual_gate(self, waiter, question):

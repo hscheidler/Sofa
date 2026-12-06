@@ -1,0 +1,388 @@
+"""M1.3 evidence contracts and replayable Beads projections for metered runner steps."""
+
+import hashlib
+import json
+import re
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+
+from .beads import BeadsError
+from .ledger import Refused, encode
+
+
+PLANNING_PROCESSES = {"internal-intake", "internal-defect", "unreproducible", "enhancement",
+                      "imported-refactoring", "imported-ktlo"}
+CLASSIFY = ("Return assessment with keys impact, likelihood, severity, change_risk, reversibility, "
+            "cost_band, priority, source_trust, evidence_strength, disposition (project vocabulary keys), "
+            "value, basis, rollback (evidence strings), performance_only (boolean), measurement "
+            "(runner observation's measurement reference or null), scope_changes_cost (boolean). performance_only means the "
+            "ONLY benefit is making an EXISTING workload faster or preserving its throughput. A new way to "
+            "measure or report performance is a capability, not a claim that the workload will get faster. "
+            "Distinguish the two before applying the backlog override. Cite supplied observations in basis. "
+            "If unclear, add question.")
+CONTRACTS = {
+    "dedupe": "Return decision unique, duplicate or unresolved; evidence. For duplicate give original "
+              "(one candidate ID); for unresolved give question. Similar text alone is not evidence.",
+    "reproduce": "Report status and evidence from the runner-supplied observation, not an imagined execution.",
+    "diagnostic-coverage": "Return tasks: array, possibly empty; each has title, description, assessment "
+                           "(same as classify), criteria (see below), gap (one recorded diagnostic gap). "
+                           "Each criterion has id, kind executable, check, expected, artifact. " + CLASSIFY,
+    "classify": CLASSIFY, "classify-indirect": CLASSIFY,
+    "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
+                   "kind is executable or checklist. Include the original reproduction sensor when present.",
+    "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
+                  "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
+                  "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
+}
+
+
+def need(ok, message):
+    if not ok:
+        raise Refused(message)
+
+
+def text(value, field):
+    need(isinstance(value, str) and value.strip(), "missing text: " + field)
+    return value
+
+
+def seq(value, field, *, empty=False):
+    need(isinstance(value, list) and (value or empty), "expected list: " + field)
+    return value
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+@contextmanager
+def writer(store):
+    # One writer per Linux Beads workspace, including gate decisions and deadline recovery.
+    import fcntl
+    with (store.workspace / ".beads" / "sofa-planning.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def rows(store, *filters):
+    return json.loads(store.native("list", "--limit", "0", "--json", *filters))
+
+
+def edges(store, item):
+    return {(e["depends_on_id"], e["type"]) for e in
+            store.request("GET", "dependencies", issue_id=item)["items"]}
+
+
+def step_context(store, item, pin, observation):
+    ctx = {}
+    if observation is not None:
+        need(observation["revision"] == pin["base"], "observation is for another revision")
+        ctx["observation"] = observation
+    if pin["step"] == "reproduce":
+        need(observation is not None, "reproduction needs a revision-bound operator/sensor observation")
+        for k in ("environment", "scenario", "observed", "expected", "source"):
+            text(observation.get(k), k)
+        need(observation["status"] in ("reproduced", "missing-information", "environment-mismatch",
+                                       "not-in-current-build"), "invalid reproduction status")
+        if observation["status"] == "reproduced":
+            text(observation.get("test_ref"), "regression sensor")
+            need(observation["expected"] != observation["observed"], "no observed discrepancy")
+        else:
+            text(observation.get("reason"), "reason reproduction failed")
+        seq(observation["diagnostic_gaps"], "diagnostic_gaps", empty=True)
+        for gap in observation["diagnostic_gaps"]:
+            text(gap, "diagnostic gap")
+    if pin["step"] == "dedupe":
+        since = utcnow() - timedelta(seconds=pin["policy"]["recent_seconds"])
+        ctx["candidates"] = [{k: r[k] for k in ("id", "title", "description")} for r in rows(store, "--all")
+                             if r["id"] != item["id"] and
+                             r.get("metadata", {}).get("sofa", {}).get("source", {}).get("path") == "TODO.md"
+                             and not r["metadata"]["sofa"].get("untrusted") and not r["metadata"]["sofa"].get("duplicate_of")
+                             and (r["status"] != "closed" or
+                                  datetime.fromisoformat(r["closed_at"].replace("Z", "+00:00")) >= since)]
+    return ctx
+
+
+def assessment(policy, cls, data):
+    ranks = policy["ranks"]
+    a = dict(data)
+    for field in ranks.keys() - {"work_class"}:
+        need(a.get(field) in ranks[field], "invalid classification: " + field)
+    for field in ("value", "basis", "rollback"):
+        text(a.get(field), field)
+    for flag in ("performance_only", "scope_changes_cost"):
+        need(type(a.get(flag)) is bool, "expected boolean: " + flag)
+    if a["measurement"] is not None:
+        text(a["measurement"], "measurement")
+    if cls in {"refactoring", "ktlo", "operations"}:
+        need(a["impact"] == "indirect", "expected evidenced indirect value")
+    elif cls == "defect":
+        need(a["severity"] != "not-applicable", "defect severity is applicable")
+    risk = a["change_risk"]
+    floor = {"coordinated": "high", "one-way": "extreme"}.get(a["reversibility"])
+    if floor and ranks["change_risk"][floor] < ranks["change_risk"][risk]:
+        a["change_risk"] = floor
+    pf = policy["severity"].get(a["severity"], {}).get("priority_floor")
+    if pf is not None and a["priority"] != "unknown" and pf < ranks["priority"][a["priority"]]:
+        a["priority"] = next(k for k, n in ranks["priority"].items() if n == pf)
+    if cls == "enhancement" and a["performance_only"] and not a["measurement"]:
+        a["priority"] = "backlog"
+    if a["scope_changes_cost"]:
+        a.update(disposition="clarification-needed", cost_band="unknown")
+    if a["disposition"] == "clarification-needed":
+        text(a.get("question"), "deciding question")
+    return a
+
+
+def criteria(values):
+    found = {}
+    for c in seq(values, "criteria"):
+        key = text(c.get("id"), "criterion ID")
+        need(key not in found and c.get("kind") in ("executable", "checklist"), "invalid criterion: " + key)
+        for k in ("check", "expected", "artifact"):
+            text(c.get(k), k)
+        found[key] = c
+    return found
+
+
+def plan(values, defined):
+    prior, covered = {}, set()
+    for t in seq(values, "plan tasks"):
+        key = text(t.get("key"), "task key")
+        need(re.fullmatch("[A-Za-z0-9_-]{1,64}", key) and key not in prior, "invalid or repeated task key")
+        for k in ("title", "description"):
+            text(t.get(k), k)
+        ids = set(seq(t.get("criteria"), "task criteria"))
+        deps = set(seq(t.get("depends_on"), "dependencies", empty=True))
+        need(len(ids) == len(t["criteria"]) and len(deps) == len(t["depends_on"]), "repeated task link")
+        files = set(seq(t.get("touchpoints"), "touchpoints"))
+        for f in files:
+            text(f, "touchpoint")
+        need(ids <= defined.keys() and deps <= prior.keys(), "unknown criterion or forward/cyclic dependency")
+        ancestors = deps.union(*(prior[d][1] for d in deps))
+        need(all(not files & used or prev in ancestors for prev, (used, _) in prior.items()),
+             "overlapping tasks need a dependency")
+        prior[key] = files, ancestors
+        covered.update(ids)
+    need(covered == defined.keys(), "plan leaves a criterion uncovered")
+
+
+def checked_output(pin, item, output, ctx):
+    step, policy = pin["step"], pin["policy"]
+    m = item["metadata"]["sofa"]
+    if step == "dedupe":
+        text(output.get("evidence"), "comparison evidence")
+        decision = output.get("decision")
+        need(decision in ("unique", "duplicate", "unresolved"), "invalid dedupe decision")
+        output["compared"] = [r["id"] for r in ctx["candidates"]]
+        if decision == "duplicate":
+            need(output.get("original") in output["compared"], "duplicate must name a compared original")
+        if decision == "unresolved":
+            text(output.get("question"), "duplicate question")
+    elif step == "reproduce":
+        need(output.get("status") == ctx["observation"]["status"], "model contradicted the observed result")
+        output["reproduction"] = ctx["observation"]
+    elif step == "diagnostic-coverage":
+        tasks = seq(output.get("tasks"), "diagnostics", empty=True)
+        need(len(tasks) + len(m.get("diagnostics", [])) <= policy["diagnostic_limit"], "diagnostic task limit")
+        need(len({text(t.get("gap"), "diagnostic gap") for t in tasks}) == len(tasks), "duplicate diagnostic gap")
+        for t in tasks:
+            for k in ("title", "description"):
+                text(t.get(k), k)
+            need(t["gap"] in m["reproduction"]["diagnostic_gaps"], "diagnostic unrelated to observed gaps")
+            need(all(c["kind"] == "executable" for c in criteria(t["criteria"]).values()),
+                 "diagnostic needs an executable check")
+            t["assessment"] = assessment(policy, "operations", t["assessment"])
+            need(plannable(t["assessment"]), "diagnostic lacks an assessed classification")
+    elif step.startswith("classify"):
+        raw = dict(output["assessment"])
+        if raw.get("performance_only") is True:
+            measured = ctx.get("observation", {}).get("measurement")
+            if measured is None:
+                raw["measurement"] = None
+            else:
+                for k in ("workload", "metric", "result", "reference"):
+                    text(measured.get(k), "benchmark " + k)
+                need(raw["measurement"] == measured["reference"], "unmatched performance evidence reference")
+        output["assessment"] = assessment(policy, m["work_class"], raw)
+        if "observation" in ctx:
+            observed = ctx["observation"]
+            if observed.get("independent_value"):
+                text(observed["independent_value"], "independent value")
+                need(not output["assessment"]["performance_only"],
+                     "performance-only assessment contradicts independently evidenced value")
+            output["observation"] = observed
+    elif step == "define-done":
+        need(plannable(m["assessment"]), "unassessed work cannot define done")
+        text(output.get("design"), "design")
+        defined = criteria(output.get("criteria"))
+        sensor = m.get("reproduction", {}).get("test_ref")
+        need(not sensor or any(c["artifact"] == sensor for c in defined.values()), "missing regression sensor")
+    elif step == "plan-tasks":
+        need(plannable(m["assessment"]), "unassessed work cannot be planned")
+        plan(output.get("tasks"), criteria(m["done_criteria"]))
+    else:
+        raise Refused("not a planning step: " + step)
+    return output
+
+
+def plannable(a):
+    return (a["disposition"] == "assessed" and all(a[k] not in ("unknown", "not-applicable")
+            for k in ("cost_band", "change_risk", "priority")) and a["severity"] != "unknown")
+
+
+def derived(parent, kind, key):
+    return "sofa-" + hashlib.sha256(encode([parent, kind, key]).encode()).hexdigest()[:32]
+
+
+def ensure(store, *, id, **fields):
+    try:
+        store.create(id=id, **fields)
+    except BeadsError as exc:
+        if (exc.status, exc.code) != (409, "already_exists"):
+            raise
+        old = store.issue(id)
+        need(old.get("external_ref") == fields["external_ref"] and old["description"] == fields["description"]
+             and old["metadata"]["sofa"]["origin_run"] == fields["metadata"]["sofa"]["origin_run"],
+             "conflicting replay for " + id)
+    return id
+
+
+def persist(store, item, *, actor=None, add=(), remove=(), **flags):
+    args = ["update", item["id"], "--metadata", encode(item["metadata"])]
+    if actor:
+        args += ["--if-status", "in_progress", "--if-assignee", actor, "--assignee", "", "--status", "open"]
+    for label in remove:
+        args.extend(["--remove-label", label])
+    for label in add:
+        args.extend(["--add-label", label])
+    for flag, value in flags.items():
+        args.extend(["--" + flag, str(value)])
+    store.native(*args)
+
+
+def child_task(store, item, run, pin, t, defined, a, *, diagnostic):
+    parent = item["id"]
+    m = item["metadata"]["sofa"]
+    kind = "diagnostic" if diagnostic else "task"
+    key = t["gap"] if diagnostic else t["key"]
+    tid = derived(parent, kind, key)
+    links = [(parent, "discovered-from" if diagnostic else "parent-child")]
+    selected = list(defined.values()) if diagnostic else [defined[k] for k in t["criteria"]]
+    for c in selected:
+        aid = derived(parent, "criterion", [kind, key if diagnostic else "", c["id"]])
+        ensure(store, id=aid, title="Acceptance: " + c["id"], description=encode(c), issue_type="chore",
+               external_ref="sofa:criterion:" + aid, metadata={"sofa": {"origin_run": run, "criterion": c}})
+        links.append((aid, "validates"))
+    links += [(derived(parent, "task", d), "blocks") for d in t.get("depends_on", [])]
+    meta = {"schema_version": 1, "origin_run": run, "parent": parent, "base": m["source"]["revision"],
+            "work_class": "operations" if diagnostic else m["work_class"], "assessment": a, "pool": "chufu",
+            "process_version": pin["version"], "done_criteria": selected, "required_links": links,
+            "touchpoints": t.get("touchpoints", []), "next_step": "worktree"}
+    ensure(store, id=tid, title=t["title"], description=t["description"], issue_type="task",
+           acceptance_criteria="\n".join(c["check"] + " -> " + c["expected"] for c in selected),
+           priority=pin["policy"]["ranks"]["priority"][a["priority"]], external_ref="sofa:task:" + tid,
+           labels=["sofa:task-" + tid], metadata={"sofa": meta},
+           dependencies=[{"type": k, "target_id": i} for i, k in links])
+    need(set(links) <= edges(store, tid), "missing task relationships")
+    return tid
+
+
+def cursor_labels(issue):
+    return [l for l in issue.get("labels", []) if l.startswith(("sofa:next-", "sofa:q-"))]
+
+
+def park_failed(store, pin, actor, run, reason):
+    with writer(store):
+        item = store.issue(pin["item"])
+        if item["status"] == "in_progress" and item.get("assignee") == actor:
+            item["metadata"]["sofa"].update(next_step="parked", failed_run=run, park_reason=reason)
+            persist(store, item, actor=actor, remove=cursor_labels(item), add=["sofa:q-failed-work"])
+
+
+def project(store, iid, run, actor, trace, pin, out):
+    from .decisions import open_decision
+    with writer(store):
+        item = store.issue(iid)
+        m = item["metadata"]["sofa"]
+        replay = trace in m.get("step_runs", [])
+        if not replay:
+            need(item["status"] == "in_progress" and item["assignee"] == actor, "lost planning claim")
+            need("input_version" not in pin or pin["input_version"] == hashlib.sha256(encode(m).encode()).hexdigest(),
+                 "planning input changed before publishing; reconcile the settled run")
+            step, q, nxt, policy = pin["step"], pin["queue"], pin["next"], pin["policy"]
+            question, resume, reason = None, step, None
+            if step == "separate-defects":
+                m.update(work_class=out["work_class"], disposition=out["disposition"], evidence=out["evidence"])
+                if out["disposition"] == "clarification-needed":
+                    question = out["handover"]["next"]
+            elif step == "dedupe":
+                m["dedupe"] = {k: out[k] for k in ("decision", "evidence", "compared")}
+                if out["decision"] == "duplicate":
+                    original = store.issue(out["original"])
+                    need(not original["metadata"]["sofa"].get("duplicate_of"), "original itself is a duplicate")
+                    if (original["id"], "duplicates") not in edges(store, iid):
+                        store.link(iid, original["id"], "duplicates")
+                    original["metadata"]["sofa"].setdefault("duplicate_sources", {})[iid] = item["description"]
+                    persist(store, original)
+                    m["duplicate_of"] = original["id"]
+                    reason = "Duplicate of " + original["id"] + ": " + out["evidence"]
+                elif out["decision"] == "unresolved":
+                    question = out["question"]
+                else:
+                    q = policy["class_queues"][m["work_class"]]
+                    if q.startswith("closed-"):
+                        reason = out["evidence"]
+                    else:
+                        nxt = policy["entry_steps"][q]
+            elif step == "reproduce":
+                m["reproduction"] = out["reproduction"]
+                if out["status"] != "reproduced":
+                    q, nxt = "unreproducible-defects", "diagnostic-coverage"
+            elif step == "diagnostic-coverage":
+                m["diagnostics"] = [*m.get("diagnostics", []), *(child_task(
+                    store, item, run, pin, t, criteria(t["criteria"]), t["assessment"], diagnostic=True)
+                    for t in out["tasks"])]
+                if q == "unreproducible-defects":
+                    reason = "Not reproduced: " + m["reproduction"]["reason"]
+            elif step.startswith("classify"):
+                a = m["assessment"] = out["assessment"]
+                m["disposition"] = a["disposition"]
+                if "observation" in out:
+                    m["classification_observation"] = out["observation"]
+                if not plannable(a):
+                    question = a.get("question") or "Supply the missing classification evidence: " + a["basis"]
+            elif step == "define-done":
+                m.update(design=out["design"], done_criteria=out["criteria"])
+            elif step == "plan-tasks":
+                m["plan"] = out["tasks"]
+                m["planned_tasks"] = [child_task(store, item, run, pin, t, criteria(m["done_criteria"]),
+                                                 m["assessment"], diagnostic=False) for t in out["tasks"]]
+                nxt = "planned"
+            m.update(step_runs=[*m.get("step_runs", []), trace], last_step_run=run, process_version=pin["version"])
+            if question:
+                open_decision(store, item, run, question, policy, q, resume)
+                nxt = "human-gate"
+            if reason:
+                m["closure_reason"], nxt = reason, "closed"
+            m["next_step"] = nxt
+            labels = ["sofa:step-pending"]
+            if nxt == "human-gate":
+                labels += ["sofa:waiting"]
+            elif nxt not in ("closed", "planned"):
+                labels += ["sofa:q-" + q, "sofa:next-" + nxt]
+            flags = {}
+            if (a := m.get("assessment")) and a["priority"] != "unknown":
+                flags["priority"] = policy["ranks"]["priority"][a["priority"]]
+            persist(store, item, actor=actor, add=labels, remove=set(cursor_labels(item))-set(labels), **flags)
+        # Finish interrupted projections before acknowledging the ledger's publishing state.
+        if m.get("closure_reason") and item["status"] != "closed":
+            store.native("close", iid, "--reason", m["closure_reason"])
+        if pin["step"] in ("plan-tasks", "diagnostic-coverage"):
+            from .decisions import release_task
+            diag = pin["step"] == "diagnostic-coverage"
+            for tid in m["diagnostics" if diag else "planned_tasks"]:
+                task = store.issue(tid)
+                if task["metadata"]["sofa"]["origin_run"] == run:
+                    release_task(store, task, run, pin["policy"], "operations" if diag
+                                 else "ready-for-implementation")
