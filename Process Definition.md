@@ -79,7 +79,7 @@ entry for the full factory does not by itself enable a step in M1.
 | id | title | mechanism · role | skill | cost | produces |
 |---|---|---|---|---|---|
 | `sanitize` | Scan and sanitize input | compute | none (LLM Guard, gitleaks) | `none` | labels, sanitized body, attachments |
-| `separate-defects` | Separate defects from enhancements | model · route | `classify-work-items` | `s` | `work_class`, queue |
+| `separate-defects` | Route one intake item before assessment | model · route | `route-work-item` | `s` | `work_class`, queue |
 | `dedupe` | Identify duplicates | model · route | `identify-duplicates` | `s` | `duplicates`/`related` link, close or continue |
 | `reproduce` | Reproduce the defect | model · sensor | `reproduce-defect` | `m` | reproduction artifact, `reproduction.*`, `diagnostic_gaps[]` |
 | `diagnostic-coverage` | File Operations tasks for diagnostic gaps | model · work | `diagnostic-improvements` | `s` | `operations` tasks |

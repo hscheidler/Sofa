@@ -18,7 +18,7 @@ Read-only checks in the existing [Chufu devcontainer](../b-tree/.devcontainer/de
 
 ### M1.0 - Establish the baseline and a no-spend preview
 
-Implementation: see [Running M1.0](README.md#running-m10) for the preview, validation, isolated baseline and test commands.
+Implementation: see [Running M1.0](appendix-b-runbook.md#running-m10) for the preview, validation, isolated baseline and test commands.
 
 **Build:** Create an experiment-local Git ref at the selected base and an isolated worktree inside Linux. Record the TODO snapshot, tool versions, and process/skill versions. Load and validate the effective profile, including queue consumers, failure routes, skill bindings, vocabulary effects, limits and model identities. Separate preview from activation.
 
@@ -29,7 +29,7 @@ Implementation: see [Running M1.0](README.md#running-m10) for the preview, valid
 
 ### M1.1 - Make work records and intake repeatable (after M1.0)
 
-Implementation and reproducible store checks: [Running M1.1](README.md#running-m11).
+Implementation and reproducible store checks: [Running M1.1](appendix-b-runbook.md#running-m11).
 
 **Build:** Use `bd serve` for Beads work records, labels, parent/child and blocking links, atomic claims and manual gates; use `bd remember` for sourced project memory. Probe these capabilities against a disposable store, including persistence after restart (the HTTP service does not run per-command auto-commit hooks). If Beads cannot meet the contract, record the failing test and operator decision, then run the same conformance tests against the SQLite fallback before proceeding.
 
@@ -39,7 +39,7 @@ Implementation and reproducible store checks: [Running M1.1](README.md#running-m
 
 ### M1.2 - Admit, run and account for one step (after M1.0; integrate with M1.1)
 
-Implementation and no-spend conformance: [Running M1.2](README.md#running-m12).
+Implementation and no-spend conformance: [Running M1.2](appendix-b-runbook.md#running-m12).
 Local conformance uses real OpenCode and Beads. A separate **three-model live pilot** in Chufu
 ran three synthetic category-only items through Beads -> Sofa -> OpenCode -> LiteLLM and back
 to Beads, one each on local Strata/Qwen, OpenRouter Nemotron 3 Ultra Free and ERNIE 5.5 Flash
@@ -57,7 +57,7 @@ not acknowledged. The pilot did not activate the Chufu backlog or validate the C
 
 ### M1.3 - Turn unclassified issues into eligible tasks and durable decisions (after M1.1-2)
 
-Implementation and reproducible acceptance: [Running M1.3](README.md#running-m13).
+Implementation and reproducible acceptance: [Running M1.3](appendix-b-runbook.md#running-m13).
 The mixed-excerpt test uses the real store and ledger with deterministic model
 results. Human decision deadlines belong to the runner, not a Beads timer.
 A separate local Strata run classified the real benchmark-driver entry against
@@ -105,7 +105,7 @@ skip; do not waive any other failure or retrospectively mark the original baseli
 
 ### M1.6 - Run and report the experiment (after M1.5)
 
-Implementation and replay commands: [Running M1.6](README.md#running-m16).
+Implementation and replay commands: [Running M1.6](appendix-b-runbook.md#running-m16).
 The bounded devcontainer run is a fixture, not live acceptance. The real
 offered snapshot at `757a76f` has 173 source items; live start remains gated
 on passing base checks and operator-qualified runtime settings.

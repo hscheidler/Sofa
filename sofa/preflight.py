@@ -12,12 +12,13 @@ from .baseline import run_baseline
 from .operator import blockers, resolve
 from .preview import preview_entries
 from .profile import ROOT, digest, load_profile, load_yaml
-from .sandbox import Sandbox
+from .sandbox import InsideChufu, Sandbox
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--checkout", type=Path, default=ROOT.parent / "b-tree")
+    parser.add_argument("--checkout", type=Path)
+    parser.add_argument("--inside-container", action="store_true", help="run directly in the Chufu devcontainer")
     parser.add_argument("--base", default="HEAD")
     parser.add_argument("--operator", type=Path, help="operator-owned YAML bindings")
     actions = parser.add_subparsers(dest="action", required=True)
@@ -31,7 +32,8 @@ def main():
     baseline.add_argument("--allow-crc-skip", action="store_true", help="allow only the pinned Chufu WAL CRC skip")
     args = parser.parse_args()
     profile, versions = load_profile()
-    box = Sandbox(args.checkout)
+    args.checkout = args.checkout or (Path(Sandbox.checkout) if args.inside_container else ROOT.parent / "b-tree")
+    box = (InsideChufu if args.inside_container else Sandbox)(args.checkout)
     sha = box.revision(args.base)
     snapshot = box.read("git", "show", f"{sha}:TODO.md")
     settings = load_yaml(args.operator.read_bytes()) if args.operator else {}

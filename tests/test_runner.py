@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sofa.ledger import Ledger, Refused, identity, units
+from sofa.ledger import Ledger, PROJECT_ACTOR, Refused, identity, units
 from sofa.runner import FIELDS, result
 
 
@@ -142,6 +142,226 @@ class AccountingTests(unittest.TestCase):
 
     def test_structured_output_required(self):
         value = answer()
+        bundle = {"classes": ["enhancement"], "dispositions": ["assessed"]}
+        self.assertEqual(result(json.dumps(value), bundle), value)
+        for text in ("private prose instead of a classification", "[]"):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "separate-defects: .*JSON object") as err:
+                result(text, bundle)
+            self.assertNotIn(text, str(err.exception))
+        with self.assertRaisesRegex(ValueError, "tool-call markup as final text"):
+            result("<tool_call><function=read>some path</function></tool_call>", bundle)
         value["handover"].pop("verified")
         with self.assertRaisesRegex(ValueError, "incomplete handover"):
-            result(json.dumps(value), {"classes": ["enhancement"], "dispositions": ["assessed"]})
+            result(json.dumps(value), bundle)
+
+    def test_invalid_classification_is_metered_even_if_schema_ignored(self):
+        from sofa.gateway import bridge, local_json
+        from sofa.project_planner import StaticModel
+        from sofa.runner import classification_schema
+
+        bundle = {"classes": ["enhancement"], "dispositions": ["assessed"]}
+        model = StaticModel(dict(base="http://127.0.0.1:8000/v1", model=FREE["model"], timeout=5),
+                            schema=classification_schema(bundle))
+        for metadata in ({"owned_by": "strata"}, {}):
+            run = self.ledger.admit([pin("separate-defects", routes=[FREE], ceiling=0)])
+            reply = dict(id="receipt-"+run, model=FREE["model"], usage=dict(prompt_tokens=5, completion_tokens=3),
+                         choices=[dict(finish_reason="stop", message=dict(role="assistant", content="Some prose."))])
+            with patch("sofa.project_planner.check_model", return_value=metadata):
+                model.health(FREE)
+            with patch("sofa.project_planner.local_json", return_value=(reply, {})) as provider:
+                with bridge(self.ledger, run, FREE, "alias", model, None) as (url, turn):
+                    body, _ = local_json(url+"/chat/completions", {}, dict(model="alias",
+                                         messages=[dict(role="user", content="Classify the fixture.")]), 5)
+            self.assertEqual("response_format" in provider.call_args.args[2], metadata.get("owned_by") == "strata")
+            provider.assert_called_once()
+            self.assertTrue(turn["charged"])
+            with self.assertRaisesRegex(ValueError, "assistant reply is not a single JSON object"):
+                result(body["choices"][0]["message"]["content"], bundle)
+            self.ledger.cancel(run, "invalid result")
+            usage, = self.ledger.usage(run)
+            self.assertEqual((usage["state"], usage["receipt"], usage["output"]), ("settled", reply["id"], 3))
+
+    def test_only_project_local_attempts_can_retire_without_a_receipt(self):
+        for actor, route in ((None, FREE), ("different-controller", FREE), (PROJECT_ACTOR, PRIMARY)):
+            run = self.ledger.admit([{**pin(routes=[route]), "claim_actor": actor}])
+            req = self.ledger.begin_request(run, route, 4, 4)
+            with self.assertRaises(Refused):
+                self.ledger.retire_local_attempt(run, "interrupted")
+            self.assertEqual(self.ledger.usage(run)[0]["state"], "pending")
+            self.ledger.not_sent(req)
+            self.ledger.cancel(run, "fixture completed")
+
+    def test_local_retirement_preserves_settled_usage_and_unrelated_blocks(self):
+        run = self.ledger.admit([{**pin(routes=[FREE], ceiling=0), "claim_actor": PROJECT_ACTOR}])
+        known = self.ledger.begin_request(run, FREE, 4, 4)
+        self.ledger.settle(known, "measured", FREE, 3, 2)
+        self.ledger.begin_request(run, FREE, 5, 5)
+        self.ledger.pause("insufficient host capacity")
+        self.ledger.hold("operator", "do not dispatch")
+        self.ledger.retire_local_attempt(run, "interrupted")
+        measured, unknown = self.ledger.usage(run)
+        self.assertEqual((measured["receipt"], measured["input"], measured["output"]), ("measured", 3, 2))
+        self.assertEqual((unknown["state"], unknown["receipt"], unknown["input"], unknown["output"]),
+                         ("interrupted", None, None, None))
+        self.assertEqual(self.ledger.holds(), {"operator": "do not dispatch"})
+        with self.ledger.transaction() as db:
+            self.assertEqual(tuple(db.execute("SELECT paused,period FROM pool").fetchone()), ("insufficient host capacity", 1))
+
+    def test_local_bridge_preserves_harness_length_and_meters_actual_reply(self):
+        from sofa.gateway import bridge, local_json
+        from sofa.project_planner import StaticModel
+
+        route = {**FREE, "max_output_tokens": 12000}
+        model = StaticModel(dict(base="http://127.0.0.1:8000/v1", model=route["model"], timeout=10))
+        for limit, usage in ((None, 5000), (6000, 5000)):
+            with self.subTest(limit=limit):
+                run = self.ledger.admit([{**pin(ceiling=0, routes=[route]), "tokens": 12000}])
+                reply = dict(model=route["model"], id="receipt-"+run,
+                             usage=dict(prompt_tokens=3, completion_tokens=usage),
+                             choices=[dict(finish_reason="stop", message=dict(role="assistant", content="done"))])
+                body = dict(model="local", messages=[dict(role="user", content="test")])
+                if limit is not None:
+                    body["max_tokens"] = limit
+                with patch("sofa.project_planner.local_json", return_value=(reply, {})) as provider:
+                    with bridge(self.ledger, run, route, "local", model, None) as (url, _):
+                        local_json(url+"/chat/completions", {}, body, 5)
+                upstream = provider.call_args.args[2]
+                if limit is None:
+                    self.assertNotIn("max_tokens", upstream)
+                else:
+                    self.assertEqual(upstream["max_tokens"], limit)
+                self.assertEqual(self.ledger.usage(run)[0]["output"], usage)
+                self.ledger.complete(run, answer())
+                self.ledger.published(run)
+
+        run = self.ledger.admit([pin(routes=[PRIMARY])])
+        with self.assertRaisesRegex(Refused, "explicit output reservation"):
+            self.ledger.begin_request(run, PRIMARY, 3, None)
+
+    def test_transcript_keeps_tool_call_even_when_bridge_refuses_it(self):
+        from functools import partial
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+        from urllib.error import HTTPError
+        from sofa.activity import new_step_log, record
+        from sofa.gateway import bridge, local_json
+        from sofa.project_planner import StaticModel
+
+        tool = {"id": "call-test", "type": "function", "function": {"name": "fixture", "arguments": '{"n":42}'}}
+        class Provider(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Set-Cookie", "fixture-transport-secret")
+                self.end_headers()
+                self.wfile.write(json.dumps(dict(id="fixture", model=FREE["model"],
+                    usage=dict(prompt_tokens=1, completion_tokens=1), choices=[dict(finish_reason="tool_calls",
+                    message=dict(role="assistant", tool_calls=[tool]))])).encode())
+
+        path = new_step_log(self.path.parent, True)
+        log = partial(record, path)
+        run = self.ledger.admit([pin(routes=[FREE], ceiling=0)])
+        with HTTPServer(("127.0.0.1", 0), Provider) as server:
+            thread = Thread(target=server.handle_request)
+            server.timeout = 5
+            thread.start()
+            try:
+                op = dict(base=f"http://127.0.0.1:{server.server_port}/v1", model=FREE["model"], timeout=5)
+                with self.assertRaisesRegex(Refused, "complete response"):
+                    with bridge(self.ledger, run, FREE, "local", StaticModel(op, log), 3, record=log) as (url, _):
+                        with self.assertRaises(HTTPError) as refusal:
+                            local_json(url+"/chat/completions", {"Authorization": "fixture-client-secret"},
+                                       dict(model="local", messages=[dict(role="user", content="test")]), 5)
+                        refusal.exception.close()
+            finally:
+                thread.join()
+        log("opencode.event", body={"error": {"url": url, "requestHeaders": {"secret": "fixture-event-secret"}}})
+        text = path.read_text()
+        for secret in (url, "fixture-client-secret", "fixture-event-secret", "fixture-transport-secret"):
+            self.assertNotIn(secret, text)
+        rows = [json.loads(line) for line in text.splitlines()]
+        reply, = [e for e in rows if e["event"] == "provider.response"]
+        self.assertEqual(reply["body"]["choices"][0]["message"]["tool_calls"], [tool])
+        self.assertIn("bridge.error", [r["event"] for r in rows])
+
+    def test_research_reserves_final_request_and_never_executes_text(self):
+        from unittest.mock import Mock
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        calls = [{"id": "call-1", "type": "function", "function": {"name": "inspect_source",
+                  "arguments": json.dumps(dict(command="ls", then_answer=False))}}]
+        replies = [("tool_calls", {"tool_calls": calls}), ("stop", {"content": json.dumps(answer())}),
+                   ("stop", {"content": "<tool_call>not a protocol call</tool_call>"})]
+        def infer(request, route, messages, cap, **kwargs):
+            reason, msg = replies.pop(0)
+            return request, route, 50, 40, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+        gateway = Mock()
+        gateway.infer.side_effect = infer
+        for valid in (True, False):
+            run = self.ledger.admit([{**pin("separate-defects", routes=[route], iterations=2), "tokens": 16000}])
+            with patch("sofa.research.inspect", return_value=({"exit_code": 0, "output": "evidence"}, False)) as shell:
+                args = (self.ledger, run, route, gateway, [{"role": "user", "content": "Classify."}], None,
+                        Path("fixture"), None, {}, time.monotonic()+10)
+                if valid:
+                    _, _, _, reply = _completion(*args)
+                    self.assertEqual(json.loads(reply["content"]), answer())
+                    self.assertNotIn("tools", gateway.infer.call_args.kwargs)
+                    shell.assert_called_once()
+                    self.assertEqual([r["state"] for r in self.ledger.usage(run)], ["settled", "settled"])
+                else:
+                    with self.assertRaisesRegex(Refused, "requires structured inspect_source tool_calls"):
+                        _completion(*args)
+                    shell.assert_not_called()
+                    self.assertEqual([r["state"] for r in self.ledger.usage(run)], ["settled"])
+            self.ledger.cancel(run, "end fixture")
+
+    def test_wall_clock_budget_controls_each_request_and_tool(self):
+        from unittest.mock import Mock
+        from sofa.gateway import _completion
+        from sofa.research import inspect
+
+        route = {**FREE, "max_output_tokens": 16000}
+        for durations in ([90, 150], [360]):
+            # First case: another round may no longer fit. Second: queued tool at the exact cutoff.
+            clock = 1000
+            requests = []
+            run = self.ledger.admit([{**pin("separate-defects", routes=[route], iterations=8), "tokens": 20000}])
+            def infer(rid, route, messages, cap, *, timeout, tools=None):
+                nonlocal clock
+                requests.append((bool(tools), timeout, messages[-1]["content"]))
+                if tools:
+                    clock += durations[len(requests)-1]
+                    msg = dict(role="assistant", tool_calls=[dict(id=rid, type="function", function=dict(
+                        name="inspect_source", arguments=json.dumps(dict(command="ls", then_answer=False))))])
+                else:
+                    msg = dict(role="assistant", content=json.dumps(answer()))
+                return rid, route, 50, 40, [dict(finish_reason="tool_calls" if tools else "stop", message=msg)]
+
+            results = []
+            def tool(source, function, deadline):
+                self.assertEqual(deadline, 1360)
+                if clock >= deadline:
+                    with patch("sofa.research.sandbox_command", return_value=[]), \
+                            patch("sofa.research.subprocess.run") as proc:
+                        value, last = inspect(source, function, deadline)
+                        proc.assert_not_called()
+                        self.assertIn("skipped", value)
+                        return value, last
+                return {"exit_code": 0, "output": "fixture"}, False
+            with patch("sofa.gateway.time.monotonic", side_effect=lambda: clock), patch("sofa.research.inspect", tool):
+                _completion(self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Classify."}],
+                            None, Path("fixture"), lambda event, **kw: results.append(kw["body"]), {}, 1600, 240)
+            self.assertEqual([r[:2] for r in requests],
+                             [(True, 360), (True, 270), (False, 360)] if len(durations) == 2
+                             else [(True, 360), (False, 240)])
+            for i, (_, _, prompt) in enumerate(requests[:-1]):
+                self.assertIn(f"Time left in this step: {600-sum(durations[:i])} seconds", prompt)
+                self.assertIn("Stop research when 240 seconds remain", prompt)
+            self.assertIn(f"Time left in this step: {600-sum(durations)} seconds. Stop research", requests[-1][2])
+            self.assertEqual(len(results), len(durations))
+            self.assertTrue(all(r["state"] == "settled" for r in self.ledger.usage(run)))
+            self.ledger.complete(run, answer())
+            self.ledger.published(run)

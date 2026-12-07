@@ -8,10 +8,14 @@ JSON printed by OpenCode is neither a request receipt nor a billing source.
 import json
 import os
 import re
+import select
 import shutil
 import signal
 import stat
 import subprocess
+import tempfile
+import time
+from contextlib import nullcontext
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -71,8 +75,35 @@ def _assistant_text(output, session):
     return text
 
 
+def _event_stream(process, timeout, record):
+    deadline = time.monotonic() + timeout
+    output, start = bytearray(), 0
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([process.stdout], [], [], remaining)[0]:
+            raise subprocess.TimeoutExpired("opencode", timeout)
+        chunk = os.read(process.stdout.fileno(), 65536)
+        output.extend(chunk)
+        while (end := output.find(b"\n", start)) >= 0 or (not chunk and start < len(output)):
+            raw = output[start:end if end >= 0 else len(output)]
+            start += len(raw) + 1
+            if raw:
+                try:
+                    value = json.loads(raw)
+                except (ValueError, UnicodeDecodeError):
+                    value = raw.decode(errors="backslashreplace")
+                if isinstance(value, dict) and value.get("type") in ("text", "reasoning"):
+                    part = value.get("part")
+                    if isinstance(part, dict) and isinstance(part.get("text"), str):
+                        part["text_length"] = len(part.pop("text"))
+                record("opencode.event", body=value)
+        if not chunk:
+            process.wait(timeout=max(0, deadline-time.monotonic()))
+            return bytes(output)
+
+
 def run_turn(*, cwd: Path, home: Path, session: str, model: str, base_url: str,
-             prompt: str, max_output_tokens: int, timeout: int) -> str:
+             prompt: str, max_output_tokens: int | None, timeout: int, record=None) -> str:
     """Return only the assistant text, or raise on error/truncation/timeout.
 
     `home` must be runner-owned and may be reused for the same session. `cwd`
@@ -88,7 +119,7 @@ def run_turn(*, cwd: Path, home: Path, session: str, model: str, base_url: str,
     url = urlsplit(base_url)
     if not url.port or any(part in {".", ".."} for part in url.path.split("/")):
         raise ValueError("invalid loopback gateway port or path")
-    if (type(max_output_tokens) is not int or max_output_tokens <= 0
+    if ((max_output_tokens is not None and (type(max_output_tokens) is not int or max_output_tokens <= 0))
             or type(timeout) is not int or timeout <= 0 or not isinstance(prompt, str) or not prompt.strip()):
         raise ValueError("expected positive integer limits and a nonempty prompt")
 
@@ -112,7 +143,8 @@ def run_turn(*, cwd: Path, home: Path, session: str, model: str, base_url: str,
             "npm": "@ai-sdk/openai-compatible",
             "name": "Sofa runner gateway",
             "options": {"baseURL": base_url.rstrip("/"), "includeUsage": True},
-            "models": {model: {"name": model, "limit": {"output": max_output_tokens}}},
+            "models": {model: {"name": model, **({"limit": {"output": max_output_tokens}}
+                                                if max_output_tokens is not None else {})}},
         }},
         "model": full_model, "small_model": full_model,
         "snapshot": False, "share": "disabled", "permission": {"*": "deny"},
@@ -133,17 +165,25 @@ def run_turn(*, cwd: Path, home: Path, session: str, model: str, base_url: str,
     }
     command = [os.path.abspath(binary), "run", "--standalone", "--format", "json", "--session", session,
                "--model", full_model, "--title", "Sofa runner turn"]
-    with subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, start_new_session=True, umask=0o077) as process:
-        try:
-            stdout, _ = process.communicate(prompt.encode("utf-8"), timeout=timeout)
-        except BaseException:
-            # --standalone starts a private `opencode serve --stdio` child.
+    with tempfile.TemporaryFile(dir=state/"tmp") if record else nullcontext(subprocess.PIPE) as input_file:
+        if record:
+            record("opencode.started", session=session, model=full_model, cwd=str(cwd))
+            input_file.write(prompt.encode())
+            input_file.seek(0)
+        with subprocess.Popen(command, cwd=cwd, env=env, stdin=input_file, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, start_new_session=True, umask=0o077) as process:
             try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            raise
-        if process.returncode:
-            raise RuntimeError(f"OpenCode exited with status {process.returncode}")
+                if record:
+                    stdout = _event_stream(process, timeout, record)
+                else:
+                    stdout, _ = process.communicate(prompt.encode("utf-8"), timeout=timeout)
+            except BaseException:
+                # --standalone starts a private `opencode serve --stdio` child.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                raise
+            if process.returncode:
+                raise RuntimeError(f"OpenCode exited with status {process.returncode}")
     return _assistant_text(stdout, session)

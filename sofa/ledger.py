@@ -39,6 +39,14 @@ def identity(route):
 
 
 INDEPENDENT = {"define-done", "protect-tests", "verify-done", "verify-quality", "adversarial-review"}
+PROJECT_ACTOR = "sofa-project-controller"
+MODEL_UNAVAILABLE = "planner unavailable before inference: "
+
+
+def project_local_pin(pin):
+    return (pin.get("claim_actor") == PROJECT_ACTOR and pin.get("routes") and
+            all(s["provider"] == "strata" and s["input_usd_per_token"] == s["output_usd_per_token"] == 0
+                for s in pin["routes"]))
 
 
 class Ledger:
@@ -205,6 +213,35 @@ class Ledger:
         if uncertain:
             raise Refused("unreconciled provider request; reservation retained")
 
+    def defer_local_attempt(self, run, error):
+        """Keep the slot until the controller can return the claim without charging an issue retry."""
+        with self.transaction() as db:
+            row = db.execute("SELECT pin FROM runs WHERE id=? AND state='reserved' AND NOT EXISTS "
+                             "(SELECT 1 FROM requests WHERE run=?)", (run, run)).fetchone()
+            if not row or not project_local_pin(json.loads(row["pin"])):
+                raise Refused("cannot defer an unowned or dispatched run")
+            db.execute("UPDATE runs SET report=? WHERE id=?", (MODEL_UNAVAILABLE + str(error), run))
+
+    def retire_local_attempt(self, run, reason):
+        """After its worker exits, retire a project-owned flat-rate attempt without inventing a receipt."""
+        with self.transaction() as db:
+            r = db.execute("SELECT state,pin FROM runs WHERE id=?", (run,)).fetchone()
+            pin = json.loads(r["pin"]) if r else {}
+            if not r or r["state"] != "reserved" or not project_local_pin(pin):
+                raise Refused("cannot retire an unowned, priced or publishing attempt")
+            pending = db.execute("SELECT id,route FROM requests WHERE run=? AND state='pending'", (run,)).fetchall()
+            for q in pending:
+                if json.loads(q["route"]) not in pin["routes"]:
+                    raise Refused("request differs from the approved local routes")
+                db.execute("UPDATE requests SET state='interrupted',cost=0 WHERE id=?", (q["id"],))
+                self.event(db, "unknown-usage", encode(dict(run=run, request=q["id"], reason=reason)))
+            db.execute("UPDATE runs SET state='failed', report=? WHERE id=?", (reason, run))
+            if pending:
+                db.execute("UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL "
+                           "AND period=(SELECT period FROM runs WHERE id=?) "
+                           "AND NOT EXISTS(SELECT 1 FROM requests WHERE state='pending')", (run,))
+            self.event(db, "interrupted", encode(dict(run=run, reason=reason)))
+
     def correction(self, item, round_id, limit):
         if not item or not round_id or type(limit) is not int or limit < 0:
             raise ValueError("invalid corrective round or cap")
@@ -219,7 +256,8 @@ class Ledger:
             db.execute("INSERT INTO corrections VALUES(?,?,?)", (item, round_id, limit))
 
     def begin_request(self, run, route, max_input, max_output):
-        if any(type(v) is not int or v <= 0 for v in (max_input, max_output)):
+        if type(max_input) is not int or max_input <= 0 or (
+                max_output is not None and (type(max_output) is not int or max_output <= 0)):
             raise ValueError("invalid request token bounds")
         with self.transaction() as db:
             self.check_holds(db)
@@ -241,6 +279,13 @@ class Ledger:
             ).fetchone()
             if pending or count >= r["iterations"]:
                 raise Refused("pending request or step iteration limit")
+            if max_output is None:
+                if route["provider"] != "strata" or route["input_usd_per_token"] or route["output_usd_per_token"]:
+                    raise Refused("a priced request requires an explicit output reservation")
+                # Reserve the remaining local allowance for reconciliation, not as a generation setting.
+                max_output = min(route["max_output_tokens"], r["tokens"] - tokens - max_input)
+                if max_output <= 0:
+                    raise Refused("request exceeds step reservation")
             worst = (max_input * units(route["input_usd_per_token"]) +
                      max_output * units(route["output_usd_per_token"]))
             if (max_input + max_output + tokens > r["tokens"] or worst + spent > r["ceiling"]

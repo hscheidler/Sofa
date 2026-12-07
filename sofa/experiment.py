@@ -20,14 +20,14 @@ from .planning import need, rows, text, utcnow
 from .recovery import Busy, exclusive
 
 
-def prepare(checkout, output, operator, baseline, base_check):
-    """Host side. No work store, credentials, model calls, or live start timestamp."""
+def prepare(checkout, output, operator, baseline, base_check, *, inside_container=False):
+    """No work store, credentials, model calls, or live start timestamp."""
     from .operator import blockers, resolve
     from .profile import load_profile, load_yaml
-    from .sandbox import Sandbox
+    from .sandbox import InsideChufu, Sandbox
     checkout, output = checkout.resolve(strict=True), output.resolve()
     need(not output.is_relative_to(checkout), "evidence must be outside the developer checkout")
-    box = Sandbox(checkout)
+    box = (InsideChufu if inside_container else Sandbox)(checkout)
     base = box.revision("HEAD")
     snapshot = box.read("cat", "TODO.md")
     offered = [r["id"] for r in proposals(snapshot, base)]
@@ -362,6 +362,7 @@ def main():
     p = sub.add_parser("prepare", help="snapshot the real working TODO, never dispatch")
     p.add_argument("--checkout", required=True, type=Path)
     p.add_argument("--output", required=True, type=Path)
+    p.add_argument("--inside-container", action="store_true", help="capture directly in the Chufu devcontainer")
     for opt in ("operator", "baseline", "base-check"):
         p.add_argument("--" + opt, type=Path)
     for action in ("report", "export", "followup"):
@@ -374,7 +375,7 @@ def main():
     sub.add_parser("replay").add_argument("checkpoint", type=Path)
     a = parser.parse_args()
     if a.action == "prepare":
-        data = prepare(a.checkout, a.output, a.operator, a.baseline, a.base_check)
+        data = prepare(a.checkout, a.output, a.operator, a.baseline, a.base_check, inside_container=a.inside_container)
     elif a.action == "replay":
         data = summarize(json.loads(a.checkpoint.read_bytes()))
     else:

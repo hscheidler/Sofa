@@ -374,7 +374,8 @@ def project(store, iid, run, actor, trace, pin, out):
             flags = {}
             if (a := m.get("assessment")) and a["priority"] != "unknown":
                 flags["priority"] = policy["ranks"]["priority"][a["priority"]]
-            persist(store, item, actor=actor, add=labels, remove=set(cursor_labels(item))-set(labels), **flags)
+            retries = {l for l in item.get("labels", []) if l.startswith(f"sofa:retry:{pin['process']}.{step}:")}
+            persist(store, item, actor=actor, add=labels, remove=(set(cursor_labels(item)) | retries)-set(labels), **flags)
         # Finish interrupted projections before acknowledging the ledger's publishing state.
         if m.get("closure_reason") and item["status"] != "closed":
             store.native("close", iid, "--reason", m["closure_reason"])

@@ -1,0 +1,620 @@
+"""Linux lifecycle for one project-owned, explicitly configured Beads workflow."""
+
+import ctypes
+import errno
+import hashlib
+import json
+import os
+import re
+import select
+import signal
+import shutil
+import socket
+import sqlite3
+import struct
+import subprocess
+import sys
+import time
+from contextlib import ExitStack, nullcontext, redirect_stderr
+from pathlib import Path
+
+from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
+from .beads import BeadsError
+from .project import command, project_store
+from .project_config import WORKFLOWS, local_file, read_json, selection, state_dir, write_json
+from .ledger import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_local_pin
+
+
+PREFIX = "sofa:step:"
+HOLD = "sofa:needs-inspection"
+MAX_ATTEMPTS = 3
+NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
+ERRORS = (OSError, ValueError, ImportError, Refused, BeadsError, sqlite3.Error, subprocess.SubprocessError)
+
+
+def workflow(path, repo):
+    cfg, source, shared = selection(repo)
+    steps = read_json(source)
+    if isinstance(steps, dict) and "planner" in steps:
+        from .project_planner import steps as planning_steps
+        return planning_steps(repo, cfg, steps)
+    if not isinstance(steps, dict) or set(steps) != {"steps"} or not isinstance(steps["steps"], dict) or not steps["steps"]:
+        raise ValueError("workflow must define a nonempty steps mapping")
+    steps = steps["steps"]
+    for name, spec in steps.items():
+        if not shared:
+            if not isinstance(spec, dict) or "command" in spec or not isinstance(spec.get("action"), str):
+                raise ValueError("project steps must reference an installed action, not an executable command")
+            template = read_json(local_file(WORKFLOWS, spec.pop("action") + ".json"))
+            actions = template.get("steps", {})
+            if len(actions) != 1 or "command" not in next(iter(actions.values())):
+                raise ValueError("expected a shared single-command action template")
+            spec["command"] = next(iter(actions.values()))["command"]
+        if not re.fullmatch("[a-z][a-z0-9-]{0,63}", name) or not isinstance(spec, dict) or set(spec) != {
+                "type", "command", "timeout_seconds", "next"}:
+            raise ValueError(f"invalid workflow step: {name}")
+        argv = spec["command"]
+        if (not isinstance(argv, list) or not argv or not all(isinstance(s, str) and "\0" not in s for s in argv)
+                or not Path(argv[0]).is_absolute() or not Path(argv[0]).is_file() or not os.access(argv[0], os.X_OK)
+                or Path(argv[0]).resolve().is_relative_to(repo)):
+            raise ValueError(f"{name}: expected an installed executable outside the target repository")
+        if (spec["type"] not in ("task", "chore", "bug", "feature") or type(spec["timeout_seconds"]) is not int
+                or spec["timeout_seconds"] <= 0 or not (spec["next"] is None or
+                isinstance(spec["next"], str) and spec["next"] in steps)):
+            raise ValueError(f"{name}: invalid issue type, timeout or next step")
+    for name in steps:
+        seen = set()
+        while name is not None:
+            if name in seen:
+                raise ValueError("workflow must terminate; cycle at " + name)
+            seen.add(name)
+            following = steps[name]["next"]
+            if following and steps[following]["type"] != steps[name]["type"]:
+                raise ValueError("successor must accept the same issue type: " + following)
+            name = following
+    return steps
+
+
+def bd(repo, env, *args):
+    return command(repo, env, "bd", "--sandbox", "--actor", ACTOR, *args)
+
+
+def ready(repo, env, steps, name, claim=False):
+    spec = steps[name]
+    excluded = [HOLD, "sofa:waiting"]
+    if "queue" in spec:
+        labels = ["--label", "sofa:q-"+spec["queue"]]
+        if spec["cursor"] == "separate-defects":
+            excluded.append("sofa:step-pending")
+        else:
+            labels += ["--label", "sofa:next-"+spec["cursor"]]
+    else:
+        labels = ["--label", PREFIX+name]
+        excluded += [PREFIX+n for n in steps if n != name]
+    result = json.loads(bd(repo, env, "ready", "--type", spec["type"], *labels,
+                           "--exclude-label", ",".join(excluded), "--unassigned", "--sort", "priority",
+                           "--limit", "1" if claim else "0", "--json", *(["--claim"] if claim else [])))
+    return [result] if isinstance(result, dict) else result or []
+
+
+def address(repo):
+    return "\0sofa.project." + hashlib.sha256(os.fsencode(repo)).hexdigest()
+
+
+def version(steps):
+    # Order is significant: the first eligible configured step receives the slot.
+    return hashlib.sha256(json.dumps(steps).encode()).hexdigest()
+
+
+def our_peer(sock):
+    _, uid, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    if uid != os.getuid():
+        raise PermissionError("controller socket belongs to a different user")
+
+
+def send(sock, data):
+    sock.sendall(json.dumps(data).encode() + b"\n")
+
+
+def message(stream):
+    line = stream.readline(65536)
+    if not line:
+        raise ConnectionResetError("controller closed the connection")
+    if not line.endswith(b"\n"):
+        raise ValueError("incomplete controller response")
+    return json.loads(line)
+
+
+def request(repo, action):
+    # The old listener can exit with a status/stop request still in its accept queue.
+    # Status is read-only; a repeated stop is addressed to the original controller PID.
+    try:
+        return exchange(repo, action)
+    except (ConnectionResetError, BrokenPipeError):
+        return exchange(repo, action)
+
+
+def exchange(repo, action):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(5)
+        try:
+            sock.connect(address(repo))
+        except ConnectionRefusedError:
+            return None
+        our_peer(sock)
+        send(sock, action)
+        if action != "status":
+            sock.settimeout(None)  # A drain may legitimately take the full configured step deadline.
+        with sock.makefile("rb") as stream:
+            response = message(stream)
+            if isinstance(action, dict) and action.get("watch") and response["state"] == "draining":
+                for step in response["active_steps"]:
+                    print(f"Waiting for {step['step']} on {step['issue']}. Press Ctrl-C to force shutdown.",
+                          file=sys.stderr, flush=True)
+                return message(stream)
+            return response
+
+
+def stop_controller(repo, current, force=False):
+    if not current:
+        return {"state": "already stopped"}
+    target = {"pid": current["pid"]}
+    try:
+        result = request(repo, {**target, "stop": "force" if force else "shutdown", "watch": not force})
+    except KeyboardInterrupt:
+        print("Interrupting the active step and stopping its workers.", file=sys.stderr, flush=True)
+        result = request(repo, {**target, "stop": "force"})
+    return result or {"state": "stopped"}
+
+
+def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
+    iid = row["id"]
+    args = ["update", iid]
+    if legacy:
+        args += ["--if-assignee", "", "--if-status", "open", "--remove-label", HOLD]
+    else:
+        if row["status"] != "in_progress" or row.get("assignee") != ACTOR:
+            raise ValueError("cannot release a step not owned by this controller: " + iid)
+        args += ["--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", "", "--status", "open"]
+    prefix = f"sofa:retry:{name}:"
+    previous = [l for l in row.get("labels", []) if l.startswith(prefix)]
+    count = 1
+    if previous:
+        label, = previous
+        count += int(label.removeprefix(prefix))
+        args += ["--remove-label", label]
+    if forced or count >= MAX_ATTEMPTS:
+        args += ["--add-label", HOLD]
+        outcome = "held for inspection"
+    else:
+        args += ["--add-label", prefix+str(count)]
+        outcome = "queued for retry"
+    bd(repo, env, *args, "--append-notes", f"{reason}; attempt {count}/{MAX_ATTEMPTS}, {outcome}")
+    activity("issue.disposition", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason)
+
+
+def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion", forced=False):
+    if not any("queue" in s for s in steps.values()):
+        return
+    ledger = Ledger(state_dir(repo)/"ledger.db")
+    with ledger.transaction() as db:
+        run = db.execute("SELECT id,item,pin,state,report FROM runs WHERE state NOT IN ('done','failed','cancelled')").fetchone()
+        paused, = db.execute("SELECT paused FROM pool").fetchone()
+        held = db.execute("SELECT key FROM holds LIMIT 1").fetchone()
+    if run:
+        pin = json.loads(run["pin"])
+        iid, name = run["item"], pin.get("process", "")+"."+pin["step"]
+        if not project_local_pin(pin) or name not in steps or (active and active != (iid, name)):
+            raise Refused("outstanding reservation does not match this project workflow")
+        if run["state"] == "publishing":
+            from .project import serving
+            from .project_planner import LocalTraces
+            from .runner import publish
+            with serving(repo, env) as store:
+                publish(ledger, store, LocalTraces(state_dir(repo)), run["id"])
+            activity("step.publication_replayed", issue=iid, step=name, run=run["id"])
+            return
+    elif active:
+        iid, name = active
+    else:
+        return
+    unavailable = run["report"] if run and (run["report"] or "").startswith(MODEL_UNAVAILABLE) else None
+    blocker = held[0] if held else (None if run and paused == "unreconciled provider request" else paused)
+    blocker = blocker or unavailable
+    # Beads first: if the controller dies before retirement, boot sees an already released issue.
+    row, = json.loads(bd(repo, env, "show", iid, "--json"))
+    if row["status"] == "in_progress" and row.get("assignee") == ACTOR:
+        if blocker and not forced:
+            bd(repo, env, "update", iid, "--if-assignee", ACTOR, "--if-status", "in_progress",
+               "--assignee", "", "--status", "open", "--append-notes", f"Planning paused: {blocker}; no retry charged")
+        else:
+            failed_issue(repo, env, row, name, reason, forced=forced)
+    elif (not active and row["status"] == "open" and not row.get("assignee") and HOLD in row.get("labels", [])
+          and (row.get("notes") or "").splitlines()[-1:] == [f"Sofa step {name} exited 1; inspect before retrying"]):
+        failed_issue(repo, env, row, name, reason, legacy=True)
+    elif active:
+        # A worker may exit after it committed its projection or released a claim. Never change it again.
+        print(f"{reason}: {iid} no longer claimed; leaving issue unchanged", file=sys.stderr, flush=True)
+    if run:
+        ledger.retire_local_attempt(run["id"], unavailable or reason)
+        activity("step.reservation_retired", issue=iid, step=name, run=run["id"], reason=unavailable or reason)
+    return unavailable
+
+
+def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg: None):
+    health = {}
+    try:
+        if prepared is None:
+            project_store(repo, env, initialize=False)
+        health["beads_dolt"] = {"ok": True}
+    except ERRORS as exc:
+        health["beads_dolt"] = {"ok": False, "error": str(exc)}
+    count = None
+    try:
+        steps = prepared if prepared is not None else workflow(path, repo)
+        if current and current.get("workflow_version") and version(steps) != current["workflow_version"]:
+            raise ValueError("workflow changed on disk; drain and relaunch to apply it")
+        health["workflow"] = {"ok": True}
+    except ERRORS as exc:
+        health["workflow"] = {"ok": False, "error": str(exc)}
+        steps = None
+    if steps and any("queue" in spec for spec in steps.values()):
+        try:
+            from .project_planner import health as planner_health
+            progress("Checking OpenCode on PATH")
+            if not shutil.which("opencode", path=env["PATH"]):
+                raise Refused("install OpenCode or put opencode on PATH")
+            progress("Checking the configured model inventory and the planning ledger for reservations or holds")
+            from .research import CLASSIFIERS
+            research = any(s.get("cursor") in CLASSIFIERS for s in steps.values())
+            if research:
+                progress("Checking approval for source research and the offline read-only shell")
+            model, paused, reservation, hold = planner_health(repo, research=research)
+            if paused or hold or (reservation and not current):
+                raise Refused(f"inspect planning ledger: {paused or hold or reservation}")
+            health["planner"] = {"ok": True, "model": model}
+        except ERRORS as exc:
+            health["planner"] = {"ok": False, "error": str(exc)}
+    if steps and health["beads_dolt"]["ok"]:
+        try:
+            progress("Checking eligible Beads issues, controller claims and inspection holds")
+            count = sum(len(ready(repo, env, steps, n)) for n in steps)
+            claims = json.loads(bd(repo, env, "list", "--status", "in_progress", "--assignee", ACTOR,
+                                   "--limit", "0", "--json")) or []
+            held = json.loads(bd(repo, env, "list", "--label", HOLD, "--limit", "0", "--json")) or []
+            health["queue"] = {"ok": True}
+            if not current and claims:
+                health["queue"] = {"ok": False, "orphaned_claims": [r["id"] for r in claims]}
+            if held:
+                health["interrupted_or_failed"] = {"ok": False, "issues": [r["id"] for r in held]}
+        except ERRORS as exc:
+            health["queue"] = {"ok": False, "error": str(exc)}
+            count = None
+    result = dict(current or {})
+    result.setdefault("state", "stopped")
+    result.setdefault("active_steps", [])
+    result.setdefault("uptime_seconds", 0)
+    health["controller"] = {"ok": not result.get("error"),
+                            "running": None if result["state"] == "unresponsive" else bool(current)}
+    private = state_dir(repo)
+    logs = {"log": str(private/"controller.log"), "step_logs": str(private/"steps")}
+    if not current and (private/"last-logs.json").exists():
+        logs = read_json(local_file(private, "last-logs.json"))
+    return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
+                ready=count, health=health)
+
+
+class Controller:
+    def __init__(self, repo, env, steps):
+        self.repo, self.env, self.steps = repo, env, steps
+        self.started = time.monotonic()
+        self.active = self.process = self.error = None
+        self.draining = False
+        self.idle = False
+        self.poll_at = 0
+
+    def status(self):
+        return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
+                    log=self.env["SOFA_CONTROLLER_LOG"], step_logs=self.env["SOFA_STEP_LOG_DIR"],
+                    uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
+                    active_steps=[self.active] if self.active else [])
+
+    def cancel(self):
+        if self.process is not None and self.process.poll() is None:
+            # Only the child created for this step; killing its namespace init also kills detached descendants.
+            self.process.kill()
+            self.process.wait()
+
+    def finish(self, failure=None, *, forced=False):
+        name, iid = self.active["step"], self.active["issue"]
+        planner = "queue" in self.steps[name]
+        deferred = None
+        if failure:
+            if planner:
+                deferred = recover_planning_attempt(self.repo, self.env, self.steps, active=(iid, name),
+                                                    reason=failure, forced=forced)
+            else:
+                row, = json.loads(bd(self.repo, self.env, "show", iid, "--json"))
+                failed_issue(self.repo, self.env, row, name, failure, forced=forced)
+        elif not planner:
+            args = ["update", iid, "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", ""]
+            nxt = self.steps[name]["next"]
+            args += ["--remove-label", PREFIX+name, "--status", "open" if nxt else "closed"]
+            for label in self.retries:
+                args += ["--remove-label", label]
+            if nxt:
+                args += ["--add-label", PREFIX+nxt]
+            bd(self.repo, self.env, *args)
+        outcome = "step.failed" if failure else "step.completed"
+        if deferred and not forced:
+            outcome, failure, self.error = "step.deferred", deferred, deferred
+            activity("controller.paused", error=deferred, active=self.active)
+        if planner:
+            record(Path(self.active["step_log"]), outcome, reason=failure)
+        activity(outcome, **self.active, reason=failure)
+        self.active = self.process = None
+
+    def advance(self, force=False):
+        if self.active:
+            name = self.active["step"]
+            if self.process is not None and (rc := self.process.poll()) is not None:
+                self.finish(f"Sofa step {name} exited {rc}" if rc else None)
+            elif force or time.monotonic() >= self.deadline:
+                self.cancel()
+                self.finish("Sofa step interrupted: " + ("forced shutdown" if force else "deadline exceeded"), forced=force)
+            return
+        if self.draining or self.error or time.monotonic() < self.poll_at:
+            return
+        self.poll_at = time.monotonic() + 2
+        for name, spec in self.steps.items():
+            # bd ready --claim can report an empty queue as a CLI error; don't claim absent offers.
+            if not ready(self.repo, self.env, self.steps, name):
+                continue
+            if "queue" in spec:
+                from .project_planner import health
+                from .research import CLASSIFIERS
+                _, paused, reservation, hold = health(self.repo, research=spec["cursor"] in CLASSIFIERS)
+                if blocker := paused or hold or reservation:
+                    raise Refused(f"inspect planning ledger: {blocker}")
+            issues = ready(self.repo, self.env, self.steps, name, claim=True)
+            if not issues:
+                continue
+            issue, = issues
+            self.idle = False
+            self.retries = [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")]
+            planner = "queue" in spec
+            path = new_step_log(Path(self.env["SOFA_STEP_LOG_DIR"]), planner)
+            self.active = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path))
+            activity("issue.claimed", **self.active, title=issue["title"])
+            record(path, "issue.claimed", **self.active, title=issue["title"], workflow_version=version(self.steps),
+                   model=spec.get("model"), skill=spec.get("skill"), skill_source=spec.get("skill_source"),
+                   skill_version=spec.get("skill_version"))
+            self.deadline = time.monotonic() + spec["timeout_seconds"]
+            owner = os.getpid()
+            def die_with_controller():
+                # Linux PR_SET_PDEATHSIG. Also cover parent exit between fork and setting the signal.
+                if ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0) != 0 or os.getppid() != owner:
+                    os._exit(125)
+            try:
+                argv = ([sys.executable, "-I", str(Path(sys.argv[0]).resolve()), "_plan", str(self.repo)]
+                        if "queue" in spec else spec["command"])
+                with nullcontext() if planner else path.open("ab") as output:
+                    self.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
+                        env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
+                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", "")},
+                        stdin=subprocess.DEVNULL, stdout=output, stderr=output, preexec_fn=die_with_controller)
+                activity("step.started", **self.active, pid=self.process.pid, timeout_seconds=spec["timeout_seconds"])
+            except (OSError, subprocess.SubprocessError):
+                self.finish("Sofa could not start this step; inspect the controller log")
+                raise
+            return
+        if not self.idle:
+            activity("queue.idle", reason="no eligible issue")
+            self.idle = True
+
+
+def serve(repo, env, profile, notify, listener_fd):
+    waiters = []
+    with socket.socket(fileno=listener_fd) as listener:
+        steps = workflow(profile, repo)
+        if version(steps) != env["SOFA_LAUNCH_VERSION"]:
+            raise ValueError("workflow changed during startup; rerun sofa launch")
+        c = Controller(repo, env, steps)
+        def drain(*_):
+            c.draining = True
+        signal.signal(signal.SIGTERM, drain)
+        signal.signal(signal.SIGINT, drain)
+        listener.listen()
+        listener.settimeout(0.2)
+        activity("controller.started", pid=os.getpid(), workflow_version=version(steps))
+        notify(c.status())
+        try:
+            while True:
+                force = False
+                try:
+                    client, _ = listener.accept()
+                except TimeoutError:
+                    pass
+                else:
+                    try:
+                        client.settimeout(2)
+                        our_peer(client)
+                        with client.makefile("rb") as stream:
+                            action = message(stream)
+                        if isinstance(action, dict):
+                            if action.get("pid") != os.getpid():
+                                send(client, {"state": "stopped", "reason": "original controller exited"})
+                                continue
+                            watch = action.get("watch")
+                            action = action.get("stop")
+                        else:
+                            watch = False
+                        if action in ("shutdown", "force"):
+                            activity("controller.draining", mode=action, active=c.active)
+                            c.draining = True
+                            force = action == "force"
+                            if watch:
+                                send(client, {"state": "draining", "active_steps": c.status()["active_steps"]})
+                            waiters.append(client)
+                            client = None
+                        elif action == "status":
+                            send(client, c.status())
+                    except (ConnectionError, TimeoutError, PermissionError, ValueError):
+                        pass  # A denied or disconnected client cannot change controller ownership.
+                    finally:
+                        if client is not None:
+                            client.close()
+                if not c.error or force:
+                    try:
+                        c.advance(force)
+                    except ERRORS as exc:
+                        c.error = str(exc)
+                        activity("controller.paused", error=c.error, active=c.active)
+                if c.draining and (not c.active or c.error and (not c.process or c.process.poll() is not None)):
+                    break
+        finally:
+            c.cancel()
+            listener.close()
+            activity("controller.stopped", pid=os.getpid(), error=c.error)
+            for peer in waiters:
+                try:
+                    send(peer, {"state": "stopped", "error": c.error})
+                except ConnectionError:
+                    pass
+                finally:
+                    peer.close()
+
+
+def start_controller(repo, env, listener, log, rollback, progress):
+    r, w = os.pipe()
+    with os.fdopen(r, "rb") as stream:
+        try:
+            proc = subprocess.Popen([sys.executable, "-I", str(Path(sys.argv[0]).resolve()),
+                "_controller", str(repo), str(w), str(listener.fileno())], env=env, cwd="/",
+                pass_fds=(w, listener.fileno()), start_new_session=True, stdin=subprocess.DEVNULL,
+                stdout=log, stderr=log)
+        finally:
+            os.close(w)
+        def stop_child():
+            progress(f"Reaping the controller started by this launch (PID {proc.pid})")
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+        rollback.callback(stop_child)
+        progress(f"Waiting for controller PID {proc.pid} to confirm readiness")
+        if not select.select([stream], [], [], 180)[0]:
+            raise ValueError("controller startup timed out")
+        response = message(stream)
+        if response.get("error") or response.get("state") != "running" or response.get("pid") != proc.pid:
+            raise ValueError(response.get("error") or "controller did not confirm readiness")
+        return response
+
+
+def launch(repo, env, profile, step_logs, log, progress):
+    import fcntl
+    progress(f"Validating workflow, steps and approved bindings: {profile}")
+    steps = workflow(profile, repo)
+    config = state_dir(repo)
+    defaults = {"log": str(config/"controller.log"), "step_logs": str(config/"steps")}
+    progress("Acquiring the launch lock and checking for an existing project controller")
+    with (config/"launch.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        current = request(repo, "status")
+        progress("Checking --controller-log and --step-logs destinations")
+        logfile = log_path(defaults["log"] if log is None else log, "--controller-log")
+        folder = log_path(defaults["step_logs"] if step_logs is None else step_logs, "--step-logs")
+        if folder.is_relative_to(logfile):
+            raise ValueError("--controller-log cannot also be the --step-logs directory or its parent")
+        for dest, default in ((logfile, defaults["log"]), (folder, defaults["step_logs"])):
+            if (dest.is_relative_to(config) and str(dest) != default or
+                    any(dest.is_relative_to(repo/name) for name in (".git", ".sofa", ".beads"))):
+                raise ValueError(f"use a log destination outside Sofa, Git and Beads managed data: {dest}")
+        if current and current["state"] == "running" and current["workflow_version"] == version(steps):
+            if ((log is not None and str(logfile) != current.get("log", defaults["log"])) or
+                    (step_logs is not None and str(folder) != current.get("step_logs", defaults["step_logs"]))):
+                raise ValueError("controller is already running with different log paths; run sofa shutdown first")
+            progress(f"Reusing healthy controller PID {current['pid']}; no services started")
+            return dict(current, reused=True)
+        progress(f"Checking writable transcript directory: {folder}")
+        prepare_step_logs(folder)
+        progress(f"Rotating any previous controller log and opening a new one: {logfile}")
+        with controller_log(logfile) as output, socket.socket(socket.AF_UNIX) as listener:
+            with redirect_stderr(output):
+                startup_banner(env, version(steps))
+            if current:
+                progress(f"Draining existing controller PID {current['pid']} before replacement")
+                request(repo, {"pid": current["pid"], "stop": "shutdown"})
+            progress("Reserving the per-project controller socket")
+            try:
+                listener.bind(address(repo))
+            except OSError as exc:
+                if exc.errno == errno.EADDRINUSE:
+                    raise ValueError("project socket is in use; check sofa status before relaunching") from exc
+                raise
+            logs = {"log": str(logfile), "step_logs": str(folder)}
+            write_json(config/"last-logs.json", logs)
+            try:
+                with ExitStack() as rollback:
+                    project_store(repo, env, initialize=False, progress=progress, rollback=rollback)
+                    progress("Checking for interrupted planner reservations and orphaned Beads claims")
+                    with redirect_stderr(output):
+                        recover_planning_attempt(repo, env, steps)
+                        for row in json.loads(bd(repo, env, "list", "--status", "in_progress", "--assignee", ACTOR,
+                                                 "--limit", "0", "--json")) or []:
+                            bd(repo, env, "update", row["id"], "--if-assignee", ACTOR, "--if-status", "in_progress",
+                               "--assignee", "", "--status", "open", "--add-label", HOLD,
+                               "--append-notes", "Orphaned controller step; inspect partial effects before retrying")
+                    boot = diagnostics(repo, env, profile, None, prepared=steps, progress=progress)
+                    for name, check in boot["health"].items():
+                        if not check["ok"] and name != "interrupted_or_failed":
+                            raise ValueError(f"{name}: {check.get('error') or check}")
+                    progress("Testing worker user/PID namespaces with unshare")
+                    try:
+                        command(repo, env, *NAMESPACE, "/usr/bin/true")
+                    except (OSError, subprocess.SubprocessError) as exc:
+                        raise ValueError("worker namespace check failed; install unshare and enable unprivileged "
+                                         f"user/PID namespaces in this container: {exc}") from exc
+                    progress("Starting the project controller")
+                    result = start_controller(repo, {**env, "SOFA_CONTROLLER_LOG": str(logfile),
+                        "SOFA_STEP_LOG_DIR": str(folder), "SOFA_LAUNCH_VERSION": version(steps)},
+                        listener, output, rollback, progress)
+                    progress(f"Controller PID {result['pid']} is ready")
+                    rollback.pop_all()
+                    return result
+            except ERRORS as exc:
+                with redirect_stderr(output):
+                    activity("controller.launch_failed", error=str(exc))
+                raise ValueError(f"{exc}; inspect {logfile}") from exc
+
+
+def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=None, step_logs=None, log=None,
+              progress=lambda msg: None):
+    profile = repo/".sofa/project.json"
+    if action == "_controller":
+        with os.fdopen(notify_fd, "w") as stream:
+            def notify(data):
+                stream.write(json.dumps(data) + "\n")
+                stream.flush()
+                stream.close()
+            try:
+                serve(repo, env, profile, notify, listener_fd)
+            except ERRORS as exc:
+                activity("controller.error", error=str(exc))
+                if not stream.closed:
+                    notify({"error": str(exc)})
+                else:
+                    print(f"controller exited: {exc}", file=sys.stderr, flush=True)
+                return 1
+        return 0
+    if action == "launch":
+        result = launch(repo, env, profile, step_logs, log, progress)
+    elif action == "shutdown":
+        result = stop_controller(repo, request(repo, "status"), force=force)
+    else:
+        try:
+            current = request(repo, "status")
+        except (TimeoutError, ConnectionError, ValueError) as exc:
+            current = dict(state="unresponsive", error=str(exc), active_steps=None, uptime_seconds=None)
+        result = diagnostics(repo, env, profile, current)
+    print(json.dumps(result, indent=2))
+    return int(bool(result.get("error")) or any(not check["ok"] for check in result.get("health", {}).values()))

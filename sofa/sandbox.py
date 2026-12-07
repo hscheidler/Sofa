@@ -3,6 +3,7 @@
 import json
 import os
 import shlex
+import socket
 import subprocess
 from pathlib import Path
 
@@ -42,6 +43,18 @@ class Sandbox:
 
     def capacity(self):
         return json.loads(self.read("python3", "-c", CAPACITY_PROBE, "/var/tmp"))
+
+
+class InsideChufu(Sandbox):
+    """Use the same checks and capture commands without a Docker socket inside Chufu."""
+
+    def __init__(self, checkout):
+        if not Path("/.dockerenv").is_file() or Path(checkout).resolve(strict=True) != Path(self.checkout):
+            raise ValueError("expected the Chufu devcontainer and /workspaces/b-tree checkout")
+        self.id = socket.gethostname()
+
+    def command(self, *args, cwd=None):
+        return ["env", "--chdir", cwd or self.checkout, *args]
 
 
 CAPACITY_PROBE = """

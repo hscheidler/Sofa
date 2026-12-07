@@ -1,13 +1,16 @@
 import copy
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from sofa.backup import publish
+from sofa.chufu import check_models, deployments, main as chufu
 from sofa.experiment import _backup_due
+from sofa.gateway import LiteLLM
 from sofa.experiment_report import WEEK, summarize
-from sofa.ledger import Ledger, Refused
+from sofa.ledger import Ledger, Refused, encode
 
 
 def checkpoint():
@@ -20,6 +23,50 @@ def checkpoint():
 
 
 class ExperimentReports(unittest.TestCase):
+    def test_models_explains_missing_or_empty_operator_file_before_discovery(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("sofa.chufu.InsideChufu"), patch("sofa.chufu.check_models") as discover, \
+                patch("sofa.chufu.os.umask"):
+            root = Path(tmp)
+            (root/"state").mkdir()
+            (root/"state"/"origin.json").write_text('{"base":"unused"}')
+            operator = root/"path with spaces.yaml"
+            with patch("sys.argv", ["chufu", "--instance", tmp, "models", "--operator", str(operator),
+                                    "--owner", "operator", "--implementer", "other-model"]):
+                with self.assertRaisesRegex(Refused, "operator YAML not found"):
+                    chufu()
+                operator.touch()
+                with self.assertRaisesRegex(Refused, "populated operator YAML"):
+                    chufu()
+                operator.write_text("soft_limit_usd: 1\n")
+                with self.assertRaisesRegex(Refused, "missing operator.strata_model"):
+                    chufu()
+            discover.assert_not_called()
+
+    def test_local_proxy_bindings_match_each_different_step_ceiling_without_hosted_fallback(self):
+        a = dict(provider="strata", model="planner", max_output_tokens=4096)
+        b = dict(a, max_output_tokens=8192)
+        impl = dict(b, model="implementer")
+        bindings = dict(backends={m: "http://127.0.0.1:8080/v1" for m in ("planner", "implementer")},
+                        planner={"issues": {"plan": {"routes": [a, dict(a, provider="copilot")]}}},
+                        delivery={"verify": {"routes": [b]}, "implement": {"routes": [impl, b]}})
+        rows, config = deployments(bindings)
+        self.assertEqual(deployments(json.loads(encode(bindings))), (rows, config))
+        gw = LiteLLM("http://127.0.0.1:4000", "unused", None, rows, 1)
+        for route in (a, b, impl):
+            gw.health(route)
+        self.assertCountEqual([r["model_info"]["id"] for r in config["model_list"]], rows.keys())
+        self.assertEqual(len(rows), 3)
+
+    def test_live_models_need_two_advertised_identities_and_local_servers(self):
+        with patch("sofa.chufu.local_json", return_value=({"data": [{"id": "qwen"}]}, {})) as get:
+            with self.assertRaisesRegex(Refused, "two genuinely different"):
+                check_models({"qwen": "http://127.0.0.1:8080/v1"})
+            with self.assertRaisesRegex(Refused, "only local"):
+                check_models({"external": "https://example.com/v1", "qwen": "http://127.0.0.1:8080/v1"})
+            get.assert_not_called()
+            with self.assertRaisesRegex(Refused, "does not advertise"):
+                check_models(dict.fromkeys(["qwen", "not-installed"], "http://127.0.0.1:8080/v1"))
+
     def test_live_backup_deadline_uses_acknowledged_point_not_attempt_or_receipt_time(self):
         manifest = dict(kind="live-chufu", limits={"recovery_limits": {"backup_interval": "1m"}})
         with tempfile.TemporaryDirectory() as tmp:

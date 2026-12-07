@@ -8,7 +8,9 @@ import yaml
 
 from .baseline import APPLICATION, CHECKS
 
-ROOT = Path(__file__).resolve().parents[1]
+LIBRARY = Path(__file__).resolve().parents[1]
+INSTALLED = LIBRARY.parent.name == "libexec"
+ROOT = LIBRARY.parents[1] / "share/sofa" if INSTALLED else LIBRARY
 TERMINALS = {"closed-duplicate", "closed-with-reason", "closed-unsuccessful", "closed-successful"}
 
 
@@ -197,12 +199,22 @@ def validate_profile(p, voc):
         require(set(step.get("checklist", [])) <= review, f"unresolved review checklist: {name}")
 
 
+def resource(root, name):
+    if INSTALLED and root == ROOT:
+        group, rest = name.split("/", 1)
+        group = {"Project Configuration": "config", "Common Activity Blurbs": "activities",
+                 "Process Skill Drafts": "skills", "Review Skill Drafts": "skills"}[group]
+        return root / group / rest
+    return root / name
+
+
 def load_profile(root=ROOT):
     versions = {}
 
     def read(path):
-        data = path.read_bytes()
-        versions[path.relative_to(root).as_posix()] = digest(data)
+        name = path.relative_to(root).as_posix()
+        data = resource(root, name).read_bytes()
+        versions[name] = digest(data)
         return data
 
     config = root / "Project Configuration"
@@ -216,7 +228,9 @@ def load_profile(root=ROOT):
     for name in sorted(bound):
         require(re.fullmatch(r"[a-z0-9-]+", name), f"invalid skill id: {name}")
         paths = [root / area / name / "SKILL.md" for area in ("Review Skill Drafts", "Process Skill Drafts")]
-        matches = [path for path in paths if path.is_file()]
+        if INSTALLED and root == ROOT:
+            paths = [paths[0] if name in p["review_skills"] else paths[1]]
+        matches = [path for path in paths if resource(root, path.relative_to(root).as_posix()).is_file()]
         require(len(matches) == 1, f"unresolved or ambiguous skill: {name}")
         parts = read(matches[0]).decode("utf-8-sig").splitlines()
         require(parts and parts[0] == "---" and "---" in parts[1:], f"missing skill metadata: {name}")

@@ -15,7 +15,7 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def proposals(snapshot, revision, lines=None):
+def proposals(snapshot, revision, lines=None, *, prefix="sofa"):
     entries = list(source_entries(snapshot))
     snapshot_hash = sha256(snapshot)
     seen = set()
@@ -30,7 +30,7 @@ def proposals(snapshot, revision, lines=None):
                   "line": entry["line"], "end_line": entry["end_line"], "heading": entry["heading"],
                   "context": entry["context"], "entry_sha256": sha256(entry["text"].encode())}
         issue = proposed_issue(entry, "internal-issues")
-        issue.update(id="sofa-" + key[:32], external_ref="chufu:TODO.md:" + key)
+        issue.update(id=prefix + "-" + key[:32], external_ref="chufu:TODO.md:" + key)
         issue["metadata"]["sofa"]["source"] = source
         records.append(issue)
     if lines is None:
