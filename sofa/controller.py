@@ -17,10 +17,12 @@ import sys
 import time
 from contextlib import ExitStack, nullcontext, redirect_stderr
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
 from .beads import BeadsError
+from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
 from .project_config import WORKFLOWS, local_file, project_models, read_json, selection, state_dir, write_json
 from .ledger import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
@@ -343,11 +345,13 @@ class Controller:
         self.workers = {}
         self.unavailable = {}
         self.pool_models = {m for s in steps.values() for m in s.get("slots", [])}
+        self.daily_requests = {m: n for s in steps.values() for m, n in s.get("daily_requests", {}).items()}
         self.last_slot = None
         self.error = None
         self.draining = False
         self.idle = False
         self.poll_at = 0
+        self.awake_at = 0
 
     def status(self):
         return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
@@ -394,8 +398,32 @@ class Controller:
         del self.workers[iid]
 
     def defer_model(self, model, reason):
-        self.unavailable[model] = (time.monotonic()+60, reason)
-        activity("model.deferred", model=model, reason=reason, retry_seconds=60)
+        seconds = 60
+        if reset := reset_in_reason(reason):
+            # The provider reported its daily budget as spent: treat the remaining budget as zero until the reset.
+            Ledger(state_dir(self.repo)/"ledger.db").exhaust_model(model, reset, reason)
+            seconds = max(seconds, reset - time.time())
+        self.unavailable[model] = (time.monotonic()+seconds, reason)
+        activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))
+
+    def enforce_daily_budgets(self):
+        """Keep models with a spent daily free budget out of rotation until the UTC day rolls over."""
+        ledger = Ledger(state_dir(self.repo)/"ledger.db")
+        now = time.time()
+        for model in self.pool_models:
+            spent = ledger.exhausted_until(model, now)
+            limit = self.daily_requests.get(model)
+            if spent is None and limit:
+                midnight = next_utc_midnight(now)
+                used = ledger.requests_since(model, midnight - 86400)
+                if used >= limit:
+                    reason = f"free daily budget used: {used} of {limit} requests today; resets " + \
+                             datetime.fromtimestamp(midnight, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    ledger.exhaust_model(model, midnight, reason)
+                    spent = midnight, reason
+                    activity("model.budget_exhausted", model=model, used=used, limit=limit, reset_at=midnight)
+            if spent:
+                self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
 
     def advance(self, force=False):
         for worker in list(self.workers.values()):
@@ -416,9 +444,22 @@ class Controller:
                 self.error = str(exc)
                 activity("controller.paused", error=self.error, active=worker.info)
                 del self.workers[worker.info["issue"]]
+        if self.workers and time.monotonic() >= self.awake_at:
+            # The managed Dolt proxy exits after 30 idle seconds, but a model turn can run for minutes. A worker
+            # (in its own PID namespace) cannot restart it to publish, so keep it warm from here.
+            self.awake_at = time.monotonic() + 10
+            try:
+                bd(self.repo, self.env, "list", "--limit", "1", "--brief")
+            except ERRORS as exc:
+                activity("beads.keepalive_failed", error=str(exc))
         if self.draining or self.error or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
+        if self.pool_models:
+            try:
+                self.enforce_daily_budgets()
+            except (OSError, sqlite3.Error) as exc:
+                activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         for name, spec in self.steps.items():
             slots = spec.get("slots", [])
             if self.workers and (not slots or any(w.info["step"] != name for w in self.workers.values())):

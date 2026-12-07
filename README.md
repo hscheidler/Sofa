@@ -66,13 +66,20 @@ using a retry and pauses dispatch. Restore the configured model on its server
 
 Initial classification **routes** the issue; severity, risk, cost and priority
 belong to assessment after deduplication. Classification can inspect the
-committed source and tests at the issue's revision using an offline shell
-(`find`, `grep`, `sed`, `awk`, `cat`, pipelines, etc.). The source snapshot is mounted
+committed source, tests and Git history at the issue's revision using an offline shell
+(`find`, `grep`, `sed`, `awk`, `head`, `tail`, `wc`, `cat`, pipelines, etc.). The source snapshot is mounted
 read-only. Redirection to `/dev/null` works without exposing other devices.
-The shell has no operator home, Git database, live working files or
+Read-only `git log`, `blame`, `show`, `diff`, `grep`, `rev-parse` and `ls-tree` work
+against a private copy of only the commits reachable from that revision, mounted read-only
+outside `/source`. Other branches, stashes, unreachable objects, remotes, hooks and
+the operator's Git config are not in it, and mutating Git commands fail.
+The shell has no operator home, live Git database, live working files or
 external network. This does not enable implementation or change its write scope.
+Command output is capped at 16 KiB and cut at a line boundary. The tool result then
+reports `truncated`, the number of `lines` returned and where to resume; the model pages
+with `sed -n 'START,ENDp' FILE` and sizes a file or result first with `wc -l` or `grep -c`.
 On an existing installation, run `sofa init . --workflow chufu` once to approve
-sending source evidence to the selected **local** model.
+sending source evidence and commit history (messages, author names and emails) to the selected model.
 
 The local server must support OpenAI-style function calls. Sofa executes only
 structured `inspect_source` calls, never commands embedded in assistant text.
@@ -236,6 +243,28 @@ shows each assignment. Compare its transcript with the sibling retrospective
 on success. An unavailable pool member is shown under `unavailable_models`
 and checked again after a minute; it does not take down a healthy peer.
 
+### Daily free budgets
+
+OpenRouter limits `:free` models per UTC day (50 requests, or 1000 once at least
+9 credits have been purchased) across every key on the account. Set the limit
+for a pool member beside `classifiers`:
+
+```json
+"classifiers": ["nvidia/nemotron-3-ultra-550b-a55b:free"],
+"daily_requests": {"nvidia/nemotron-3-ultra-550b-a55b:free": 50}
+```
+
+Sofa counts the requests it sent to that model since 00:00 UTC. At the limit it
+stops offering the model work until the next 00:00 UTC (`model.budget_exhausted`;
+`sofa status` lists it under `unavailable_models`). Sofa can see only its own
+requests, so the count is a lower bound; the provider stays authoritative. A 429
+whose body says `limit_source: openrouter_free_tier_daily` means the budget is
+spent, whoever spent it. Sofa then treats the remaining budget as zero until the
+reset time in `X-RateLimit-Reset` and records that in the ledger, so a restart
+does not probe again. Any other 429 (per-minute, upstream capacity) keeps the
+one-minute retry. Changing `daily_requests` changes the workflow version; drain
+and relaunch to apply it.
+
 ## Install from source
 
 On Linux, run `python3 install.py --prefix "$HOME/devtools"` from the Sofa
@@ -244,8 +273,8 @@ prefix's `bin` on `PATH`. The controller requires Git, Beads/Dolt, `unshare`
 with user/PID namespaces, and OpenCode for model workflows. Offline source
 inspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),
 `prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer
-(Debian packages: `bubblewrap`, `util-linux`, `sed`, and `gawk` or `mawk`).
-Launch checks that the isolated shell can run both filters and redirect to `/dev/null`.
+(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).
+Launch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.
 If isolation is unavailable, launch reports the failed check;
 Sofa never falls back to running a command in the live checkout.
 

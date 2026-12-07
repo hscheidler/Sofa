@@ -286,6 +286,105 @@ class AccountingTests(unittest.TestCase):
                 with self.assertRaises(NotDispatched if code == 429 else HTTPError):
                     model.infer("request", extra, [], None)
 
+    def test_daily_free_budget_429_is_recognized_and_zeroes_the_model_until_reset(self):
+        import io
+        from urllib.error import HTTPError
+        from sofa.gateway import NotDispatched, daily_budget_reason, daily_budget_reset, reset_in_reason
+        from sofa.project_planner import StaticModel
+
+        def refusal(**meta):
+            body = {"error": {"code": "429", "provider_specific_fields": {"metadata": meta}}}
+            return HTTPError("http://fixture", 429, "", {}, io.BytesIO(json.dumps(body).encode()))
+        now = 1796627085  # 2026-12-07 07:04:45 UTC
+        daily = dict(limit_source="openrouter_free_tier_daily", headers={"X-RateLimit-Reset": "1796688000000"})
+        self.assertEqual(daily_budget_reset(refusal(**daily), now), 1796688000)  # 2026-12-08 00:00:00 UTC
+        self.assertEqual(daily_budget_reset(refusal(**{**daily, "headers": {}}), now), 1796688000)
+        self.assertEqual(daily_budget_reset(refusal(**{**daily, "headers": {"X-RateLimit-Reset": "5"}}), now), 1796688000)
+        for other in ({}, dict(limit_source="openrouter_free_tier_per_minute"), dict(provider_name="upstream")):
+            self.assertIsNone(daily_budget_reset(refusal(**other), now))
+        self.assertIsNone(daily_budget_reset(HTTPError("http://fixture", 429, "", {}, io.BytesIO(b"not json")), now))
+        self.assertEqual(reset_in_reason(daily_budget_reason(1796688000)), 1796688000)
+        self.assertIsNone(reset_in_reason("classification gateway refused request: HTTP 429"))
+        extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
+        planner = StaticModel(dict(base="http://127.0.0.1:4700/v1", model=extra["model"], deployment="test", timeout=5))
+        with patch("sofa.project_planner.local_json", side_effect=refusal(**daily)), \
+                patch("sofa.gateway.time.time", return_value=now):
+            with self.assertRaisesRegex(NotDispatched, "free daily budget exhausted; resets 2026-12-08T00:00:00Z"):
+                planner.infer("request", extra, [], None)
+
+    def test_ledger_remembers_spent_daily_budget_and_counts_only_sent_requests(self):
+        ledger, now = self.ledger, 1796627085
+        self.assertIsNone(ledger.exhausted_until("fixture:free", now))
+        ledger.exhaust_model("fixture:free", now + 3600, "spent")
+        ledger.exhaust_model("other:free", now + 7200, "spent elsewhere")
+        self.assertEqual(ledger.exhausted_until("fixture:free", now), (now + 3600, "spent"))
+        self.assertIsNone(ledger.exhausted_until("fixture:free", now + 3600))  # reset time reached
+        extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
+        run = ledger.admit([pin("classify", routes=[extra])])
+        for state in ("settled", "interrupted", "not-sent"):
+            rid = ledger.begin_request(run, extra, 10, 10)
+            with ledger.transaction() as db:
+                db.execute("UPDATE requests SET state=? WHERE id=?", (state, rid))
+        started = time.time()
+        self.assertEqual(ledger.requests_since("fixture:free", started - 60), 2)
+        self.assertEqual(ledger.requests_since("fixture:free", started + 86400), 0)
+        self.assertEqual(ledger.requests_since("other:free", started - 60), 0)
+
+    def test_project_models_validates_daily_requests(self):
+        from sofa.project_config import project_models
+        models = dict(planner="local", providers={"openrouter": ["nvidia/nemotron-3-ultra-550b-a55b:free"]},
+                      classifiers=["nvidia/nemotron-3-ultra-550b-a55b:free"],
+                      daily_requests={"nvidia/nemotron-3-ultra-550b-a55b:free": 50})
+        self.assertEqual(project_models(Path("."), models), models)
+        for bad in ({"other:free": 50}, {"nvidia/nemotron-3-ultra-550b-a55b:free": 0},
+                    {"nvidia/nemotron-3-ultra-550b-a55b:free": "50"}, ["x"]):
+            with self.assertRaisesRegex(ValueError, "daily_requests"):
+                project_models(Path("."), {**models, "daily_requests": bad})
+
+    def test_controller_keeps_spent_models_out_of_rotation(self):
+        from sofa.controller import Controller
+        from sofa.gateway import daily_budget_reason
+        folder = self.path.parent
+        ledger = Ledger.create(folder/"ledger.db", .11, .22)
+        extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
+        run = ledger.admit([pin("classify", routes=[extra])])
+        for _ in range(2):
+            rid = ledger.begin_request(run, extra, 10, 10)
+            with ledger.transaction() as db:
+                db.execute("UPDATE requests SET state='settled' WHERE id=?", (rid,))
+        steps = {"s": dict(slots=["local", "fixture:free"], daily_requests={"fixture:free": 2})}
+        with patch("sofa.controller.state_dir", return_value=folder), patch("sofa.controller.activity") as log:
+            controller = Controller(Path("/project"), {}, steps)
+            controller.enforce_daily_budgets()
+            self.assertEqual(set(controller.unavailable), {"fixture:free"})
+            self.assertIn("2 of 2 requests today", controller.unavailable["fixture:free"][1])
+            self.assertEqual(log.call_args.args[0], "model.budget_exhausted")
+            # A provider 429 outranks the local count and survives a controller restart.
+            controller = Controller(Path("/project"), {}, {"s": dict(slots=["local", "other:free"])})
+            reset = int(time.time()) + 7200
+            controller.defer_model("other:free", daily_budget_reason(reset))
+            restarted = Controller(Path("/project"), {}, {"s": dict(slots=["local", "other:free"])})
+            restarted.enforce_daily_budgets()
+            self.assertEqual(set(restarted.unavailable), {"other:free"})
+            self.assertGreater(restarted.unavailable["other:free"][0] - time.monotonic(), 7000)
+
+    def test_controller_keeps_the_database_awake_while_a_step_runs(self):
+        from unittest.mock import Mock
+        from sofa.controller import Controller
+        controller = Controller(Path("/project"), {}, {})
+        controller.draining = True  # Skip claiming; only supervision runs.
+        with patch("sofa.controller.bd") as bd:
+            controller.advance()
+            bd.assert_not_called()  # No worker: let the proxy idle.
+            controller.workers = {"issue": Mock(process=None, deadline=time.monotonic()+600, info={"step": "s"})}
+            controller.advance()
+            controller.advance()
+            self.assertEqual(bd.call_count, 1)  # Throttled well inside the proxy's 30 s idle window.
+            controller.awake_at = 0
+            bd.side_effect = ValueError("bd unavailable")
+            controller.advance()  # A failed ping must not stop supervision.
+            self.assertEqual(bd.call_count, 2)
+
     def test_invalid_classification_is_metered_even_if_schema_ignored(self):
         from sofa.gateway import bridge, local_json
         from sofa.project_planner import StaticModel
@@ -522,6 +621,26 @@ class AccountingTests(unittest.TestCase):
                     shell.assert_not_called()
                     self.assertEqual([r["state"] for r in self.ledger.usage(run)], ["settled"])
             self.ledger.cancel(run, "end fixture")
+
+    def test_truncated_output_ends_on_a_line_and_says_where_to_resume(self):
+        from unittest.mock import Mock
+        from sofa.research import CAP, inspect
+        text = b"".join(b"line %d\n" % i for i in range(1, 5000))
+        def run(argv, stdout, **kwargs):
+            stdout.write(text[:CAP+1])
+            return Mock(returncode=0)
+        function = {"name": "inspect_source", "arguments": json.dumps(dict(command="cat big", then_answer=False))}
+        with patch("sofa.research.sandbox_command", return_value=[]), patch("sofa.research.subprocess.run", run):
+            value, _ = inspect(Path("fixture"), function, time.monotonic()+10)
+        self.assertTrue(value["truncated"])
+        self.assertTrue(value["output"].endswith("\n"))
+        self.assertEqual(value["output"].count("\n"), value["lines"])
+        self.assertIn(f"sed -n '{value['lines']+1},<end>p'", value["note"])
+        with patch("sofa.research.sandbox_command", return_value=[]), \
+                patch("sofa.research.subprocess.run", lambda argv, stdout, **kw: Mock(returncode=0)):
+            value, _ = inspect(Path("fixture"), function, time.monotonic()+10)
+        self.assertEqual((value["output"], value["lines"], value["truncated"]), ("", 0, False))
+        self.assertNotIn("note", value)
 
     def test_wall_clock_budget_controls_each_request_and_tool(self):
         from unittest.mock import Mock

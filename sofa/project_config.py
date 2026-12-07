@@ -106,8 +106,8 @@ def project_models(repo, value):
         folder = MODELS if value.startswith("shared:") else repo/".sofa"
         value = read_json(local_file(folder, value.removeprefix("shared:")))
     if (not isinstance(value, dict) or not isinstance(value.get("planner"), str)
-            or set(value) - {"planner", "providers", "classifiers"}):
-        raise ValueError("expected a planner and optional providers and classifiers in project models")
+            or set(value) - {"planner", "providers", "classifiers", "daily_requests"}):
+        raise ValueError("expected a planner and optional providers, classifiers and daily_requests in project models")
     providers = value.get("providers", {})
     if not isinstance(providers, dict) or set(providers) - {"openrouter"}:
         raise ValueError("expected registered provider openrouter in project models")
@@ -121,6 +121,10 @@ def project_models(repo, value):
                 or len(selected) != len(set(selected))):
             raise ValueError("openrouter models must be distinct aliases from the installed gateway catalog")
     classifier_deployments(value)
+    daily = value.get("daily_requests", {})
+    if (not isinstance(daily, dict) or not set(daily) <= set(value.get("classifiers", []))
+            or not all(type(n) is int and 0 < n <= 1000000 for n in daily.values())):
+        raise ValueError("daily_requests must map extra classifiers to positive free-request counts per UTC day")
     return value
 
 
@@ -218,9 +222,11 @@ def initialize_config(repo, choice=None):
         gateway = prompt("Local LiteLLM API base for classification slots", "http://127.0.0.1:4000/v1").rstrip("/")
         pool = dict(classifier_gateway=gateway, classifier_deployments=extra)
         print(f"Initial classification may also send issue text, metadata and requested committed source/test "
-              f"excerpts through {gateway} to OpenRouter: {', '.join(extra)}. One issue per model at a time.")
-    print(f"On launch, send issue text and evidence from committed source/tests to {model} at {base} "
-          "for intake and planning only. Classification shell commands run offline on a read-only snapshot. "
+              f"excerpts and Git history (commit messages, author names and emails) through {gateway} to "
+              f"OpenRouter: {', '.join(extra)}. One issue per model at a time.")
+    print(f"On launch, send issue text and evidence from committed source/tests and Git history to {model} at {base} "
+          "for intake and planning only. Classification shell commands run offline on a read-only snapshot "
+          "with the history reachable from the issue's revision. "
           "No paid routes, code edits or automatic merges.")
     if prompt("Save these settings (yes/no)", "yes").lower() not in ("yes", "y"):
         raise ValueError("setup not approved; no model binding saved")
@@ -237,7 +243,7 @@ def initialize_config(repo, choice=None):
     cfg = dict(workflow=existing["workflow"] if reuse_workflow else CHUFU,
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(base=base, model=model, owner=owner, timeout=timeout,
-                                             source_research="offline-read-only", final_answer_reserve_seconds=reserve,
+                                             source_research="offline-read-only-history", final_answer_reserve_seconds=reserve,
                                              **pool))
     write_json(path, cfg)
     return path

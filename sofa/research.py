@@ -13,10 +13,15 @@ from .ledger import Refused
 
 
 CLASSIFIERS = {"separate-defects", "classify", "classify-indirect"}
+CAP = 16384
 INSPECT = {"type": "function", "function": {
     "name": "inspect_source",
     "description": "Run a read-only shell command in /source at the item's Git revision. "
-                   "Read files with cat or sed; search and filter with find, grep, awk, or pipelines. No network. "
+                   "Read files with cat or sed; search and filter with find, grep, awk, head, tail, wc, or pipelines. "
+                   f"Output over {CAP} bytes is cut at a line boundary and marked truncated: page a long file with "
+                   "sed -n 'START,ENDp' FILE, and count lines or matches first with wc -l or grep -c. "
+                   "Read-only Git history up to that revision works too (git log, blame, show, diff, grep, "
+                   "rev-parse, ls-tree); there is no other branch, remote or network. "
                    "Set then_answer to true to answer the work item after reading the result; "
                    "otherwise you can inspect again.",
     "parameters": {"type": "object", "properties": {"command": {"type": "string"},
@@ -43,16 +48,24 @@ def sandbox_command(source=None):
         argv += ["--symlink", str(awk.resolve()), str(awk)]
     if source is not None:
         argv += ["--ro-bind", str(source), "/source", "--chdir", "/source"]
+        # snapshot() puts the history beside the tree, not inside it, so /source stays free of .git.
+        history = Path(source).parent/"git"
+        if history.is_dir():
+            argv += ["--ro-bind", str(history), "/git", "--setenv", "GIT_DIR", "/git",
+                     "--setenv", "GIT_WORK_TREE", "/source", "--setenv", "GIT_CONFIG_NOSYSTEM", "1",
+                     "--setenv", "GIT_CONFIG_GLOBAL", "/dev/null", "--setenv", "GIT_OPTIONAL_LOCKS", "0",
+                     "--setenv", "GIT_PAGER", "cat"]
     return [*argv, "--remount-ro", "/"]
 
 
 def check_sandbox():
     p = subprocess.run([*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
-                        "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null"],
+                        "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
+                        "git --version >/dev/null"],
                        capture_output=True,
                        text=True, timeout=5, stdin=subprocess.DEVNULL)
     if p.returncode:
-        raise Refused("offline shell check failed; verify sed, awk and /dev/null inside Bubblewrap, prlimit, "
+        raise Refused("offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, "
                       f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")
 
 
@@ -63,12 +76,21 @@ def snapshot(tree, revision):
                                       "--git-common-dir"], text=True).strip()
     with tempfile.TemporaryDirectory(prefix="sofa-read-", dir=Path(gitdir).parent) as directory:
         env = {"PATH": os.defpath, "HOME": directory, "GIT_CONFIG_NOSYSTEM": "1",
-               "GIT_CONFIG_GLOBAL": os.devnull, "GIT_INDEX_FILE": directory+"/index"}
-        source = Path(directory)/"source"
+               "GIT_CONFIG_GLOBAL": os.devnull}
+        source, history = Path(directory)/"source", Path(directory)/"git"
         source.mkdir()
-        git = ["git", "--git-dir", gitdir, "--work-tree", str(source), "-c", "core.hooksPath=/dev/null"]
-        subprocess.run([*git, "read-tree", revision], env=env, check=True)
-        subprocess.run([*git, "checkout-index", "--all"], cwd=source, env=env, check=True)
+        commit = subprocess.check_output(["git", "--git-dir", gitdir, "rev-parse", "--verify", "--end-of-options",
+                                          revision+"^{commit}"], env=env, text=True).strip()
+        # A private repository holding only the commits reachable from the revision: no other branches, stashes,
+        # unreachable objects, config, hooks or remotes. The shell mounts it read-only.
+        subprocess.run(["git", "init", "-q", "--bare", "--template=", str(history)], env=env, check=True)
+        subprocess.run(["git", "--git-dir", gitdir, "pack-objects", "-q", "--revs", str(history/"objects/pack/pack")],
+                       input=(commit+"\n").encode(), env=env, check=True, stdout=subprocess.DEVNULL)
+        git = ["git", "--git-dir", str(history), "--work-tree", str(source), "-c", "core.hooksPath=/dev/null"]
+        subprocess.run([*git, "config", "core.bare", "false"], env=env, check=True)
+        subprocess.run([*git, "update-ref", "--no-deref", "HEAD", commit], env=env, check=True)
+        subprocess.run([*git, "read-tree", commit], env=env, check=True)
+        subprocess.run([*git, "checkout-index", "--all", "--index"], cwd=source, env=env, check=True)
         yield source
 
 
@@ -81,7 +103,7 @@ def inspect(source, function, deadline):
             or not 0 < len(args["command"]) <= 8192 or "\0" in args["command"]):
         raise Refused("invalid inspect_source arguments")
     # A private regular file bounds captured output even when a command writes faster than we can read.
-    cap = 16384
+    cap = CAP
     argv = [*sandbox_command(source), "/usr/bin/prlimit", "--as=536870912", "--cpu=5",
             "--nofile=64", "--nproc=256", f"--fsize={cap+1}", "--", "/bin/sh", "-c", args["command"]]
     timeout = min(deadline - time.monotonic(), 10)
@@ -95,4 +117,14 @@ def inspect(source, function, deadline):
             status = {"timeout_seconds": timeout}
         out.seek(0)
         data = out.read(cap+1)
-    return {**status, "output": data[:cap].decode(errors="replace"), "truncated": len(data) > cap}, args["then_answer"]
+    truncated = len(data) > cap
+    data = data[:cap]
+    if truncated and b"\n" in data:
+        # End on a whole line so the model can resume at the next one.
+        data = data[:data.rindex(b"\n")+1]
+    lines = data.count(b"\n") + (bool(data) and not data.endswith(b"\n"))
+    result = {**status, "output": data.decode(errors="replace"), "lines": lines, "truncated": truncated}
+    if truncated:
+        result["note"] = (f"Output was cut after {lines} lines. If this was a file read, resume with "
+                          f"sed -n '{lines+1},<end>p' FILE; otherwise narrow the command. wc -l and grep -c give totals.")
+    return result, args["then_answer"]

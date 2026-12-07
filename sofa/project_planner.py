@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from .activity import activity, record
-from .gateway import NotDispatched, json_body, local_json
+from .gateway import NotDispatched, daily_budget_reason, daily_budget_reset, json_body, local_json
 from .ledger import Ledger, Refused, encode
 from .opencode import run_turn
 from .planning import PLANNING_PROCESSES
@@ -59,12 +59,14 @@ def bindings(repo, cfg, template):
 
 def steps(repo, cfg, template):
     op, p, files, versions, stamp = bindings(repo, cfg, template)
+    daily = project_models(repo, cfg["models"]).get("daily_requests", {})
     skills = {Path(key).parent.name: dict(skill=Path(key).parent.name, skill_source=str(path),
                                           skill_version=versions[key])
               for key, path in files.items() if key.endswith("/SKILL.md")}
     return {proc["name"] + "." + step: dict(type="chore", timeout_seconds=op["timeout"]+30,
                 queue=proc["in"], cursor=step, process=proc["name"], stamp=stamp, model=op["model"],
-                **({"slots": [op["model"], *op["classifier_deployments"]]}
+                **({"slots": [op["model"], *op["classifier_deployments"]],
+                    **({"daily_requests": daily} if daily else {})}
                    if op.get("classifier_deployments") and (proc["name"], step) == ("internal-intake", "separate-defects")
                    else {}),
                 **skills[p["steps"][step]["skill"]])
@@ -175,6 +177,8 @@ class StaticModel:
                                        on_response=received if self.log else None)
         except HTTPError as exc:
             if self.op.get("deployment") and exc.code in (401, 403, 404, 429):
+                if exc.code == 429 and (reset := daily_budget_reset(exc)):
+                    raise NotDispatched(daily_budget_reason(reset)) from exc
                 raise NotDispatched(f"classification gateway refused request: HTTP {exc.code}") from exc
             raise
         actual = data.get("model")
@@ -272,7 +276,7 @@ def plan(repo, private, log, path):
 
 
 def check_research(op):
-    if op.get("source_research") != "offline-read-only":
-        raise Refused("classification now reads committed source and tests; run sofa init . --workflow chufu "
-                      "to approve sending source evidence to the selected local model")
+    if op.get("source_research") != "offline-read-only-history":
+        raise Refused("classification now reads committed source, tests and Git history; run sofa init . "
+                      "--workflow chufu to approve sending that evidence to the selected model")
     check_sandbox()

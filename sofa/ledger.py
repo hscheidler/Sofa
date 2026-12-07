@@ -380,6 +380,33 @@ class Ledger:
                           (run,)).rowcount != 1:
                 raise Refused("no completion to publish")
 
+    def exhaust_model(self, model, reset_at, reason):
+        """Record that a model's daily free budget is spent until reset_at (epoch seconds), across restarts."""
+        with self.transaction() as db:
+            self.event(db, "model-budget-exhausted", encode({"model": model, "reset_at": reset_at, "reason": reason}))
+
+    def exhausted_until(self, model, now=None):
+        """(reset_at, reason) of the newest unexpired exhaustion record for the model, or None."""
+        now = time.time() if now is None else now
+        with self.transaction() as db:
+            rows = db.execute("SELECT detail FROM events WHERE kind='model-budget-exhausted' AND "
+                              "at >= datetime(?, 'unixepoch', '-2 days') ORDER BY rowid DESC", (now,)).fetchall()
+        for row in rows:
+            detail = json.loads(row["detail"])
+            if detail["model"] == model and detail["reset_at"] > now:
+                return detail["reset_at"], detail["reason"]
+        return None
+
+    def requests_since(self, model, start):
+        """Requests sent to the model by runs created at or after start (epoch seconds, UTC).
+
+        This counts only this project's own use. Other keys, projects or tools may spend the same provider budget.
+        """
+        with self.transaction() as db:
+            return db.execute("SELECT COUNT(*) FROM requests r JOIN runs u ON u.id=r.run WHERE r.state<>'not-sent' "
+                              "AND json_extract(r.route,'$.model')=? AND u.timestamp >= datetime(?,'unixepoch')",
+                              (model, start)).fetchone()[0]
+
     def usage(self, run):
         with self.transaction() as db:
             return [dict(row) for row in db.execute("SELECT * FROM requests WHERE run=? ORDER BY rowid", (run,))]
