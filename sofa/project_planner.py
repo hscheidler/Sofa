@@ -1,4 +1,4 @@
-"""Bind the Chufu planning graphs to project-owned issues and one approved static model."""
+"""Bind the Chufu planning graphs to project-owned issues and operator-approved models."""
 
 import json
 import os
@@ -6,15 +6,17 @@ import sqlite3
 from contextlib import closing
 from functools import partial
 from pathlib import Path
+from urllib.error import HTTPError
 
 from .activity import activity, record
-from .gateway import json_body, local_json
+from .gateway import NotDispatched, json_body, local_json
 from .ledger import Ledger, Refused, encode
 from .opencode import run_turn
 from .planning import PLANNING_PROCESSES
 from .profile import ROOT, digest, load_profile, resource
 from .project import serving
-from .project_config import MODELS, local_file, model_inventory, read_json, selection, state_dir, validate_timing, write_json
+from .project_config import (classifier_deployments, classifier_headers, local_file, model_inventory, project_models,
+                             read_json, selection, state_dir, validate_timing, write_json)
 from .runner import bundle_for_step, classification_schema, dispatch
 from .research import CLASSIFIERS, check_sandbox
 
@@ -23,12 +25,11 @@ def bindings(repo, cfg, template):
     private = state_dir(repo)
     op = read_json(local_file(private, "operator.json"))
     validate_timing(op["timeout"], op.get("final_answer_reserve_seconds", 0))
-    models = cfg["models"]
-    if isinstance(models, str):
-        folder = MODELS if models.startswith("shared:") else repo/".sofa"
-        models = read_json(local_file(folder, models.removeprefix("shared:")))
-    if models not in ({"planner": op["model"]}, {"planner": "operator-selected"}):
+    models = project_models(repo, cfg["models"])
+    if models["planner"] not in (op["model"], "operator-selected"):
         raise ValueError("project model differs from approved static binding; rerun init --workflow chufu")
+    if classifier_deployments(models) != op.get("classifier_deployments", {}):
+        raise ValueError("classification pool differs from approved binding; rerun init --workflow chufu")
     if not (private/"ledger.db").is_file():
         raise ValueError("missing project ledger; restore it before launch")
     p, versions = load_profile()
@@ -63,36 +64,55 @@ def steps(repo, cfg, template):
               for key, path in files.items() if key.endswith("/SKILL.md")}
     return {proc["name"] + "." + step: dict(type="chore", timeout_seconds=op["timeout"]+30,
                 queue=proc["in"], cursor=step, process=proc["name"], stamp=stamp, model=op["model"],
+                **({"slots": [op["model"], *op["classifier_deployments"]]}
+                   if op.get("classifier_deployments") and (proc["name"], step) == ("internal-intake", "separate-defects")
+                   else {}),
                 **skills[p["steps"][step]["skill"]])
             for proc in p["processes"] if proc["name"] in template["processes"]
             for step in proc["graph"].split(" -> ")
             if step != "reproduce"}  # Reproduction requires revision-bound operator/sensor evidence.
 
 
-def health(repo, *, research=True):
+def select_model(private, op, slot):
+    if slot is None or slot == op["model"]:
+        return op
+    if slot not in op.get("classifier_deployments", {}):
+        raise Refused("classifier not in approved pool")
+    return {**op, "base": op["classifier_gateway"], "model": slot, "deployment": op["classifier_deployments"][slot],
+            "gateway_headers": classifier_headers(private)}
+
+
+def health(repo, *, research=True, slot=None):
     private = state_dir(repo)
-    op = read_json(local_file(private, "operator.json"))
+    op = select_model(private, read_json(local_file(private, "operator.json")), slot)
     check_model(op)
     if research:
         check_research(op)
     return op["model"], *ledger_status(repo)
 
 
+class InventoryUnavailable(Refused):
+    pass
+
+
 def check_model(op):
-    models = model_inventory(op["base"])
+    try:
+        models = model_inventory(op["base"], headers=op.get("gateway_headers"))
+    except OSError as exc:
+        raise InventoryUnavailable(f"cannot reach {op['base']}/models: {exc}") from exc
     if op["model"] not in models:
         available = "does not advertise it" if models else "returned an empty inventory"
-        raise Refused(f"{op['base']}/models {available}; load the configured model {op['model']} on the "
-                      "server, or select another available model with sofa init . --workflow chufu")
+        raise InventoryUnavailable(f"{op['base']}/models {available}; load the configured model {op['model']} on the "
+                                   "server, or select another available model with sofa init . --workflow chufu")
     return models[op["model"]]
 
 
 def ledger_status(repo):
     with closing(sqlite3.connect((state_dir(repo)/"ledger.db").as_uri()+"?mode=ro", uri=True)) as db:
         paused, = db.execute("SELECT paused FROM pool").fetchone()
-        active = db.execute("SELECT id FROM runs WHERE state NOT IN ('done','failed','cancelled')").fetchone()
+        active = [r[0] for r in db.execute("SELECT item FROM runs WHERE state NOT IN ('done','failed','cancelled')")]
         held = db.execute("SELECT key FROM holds LIMIT 1").fetchone()
-    return paused, active[0] if active else None, held[0] if held else None
+    return paused, active, held[0] if held else None
 
 
 class StaticModel:
@@ -107,7 +127,7 @@ class StaticModel:
         self.previous_tools = None
 
     def health(self, route):
-        if route["model"] != self.op["model"]:
+        if route["model"] != self.op["model"] or route["options"].get("deployment") != self.op.get("deployment"):
             raise Refused("route differs from the approved static model")
         self.strata = check_model(self.op).get("owned_by") == "strata"
         if self.research:
@@ -150,9 +170,20 @@ class StaticModel:
         def received(status, raw):
             self.log("provider.response", request=request, status=status, body=json_body(raw))
         wait = self.op["timeout"] if timeout is None else min(timeout, self.op["timeout"])
-        data, _ = local_json(url, {"X-Request-ID": request}, body, wait,
-                             on_response=received if self.log else None)
-        if data.get("model") != route["model"] or not data.get("id"):
+        try:
+            data, headers = local_json(url, {"X-Request-ID": request, **self.op.get("gateway_headers", {})}, body, wait,
+                                       on_response=received if self.log else None)
+        except HTTPError as exc:
+            if self.op.get("deployment") and exc.code in (401, 403, 404, 429):
+                raise NotDispatched(f"classification gateway refused request: HTTP {exc.code}") from exc
+            raise
+        actual = data.get("model")
+        if deployment := self.op.get("deployment"):
+            if headers.get("x-litellm-model-id") != deployment:
+                raise Refused("classification gateway returned a different or missing deployment ID")
+            if isinstance(actual, str):
+                actual = actual.removeprefix("openrouter/")
+        if actual != route["model"] or not data.get("id"):
             raise Refused("missing provider receipt or response from a different model")
         return (data["id"], route, data["usage"]["prompt_tokens"], data["usage"]["completion_tokens"], data["choices"])
 
@@ -206,6 +237,11 @@ def plan(repo, private, log, path):
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     process, step = os.environ["SOFA_STEP"].split(".")
+    slot = os.environ.get("SOFA_CLASSIFIER_SLOT") or None
+    pooled = bool(op.get("classifier_deployments")) and (process, step) == ("internal-intake", "separate-defects")
+    if pooled != bool(slot):
+        raise Refused("worker classification slot does not match the approved workflow")
+    op = select_model(private, op, slot)
 
     def pinned(name):
         data = files[name].read_bytes()
@@ -219,16 +255,20 @@ def plan(repo, private, log, path):
                     host_limits=dict(cpu=1, memory_bytes=64<<20, workspace_bytes=64<<20,
                                      min_free_memory_bytes=128<<20, min_free_disk_bytes=256<<20))
     bundle = bundle_for_step(settings, p, versions, stamp, pinned, process, step, op["owner"])
+    if deployment := op.get("deployment"):
+        route, = bundle["routes"]
+        bundle["routes"] = [{**route, "provider": "openrouter", "options": {"deployment": deployment}}]
     bundle["final_answer_reserve_seconds"] = op.get("final_answer_reserve_seconds", 0)
     bundle["prompt"] += "\nUse the shortest answer that satisfies this step. Don't repeat the issue or omit required evidence."
     research = step in CLASSIFIERS
     model = StaticModel(op, log, schema=classification_schema(bundle) if step == "separate-defects" else None,
                         research=research)
-    with serving(repo, os.environ) as store:
+    serve_store = partial(serving, repo, os.environ)
+    with serve_store() as store:
         dispatch(Ledger(private/"ledger.db"), store, LocalTraces(private), model, bundle,
                  routes=bundle["routes"], output_cap=op.get("output"), checkout=repo, state=private,
                  transport=partial(run_turn, record=log), owned=(os.environ["SOFA_ISSUE_ID"], ACTOR), record=log,
-                 step_log=path, research=research)
+                 step_log=path, research=research, reopen_store=serve_store, classifier_slot=slot)
 
 
 def check_research(op):

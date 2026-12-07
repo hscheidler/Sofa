@@ -38,6 +38,7 @@ def install(source, prefix):
         put(src, share / "workflows" / src.name)
     put(source / "defaults/static.json", share / "models/static.json")
     put(source / "defaults/planner-timing.json", share / "models/planner-timing.json")
+    put(source / "gateway/strata.yaml", share / "gateway/strata.yaml")
     put(source / "bin/sofa", prefix / "bin/sofa", 0o755)
 
 

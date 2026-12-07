@@ -16,13 +16,14 @@ import subprocess
 import sys
 import time
 from contextlib import ExitStack, nullcontext, redirect_stderr
+from dataclasses import dataclass
 from pathlib import Path
 
 from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
 from .beads import BeadsError
 from .project import command, project_store
-from .project_config import WORKFLOWS, local_file, read_json, selection, state_dir, write_json
-from .ledger import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_local_pin
+from .project_config import WORKFLOWS, local_file, project_models, read_json, selection, state_dir, write_json
+from .ledger import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
 PREFIX = "sofa:step:"
@@ -198,13 +199,14 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
         return
     ledger = Ledger(state_dir(repo)/"ledger.db")
     with ledger.transaction() as db:
-        run = db.execute("SELECT id,item,pin,state,report FROM runs WHERE state NOT IN ('done','failed','cancelled')").fetchone()
+        query = "SELECT id,item,pin,state,report FROM runs WHERE state NOT IN ('done','failed','cancelled')"
+        run = db.execute(query+" AND item=?", (active[0],)).fetchone() if active else db.execute(query).fetchone()
         paused, = db.execute("SELECT paused FROM pool").fetchone()
         held = db.execute("SELECT key FROM holds LIMIT 1").fetchone()
     if run:
         pin = json.loads(run["pin"])
         iid, name = run["item"], pin.get("process", "")+"."+pin["step"]
-        if not project_local_pin(pin) or name not in steps or (active and active != (iid, name)):
+        if not project_flat_rate_pin(pin) or name not in steps or (active and active != (iid, name)):
             raise Refused("outstanding reservation does not match this project workflow")
         if run["state"] == "publishing":
             from .project import serving
@@ -213,7 +215,7 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
             with serving(repo, env) as store:
                 publish(ledger, store, LocalTraces(state_dir(repo)), run["id"])
             activity("step.publication_replayed", issue=iid, step=name, run=run["id"])
-            return
+            return "step.completed", None
     elif active:
         iid, name = active
     else:
@@ -238,7 +240,7 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     if run:
         ledger.retire_local_attempt(run["id"], unavailable or reason)
         activity("step.reservation_retired", issue=iid, step=name, run=run["id"], reason=unavailable or reason)
-    return unavailable
+    return ("step.deferred", unavailable) if unavailable and not forced else ("step.failed", reason)
 
 
 def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg: None):
@@ -260,7 +262,7 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         steps = None
     if steps and any("queue" in spec for spec in steps.values()):
         try:
-            from .project_planner import health as planner_health
+            from .project_planner import InventoryUnavailable, health as planner_health
             progress("Checking OpenCode on PATH")
             if not shutil.which("opencode", path=env["PATH"]):
                 raise Refused("install OpenCode or put opencode on PATH")
@@ -269,10 +271,27 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
             research = any(s.get("cursor") in CLASSIFIERS for s in steps.values())
             if research:
                 progress("Checking approval for source research and the offline read-only shell")
-            model, paused, reservation, hold = planner_health(repo, research=research)
+            pool = next((s["slots"] for s in steps.values() if s.get("slots")), [])
+            availability = {}
+            for slot in pool or [None]:
+                try:
+                    model, paused, reservation, hold = planner_health(repo, research=research, slot=slot)
+                except InventoryUnavailable as exc:
+                    if not pool:
+                        raise
+                    availability[slot] = {"ok": False, "error": str(exc)}
+                else:
+                    availability[model] = {"ok": True}
+            if not any(m["ok"] for m in availability.values()):
+                raise Refused("no available classification slots: " + json.dumps(availability))
             if paused or hold or (reservation and not current):
                 raise Refused(f"inspect planning ledger: {paused or hold or reservation}")
-            health["planner"] = {"ok": True, "model": model}
+            health["planner"] = {"ok": True, "model": pool[0] if pool else model}
+            if pool:
+                health["planner"]["classification_pool"] = availability
+            providers = project_models(repo, read_json(path)["models"]).get("providers")
+            if providers:
+                health["planner"]["registered_providers"] = providers
         except ERRORS as exc:
             health["planner"] = {"ok": False, "error": str(exc)}
     if steps and health["beads_dolt"]["ok"]:
@@ -304,11 +323,28 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                 ready=count, health=health)
 
 
+@dataclass
+class Worker:
+    info: dict
+    deadline: float
+    retries: list
+    process: subprocess.Popen | None = None
+
+    def cancel(self):
+        if self.process is not None and self.process.poll() is None:
+            self.process.kill()
+            self.process.wait()
+
+
 class Controller:
     def __init__(self, repo, env, steps):
         self.repo, self.env, self.steps = repo, env, steps
         self.started = time.monotonic()
-        self.active = self.process = self.error = None
+        self.workers = {}
+        self.unavailable = {}
+        self.pool_models = {m for s in steps.values() for m in s.get("slots", [])}
+        self.last_slot = None
+        self.error = None
         self.draining = False
         self.idle = False
         self.poll_at = 0
@@ -317,22 +353,23 @@ class Controller:
         return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
                     log=self.env["SOFA_CONTROLLER_LOG"], step_logs=self.env["SOFA_STEP_LOG_DIR"],
                     uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
-                    active_steps=[self.active] if self.active else [])
+                    active_steps=[w.info for w in self.workers.values()],
+                    **({"unavailable_models": {m: reason for m, (_, reason) in self.unavailable.items()}}
+                       if self.unavailable else {}))
 
     def cancel(self):
-        if self.process is not None and self.process.poll() is None:
-            # Only the child created for this step; killing its namespace init also kills detached descendants.
-            self.process.kill()
-            self.process.wait()
+        for worker in self.workers.values():
+            worker.cancel()
 
-    def finish(self, failure=None, *, forced=False):
-        name, iid = self.active["step"], self.active["issue"]
+    def finish(self, worker, failure=None, *, forced=False):
+        info = worker.info
+        name, iid = info["step"], info["issue"]
         planner = "queue" in self.steps[name]
-        deferred = None
+        outcome = "step.failed" if failure else "step.completed"
         if failure:
             if planner:
-                deferred = recover_planning_attempt(self.repo, self.env, self.steps, active=(iid, name),
-                                                    reason=failure, forced=forced)
+                outcome, failure = recover_planning_attempt(self.repo, self.env, self.steps, active=(iid, name),
+                                                            reason=failure, forced=forced)
             else:
                 row, = json.loads(bd(self.repo, self.env, "show", iid, "--json"))
                 failed_issue(self.repo, self.env, row, name, failure, forced=forced)
@@ -340,56 +377,100 @@ class Controller:
             args = ["update", iid, "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", ""]
             nxt = self.steps[name]["next"]
             args += ["--remove-label", PREFIX+name, "--status", "open" if nxt else "closed"]
-            for label in self.retries:
+            for label in worker.retries:
                 args += ["--remove-label", label]
             if nxt:
                 args += ["--add-label", PREFIX+nxt]
             bd(self.repo, self.env, *args)
-        outcome = "step.failed" if failure else "step.completed"
-        if deferred and not forced:
-            outcome, failure, self.error = "step.deferred", deferred, deferred
-            activity("controller.paused", error=deferred, active=self.active)
+        if outcome == "step.deferred":
+            if info.get("model") in self.pool_models:
+                self.defer_model(info["model"], failure)
+            else:
+                self.error = failure
+                activity("controller.paused", error=failure, active=info)
         if planner:
-            record(Path(self.active["step_log"]), outcome, reason=failure)
-        activity(outcome, **self.active, reason=failure)
-        self.active = self.process = None
+            record(Path(info["step_log"]), outcome, reason=failure)
+        activity(outcome, **info, reason=failure)
+        del self.workers[iid]
+
+    def defer_model(self, model, reason):
+        self.unavailable[model] = (time.monotonic()+60, reason)
+        activity("model.deferred", model=model, reason=reason, retry_seconds=60)
 
     def advance(self, force=False):
-        if self.active:
-            name = self.active["step"]
-            if self.process is not None and (rc := self.process.poll()) is not None:
-                self.finish(f"Sofa step {name} exited {rc}" if rc else None)
-            elif force or time.monotonic() >= self.deadline:
-                self.cancel()
-                self.finish("Sofa step interrupted: " + ("forced shutdown" if force else "deadline exceeded"), forced=force)
-            return
+        for worker in list(self.workers.values()):
+            name = worker.info["step"]
+            if worker.process is not None and (rc := worker.process.poll()) is not None:
+                failure = f"Sofa step {name} exited {rc}" if rc else None
+                interrupted = False
+            elif force or time.monotonic() >= worker.deadline:
+                worker.cancel()
+                failure = "Sofa step interrupted: " + ("forced shutdown" if force else "deadline exceeded")
+                interrupted = force
+            else:
+                continue
+            try:
+                self.finish(worker, failure, forced=interrupted)
+            except ERRORS as exc:
+                # This child has exited; retain durable state for relaunch and keep supervising its peers.
+                self.error = str(exc)
+                activity("controller.paused", error=self.error, active=worker.info)
+                del self.workers[worker.info["issue"]]
         if self.draining or self.error or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
         for name, spec in self.steps.items():
+            slots = spec.get("slots", [])
+            if self.workers and (not slots or any(w.info["step"] != name for w in self.workers.values())):
+                continue
+            occupied = {w.info.get("model") for w in self.workers.values()}
+            available = [s for s in slots if s not in occupied and
+                         (s not in self.unavailable or self.unavailable[s][0] <= time.monotonic())]
+            if self.last_slot in available and len(available) > 1:
+                pos = slots.index(self.last_slot) + 1
+                available = [s for s in slots[pos:]+slots[:pos] if s in available]
+            if slots and not available:
+                continue
+            if not slots and self.unavailable.get(spec.get("model"), (0,))[0] > time.monotonic():
+                continue
             # bd ready --claim can report an empty queue as a CLI error; don't claim absent offers.
             if not ready(self.repo, self.env, self.steps, name):
                 continue
+            model = spec.get("model")
             if "queue" in spec:
-                from .project_planner import health
+                from .project_planner import InventoryUnavailable, health
                 from .research import CLASSIFIERS
-                _, paused, reservation, hold = health(self.repo, research=spec["cursor"] in CLASSIFIERS)
-                if blocker := paused or hold or reservation:
-                    raise Refused(f"inspect planning ledger: {blocker}")
+                for slot in available if slots else [None]:
+                    try:
+                        model, paused, reservations, hold = health(self.repo, research=spec["cursor"] in CLASSIFIERS,
+                                                                  slot=slot)
+                    except InventoryUnavailable as exc:
+                        if not self.pool_models:
+                            raise
+                        self.defer_model(slot or spec["model"], str(exc))
+                        continue
+                    if blocker := paused or hold or (set(reservations) - self.workers.keys()):
+                        raise Refused(f"inspect planning ledger: {blocker}")
+                    self.unavailable.pop(model, None)
+                    break
+                else:
+                    continue
+            planner = "queue" in spec
+            path = new_step_log(Path(self.env["SOFA_STEP_LOG_DIR"]), planner)
             issues = ready(self.repo, self.env, self.steps, name, claim=True)
             if not issues:
+                path.unlink()
                 continue
             issue, = issues
             self.idle = False
-            self.retries = [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")]
-            planner = "queue" in spec
-            path = new_step_log(Path(self.env["SOFA_STEP_LOG_DIR"]), planner)
-            self.active = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path))
-            activity("issue.claimed", **self.active, title=issue["title"])
-            record(path, "issue.claimed", **self.active, title=issue["title"], workflow_version=version(self.steps),
-                   model=spec.get("model"), skill=spec.get("skill"), skill_source=spec.get("skill_source"),
+            info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model)
+            worker = Worker(info, time.monotonic() + spec["timeout_seconds"],
+                            [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")])
+            self.workers[issue["id"]] = worker
+            activity("issue.claimed", **info, title=issue["title"])
+            record(path, "issue.claimed", **info, title=issue["title"], workflow_version=version(self.steps),
+                   skill=spec.get("skill"), skill_source=spec.get("skill_source"),
                    skill_version=spec.get("skill_version"))
-            self.deadline = time.monotonic() + spec["timeout_seconds"]
             owner = os.getpid()
             def die_with_controller():
                 # Linux PR_SET_PDEATHSIG. Also cover parent exit between fork and setting the signal.
@@ -399,16 +480,20 @@ class Controller:
                 argv = ([sys.executable, "-I", str(Path(sys.argv[0]).resolve()), "_plan", str(self.repo)]
                         if "queue" in spec else spec["command"])
                 with nullcontext() if planner else path.open("ab") as output:
-                    self.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
+                    worker.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
                         env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
+                             "SOFA_CLASSIFIER_SLOT": model if slots else "",
                              "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", "")},
                         stdin=subprocess.DEVNULL, stdout=output, stderr=output, preexec_fn=die_with_controller)
-                activity("step.started", **self.active, pid=self.process.pid, timeout_seconds=spec["timeout_seconds"])
+                activity("step.started", **info, pid=worker.process.pid, timeout_seconds=spec["timeout_seconds"])
             except (OSError, subprocess.SubprocessError):
-                self.finish("Sofa could not start this step; inspect the controller log")
+                self.finish(worker, "Sofa could not start this step; inspect the controller log")
                 raise
+            if slots:
+                self.last_slot = model
+                self.poll_at = 0  # Fill the next free model slot without waiting for this issue's completion.
             return
-        if not self.idle:
+        if not self.idle and not self.workers:
             activity("queue.idle", reason="no eligible issue")
             self.idle = True
 
@@ -450,7 +535,9 @@ def serve(repo, env, profile, notify, listener_fd):
                         else:
                             watch = False
                         if action in ("shutdown", "force"):
-                            activity("controller.draining", mode=action, active=c.active)
+                            active = c.status()["active_steps"]
+                            activity("controller.draining", mode=action, active=active[0] if active else None,
+                                     active_steps=active)
                             c.draining = True
                             force = action == "force"
                             if watch:
@@ -464,13 +551,13 @@ def serve(repo, env, profile, notify, listener_fd):
                     finally:
                         if client is not None:
                             client.close()
-                if not c.error or force:
+                if not c.error or c.workers or force:
                     try:
                         c.advance(force)
                     except ERRORS as exc:
                         c.error = str(exc)
-                        activity("controller.paused", error=c.error, active=c.active)
-                if c.draining and (not c.active or c.error and (not c.process or c.process.poll() is not None)):
+                        activity("controller.paused", error=c.error, active=c.status()["active_steps"])
+                if c.draining and not c.workers:
                     break
         finally:
             c.cancel()
@@ -558,7 +645,8 @@ def launch(repo, env, profile, step_logs, log, progress):
                     project_store(repo, env, initialize=False, progress=progress, rollback=rollback)
                     progress("Checking for interrupted planner reservations and orphaned Beads claims")
                     with redirect_stderr(output):
-                        recover_planning_attempt(repo, env, steps)
+                        while recover_planning_attempt(repo, env, steps):
+                            pass
                         for row in json.loads(bd(repo, env, "list", "--status", "in_progress", "--assignee", ACTOR,
                                                  "--limit", "0", "--json")) or []:
                             bd(repo, env, "update", row["id"], "--if-assignee", ACTOR, "--if-status", "in_progress",

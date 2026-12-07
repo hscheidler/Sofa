@@ -17,6 +17,133 @@ from test_runner import answer
 
 
 class ProjectPlanner(unittest.TestCase):
+    def test_pool_drains_distinct_claims_and_keeps_malformed_reply(self):
+        from sofa.controller import request
+        from sofa.project_config import write_json
+
+        hosted = "nvidia/nemotron-3-ultra-550b-a55b:free"
+        selected = ("local-fixture", hosted)
+        busy = {name: threading.Event() for name in selected}
+        release = threading.Event()
+        evidence = {}
+
+        class Fixture(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, body):
+                self.send_response(200)
+                self.send_header("x-litellm-model-id", "openrouter-nemotron-3-ultra-550b-a55b-free")
+                self.end_headers()
+                self.wfile.write(json.dumps(body).encode())
+
+            def do_GET(self):
+                self.reply({"data": [{"id": name} for name in selected]})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                model = body["model"]
+                if self.headers.get("Authorization") != ("Bearer fixture-client-key" if model == hosted else None):
+                    return self.send_error(403)
+                rid = self.headers["X-Request-ID"]
+                if body.get("tools"):
+                    busy[model].set()
+                    if not release.wait(50):
+                        return self.send_error(503)
+                    msg = dict(role="assistant", tool_calls=[dict(id=rid, type="function", function=dict(
+                        name="inspect_source", arguments=json.dumps(dict(command="cat fixture.txt", then_answer=True))))])
+                    finish = "tool_calls"
+                else:
+                    evidence[model] = [json.loads(m["content"])["output"].strip() for m in body["messages"]
+                                       if m["role"] == "tool"]
+                    msg = dict(role="assistant", content="malformed fixture" if model == hosted else json.dumps(answer()))
+                    finish = "stop"
+                self.reply(dict(model=model, id="fixture-"+rid, usage=dict(prompt_tokens=40, completion_tokens=20),
+                                choices=[dict(finish_reason=finish, message=msg)]))
+
+        with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            root = Path(tmp)
+            repo = root/"repo"
+            repo.mkdir()
+            home = root/"home"
+            home.mkdir()
+            prefix = root/"tools"
+            cli = prefix/"bin/sofa"
+            env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home/".config"),
+                       XDG_STATE_HOME=str(home/"state"), DO_NOT_TRACK="1")
+
+            def run(*argv, stdin=None, check=True):
+                p = subprocess.run(argv, cwd=repo, env=env, input=stdin, text=True, capture_output=True, timeout=120)
+                if check:
+                    self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
+                return p
+
+            try:
+                run(sys.executable, Path(__file__).resolve().parents[1]/"install.py", "--prefix", prefix)
+                run("git", "init", "-q")
+                (repo/"TODO.md").write_text("# Fixture\n- First synthetic request\n- Second synthetic request\n")
+                (repo/"fixture.txt").write_text("Public test marker\n")
+                run("git", "add", ".")
+                run("git", "-c", "user.name=test", "-c", "user.email=test@invalid", "commit", "-qm", "test")
+                base = f"http://127.0.0.1:{server.server_port}/v1"
+                setup = base+"\n1\n\n120\n15\n"
+                run(cli, "init", ".", "--workflow", "chufu", stdin=setup+"yes\n")
+                operator, = (home/"state").glob("sofa/projects/*/operator.json")
+                keyfile = operator.with_name("classifier-gateway.key")
+                keyfile.write_text("fixture-client-key\n")
+                keyfile.chmod(0o600)
+                cfg_path = repo/".sofa/project.json"
+                cfg = json.loads(cfg_path.read_text())
+                cfg["models"].update(providers={"openrouter": [hosted]}, classifiers=[hosted])
+                write_json(cfg_path, cfg)
+                self.assertIn("approved binding", run(cli, "launch", ".", check=False).stderr)
+                run(cli, "init", ".", "--workflow", "chufu", stdin=setup+base+"\nyes\n")
+                run(cli, "import-chufu-todo", ".")
+                launch = json.loads(run(cli, "launch", ".").stdout)
+                for name in selected:
+                    self.assertTrue(busy[name].wait(40), Path(launch["log"]).read_text()[-4000:])
+                active = request(repo, "status")["active_steps"]
+                self.assertEqual({s["model"] for s in active}, set(selected))
+                self.assertEqual(len({s["issue"] for s in active}), 2)
+                with subprocess.Popen([cli, "shutdown", "."], cwd=repo, env=env, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True) as drain:
+                    try:
+                        until = time.monotonic()+10
+                        while request(repo, "status")["state"] != "draining":
+                            self.assertLess(time.monotonic(), until)
+                            time.sleep(.1)
+                    finally:
+                        release.set()
+                    out, err = drain.communicate(timeout=50)
+                    self.assertEqual(drain.returncode, 0, err)
+                    self.assertEqual(json.loads(out)["state"], "stopped")
+                self.assertEqual(evidence, dict.fromkeys(selected, ["Public test marker"]))
+                for s in active:
+                    path = Path(s["step_log"])
+                    transcript = path.read_text()
+                    self.assertNotIn("fixture-client-key", transcript)
+                    events = [json.loads(line) for line in transcript.splitlines()]
+                    bad = s["model"] == hosted
+                    self.assertEqual(events[-1]["event"], "step.failed" if bad else "step.completed")
+                    self.assertEqual(path.with_suffix(".retro.jsonl").exists(), not bad)
+                    self.assertEqual(sum(r["event"] == "provider.response" for r in events), 2)
+                    issue, = json.loads(run("bd", "--sandbox", "show", s["issue"], "--json").stdout)
+                    if bad:
+                        self.assertIn("malformed fixture", path.read_text())
+                        self.assertIn("sofa:retry:internal-intake.separate-defects:1", issue["labels"])
+                    else:
+                        self.assertEqual(issue["metadata"]["sofa"]["work_class"], answer()["work_class"])
+            finally:
+                release.set()
+                if cli.is_file():
+                    run(cli, "shutdown", ".", "--force", check=False)
+                if (repo/".beads").exists():
+                    run("bd", "--sandbox", "dolt", "stop", check=False)
+                server.shutdown()
+                thread.join()
+
     def test_init_and_dispatch(self):
         calls = []
         bodies = []
@@ -64,7 +191,12 @@ class ProjectPlanner(unittest.TestCase):
                         usage=dict(prompt_tokens=42, completion_tokens=73),
                         choices=[dict(finish_reason="tool_calls", message=msg)]))
                 value = dict(answer(), work_class="other", evidence="fixture-evidence-"+str(len(calls)))
-                if "response_format" not in body:
+                if "response_format" in body:
+                    # Leave the worker's bd serve pointing at the old proxy, as after an idle shutdown.
+                    run("bd", "--sandbox", "dolt", "stop")
+                    value["retrospective"]["notes"] = ""
+                    value["handover"]["invariants_note"] = "extra context"
+                else:
                     value["decision"] = "unique"
                 self.reply(dict(id="completion-"+str(len(calls)), model=body["model"],
                     usage=dict(prompt_tokens=42, completion_tokens=73),
@@ -112,6 +244,13 @@ class ProjectPlanner(unittest.TestCase):
                 self.assertIn("2. b", setup.stdout)
                 self.assertNotIn("output tokens", setup.stdout)
                 config = repo/".sofa/project.json"
+                registered = {"openrouter": ["deepseek/deepseek-v4.1-flash-1017",
+                              "nvidia/nemotron-3-ultra-550b-a55b:free", "baidu/ernie-5.5-flash-preview:free"]}
+                cfg = json.loads(config.read_text())
+                cfg["models"]["providers"] = registered
+                config.write_text(json.dumps(cfg))
+                run(cli, "init", ".", "--workflow", "chufu", stdin=base+"\n2\n\n150\n45\nyes\n")
+                self.assertEqual(json.loads(config.read_text())["models"], {"planner": "b", "providers": registered})
                 before = config.read_bytes()
                 run(cli, "init", ".")
                 self.assertEqual(config.read_bytes(), before)
@@ -119,6 +258,7 @@ class ProjectPlanner(unittest.TestCase):
                 self.assertEqual(calls, [])
                 run(cli, "import-chufu-todo", ".")
                 status = json.loads(run(cli, "status", ".").stdout)
+                self.assertEqual(status["health"]["planner"], {"ok": True, "model": "b", "registered_providers": registered})
                 self.assertEqual(status["ready"], 1)
                 models.clear()
                 p = run(cli, "status", ".", check=False)
@@ -182,13 +322,13 @@ class ProjectPlanner(unittest.TestCase):
                 transcript_dir = root/"custom transcripts"
                 run(cli, "launch", ".", "--step-logs", transcript_dir)
                 deadline = time.monotonic()+90
-                while time.monotonic() < deadline:
-                    rows = json.loads(run("bd", "--sandbox", "list", "--all", "--json").stdout)
-                    if rows[0]["status"] == "closed":
-                        break
-                    if "sofa:needs-inspection" in rows[0].get("labels", []) or "sofa:q-failed-work" in rows[0].get("labels", []):
-                        break
-                    time.sleep(.5)
+                # Poll the ledger, not bd: a CLI read can wake Dolt during the deliberate proxy stop.
+                with sqlite3.connect(ledger.uri, uri=True) as db:
+                    while time.monotonic() < deadline:
+                        if db.execute("SELECT 1 FROM runs WHERE item=? AND step='dedupe' AND state='done'", (iid,)).fetchone():
+                            break
+                        time.sleep(.5)
+                rows = json.loads(run("bd", "--sandbox", "list", "--all", "--json").stdout)
                 self.assertEqual(rows[0]["status"], "closed", Path(status["log"]).read_text()[-3000:])
                 self.assertEqual(calls, ["b"]*5)
                 self.assertIn("SOURCE_MARKER = 748", bodies[3]["messages"][-2]["content"])
@@ -225,6 +365,7 @@ class ProjectPlanner(unittest.TestCase):
                         self.assertEqual(header["skill"], "route-work-item")
                         self.assertEqual(first["body"]["tools"][0]["function"]["name"], "inspect_source")
                         if i == 1:
+                            self.assertIn("db_unavailable", get("beads.publication_retry")["reason"])
                             requests = [e for e in events if e["event"] == "provider.request"]
                             self.assertEqual(len(requests), 3)
                             self.assertIn("Stop research when 45 seconds remain", requests[0]["body"]["messages"][-1]["content"])

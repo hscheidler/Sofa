@@ -1,4 +1,4 @@
-"""Chufu's single-slot budget ledger. An uncertain request keeps its reservation."""
+"""Chufu's metered step ledger. An uncertain request keeps its reservation."""
 
 import argparse
 import json
@@ -43,10 +43,24 @@ PROJECT_ACTOR = "sofa-project-controller"
 MODEL_UNAVAILABLE = "planner unavailable before inference: "
 
 
-def project_local_pin(pin):
+def zero_rate(route):
+    return route["input_usd_per_token"] == route["output_usd_per_token"] == 0
+
+
+def classifier_pin(pin):
+    routes = pin.get("routes", [])
+    if not (pin.get("classifier_slot") and pin.get("claim_actor") == PROJECT_ACTOR and
+            pin.get("process") == "internal-intake" and pin.get("step") == "separate-defects" and
+            len(routes) == 1 and pin["classifier_slot"] == routes[0]["model"] and zero_rate(routes[0])):
+        return False
+    r = routes[0]
+    return r["provider"] == "strata" or (r["provider"] == "openrouter" and r["model"].endswith(":free")
+                                         and bool(r["options"].get("deployment")))
+
+
+def project_flat_rate_pin(pin):
     return (pin.get("claim_actor") == PROJECT_ACTOR and pin.get("routes") and
-            all(s["provider"] == "strata" and s["input_usd_per_token"] == s["output_usd_per_token"] == 0
-                for s in pin["routes"]))
+            (all(s["provider"] == "strata" and zero_rate(s) for s in pin["routes"]) or classifier_pin(pin)))
 
 
 class Ledger:
@@ -142,16 +156,30 @@ class Ledger:
                               and p["item"] == event["item"] and event["state"] == "running"]
                 if not candidates:
                     raise Refused("recovery event owns Chufu slot: " + event["id"])
-            if db.execute("SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')").fetchone():
-                raise Refused("Chufu slot occupied; reconcile or publish the active run first")
+            active = [json.loads(row[0]) for row in db.execute(
+                "SELECT pin FROM runs WHERE state NOT IN ('done','failed','cancelled')")]
             spent, = db.execute("SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run "
                                 "WHERE period=?", (p["period"],)).fetchone()
             for pin in candidates:
                 ceiling = units(pin["reserve_usd"])
+                pooled = "classifier_slot" in pin
+                if pooled and (not classifier_pin(pin) or ceiling or pin.get("recovery_event")):
+                    raise Refused("invalid project classification slot")
+                if active and (not pooled or any(not classifier_pin(q) or q["version"] != pin["version"] or
+                        q["classifier_slot"] == pin["classifier_slot"] or q["item"] == pin["item"] for q in active)):
+                    raise Refused("Chufu slot occupied; reconcile or publish the active run first")
                 if not all(type(pin[k]) is int and pin[k] > 0 for k in ("tokens", "iterations")):
                     raise ValueError("step requires finite positive token and iteration limits")
                 if spent + ceiling > p["hard"]:
                     continue
+                if pooled:
+                    # Upgrade only on opt-in, under the same write lock as admission. Non-pool work remains exclusive.
+                    db.execute("DROP INDEX IF EXISTS slot")
+                    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS active_model ON runs("
+                               "COALESCE(json_extract(pin,'$.classifier_slot'),'')) "
+                               "WHERE state NOT IN ('done','failed','cancelled')")
+                    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS active_item ON runs(item) "
+                               "WHERE state NOT IN ('done','failed','cancelled')")
                 run = uuid.uuid4().hex
                 pin = {**pin, "session": "ses_" + run}
                 db.execute("INSERT INTO runs(id,item,family,step,pin,period,ceiling,tokens,iterations,"
@@ -217,9 +245,9 @@ class Ledger:
         """Keep the slot until the controller can return the claim without charging an issue retry."""
         with self.transaction() as db:
             row = db.execute("SELECT pin FROM runs WHERE id=? AND state='reserved' AND NOT EXISTS "
-                             "(SELECT 1 FROM requests WHERE run=?)", (run, run)).fetchone()
-            if not row or not project_local_pin(json.loads(row["pin"])):
-                raise Refused("cannot defer an unowned or dispatched run")
+                             "(SELECT 1 FROM requests WHERE run=? AND state='pending')", (run, run)).fetchone()
+            if not row or not project_flat_rate_pin(json.loads(row["pin"])):
+                raise Refused("cannot defer an unowned run or one with an outstanding request")
             db.execute("UPDATE runs SET report=? WHERE id=?", (MODEL_UNAVAILABLE + str(error), run))
 
     def retire_local_attempt(self, run, reason):
@@ -227,7 +255,7 @@ class Ledger:
         with self.transaction() as db:
             r = db.execute("SELECT state,pin FROM runs WHERE id=?", (run,)).fetchone()
             pin = json.loads(r["pin"]) if r else {}
-            if not r or r["state"] != "reserved" or not project_local_pin(pin):
+            if not r or r["state"] != "reserved" or not project_flat_rate_pin(pin):
                 raise Refused("cannot retire an unowned, priced or publishing attempt")
             pending = db.execute("SELECT id,route FROM requests WHERE run=? AND state='pending'", (run,)).fetchall()
             for q in pending:
@@ -280,7 +308,7 @@ class Ledger:
             if pending or count >= r["iterations"]:
                 raise Refused("pending request or step iteration limit")
             if max_output is None:
-                if route["provider"] != "strata" or route["input_usd_per_token"] or route["output_usd_per_token"]:
+                if not zero_rate(route) or (route["provider"] != "strata" and not classifier_pin(json.loads(r["pin"]))):
                     raise Refused("a priced request requires an explicit output reservation")
                 # Reserve the remaining local allowance for reconciliation, not as a generation setting.
                 max_output = min(route["max_output_tokens"], r["tokens"] - tokens - max_input)

@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
 from .beads import _NoRedirect
-from .ledger import Refused
+from .ledger import Refused, classifier_pin, zero_rate
 
 
 class NotDispatched(RuntimeError):
@@ -142,9 +142,10 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
     from .research import INSPECT, inspect
     researching = source is not None
     if researching:
-        if route["provider"] != "strata" or route["input_usd_per_token"] or route["output_usd_per_token"]:
-            raise Refused("source inspection requires the approved zero-rate local route")
-        research_left = ledger.get(run)["iterations"] - len(ledger.usage(run)) - 1
+        row = ledger.get(run)
+        if not zero_rate(route) or (route["provider"] != "strata" and not classifier_pin(json.loads(row["pin"]))):
+            raise Refused("source inspection requires an approved zero-rate classification route")
+        research_left = row["iterations"] - len(ledger.usage(run)) - 1
         if research_left < 1:
             raise Refused("classification needs at least one research request and one final answer request")
         messages = [*messages, {"role": "user", "content":
@@ -233,24 +234,40 @@ def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None,
         def log_message(self, *args):
             pass  # Never log the capability or the work item.
 
+        def deliver(self, write, *args):
+            try:
+                write(*args)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.close_connection = True
+                if record:
+                    record("bridge.disconnected", run=run)
+                return False
+            return True
+
+        def start_response(self, content_type, length=None):
+            self.response_started = True
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            if length is not None:
+                self.send_header("Content-Length", str(length))
+            return self.deliver(self.end_headers)
+
         def do_POST(self):
+            self.response_started = False
             if self.path != path + "/chat/completions":
-                self.send_error(403)
+                self.deliver(self.send_error, 403)
                 return
-            duplicate, state["used"] = state["used"], True
-            if duplicate and not record:
-                self.send_error(403)
+            if state["used"]:
+                if record:
+                    record("bridge.refused", run=run, status=403, reason="turn already used")
+                self.deliver(self.send_error, 403)
                 return
+            state["used"] = True
             try:
                 size = int(self.headers["Content-Length"])
                 if not 0 < size <= 4_000_000:
                     raise Refused("oversized model request")
-                raw = self.rfile.read(size)
-                if duplicate:
-                    record("bridge.refused", run=run, status=403, reason="turn already used")
-                    self.send_error(403)
-                    return
-                body = json.loads(raw)
+                body = json.loads(self.rfile.read(size))
                 if body["model"] != model or not isinstance(body["messages"], list):
                     raise Refused("OpenCode did not use pinned alias or valid messages")
                 # Forward only text messages; a provider cannot grant itself tools.
@@ -261,6 +278,12 @@ def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None,
                         raise Refused("only plain-text, tool-free one-step messages supported")
                     messages.append({"role": msg["role"], "content": msg["content"]})
                 output = cap if cap is not None else body.get("max_completion_tokens", body.get("max_tokens"))
+                streaming = body.get("stream")
+                if streaming:
+                    # OpenCode's header timeout is shorter than a long research turn.
+                    content_type = "text/event-stream"
+                    if not self.start_response(content_type):
+                        return
                 request, tin, tout, reply = _completion(ledger, run, route, gateway, messages, output,
                                                        source, record, state, deadline, final_reserve)
                 if (reply.get("role") != "assistant" or not isinstance(reply.get("content"), str)
@@ -268,7 +291,7 @@ def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None,
                     raise Refused("unexpected tools or non-text provider output")
                 envelope = {"id": "chatcmpl-" + request, "model": model, "created": 0}
                 usage = dict(prompt_tokens=tin, completion_tokens=tout, total_tokens=tin+tout)
-                if body.get("stream"):
+                if streaming:
                     data = b""
                     for delta, finish in ((reply, None), ({}, "stop")):
                         chunk = {**envelope, "object": "chat.completion.chunk", "choices": [
@@ -277,24 +300,21 @@ def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None,
                     usage_chunk = {**envelope, "object": "chat.completion.chunk", "choices": [], "usage": usage}
                     data += b"data: " + json.dumps(usage_chunk).encode() + b"\n\n"
                     data += b"data: [DONE]\n\n"
-                    content_type = "text/event-stream"
                 else:
                     data = json.dumps({**envelope, "object": "chat.completion", "usage": usage, "choices": [
                         {"index": 0, "message": reply, "finish_reason": "stop"}]}).encode()
                     content_type = "application/json"
-                if record:
+                    if not self.start_response(content_type, len(data)):
+                        return
+                if self.deliver(self.wfile.write, data) and record:
                     record("bridge.response", run=run, request=request, content_type=content_type)
-                self.send_response(200)
-                self.send_header("Content-Type", content_type)
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
             except Exception as exc:
                 # HTTPServer runs in a different thread: propagate the original failure to dispatch.
                 state["error"] = exc
                 if record:
                     record("bridge.error", run=run, error=f"{type(exc).__name__}: {exc}")
-                self.send_error(400, "turn refused")
+                if not self.response_started:
+                    self.deliver(self.send_error, 400, "turn refused")
 
     class Server(HTTPServer):
         def get_request(self):

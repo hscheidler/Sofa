@@ -101,6 +101,26 @@ class AccountingTests(unittest.TestCase):
         q, = self.ledger.usage(run)
         self.assertEqual((q["input"], q["output"], q["cost"]), (10, 6, 0))
 
+    def test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs(self):
+        extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
+        def candidate(item, route):
+            return {**pin("separate-defects", item=item, ceiling=0, routes=[route]), "version": "fixture",
+                    "process": "internal-intake", "claim_actor": PROJECT_ACTOR, "classifier_slot": route["model"]}
+        a, b = candidate("a", FREE), candidate("b", extra)
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            left, right = pool.map(lambda p: Ledger(self.path).admit([p]), (a, b))
+        for attempt in (candidate("a", extra), candidate("c", FREE), pin()):
+            with self.assertRaisesRegex(Refused, "slot occupied"):
+                self.ledger.admit([attempt])
+        self.ledger.cancel(right, "finish one worker")
+        for bad in (dict(b, step="implement"), dict(b, reserve_usd=.01), dict(b, claim_actor="elsewhere")):
+            with self.assertRaisesRegex(Refused, "invalid project classification slot"):
+                self.ledger.admit([bad])
+        with self.assertRaisesRegex(Refused, "slot occupied"):
+            self.ledger.admit([candidate("a", extra)])
+        self.assertTrue(self.ledger.admit([candidate("c", extra)]))
+        self.assertEqual(self.ledger.get(left)["state"], "reserved")
+
     def test_actual_identity_and_independence_on_fallback(self):
         self.spend("implement", 10, 10, ceiling=.1)
         variant = {**PRIMARY, "options": {"effort": "high"}}
@@ -153,6 +173,118 @@ class AccountingTests(unittest.TestCase):
         value["handover"].pop("verified")
         with self.assertRaisesRegex(ValueError, "incomplete handover"):
             result(json.dumps(value), bundle)
+
+    def test_reporting_blocks_accept_extra_fields_and_blank_free_text(self):
+        value = answer()
+        value["handover"].update(invariants_note={"unused": True}, decided=" \n")
+        value["retrospective"].update(notes="", extra="context")
+        bundle = {"classes": ["enhancement"], "dispositions": ["assessed", "clarification-needed"]}
+        self.assertEqual(result(json.dumps(value), bundle), answer())
+        for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7),
+                                    ("retrospective", "cheaper", "")):
+            with self.subTest(key=key), patch.dict(value[block], {key: invalid}):
+                with self.assertRaisesRegex(ValueError, rf"{block}\.{key}"):
+                    result(json.dumps(value), bundle)
+        value.update(disposition="clarification-needed")
+        value["handover"]["next"] = ""
+        with self.assertRaisesRegex(ValueError, "handover.next"):
+            result(json.dumps(value), bundle)
+        value["evidence"] = " "
+        with self.assertRaisesRegex(ValueError, "invalid category"):
+            result(json.dumps(value), bundle)
+
+    def test_publication_reconnect_is_bounded_and_only_for_db_unavailable(self):
+        from contextlib import nullcontext
+        from unittest.mock import Mock
+        from sofa.beads import BeadsError
+        from sofa.runner import publish
+
+        run = self.ledger.admit([pin(routes=[FREE], ceiling=0)])
+        rid = self.ledger.begin_request(run, FREE, 10, 10)
+        self.ledger.settle(rid, rid, FREE, 2, 1)
+        self.ledger.complete(run, answer())
+        old, fresh, traces = Mock(), Mock(), Mock()
+        recreate = Mock(side_effect=lambda: nullcontext(fresh))
+        unavailable = BeadsError("GET", "issues/task", 503, {"code": "db_unavailable"})
+        for code in ("overloaded", "db_unavailable"):
+            old.project_step.side_effect = BeadsError("GET", "issues/task", 503, {"code": code})
+            fresh.project_step.side_effect = unavailable
+            with self.assertRaises(BeadsError) as err:
+                publish(self.ledger, old, traces, run, reopen_store=recreate)
+            self.assertEqual(err.exception.code, code)
+            self.assertEqual(recreate.call_count, int(code == "db_unavailable"))
+            self.assertEqual(self.ledger.get(run)["state"], "publishing")
+        fresh.project_step.side_effect = None
+        publish(self.ledger, old, traces, run, reopen_store=recreate)
+        self.assertEqual(fresh.project_step.call_args, old.project_step.call_args)
+        self.assertEqual(self.ledger.get(run)["state"], "done")
+        self.assertEqual(len(self.ledger.usage(run)), 1)
+
+    def test_controller_reports_completed_after_replaying_publication(self):
+        from contextlib import nullcontext
+        from unittest.mock import Mock
+        from sofa.controller import Controller, Worker
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", .11, .22)
+        run = ledger.admit([{**pin(routes=[FREE], ceiling=0), "claim_actor": PROJECT_ACTOR, "process": "fixture"}])
+        rid = ledger.begin_request(run, FREE, 10, 10)
+        ledger.settle(rid, rid, FREE, 2, 1)
+        ledger.complete(run, answer())
+        name, path = "fixture.implement", repo/"step.jsonl"
+        controller = Controller(repo, {}, {name: {"queue": "fixture"}})
+        worker = Worker(dict(step=name, issue="task", step_log=str(path)), 0, [])
+        controller.workers["task"] = worker
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.project.serving", return_value=nullcontext(Mock())),
+              patch("sofa.project_planner.LocalTraces"), patch("sofa.controller.activity") as activity):
+            controller.finish(worker, "worker exited before publication was acknowledged")
+        self.assertEqual(ledger.get(run)["state"], "done")
+        self.assertEqual([c.args[0] for c in activity.call_args_list], ["step.publication_replayed", "step.completed"])
+        self.assertEqual(json.loads(path.read_text())["event"], "step.completed")
+
+    def test_pool_recovery_does_not_retire_a_live_peer(self):
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "internal-intake.separate-defects"
+        def reserve(item, model_route):
+            return ledger.admit([{**pin("separate-defects", item=item, ceiling=0, routes=[model_route]),
+                                  "claim_actor": PROJECT_ACTOR, "classifier_slot": model_route["model"],
+                                  "process": "internal-intake", "version": "test"}])
+        a = reserve("first", FREE)
+        extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
+        b = reserve("second", extra)
+        ledger.begin_request(a, FREE, 4, 4)
+        ledger.begin_request(b, extra, 4, 4)
+        with (patch("sofa.controller.state_dir", return_value=repo), patch("sofa.controller.activity"),
+              patch("sofa.controller.bd", side_effect=lambda repo, env, cmd, iid, *args:
+                    json.dumps([{"id": iid, "status": "in_progress", "assignee": PROJECT_ACTOR}])) as bd):
+            recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}}, active=("second", name))
+            self.assertEqual({call.args[3] for call in bd.call_args_list}, {"second"})
+        self.assertEqual((ledger.get(a)["state"], ledger.usage(a)[0]["state"]), ("reserved", "pending"))
+        self.assertEqual((ledger.get(b)["state"], ledger.usage(b)[0]["state"]), ("failed", "interrupted"))
+
+    def test_classifier_gateway_checks_deployment_and_distinguishes_rate_limits(self):
+        from urllib.error import HTTPError
+        from sofa.gateway import NotDispatched
+        from sofa.project_planner import StaticModel
+        extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
+        model = StaticModel(dict(base="http://127.0.0.1:4700/v1", model=extra["model"], deployment="test", timeout=5))
+        data = {"model": "openrouter/fixture:free", "id": "receipt", "usage": {"prompt_tokens": 4,
+                "completion_tokens": 2}, "choices": []}
+        with patch("sofa.project_planner.local_json") as upstream:
+            for headers in ({}, {"x-litellm-model-id": "substitute"}):
+                upstream.return_value = (data, headers)
+                with self.assertRaisesRegex(Refused, "deployment ID"):
+                    model.infer("request", extra, [], None)
+            upstream.return_value = (data, {"x-litellm-model-id": "test"})
+            self.assertEqual(model.infer("request", extra, [], None)[:4], ("receipt", extra, 4, 2))
+            for code in (429, 504):
+                upstream.side_effect = HTTPError("http://fixture", code, "", {}, None)
+                with self.assertRaises(NotDispatched if code == 429 else HTTPError):
+                    model.infer("request", extra, [], None)
 
     def test_invalid_classification_is_metered_even_if_schema_ignored(self):
         from sofa.gateway import bridge, local_json
@@ -286,6 +418,79 @@ class AccountingTests(unittest.TestCase):
         reply, = [e for e in rows if e["event"] == "provider.response"]
         self.assertEqual(reply["body"]["choices"][0]["message"]["tool_calls"], [tool])
         self.assertIn("bridge.error", [r["event"] for r in rows])
+
+    def test_stream_headers_do_not_wait_for_the_provider(self):
+        from threading import Event
+        from urllib.request import Request, urlopen
+        from unittest.mock import Mock
+        from sofa.gateway import bridge
+
+        headers_received = Event()
+        def infer(request, route, *args):
+            if not headers_received.wait(5):
+                raise AssertionError("client did not receive headers before completion")
+            return request, route, 4, 2, [dict(finish_reason="stop", message=dict(role="assistant", content="ok"))]
+
+        run = self.ledger.admit([pin(routes=[FREE], ceiling=0)])
+        body = json.dumps(dict(model="local", messages=[], stream=True)).encode()
+        with bridge(self.ledger, run, FREE, "local", Mock(infer=infer), 3) as (url, _):
+            with urlopen(Request(url+"/chat/completions", data=body), timeout=5) as response:
+                self.assertEqual((response.status, response.headers["Content-Type"]), (200, "text/event-stream"))
+                headers_received.set()
+                self.assertTrue(response.read().endswith(b"data: [DONE]\n\n"))
+
+    def test_disconnect_does_not_retry_writes_or_mask_provider_reset(self):
+        from contextlib import nullcontext
+        from http.client import RemoteDisconnected
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from unittest.mock import Mock
+        from sofa.gateway import bridge, local_json
+
+        for failure in (None, ConnectionResetError("upstream reset")):
+            with self.subTest(failure=failure):
+                run = self.ledger.admit([pin(routes=[FREE], ceiling=0)])
+                gateway, log = Mock(), Mock()
+                gateway.infer.return_value = ("receipt", FREE, 4, 2, [
+                    dict(finish_reason="stop", message=dict(role="assistant", content="ok"))])
+                gateway.infer.side_effect = failure
+                with (patch.object(BaseHTTPRequestHandler, "end_headers", side_effect=BrokenPipeError) as write,
+                      patch.object(HTTPServer, "handle_error") as traceback):
+                    with self.assertRaises(ConnectionResetError) if failure else nullcontext() as error:
+                        with bridge(self.ledger, run, FREE, "local", gateway, 3, record=log) as (url, _):
+                            with self.assertRaises(RemoteDisconnected):
+                                local_json(url+"/chat/completions", {}, dict(model="local", messages=[]), 5)
+                write.assert_called_once()
+                traceback.assert_not_called()
+                self.assertEqual([c.args[0] for c in log.call_args_list],
+                                 (["bridge.error"] if failure else []) + ["bridge.disconnected"])
+                usage, = self.ledger.usage(run)
+                if failure:
+                    self.assertIs(error.exception, failure)
+                    self.assertEqual(usage["state"], "pending")
+                else:
+                    self.assertEqual((usage["state"], usage["receipt"], usage["output"]), ("settled", "receipt", 2))
+                    self.ledger.cancel(run, "client disconnected")
+
+    def test_failed_stream_closes_without_a_second_status_or_inference(self):
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+        from unittest.mock import Mock
+        from sofa.gateway import bridge
+
+        gateway = Mock()
+        gateway.infer.side_effect = ConnectionResetError("provider reset")
+        run = self.ledger.admit([pin(routes=[FREE], ceiling=0)])
+        body = json.dumps(dict(model="local", messages=[], stream=True)).encode()
+        with self.assertRaisesRegex(ConnectionResetError, "provider reset"):
+            with bridge(self.ledger, run, FREE, "local", gateway, 3) as (url, _):
+                request = Request(url+"/chat/completions", data=body)
+                with urlopen(request, timeout=5) as response:
+                    self.assertEqual((response.status, response.read()), (200, b""))
+                with self.assertRaises(HTTPError) as duplicate:
+                    urlopen(request, timeout=5)
+                self.assertEqual(duplicate.exception.code, 403)
+                duplicate.exception.close()
+        gateway.infer.assert_called_once()
 
     def test_research_reserves_final_request_and_never_executes_text(self):
         from unittest.mock import Mock

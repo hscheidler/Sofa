@@ -228,10 +228,14 @@ installed globally. OpenCode sees only the `sofa` provider and a pinned
 bridge, **not** port 8080. The bridge selects the LiteLLM deployment and
 accounts for the request.
 
-### OpenRouter Gemma through LiteLLM
+### OpenRouter through LiteLLM
 
 The same [gateway config](gateway/strata.yaml) defines `gemma-4-31b-free`,
 pinned to `openrouter/google/gemma-4-31b-it:free` with no paid fallback.
+It also exposes DeepSeek V4.1 Flash 1017, Nemotron 3 Ultra (free), and ERNIE
+5.5 Flash Preview (free) under their exact OpenRouter model IDs. The latter
+two pin zero input/output price; DeepSeek's configured maxima are $0.02 input
+and $0.20 output per million tokens. None are automatic planner fallbacks.
 Set `OPENROUTER_API_KEY` for the **process that starts LiteLLM**, not for the
 OpenCode client. If you launch LiteLLM manually in a container, run this in
 the container's Bash terminal, then launch the proxy from that same terminal:

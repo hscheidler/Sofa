@@ -10,6 +10,7 @@ from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 
+from .beads import BeadsError
 from .gateway import BudgetExceeded, NotDispatched, bridge
 from .ledger import HardLimit, Refused, encode, identity
 from .sandbox import CAPACITY_PROBE
@@ -151,15 +152,21 @@ def result(text, bundle):
         raise ValueError("invalid category-only result")
     for name, fields in FIELDS.items():
         block = value.get(name)
-        if not isinstance(block, dict) or set(block) != set(fields) or not all(
-                isinstance(v, str) and v.strip() for v in block.values()):
-            raise ValueError("incomplete " + name)
+        if not isinstance(block, dict):
+            raise ValueError(f"incomplete {name}: expected an object")
+        for key in fields:
+            if not isinstance(block.get(key), str):
+                raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
+        value[name] = {k: block[k] if block[k].strip() else "none" for k in fields}
     if value["retrospective"]["cheaper"] not in ("yes", "no", "unsure"):
         raise ValueError("invalid retrospective.cheaper")
+    if (step == "separate-defects" and value["disposition"] == "clarification-needed"
+            and value["handover"]["next"].strip().lower() == "none"):
+        raise ValueError("clarification-needed requires a deciding question in handover.next")
     return value
 
 
-def publish(ledger, store, traces, run):
+def publish(ledger, store, traces, run, *, reopen_store=None, record=None):
     row = ledger.get(run)
     if row["state"] == "done":
         return
@@ -167,16 +174,31 @@ def publish(ledger, store, traces, run):
         raise Refused("run has no durable completion")
     pin = json.loads(row["pin"])
     traces.publish(row, ledger.usage(run))
-    store.project_step(row["item"], run, pin.get("claim_actor", "sofa-" + run), row["trace"], pin, json.loads(row["output"]))
+    args = (row["item"], run, pin.get("claim_actor", "sofa-" + run), row["trace"], pin, json.loads(row["output"]))
+    try:
+        store.project_step(*args)
+    except BeadsError as exc:
+        if reopen_store is None or (exc.status, exc.code) != (503, "db_unavailable"):
+            raise
+        if record:
+            record("beads.publication_retry", run=run, reason=str(exc))
+        # A long turn can outlive the managed Dolt proxy. The old bd serve still targets its port.
+        with reopen_store() as fresh:
+            fresh.project_step(*args)
     ledger.published(run)
 
 
 def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
-             observations=None, owned=None, record=None, step_log=None, research=False):
+             observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,
+             classifier_slot=None):
     if (not routes or any(r not in bundle["routes"] for r in routes) or
             (output_cap is not None and (type(output_cap) is not int or output_cap <= 0))):
         raise ValueError("expected pinned routes and a positive output cap if supplied")
-    if output_cap is None and any(route["provider"] != "strata" or route["input_usd_per_token"] != 0
+    pooled = classifier_slot is not None
+    if pooled and (not owned or len(routes) != 1 or routes[0]["model"] != classifier_slot
+                   or (bundle["process"], bundle["step"]) != ("internal-intake", "separate-defects")):
+        raise Refused("classification slot does not match the owned issue and pinned route")
+    if output_cap is None and any((route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
                                   or route["output_usd_per_token"] != 0 for route in routes):
         raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
     queue = bundle["queue"]
@@ -210,6 +232,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                            "priority": item["priority"], "item": item["id"], "family": item["id"],
                            "workspace": hashlib.sha256(item["id"].encode()).hexdigest()[:32],
                            "base": meta["source"]["revision"], "routes": routes,
+                           **({"classifier_slot": classifier_slot} if pooled else {}),
                            **({"claim_actor": owned[1]} if owned else {}),
                            **({"step_log": str(step_log)} if step_log is not None else {}),
                            "source_version": meta["source"]["entry_sha256"],
@@ -267,7 +290,14 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                  != pin["input_version"]) or
                 hashlib.sha256(item["description"].encode()).hexdigest() != pin["source_version"]):
             raise Refused("claim or source changed")
-        tree = worktree(state, checkout, pin["base"], pin["workspace"])
+        if pooled:
+            import fcntl
+            # Concurrent fetch/init/worktree-add share source.git and its lock files.
+            with (Path(state)/"worktree.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                tree = worktree(state, checkout, pin["base"], pin["workspace"])
+        else:
+            tree = worktree(state, checkout, pin["base"], pin["workspace"])
         prompt = bundle["prompt"] + "\nWork item data:\n" + encode({k: item[k] for k in (
             "id", "title", "description", "metadata")})
         if planning:
@@ -307,8 +337,10 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 if reset := gateway.reset_at():
                     ledger.pause("gateway budget-exhausted", reset)
                 raise
-            except NotDispatched:
+            except NotDispatched as exc:
                 if index + 1 == len(routes):
+                    if pooled:
+                        ledger.defer_local_attempt(run, exc)
                     raise
     except Exception as exc:
         if not owned and ledger.get(run)["state"] == "reserved":
@@ -317,5 +349,5 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 from .planning import park_failed
                 park_failed(store, pin, actor, run, str(exc) if isinstance(exc, Refused) else type(exc).__name__)
         raise
-    publish(ledger, store, traces, run)
+    publish(ledger, store, traces, run, reopen_store=reopen_store, record=record)
     return run

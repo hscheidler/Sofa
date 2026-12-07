@@ -35,10 +35,10 @@ reproduction evidence wait. Planning can produce implementation tasks; it does
 **not** enable code delivery, an unapproved hosted model or the separate
 [Appendix B experiment](appendix-b-runbook.md).
 
-`sofa status .` shows the resolved workflow, eligible count, active issue/step,
+`sofa status .` shows the resolved workflow, eligible count, active issues/steps,
 log path and health. `sofa shutdown .` stops taking new work, names the active
-step and waits for it. Press **Ctrl-C** while waiting (or use `--force`) to
-cancel the worker tree and hold its issue for inspection. Closing the client
+steps and waits for them. Press **Ctrl-C** while waiting (or use `--force`) to
+cancel the remaining worker trees and hold interrupted issues for inspection. Closing the client
 does not cancel the drain. `launch` reuses a matching running controller.
 If the old controller is draining, unhealthy, or using a different workflow,
 `launch` waits for it to stop before checking whether a replacement can start.
@@ -50,6 +50,13 @@ slot. It never invents token counts or retries already-published work. This
 also recovers the old `unreconciled provider request` timeout on the next
 launch for a controller-owned, zero-cost local attempt; paid requests and
 unrelated ledger holds are not cleared.
+
+If Beads reports `503 db_unavailable` when publishing a saved result, the
+worker opens a fresh Beads service and retries publication once. A long model
+turn can outlive the managed Dolt proxy; retrying the old connection would
+keep targeting its retired port. The step transcript records
+`beads.publication_retry`. Neither this retry nor controller recovery calls
+the model again. A successful replay is reported as `step.completed`.
 
 An unavailable model is a **controller** problem, not an issue failure. Sofa
 checks the configured model before claiming planner work. If it disappears
@@ -84,7 +91,11 @@ local model inventory identifies Strata as the provider. Other servers keep
 the text request. In both cases Sofa validates the final assistant reply, not
 its reasoning. A successful HTTP response containing prose instead of the
 classification is a metered, failed attempt; see `provider.response` in the
-step transcript. Sofa does not guess a category from prose.
+step transcript. Sofa does not guess a category from prose. In the handover
+and retrospective, required keys must still be present. Sofa ignores extra keys
+and stores blank free-text fields as `none`; the transcript keeps the original
+reply. Evidence, a deciding question for clarification, and enumerated values
+such as `retrospective.cheaper` cannot be blank.
 
 ## Watch the controller and model conversations
 
@@ -134,8 +145,11 @@ Read `provider.request` for the prompt including harness instructions, and
 request references the preceding request's unchanged message prefix via
 `history_from` and `prefix_messages` (and unchanged tool definitions via
 `tools_from`); new messages can reference an assistant
-response or tool result by ID. Bridge and OpenCode events record progress, not
-another copy of that conversation. Requests are written before inference; a timeout or forced stop can
+response or tool result by ID. The bridge sends streaming HTTP headers before inference so
+OpenCode can wait for a long research turn. `bridge.response` means the bridge wrote the
+reply to its local socket, not that OpenCode accepted the result. `bridge.disconnected`
+means the client closed the connection during a write; settled provider usage is retained.
+Requests are written before inference; a timeout or forced stop can
 leave a request without a response. When a planner result is published, its
 retrospective is written as one JSON object on a single line beside that exact
 transcript: `step-abc.jsonl` gets `step-abc.retro.jsonl`. Retries have their own
@@ -168,6 +182,59 @@ is an explicit alternative, never the Chufu default. `skills` maps skill IDs
 to files under `.sofa/` or `shared:<skill-id>`; an empty mapping uses installed
 skills. `models` can name the approved planner, a local JSON file or
 `shared:static.json`. Project settings cannot authorize a new network endpoint.
+
+To register hosted gateway models without changing the live planner, add
+`providers` beside `planner` in the model declaration:
+
+```json
+{
+  "planner": "qwen3.8-flash-next-coder-iq1_m",
+  "providers": {
+    "openrouter": [
+      "deepseek/deepseek-v4.1-flash-1017",
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "baidu/ernie-5.5-flash-preview:free"
+    ]
+  }
+}
+```
+
+`sofa status .` reports these under `health.planner.registered_providers`;
+they are catalog entries, not fallbacks or a claim that the gateway is running.
+Registration alone leaves planning and source research on the approved local model.
+OpenRouter aliases must exist in the [gateway catalog](gateway/strata.yaml)
+installed under `share/sofa/gateway`. Its two `:free` entries above have a
+zero price ceiling; DeepSeek 1017 is paid. The gateway reads
+`OPENROUTER_API_KEY` from its own environment, never from the project file.
+
+### Pool models for initial classification
+
+The workflow chooses the step; the controller assigns different ready issues to
+idle models. The local planner has one slot. To propose another, add a
+`classifiers` list beside `planner` and `providers` in the model declaration.
+Each entry must already be registered under `providers.openrouter` and have
+an installed zero-price deployment with fallback disabled. An omitted or empty
+list keeps single-worker behavior. Catalog registration is not approval.
+
+For a project where the operator wants hosted classification, run
+`sofa init . --workflow chufu` to review the selected models and bind an
+operator-managed local LiteLLM gateway. This gateway must serve the installed
+aliases, expose `/v1/models` and return `x-litellm-model-id` on completions.
+Sofa does not start it. For an authenticated gateway, place a scoped **LiteLLM
+client key** in `classifier-gateway.key` beside the private `operator.json`,
+readable only by the operator (mode `600`). Sofa sends it only to the selected
+gateway, not to the local planner or OpenCode. The confirmation covers the issue text, metadata and
+committed source/test excerpts requested by those models. Changing the list
+requires fresh approval; the project file cannot change the gateway endpoint.
+
+Only `internal-intake.separate-defects` uses these additional slots. All
+classifiers get the same read-only research tool and must pass the same result
+validator. Each attempt pins one issue and one model; a malformed reply is
+logged, not published. Other steps remain exclusive and use the local planner.
+For progress, `sofa status . | jq '.active_steps[] | {issue, model, step_log}'`
+shows each assignment. Compare its transcript with the sibling retrospective
+on success. An unavailable pool member is shown under `unavailable_models`
+and checked again after a minute; it does not take down a healthy peer.
 
 ## Install from source
 

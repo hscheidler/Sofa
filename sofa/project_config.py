@@ -70,13 +70,27 @@ def selection(repo):
     return cfg, source, shared
 
 
-def model_inventory(base):
+def classifier_headers(private):
+    name = "classifier-gateway.key"
+    if not os.path.lexists(private/name):
+        return {}
+    keyfile = local_file(private, name)
+    info = keyfile.stat()
+    if info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError(f"{keyfile} must be a private gateway client key owned by the operator")
+    key = keyfile.read_text().strip()
+    if not key or any(c.isspace() for c in key):
+        raise ValueError(f"expected a single nonempty gateway key in {keyfile}")
+    return {"Authorization": "Bearer " + key}
+
+
+def model_inventory(base, *, headers=None):
     u = urlsplit(base)
     if (u.scheme != "http" or u.hostname not in ("host.docker.internal", "127.0.0.1", "localhost", "::1")
             or not u.port or u.path.rstrip("/") != "/v1" or u.query or u.fragment
             or u.username is not None or u.password is not None):
         raise ValueError("use a local OpenAI-compatible HTTP URL with a port and /v1; no credentials in the URL")
-    data, _ = local_json(base.rstrip("/") + "/models", {}, None, 10)
+    data, _ = local_json(base.rstrip("/") + "/models", headers or {}, None, 10)
     rows = data.get("data") if isinstance(data, dict) else None
     if not isinstance(rows, list):
         raise ValueError("model server returned no data inventory")
@@ -85,6 +99,48 @@ def model_inventory(base):
     if rows and not models:
         raise ValueError("model server advertised no usable model IDs")
     return models
+
+
+def project_models(repo, value):
+    if isinstance(value, str):
+        folder = MODELS if value.startswith("shared:") else repo/".sofa"
+        value = read_json(local_file(folder, value.removeprefix("shared:")))
+    if (not isinstance(value, dict) or not isinstance(value.get("planner"), str)
+            or set(value) - {"planner", "providers", "classifiers"}):
+        raise ValueError("expected a planner and optional providers and classifiers in project models")
+    providers = value.get("providers", {})
+    if not isinstance(providers, dict) or set(providers) - {"openrouter"}:
+        raise ValueError("expected registered provider openrouter in project models")
+    if "openrouter" in providers:
+        from .profile import load_yaml
+        gateway = load_yaml(local_file(SHARED/"gateway", "strata.yaml").read_text())
+        aliases = {r["model_name"] for r in gateway["model_list"]
+                   if r["litellm_params"]["model"].startswith("openrouter/")}
+        selected = providers["openrouter"]
+        if (not isinstance(selected, list) or not selected or not all(isinstance(m, str) and m in aliases for m in selected)
+                or len(selected) != len(set(selected))):
+            raise ValueError("openrouter models must be distinct aliases from the installed gateway catalog")
+    classifier_deployments(value)
+    return value
+
+
+def classifier_deployments(models):
+    """Additional classification slots must be registered, price-pinned gateway deployments."""
+    names = models.get("classifiers", [])
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names) or len(set(names)) != len(names):
+        raise ValueError("classifiers must be a list of distinct model aliases")
+    if not names:
+        return {}
+    from .profile import load_yaml
+    rows = load_yaml(local_file(SHARED/"gateway", "strata.yaml").read_text())["model_list"]
+    allowed = {r["model_name"]: r["model_info"]["id"] for r in rows
+               if r["litellm_params"]["model"] == "openrouter/"+r["model_name"] and r["model_name"].endswith(":free")
+               and r["litellm_params"].get("extra_body", {}).get("provider") ==
+               {"allow_fallbacks": False, "max_price": {"prompt": 0, "completion": 0}}}
+    if any(n not in models.get("providers", {}).get("openrouter", []) or n not in allowed
+           or n == models["planner"] for n in names):
+        raise ValueError("each extra classifier must be a registered, zero-price OpenRouter deployment")
+    return {n: allowed[n] for n in names}
 
 
 def prompt(label, default):
@@ -154,11 +210,24 @@ def initialize_config(repo, choice=None):
     reserve = int(prompt("Seconds to keep for the final answer instead of research (0 disables reserve)",
                          min(timing.get("final_answer_reserve_seconds", 0), max(0, timeout-1))))
     validate_timing(timeout, reserve)
+    declaration = project_models(repo, existing["models"]) if existing and existing.get("models") else {}
+    declaration = {**declaration, "planner": model}
+    extra = classifier_deployments(declaration)
+    pool = {}
+    if extra:
+        gateway = prompt("Local LiteLLM API base for classification slots", "http://127.0.0.1:4000/v1").rstrip("/")
+        pool = dict(classifier_gateway=gateway, classifier_deployments=extra)
+        print(f"Initial classification may also send issue text, metadata and requested committed source/test "
+              f"excerpts through {gateway} to OpenRouter: {', '.join(extra)}. One issue per model at a time.")
     print(f"On launch, send issue text and evidence from committed source/tests to {model} at {base} "
           "for intake and planning only. Classification shell commands run offline on a read-only snapshot. "
           "No paid routes, code edits or automatic merges.")
     if prompt("Save these settings (yes/no)", "yes").lower() not in ("yes", "y"):
         raise ValueError("setup not approved; no model binding saved")
+    if extra:
+        inventory = model_inventory(gateway, headers=classifier_headers(private))
+        if missing := extra.keys() - inventory.keys():
+            raise ValueError("classification gateway does not advertise: " + ", ".join(sorted(missing)))
     from .ledger import Ledger
     db = private/"ledger.db"
     if not db.exists():
@@ -166,8 +235,9 @@ def initialize_config(repo, choice=None):
             raise ValueError("operator binding exists but ledger is missing; restore it before running")
         Ledger.create(db, 1, 1)  # Positive pool required by the ledger; only zero-cost static routes are admitted.
     cfg = dict(workflow=existing["workflow"] if reuse_workflow else CHUFU,
-               skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models={"planner": model})
+               skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(base=base, model=model, owner=owner, timeout=timeout,
-                                             source_research="offline-read-only", final_answer_reserve_seconds=reserve))
+                                             source_research="offline-read-only", final_answer_reserve_seconds=reserve,
+                                             **pool))
     write_json(path, cfg)
     return path
