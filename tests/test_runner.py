@@ -15,7 +15,7 @@ from sofa.runner import FIELDS, result, worktree
 class WorktreeTests(unittest.TestCase):
     def test_empty_source_and_profile_source(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
             repo = root / "repo"
             repo.mkdir()
 
