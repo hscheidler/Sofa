@@ -22,6 +22,36 @@ FIELDS = {
     "retrospective": ("fit", "missing", "wanted", "cost", "friction", "cheaper", "notes"),
 }
 
+REPORT_ENUM = {"retrospective.cheaper": ("yes", "no", "unsure")}
+REPORT_CONTRACT = {
+    name: {key: REPORT_ENUM.get(f"{name}.{key}") for key in keys}
+    for name, keys in FIELDS.items()
+}
+
+
+def validate_report(value):
+    """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT."""
+    for name, fields in REPORT_CONTRACT.items():
+        block = value.get(name)
+        if not isinstance(block, dict):
+            raise ValueError(f"incomplete {name}: expected an object")
+        for key, allowed in fields.items():
+            if not isinstance(block.get(key), str):
+                raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
+            if allowed is not None and block[key] not in allowed:
+                raise ValueError(f"invalid {name}.{key}: expected one of {', '.join(allowed)}")
+
+
+def _report_note():
+    return ". " + "; ".join(
+        f"{field} is " + ", ".join(values[:-1]) + " or " + values[-1]
+        for field, values in REPORT_ENUM.items()) + "."
+
+
+def report_prompt():
+    return ("Return one raw JSON object including " + " and ".join(reversed(tuple(FIELDS))) +
+            "; their fields must be nonempty strings. Required keys: " + encode(FIELDS) + _report_note())
+
 
 def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):
     """Return the reviewed skill, policy and budget for one graph step."""
@@ -67,9 +97,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                   else [encode(p["classification"]), *vocab.values()])
     prompt = "\n\n".join((pinned(skill), contract, *(("Project vocabulary:", *vocabulary) if vocabulary else ()),
                            *(pinned(f"Common Activity Blurbs/{s}.md") for s in p["common_activities"]),
-                           "Return one raw JSON object including retrospective and handover; "
-                           "their fields must be nonempty strings. Required keys: " + encode(FIELDS) +
-                           ". retrospective.cheaper is yes, no or unsure."))
+                           report_prompt()))
     rates = settings.get("planner_rates", {})
     strata = dict(provider="strata", model=settings["strata_model"], version=settings["strata_model"],
                   options={}, input_usd_per_token=rates.get("input", 0), output_usd_per_token=rates.get("output", 0),
@@ -163,8 +191,13 @@ def answer_schema(bundle):
                 "criteria": {"type": "array", "items": string},
                 "touchpoints": {"type": "array", "items": string},
                 "depends_on": {"type": "array", "items": string}})
-    fields = {name: dict.fromkeys(keys, string) for name, keys in FIELDS.items()}
-    fields["retrospective"]["cheaper"] = {"type": "string", "enum": ["yes", "no", "unsure"]}
+    fields = {
+        name: {
+            key: {"type": "string", **({"enum": list(allowed)} if allowed else {})}
+            for key, allowed in properties.items()
+        }
+        for name, properties in REPORT_CONTRACT.items()
+    }
     step_keys = {
         "separate-defects": {"work_class": {"type": "string", "enum": bundle.get("classes")
                                             or list(ranks.get("work_class", []))},
@@ -206,16 +239,10 @@ def result(text, bundle):
             value.get("work_class") not in bundle["classes"] or value.get("disposition") not in bundle["dispositions"]
             or not isinstance(value.get("evidence"), str) or not value["evidence"].strip()):
         raise ValueError("invalid category-only result")
+    validate_report(value)
     for name, fields in FIELDS.items():
-        block = value.get(name)
-        if not isinstance(block, dict):
-            raise ValueError(f"incomplete {name}: expected an object")
-        for key in fields:
-            if not isinstance(block.get(key), str):
-                raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
+        block = value[name]
         value[name] = {k: block[k] if block[k].strip() else "none" for k in fields}
-    if value["retrospective"]["cheaper"] not in ("yes", "no", "unsure"):
-        raise ValueError("invalid retrospective.cheaper")
     if (step == "separate-defects" and value["disposition"] == "clarification-needed"
             and value["handover"]["next"].strip().lower() == "none"):
         raise ValueError("clarification-needed requires a deciding question in handover.next")
