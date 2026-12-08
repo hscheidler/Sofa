@@ -290,12 +290,14 @@ class Worker:
             fp.parent.mkdir(parents=True, exist_ok=True)
             fp.write_text(updated[path], encoding="utf-8")
 
-    def commit(self, tree, subject, body=None):
+    def commit(self, tree, subject, body=None, *, amend=False):
         self.git(tree, "add", "-A")
         args = [tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                 "commit", "--no-gpg-sign", "-m", subject]
         if body:
             args += ["-m", body]
+        if amend:
+            args.append("--amend")
         self.git(*args, "--allow-empty")
         return self.git(tree, "rev-parse", "HEAD")
 
@@ -464,7 +466,11 @@ class Worker:
             edits = out.get("edits") or []
             need(edits, "implement returned no edits")
             self.write(tree, edits)
-            impl["head"] = self.commit(tree, self.commit_subject(task, m), self.commit_body(task, m))
+            # A corrective round changes the work, not the history: amend this task's implement commit (the
+            # tip, since check-build commits nothing) instead of piling up identical commits on the branch.
+            amend = impl.get("implement_head") is not None and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
+            impl["implement_head"] = impl["head"] = self.commit(
+                tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend)
             return "check-build"
         if step == "verify-done":
             impl["verification"] = out
