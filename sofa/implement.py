@@ -130,10 +130,14 @@ class Worker:
             model = text(op.get("verifier_model"), "verifier model")
             need(model != op["model"], "the verifier must differ from the implementer")
             rates = (op.get("verifier_input_usd_per_token", 0), op.get("verifier_output_usd_per_token", 0))
+            # A reasoning verifier spends most of its budget before the answer; give it more head-room than the
+            # implementer so a long deliberation cannot truncate the JSON the step must return.
+            output = op.get("verifier_output", op["output"])
         else:
             model, rates = op["model"], (op.get("input_usd_per_token", 0), op.get("output_usd_per_token", 0))
+            output = op["output"]
         return dict(provider="strata", model=model, version=model, options={}, input_usd_per_token=rates[0],
-                    output_usd_per_token=rates[1], max_output_tokens=op["output"])
+                    output_usd_per_token=rates[1], max_output_tokens=output)
 
     def band(self, step):
         name = self.p["steps"][step]["cost"]
@@ -147,8 +151,8 @@ class Worker:
                                  "implement", step, self.op["owner"])
         bundle["routes"] = [route]
         bundle["delivery"] = True
-        bundle["prompt"] += ("\nRequired keys (in addition to the retrospective and handover objects): "
-                             + encode(STEP_KEYS[step]))
+        bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
+                             "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
         band = self.band(step)
         budget = self.op["budget_classes"][band["budget_class"]]
         pin = dict(item=task["id"], family=task["id"], step=step, process="implement", routes=[route],
@@ -164,7 +168,7 @@ class Worker:
             self._defer(run, exc)
             raise
         alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
-        cap = min(self.op["output"], route["max_output_tokens"])
+        cap = route["max_output_tokens"]
         room = self.state / "model-cwd"
         try:
             room.mkdir(mode=0o700, exist_ok=True)
