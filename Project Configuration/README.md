@@ -1,4 +1,6 @@
-# Project Configuration — vocabularies
+# Project Configuration
+
+The scheduling concurrency knobs (`per_project`, `per_queue`, `per_provider`, `per_resource`, `agent_pool`, `max_parallel_requests`) are documented, with their read paths and which of them the controller actually enforces, under [`Process Definition.md` §6 item 4](../Process%20Definition.md). — vocabularies
 
 Layered per §Configuration: installation defaults → team → project. These
 files are the project layer for Chufu.
