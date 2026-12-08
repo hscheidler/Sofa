@@ -170,9 +170,9 @@ def main():
     filing = actions.add_parser("file", help="file one trusted internal issue for intake")
     filing.add_argument("project", type=Path)
     filing.add_argument("--title", required=True, help="the issue title")
-    body = filing.add_mutually_exclusive_group(required=True)
+    body = filing.add_mutually_exclusive_group()
     body.add_argument("--description", help="the issue body")
-    body.add_argument("--body-file", type=Path, help="read the issue body from a file")
+    body.add_argument("--body-file", help="read the issue body from a file, or - for stdin")
     for name, summary in (("launch", "start the configured project controller"),
                           ("shutdown", "drain and stop the controller"),
                           ("status", "show controller, ready work and health"), ("_controller", None), ("_plan", None)):
@@ -207,8 +207,14 @@ def main():
         if args.action == "file":
             if not (repo/".beads").is_dir():
                 raise ValueError("no project issue database; run sofa init first")
-            description = args.description if args.description is not None else \
-                args.body_file.read_text(encoding="utf-8")
+            if args.description is not None:
+                description = args.description
+            elif args.body_file not in (None, "-"):
+                description = Path(args.body_file).read_text(encoding="utf-8")
+            elif not sys.stdin.isatty():
+                description = sys.stdin.read()  # a heredoc, a pipe or a redirect
+            else:
+                raise ValueError("provide the issue body with --description, --body-file, or on stdin")
             print(json.dumps(file_issue(repo, env, args.title, description)))
             return 0
         if args.action not in ("init", "import-chufu-todo"):
