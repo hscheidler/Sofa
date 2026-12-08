@@ -269,8 +269,8 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
             if not shutil.which("opencode", path=env["PATH"]):
                 raise Refused("install OpenCode or put opencode on PATH")
             progress("Checking the configured model inventory and the planning ledger for reservations or holds")
-            from .research import CLASSIFIERS
-            research = any(s.get("cursor") in CLASSIFIERS for s in steps.values())
+            from .research import RESEARCH_STEPS
+            research = any(s.get("cursor") in RESEARCH_STEPS for s in steps.values())
             if research:
                 progress("Checking approval for source research and the offline read-only shell")
             pool = next((s["slots"] for s in steps.values() if s.get("slots")), [])
@@ -352,6 +352,7 @@ class Controller:
         self.idle = False
         self.poll_at = 0
         self.awake_at = 0
+        self.awake = []
 
     def status(self):
         return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
@@ -364,6 +365,10 @@ class Controller:
     def cancel(self):
         for worker in self.workers.values():
             worker.cancel()
+        for keepalive in self.awake:
+            keepalive.kill()
+            keepalive.wait()
+        self.awake = []
 
     def finish(self, worker, failure=None, *, forced=False):
         info = worker.info
@@ -396,6 +401,13 @@ class Controller:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)
         del self.workers[iid]
+
+    def ordered_steps(self):
+        """The first eligible step receives the slot. Command workflows keep their configured order. Chufu
+        planning pulls from "ready for implementation": the step nearest to it goes first, so one issue is
+        carried through dedupe, classification, done criteria and tasks before the next enters intake."""
+        steps = list(self.steps.items())
+        return steps[::-1] if any("queue" in spec for _, spec in steps) else steps
 
     def defer_model(self, model, reason):
         seconds = 60
@@ -446,11 +458,15 @@ class Controller:
                 del self.workers[worker.info["issue"]]
         if self.workers and time.monotonic() >= self.awake_at:
             # The managed Dolt proxy exits after 30 idle seconds, but a model turn can run for minutes. A worker
-            # (in its own PID namespace) cannot restart it to publish, so keep it warm from here.
-            self.awake_at = time.monotonic() + 10
+            # (in its own PID namespace) cannot restart it to publish, so keep it warm from here. The proxy samples
+            # its connections only every 7.5 s, so a quick query is invisible: hold one open with overlapping sleeps.
+            self.awake_at = time.monotonic() + 20
+            self.awake = [p for p in self.awake if p.poll() is None]
             try:
-                bd(self.repo, self.env, "list", "--limit", "1", "--brief")
-            except ERRORS as exc:
+                self.awake.append(subprocess.Popen(
+                    ["bd", "--sandbox", "--actor", ACTOR, "sql", "SELECT SLEEP(25)"], cwd=self.repo, env=self.env,
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            except OSError as exc:
                 activity("beads.keepalive_failed", error=str(exc))
         if self.draining or self.error or time.monotonic() < self.poll_at:
             return
@@ -460,7 +476,7 @@ class Controller:
                 self.enforce_daily_budgets()
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
-        for name, spec in self.steps.items():
+        for name, spec in self.ordered_steps():
             slots = spec.get("slots", [])
             if self.workers and (not slots or any(w.info["step"] != name for w in self.workers.values())):
                 continue
@@ -480,10 +496,10 @@ class Controller:
             model = spec.get("model")
             if "queue" in spec:
                 from .project_planner import InventoryUnavailable, health
-                from .research import CLASSIFIERS
+                from .research import RESEARCH_STEPS
                 for slot in available if slots else [None]:
                     try:
-                        model, paused, reservations, hold = health(self.repo, research=spec["cursor"] in CLASSIFIERS,
+                        model, paused, reservations, hold = health(self.repo, research=spec["cursor"] in RESEARCH_STEPS,
                                                                   slot=slot)
                     except InventoryUnavailable as exc:
                         if not self.pool_models:

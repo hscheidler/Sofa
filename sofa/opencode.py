@@ -142,7 +142,10 @@ def run_turn(*, cwd: Path, home: Path, session: str, model: str, base_url: str,
         "provider": {"sofa": {
             "npm": "@ai-sdk/openai-compatible",
             "name": "Sofa runner gateway",
-            "options": {"baseURL": base_url.rstrip("/"), "includeUsage": True},
+            # Sofa enforces the step deadline itself; OpenCode's own 5 minute request and 15 minute chunk
+            # defaults would abort (and then retry into a used one-turn bridge) a long local inference.
+            "options": {"baseURL": base_url.rstrip("/"), "includeUsage": True,
+                        "timeout": (timeout + 60) * 1000, "chunkTimeout": (timeout + 60) * 1000},
             "models": {model: {"name": model, **({"limit": {"output": max_output_tokens}}
                                                 if max_output_tokens is not None else {})}},
         }},

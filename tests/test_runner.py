@@ -164,7 +164,9 @@ class AccountingTests(unittest.TestCase):
         value = answer()
         bundle = {"classes": ["enhancement"], "dispositions": ["assessed"]}
         self.assertEqual(result(json.dumps(value), bundle), value)
-        for text in ("private prose instead of a classification", "[]"):
+        self.assertEqual(result("```json\n" + json.dumps(value, indent=2) + "\n```\n", bundle), value)
+        for text in ("private prose instead of a classification", "[]", "Here it is:\n```json\n{}\n```",
+                     "```json\n{}\n``` and more"):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, "separate-defects: .*JSON object") as err:
                 result(text, bundle)
             self.assertNotIn(text, str(err.exception))
@@ -368,22 +370,55 @@ class AccountingTests(unittest.TestCase):
             self.assertEqual(set(restarted.unavailable), {"other:free"})
             self.assertGreater(restarted.unavailable["other:free"][0] - time.monotonic(), 7000)
 
+    def test_planning_serves_the_step_nearest_ready_for_implementation_first(self):
+        from sofa.controller import Controller
+        planning = {"p.intake": dict(queue="q"), "p.dedupe": dict(queue="q"), "p.plan-tasks": dict(queue="q")}
+        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, planning).ordered_steps()],
+                         ["p.plan-tasks", "p.dedupe", "p.intake"])
+        commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
+        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()], ["first", "second"])
+
+    def test_planning_steps_that_write_code_facing_output_can_read_the_source(self):
+        from sofa.research import RESEARCH_STEPS
+        self.assertGreaterEqual(RESEARCH_STEPS, {"separate-defects", "classify", "classify-indirect", "dedupe",
+                                                 "define-done", "plan-tasks"})
+        self.assertNotIn("reproduce", RESEARCH_STEPS)
+
+    def test_dedupe_shows_the_model_only_the_closest_candidates(self):
+        from sofa.planning import shortlist
+        item = dict(id="new", title="Flush() should block until durable",
+                    description="LogManager::Flush returns before the WAL is fsynced; callers assume durability.")
+        pool = [dict(id=f"other-{i}", title=f"Tidy includes in file {i}", description=f"Remove <ranges> from tu{i}.cpp")
+                for i in range(40)]
+        pool += [dict(id="twin", title="Implement real Flush() semantics",
+                      description="LogManager::Flush must wait until the WAL is durable (fsync) before returning " * 40),
+                 dict(id="related", title="Persist LSN across restarts", description="WAL header must keep the LSN.")]
+        short = shortlist(item, pool, limit=5, cap=200)
+        self.assertEqual([r["id"] for r in short], ["twin", "related"])  # Unrelated issues are not padded in
+        self.assertEqual(len(shortlist(item, pool, limit=1, cap=200)), 1)
+        self.assertLessEqual(len(short[0]["description"]), 200)  # Long descriptions are cut
+        self.assertEqual(short, shortlist(item, pool, limit=5, cap=200))  # Deterministic
+        self.assertEqual(set(short[0]), {"id", "title", "description"})
+
     def test_controller_keeps_the_database_awake_while_a_step_runs(self):
         from unittest.mock import Mock
         from sofa.controller import Controller
         controller = Controller(Path("/project"), {}, {})
         controller.draining = True  # Skip claiming; only supervision runs.
-        with patch("sofa.controller.bd") as bd:
+        with patch("sofa.controller.subprocess.Popen") as popen:
             controller.advance()
-            bd.assert_not_called()  # No worker: let the proxy idle.
+            popen.assert_not_called()  # No worker: let the proxy idle.
             controller.workers = {"issue": Mock(process=None, deadline=time.monotonic()+600, info={"step": "s"})}
             controller.advance()
             controller.advance()
-            self.assertEqual(bd.call_count, 1)  # Throttled well inside the proxy's 30 s idle window.
+            self.assertEqual(popen.call_count, 1)  # Throttled; each sleeps 25 s, longer than the 20 s cadence.
+            self.assertIn("SLEEP(25)", popen.call_args.args[0][-1])
             controller.awake_at = 0
-            bd.side_effect = ValueError("bd unavailable")
-            controller.advance()  # A failed ping must not stop supervision.
-            self.assertEqual(bd.call_count, 2)
+            popen.side_effect = OSError("no bd")
+            controller.advance()  # A failed launch must not stop supervision.
+            self.assertEqual(popen.call_count, 2)
+        controller.cancel()
+        self.assertEqual(controller.awake, [])
 
     def test_invalid_classification_is_metered_even_if_schema_ignored(self):
         from sofa.gateway import bridge, local_json
@@ -537,6 +572,82 @@ class AccountingTests(unittest.TestCase):
                 self.assertEqual((response.status, response.headers["Content-Type"]), (200, "text/event-stream"))
                 headers_received.set()
                 self.assertTrue(response.read().endswith(b"data: [DONE]\n\n"))
+
+    def test_final_planning_answers_are_constrained_to_a_json_object(self):
+        from sofa.project_planner import StaticModel
+        data = {"model": "local", "id": "receipt", "usage": {"prompt_tokens": 4, "completion_tokens": 2}, "choices": []}
+        for schema, expected in ((None, {"type": "json_object"}), ({"type": "object"}, "json_schema")):
+            model = StaticModel(dict(base="http://127.0.0.1:4700/v1", model="local", timeout=5), schema=schema)
+            model.strata = True
+            with patch("sofa.project_planner.local_json", return_value=(data, {})) as upstream:
+                model.infer("r1", FREE, [], None)
+                model.infer("r2", FREE, [], None, tools=[{"type": "function"}])
+            final, research = (c.args[2] for c in upstream.call_args_list)
+            self.assertEqual(final["response_format"]["type"], expected if isinstance(expected, str) else "json_object")
+            self.assertNotIn("response_format", research)  # Tool rounds stay free-form
+        plain = StaticModel(dict(base="http://127.0.0.1:4700/v1", model="local", timeout=5))
+        with patch("sofa.project_planner.local_json", return_value=(data, {})) as upstream:
+            plain.infer("r3", FREE, [], None)
+        self.assertNotIn("response_format", upstream.call_args.args[2])  # Only servers known to support it
+
+    def test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown(self):
+        from unittest.mock import Mock
+        from sofa.gateway import _completion
+        from sofa.planning import checked_output
+        from sofa.research import search
+        from sofa.runner import tracker_for
+
+        pool = [dict(id="twin", title="Flush() must be durable", description="LogManager::Flush fsync WAL"),
+                dict(id="far", title="Tidy includes", description="remove ranges header")]
+        context = {"candidates": [], "_pool": pool, "_shown": set()}
+        tracker = tracker_for(context)
+        self.assertIsNone(tracker_for({"candidates": []}))
+        self.assertEqual([m["id"] for m in tracker("Flush WAL durable")], ["twin"])  # No match for 'far'
+        self.assertEqual(context["_shown"], {"twin"})
+        for bad in ('{"query": " ", "then_answer": true}', '{"query": "x"}', '{"query": 1, "then_answer": true}'):
+            with self.assertRaises(Refused):
+                search(tracker, {"name": "search_issues", "arguments": bad})
+        route = {**FREE, "max_output_tokens": 10000}
+        run = self.ledger.admit([{**pin("dedupe", routes=[route], iterations=3), "tokens": 100000}])
+        call = {"id": "call-1", "type": "function", "function": {"name": "search_issues",
+                "arguments": json.dumps(dict(query="Flush WAL", then_answer=True))}}
+        replies = [("tool_calls", {"tool_calls": [call]}), ("stop", {"content": "{}"})]
+        def infer(request, route, messages, cap, **kwargs):
+            reason, msg = replies.pop(0)
+            if reason == "tool_calls":
+                self.assertEqual([t["function"]["name"] for t in kwargs["tools"]], ["inspect_source", "search_issues"])
+            return request, route, 5, 5, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+        context["_shown"] = set()
+        seen = []
+        _completion(self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Dedupe."}], None,
+                    Path("fixture"), lambda event, **kw: seen.append(kw["body"]), {}, time.monotonic()+30, 0, tracker)
+        self.assertEqual(seen[0]["matches"][0]["id"], "twin")
+        self.assertEqual(context["_shown"], {"twin"})
+        out = dict(decision="duplicate", original="twin", evidence="same")
+        self.assertEqual(checked_output({"step": "dedupe", "policy": {}}, {"metadata": {"sofa": {}}}, out, context)
+                         ["compared"], ["twin"])
+        context["_shown"] = set()
+        with self.assertRaisesRegex(Refused, "compared original"):
+            checked_output({"step": "dedupe", "policy": {}}, {"metadata": {"sofa": {}}}, dict(out), context)
+        self.ledger.cancel(run, "end fixture")
+
+    def test_stream_sends_keepalive_comments_while_the_provider_works(self):
+        from urllib.request import Request, urlopen
+        from unittest.mock import Mock
+        from sofa.gateway import bridge
+
+        def infer(request, route, *args):
+            time.sleep(0.4)
+            return request, route, 4, 2, [dict(finish_reason="stop", message=dict(role="assistant", content="ok"))]
+
+        run = self.ledger.admit([pin(routes=[FREE], ceiling=0)])
+        body = json.dumps(dict(model="local", messages=[], stream=True)).encode()
+        with patch("sofa.gateway.HEARTBEAT_SECONDS", 0.05), \
+                bridge(self.ledger, run, FREE, "local", Mock(infer=infer), 3) as (url, _):
+            with urlopen(Request(url+"/chat/completions", data=body), timeout=5) as response:
+                data = response.read()
+        self.assertGreaterEqual(data.count(b": keep-alive\n\n"), 2)
+        self.assertTrue(data.index(b": keep-alive") < data.index(b"data: ") and data.endswith(b"data: [DONE]\n\n"))
 
     def test_disconnect_does_not_retry_writes_or_mask_provider_reset(self):
         from contextlib import nullcontext

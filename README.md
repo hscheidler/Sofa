@@ -35,6 +35,28 @@ reproduction evidence wait. Planning can produce implementation tasks; it does
 **not** enable code delivery, an unapproved hosted model or the separate
 [Appendix B experiment](appendix-b-runbook.md).
 
+### From issue to "ready for implementation"
+
+Every issue passes through these steps. Each writes its result to the bead and
+moves it on by label (`sofa:next-<step>`):
+
+| Step | Result on the bead |
+| --- | --- |
+| `separate-defects` | `work_class` and `disposition`; a needed clarification opens a decision gate |
+| `dedupe` | `unique` continues; a duplicate is closed with a `duplicates` link and the original's ID (`bd reopen` undoes it); `unresolved` opens a gate |
+| `classify` / `classify-indirect` | severity, risk, cost band and priority; `other` items close with their reason |
+| `define-done` | `design` and `done_criteria` (executable checks preferred) |
+| `plan-tasks` | child task beads with criteria, touchpoints and blocking links; ready tasks get `sofa:q-ready-for-implementation`, tasks needing approval get a gate |
+
+Find the output with `bd list --label sofa:q-ready-for-implementation`. Defects stop at
+`reproduce`, which needs operator-supplied reproduction evidence and is not scheduled yet.
+
+The controller serves the step nearest to "ready for implementation" first, so
+one issue is carried all the way through before the next enters intake. Intake
+(and its extra classifier slots) therefore runs when nothing downstream is
+waiting. `dedupe`, the classifiers, `define-done` and `plan-tasks` read the source, so a
+duplicate is confirmed against the code, a plan names real files and a criterion names a real check.
+
 `sofa status .` shows the resolved workflow, eligible count, active issues/steps,
 log path and health. `sofa shutdown .` stops taking new work, names the active
 steps and waits for them. Press **Ctrl-C** while waiting (or use `--force`) to

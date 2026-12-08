@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import math
 import re
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
@@ -21,8 +23,10 @@ CLASSIFY = ("Return assessment with keys impact, likelihood, severity, change_ri
             "Distinguish the two before applying the backlog override. Cite supplied observations in basis. "
             "If unclear, add question.")
 CONTRACTS = {
-    "dedupe": "Return decision unique, duplicate or unresolved; evidence. For duplicate give original "
-              "(one candidate ID); for unresolved give question. Similar text alone is not evidence.",
+    "dedupe": "Return decision unique, duplicate or unresolved; evidence. The candidates are the closest "
+              "matches by wording, not every issue: unique is right when none of them is the same work. For "
+              "duplicate give original (one candidate ID); for unresolved give question. Similar text alone is "
+              "not evidence.",
     "reproduce": "Report status and evidence from the runner-supplied observation, not an imagined execution.",
     "diagnostic-coverage": "Return tasks: array, possibly empty; each has title, description, assessment "
                            "(same as classify), criteria (see below), gap (one recorded diagnostic gap). "
@@ -73,6 +77,28 @@ def edges(store, item):
             store.request("GET", "dependencies", issue_id=item)["items"]}
 
 
+def shortlist(item, pool, *, limit=12, cap=1500):
+    """The pool entries most similar to the item (TF-IDF cosine), nearest first.
+
+    Comparing one item against every open issue is a 30k-token prompt that the local model cannot answer within a
+    step. Duplicates share names and wording, so the closest few are the ones worth showing the model.
+    """
+    def counts(r):
+        return Counter(re.findall(r"[a-z0-9_]{3,}", (r["title"] + " " + r["description"]).lower()))
+    docs = {r["id"]: counts(r) for r in pool}
+    frequency = Counter(w for d in docs.values() for w in d)
+    weight = lambda w, k: (1 + math.log(k)) * (math.log((len(docs) + 1) / (frequency[w] + 1)) + 1)
+    vector = lambda c: {w: weight(w, k) for w, k in c.items()}
+    norm = lambda v: math.sqrt(sum(x * x for x in v.values())) or 1.0
+    target = vector(counts(item))
+    scores = {}
+    for r in pool:
+        v = vector(docs[r["id"]])
+        scores[r["id"]] = sum(x * v.get(w, 0.0) for w, x in target.items()) / (norm(target) * norm(v))
+    best = [r for r in sorted(pool, key=lambda r: (-scores[r["id"]], r["id"]))[:limit] if scores[r["id"]] > 0]
+    return [{"id": r["id"], "title": r["title"], "description": r["description"][:cap]} for r in best]
+
+
 def step_context(store, item, pin, observation):
     ctx = {}
     if observation is not None:
@@ -94,12 +120,17 @@ def step_context(store, item, pin, observation):
             text(gap, "diagnostic gap")
     if pin["step"] == "dedupe":
         since = utcnow() - timedelta(seconds=pin["policy"]["recent_seconds"])
-        ctx["candidates"] = [{k: r[k] for k in ("id", "title", "description")} for r in rows(store, "--all")
-                             if r["id"] != item["id"] and
-                             r.get("metadata", {}).get("sofa", {}).get("source", {}).get("path") == "TODO.md"
-                             and not r["metadata"]["sofa"].get("untrusted") and not r["metadata"]["sofa"].get("duplicate_of")
-                             and (r["status"] != "closed" or
-                                  datetime.fromisoformat(r["closed_at"].replace("Z", "+00:00")) >= since)]
+        pool = [{k: r[k] for k in ("id", "title", "description")} for r in rows(store, "--all")
+                if r["id"] != item["id"] and
+                r.get("metadata", {}).get("sofa", {}).get("source", {}).get("path") == "TODO.md"
+                and not r["metadata"]["sofa"].get("untrusted") and not r["metadata"]["sofa"].get("duplicate_of")
+                and (r["status"] != "closed" or
+                     datetime.fromisoformat(r["closed_at"].replace("Z", "+00:00")) >= since)]
+        ctx["candidates"] = shortlist(item, pool)
+        # Not sent to the model: the pool backs its tracker search, and the IDs it has been shown are the only
+        # ones it may name as an original.
+        ctx["_pool"] = pool
+        ctx["_shown"] = {c["id"] for c in ctx["candidates"]}
     return ctx
 
 
@@ -174,7 +205,7 @@ def checked_output(pin, item, output, ctx):
         text(output.get("evidence"), "comparison evidence")
         decision = output.get("decision")
         need(decision in ("unique", "duplicate", "unresolved"), "invalid dedupe decision")
-        output["compared"] = [r["id"] for r in ctx["candidates"]]
+        output["compared"] = sorted(ctx.get("_shown") or {c["id"] for c in ctx["candidates"]})
         if decision == "duplicate":
             need(output.get("original") in output["compared"], "duplicate must name a compared original")
         if decision == "unresolved":

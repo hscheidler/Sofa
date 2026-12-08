@@ -13,6 +13,9 @@ from .ledger import Refused
 
 
 CLASSIFIERS = {"separate-defects", "classify", "classify-indirect"}
+# Planning steps that must read the code, not just the report: a plan or a done criterion built from the item text
+# alone names the wrong files and checks, and closing a duplicate on wording alone is unverifiable.
+RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks"}
 CAP = 16384
 INSPECT = {"type": "function", "function": {
     "name": "inspect_source",
@@ -27,6 +30,26 @@ INSPECT = {"type": "function", "function": {
     "parameters": {"type": "object", "properties": {"command": {"type": "string"},
                    "then_answer": {"type": "boolean"}}, "required": ["command", "then_answer"],
                    "additionalProperties": False}}}
+SEARCH = {"type": "function", "function": {
+    "name": "search_issues",
+    "description": "Search the other open issues in this tracker, ranked by shared wording, and return up to 8 "
+                   "{id, title, description} matches. Query with the distinctive names an issue would share (file, "
+                   "function and type names, error text), not generic words. The candidates you were given are only "
+                   "the closest matches, so search before concluding that nothing else describes the same work. "
+                   "Set then_answer to true to answer after reading the result; otherwise you can search or "
+                   "inspect again.",
+    "parameters": {"type": "object", "properties": {"query": {"type": "string"},
+                   "then_answer": {"type": "boolean"}}, "required": ["query", "then_answer"],
+                   "additionalProperties": False}}}
+
+
+def search(tracker, function):
+    args = json.loads(function["arguments"])
+    if (not isinstance(args, dict) or set(args) != {"query", "then_answer"} or type(args["then_answer"]) is not bool
+            or not isinstance(args["query"], str) or not 0 < len(args["query"].strip()) <= 2000
+            or "\0" in args["query"]):
+        raise Refused("invalid search_issues arguments")
+    return {"matches": tracker(args["query"])}, args["then_answer"]
 
 
 def sandbox_command(source=None):

@@ -18,7 +18,7 @@ from .project import serving
 from .project_config import (classifier_deployments, classifier_headers, local_file, model_inventory, project_models,
                              read_json, selection, state_dir, validate_timing, write_json)
 from .runner import bundle_for_step, classification_schema, dispatch
-from .research import CLASSIFIERS, check_sandbox
+from .research import RESEARCH_STEPS, check_sandbox
 
 
 def bindings(repo, cfg, template):
@@ -142,9 +142,12 @@ class StaticModel:
         body = dict(model=route["model"], messages=messages, stream=False)
         if tools:
             body.update(tools=tools, tool_choice="required")
-        elif self.schema is not None and self.strata:
-            body["response_format"] = {"type": "json_schema", "json_schema": {
+        elif self.strata:
+            # The server's grammar guarantees well-formed JSON (no dropped brace, no Markdown fence); result()
+            # still checks the shape. Classification has a full schema, other steps only the object constraint.
+            body["response_format"] = ({"type": "json_schema", "json_schema": {
                 "name": "sofa_classification", "strict": True, "schema": self.schema}}
+                if self.schema is not None else {"type": "json_object"})
         if max_output is not None:
             body["max_tokens"] = max_output
         url = self.op["base"]+"/chat/completions"
@@ -255,7 +258,10 @@ def plan(repo, private, log, path):
 
     settings = dict(strata_model=op["model"], copilot_variants={}, step_timeout=str(op["timeout"])+"s",
                     gate_timeout="7d", recent_closed_window="30d", diagnostic_task_limit=3,
-                    budget_classes={k: dict(tokens=262144, usd=0) for k in ("minimal", "standard", "generous")},
+                    # Free local inference: tokens only guard against runaways. Every research round resends the
+                    # whole conversation, so size each class to its iteration cap (8/16/24) at the 128K context.
+                    budget_classes={k: dict(tokens=n << 20, usd=0)
+                                    for k, n in (("minimal", 1), ("standard", 2), ("generous", 3))},
                     host_limits=dict(cpu=1, memory_bytes=64<<20, workspace_bytes=64<<20,
                                      min_free_memory_bytes=128<<20, min_free_disk_bytes=256<<20))
     bundle = bundle_for_step(settings, p, versions, stamp, pinned, process, step, op["owner"])
@@ -264,7 +270,7 @@ def plan(repo, private, log, path):
         bundle["routes"] = [{**route, "provider": "openrouter", "options": {"deployment": deployment}}]
     bundle["final_answer_reserve_seconds"] = op.get("final_answer_reserve_seconds", 0)
     bundle["prompt"] += "\nUse the shortest answer that satisfies this step. Don't repeat the issue or omit required evidence."
-    research = step in CLASSIFIERS
+    research = step in RESEARCH_STEPS
     model = StaticModel(op, log, schema=classification_schema(bundle) if step == "separate-defects" else None,
                         research=research)
     serve_store = partial(serving, repo, os.environ)
