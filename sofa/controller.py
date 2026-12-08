@@ -108,6 +108,19 @@ def version(steps):
     return hashlib.sha256(json.dumps(steps).encode()).hexdigest()
 
 
+def concurrency(repo):
+    """How many planning steps the controller may hold in flight, from the active profile."""
+    try:
+        from .project_config import load_workflow
+        from .profile import load_profile
+        _, template, _ = load_workflow(repo)
+        name = template.get("profile") or template.get("planner") or "mvp"
+        profile, _versions = load_profile(name=name)
+        return max(1, int(profile["scheduling"]["concurrency"]["per_project"]))
+    except Exception:
+        return 1
+
+
 def our_peer(sock):
     _, uid, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
     if uid != os.getuid():
@@ -345,6 +358,7 @@ class Controller:
         self.unavailable = {}
         self.pool_models = {m for s in steps.values() for m in s.get("slots", [])}
         self.daily_requests = {m: n for s in steps.values() for m, n in s.get("daily_requests", {}).items()}
+        self.max_workers = max(1, int(env.get("SOFA_MAX_WORKERS") or 1))
         self.last_slot = None
         self.error = None
         self.draining = False
@@ -391,7 +405,9 @@ class Controller:
                 args += ["--add-label", PREFIX+nxt]
             bd(self.repo, self.env, *args)
         if outcome == "step.deferred":
-            if info.get("model") in self.pool_models:
+            # A transient refusal (provider rate limit, model unavailable) defers the model briefly and leaves
+            # the item queued; it does not fail the item or pause the whole controller.
+            if info.get("model"):
                 self.defer_model(info["model"], failure)
             else:
                 self.error = failure
@@ -476,9 +492,9 @@ class Controller:
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         for name, spec in self.ordered_steps():
+            if len(self.workers) >= self.max_workers:
+                break
             slots = spec.get("slots", [])
-            if self.workers and (not slots or any(w.info["step"] != name for w in self.workers.values())):
-                continue
             occupied = {w.info.get("model") for w in self.workers.values()}
             available = [s for s in slots if s not in occupied and
                          (s not in self.unavailable or self.unavailable[s][0] <= time.monotonic())]
@@ -547,8 +563,8 @@ class Controller:
                 raise
             if slots:
                 self.last_slot = model
-                self.poll_at = 0  # Fill the next free model slot without waiting for this issue's completion.
-            return
+            self.poll_at = 0  # Fill the remaining worker slots without waiting for this issue's completion.
+            continue
         if not self.idle and not self.workers:
             activity("queue.idle", reason="no eligible issue")
             self.idle = True
@@ -720,8 +736,8 @@ def launch(repo, env, profile, step_logs, log, progress):
                                          f"user/PID namespaces in this container: {exc}") from exc
                     progress("Starting the project controller")
                     result = start_controller(repo, {**env, "SOFA_CONTROLLER_LOG": str(logfile),
-                        "SOFA_STEP_LOG_DIR": str(folder), "SOFA_LAUNCH_VERSION": version(steps)},
-                        listener, output, rollback, progress)
+                        "SOFA_STEP_LOG_DIR": str(folder), "SOFA_LAUNCH_VERSION": version(steps),
+                        "SOFA_MAX_WORKERS": str(concurrency(repo))}, listener, output, rollback, progress)
                     progress(f"Controller PID {result['pid']} is ready")
                     rollback.pop_all()
                     return result

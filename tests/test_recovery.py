@@ -39,7 +39,7 @@ class RecoveryEvidence(unittest.TestCase):
             try:
                 with self.assertRaisesRegex(Refused, "lacks a durable result"):
                     worker.model("implement", task, {})
-                with self.assertRaisesRegex(Refused, "slot occupied"):
+                with self.assertRaisesRegex(Refused, "already has an active run"):
                     worker.model("implement", task, {})
             finally:
                 current_operation.reset(op)

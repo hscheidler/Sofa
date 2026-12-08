@@ -197,9 +197,13 @@ class StaticModel:
             data, headers = local_json(url, {"X-Request-ID": request, **self.op.get("gateway_headers", {})}, body, wait,
                                        on_response=received if self.log else None)
         except HTTPError as exc:
-            if self.op.get("deployment") and exc.code in (401, 403, 404, 429):
-                if exc.code == 429 and (reset := daily_budget_reset(exc)):
+            if exc.code == 429:
+                # A rate limit is a refusal before inference: a spent daily budget is remembered, any other
+                # (per-minute, upstream capacity) clears in seconds and the item retries after a short defer.
+                if reset := daily_budget_reset(exc):
                     raise NotDispatched(daily_budget_reason(reset)) from exc
+                raise NotDispatched("gateway rate-limited the request (HTTP 429); no inference") from exc
+            if self.op.get("deployment") and exc.code in (401, 403, 404):
                 raise NotDispatched(f"classification gateway refused request: HTTP {exc.code}") from exc
             raise
         actual = data.get("model")

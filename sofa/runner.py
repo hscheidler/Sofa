@@ -409,7 +409,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 raise
             except NotDispatched as exc:
                 if index + 1 == len(routes):
-                    if pooled:
+                    if ledger.get(run)["state"] == "reserved":
+                        # Refused before inference: return the claim without charging the item a retry, and let
+                        # the controller defer this model briefly (a rate limit or an unavailable deployment).
                         ledger.defer_local_attempt(run, exc)
                     raise
     except Exception as exc:

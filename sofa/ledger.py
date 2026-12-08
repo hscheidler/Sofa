@@ -71,6 +71,13 @@ def project_flat_rate_pin(pin):
     return flat or metered or classifier_pin(pin)
 
 
+CONCURRENCY_INDEXES = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS active_item ON runs(item) WHERE state NOT IN ('done','failed','cancelled')",
+    "CREATE UNIQUE INDEX IF NOT EXISTS active_model ON runs(json_extract(pin,'$.classifier_slot')) "
+    "WHERE state NOT IN ('done','failed','cancelled') AND json_extract(pin,'$.classifier_slot') IS NOT NULL",
+)
+
+
 class Ledger:
     @classmethod
     def create(cls, path, soft, hard):
@@ -85,7 +92,7 @@ class Ledger:
                 "CREATE TABLE runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step TEXT, pin TEXT,"
                 " period INTEGER, ceiling INTEGER, tokens INTEGER, iterations INTEGER, state TEXT,"
                 " trace TEXT UNIQUE, output TEXT, report TEXT, timestamp TEXT DEFAULT CURRENT_TIMESTAMP)",
-                "CREATE UNIQUE INDEX slot ON runs((1)) WHERE state NOT IN ('done','failed','cancelled')",
+                *CONCURRENCY_INDEXES,
                 "CREATE TABLE requests(id TEXT PRIMARY KEY,run TEXT REFERENCES runs(id),route TEXT,"
                 " max_input INTEGER,max_output INTEGER,state TEXT,receipt TEXT UNIQUE,actual TEXT,"
                 " input INTEGER,output INTEGER,cost INTEGER)",
@@ -101,6 +108,11 @@ class Ledger:
         self.uri = Path(path).resolve().as_uri() + "?mode=rw"
         with self.transaction() as db:
             db.execute("CREATE TABLE IF NOT EXISTS holds(key TEXT PRIMARY KEY,detail TEXT NOT NULL)")
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
+                # Migrate an older ledger from one global active run to one active run per item.
+                db.execute("DROP INDEX IF EXISTS slot")
+                for statement in CONCURRENCY_INDEXES:
+                    db.execute(statement)
 
     def hold(self, key, detail):
         if not key or not detail:
@@ -173,21 +185,15 @@ class Ledger:
                 pooled = "classifier_slot" in pin
                 if pooled and (not classifier_pin(pin) or ceiling or pin.get("recovery_event")):
                     raise Refused("invalid project classification slot")
-                if active and (not pooled or any(not classifier_pin(q) or q["version"] != pin["version"] or
-                        q["classifier_slot"] == pin["classifier_slot"] or q["item"] == pin["item"] for q in active)):
-                    raise Refused("Chufu slot occupied; reconcile or publish the active run first")
+                if any(q.get("item") == pin["item"] for q in active):
+                    raise Refused("item already has an active run; reconcile or publish it first")
+                if pooled and any(q.get("classifier_slot") == pin["classifier_slot"] and q.get("version") == pin["version"]
+                                  for q in active):
+                    raise Refused("classification slot occupied; reconcile or publish the active run first")
                 if not all(type(pin[k]) is int and pin[k] > 0 for k in ("tokens", "iterations")):
                     raise ValueError("step requires finite positive token and iteration limits")
                 if spent + ceiling > p["hard"]:
                     continue
-                if pooled:
-                    # Upgrade only on opt-in, under the same write lock as admission. Non-pool work remains exclusive.
-                    db.execute("DROP INDEX IF EXISTS slot")
-                    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS active_model ON runs("
-                               "COALESCE(json_extract(pin,'$.classifier_slot'),'')) "
-                               "WHERE state NOT IN ('done','failed','cancelled')")
-                    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS active_item ON runs(item) "
-                               "WHERE state NOT IN ('done','failed','cancelled')")
                 run = uuid.uuid4().hex
                 pin = {**pin, "session": "ses_" + run}
                 db.execute("INSERT INTO runs(id,item,family,step,pin,period,ceiling,tokens,iterations,"

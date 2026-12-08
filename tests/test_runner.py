@@ -81,7 +81,7 @@ class AccountingTests(unittest.TestCase):
             try:
                 return Ledger(self.path).admit([row])
             except Refused as exc:
-                self.assertIn("slot occupied", str(exc))
+                self.assertIn("already has an active run", str(exc))
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             a, b = pool.map(offer, range(2))
         self.assertNotEqual(bool(a), bool(b))
@@ -109,15 +109,17 @@ class AccountingTests(unittest.TestCase):
         a, b = candidate("a", FREE), candidate("b", extra)
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             left, right = pool.map(lambda p: Ledger(self.path).admit([p]), (a, b))
-        for attempt in (candidate("a", extra), candidate("c", FREE), pin()):
-            with self.assertRaisesRegex(Refused, "slot occupied"):
-                self.ledger.admit([attempt])
+        # A second run on the same item, and a second run on the same active classifier slot, are refused.
+        with self.assertRaisesRegex(Refused, "already has an active run"):
+            self.ledger.admit([candidate("a", extra)])
+        with self.assertRaisesRegex(Refused, "classification slot occupied"):
+            self.ledger.admit([candidate("c", FREE)])
+        # A non-pooled run on a fresh item is admitted: concurrency is per item, not one global slot.
+        self.assertTrue(self.ledger.admit([pin("separate-defects", item="d", ceiling=0)]))
         self.ledger.cancel(right, "finish one worker")
         for bad in (dict(b, step="implement"), dict(b, reserve_usd=.01), dict(b, claim_actor="elsewhere")):
             with self.assertRaisesRegex(Refused, "invalid project classification slot"):
                 self.ledger.admit([bad])
-        with self.assertRaisesRegex(Refused, "slot occupied"):
-            self.ledger.admit([candidate("a", extra)])
         self.assertTrue(self.ledger.admit([candidate("c", extra)]))
         self.assertEqual(self.ledger.get(left)["state"], "reserved")
 

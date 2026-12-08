@@ -81,11 +81,17 @@ def validate_profile(p, voc):
             budgets["budget_refusal"]["metering_needs_database"] is True and
             budgets["on_metering_unavailable"] == "pause-and-notify", "unsafe M1 metering policy")
     concurrency = p["scheduling"]["concurrency"]
-    require(all(type(n) is int and n == 1 for n in (
+    require(all(positive_int(n) for n in (
         concurrency["per_project"], concurrency["per_queue"],
         concurrency["per_provider"]["strata"], concurrency["per_provider"]["copilot"],
         concurrency["per_resource"]["git_host"], p["scheduling"]["agent_pool"]["max"],
-    )), "M1 concurrency limits must be one")
+    )), "concurrency limits must be positive integers")
+    if project == "chufu":
+        require(all(n == 1 for n in (
+            concurrency["per_project"], concurrency["per_queue"],
+            concurrency["per_provider"]["strata"], concurrency["per_provider"]["copilot"],
+            concurrency["per_resource"]["git_host"], p["scheduling"]["agent_pool"]["max"],
+        )), "Chufu M1 concurrency limits must be one")
     queues, steps = unique(p["queues"], "queue"), p["steps"]
     unique(p["processes"], "process")
     consumers = {}
