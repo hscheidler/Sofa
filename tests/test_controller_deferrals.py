@@ -101,6 +101,8 @@ class DeferralCapTests(unittest.TestCase):
                     self.assertTrue(reason.startswith(MODEL_UNAVAILABLE))
                     prefix = f'sofa:deferred:{NAME}:'
                     labels = [l for l in fake.row['labels'] if l.startswith(prefix)]
+                    # At MAX_DEFERRALS the cap branch adds sofa:needs-inspection instead of another
+                    # sofa:deferred label, and no attempt label (sofa:step:) is written.
                     if k < 6:
                         self.assertEqual(labels, [prefix + str(k)])
                         self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
