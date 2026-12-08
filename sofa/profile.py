@@ -50,6 +50,11 @@ def classification_label(profile, field, key, display):
     return f"{rank}-{display}"
 
 
+def entry_queues(processes, planning):
+    """The queues a planning process enters: the key set of the runner's entry-step map."""
+    return {proc["in"] for proc in processes if proc["name"] in planning}
+
+
 def validate_profile(p, voc):
     require((p["schema_version"], p["milestone"]) == (1, 1) and isinstance(p.get("project"), str) and p["project"],
             "expected a project profile version 1")
@@ -151,6 +156,15 @@ def validate_profile(p, voc):
         require(q["name"] in consumers or q.get("consumer") == "operator",
                 f"queue has no consumer: {q['name']}")
         require(set(q.get("refill", [])) <= queues, f"invalid refill queue: {q['name']}")
+
+    intake = next((proc for proc in p["processes"] if proc["name"] == "internal-intake"), None)
+    if intake is not None:
+        from .planning import PLANNING_PROCESSES
+        entry = entry_queues(p["processes"], PLANNING_PROCESSES)
+        for work_class, queue in intake.get("out_by_class", {}).items():
+            require(queue in TERMINALS or queue in entry,
+                    f"internal-intake routes work class {work_class!r} to {queue!r} "
+                    "with no planning entry step")
 
     review = set(p["review_skills"])
     sensors = p["sensor_sets"]

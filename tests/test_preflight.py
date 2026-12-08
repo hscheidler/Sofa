@@ -97,6 +97,47 @@ class ConfigTests(unittest.TestCase):
                 load_profile()
 
 
+    def test_intake_classes_must_have_an_entry_step(self):
+        from sofa.planning import PLANNING_PROCESSES
+        from sofa.profile import entry_queues, validate_profile
+
+        def loaded():
+            voc = {}
+            for name in ("estimate-bands", "severity", "priority", "risk"):
+                v = load_yaml((ROOT / "Project Configuration" / (name + ".yaml")).read_bytes())
+                voc[name] = v.get("levels", v.get("bands"))
+            profile, _ = load_profile()
+            intake, = [p for p in profile["processes"] if p["name"] == "internal-intake"]
+            return profile, voc, intake
+
+        # A declared queue that no planning process enters has no entry step.
+        profile, voc, intake = loaded()
+        entry = entry_queues(profile["processes"], PLANNING_PROCESSES)
+        spare = next(q["name"] for q in profile["queues"] if q["name"] not in entry)
+        intake["out_by_class"]["operations"] = spare
+        with self.assertRaisesRegex(ValueError, "internal-intake routes work class 'operations' to "
+                                                + repr(spare) + " with no planning entry step"):
+            validate_profile(profile, voc)
+
+        # A queue reached only later in the graph is not direct membership.
+        profile, voc, intake = loaded()
+        intake["out_by_class"]["other"] = spare
+        with self.assertRaisesRegex(ValueError, "internal-intake routes work class 'other' to " + repr(spare)):
+            validate_profile(profile, voc)
+
+        # An entry queue of a planning process is accepted.
+        profile, voc, intake = loaded()
+        intake["out_by_class"]["other"] = sorted(entry)[0]
+        validate_profile(profile, voc)
+
+        # Terminals are not entry steps and are not required to be.
+        for terminal in ("closed-with-reason", "closed-successful"):
+            with self.subTest(terminal=terminal):
+                profile, voc, intake = loaded()
+                intake["out_by_class"]["other"] = terminal
+                validate_profile(profile, voc)
+
+
 class PreviewTests(unittest.TestCase):
     def test_two_previews_only_read_snapshot_and_capacity(self):
         data = (b"# Backlog\n## Design\n- New allocator\n  - bound RAM\n"
