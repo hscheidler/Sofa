@@ -90,9 +90,19 @@ class Promoter(Worker):
         if decision == "polish":
             return self.send_to_polish(task, m)
         if decision == "rework":
-            return self.send_to_rework(task, m, "review rejected: " + (", ".join(sorted(in_scope)) or "findings"))
+            impl["review_findings_to_address"] = in_scope
+            return self.send_to_rework(task, m, self.finding_summary(in_scope))
         question = "Review needs a human decision for " + task["id"] + ": " + json.dumps(in_scope)[:400]
         return self.open_gate(task, m, question, last_run)
+
+    @staticmethod
+    def finding_summary(findings):
+        """The reviewer findings as explicit, fixable text for the corrective round — never the signature keys."""
+        parts = []
+        for f in findings.values():
+            fix = " ".join(str(f.get("fix") or f.get("scenario") or "").split())[:300]
+            parts.append("%s %s: %s" % (f.get("severity"), f.get("location"), fix))
+        return "review rejected: " + " | ".join(parts) if parts else "review rejected"
 
     def review_report(self, m, decision):
         """The review as Markdown, posted onto the pull request so a reader sees what the reviewers found."""
@@ -259,6 +269,7 @@ class Promoter(Worker):
             return self.project_validate(task, m, None, parked=True)
         findings = (impl.get("adversarial_review") or {}).get("findings") or {}
         impl["polish"] = {k: f for k, f in findings.items() if f.get("severity") in ("minor", "trivial")}
+        impl["review_findings_to_address"] = impl["polish"]
         self.log("implement.polish", issue=task["id"], round=n, limit=limit, findings=sorted(impl["polish"]))
         return self.project_validate(task, m, "implement")
 

@@ -141,6 +141,15 @@ class DecisionTests(unittest.TestCase):
         self.assertIn("minor", text)
         self.assertIn("No new review", text)
 
+    def test_a_reject_carries_the_fix_not_a_signature(self):
+        findings = {"deadbeef": {"severity": "major", "location": "sofa/x.py:9", "scenario": "empty input",
+                                 "fix": "guard the empty case", "attribution": "introduced"}}
+        text = promoter().finding_summary(findings)
+        self.assertIn("major", text)
+        self.assertIn("sofa/x.py:9", text)
+        self.assertIn("guard the empty case", text)     # the fix, for the rework turn
+        self.assertNotIn("deadbeef", text)              # not the opaque signature key
+
     def test_finding_enums_are_normalized(self):
         f = promoter().finding({"attribution": "review-test-evidence", "severity": "banana", "location": "l"})
         self.assertEqual(set(f), set(FINDING_KEYS))          # every required key is present

@@ -411,8 +411,8 @@ class Worker:
         if step == "implement":
             ctx["repo_files"] = self.repo_files(tree)
             ctx["project_memory"] = self.project_memory()
-            if impl.get("polish"):
-                ctx["review_findings_to_address"] = impl["polish"]
+            if impl.get("review_findings_to_address"):
+                ctx["review_findings_to_address"] = impl["review_findings_to_address"]
             if impl.get("last_correction"):
                 ctx["previous_attempt_failed"] = impl["last_correction"]
             if impl.get("verification"):
