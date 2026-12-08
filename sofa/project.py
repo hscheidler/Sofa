@@ -20,6 +20,19 @@ from .intake import import_records, proposals
 from .ledger import Refused
 
 
+# sofa-78w.12 C8 route record - chosen route: keep the controller-local keepalive (sofa/controller.py,
+# Controller.keep_alive) and do NOT add `--proxied-server-idle-timeout 0` to this init argv. Route A is not
+# complete for this task: controller.diagnostics and controller.launch open the store with initialize=False, an
+# existing store is never re-initialized or rewritten here, and nothing rewrites .beads/metadata.json, so a flag
+# added below would reach only stores initialized after the change and would leave C9 (the proxy stays warm for
+# every supervised store) unmet without a metadata migration: at least high risk. The persistence check this rests
+# on needs bd and could not be run in this step, so it is a failed check, never an assumed fact: in a scratch repo
+# run this exact STORE_INIT argv, then read .beads/metadata.json for the key carrying --proxied-server-idle-timeout
+# (key name UNVERIFIED: read from the bd CLI, not from a recorded init or metadata read). Escalated, not narrowed.
+STORE_INIT = ("bd", "--sandbox", "init", "--stealth", "--non-interactive", "--skip-hooks", "--skip-agents",
+              "--proxied-server", "-p", "sofa")
+
+
 def command(repo, env, *args):
     if args[0] == "bd":
         p = subprocess.run(args, cwd=repo, env=env, text=True, timeout=120, capture_output=True)
@@ -56,8 +69,9 @@ def project_store(repo, env, *, initialize, progress=lambda msg: None, rollback=
             raise ValueError("no project issue database; run sofa init first")
         if (repo/".gitignore").is_symlink():
             raise ValueError("refusing to initialize Beads through a linked .gitignore")
-        subprocess.run(["bd", "--sandbox", "init", "--stealth", "--non-interactive", "--skip-hooks",
-                        "--skip-agents", "--proxied-server", "-p", "sofa"], cwd=repo, env=env, check=True, timeout=120)
+        # The init argv is STORE_INIT, defined at module level beside the sofa-78w.12 C8 route record: this line
+        # gains no --proxied-server-idle-timeout flag, and it only runs for a store that does not exist yet.
+        subprocess.run(list(STORE_INIT), cwd=repo, env=env, check=True, timeout=120)
     if not (store/"metadata.json").is_file():
         raise ValueError("incomplete or linked .beads database; refusing to reinitialize")
     def dolt_status():

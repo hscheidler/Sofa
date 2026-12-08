@@ -57,6 +57,8 @@ class RouteProtection(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp).resolve()
             store = existing_store(repo)
+            metadata_before = (store/"metadata.json").read_bytes()
+            dolt_before = sorted(p.name for p in (store/"dolt").iterdir())
             calls = []
             with mock.patch.object(project, "command", fake_bd(store, calls)), \
                     mock.patch.object(project.subprocess, "run",
@@ -64,7 +66,12 @@ class RouteProtection(unittest.TestCase):
                 for initialize in (False, True):
                     with self.subTest(initialize=initialize):
                         self.assertFalse(project.project_store(repo, {}, initialize=initialize))
-        self.assertNotIn("init", [a for call in calls for a in call])
+                        # A direct rewrite of the store is forbidden too, not only a bd init re-run.
+                        self.assertEqual((store/"metadata.json").read_bytes(), metadata_before)
+                        self.assertEqual(sorted(p.name for p in (store/"dolt").iterdir()), dolt_before)
+            self.assertNotIn("init", [a for call in calls for a in call])
+            self.assertEqual((store/"metadata.json").read_bytes(), metadata_before)
+            self.assertEqual(sorted(p.name for p in (store/"dolt").iterdir()), dolt_before)
 
     def test_missing_store_is_refused_not_initialized_silently(self):
         """C9: the controller call sites rely on initialize=False refusing a missing store."""
