@@ -464,6 +464,44 @@ class AccountingTests(unittest.TestCase):
         controller.cancel()
         self.assertEqual(controller.awake, [])
 
+    def test_two_items_plan_at_once_up_to_the_worker_count(self):
+        # C4: one advance fills every free worker slot, and never more than the limit allows.
+        from sofa.controller import Controller
+        folder = self.path.parent
+        claims = iter([dict(id="item-1", title="first", labels=[]),
+                       dict(id="item-2", title="second", labels=[]),
+                       dict(id="item-3", title="third", labels=[])])
+        def ready(repo, env, steps, name, claim=False):
+            return [dict(id="next", title="queued", labels=[])] if not claim else [next(claims)]
+        steps = {"p.intake": dict(queue="intake", cursor="intake", timeout_seconds=60),
+                 "p.dedupe": dict(queue="dedupe", cursor="dedupe", timeout_seconds=60)}
+        with (patch("sofa.controller.ready", side_effect=ready),
+              patch("sofa.controller.new_step_log", return_value=folder/"planner.jsonl"),
+              patch("sofa.controller.activity"),
+              patch("sofa.project_planner.health", return_value=("local", None, [], None)),
+              patch("sofa.controller.subprocess.Popen")):
+            controller = Controller(folder, {"SOFA_MAX_WORKERS": "2", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.advance()
+            self.assertIn("item-1", controller.workers)
+            self.assertIn("item-2", controller.workers)
+            controller = Controller(folder, {"SOFA_MAX_WORKERS": "1", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.advance()
+            self.assertEqual(set(controller.workers), {"item-3"})
+
+    def test_worker_count_comes_from_the_profile_per_project_limit(self):
+        from sofa.controller import Controller, concurrency
+        profile = {"scheduling": {"concurrency": {"per_project": 4}}}
+        with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
+              patch("sofa.profile.load_profile", return_value=(profile, {}))):
+            self.assertEqual(concurrency(Path("/project")), 4)
+        with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
+              patch("sofa.profile.load_profile", side_effect=ValueError("profile unavailable"))):
+            self.assertEqual(concurrency(Path("/project")), 1)
+        with patch("sofa.project_config.load_workflow", side_effect=ValueError("workflow unavailable")):
+            self.assertEqual(concurrency(Path("/project")), 1)
+        self.assertEqual(Controller(Path("/project"), {}, {}).max_workers, 1)
+        self.assertEqual(Controller(Path("/project"), {"SOFA_MAX_WORKERS": "0"}, {}).max_workers, 1)
+
     def test_invalid_classification_is_metered_even_if_schema_ignored(self):
         from sofa.gateway import bridge, local_json
         from sofa.project_planner import StaticModel
