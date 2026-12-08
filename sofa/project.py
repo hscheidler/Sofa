@@ -168,7 +168,8 @@ def main():
     actions.add_parser("import-chufu-todo", help="explicitly import Chufu's working TODO.md").add_argument(
         "project", type=Path)
     filing = actions.add_parser("file", help="file one trusted internal issue for intake")
-    filing.add_argument("project", type=Path)
+    filing.add_argument("project", type=Path, nargs="?", default=Path("."),
+                        help="the project root (default: the current directory)")
     filing.add_argument("--title", required=True, help="the issue title")
     body = filing.add_mutually_exclusive_group()
     body.add_argument("--description", help="the issue body")
