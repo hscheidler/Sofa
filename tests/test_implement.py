@@ -81,6 +81,12 @@ class StepTests(unittest.TestCase):
         with self.assertRaises(Refused):
             w.route("verify-done")
 
+    def test_normalize_touchpoint_strips_line_ranges_and_trailing_slashes(self):
+        w = worker()
+        self.assertEqual(w.normalize_touchpoint("sofa/controller.py:34,249-262"), "sofa/controller.py")
+        self.assertEqual(w.normalize_touchpoint("tests/"), "tests")
+        self.assertEqual(w.normalize_touchpoint("./sofa/x.py (new)"), "sofa/x.py")
+
     def test_related_tasks_may_only_name_offered_items(self):
         w, t = worker(), task("related-tasks")
         m = t["metadata"]["sofa"]

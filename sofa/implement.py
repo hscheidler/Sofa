@@ -243,15 +243,21 @@ class Worker:
         return run_checks(tree, self.p["project_checks"][self.p["project"]]["commands"], timeout=self.op["timeout"])
 
     # --- context for the model -----------------------------------------------------------
+    def normalize_touchpoint(self, raw):
+        """A planner touchpoint may be a path with a line range or a trailing slash; take the path part."""
+        text(raw, "touchpoint")
+        return re.split(r"[:\s(]", raw.strip(), 1)[0].removeprefix("./").rstrip("/")
+
     def sources(self, tree, m):
-        paths = set(m.get("touchpoints", [])) | {g.get("path") for g in m.get("impl", {}).get("guards", [])
-                                                 if isinstance(g, dict) and g.get("path")}
+        raw = set(m.get("touchpoints", [])) | {g.get("path") for g in m.get("impl", {}).get("guards", [])
+                                               if isinstance(g, dict) and g.get("path")}
         out = {}
-        for path in paths:
+        for entry in raw:
+            path = self.normalize_touchpoint(entry)
             fp = tree / path
-            if fp.is_file() and not fp.is_symlink():
+            if path and fp.is_file() and not fp.is_symlink():
                 try:
-                    out[path] = fp.read_text(encoding="utf-8")
+                    out[path] = fp.read_text(encoding="utf-8")[:200_000]
                 except (OSError, UnicodeDecodeError):
                     continue
         return out
@@ -259,6 +265,22 @@ class Worker:
     def test_files(self, tree):
         base = tree / "tests"
         return sorted(p.relative_to(tree).as_posix() for p in base.rglob("*.py")) if base.is_dir() else []
+
+    def repo_files(self, tree):
+        try:
+            return self.git(tree, "ls-files").splitlines()[:2000]
+        except Refused:
+            return []
+
+    def project_memory(self):
+        """The declared Beads memories (`bd recall`); a missing key is reported, not assumed."""
+        out = {}
+        for key in self.p.get("project_memory", {}).get("required") or []:
+            try:
+                out[key] = self.store.recall(key)
+            except Exception:
+                out[key] = None
+        return out
 
     def candidates(self, task):
         rows = json.loads(self.store.native("list", "--label", "sofa:q-" + QUEUE, "--status", "open",
@@ -275,8 +297,11 @@ class Worker:
                    base=base, head=head, diff=self.git(tree, "diff", base, head))
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
-        if step == "protect-tests":
+        if step in ("protect-tests", "implement"):
+            ctx["repo_files"] = self.repo_files(tree)
             ctx["test_files"] = self.test_files(tree)
+        if step == "implement":
+            ctx["project_memory"] = self.project_memory()
         if step == "related-tasks":
             cands = self.candidates(task)
             impl["candidate_ids"] = ctx["candidate_ids"] = [c["id"] for c in cands]
