@@ -58,10 +58,12 @@ class ProfileTests(unittest.TestCase):
         for name, project in (("mvp", "chufu"), ("sofa", "sofa")):
             with self.subTest(name=name):
                 p, _ = load_profile(name=name)
-                intake = next(proc for proc in p["processes"]
-                              if proc["name"] == "internal-intake")
+                intake = next((proc for proc in p["processes"]
+                               if proc["name"] == "internal-intake"), None)
+                self.assertIsNotNone(intake, f"{project}: profile has no internal-intake process")
                 entry = {proc["in"] for proc in p["processes"]
                          if proc["name"] in PLANNING_PROCESSES}
+                self.assertTrue(entry, f"{project}: no planning entry queues")
                 for work_class, queue in intake["out_by_class"].items():
                     if queue.startswith("closed-"):
                         continue
