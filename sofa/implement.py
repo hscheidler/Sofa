@@ -493,7 +493,9 @@ class Worker:
 
     def push_and_open(self, task, m, tree, head):
         branch = m["impl"]["branch"]
-        self.git(tree, "push", "--quiet", "-u", "origin", branch)
+        # The worker runs in a user namespace where root-owned ssh_config.d fragments look mis-owned and
+        # OpenSSH refuses them; -F /dev/null reads no user/system ssh_config and still uses the default key.
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "-u", "origin", branch)
         info = dict(branch=branch, head=head, base=m["impl"]["base"], opened=False)
         remote, token = self.remote(), self.forge_token()
         if not (remote and token):
