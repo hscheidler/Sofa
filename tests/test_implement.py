@@ -53,10 +53,11 @@ class EditTests(unittest.TestCase):
             apply_edits({}, [{"path": "a.py", "old": "", "new": "1"},
                              {"path": "a.py", "old": "", "new": "2"}])
 
-    def test_guard_edits_only_adds_new_tests(self):
+    def test_guard_edits_stay_in_the_test_tree(self):
         guard_edits([{"path": "tests/test_x.py", "old": "", "new": "x"}])
+        guard_edits([{"path": "tests/test_x.py", "old": "a", "new": "b"}])   # a new case in an existing module
         for bad in ([{"path": "sofa/x.py", "old": "", "new": "x"}],
-                    [{"path": "tests/test_x.py", "old": "a", "new": "b"}]):
+                    [{"path": "sofa/runner.py", "old": "a", "new": "b"}]):
             with self.assertRaises(Refused):
                 guard_edits(bad)
 

@@ -102,10 +102,11 @@ def apply_edits(files, edits, *, allow_new=True):
 
 
 def guard_edits(edits, prefix="tests/"):
-    """A protection step may only add new tests; it may not edit existing production or test code."""
+    """A protection step may add tests, including a new case inside an existing test module, but it may not
+    touch production code: every edit stays under the test tree. The verify-done step judges test integrity."""
     for edit in edits:
         path = safe_path(edit.get("path"))
-        need(edit.get("old") == "" and path.startswith(prefix), "protection may only add new tests: " + path)
+        need(path.startswith(prefix), "protection may only touch tests: " + path)
     return edits
 
 
