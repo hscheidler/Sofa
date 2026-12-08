@@ -63,7 +63,7 @@ class Promoter(Worker):
                                        process="validate-and-merge", perspective=name)
             self.finalize(run, out)
             reports[name], last_run = out, run
-        verdict, findings = review_result(reports, names)
+        verdict, findings = self.summarize(reports, names)
         impl["adversarial_review"] = dict(head=head, verdict=verdict, reviewers=names, findings=findings)
         self.log("implement.review", issue=task["id"], verdict=verdict, perspectives=names,
                  findings=sorted(findings))
@@ -73,6 +73,26 @@ class Promoter(Worker):
             return self.send_to_rework(task, m, "review rejected: " + (", ".join(sorted(findings)) or "findings"))
         question = "Review is blocked for " + task["id"] + ": " + json.dumps(findings)[:400]
         return self.open_gate(task, m, question, last_run)
+
+    def summarize(self, reports, names):
+        """The reviewers' verdict, honoring what each one decided: a reviewer may pass a change while noting
+        minor follow-ups, so an LGTM carrying only trivial/minor findings stays a pass; a major finding against
+        an LGTM is a reject, and a reject with no finding is a blocked (a human must look)."""
+        for name in names:
+            report = reports[name]
+            findings = report.get("findings") if isinstance(report.get("findings"), list) else []
+            report["findings"] = findings
+            if report.get("verdict") == "reject" and not findings:
+                report["verdict"] = "blocked"
+            if report.get("verdict") == "LGTM" and any(
+                    isinstance(f, dict) and f.get("severity") in ("major", "critical") for f in findings):
+                report["verdict"] = "reject"
+        _, findings = review_result(reports, names, clean_lgtm=False)
+        if any(reports[n].get("verdict") == "blocked" for n in names):
+            return "blocked", findings
+        if any(reports[n].get("verdict") == "reject" for n in names):
+            return "reject", findings
+        return "LGTM", findings
 
     def merge(self, task, m):
         tree = self.tree_of(m)

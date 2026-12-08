@@ -187,6 +187,11 @@ class Worker:
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
+        if step == "adversarial-review":
+            bundle["prompt"] += ("\nVerdict: LGTM when the change is acceptable — you may still attach "
+                                 "minor/trivial follow-up findings; reject with at least one finding when a "
+                                 "defect must be fixed before merge; blocked only when the evidence is "
+                                 "insufficient to judge.")
         bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
                              "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
         band = self.band(step)

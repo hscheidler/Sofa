@@ -72,5 +72,30 @@ class ProjectionTests(unittest.TestCase):
         self.assertIn("sofa:q-failed-work", store.calls[-1])
 
 
+def finding(severity):
+    return {"attribution": "introduced", "location": "l", "scenario": "s", "expected": "e", "observed": "o",
+            "evidence": "ev", "impact": "i", "likelihood": "regular", "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code", "severity": severity, "disposition": "assessed",
+            "owner": "vscode", "fix": "f"}
+
+
+def report(verdict, findings):
+    return {"verdict": verdict, "change_risk": "low", "evidence": "x", "findings": findings}
+
+
+class SummarizeTests(unittest.TestCase):
+    def test_lgtm_with_only_minor_findings_stays_a_pass(self):
+        verdict, findings = promoter().summarize({"p": report("LGTM", [finding("minor")])}, ["p"])
+        self.assertEqual(verdict, "LGTM")
+        self.assertTrue(findings)                       # the follow-ups stay visible
+
+    def test_major_finding_downgrades_an_lgtm_to_reject(self):
+        self.assertEqual(promoter().summarize({"p": report("LGTM", [finding("major")])}, ["p"])[0], "reject")
+
+    def test_reject_without_a_finding_becomes_blocked(self):
+        self.assertEqual(promoter().summarize({"p": report("reject", [])}, ["p"])[0], "blocked")
+        self.assertEqual(promoter().summarize({"p": report("blocked", [])}, ["p"])[0], "blocked")
+
+
 if __name__ == "__main__":
     unittest.main()

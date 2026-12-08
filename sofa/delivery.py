@@ -174,7 +174,10 @@ def prove_guards(tree, head, guards, scope, base_check, **options):
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
 
 
-def review_result(reports, perspectives):
+def review_result(reports, perspectives, *, clean_lgtm=True):
+    """Aggregate the reviewer reports. ``clean_lgtm`` keeps Chufu's rule that an LGTM carries no findings; a
+    project whose reviewers attach minor advisory findings to a pass sets it False and reads the per-reviewer
+    verdict itself."""
     need(set(reports) == set(perspectives), "missing required perspective")
     findings = {}
     blocked = False
@@ -185,7 +188,7 @@ def review_result(reports, perspectives):
         text(r["evidence"], "review coverage")
         fs = seq(r["findings"], "review findings", empty=True)
         need(verdict in ("LGTM", "reject", "blocked") and (verdict != "reject" or fs)
-             and (verdict != "LGTM" or not fs), "review verdict lacks consistent findings")
+             and (not clean_lgtm or verdict != "LGTM" or not fs), "review verdict lacks consistent findings")
         blocked |= verdict == "blocked"
         for f in fs:
             for k in ("attribution", "location", "scenario", "expected", "observed", "evidence", "impact",
