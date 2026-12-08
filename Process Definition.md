@@ -506,7 +506,23 @@ for the evidence. Each line is a component of the thin process runner in Appendi
    feeding graphs and to report why an empty queue stayed empty.
 3. **Budget ledger and pause.** §5 above: the ledger, the refusal alarm, and unpause at
    `budget_reset_at`.
-4. **Concurrency and agent pools.** Limits per project, queue, model provider and shared resource;
+4. **Concurrency knobs in the runner contract are listed below.
+
+| Knob | Where it is read | Documented value | Enforced today |
+| --- | --- | --- | --- |
+| Ledger slot (`per-item`, not global) | claim query in `sofa/ledger.py` | one active run per item, plus one slot per classifier | yes |
+| `scheduling.concurrency.per_project` | read by `concurrency()` (`sofa/controller.py:112`), passed as `SOFA_MAX_WORKERS` (`sofa/controller.py:759`), consumed by `Controller.max_workers` = `max(1, env SOFA_MAX_WORKERS or 1)` (`sofa/controller.py:377`), which gates the claim loop at `sofa/controller.py:512` | Sofa 4; Chufu 1 | yes — the only knob the controller reads |
+| `per_queue` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa 4; Chufu 1 | declared and validated only |
+| `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |
+| `per_resource` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: git_host 4; Chufu 1 | declared and validated only |
+| `agent_pool` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: max 4; Chufu 1 | declared and validated only |
+| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8; other deployments 1 | enforced by the gateway, not by the controller |
+
+Values are taken from `Project Configuration/process.sofa.yaml:400-407` (`per_project` 4, `per_queue` 4, `per_provider` strata 4 / copilot 1, `per_resource` git_host 4, `agent_pool` max 4), from `gateway/strata.yaml:28` (deepseek `max_parallel_requests` 8, other deployments 1), and from `Project Configuration/process.mvp.yaml:375-379` (Chufu: every knob 1, and `profile.validate_profile` at `sofa/profile.py:89-94` requires exactly 1 in that profile).
+
+`per_queue`, `per_provider`, `per_resource` and `agent_pool` are declared in the profile and validated by `profile.validate_profile`, but the controller does not enforce them today: only `per_project` is read, by `concurrency()`. `concurrency()` falls back to 1 on any exception raised by the profile loader, so a broken profile narrows concurrency instead of widening it.
+
+The effective concurrency and agent pools.** Limits per project, queue, model provider and shared resource;
    pool size between a configured minimum and maximum scaled with waiting work.
 5. **Triggers.** Interval, calendar, condition check, event, manual; push and pull events;
    idempotence of repeated events. `defer_until`/`due_at` exist in Beads; the trigger engine does
