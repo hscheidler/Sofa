@@ -13,6 +13,7 @@ from pathlib import Path
 from .beads import BeadsError
 from .gateway import BudgetExceeded, NotDispatched, bridge
 from .ledger import HardLimit, Refused, encode, identity, zero_rate
+from .planning import planning_input
 from .sandbox import CAPACITY_PROBE
 
 
@@ -306,7 +307,8 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                            **({"claim_actor": owned[1]} if owned else {}),
                            **({"step_log": str(step_log)} if step_log is not None else {}),
                            "source_version": meta["source"]["entry_sha256"],
-                           **({"input_version": hashlib.sha256(encode(meta).encode()).hexdigest()} if planning else {}),
+                           **({"input_version": hashlib.sha256(
+                               encode(planning_input(meta)).encode()).hexdigest()} if planning else {}),
                            **({"policy": bundle["policy"]} if bundle.get("policy", {}).get("owner") else {})})
     if planning and not bundle.get("policy", {}).get("owner"):
         raise Refused("planning requires a named decision owner")

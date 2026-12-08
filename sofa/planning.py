@@ -46,6 +46,24 @@ CONTRACTS = {
 }
 
 
+# Metadata keys the runner writes back while a step runs or when it publishes. A concurrent projection —
+# for example one item's dedupe recording the original it duplicates — must not invalidate another item's
+# in-flight step, so these are excluded from the planning-input digest.
+RUNNER_OWNED = frozenset({
+    "step_runs", "last_step_run", "process_version", "next_step", "dedupe", "duplicate_of",
+    "duplicate_sources", "closure_reason", "released_by", "approval_required", "notification",
+    "decision", "decisions", "park_reason", "failed_run", "plan", "planned_tasks", "diagnostics",
+    "done_criteria", "design", "assessment", "classification_observation", "reproduction",
+    "work_class", "disposition", "evidence", "scope_check", "problem",
+})
+
+
+def planning_input(meta):
+    """The part of an item's metadata that a step's decision depends on: its source identity and any
+    non-runner field. Concurrent bookkeeping written by another item's projection is ignored."""
+    return {k: v for k, v in meta.items() if k not in RUNNER_OWNED}
+
+
 def need(ok, message):
     if not ok:
         raise Refused(message)
@@ -353,7 +371,8 @@ def project(store, iid, run, actor, trace, pin, out):
         replay = trace in m.get("step_runs", [])
         if not replay:
             need(item["status"] == "in_progress" and item["assignee"] == actor, "lost planning claim")
-            need("input_version" not in pin or pin["input_version"] == hashlib.sha256(encode(m).encode()).hexdigest(),
+            need("input_version" not in pin or pin["input_version"] ==
+                 hashlib.sha256(encode(planning_input(m)).encode()).hexdigest(),
                  "planning input changed before publishing; reconcile the settled run")
             step, q, nxt, policy = pin["step"], pin["queue"], pin["next"], pin["policy"]
             question, resume, reason = None, step, None
