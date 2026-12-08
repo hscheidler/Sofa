@@ -239,7 +239,17 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     blocker = held[0] if held else (None if run and paused == "unreconciled provider request" else paused)
     blocker = blocker or unavailable
     # Beads first: if the controller dies before retirement, boot sees an already released issue.
-    row, = json.loads(bd(repo, env, "show", iid, "--json"))
+    try:
+        row, = json.loads(bd(repo, env, "show", iid, "--json"))
+    except ERRORS as exc:
+        # The work item was deleted or purged: its reservation is meaningless, so retire it and move on
+        # instead of blocking every later launch on a record that no longer exists.
+        if "not found" not in str(exc):
+            raise
+        if run:
+            ledger.retire_local_attempt(run["id"], "work item no longer exists: " + iid)
+            activity("step.reservation_retired", issue=iid, step=name, run=run["id"], reason="work item missing")
+        return None
     if row["status"] == "in_progress" and row.get("assignee") == ACTOR:
         if blocker and not forced:
             # A transient refusal does not consume a corrective attempt, but it is bounded: a request that
