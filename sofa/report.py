@@ -10,6 +10,7 @@ import collections
 import json
 import re
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 
@@ -79,7 +80,8 @@ def _ledger(path):
                 spent_pico_usd=sum(c["pico_usd"] for c in cost))
 
 
-def build(store, ledger_path, log_dir):
+def build(store, ledger_path, log_dir, project):
+    now = datetime.now()
     issues = json.loads(store.native("list", "--all", "--limit", "0", "--json")) or []
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
@@ -87,6 +89,7 @@ def build(store, ledger_path, log_dir):
     ledger = _ledger(ledger_path)
     failures = _failures(log_dir)
     return dict(
+        project=project, date=f"{now.month}/{now.day}/{now.year}",
         beads=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
         completed=len(closed), tasks=len(tasks),
         input_queues=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
@@ -112,7 +115,7 @@ def render(data):
     failed = data["failed"]
     ledger = data.get("ledger") or {}
     lines = [
-        "SOFA REPORT",
+        f"SOFA REPORT for {data.get('project', '?')}, {data.get('date', '?')}",
         "=" * 52,
         f"incoming {data['incoming']}   backlog {data['backlog']}   "
         f"completed {data['completed']}   generated tasks {data['tasks']}",

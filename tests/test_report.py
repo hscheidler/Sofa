@@ -20,6 +20,7 @@ class ReportTests(unittest.TestCase):
 
     def test_render_structures_queues_and_cost(self):
         data = dict(
+            project="sofa", date="12/7/2026",
             beads=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
             internal=dict(ready_for_implementation=2, human_gate=1, reproduce=1, in_progress=0),
             outputs={"duplicate": 1},
@@ -28,6 +29,7 @@ class ReportTests(unittest.TestCase):
                         cost=[dict(provider="strata", model="deepseek/x", requests=11, tokens=1000,
                                    pico_usd=2_000_000_000_000)]))
         text = render(data)
+        self.assertIn("SOFA REPORT for sofa, 12/7/2026", text)
         self.assertIn("incoming 5   backlog 4   completed 1   generated tasks 4", text)
         self.assertIn("transient (retry waste) 7   fatal (needs attention) 3", text)
         self.assertIn("3× claim or source changed", text)
