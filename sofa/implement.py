@@ -199,7 +199,11 @@ class Worker:
                                  "either resolve it or set the verdict accordingly. In each finding, "
                                  "attribution is exactly one of introduced, newly-exposed, "
                                  "pre-existing-unrelated, and severity is exactly one of trivial, minor, "
-                                 "major, critical, unknown.")
+                                 "major, critical, unknown. Attribution sets scope: introduced (this change "
+                                 "caused it) and newly-exposed (this change made an existing problem "
+                                 "reachable) are fixed here; pre-existing-unrelated (already on main, not "
+                                 "caused by this change) is filed as separate work and must not hold this "
+                                 "pull request.")
         bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
                              "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
         band = self.band(step)

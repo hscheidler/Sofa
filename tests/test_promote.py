@@ -81,8 +81,8 @@ class ProjectionTests(unittest.TestCase):
         self.assertIn("sofa:q-failed-work", store.calls[-1])
 
 
-def finding(severity):
-    return {"attribution": "introduced", "location": "l", "scenario": "s", "expected": "e", "observed": "o",
+def finding(severity, attribution="introduced"):
+    return {"attribution": attribution, "location": "l", "scenario": "s", "expected": "e", "observed": "o",
             "evidence": "ev", "impact": "i", "likelihood": "regular", "evidence-strength": "confirmed-by-check",
             "source-trust": "confirmed-in-code", "severity": severity, "disposition": "assessed",
             "owner": "vscode", "fix": "f"}
@@ -97,9 +97,23 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(promoter().decide({"p": report("LGTM", [])}, ["p"])[0], "accept")
 
     def test_minor_findings_polish(self):
-        decision, findings = promoter().decide({"p": report("LGTM", [finding("minor")])}, ["p"])
+        decision, in_scope, _out = promoter().decide({"p": report("LGTM", [finding("minor")])}, ["p"])
         self.assertEqual(decision, "polish")
-        self.assertTrue(findings)                       # the follow-ups stay visible
+        self.assertTrue(in_scope)                       # the follow-ups stay visible
+
+    def test_pre_existing_findings_are_out_of_scope(self):
+        decision, in_scope, out = promoter().decide(
+            {"p": report("LGTM", [finding("major", "pre-existing-unrelated")])}, ["p"])
+        self.assertEqual(decision, "accept")            # a pre-existing problem does not hold this PR
+        self.assertEqual(in_scope, {})
+        self.assertEqual(len(out), 1)
+
+    def test_scope_splits_in_scope_from_pre_existing(self):
+        decision, in_scope, out = promoter().decide(
+            {"p": report("LGTM", [finding("minor"), finding("major", "pre-existing-unrelated")])}, ["p"])
+        self.assertEqual(decision, "polish")            # only the in-scope minor drives the route
+        self.assertEqual(len(in_scope), 1)
+        self.assertEqual(len(out), 1)
 
     def test_major_findings_rework(self):
         self.assertEqual(promoter().decide({"p": report("LGTM", [finding("major")])}, ["p"])[0], "rework")

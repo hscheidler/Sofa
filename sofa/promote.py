@@ -77,20 +77,21 @@ class Promoter(Worker):
                                        process="validate-and-merge", perspective=name)
             self.finalize(run, out)
             reports[name], last_run = out, run
-        decision, findings = self.decide(reports, names)
+        decision, in_scope, out_of_scope = self.decide(reports, names)
+        follow_ups = [self.file_followup(task, m, f) for f in out_of_scope.values()]
         impl["adversarial_review"] = dict(head=head, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
-                                          findings=findings)
+                                          findings=in_scope, out_of_scope=out_of_scope, follow_ups=follow_ups)
         self.log("implement.review", issue=task["id"], decision=decision, perspectives=names,
-                 findings=sorted(findings))
+                 findings=sorted(in_scope), follow_ups=follow_ups)
         self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
         if decision == "accept":
             return self.project_validate(task, m, MERGE)
         if decision == "polish":
             return self.send_to_polish(task, m)
         if decision == "rework":
-            return self.send_to_rework(task, m, "review rejected: " + (", ".join(sorted(findings)) or "findings"))
-        question = "Review needs a human decision for " + task["id"] + ": " + json.dumps(findings)[:400]
+            return self.send_to_rework(task, m, "review rejected: " + (", ".join(sorted(in_scope)) or "findings"))
+        question = "Review needs a human decision for " + task["id"] + ": " + json.dumps(in_scope)[:400]
         return self.open_gate(task, m, question, last_run)
 
     def review_report(self, m, decision):
@@ -113,6 +114,14 @@ class Promoter(Worker):
                                    ("observed", "observed"), ("fix", "fix")):
                     if f.get(key) and f[key] != "none":
                         lines.append(f"  - {label}: {' '.join(str(f[key]).split())[:600]}")
+        out_of_scope = review.get("out_of_scope") or {}
+        if out_of_scope:
+            lines += ["", f"Filed as follow-up work items ({len(out_of_scope)}) — not blocking this pull "
+                      "request (they pre-date this change):"]
+            for f in out_of_scope.values():
+                lines.append(f"- **{f.get('severity')}** · `{f.get('location')}`")
+            if review.get("follow_ups"):
+                lines.append("Beads: " + ", ".join(review["follow_ups"]))
         return "\n".join(lines)[:20000]
 
     def comment(self, number, body):
@@ -127,14 +136,48 @@ class Promoter(Worker):
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
 
+    def file_followup(self, task, m, finding):
+        """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
+        pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it."""
+        import hashlib
+        from .project_config import load_workflow
+        from .profile import load_profile
+        _, template, _ = load_workflow(self.repo)
+        source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
+                  or {}).get("path") or "internal"
+        revision = self.git(self.repo, "rev-parse", "HEAD^{commit}")
+        number = (m.get("impl", {}).get("pull_request") or {}).get("number")
+        body = ("Independently found by the review of %s%s and filed rather than fixed there.\n\n"
+                "severity: %s\nattribution: %s\nlocation: %s\nscenario: %s\nexpected: %s\nobserved: %s\n"
+                "evidence: %s\nsuggested fix: %s"
+                % (task["id"], (" (pull request #%s)" % number) if number else "", finding.get("severity"),
+                   finding.get("attribution"), finding.get("location"), finding.get("scenario"),
+                   finding.get("expected"), finding.get("observed"), finding.get("evidence"), finding.get("fix")))
+        metadata = {"sofa": {"schema_version": 1, "source": {
+            "path": source, "revision": revision,
+            "entry_sha256": hashlib.sha256(body.encode()).hexdigest()}}}
+        title = "Review finding: " + (" ".join(str(finding.get("location") or "").split())[:110]
+                                      or task["title"][:110])
+        saved = self.store.create(title=title[:200], description=body, issue_type="chore",
+                                  labels=["sofa:q-internal-issues"], metadata=metadata)
+        try:
+            self.store.link(saved["id"], task["id"], "discovered-from")
+        except Exception as exc:
+            self.log("review.followup_link_failed", item=saved["id"], error=str(exc))
+        self.log("review.followup_filed", issue=task["id"], followup=saved["id"],
+                 severity=finding.get("severity"))
+        return saved["id"]
+
     def decide(self, reports, names):
-        """Turn the reviewer reports into one of the four outcomes, from the findings' severities and the
-        reviewers' verdicts. A reasoner rarely matches the classification enums exactly, so each finding is
-        normalized rather than failing the whole review; the severities then drive the route:
-        critical / any blocked  -> gate (a person)
+        """Turn the reviewer reports into one of the four outcomes (in scope) plus the findings they filed
+        as out-of-scope follow-ups. A reasoner rarely matches the classification enums exactly, so each
+        finding is normalized rather than failing the whole review. Attribution sets scope — a finding the
+        change did not cause (`pre-existing-unrelated`) becomes a new work item, not a reason to hold this
+        PR. The in-scope severities and verdicts then drive the route:
+        critical / any blocked   -> gate (a person)
         major / unknown / reject -> rework (fix, then review again)
         minor / trivial          -> polish (fix, checks re-run, merge without a new review)
-        nothing                  -> accept (merge as is)"""
+        nothing in scope         -> accept (merge as is)"""
         for name in names:
             report = reports[name]
             raw = report.get("findings") if isinstance(report.get("findings"), list) else []
@@ -148,15 +191,19 @@ class Promoter(Worker):
             if report["verdict"] == "reject" and not report["findings"]:
                 report["verdict"] = "blocked"
         _, findings = review_result(reports, names, clean_lgtm=False)
+        in_scope = {k: f for k, f in findings.items() if f["attribution"] != "pre-existing-unrelated"}
+        out_of_scope = {k: f for k, f in findings.items() if f["attribution"] == "pre-existing-unrelated"}
         verdicts = {reports[n].get("verdict") for n in names}
-        severities = {f["severity"] for f in findings.values()}
+        severities = {f["severity"] for f in in_scope.values()}
         if "blocked" in verdicts or "critical" in severities:
-            return "gate", findings
-        if "reject" in verdicts or severities & {"major", "unknown"}:
-            return "rework", findings
-        if severities & {"minor", "trivial"}:
-            return "polish", findings
-        return "accept", findings
+            decision = "gate"
+        elif "reject" in verdicts or severities & {"major", "unknown"}:
+            decision = "rework"
+        elif severities & {"minor", "trivial"}:
+            decision = "polish"
+        else:
+            decision = "accept"
+        return decision, in_scope, out_of_scope
 
     @staticmethod
     def finding(raw):
