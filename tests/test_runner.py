@@ -423,6 +423,7 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(controller.awake, [])
 
     def test_two_items_plan_at_once_up_to_the_worker_count(self):
+        # C4: one advance fills every free worker slot, and never more than the limit allows.
         from sofa.controller import Controller
         folder = self.path.parent
         claims = iter([dict(id="item-1", title="first", labels=[]),
