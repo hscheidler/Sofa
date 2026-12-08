@@ -133,6 +133,15 @@ class StepTests(unittest.TestCase):
         self.assertEqual(w.project(t, m, None, parked=True), "parked")
         self.assertEqual(m["next_step"], "parked")
 
+    def test_proof_failures_summarizes_only_failed_proofs(self):
+        w = worker()
+        text = w.proof_failures([
+            {"criterion": "C1", "case": "X.y", "path": "a.py", "proof": "pass", "detail": "ok"},
+            {"criterion": "C2", "case": "X.z", "path": "b.py", "proof": "weak", "detail": "not on its case"}])
+        self.assertIn("C2", text)
+        self.assertIn("not on its case", text)
+        self.assertNotIn("C1", text)
+
     def test_verification_failures_is_explicit_and_actionable(self):
         w = worker()
         out = {"integrity": "sensors-intact",

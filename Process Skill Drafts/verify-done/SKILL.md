@@ -7,7 +7,9 @@ description: After a change, verify each done criterion as its own sensor agains
 
 Verify one change against the criteria this task carries. You are the verifier:
 a different model runs this step than the one that made the change, so nothing
-the implementer claims is evidence — run the checks and read the code. Do not
+the implementer claims is evidence — read the code and the checks the runner
+executed. You have no shell: the runner ran the project checks, each guard's
+mutation proof, and the bound cases, and put the results in your inputs. Do not
 fix, do not change, do not improve: a failing change is reported, and what it
 takes to fix it belongs to the next round's implementer.
 
@@ -38,18 +40,17 @@ stop with a configuration error if the block is missing.
    scope violation: report the files and let the next steps decide, rather
    than grading a change you do not understand.
 
-5. Verify each done criterion as its own sensor, one score each. Run the check
-   bound to it — a test, a build or analyzer diagnostic, a command and its
-   exit status, or a diff property — and record the evidence: the command, its
-   exit status, and the output that decides it.
-   - a criterion with no bound check is unverifiable: report it as such, never
-     as passed. The criterion belongs to this task, so a criterion that is not
-     verified as met is not met: the round fails and the criterion gets rewritten
-     with a check
-   - a check that cannot run here (missing environment fact, dependency, or a
-     result that holds on one platform only) is unverifiable with the reason it
-     could not run: it counts against the task, and re-running where the check
-     can run is what decides it
+5. Verify each done criterion as its own sensor, one score each. Score it
+   against the runner's executed evidence in your inputs: the project checks,
+   the per-criterion result and the guard's mutation proof, each with the
+   command, its exit status and the output that decides it. Do not ask to run a
+   command; you have no shell, and a purely declarative claim is not a check.
+   - a criterion with no bound check, or whose bound check the runner did not
+     execute, is unverifiable: report it as such, never as passed. The criterion
+     belongs to this task, so a criterion not verified as met is not met: the
+     round fails and the criterion gets rewritten with a check
+   - a guard whose mutation proof did not fail the guard's own case is not a
+     sensor: say so, and name the case and the mutation that let it pass
    - score the criterion for the task it belongs to, so a batch reports which
      task within it failed, not just that the batch failed
 
@@ -59,9 +60,10 @@ stop with a configuration error if the block is missing.
    implementation; a test that was already green cannot show this defect is
    fixed.
 
-7. Run the project's full checks: the configured build with every check enabled,
-   and the full unfiltered unit-test suite. Compare diagnostics against the
-   pre-change baseline. A new compiler, analyzer or sanitizer diagnostic is a
+7. Take the project's full checks from the runner's executed result, not a run
+   of your own: the configured build with every check enabled, and the full
+   unfiltered unit-test suite. Compare its diagnostics against the pre-change
+   baseline. A new compiler, analyzer or sanitizer diagnostic is a
    failure, and so is a suite that did not pass unfiltered. A diagnostic that
    stopped appearing because a flag or a suppression changed is not progress:
    compare the build configuration, not only the output. This rule is the same
@@ -89,8 +91,8 @@ score per done criterion with its bound check and evidence and the task it
 belongs to, the reproduction test's before and after states, the diagnostics
 before and after with the build configuration you compared, each design
 promise with what in the diff keeps it, and the list of criteria you could not
-verify with the reason for each. Report coverage: what you read, every command
-you ran and what it produced, and what you could not reach. The runner-appended
+verify with the reason for each. Report coverage: what you read, every check the
+runner executed and what it produced, and what you could not reach. The runner-appended
 retrospective and hand-over blocks follow your result: the hand-over names the
 criterion the next round's implementer must act on and the evidence it was
 given.

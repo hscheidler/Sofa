@@ -1,7 +1,7 @@
 """The profile-driven check runner: output parsing and pass/fail judgement."""
 import unittest
 
-from sofa.checks import counts, diagnostics, run
+from sofa.checks import counts, diagnostics, failures, run
 
 COMMANDS = [{"name": "lint", "cmd": "ruff check .", "expect": "exit-zero"},
             {"name": "types", "cmd": "mypy sofa", "expect": "exit-zero"},
@@ -23,6 +23,11 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(counts("Ran 12 tests in 0.3s\nFAILED (failures=1, errors=2)\n"),
                          {"total": 12, "passed": 9, "failed": 3})
         self.assertIsNone(counts("no summary here"))
+
+    def test_failures_lists_the_failing_case_names(self):
+        text = "FAIL: test_x (tests.test_a.Fixture)\n\nRan 3 tests\nFAILED (failures=1)\n"
+        self.assertEqual(failures(text), ["test_x"])
+        self.assertEqual(failures("Ran 3 tests in 0.1s\nOK\n"), [])
 
     def test_diagnostics_ignore_ansi_and_read_ruff_and_mypy(self):
         self.assertEqual(diagnostics("\x1b[31msofa/x.py:3:1: E501 line too long\x1b[0m"), ["sofa/x.py:3:1: E501 line too long"])

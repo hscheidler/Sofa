@@ -351,6 +351,52 @@ class Worker:
         from .checks import run as run_checks
         return run_checks(tree, self.p["project_checks"][self.p["project"]]["commands"], timeout=self.op["timeout"])
 
+    def prove_guards(self, tree, m):
+        """Execute each declared guard's mutation in a disposable worktree and confirm the guard's own case
+        fails. A guard that stays green under the wrong change is not a sensor, so this runs deterministically
+        here rather than being asserted by a model. Returns one record per guard."""
+        guards = (m.get("impl") or {}).get("guards") or []
+        if not guards:
+            return []
+        commands = self.p["project_checks"][self.p["project"]]["commands"]
+        unit = [c for c in commands if c.get("expect") == "full-unfiltered-suite-passed"] or commands[-1:]
+        return [self.prove_guard(tree, g, unit) for g in guards]
+
+    def prove_guard(self, tree, guard, unit):
+        import uuid
+        from .checks import run as run_checks
+        case, mutation = guard.get("case"), guard.get("mutation")
+        entry = dict(criterion=guard.get("criterion"), case=case,
+                     path=(mutation or {}).get("path") if isinstance(mutation, dict) else None)
+        if not (isinstance(mutation, dict) and mutation.get("path") and mutation.get("old") and case):
+            return dict(entry, proof="skipped", detail="the guard carries no executable mutation or case")
+        scratch = Path(tree).parent / ("mutation-" + uuid.uuid4().hex)
+        try:
+            self.git(self.repo, "worktree", "add", "--quiet", "--detach", str(scratch),
+                     self.git(tree, "rev-parse", "HEAD"))
+            try:
+                self.write(scratch, [mutation])
+            except Refused as exc:
+                return dict(entry, proof="skipped", detail="the mutation did not apply: " + str(exc)[:200])
+            report = run_checks(scratch, unit, timeout=self.op["timeout"])
+            row = (report.get("checks") or [{}])[-1]
+            names = {name.split(".")[-1] for name in (row.get("failures") or [])}
+            if report["passed"]:
+                return dict(entry, proof="fail", detail="the guard stayed green under the mutation")
+            if case.split(".")[-1] in names:
+                return dict(entry, proof="pass", detail="the guard case failed under the mutation")
+            return dict(entry, proof="weak", detail="the suite failed, but not on the guard's own case")
+        finally:
+            try:
+                self.git(self.repo, "worktree", "remove", "--force", str(scratch))
+            except Refused:
+                pass
+
+    def proof_failures(self, proofs):
+        parts = ["%s (%s, %s): %s" % (p.get("criterion"), p.get("case"), p.get("path"), p.get("detail"))
+                 for p in proofs if p.get("proof") in ("fail", "weak")]
+        return "guard proof failed: " + " | ".join(parts) if parts else "guard proof failed"
+
     # --- context for the model -----------------------------------------------------------
     def normalize_touchpoint(self, raw):
         """A planner touchpoint may be a path with a line range or a trailing slash; take the path part."""
@@ -423,6 +469,8 @@ class Worker:
             ctx["candidates"] = cands
         if step in ("protect-tests", "verify-done"):
             ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
+        if step == "verify-done":
+            ctx["guard_proofs"] = impl.get("guard_proofs", [])
         return ctx
 
     # --- the step machine ----------------------------------------------------------------
@@ -449,13 +497,20 @@ class Worker:
             parked = nxt is None
         elif step == "check-build":
             tree = self.tree_of(m)
+            impl = m.setdefault("impl", {})
             report = self.run_checks(tree)
-            m.setdefault("impl", {})["last_check"] = report
-            if report["passed"]:
-                nxt = "verify-done"
-            else:
+            impl["last_check"] = report
+            if not report["passed"]:
                 nxt = self.correct(task, m, "check-build failed: " + self.diagnostics(report))
                 parked = nxt is None
+            else:
+                # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason.
+                proofs = impl["guard_proofs"] = self.prove_guards(tree, m)
+                if any(p.get("proof") in ("fail", "weak") for p in proofs):
+                    nxt = self.correct(task, m, self.proof_failures(proofs))
+                    parked = nxt is None
+                else:
+                    nxt = "verify-done"
         else:  # review-prepare
             tree = self.tree_of(m)
             self.prepare_review(task, m, tree)

@@ -44,6 +44,12 @@ def diagnostics(text):
     return [line.strip() for line in _clean(text).splitlines() if DIAGNOSTIC.search(line)]
 
 
+def failures(text):
+    """The names of the test cases that failed, from a unittest/`FAIL:`/`ERROR:` report (a mutation proof needs
+    to know whether the guard's own case is among them, not just that the suite went red)."""
+    return [name for name in re.findall(r"^(?:FAIL|ERROR): (\S+)", _clean(text), re.M)]
+
+
 def _subprocess(tree, command, timeout):
     p = subprocess.run(command, cwd=tree, shell=True, capture_output=True, text=True, errors="replace",
                        timeout=timeout)
@@ -63,7 +69,7 @@ def run(tree, commands, *, timeout=1800, execute=_subprocess):
         passed = exit_code == 0 and not diags and (
             not full or bool(found and found["total"] > 0 and found["total"] == found["passed"]))
         report["checks"].append(dict(name=c["name"], command=c["cmd"], exit=exit_code, diagnostics=diags,
-                                     counts=found, passed=passed))
+                                     counts=found, failures=failures(output), passed=passed))
         if not passed:
             break
     report["passed"] = bool(report["checks"]) and len(report["checks"]) == len(commands) and all(
