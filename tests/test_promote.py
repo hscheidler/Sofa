@@ -101,6 +101,17 @@ class SummarizeTests(unittest.TestCase):
     def test_major_finding_downgrades_an_lgtm_to_reject(self):
         self.assertEqual(promoter().summarize({"p": report("LGTM", [finding("major")])}, ["p"])[0], "reject")
 
+    def test_an_unassessed_finding_blocks_a_pass(self):
+        self.assertEqual(promoter().summarize({"p": report("LGTM", [finding("unknown")])}, ["p"])[0], "reject")
+
+    def test_review_report_lists_the_findings_and_decision(self):
+        m = {"impl": {"adversarial_review": {"verdict": "LGTM", "reviewers": ["review-behavior"],
+                                             "findings": {"k": finding("minor")}}}}
+        text = promoter().review_report(m, "merging")
+        self.assertIn("Sofa independent review", text)
+        self.assertIn("minor", text)
+        self.assertIn("Decision: merging", text)
+
     def test_finding_enums_are_normalized(self):
         f = promoter().finding({"attribution": "review-test-evidence", "severity": "banana", "location": "l"})
         self.assertEqual(set(f), set(FINDING_KEYS))          # every required key is present

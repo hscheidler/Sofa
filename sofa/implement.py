@@ -188,12 +188,18 @@ class Worker:
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
         if step == "adversarial-review":
-            bundle["prompt"] += ("\nVerdict: LGTM when the change is acceptable — you may still attach "
-                                 "minor/trivial follow-up findings; reject with at least one finding when a "
-                                 "defect must be fixed before merge; blocked only when the evidence is "
-                                 "insufficient to judge. In each finding, attribution is exactly one of "
-                                 "introduced, newly-exposed, pre-existing-unrelated, and severity is exactly "
-                                 "one of trivial, minor, major, critical, unknown.")
+            bundle["prompt"] += ("\nBe adversarial: check the diff against each done criterion and the "
+                                 "promised behavior and look for a defect the implementer missed. Verdict: "
+                                 "LGTM only when the change is correct and every criterion and promise you "
+                                 "can check holds — you may still attach trivial/minor follow-ups; reject "
+                                 "with at least one finding when a defect, a missing or weakened test, an "
+                                 "unmet criterion or an unverified claim must be fixed before merge; blocked "
+                                 "only when the evidence is insufficient to judge. Do not rate a concern "
+                                 "'unknown' to avoid deciding — an unknown finding blocks the merge, so "
+                                 "either resolve it or set the verdict accordingly. In each finding, "
+                                 "attribution is exactly one of introduced, newly-exposed, "
+                                 "pre-existing-unrelated, and severity is exactly one of trivial, minor, "
+                                 "major, critical, unknown.")
         bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
                              "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
         band = self.band(step)

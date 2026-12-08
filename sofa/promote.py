@@ -71,12 +71,46 @@ class Promoter(Worker):
         impl["adversarial_review"] = dict(head=head, verdict=verdict, reviewers=names, findings=findings)
         self.log("implement.review", issue=task["id"], verdict=verdict, perspectives=names,
                  findings=sorted(findings))
+        action = {"LGTM": "merging", "reject": "returned to rework",
+                  "blocked": "escalated to a human decision"}[verdict]
+        self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, action))
         if verdict == "LGTM":
             return self.project_validate(task, m, MERGE)
         if verdict == "reject":
             return self.send_to_rework(task, m, "review rejected: " + (", ".join(sorted(findings)) or "findings"))
         question = "Review is blocked for " + task["id"] + ": " + json.dumps(findings)[:400]
         return self.open_gate(task, m, question, last_run)
+
+    def review_report(self, m, action):
+        """The review as Markdown, posted onto the pull request so a reader sees what the reviewers found."""
+        review = (m.get("impl") or {}).get("adversarial_review") or {}
+        findings = review.get("findings") or {}
+        lines = [f"## Sofa independent review — **{review.get('verdict', '?')}**", "",
+                 f"Reviewers: {', '.join(review.get('reviewers') or []) or 'none'}", "",
+                 f"Decision: {action}."]
+        if not findings:
+            lines += ["", "No findings were recorded."]
+        else:
+            lines += ["", f"{len(findings)} finding(s):"]
+            for f in findings.values():
+                lines.append(f"- **{f.get('severity')}** · {f.get('attribution')} · `{f.get('location')}`")
+                for key, label in (("scenario", "scenario"), ("expected", "expected"),
+                                   ("observed", "observed"), ("fix", "fix")):
+                    if f.get(key) and f[key] != "none":
+                        lines.append(f"  - {label}: {' '.join(str(f[key]).split())[:600]}")
+        return "\n".join(lines)[:20000]
+
+    def comment(self, number, body):
+        if not number:
+            return
+        remote, token = self.remote(), self.forge_token()
+        if not (remote and token):
+            return
+        try:
+            local_json(self.api(remote) + f"/issues/{number}/comments",
+                       {"Authorization": "token " + token, "Accept": "application/json"}, {"body": body}, 30)
+        except Exception as exc:
+            self.log("review.comment_failed", number=number, error=str(exc))
 
     def summarize(self, reports, names):
         """The reviewers' verdict, honoring what each one decided: a reviewer may pass a change while noting
@@ -96,7 +130,9 @@ class Promoter(Worker):
                 report["evidence"] = "none"
             if report["verdict"] == "reject" and not report["findings"]:
                 report["verdict"] = "blocked"
-            if report["verdict"] == "LGTM" and any(f["severity"] in ("major", "critical")
+            # A pass is only a pass when every finding is a classified, non-blocking nit: a finding the
+            # reviewer rated unknown is a concern it could not assess, and must not ride a pass.
+            if report["verdict"] == "LGTM" and any(f["severity"] in ("major", "critical", "unknown")
                                                    for f in report["findings"]):
                 report["verdict"] = "reject"
         _, findings = review_result(reports, names, clean_lgtm=False)
@@ -127,10 +163,14 @@ class Promoter(Worker):
             report = self.run_checks(tree)
             impl["merge_check"] = report
             if not report["passed"]:
+                self.comment(number, "Sofa did not merge this pull request: the candidate checks failed — "
+                             + self.diagnostics(report) + ". It is returned to implementation.")
                 return self.send_to_rework(task, m, "merge checks failed: " + self.diagnostics(report))
             if state.get("state") != "open":
                 return self.send_to_rework(task, m, "pull request is closed without a merge")
             if not self.merge_pull_request(task, number):
+                self.comment(number, "Sofa did not merge this pull request: the forge could not merge it "
+                             "(a conflict or an unmet requirement). It is returned to implementation.")
                 return self.send_to_rework(task, m, "pull request could not be merged (conflict or checks)")
         self.refresh_main()
         self.cleanup(m)
