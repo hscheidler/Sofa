@@ -174,6 +174,10 @@ def main():
     body = filing.add_mutually_exclusive_group()
     body.add_argument("--description", help="the issue body")
     body.add_argument("--body-file", help="read the issue body from a file, or - for stdin")
+    reporting = actions.add_parser("report", help="print a read-only work and ledger status report")
+    reporting.add_argument("project", type=Path, nargs="?", default=Path("."),
+                           help="the project root (default: the current directory)")
+    reporting.add_argument("--json", action="store_true", help="print the report as JSON")
     for name, summary in (("launch", "start the configured project controller"),
                           ("shutdown", "drain and stop the controller"),
                           ("status", "show controller, ready work and health"), ("_controller", None), ("_plan", None)):
@@ -217,6 +221,13 @@ def main():
             else:
                 raise ValueError("provide the issue body with --description, --body-file, or on stdin")
             print(json.dumps(file_issue(repo, env, args.title, description)))
+            return 0
+        if args.action == "report":
+            from . import report as report_module
+            from .project_config import state_dir
+            with serving(repo, env) as store:
+                data = report_module.build(store, state_dir(repo)/"ledger.db")
+            print(json.dumps(data, indent=2) if args.json else report_module.render(data))
             return 0
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle
