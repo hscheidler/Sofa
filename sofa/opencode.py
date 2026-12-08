@@ -15,7 +15,6 @@ import stat
 import subprocess
 import tempfile
 import time
-from contextlib import nullcontext
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -168,18 +167,13 @@ def run_turn(*, cwd: Path, home: Path, session: str, model: str, base_url: str,
     }
     command = [os.path.abspath(binary), "run", "--standalone", "--format", "json", "--session", session,
                "--model", full_model, "--title", "Sofa runner turn"]
-    with tempfile.TemporaryFile(dir=state/"tmp") if record else nullcontext(subprocess.PIPE) as input_file:
-        if record:
-            record("opencode.started", session=session, model=full_model, cwd=str(cwd))
-            input_file.write(prompt.encode())
-            input_file.seek(0)
-        with subprocess.Popen(command, cwd=cwd, env=env, stdin=input_file, stdout=subprocess.PIPE,
+    def execute(stdin):
+        with subprocess.Popen(command, cwd=cwd, env=env, stdin=stdin, stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, start_new_session=True, umask=0o077) as process:
             try:
                 if record:
-                    stdout = _event_stream(process, timeout, record)
-                else:
-                    stdout, _ = process.communicate(prompt.encode("utf-8"), timeout=timeout)
+                    return _event_stream(process, timeout, record)
+                out, _ = process.communicate(prompt.encode("utf-8"), timeout=timeout)
             except BaseException:
                 # --standalone starts a private `opencode serve --stdio` child.
                 try:
@@ -189,4 +183,12 @@ def run_turn(*, cwd: Path, home: Path, session: str, model: str, base_url: str,
                 raise
             if process.returncode:
                 raise RuntimeError(f"OpenCode exited with status {process.returncode}")
-    return _assistant_text(stdout, session)
+            return out
+
+    if record:
+        record("opencode.started", session=session, model=full_model, cwd=str(cwd))
+        with tempfile.TemporaryFile(dir=state/"tmp") as input_file:
+            input_file.write(prompt.encode())
+            input_file.seek(0)
+            return _assistant_text(execute(input_file), session)
+    return _assistant_text(execute(subprocess.PIPE), session)
