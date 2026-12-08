@@ -1,6 +1,7 @@
 import concurrent.futures
 import json
 import sqlite3
+import subprocess
 import tempfile
 import time
 import unittest
@@ -8,7 +9,48 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sofa.ledger import Ledger, PROJECT_ACTOR, Refused, identity, units
-from sofa.runner import FIELDS, result
+from sofa.runner import FIELDS, result, worktree
+
+
+class WorktreeTests(unittest.TestCase):
+    def test_empty_source_and_profile_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("fixture\n")
+            (repo / "TODO.md").write_text("- fixture\n")
+            git("add", "README.md", "TODO.md")
+            git("commit", "-m", "fixture")
+            revision = git("rev-parse", "HEAD")
+            self.assertRegex(revision, r"^[0-9a-f]{40}$")
+            name = "a" * 32
+
+            # C2: source_file is None here, so the empty category worktree holds no source file.
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, name))
+            self.assertEqual(tree, state / name)
+            self.assertEqual({p.name for p in tree.iterdir()}, {".git"})
+
+            again = Path(worktree(state, repo, revision, name))
+            self.assertEqual(again, tree)
+            self.assertEqual({p.name for p in again.iterdir()}, {".git"})
+
+            other = root / "other-state"
+            other.mkdir()
+            sparse = Path(worktree(other, repo, revision, "b" * 32, source_file="TODO.md"))
+            self.assertEqual(sparse, other / ("b" * 32))
+            self.assertEqual({p.name for p in sparse.iterdir()}, {".git", "TODO.md"})
 
 
 def model(name, free=False):
