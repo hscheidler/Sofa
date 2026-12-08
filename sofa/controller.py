@@ -87,8 +87,11 @@ def ready(repo, env, steps, name, claim=False):
     excluded = [HOLD, "sofa:waiting"]
     if "queue" in spec:
         labels = ["--label", "sofa:q-"+spec["queue"]]
-        if spec["cursor"] == "separate-defects":
+        if spec.get("first"):
+            # An entry step matches the queue alone: no next-cursor label exists yet, and any stale one means
+            # the item already advanced (or is a released task whose cursor the previous process reset).
             excluded.append("sofa:step-pending")
+            excluded += ["sofa:next-"+s["cursor"] for s in steps.values() if s.get("cursor")]
         else:
             labels += ["--label", "sofa:next-"+spec["cursor"]]
     else:
@@ -224,11 +227,16 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
         if not project_flat_rate_pin(pin) or name not in steps or (active and active != (iid, name)):
             raise Refused("outstanding reservation does not match this project workflow")
         if run["state"] == "publishing":
-            from .project import serving
-            from .project_planner import LocalTraces
-            from .runner import publish
-            with serving(repo, env) as store:
-                publish(ledger, store, LocalTraces(state_dir(repo)), run["id"])
+            if pin.get("process") in ("implement", "validate-and-merge"):
+                # The implementation worker persists its projection before it finalizes the run, so a
+                # publishing delivery run only needs its ledger settled, not the planning projection replayed.
+                ledger.published(run["id"])
+            else:
+                from .project import serving
+                from .project_planner import LocalTraces
+                from .runner import publish
+                with serving(repo, env) as store:
+                    publish(ledger, store, LocalTraces(state_dir(repo)), run["id"])
             activity("step.publication_replayed", issue=iid, step=name, run=run["id"])
             return "step.completed", None
     elif active:
@@ -536,7 +544,9 @@ class Controller:
             if not ready(self.repo, self.env, self.steps, name):
                 continue
             model = spec.get("model")
-            if "queue" in spec:
+            if "queue" in spec and not spec.get("delivery"):
+                # Planning steps are bound to the operator's planner inventory; a delivery step carries its own
+                # pinned route (implementer or verifier) and is checked by ledger admission instead.
                 from .project_planner import InventoryUnavailable, health
                 from .research import RESEARCH_STEPS
                 for slot in available if slots else [None]:

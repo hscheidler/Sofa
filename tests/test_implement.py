@@ -1,0 +1,122 @@
+"""The implementation worker: edit application, model routing, the step machine's cursor projection."""
+import unittest
+
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_edits, next_step, safe_path)
+from sofa.ledger import Refused
+
+OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
+          input_usd_per_token=2e-8, output_usd_per_token=2e-7, verifier_input_usd_per_token=4e-8,
+          verifier_output_usd_per_token=7.8e-8, owner="vscode", timeout=900)
+
+
+class FakeStore:
+    def __init__(self):
+        self.calls = []
+
+    def native(self, *args):
+        self.calls.append(args)
+        return "{}"
+
+
+def worker(store=None):
+    return Worker(".", ".", store or FakeStore(), None, OP, {}, {}, {}, "stamp", "step.jsonl", None)
+
+
+def task(next_step="worktree", labels=None):
+    return {"id": "sofa-1", "labels": labels or ["sofa:q-" + QUEUE],
+            "metadata": {"sofa": {"next_step": next_step, "done_criteria": []}}}
+
+
+class EditTests(unittest.TestCase):
+    def test_safe_path_rejects_traversal_and_absolute(self):
+        self.assertEqual(safe_path("sofa/implement.py"), "sofa/implement.py")
+        for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ""):
+            with self.assertRaises(Refused):
+                safe_path(bad)
+
+    def test_apply_edits_creates_and_replaces_exactly_once(self):
+        self.assertEqual(apply_edits({}, [{"path": "tests/test_x.py", "old": "", "new": "x = 1\n"}]),
+                         {"tests/test_x.py": "x = 1\n"})
+        updated = apply_edits({"a.py": "def f():\n    return 1\n"},
+                              [{"path": "a.py", "old": "return 1", "new": "return 2"}])
+        self.assertEqual(updated["a.py"], "def f():\n    return 2\n")
+
+    def test_apply_edits_rejects_ambiguous_overwrite_and_secret(self):
+        with self.assertRaises(Refused):                     # old appears twice
+            apply_edits({"a.py": "x\nx\n"}, [{"path": "a.py", "old": "x", "new": "y"}])
+        with self.assertRaises(Refused):                     # old empty over an existing file
+            apply_edits({"a.py": "x\n"}, [{"path": "a.py", "old": "", "new": "y"}])
+        with self.assertRaises(Refused):                     # a secret in the new text
+            apply_edits({}, [{"path": "a.py", "old": "", "new": "sk-or-v1-" + "a" * 20}])
+        with self.assertRaises(Refused):                     # a repeated path
+            apply_edits({}, [{"path": "a.py", "old": "", "new": "1"},
+                             {"path": "a.py", "old": "", "new": "2"}])
+
+    def test_guard_edits_only_adds_new_tests(self):
+        guard_edits([{"path": "tests/test_x.py", "old": "", "new": "x"}])
+        for bad in ([{"path": "sofa/x.py", "old": "", "new": "x"}],
+                    [{"path": "tests/test_x.py", "old": "a", "new": "b"}]):
+            with self.assertRaises(Refused):
+                guard_edits(bad)
+
+
+class StepTests(unittest.TestCase):
+    def test_order_is_one_linear_sequence(self):
+        self.assertEqual(next_step("worktree"), "related-tasks")
+        self.assertEqual(next_step("protect-tests"), "implement")
+        self.assertEqual(next_step("verify-quality"), "review-prepare")
+        self.assertEqual(ORDER[-1], "review-prepare")
+
+    def test_route_uses_the_verifier_for_verification_steps(self):
+        w = worker()
+        self.assertEqual(w.route("implement")["model"], OP["model"])
+        self.assertEqual(w.route("protect-tests")["model"], OP["verifier_model"])
+        self.assertEqual(w.route("verify-done")["model"], OP["verifier_model"])
+        self.assertEqual(w.route("verify-quality")["model"], OP["verifier_model"])
+        self.assertEqual(w.route("verify-done")["input_usd_per_token"], OP["verifier_input_usd_per_token"])
+
+    def test_route_requires_a_distinct_verifier(self):
+        w = worker()
+        w.op = dict(OP, verifier_model=OP["model"])
+        with self.assertRaises(Refused):
+            w.route("verify-done")
+
+    def test_related_tasks_may_only_name_offered_items(self):
+        w, t = worker(), task("related-tasks")
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"candidate_ids": ["sofa-2"]}
+        self.assertEqual(w.apply_model_step(t, m, "related-tasks", {"related": ["sofa-2"]}, None), "protect-tests")
+        with self.assertRaises(Refused):
+            w.apply_model_step(t, m, "related-tasks", {"related": ["sofa-9"]}, None)
+
+    def test_project_advances_and_switches_the_output_queue(self):
+        store = FakeStore()
+        w = worker(store)
+        m = task()["metadata"]["sofa"]
+        self.assertEqual(w.project(task(), m, "related-tasks"), "related-tasks")
+        self.assertEqual(m["next_step"], "related-tasks")
+        args = store.calls[-1]
+        self.assertIn("sofa:next-related-tasks", args)
+        self.assertNotIn("sofa:q-pull-request", args)
+        out = task("review-prepare", ["sofa:q-" + QUEUE, "sofa:next-review-prepare"])
+        self.assertEqual(w.project(out, out["metadata"]["sofa"], "pull-request"), "adversarial-review")
+        args = store.calls[-1]
+        self.assertIn("sofa:q-pull-request", args)
+        self.assertIn("--remove-label", args)
+
+    def test_project_parks_on_a_failed_correction(self):
+        w = worker()
+        t = task()
+        m = t["metadata"]["sofa"]
+        self.assertEqual(w.project(t, m, None, parked=True), "parked")
+        self.assertEqual(m["next_step"], "parked")
+
+    def test_correction_limit_comes_from_the_risk_vocabulary(self):
+        w = worker()
+        low = w.risk["low"].get("verify_rounds_max", 2)
+        self.assertEqual(w.correction_limit({"assessment": {"change_risk": "low"}}), low if isinstance(low, int) else 2)
+        self.assertEqual(w.correction_limit({"assessment": {"change_risk": "unknown"}}), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,501 @@
+"""Run one implementation step (Requirements §1f) for a project-owned task.
+
+One transition per worker, like the planning steps: the controller claims a task from
+``ready-for-implementation`` (its ``sofa:next-<step>`` cursor label), this module runs the step and records the
+new cursor and releases the claim. Model steps go through the same one-turn bridge and metered ledger as
+planning; the implementer model and an independent verifier model are separate pinned routes, so the ledger's
+model-independence rule is satisfied without relaxing it.
+
+A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,
+check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.
+Nothing here runs a command named by a work item or a model.
+"""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+from pathlib import Path, PurePosixPath
+
+from .delivery import check_verification
+from .gateway import NotDispatched, bridge, local_json
+from .ledger import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode, identity
+from .opencode import run_turn
+from .planning import criteria, cursor_labels, need, text
+from .profile import ROOT, load_yaml, resource
+from .project import serving
+from .project_config import load_workflow
+from .runner import bundle_for_step, result
+
+
+PROCESSES = ("implement", "validate-and-merge")
+# The steps whose answer an independent model must give: the implementer may not verify its own work.
+VERIFY = frozenset({"protect-tests", "verify-done", "verify-quality", "adversarial-review"})
+ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
+         "verify-done", "verify-quality", "review-prepare")
+MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality"})
+QUEUE = "ready-for-implementation"
+OUT_QUEUE = "pull-request"
+CORRECTION_DEFAULT = 2
+
+SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-or-v1-|gh[pousr]_)[A-Za-z0-9]{16,}")
+
+
+def next_step(step):
+    return ORDER[ORDER.index(step) + 1]
+
+
+def safe_path(path):
+    text(path, "edit path")
+    parts = PurePosixPath(path).parts
+    need(parts and PurePosixPath(path).as_posix() == path and not PurePosixPath(path).is_absolute()
+         and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", p) for p in parts), "unsafe edit path: " + path)
+    return path
+
+
+def apply_edits(files, edits, *, allow_new=True):
+    """Apply the model's exact-substring edits to a {path: content} map and return the result.
+
+    Pure: the caller supplies the current contents of the files the edits touch. An empty ``old`` creates a new
+    file; any other ``old`` must appear exactly once in the supplied content."""
+    out, seen = dict(files), set()
+    for edit in edits:
+        need(isinstance(edit, dict), "edit must be an object")
+        path = safe_path(edit.get("path"))
+        need(path not in seen, "duplicate edit for " + path)
+        seen.add(path)
+        old, new = edit.get("old"), edit.get("new")
+        need(isinstance(old, str) and isinstance(new, str) and old != new, "invalid edit: " + path)
+        if old == "":
+            need(allow_new and path not in out, "edit would overwrite an existing file: " + path)
+            out[path] = new
+        else:
+            need(out.get(path) is not None and out[path].count(old) == 1,
+                 "edit preimage is missing or ambiguous: " + path)
+            out[path] = out[path].replace(old, new, 1)
+        need(not SECRET.search(new), "possible secret in model edit: " + path)
+    return out
+
+
+def guard_edits(edits, prefix="tests/"):
+    """A protection step may only add new tests; it may not edit existing production or test code."""
+    for edit in edits:
+        path = safe_path(edit.get("path"))
+        need(edit.get("old") == "" and path.startswith(prefix), "protection may only add new tests: " + path)
+    return edits
+
+
+class Worker:
+    """One task's implementation: a worktree, the model turns, the checks and the pull request."""
+
+    def __init__(self, repo, state, store, ledger, op, profile, files, versions, stamp, path, log):
+        self.repo, self.state, self.store, self.ledger = Path(repo), Path(state), store, ledger
+        self.op, self.p, self.files, self.versions = op, profile, files, versions
+        self.stamp, self.path = stamp, Path(path)
+        self.log = log or (lambda *a, **k: None)
+        self.bands = load_yaml(resource(ROOT, "Project Configuration/estimate-bands.yaml").read_bytes())["bands"]
+        self.risk = {level["name"]: level["effect"]
+                     for level in load_yaml(resource(ROOT, "Project Configuration/risk.yaml").read_bytes())["levels"]}
+
+    # --- configuration and model routing -------------------------------------------------
+    def pinned(self, name):
+        data = self.files[name].read_bytes()
+        need(hashlib.sha256(data).hexdigest() == self.versions[name], "skill or vocabulary changed during dispatch")
+        return data.decode("utf-8-sig")
+
+    def settings(self):
+        op = self.op
+        return dict(strata_model=op["model"], copilot_variants={}, step_timeout=str(op["timeout"]) + "s",
+                    gate_timeout="7d", recent_closed_window="30d", diagnostic_task_limit=3, stall_timeout="5m",
+                    planner_rates=dict(input=op.get("input_usd_per_token", 0), output=op.get("output_usd_per_token", 0)),
+                    budget_classes=op.get("budget_classes") or {k: dict(tokens=n << 20, usd=0)
+                                    for k, n in (("minimal", 1), ("standard", 2), ("generous", 3))},
+                    host_limits=dict(cpu=1, memory_bytes=64 << 20, workspace_bytes=64 << 20,
+                                     min_free_memory_bytes=128 << 20, min_free_disk_bytes=256 << 20))
+
+    def route(self, step):
+        """The pinned route for a step: the verifier for protection and verification, the implementer otherwise."""
+        op = self.op
+        if step in VERIFY:
+            model = text(op.get("verifier_model"), "verifier model")
+            need(model != op["model"], "the verifier must differ from the implementer")
+            rates = (op.get("verifier_input_usd_per_token", 0), op.get("verifier_output_usd_per_token", 0))
+        else:
+            model, rates = op["model"], (op.get("input_usd_per_token", 0), op.get("output_usd_per_token", 0))
+        return dict(provider="strata", model=model, version=model, options={}, input_usd_per_token=rates[0],
+                    output_usd_per_token=rates[1], max_output_tokens=op["output"])
+
+    def band(self, step):
+        name = self.p["steps"][step]["cost"]
+        return next(b for b in self.bands if b["name"] == name)
+
+    def model_turn(self, task, step, context):
+        """One metered model turn for `step`; returns (object, run) with the run still settling-finalizable."""
+        from .project_planner import StaticModel
+        route = self.route(step)
+        bundle = bundle_for_step(self.settings(), self.p, self.versions, self.stamp, self.pinned,
+                                 "implement", step, self.op["owner"])
+        bundle["routes"] = [route]
+        band = self.band(step)
+        budget = self.op["budget_classes"][band["budget_class"]]
+        pin = dict(item=task["id"], family=task["id"], step=step, process="implement", routes=[route],
+                   tokens=budget["tokens"], iterations=band["max_iterations"], reserve_usd=budget["usd"],
+                   claim_actor=ACTOR, base=context.get("base"), priority=task["priority"], step_log=str(self.path))
+        run = self.ledger.admit([pin])
+        if run is None:
+            raise Refused("no budget for implementation step " + step)
+        try:
+            gateway = StaticModel(dict(self.op, model=route["model"]), self.log)
+            gateway.health(route)
+        except Exception as exc:
+            self._defer(run, exc)
+            raise
+        alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
+        cap = min(self.op["output"], route["max_output_tokens"])
+        room = self.state / "model-cwd"
+        try:
+            room.mkdir(mode=0o700, exist_ok=True)
+            prompt = bundle["prompt"] + "\nRevision-bound inputs:\n" + encode(context)
+            with bridge(self.ledger, run, route, alias, gateway, cap, record=self.log) as (url, state):
+                raw = run_turn(cwd=room, home=self.state / ("home-" + run), session="ses_" + run, model=alias,
+                               base_url=url, prompt=prompt, max_output_tokens=cap, timeout=self.op["timeout"],
+                               record=self.log)
+            need(state["charged"], "assistant output without a settled request")
+            output = result(raw, bundle)
+        except NotDispatched as exc:
+            self._defer(run, exc)
+            raise
+        except Exception as exc:
+            self._cancel(run, f"{type(exc).__name__}: {exc}")
+            raise
+        return output, run
+
+    def _defer(self, run, exc):
+        if self.ledger.get(run)["state"] == "reserved":
+            self.ledger.defer_local_attempt(run, exc)
+
+    def _cancel(self, run, reason):
+        if self.ledger.get(run)["state"] == "reserved":
+            self.ledger.cancel(run, reason)
+
+    def finalize(self, run, output):
+        """Complete the metered run only after the projection is durable, so a crash re-runs the step."""
+        from .project_planner import LocalTraces
+        self.ledger.complete(run, output)
+        row = self.ledger.get(run)
+        if row["state"] == "publishing":
+            try:
+                LocalTraces(self.state).publish(row, self.ledger.usage(run))
+            except Exception as exc:
+                self.log("implement.trace_failed", run=run, error=str(exc))
+            self.ledger.published(run)
+
+    # --- git and checks ------------------------------------------------------------------
+    def git(self, cwd, *args):
+        p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                            "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+        if p.returncode:
+            raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
+        return p.stdout.strip()
+
+    def ensure_worktree(self, task, m):
+        tree = self.state / "work" / task["id"]
+        branch = "sofa/task-" + task["id"]
+        impl = m.setdefault("impl", {})
+        if not tree.exists():
+            (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
+            base = self.git(self.repo, "rev-parse", "HEAD")
+            if branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split():
+                self.git(self.repo, "worktree", "add", "--quiet", str(tree), branch)
+            else:
+                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), base)
+            impl["base"] = base
+        impl.update(branch=branch, tree=str(tree), head=self.git(tree, "rev-parse", "HEAD"))
+        return tree
+
+    def tree_of(self, m):
+        tree = Path(m.get("impl", {}).get("tree", ""))
+        need(tree.is_dir(), "missing task worktree")
+        return tree
+
+    def write(self, tree, edits):
+        existing = {}
+        for edit in edits:
+            path = safe_path(edit["path"])
+            fp = tree / path
+            if path not in existing:
+                existing[path] = fp.read_text(encoding="utf-8") if fp.is_file() and not fp.is_symlink() else None
+        updated = apply_edits({p: c for p, c in existing.items() if c is not None}, edits)
+        for path in {safe_path(e["path"]) for e in edits}:
+            fp = tree / path
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            fp.write_text(updated[path], encoding="utf-8")
+
+    def commit(self, tree, message):
+        self.git(tree, "add", "-A")
+        self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                 "commit", "--no-gpg-sign", "-m", message, "--allow-empty")
+        return self.git(tree, "rev-parse", "HEAD")
+
+    def run_checks(self, tree):
+        from .checks import run as run_checks
+        return run_checks(tree, self.p["project_checks"][self.p["project"]]["commands"], timeout=self.op["timeout"])
+
+    # --- context for the model -----------------------------------------------------------
+    def sources(self, tree, m):
+        paths = set(m.get("touchpoints", [])) | {g.get("path") for g in m.get("impl", {}).get("guards", [])
+                                                 if isinstance(g, dict) and g.get("path")}
+        out = {}
+        for path in paths:
+            fp = tree / path
+            if fp.is_file() and not fp.is_symlink():
+                try:
+                    out[path] = fp.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+        return out
+
+    def test_files(self, tree):
+        base = tree / "tests"
+        return sorted(p.relative_to(tree).as_posix() for p in base.rglob("*.py")) if base.is_dir() else []
+
+    def candidates(self, task):
+        rows = json.loads(self.store.native("list", "--label", "sofa:q-" + QUEUE, "--status", "open",
+                                           "--limit", "0", "--json")) or []
+        return [{"id": r["id"], "title": r["title"], "description": (r["description"] or "")[:400]}
+                for r in rows if r["id"] != task["id"]]
+
+    def context(self, task, m, step, tree):
+        impl = m.setdefault("impl", {})
+        base = impl.get("base") or self.git(tree, "rev-parse", "HEAD")
+        head = self.git(tree, "rev-parse", "HEAD")
+        ctx = dict(task=task["id"], title=task["title"], description=task["description"],
+                   criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
+                   base=base, head=head, diff=self.git(tree, "diff", base, head))
+        if step in ("protect-tests", "implement", "verify-done"):
+            ctx["sources"] = self.sources(tree, m)
+        if step == "protect-tests":
+            ctx["test_files"] = self.test_files(tree)
+        if step == "related-tasks":
+            cands = self.candidates(task)
+            impl["candidate_ids"] = ctx["candidate_ids"] = [c["id"] for c in cands]
+            ctx["candidates"] = cands
+        if step in ("protect-tests", "verify-done"):
+            ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
+        return ctx
+
+    # --- the step machine ----------------------------------------------------------------
+    def advance(self, task):
+        m = task["metadata"]["sofa"]
+        step = m.get("next_step")
+        need(step in ORDER, "not an implementation cursor: " + repr(step))
+        run = output = None
+        nxt, parked = None, False
+        if step == "worktree":
+            self.ensure_worktree(task, m)
+            nxt = "related-tasks"
+        elif step in MODEL:
+            tree = self.tree_of(m)
+            if step == "protect-tests":
+                impl = m.setdefault("impl", {})
+                report = self.run_checks(tree)
+                impl["last_check"] = report
+                if not report["passed"]:
+                    m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
+                    return self.project(task, m, None, parked=True)
+            output, run = self.model_turn(task, step, self.context(task, m, step, tree))
+            nxt = self.apply_model_step(task, m, step, output, tree)
+            parked = nxt is None
+        elif step == "check-build":
+            tree = self.tree_of(m)
+            report = self.run_checks(tree)
+            m.setdefault("impl", {})["last_check"] = report
+            if report["passed"]:
+                nxt = "verify-done"
+            else:
+                nxt = self.correct(task, m, "check-build failed: " + self.diagnostics(report))
+                parked = nxt is None
+        else:  # review-prepare
+            tree = self.tree_of(m)
+            self.prepare_review(task, m, tree)
+            nxt = OUT_QUEUE
+        projected = self.project(task, m, nxt, parked=parked)
+        if run is not None:
+            self.finalize(run, output)
+        return projected
+
+    def apply_model_step(self, task, m, step, out, tree):
+        impl = m.setdefault("impl", {})
+        if step == "related-tasks":
+            related = out.get("related") or []
+            need(set(related) <= set(impl.get("candidate_ids", [])), "related item was not offered")
+            impl["related"] = related
+            return "protect-tests"
+        if step == "protect-tests":
+            verdict = out.get("verdict")
+            need(verdict in ("protected", "protected-after-additions", "unprotected-with-reasons"),
+                 "unknown protection verdict")
+            if verdict == "unprotected-with-reasons":
+                m["park_reason"] = text(out.get("evidence"), "unprotected evidence")
+                return None
+            edits = out.get("edits") or []
+            need((verdict == "protected-after-additions") == bool(edits), "missing guard additions")
+            if edits:
+                guard_edits(edits)
+                self.write(tree, edits)
+                self.commit(tree, "Protect acceptance tests for " + task["id"])
+                report = self.run_checks(tree)
+                need(report["passed"], "new guards failed the baseline checks")
+                impl["last_check"] = report
+            impl["guards"] = out.get("guards", [])
+            return "implement"
+        if step == "implement":
+            edits = out.get("edits") or []
+            need(edits, "implement returned no edits")
+            self.write(tree, edits)
+            impl["head"] = self.commit(tree, "Implement " + task["id"])
+            return "check-build"
+        if step == "verify-done":
+            impl["verification"] = out
+            if check_verification(out, criteria(m["done_criteria"])):
+                return "verify-quality"
+            return self.correct(task, m, "unmet criterion or test integrity")
+        if step == "verify-quality":
+            impl["prediction"] = self.check_prediction(out)
+            return "review-prepare"
+        raise Refused("not a model step: " + step)
+
+    def check_prediction(self, out):
+        probability = out.get("probability")
+        need(probability is None or (type(probability) in (int, float) and 0 <= probability <= 1),
+             "invalid review probability")
+        checklist = out.get("checklist")
+        need(isinstance(checklist, dict)
+             and set(checklist) == set(self.p["steps"]["verify-quality"]["checklist"])
+             and all(text(v, "prediction evidence") for v in checklist.values()), "invalid review checklist")
+        return out
+
+    def correct(self, task, m, reason):
+        impl = m.setdefault("impl", {})
+        n = impl.get("corrections", 0) + 1
+        limit = self.correction_limit(m)
+        impl["corrections"], impl["last_correction"] = n, reason[:500]
+        self.log("implement.correct", issue=task["id"], reason=reason, round=n, limit=limit)
+        if n > limit:
+            m["park_reason"] = f"Correction limit {limit} reached: {reason}"
+            return None
+        return "implement"
+
+    def correction_limit(self, m):
+        risk = (m.get("assessment") or {}).get("change_risk")
+        limit = self.risk.get(risk, {}).get("verify_rounds_max")
+        return limit if isinstance(limit, int) and limit > 0 else CORRECTION_DEFAULT
+
+    def diagnostics(self, report):
+        for check in report.get("checks", []):
+            if not check.get("passed"):
+                first = (check.get("diagnostics") or ["no diagnostic"])[0]
+                return f"{check['name']}: {first}"[:300]
+        return "no diagnostic"
+
+    # --- review and pull request ---------------------------------------------------------
+    def prepare_review(self, task, m, tree):
+        impl = m.setdefault("impl", {})
+        base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
+        impl["review"] = dict(base=base, head=head, diff=self.git(tree, "diff", base, head),
+                              checks=impl.get("last_check"), verification=impl.get("verification"),
+                              prediction=impl.get("prediction"), criteria=m.get("done_criteria", []))
+        impl["pull_request"] = self.push_and_open(task, m, tree, head)
+
+    def push_and_open(self, task, m, tree, head):
+        branch = m["impl"]["branch"]
+        self.git(tree, "push", "--quiet", "-u", "origin", branch)
+        info = dict(branch=branch, head=head, base=m["impl"]["base"], opened=False)
+        remote, token = self.remote(), self.forge_token()
+        if not (remote and token):
+            info["note"] = "no forge token (operator.json forge_token_file or SOFA_FORGE_TOKEN)"
+            return info
+        url = f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}/pulls"
+        try:
+            data, _ = local_json(url, {"Authorization": "token " + token},
+                                 {"head": branch, "base": self.op.get("forge_base_branch", "main"),
+                                  "title": task["title"], "body": self.review_body(task, m)}, 30)
+            info.update(opened=True, number=data.get("number"), url=data.get("html_url"))
+        except Exception as exc:
+            info["note"] = f"{type(exc).__name__}: {exc}"
+        return info
+
+    def review_body(self, task, m):
+        impl = m.get("impl", {})
+        checks = (impl.get("last_check") or {}).get("checks") or []
+        lines = [f"Implements {task['id']}.", "", "## Done criteria"]
+        for c in m.get("done_criteria", []):
+            lines.append(f"- [ ] {c.get('id')}: {c.get('check')} -> {c.get('expected')}")
+        lines += ["", "## Checks"]
+        lines += [f"- {c['name']}: exit {c['exit']}" for c in checks] or ["- (no check recorded)"]
+        if impl.get("verification"):
+            lines += ["", "## Independent verification", "```json", encode(impl["verification"]), "```"]
+        return "\n".join(lines)
+
+    def remote(self):
+        try:
+            url = self.git(self.repo, "remote", "get-url", "origin")
+        except Refused:
+            return None
+        match = re.search(r"(?:git@|https?://)([^/:]+)[/:](.+?)(?:\.git)?$", url)
+        if not match:
+            return None
+        parts = match[2].split("/")
+        return dict(host=match[1], owner="/".join(parts[:-1]), repo=parts[-1])
+
+    def forge_token(self):
+        if token := os.environ.get("SOFA_FORGE_TOKEN"):
+            return token.strip()
+        name = self.op.get("forge_token_file")
+        if name and Path(name).is_file():
+            return Path(name).read_text(encoding="utf-8").strip()
+        return None
+
+    # --- projection ----------------------------------------------------------------------
+    def project(self, task, m, nxt, *, parked=False):
+        remove = set(cursor_labels(task))
+        if parked or nxt is None:
+            m["next_step"] = "parked"
+            add = {"sofa:q-failed-work"}
+        elif nxt == OUT_QUEUE:
+            m["next_step"] = "adversarial-review"
+            add = {"sofa:q-pull-request", "sofa:next-adversarial-review"}
+        else:
+            m["next_step"] = nxt
+            add = {"sofa:q-" + QUEUE, "sofa:next-" + nxt}
+        task["metadata"]["sofa"] = m
+        args = ["update", task["id"], "--metadata", encode(task["metadata"]),
+                "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", "", "--status", "open"]
+        for label in sorted(remove - add):
+            args += ["--remove-label", label]
+        for label in sorted(add - remove):
+            args += ["--add-label", label]
+        self.log("implement.advanced", issue=task["id"], next=m["next_step"], labels=sorted(add))
+        self.store.native(*args)
+        return m["next_step"]
+
+
+def plan(repo, private, log, path, process, step):
+    """Entry point for one controller-claimed implementation step (see project_planner.plan)."""
+    from .project_planner import bindings
+    need(process in PROCESSES, "unsupported implementation process: " + process)
+    need(process == "implement", "validate-and-merge is not scheduled yet")
+    need(step in ORDER, "unknown implementation step: " + step)
+    cfg, template, _ = load_workflow(repo)
+    op, p, files, versions, stamp = bindings(repo, cfg, template)
+    if stamp != os.environ["SOFA_CONFIG_PIN"]:
+        raise Refused("project settings changed; drain and relaunch")
+    iid = os.environ["SOFA_ISSUE_ID"]
+    ledger = Ledger(private / "ledger.db")
+    with serving(repo, os.environ) as store:
+        task = store.issue(iid)
+        m = task["metadata"]["sofa"]
+        need(task["status"] == "in_progress" and task.get("assignee") == ACTOR and m.get("next_step") == step,
+             "lost implementation claim")
+        Worker(repo, private, store, ledger, op, p, files, versions, stamp, path, log).advance(task)

@@ -81,11 +81,28 @@ def steps(repo, cfg, template):
             result[proc["name"] + "." + step] = dict(
                 type="chore", timeout_seconds=op["timeout"]+30, queue=proc["in"], cursor=step,
                 process=proc["name"], stamp=stamp, model=op["model"],
+                **({"first": True} if step == "separate-defects" else {}),
                 **({"slots": [op["model"], *op["classifier_deployments"]],
                     **({"daily_requests": daily} if daily else {})}
                    if op.get("classifier_deployments") and (proc["name"], step) == ("internal-intake", "separate-defects")
                    else {}),
                 **skills[p["steps"][step]["skill"]])
+    if "implement" in template["processes"]:
+        from .implement import MODEL as IMPLEMENT_MODEL, ORDER as IMPLEMENT_ORDER, VERIFY as IMPLEMENT_VERIFY
+        proc, = [q for q in p["processes"] if q["name"] == "implement"]
+        queue = proc["in"][0]
+        for index, step in enumerate(s.strip() for s in proc["graph"].split("->")):
+            spec = p["steps"][step]
+            # A model turn is bounded by the step timeout; a compute step runs the whole check suite.
+            timeout = op["timeout"] + 30 if step in IMPLEMENT_MODEL else max(4 * op["timeout"], 600)
+            desc = dict(type="task", timeout_seconds=timeout, queue=queue, cursor=step,
+                        process="implement", stamp=stamp, delivery=True)
+            if index == 0 and step == IMPLEMENT_ORDER[0]:
+                desc["first"] = True
+            if step in IMPLEMENT_MODEL:
+                desc["model"] = op.get("verifier_model") if step in IMPLEMENT_VERIFY else op["model"]
+                desc.update(skills[spec["skill"]])
+            result["implement." + step] = desc
     return result
 
 
@@ -260,6 +277,10 @@ def main():
 
 
 def plan(repo, private, log, path):
+    process, step = os.environ["SOFA_STEP"].split(".", 1)
+    if process in ("implement", "validate-and-merge"):
+        from .implement import plan as implement_plan
+        return implement_plan(repo, private, log, path, process, step)
     from .controller import ACTOR
     cfg, template, _ = load_workflow(repo)
     op, p, files, versions, stamp = bindings(repo, cfg, template)
