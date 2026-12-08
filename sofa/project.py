@@ -1,6 +1,7 @@
 """Initialize a project-owned Beads store. No experiment, budget or model setup."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -119,6 +120,29 @@ def serving(repo, env):
                     service.wait()
 
 
+def file_issue(repo, env, title, description):
+    """File one trusted internal issue for intake. The runner trusts a record whose source path matches the
+    profile's, whose revision is a real commit in the project, and whose entry_sha256 is the body's digest."""
+    from .project_config import load_workflow
+    from .profile import load_profile
+    title = title.strip()
+    if not title or not description.strip():
+        raise ValueError("expected a nonempty title and description")
+    if len(title) > 255:
+        raise ValueError("issue title exceeds 255 characters")
+    _, template, _ = load_workflow(repo)
+    name = template.get("profile") or template.get("planner") or "mvp"
+    profile, _versions = load_profile(name=name)
+    source = (profile.get("source") or {}).get("path") or "internal"
+    revision = command(repo, env, "git", "rev-parse", "HEAD^{commit}")
+    metadata = {"sofa": {"schema_version": 1, "source": {
+        "path": source, "revision": revision, "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}}
+    with serving(repo, env) as store:
+        saved = store.create(title=title, description=description, issue_type="chore",
+                             labels=["sofa:q-internal-issues"], metadata=metadata)
+    return {"id": saved["id"], "title": title, "source": source, "revision": revision}
+
+
 def import_chufu(repo, env):
     todo = repo/"TODO.md"
     if todo.is_symlink() or not todo.is_file():
@@ -143,6 +167,12 @@ def main():
     init.add_argument("--workflow", choices=["chufu", "none"], help="select or reconfigure the project workflow")
     actions.add_parser("import-chufu-todo", help="explicitly import Chufu's working TODO.md").add_argument(
         "project", type=Path)
+    filing = actions.add_parser("file", help="file one trusted internal issue for intake")
+    filing.add_argument("project", type=Path)
+    filing.add_argument("--title", required=True, help="the issue title")
+    body = filing.add_mutually_exclusive_group(required=True)
+    body.add_argument("--description", help="the issue body")
+    body.add_argument("--body-file", type=Path, help="read the issue body from a file")
     for name, summary in (("launch", "start the configured project controller"),
                           ("shutdown", "drain and stop the controller"),
                           ("status", "show controller, ready work and health"), ("_controller", None), ("_plan", None)):
@@ -173,6 +203,13 @@ def main():
         if args.action == "_plan":
             from .project_planner import main as plan
             plan()
+            return 0
+        if args.action == "file":
+            if not (repo/".beads").is_dir():
+                raise ValueError("no project issue database; run sofa init first")
+            description = args.description if args.description is not None else \
+                args.body_file.read_text(encoding="utf-8")
+            print(json.dumps(file_issue(repo, env, args.title, description)))
             return 0
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle
