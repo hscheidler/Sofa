@@ -102,7 +102,10 @@ def serving(repo, env):
     with tempfile.TemporaryDirectory(prefix="sofa-intake-") as temp:
         token = Path(temp)/"token"
         token.write_text(secrets.token_hex(32))
-        with subprocess.Popen(["bd", "--sandbox", "serve", "--addr", "127.0.0.1:0", "--auth-token-file", str(token)],
+        # --quiet suppresses bd serve's startup/request/shutdown lines from every command's stderr; errors still
+        # print, and the bound address is read from stdout below.
+        with subprocess.Popen(["bd", "--sandbox", "serve", "--quiet", "--addr", "127.0.0.1:0",
+                               "--auth-token-file", str(token)],
                               cwd=repo, env=env, stdout=subprocess.PIPE, text=True) as service:
             try:
                 if not select.select([service.stdout], [], [], 60)[0]:
