@@ -83,7 +83,8 @@ def steps(repo, cfg, template):
                 **({"first": True} if step == "separate-defects" else {}),
                 **({"slots": [op["model"], *op["classifier_deployments"]],
                     **({"daily_requests": daily} if daily else {})}
-                   if op.get("classifier_deployments") and (proc["name"], step) == ("internal-intake", "separate-defects")
+                   if (op.get("classifier_deployments") and not op.get("classifier_model")
+                       and (proc["name"], step) == ("internal-intake", "separate-defects"))
                    else {}),
                 **skills[p["steps"][step]["skill"]])
     if "implement" in template["processes"]:
@@ -125,6 +126,20 @@ def select_model(private, op, slot):
         raise Refused("classifier not in approved pool")
     return {**op, "base": op["classifier_gateway"], "model": slot, "deployment": op["classifier_deployments"][slot],
             "gateway_headers": classifier_headers(private)}
+
+
+def classifier_op(op, step):
+    """The operator's local classifier model for a classification step, or the planner op unchanged.
+
+    Classification is high-volume routing, so an operator may run it on a local flat-rate model (operator.json
+    ``classifier_model``, e.g. the gateway's ``strata`` alias for qwen3.8) while plans and implementations run
+    on a metered hosted model. The local route carries zero per-token rates, so no budget is reserved."""
+    from .research import CLASSIFIERS
+    if step in CLASSIFIERS and op.get("classifier_model"):
+        return {**op, "model": op["classifier_model"],
+                "input_usd_per_token": op.get("classifier_input_usd_per_token", 0),
+                "output_usd_per_token": op.get("classifier_output_usd_per_token", 0)}
+    return op
 
 
 def health(repo, *, research=True, slot=None):
@@ -300,10 +315,12 @@ def plan(repo, private, log, path):
         raise Refused("project settings changed; drain and relaunch")
     process, step = os.environ["SOFA_STEP"].split(".")
     slot = os.environ.get("SOFA_CLASSIFIER_SLOT") or None
-    pooled = bool(op.get("classifier_deployments")) and (process, step) == ("internal-intake", "separate-defects")
+    # A local flat-rate classifier replaces the parallel hosted-classifier slot pool for classification steps.
+    pooled = (not op.get("classifier_model") and bool(op.get("classifier_deployments"))
+              and (process, step) == ("internal-intake", "separate-defects"))
     if pooled != bool(slot):
         raise Refused("worker classification slot does not match the approved workflow")
-    op = select_model(private, op, slot)
+    op = classifier_op(select_model(private, op, slot), step)
 
     def pinned(name):
         data = files[name].read_bytes()
