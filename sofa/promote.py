@@ -217,6 +217,11 @@ class Promoter(Worker):
     def merge(self, task, m):
         impl = m.setdefault("impl", {})
         pull = impl.get("pull_request") or {}
+        if not pull.get("number") and pull.get("opened") and pull.get("branch"):
+            existing = self.find_pull_request(pull["branch"]) or {}
+            if existing.get("number"):
+                pull = impl["pull_request"] = {**pull, "number": existing["number"],
+                                               "url": existing.get("html_url")}
         number = pull.get("number")
         need(pull.get("opened") and number, "no pull request to merge")
         # Read the forge first: a retry after a merge whose close failed must not need the worktree again.

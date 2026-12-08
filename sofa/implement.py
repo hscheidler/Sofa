@@ -581,7 +581,9 @@ class Worker:
             info.update(opened=True, number=data.get("number"), url=data.get("html_url"))
         except HTTPError as exc:
             if exc.code == 409:  # a retry of a round that already opened the pull request
-                info.update(opened=True, note="pull request already open")
+                existing = self.find_pull_request(branch) or {}
+                info.update(opened=True, number=existing.get("number"), url=existing.get("html_url"),
+                            note="pull request already open")
             else:
                 # A misconfigured or under-scoped token must be visible, not a silently pushed branch.
                 raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, exc.read()[:200])) from exc
@@ -631,6 +633,19 @@ class Worker:
             return None
         parts = match[2].split("/")
         return dict(host=match[1], owner="/".join(parts[:-1]), repo=parts[-1])
+
+    def find_pull_request(self, branch):
+        """The open or merged pull request whose head is this branch, or None."""
+        remote, token = self.remote(), self.forge_token()
+        if not (remote and token and branch):
+            return None
+        data, _ = local_json(f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+                             "/pulls?state=all&limit=100",
+                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 30)
+        for pr in data if isinstance(data, list) else []:
+            if (pr.get("head") or {}).get("ref") == branch:
+                return pr
+        return None
 
     def forge_token(self):
         if token := os.environ.get("SOFA_FORGE_TOKEN"):
