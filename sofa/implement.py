@@ -184,6 +184,12 @@ class Worker:
         bundle["delivery"] = True
         if perspective:
             bundle["prompt"] += "\n" + bundle["perspectives"][perspective]
+        if step == "verify-done":
+            bundle["prompt"] += ("\nFor each criterion give a verdict and, when it is not pass, state in "
+                                 "evidence the exact change that would make it pass. Use unverifiable only "
+                                 "when the check needs evidence no step can produce, and name the missing "
+                                 "evidence: an unverifiable criterion stops the task for a person, so never "
+                                 "use it to avoid deciding.")
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
@@ -409,6 +415,8 @@ class Worker:
                 ctx["review_findings_to_address"] = impl["polish"]
             if impl.get("last_correction"):
                 ctx["previous_attempt_failed"] = impl["last_correction"]
+            if impl.get("verification"):
+                ctx["previous_verification"] = impl["verification"]
         if step == "related-tasks":
             cands = self.candidates(task)
             impl["candidate_ids"] = ctx["candidate_ids"] = [c["id"] for c in cands]
@@ -509,7 +517,12 @@ class Worker:
             impl["verification"] = out
             if check_verification(out, criteria(m["done_criteria"])):
                 return "verify-quality"
-            return self.correct(task, m, "unmet criterion or test integrity")
+            if self.verification_unverifiable(out):
+                # The verifier found no failed criterion; it could not obtain evidence. That is not a change the
+                # implementer can make, so it needs a person, not another blind corrective round.
+                m["park_reason"] = self.verification_failures(out)
+                return None
+            return self.correct(task, m, self.verification_failures(out))
         if step == "verify-quality":
             impl["prediction"] = self.check_prediction(out)
             return "review-prepare"
@@ -530,7 +543,7 @@ class Worker:
         impl = m.setdefault("impl", {})
         n = impl.get("corrections", 0) + 1
         limit = self.correction_limit(m)
-        impl["corrections"], impl["last_correction"] = n, reason[:500]
+        impl["corrections"], impl["last_correction"] = n, reason[:1500]
         self.log("implement.correct", issue=task["id"], reason=reason, round=n, limit=limit)
         if n > limit:
             m["park_reason"] = f"Correction limit {limit} reached: {reason}"
@@ -548,6 +561,27 @@ class Worker:
                 first = (check.get("diagnostics") or ["no diagnostic"])[0]
                 return f"{check['name']}: {first}"[:300]
         return "no diagnostic"
+
+    def verification_failures(self, out):
+        """An explicit, actionable summary of what verify-done did not pass — each non-pass criterion with its
+        own evidence — for the corrective round or the operator, never a fixed string."""
+        parts = []
+        integrity = out.get("integrity")
+        if integrity and integrity != "sensors-intact":
+            parts.append("test integrity is %s: do not edit the acceptance tests" % integrity)
+        for c in out.get("criteria", []):
+            if isinstance(c, dict) and c.get("verdict") != "pass":
+                parts.append("%s %s: %s" % (c.get("id"), c.get("verdict"),
+                                            " ".join(str(c.get("evidence") or "").split())[:500]))
+        return "verify-done failed: " + " | ".join(parts) if parts else "verify-done failed"
+
+    def verification_unverifiable(self, out):
+        """True when verify-done did not pass but nothing failed — only evidence was missing. The implementer
+        cannot make that change, so it goes to a person instead of another corrective round."""
+        criteria_ = [c for c in out.get("criteria", []) if isinstance(c, dict)]
+        return (out.get("integrity") == "sensors-intact"
+                and all(c.get("verdict") != "fail" for c in criteria_)
+                and any(c.get("verdict") == "unverifiable" for c in criteria_))
 
     # --- review and pull request ---------------------------------------------------------
     def prepare_review(self, task, m, tree):

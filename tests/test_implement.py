@@ -133,6 +133,26 @@ class StepTests(unittest.TestCase):
         self.assertEqual(w.project(t, m, None, parked=True), "parked")
         self.assertEqual(m["next_step"], "parked")
 
+    def test_verification_failures_is_explicit_and_actionable(self):
+        w = worker()
+        out = {"integrity": "sensors-intact",
+               "criteria": [{"id": "C1", "verdict": "pass", "evidence": "ok"},
+                            {"id": "C4", "verdict": "fail", "evidence": "add the missing assertion"}]}
+        text = w.verification_failures(out)
+        self.assertIn("C4", text)
+        self.assertIn("add the missing assertion", text)   # the fix is carried, not a fixed string
+        self.assertNotIn("C1", text)                       # a passing criterion is not part of the rejection
+
+    def test_only_an_unverifiable_criterion_needs_a_person_not_a_rework(self):
+        w = worker()
+        only_unverifiable = {"integrity": "sensors-intact",
+                             "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "no shell"}]}
+        self.assertTrue(w.verification_unverifiable(only_unverifiable))
+        with_a_fail = {"integrity": "sensors-intact",
+                       "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "x"},
+                                    {"id": "C5", "verdict": "fail", "evidence": "y"}]}
+        self.assertFalse(w.verification_unverifiable(with_a_fail))   # a real failure reworks
+
     def test_correction_limit_comes_from_the_risk_vocabulary(self):
         w = worker()
         low = w.risk["low"].get("verify_rounds_max", 2)
