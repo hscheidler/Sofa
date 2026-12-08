@@ -578,7 +578,7 @@ class AccountingTests(unittest.TestCase):
         data = {"model": "local", "id": "receipt", "usage": {"prompt_tokens": 4, "completion_tokens": 2}, "choices": []}
         for schema, expected in ((None, {"type": "json_object"}), ({"type": "object"}, "json_schema")):
             model = StaticModel(dict(base="http://127.0.0.1:4700/v1", model="local", timeout=5), schema=schema)
-            model.strata = True
+            model.json_mode = True
             with patch("sofa.project_planner.local_json", return_value=(data, {})) as upstream:
                 model.infer("r1", FREE, [], None)
                 model.infer("r2", FREE, [], None, tools=[{"type": "function"}])

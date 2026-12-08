@@ -128,7 +128,7 @@ def step_context(store, item, pin, observation):
         since = utcnow() - timedelta(seconds=pin["policy"]["recent_seconds"])
         pool = [{k: r[k] for k in ("id", "title", "description")} for r in rows(store, "--all")
                 if r["id"] != item["id"] and
-                r.get("metadata", {}).get("sofa", {}).get("source", {}).get("path") == "TODO.md"
+                r.get("metadata", {}).get("sofa", {}).get("source", {}).get("path") == pin.get("source_path", "TODO.md")
                 and not r["metadata"]["sofa"].get("untrusted") and not r["metadata"]["sofa"].get("duplicate_of")
                 and (r["status"] != "closed" or
                      datetime.fromisoformat(r["closed_at"].replace("Z", "+00:00")) >= since)]
@@ -149,6 +149,7 @@ def assessment(policy, cls, data):
         text(a.get(field), field)
     for flag in ("performance_only", "scope_changes_cost"):
         need(type(a.get(flag)) is bool, "expected boolean: " + flag)
+    a["measurement"] = a.get("measurement") or None   # an empty string means "no measurement reference"
     if a["measurement"] is not None:
         text(a["measurement"], "measurement")
     if cls in {"refactoring", "ktlo", "operations"}:

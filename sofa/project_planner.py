@@ -17,7 +17,7 @@ from .profile import ROOT, digest, load_profile, resource
 from .project import serving
 from .project_config import (classifier_deployments, classifier_headers, load_workflow, local_file, model_inventory,
                              project_models, read_json, selection, state_dir, validate_timing, write_json)
-from .runner import bundle_for_step, classification_schema, dispatch
+from .runner import answer_schema, bundle_for_step, dispatch
 from .research import RESEARCH_STEPS, check_sandbox
 
 
@@ -138,6 +138,7 @@ class StaticModel:
         self.schema = schema
         self.research = research
         self.strata = False
+        self.json_mode = False
         self.previous_request = None
         self.previous_messages = []
         self.previous_tools = None
@@ -146,6 +147,9 @@ class StaticModel:
         if route["model"] != self.op["model"] or route["options"].get("deployment") != self.op.get("deployment"):
             raise Refused("route differs from the approved static model")
         self.strata = check_model(self.op).get("owned_by") == "strata"
+        # A JSON-grammar server (strata) or an operator-declared JSON-mode model constrains the final answer to
+        # one JSON object, so a model that would otherwise emit tool-call markup as text cannot.
+        self.json_mode = self.strata or bool(self.op.get("json_mode"))
         if self.research:
             check_research(self.op)
 
@@ -156,9 +160,9 @@ class StaticModel:
         body = dict(model=route["model"], messages=messages, stream=False)
         if tools:
             body.update(tools=tools, tool_choice="required")
-        elif self.strata:
-            # The server's grammar guarantees well-formed JSON (no dropped brace, no Markdown fence); result()
-            # still checks the shape. Classification has a full schema, other steps only the object constraint.
+        elif self.json_mode:
+            # The server guarantees well-formed JSON (no dropped brace, no Markdown fence); result() still checks
+            # the shape. Classification has a full schema; other steps only the object constraint.
             body["response_format"] = ({"type": "json_schema", "json_schema": {
                 "name": "sofa_classification", "strict": True, "schema": self.schema}}
                 if self.schema is not None else {"type": "json_object"})
@@ -272,9 +276,12 @@ def plan(repo, private, log, path):
 
     settings = dict(strata_model=op["model"], copilot_variants={}, step_timeout=str(op["timeout"])+"s",
                     gate_timeout="7d", recent_closed_window="30d", diagnostic_task_limit=3,
-                    # Free local inference: tokens only guard against runaways. Every research round resends the
-                    # whole conversation, so size each class to its iteration cap (8/16/24) at the 128K context.
-                    budget_classes={k: dict(tokens=n << 20, usd=0)
+                    # The planner route the operator approved. The ledger reserves its declared per-token rates
+                    # and settles the actual cost: 0 for a free local route, real USD for a metered hosted one.
+                    planner_rates=dict(input=op.get("input_usd_per_token", 0), output=op.get("output_usd_per_token", 0)),
+                    # Every research round resends the whole conversation, so size each class to its iteration
+                    # cap (8/16/24) at the 128K context; a metered step's USD reserve must cover its worst case.
+                    budget_classes=op.get("budget_classes") or {k: dict(tokens=n << 20, usd=0)
                                     for k, n in (("minimal", 1), ("standard", 2), ("generous", 3))},
                     host_limits=dict(cpu=1, memory_bytes=64<<20, workspace_bytes=64<<20,
                                      min_free_memory_bytes=128<<20, min_free_disk_bytes=256<<20))
@@ -285,8 +292,7 @@ def plan(repo, private, log, path):
     bundle["final_answer_reserve_seconds"] = op.get("final_answer_reserve_seconds", 0)
     bundle["prompt"] += "\nUse the shortest answer that satisfies this step. Don't repeat the issue or omit required evidence."
     research = step in RESEARCH_STEPS
-    model = StaticModel(op, log, schema=classification_schema(bundle) if step == "separate-defects" else None,
-                        research=research)
+    model = StaticModel(op, log, schema=answer_schema(bundle), research=research)
     serve_store = partial(serving, repo, os.environ)
     with serve_store() as store:
         dispatch(Ledger(private/"ledger.db"), store, LocalTraces(private), model, bundle,

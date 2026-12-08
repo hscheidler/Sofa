@@ -59,8 +59,16 @@ def classifier_pin(pin):
 
 
 def project_flat_rate_pin(pin):
-    return (pin.get("claim_actor") == PROJECT_ACTOR and pin.get("routes") and
-            (all(s["provider"] == "strata" and zero_rate(s) for s in pin["routes"]) or classifier_pin(pin)))
+    """A project-controller-owned attempt the controller may retire without inventing a receipt: a flat-rate
+    local route, a fully metered approved planner route, or a classifier pin. Either way the ledger keeps the
+    reservation and records unknown usage for a request that was in flight."""
+    routes = pin.get("routes", [])
+    if not (pin.get("claim_actor") == PROJECT_ACTOR and routes):
+        return False
+    flat = all(s["provider"] == "strata" and zero_rate(s) for s in routes)
+    metered = all(s["provider"] == "strata" and s["input_usd_per_token"] > 0 and s["output_usd_per_token"] > 0
+                  for s in routes)
+    return flat or metered or classifier_pin(pin)
 
 
 class Ledger:

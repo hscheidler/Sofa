@@ -189,8 +189,12 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
     researching = source is not None
     if researching:
         row = ledger.get(run)
-        if not zero_rate(route) or (route["provider"] != "strata" and not classifier_pin(json.loads(row["pin"]))):
-            raise Refused("source inspection requires an approved zero-rate classification route")
+        pin = json.loads(row["pin"])
+        # Research (tool-calling) rounds are allowed on a free local route or a fully metered route whose
+        # per-token rates the ledger reserves and settles; a partially-priced route is not attributable.
+        metered = route["input_usd_per_token"] > 0 and route["output_usd_per_token"] > 0
+        if not (zero_rate(route) or metered) or (route["provider"] != "strata" and not classifier_pin(pin)):
+            raise Refused("source inspection requires a zero-rate or fully metered approved route")
         research_left = row["iterations"] - len(ledger.usage(run)) - 1
         if research_left < 1:
             raise Refused("classification needs at least one research request and one final answer request")

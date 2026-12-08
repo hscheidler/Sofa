@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .beads import BeadsError
 from .gateway import BudgetExceeded, NotDispatched, bridge
-from .ledger import HardLimit, Refused, encode, identity
+from .ledger import HardLimit, Refused, encode, identity, zero_rate
 from .sandbox import CAPACITY_PROBE
 
 
@@ -69,10 +69,14 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                            "Return one raw JSON object including retrospective and handover; "
                            "their fields must be nonempty strings. Required keys: " + encode(FIELDS) +
                            ". retrospective.cheaper is yes, no or unsure."))
+    rates = settings.get("planner_rates", {})
     strata = dict(provider="strata", model=settings["strata_model"], version=settings["strata_model"],
-                  options={}, input_usd_per_token=0, output_usd_per_token=0,
+                  options={}, input_usd_per_token=rates.get("input", 0), output_usd_per_token=rates.get("output", 0),
                   max_output_tokens=budget["tokens"])
+    src = p.get("source") or {}
     return {"step": step, "next": next_step, "queue": proc["in"], "process": proc["name"],
+            "source_path": src.get("path") or (p.get("import") or {}).get("source") or "internal",
+            "source_file": src.get("file"),
             **({"perspectives": {k: pinned("Review Skill Drafts/" + k + "/SKILL.md") for k in p["review_skills"]},
                 "stall_seconds": duration(settings["stall_timeout"]),
                 "recovery_retries": {k: [duration(delay) for delay in v.get("retry", p["step_defaults"]["retry"])["delays"]]
@@ -95,7 +99,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
             "host_limits": settings["host_limits"], "timeout": duration(settings["step_timeout"])}
 
 
-def worktree(state, checkout, revision, name):
+def worktree(state, checkout, revision, name, source_file=None):
     if not re.fullmatch(r"[a-f0-9]{40}", revision) or not re.fullmatch(r"[a-f0-9]{32}", name):
         raise ValueError("invalid worktree revision or name")
     state, checkout = Path(state).resolve(strict=True), Path(checkout).resolve(strict=True)
@@ -112,27 +116,75 @@ def worktree(state, checkout, revision, name):
     if not tree.exists():
         git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
         git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
-        # Routing needs only the source document, never executable repo-local OpenCode configuration.
-        git("-C", str(tree), "sparse-checkout", "set", "--no-cone", "/TODO.md")
+        # Routing needs at most the profile's source document, never executable repo-local OpenCode
+        # configuration. A project with no source document gets an empty worktree; the model reads the
+        # real revision through the read-only /source snapshot, not this directory.
+        git("-C", str(tree), "sparse-checkout", "set", "--no-cone",
+            "/" + source_file if source_file else "/.sofa-no-source-document")
         git("-C", str(tree), "checkout", "--quiet", "--detach", revision)
+    expected = {".git"} | ({source_file} if source_file else set())
     if (git("-C", str(tree), "rev-parse", "HEAD") != revision or
             Path(git("-C", str(tree), "rev-parse", "--path-format=absolute", "--git-common-dir")) != repo
             or git("-C", str(tree), "status", "--porcelain")
-            or {p.name for p in tree.iterdir()} != {".git", "TODO.md"} or (tree / "TODO.md").is_symlink()):
+            or {p.name for p in tree.iterdir()} != expected
+            or (source_file and (tree / source_file).is_symlink())):
         raise Refused("unsafe or changed category-only worktree")
     return tree
 
 
-def classification_schema(bundle):
+def answer_schema(bundle):
+    """A strict JSON schema for a step's final answer: the step's own keys plus the common
+    retrospective and hand-over blocks. Constraining the final answer to a schema stops a model that
+    would otherwise emit tool-call markup or echo the response-format object as its text."""
     def obj(properties):
         return dict(type="object", properties=properties, required=list(properties), additionalProperties=False)
 
     string = {"type": "string"}
+    policy = bundle.get("policy") or {}
+    ranks = policy.get("ranks", {})
+
+    def enum(field, fallback=()):
+        values = list(ranks.get(field, [])) or list(fallback)
+        return {"type": "string", "enum": values} if values else string
+
+    assessment = obj({
+        "impact": enum("impact"), "likelihood": enum("likelihood"), "severity": enum("severity"),
+        "change_risk": enum("change_risk"), "reversibility": enum("reversibility"),
+        "cost_band": enum("cost_band"), "priority": enum("priority"),
+        "source_trust": enum("source_trust"), "evidence_strength": enum("evidence_strength"),
+        "disposition": enum("disposition"),
+        "value": string, "basis": string, "rollback": string,
+        "performance_only": {"type": "boolean"}, "scope_changes_cost": {"type": "boolean"},
+        "measurement": string, "question": string})
+    criterion = obj({"id": string, "kind": {"type": "string", "enum": ["executable", "checklist"]},
+                     "check": string, "expected": string, "artifact": string})
+    task = obj({"key": string, "title": string, "description": string,
+                "criteria": {"type": "array", "items": string},
+                "touchpoints": {"type": "array", "items": string},
+                "depends_on": {"type": "array", "items": string}})
     fields = {name: dict.fromkeys(keys, string) for name, keys in FIELDS.items()}
     fields["retrospective"]["cheaper"] = {"type": "string", "enum": ["yes", "no", "unsure"]}
-    return obj({"work_class": {"type": "string", "enum": bundle["classes"]},
-                "disposition": {"type": "string", "enum": bundle["dispositions"]}, "evidence": string,
-                **{name: obj(properties) for name, properties in fields.items()}})
+    step_keys = {
+        "separate-defects": {"work_class": {"type": "string", "enum": bundle.get("classes")
+                                            or list(ranks.get("work_class", []))},
+                             "disposition": {"type": "string", "enum": bundle.get("dispositions")
+                                             or list(ranks.get("disposition", []))},
+                             "evidence": string},
+        "dedupe": {"decision": {"type": "string", "enum": ["unique", "duplicate", "unresolved"]},
+                   "evidence": string, "original": string, "question": string},
+        "classify": {"assessment": assessment},
+        "classify-indirect": {"assessment": assessment},
+        "define-done": {"design": string, "criteria": {"type": "array", "items": criterion}},
+        "plan-tasks": {"tasks": {"type": "array", "items": task}},
+        "understand-problem": {"problem": string},
+        "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
+        "design": {"design": string},
+    }.get(bundle.get("step"), {})
+    return obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}})
+
+
+def classification_schema(bundle):  # backwards-compatible name
+    return answer_schema(bundle)
 
 
 def result(text, bundle):
@@ -242,12 +294,11 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         if (meta["schema_version"] != 1 or meta.get("untrusted")
                 or (meta.get("next_step") != bundle["step"] if planning else
                     meta.get("next_step") not in (None, "separate-defects"))
-                or meta["source"]["path"] != "TODO.md" or not item["title"] or not item["description"]):
+                or meta["source"]["path"] != bundle["source_path"] or not item["title"] or not item["description"]):
             raise Refused("invalid trusted intake record: " + item["id"])
         candidates.append({**{k: bundle[k] for k in ("queue", "step", "process", "next", "version", "skill",
-                                                      "skill_version", "tokens", "iterations")},
-                           "reserve_usd": bundle["reserve_usd"] if any(r["provider"] == "copilot"
-                                                                       for r in routes) else 0,
+                                                      "skill_version", "tokens", "iterations", "source_path")},
+                           "reserve_usd": bundle["reserve_usd"] if any(not zero_rate(r) for r in routes) else 0,
                            "priority": item["priority"], "item": item["id"], "family": item["id"],
                            "workspace": hashlib.sha256(item["id"].encode()).hexdigest()[:32],
                            "base": meta["source"]["revision"], "routes": routes,
@@ -314,9 +365,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             # Concurrent fetch/init/worktree-add share source.git and its lock files.
             with (Path(state)/"worktree.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                tree = worktree(state, checkout, pin["base"], pin["workspace"])
+                tree = worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
         else:
-            tree = worktree(state, checkout, pin["base"], pin["workspace"])
+            tree = worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
         prompt = bundle["prompt"] + "\nWork item data:\n" + encode({k: item[k] for k in (
             "id", "title", "description", "metadata")})
         if planning:
