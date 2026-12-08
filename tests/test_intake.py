@@ -34,3 +34,31 @@ class IntakeTests(unittest.TestCase):
         store.create.side_effect = BeadsError("POST", "issues", 503, {"code": "unavailable"})
         with self.assertRaises(BeadsError):
             list(import_records(store, new))
+
+    def test_checkout_is_explicit_and_never_a_hardcoded_default(self):
+        import contextlib
+        import io
+        import sys
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from sofa import intake
+
+        module = Path(intake.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("/workspaces/b-tree", module)
+        self.assertIn("--checkout", module)
+
+        stderr = io.StringIO()
+        argv = ["intake", "--workspace", "store", "--endpoint", "http://beads",
+                "--token-file", "token", "--all"]
+        with patch.object(sys, "argv", argv), contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as raised:
+                intake.main()
+        self.assertNotEqual(raised.exception.code, 0)
+        self.assertIn("--checkout", stderr.getvalue())
+        # parser.error prints the usage line (which itself lists [--checkout CHECKOUT])
+        # before the message, so pin the error line: a reworded failure that no longer
+        # names --checkout must redden C11 instead of hiding behind the usage text.
+        error_lines = [line for line in stderr.getvalue().splitlines() if "error:" in line]
+        self.assertTrue(error_lines, stderr.getvalue())
+        self.assertIn("--checkout is required", "\n".join(error_lines))
