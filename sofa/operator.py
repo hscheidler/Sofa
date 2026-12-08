@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import re
 from urllib.parse import urlsplit
 
@@ -9,7 +10,9 @@ from .profile import positive_int
 
 BINDINGS = {"soft_limit_usd", "hard_limit_usd", "budget_classes", "copilot_variants", "strata_model",
             "gate_timeout", "step_timeout", "stall_timeout", "recent_closed_window",
-            "diagnostic_task_limit", "host_limits", "recovery_limits"}
+            "diagnostic_task_limit", "host_limits", "recovery_limits", "layout"}
+OPTIONAL_BINDINGS = {"layout"}
+REQUIRED_BINDINGS = BINDINGS - OPTIONAL_BINDINGS
 
 
 def references(value):
@@ -42,21 +45,72 @@ def positive(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
 
+def layout(settings):
+    value = settings.get("layout") if isinstance(settings, dict) else None
+    value = value if isinstance(value, dict) else {}
+    devtools = value.get("devtools")
+    devtools = devtools if isinstance(devtools, dict) else {}
+    return {
+        "checkout": value.get("checkout", "/workspaces/b-tree"),
+        "devtools": {
+            "destination": devtools.get("destination", "/home/vscode/devtools"),
+            "volume": devtools.get("volume", "b-tree-devtools"),
+        },
+        "tools": value.get("tools", "/home/vscode/devtools"),
+        "model_base": value.get("model_base", "http://host.docker.internal:8080/v1"),
+    }
+
+
 def blockers(profile, settings, capacity):
     if not isinstance(settings, dict):
         return ["operator bindings must be a mapping"]
     errors = []
-    required = BINDINGS
-    for key in sorted(set(references(profile)) ^ required):
+    referenced = set(references(profile))
+    for key in sorted((referenced - BINDINGS) | (REQUIRED_BINDINGS - referenced)):
         errors.append(f"invalid profile binding: operator.{key}")
-    for key in sorted(required - settings.keys()):
+    for key in sorted(REQUIRED_BINDINGS - settings.keys()):
         errors.append(f"missing operator.{key}")
-    for key in sorted(settings.keys() - required):
+    for key in sorted(settings.keys() - BINDINGS):
         errors.append(f"unknown operator.{key}")
 
     def check(condition, name):
         if not condition:
             errors.append(f"invalid operator.{name}")
+
+    if "layout" in settings:
+        values = settings["layout"]
+        if not isinstance(values, dict):
+            check(False, "layout")
+        else:
+            for key in ("checkout", "tools"):
+                value = values.get(key)
+                if not isinstance(value, str) or not value or not os.path.isabs(value):
+                    check(False, "layout." + key)
+            devtools = values.get("devtools")
+            if not isinstance(devtools, dict):
+                check(False, "layout.devtools")
+            else:
+                for key in ("destination", "volume"):
+                    value = devtools.get(key)
+                    if not isinstance(value, str) or not value:
+                        check(False, "layout.devtools." + key)
+                    elif key == "destination" and not os.path.isabs(value):
+                        check(False, "layout.devtools." + key)
+            base = values.get("model_base")
+            if not isinstance(base, str) or not base:
+                check(False, "layout.model_base")
+            else:
+                try:
+                    uri = urlsplit(base)
+                    port = uri.port
+                except ValueError:
+                    check(False, "layout.model_base")
+                else:
+                    check(uri.scheme == "http" and uri.hostname in {
+                        "host.docker.internal", "127.0.0.1", "localhost", "::1"
+                    } and port is not None and uri.path == "/v1" and
+                          uri.username is None and uri.password is None and
+                          not uri.query and not uri.fragment, "layout.model_base")
 
     for key in ("soft_limit_usd", "hard_limit_usd"):
         if key in settings:

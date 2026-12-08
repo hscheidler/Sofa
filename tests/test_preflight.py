@@ -60,6 +60,7 @@ class ConfigTests(unittest.TestCase):
             classification_label(profile, "priority", "not-applicable", "N/A")
 
     def test_missing_bindings_and_unsafe_values(self):
+        from sofa.operator import layout
         p, _ = load_profile()
         capacity = {"cpu": 2, "memory": 120, "disk": 230}
         self.assertEqual(blockers(p, bindings(), capacity), [])
@@ -72,6 +73,29 @@ class ConfigTests(unittest.TestCase):
         reasons = "\n".join(blockers(p, config, capacity))
         for reason in ("output_usd_per_token", "duplicate identity", "exceeds", "backup_window"):
             self.assertIn(reason, reasons)
+
+        defaults = {
+            "checkout": "/workspaces/b-tree",
+            "devtools": {"destination": "/home/vscode/devtools", "volume": "b-tree-devtools"},
+            "tools": "/home/vscode/devtools",
+            "model_base": "http://host.docker.internal:8080/v1",
+        }
+        self.assertEqual(layout(bindings()), defaults)
+        self.assertEqual(blockers(p, {**bindings(), "layout": defaults}, capacity), [])
+        for key, value in (
+            ("checkout", "relative"),
+            ("tools", "relative"),
+            ("model_base", "https://host.docker.internal:8080/v1"),
+        ):
+            unsafe = {**bindings(), "layout": {**defaults, key: value}}
+            with self.subTest(key=key):
+                self.assertIn("operator.layout." + key, "\n".join(blockers(p, unsafe, capacity)))
+        unsafe = {**bindings(), "layout": {
+            **defaults, "devtools": {**defaults["devtools"], "volume": ""}}}
+        self.assertIn("operator.layout.devtools.volume", "\n".join(blockers(p, unsafe, capacity)))
+        omitted = {**bindings(), "layout": {**defaults}}
+        del omitted["layout"]["tools"]
+        self.assertIn("operator.layout.tools", "\n".join(blockers(p, omitted, capacity)))
 
     def test_broken_graph_effect_and_skill_block_static_validation(self):
         from sofa.profile import validate_profile
