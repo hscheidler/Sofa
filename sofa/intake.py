@@ -61,7 +61,8 @@ def import_records(store, records):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--checkout", type=Path, default=Path("/workspaces/b-tree"))
+    parser.add_argument("--checkout", type=Path, default=None,
+                        help="Chufu checkout holding TODO.md; required, no default")
     parser.add_argument("--base", default="HEAD")
     parser.add_argument("--workspace", type=Path, required=True, help="private initialized Beads repository")
     parser.add_argument("--endpoint", required=True)
@@ -70,6 +71,8 @@ def main():
     group.add_argument("--all", action="store_true", help="import the entire offered TODO snapshot")
     group.add_argument("--line", action="append", type=int, help="select by line in the pinned TODO (repeatable)")
     args = parser.parse_args()
+    if args.checkout is None:
+        parser.error("--checkout is required: name the Chufu checkout that holds TODO.md")
     if args.workspace.resolve().is_relative_to(args.checkout.resolve()):
         raise ValueError("use a separate work store outside the Chufu checkout")
     git = ["git", "-C", str(args.checkout)]
