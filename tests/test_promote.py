@@ -1,7 +1,7 @@
 """The validate-and-merge worker: perspective selection and the rework/merge/gate projection."""
 import unittest
 
-from sofa.promote import Promoter
+from sofa.promote import FINDING_KEYS, Promoter
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
           input_usd_per_token=2e-8, output_usd_per_token=2e-7, verifier_input_usd_per_token=4e-8,
@@ -91,6 +91,12 @@ class SummarizeTests(unittest.TestCase):
 
     def test_major_finding_downgrades_an_lgtm_to_reject(self):
         self.assertEqual(promoter().summarize({"p": report("LGTM", [finding("major")])}, ["p"])[0], "reject")
+
+    def test_finding_enums_are_normalized(self):
+        f = promoter().finding({"attribution": "review-test-evidence", "severity": "banana", "location": "l"})
+        self.assertEqual(set(f), set(FINDING_KEYS))          # every required key is present
+        self.assertEqual(f["attribution"], "pre-existing-unrelated")
+        self.assertEqual(f["severity"], "unknown")
 
     def test_reject_without_a_finding_becomes_blocked(self):
         self.assertEqual(promoter().summarize({"p": report("reject", [])}, ["p"])[0], "blocked")

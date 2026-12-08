@@ -22,6 +22,10 @@ from .implement import Worker
 REVIEW = "adversarial-review"
 MERGE = "merge"
 GATE_SECONDS = 7 * 86400
+ATTRIBUTION = ("introduced", "newly-exposed", "pre-existing-unrelated")
+SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
+FINDING_KEYS = ("attribution", "location", "scenario", "expected", "observed", "evidence", "impact",
+                "likelihood", "evidence-strength", "source-trust", "severity", "disposition", "owner", "fix")
 
 
 class Promoter(Worker):
@@ -77,15 +81,23 @@ class Promoter(Worker):
     def summarize(self, reports, names):
         """The reviewers' verdict, honoring what each one decided: a reviewer may pass a change while noting
         minor follow-ups, so an LGTM carrying only trivial/minor findings stays a pass; a major finding against
-        an LGTM is a reject, and a reject with no finding is a blocked (a human must look)."""
+        an LGTM is a reject, and a reject with no finding is a blocked (a human must look). A reasoner rarely
+        matches the classification enums exactly, so each finding is normalized (unrecognized values coerced)
+        rather than failing the whole review."""
         for name in names:
             report = reports[name]
-            findings = report.get("findings") if isinstance(report.get("findings"), list) else []
-            report["findings"] = findings
-            if report.get("verdict") == "reject" and not findings:
+            raw = report.get("findings") if isinstance(report.get("findings"), list) else []
+            report["findings"] = [self.finding(f) for f in raw if isinstance(f, dict)]
+            if report.get("change_risk") not in ("low", "medium", "high", "extreme"):
+                report["change_risk"] = "medium"
+            if report.get("verdict") not in ("LGTM", "reject", "blocked"):
                 report["verdict"] = "blocked"
-            if report.get("verdict") == "LGTM" and any(
-                    isinstance(f, dict) and f.get("severity") in ("major", "critical") for f in findings):
+            if not isinstance(report.get("evidence"), str) or not report["evidence"].strip():
+                report["evidence"] = "none"
+            if report["verdict"] == "reject" and not report["findings"]:
+                report["verdict"] = "blocked"
+            if report["verdict"] == "LGTM" and any(f["severity"] in ("major", "critical")
+                                                   for f in report["findings"]):
                 report["verdict"] = "reject"
         _, findings = review_result(reports, names, clean_lgtm=False)
         if any(reports[n].get("verdict") == "blocked" for n in names):
@@ -93,6 +105,15 @@ class Promoter(Worker):
         if any(reports[n].get("verdict") == "reject" for n in names):
             return "reject", findings
         return "LGTM", findings
+
+    @staticmethod
+    def finding(raw):
+        out = {k: (raw[k] if isinstance(raw.get(k), str) and raw[k].strip() else "none") for k in FINDING_KEYS}
+        if out["attribution"] not in ATTRIBUTION:
+            out["attribution"] = "introduced" if "introduc" in out["attribution"] else "pre-existing-unrelated"
+        if out["severity"] not in SEVERITY:
+            out["severity"] = "unknown"
+        return out
 
     def merge(self, task, m):
         tree = self.tree_of(m)

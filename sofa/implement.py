@@ -191,7 +191,9 @@ class Worker:
             bundle["prompt"] += ("\nVerdict: LGTM when the change is acceptable — you may still attach "
                                  "minor/trivial follow-up findings; reject with at least one finding when a "
                                  "defect must be fixed before merge; blocked only when the evidence is "
-                                 "insufficient to judge.")
+                                 "insufficient to judge. In each finding, attribution is exactly one of "
+                                 "introduced, newly-exposed, pre-existing-unrelated, and severity is exactly "
+                                 "one of trivial, minor, major, critical, unknown.")
         bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
                              "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
         band = self.band(step)
