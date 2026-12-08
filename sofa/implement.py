@@ -49,6 +49,14 @@ STEP_KEYS = {
     "verify-done": ["integrity", "criteria"],
     "verify-quality": ["probability", "checklist"],
 }
+# The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
+# tells a reader what the change is.
+COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
+               "operations": "chore"}
+VERDICT_MARK = {"pass": "✅ PASS", "fail": "❌ FAIL", "unverifiable": "⚠️ unverifiable"}
+INTEGRITY = {"sensors-intact": "acceptance tests left unchanged by the implementation",
+             "sensors-touched": "acceptance tests were edited — review those edits closely",
+             "out-of-scope": "the change was judged out of the task's scope"}
 QUEUE = "ready-for-implementation"
 OUT_QUEUE = "pull-request"
 CORRECTION_DEFAULT = 2
@@ -282,11 +290,30 @@ class Worker:
             fp.parent.mkdir(parents=True, exist_ok=True)
             fp.write_text(updated[path], encoding="utf-8")
 
-    def commit(self, tree, message):
+    def commit(self, tree, subject, body=None):
         self.git(tree, "add", "-A")
-        self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
-                 "commit", "--no-gpg-sign", "-m", message, "--allow-empty")
+        args = [tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                "commit", "--no-gpg-sign", "-m", subject]
+        if body:
+            args += ["-m", body]
+        self.git(*args, "--allow-empty")
         return self.git(tree, "rev-parse", "HEAD")
+
+    def commit_subject(self, task, m, *, protect=False):
+        """A conventional-commit subject a reader can follow without opening Beads."""
+        title = " ".join(task["title"].split()).rstrip(".")
+        kind = "test" if protect else COMMIT_TYPE.get((m.get("assessment") or {}).get("work_class"), "chore")
+        return f"{kind}: {title[:66]}" + ("..." if len(title) > 66 else "")
+
+    def commit_body(self, task, m, *, protect=False):
+        lines = [" ".join(task["description"].split())[:1500], "", f"Work item: {task['id']}"]
+        criteria = m.get("done_criteria", [])
+        if criteria:
+            lines += ["", "Done criteria:"] + [f"- {c.get('id')}: {c.get('check')} -> {c.get('expected')}"
+                                               for c in criteria]
+        if protect:
+            lines += ["", "Adds the regression sensors the verify-done step judges this change by."]
+        return "\n".join(lines)
 
     def run_checks(self, tree):
         from .checks import run as run_checks
@@ -420,7 +447,7 @@ class Worker:
                 guard_edits(edits)
                 before = self.git(tree, "rev-parse", "HEAD")
                 self.write(tree, edits)
-                self.commit(tree, "Protect acceptance tests for " + task["id"])
+                self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True))
                 report = self.run_checks(tree)
                 if report["passed"]:
                     impl["last_check"] = report
@@ -437,7 +464,7 @@ class Worker:
             edits = out.get("edits") or []
             need(edits, "implement returned no edits")
             self.write(tree, edits)
-            impl["head"] = self.commit(tree, "Implement " + task["id"])
+            impl["head"] = self.commit(tree, self.commit_subject(task, m), self.commit_body(task, m))
             return "check-build"
         if step == "verify-done":
             impl["verification"] = out
@@ -488,6 +515,7 @@ class Worker:
         impl = m.setdefault("impl", {})
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         impl["review"] = dict(base=base, head=head, diff=self.git(tree, "diff", base, head),
+                              stat=self.git(tree, "diff", "--stat", base, head),
                               checks=impl.get("last_check"), verification=impl.get("verification"),
                               prediction=impl.get("prediction"), criteria=m.get("done_criteria", []))
         impl["pull_request"] = self.push_and_open(task, m, tree, head)
@@ -518,15 +546,37 @@ class Worker:
         return info
 
     def review_body(self, task, m):
+        """A pull-request description a person can review without opening Beads: the task, each criterion
+        with the independent verdict and its evidence, the checks, and the change summary."""
         impl = m.get("impl", {})
+        review = impl.get("review") or {}
         checks = (impl.get("last_check") or {}).get("checks") or []
-        lines = [f"Implements {task['id']}.", "", "## Done criteria"]
+        verification = impl.get("verification") or {}
+        verdicts = {v.get("id"): v for v in verification.get("criteria", []) if isinstance(v, dict)}
+        related = ", ".join(map(str, impl.get("related") or []))
+        lines = ["## Task", "", f"**{task['title']}**", "", " ".join(task["description"].split()), "",
+                 f"Work item `{task['id']}`" + (f"; related work: {related}" if related else "")]
+        lines += ["", "## Done criteria and independent verdicts"]
         for c in m.get("done_criteria", []):
-            lines.append(f"- [ ] {c.get('id')}: {c.get('check')} -> {c.get('expected')}")
-        lines += ["", "## Checks"]
-        lines += [f"- {c['name']}: exit {c['exit']}" for c in checks] or ["- (no check recorded)"]
-        if impl.get("verification"):
-            lines += ["", "## Independent verification", "```json", encode(impl["verification"]), "```"]
+            v = verdicts.get(c.get("id")) or {}
+            lines.append(f"- {VERDICT_MARK.get(v.get('verdict'), '❔ not checked')} **{c.get('id')}** — "
+                         f"{c.get('check')} → {c.get('expected')}")
+            if v.get("evidence"):
+                lines += [f"  - {line}" for line in str(v["evidence"]).splitlines() if line.strip()]
+        lines += ["", "## Checks on the candidate revision"]
+        lines += [f"- {'✅' if c['exit'] == 0 and not c.get('diagnostics') else '❌'} {c['name']} (exit {c['exit']})"
+                  for c in checks] or ["- (no check recorded)"]
+        lines += ["", "## Independent review notes"]
+        integrity = verification.get("integrity")
+        lines.append(f"- Test integrity: {INTEGRITY.get(integrity, integrity or 'unknown')}")
+        prediction = impl.get("prediction") or {}
+        if prediction.get("probability") is not None:
+            lines.append(f"- Predicted chance of passing review: {prediction['probability']}")
+        handover = verification.get("handover") or {}
+        if handover.get("next") and handover["next"] != "none":
+            lines.append(f"- What review must still check: {handover['next']}")
+        if review.get("stat"):
+            lines += ["", "## Change", "```", review["stat"].strip(), "```"]
         return "\n".join(lines)
 
     def remote(self):

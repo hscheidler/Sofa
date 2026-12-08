@@ -140,6 +140,37 @@ class StepTests(unittest.TestCase):
         self.assertEqual(w.correction_limit({"assessment": {"change_risk": "unknown"}}), 2)
 
 
+class ReviewBodyTests(unittest.TestCase):
+    def test_review_body_is_human_readable(self):
+        w = worker()
+        t = {"id": "sofa-1", "title": "Right-align the cost column",
+             "description": "The report's cost table must right-align numbers."}
+        m = {"done_criteria": [{"id": "C1", "check": "run report", "expected": "aligned"}],
+             "impl": {"related": ["sofa-2"],
+                      "verification": {"integrity": "sensors-intact",
+                                       "criteria": [{"id": "C1", "verdict": "pass", "evidence": "asserted"}],
+                                       "handover": {"next": "check the header"}},
+                      "prediction": {"probability": 0.8},
+                      "last_check": {"checks": [{"name": "lint", "exit": 0}, {"name": "unit-tests", "exit": 0}]},
+                      "review": {"stat": " a.py | 3 +"}}}
+        body = w.review_body(t, m)
+        self.assertIn("Right-align the cost column", body)
+        self.assertIn("right-align numbers", body)
+        self.assertIn("✅ PASS", body)
+        self.assertIn("asserted", body)
+        self.assertIn("Test integrity: acceptance tests left unchanged", body)
+        self.assertNotIn("```json", body)          # no raw JSON blob for the reviewer
+        self.assertIn("a.py | 3 +", body)
+
+    def test_commit_subject_uses_the_work_class(self):
+        w = worker()
+        t = {"id": "sofa-1", "title": "Fix the report header"}
+        self.assertEqual(w.commit_subject(t, {"assessment": {"work_class": "defect"}}), "fix: Fix the report header")
+        self.assertEqual(w.commit_subject(t, {"assessment": {"work_class": "enhancement"}}),
+                         "feat: Fix the report header")
+        self.assertEqual(w.commit_subject(t, {"assessment": {}}, protect=True), "test: Fix the report header")
+
+
 class DeliveryResultTests(unittest.TestCase):
     def test_delivery_reply_without_handover_is_normalized(self):
         out = result('{"related": ["sofa-2"], "evidence": "x"}',
