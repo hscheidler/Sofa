@@ -1,0 +1,60 @@
+"""The profile-driven check runner: output parsing and pass/fail judgement."""
+import unittest
+
+from sofa.checks import counts, diagnostics, run
+
+COMMANDS = [{"name": "lint", "cmd": "ruff check .", "expect": "exit-zero"},
+            {"name": "types", "cmd": "mypy sofa", "expect": "exit-zero"},
+            {"name": "unit-tests", "cmd": "python -m unittest", "expect": "full-unfiltered-suite-passed"}]
+
+
+def fake(outputs):
+    calls = []
+
+    def execute(tree, command, timeout):
+        calls.append(command)
+        return outputs[len(calls) - 1]
+    return execute, calls
+
+
+class CheckTests(unittest.TestCase):
+    def test_counts_reads_the_unittest_summary(self):
+        self.assertEqual(counts("Ran 12 tests in 0.3s\n\nOK\n"), {"total": 12, "passed": 12})
+        self.assertEqual(counts("Ran 12 tests in 0.3s\nFAILED (failures=1, errors=2)\n"),
+                         {"total": 12, "passed": 9, "failed": 3})
+        self.assertIsNone(counts("no summary here"))
+
+    def test_diagnostics_ignore_ansi_and_read_ruff_and_mypy(self):
+        self.assertEqual(diagnostics("\x1b[31msofa/x.py:3:1: E501 line too long\x1b[0m"), ["sofa/x.py:3:1: E501 line too long"])
+        self.assertEqual(diagnostics("sofa/y.py:9: error: incompatible type"), ["sofa/y.py:9: error: incompatible type"])
+
+    def test_all_commands_must_run_and_pass(self):
+        execute, calls = fake([(0, ""), (0, ""), (0, "Ran 5 tests in 0.1s\nOK\n")])
+        report = run(".", COMMANDS, execute=execute)
+        self.assertTrue(report["passed"])
+        self.assertEqual(calls, ["ruff check .", "mypy sofa", "python -m unittest"])
+
+    def test_a_diagnostic_fails_even_though_the_exit_is_zero(self):
+        execute, calls = fake([(0, "sofa/x.py:1:1: F401 unused import")])
+        report = run(".", COMMANDS, execute=execute)
+        self.assertFalse(report["passed"])
+        self.assertEqual(len(calls), 1)                       # later checks are not run
+        self.assertFalse(report["checks"][0]["passed"])
+
+    def test_a_filtered_or_empty_suite_is_not_a_pass(self):
+        for summary in ((0, "Ran 0 tests in 0.0s\nOK\n"), (0, "no summary")):
+            execute, _ = fake([(0, ""), (0, ""), summary])
+            self.assertFalse(run(".", COMMANDS, execute=execute)["passed"])
+
+    def test_a_timeout_is_not_a_pass(self):
+        import subprocess
+
+        def boom(tree, command, timeout):
+            raise subprocess.TimeoutExpired(command, timeout)
+        report = run(".", COMMANDS, execute=boom)
+        self.assertEqual(report["checks"][0]["exit"], 124)
+        self.assertFalse(report["passed"])
+
+
+if __name__ == "__main__":
+    unittest.main()
