@@ -270,6 +270,56 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual((ledger.get(a)["state"], ledger.usage(a)[0]["state"]), ("reserved", "pending"))
         self.assertEqual((ledger.get(b)["state"], ledger.usage(b)[0]["state"]), ("failed", "interrupted"))
 
+    def test_transient_429_defers_without_charging_a_retry(self):
+        from urllib.error import HTTPError
+        from sofa.controller import recover_planning_attempt
+        from sofa.gateway import NotDispatched
+        from sofa.ledger import MODEL_UNAVAILABLE
+        from sofa.project_planner import StaticModel
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "internal-intake.separate-defects"
+        extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
+        run = ledger.admit([{**pin("separate-defects", item="deferred", ceiling=0, routes=[extra]),
+                             "claim_actor": PROJECT_ACTOR, "classifier_slot": extra["model"],
+                             "process": "internal-intake", "version": "test"}])
+        # HTTP 429 is a refusal before inference: the planner raises NotDispatched, the ledger keeps the
+        # reservation with a MODEL_UNAVAILABLE report, and the controller defers the issue without charging
+        # the item a retry. This case asserts the 429 path only.
+        refusal = HTTPError("http://fixture", 429, "Too Many Requests", {}, None)
+        model = StaticModel(dict(base="http://127.0.0.1:4700/v1", model=extra["model"], deployment="test",
+                                 timeout=5))
+        with patch("sofa.project_planner.local_json", side_effect=refusal):
+            with self.assertRaisesRegex(NotDispatched, "HTTP 429.*no inference"):
+                model.infer("request", extra, [], None)
+        ledger.defer_local_attempt(run, refusal)
+        self.assertEqual(ledger.get(run)["state"], "reserved")
+        self.assertTrue(ledger.get(run)["report"].startswith(MODEL_UNAVAILABLE))
+        with (patch("sofa.controller.state_dir", return_value=repo), patch("sofa.controller.activity"),
+              patch("sofa.controller.bd", side_effect=lambda repo, env, cmd, iid, *args:
+                    json.dumps([{"id": iid, "status": "in_progress", "assignee": PROJECT_ACTOR,
+                                 "labels": []}])) as bd):
+            self.assertEqual(recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                                      active=("deferred", name)),
+                             ("step.deferred", MODEL_UNAVAILABLE + str(refusal)))
+        update, = [call for call in bd.call_args_list if call.args[2] == "update"]
+        flags = update.args[3:]
+        self.assertEqual(flags[0], "deferred")  # the issue id this controller recovers
+        added = [value for flag, value in zip(flags, flags[1:]) if flag == "--add-label"]
+        removed = [value for flag, value in zip(flags, flags[1:]) if flag == "--remove-label"]
+        self.assertEqual(added, ["sofa:deferred:" + name + ":1"])
+        self.assertEqual(removed, [])  # no stale sofa:retry or sofa:deferred label to rewrite
+        self.assertFalse(any(value.startswith("sofa:retry:") or value == "sofa:needs-inspection"
+                             for value in added + removed))
+        self.assertEqual(flags[-2], "--append-notes")
+        note = flags[-1]
+        self.assertIn("Planning paused:", note)
+        self.assertIn("deferred 1/6", note)
+        self.assertIn("no retry charged", note)
+        self.assertNotIn("attempt 1/", note)
+        self.assertEqual((ledger.get(run)["state"], ledger.usage(run)), ("failed", []))
+
     def test_classifier_gateway_checks_deployment_and_distinguishes_rate_limits(self):
         from urllib.error import HTTPError
         from sofa.gateway import NotDispatched
