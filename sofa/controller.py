@@ -186,6 +186,15 @@ def stop_controller(repo, current, force=False):
     return result or {"state": "stopped"}
 
 
+def _retry_attempt(label, prefix, *, issue, step):
+    """The retry counter comes from a Beads label, so a malformed suffix must not block the release."""
+    suffix = label.removeprefix(prefix)
+    if suffix.isdigit():
+        return int(suffix)
+    activity("retry.label.malformed", issue=issue, step=step, label=label)
+    return 1
+
+
 def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
     iid = row["id"]
     args = ["update", iid]
@@ -200,7 +209,7 @@ def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
     count = 1
     if previous:
         label, = previous
-        count += int(label.removeprefix(prefix))
+        count += _retry_attempt(label, prefix, issue=iid, step=name)
         args += ["--remove-label", label]
     if forced or count >= MAX_ATTEMPTS:
         args += ["--add-label", HOLD]

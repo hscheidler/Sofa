@@ -1,0 +1,79 @@
+"""The retry counter is read back from a Beads label, so a malformed suffix must not block release."""
+
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from sofa import controller
+from sofa.ledger import PROJECT_ACTOR
+
+
+def release(row, *, name="step-a", legacy=False, forced=False, repo=None):
+    """Call failed_issue with stubbed bd/activity; return bd argvs and the emitted events."""
+    argvs = []
+    stream = io.StringIO()
+
+    def fake_bd(_repo, _env, *args):
+        argvs.append(args)
+        return "[]"
+
+    def fake_activity(event, **fields):
+        stream.write(json.dumps(dict(event=event, **fields)) + "\n")
+
+    with patch.object(controller, "bd", fake_bd), patch.object(controller, "activity", fake_activity):
+        controller.failed_issue(Path(repo or "/nonexistent"), {}, dict(row), name, "boom",
+                                forced=forced, legacy=legacy)
+    return argvs, [json.loads(text) for text in stream.getvalue().splitlines()]
+
+
+class RetryLabelTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def malformed(self):
+        return {"id": "x", "status": "in_progress", "assignee": PROJECT_ACTOR,
+                "labels": ["sofa:retry:step-a:junk"]}
+
+    def test_malformed_label_requeues_instead_of_raising(self):
+        argvs, _events = release(self.malformed(), repo=self.tmp.name)
+        self.assertEqual(len(argvs), 1)
+        argv = argvs[0]
+        self.assertIn("sofa:retry:step-a:2", argv)
+        self.assertNotIn(controller.HOLD, argv)
+        self.assertIn("open", argv)
+
+    def test_malformed_label_is_reported_with_the_raw_value(self):
+        _argvs, events = release(self.malformed(), repo=self.tmp.name)
+        anomalies = [event for event in events if event["event"] == "retry.label.malformed"]
+        self.assertEqual(len(anomalies), 1)
+        self.assertEqual(anomalies[0]["label"], "sofa:retry:step-a:junk")
+        self.assertEqual(anomalies[0]["step"], "step-a")
+        self.assertIn("issue.disposition", [event["event"] for event in events])
+
+    def test_integer_label_still_increments(self):
+        row = {"id": "x", "status": "in_progress", "assignee": PROJECT_ACTOR,
+               "labels": ["sofa:retry:step-a:1"]}
+        argvs, _events = release(row, repo=self.tmp.name)
+        argv = argvs[0]
+        self.assertIn("sofa:retry:step-a:2", argv)
+        notes = argv[argv.index("--append-notes") + 1]
+        self.assertIn("attempt 2/3", notes)
+
+    def test_ownership_guard_runs_before_parsing(self):
+        row = {"id": "x", "status": "open", "assignee": "", "labels": ["sofa:retry:step-a:junk"]}
+        argvs = []
+
+        def fake_bd(_repo, _env, *args):
+            argvs.append(args)
+            return "[]"
+
+        with patch.object(controller, "bd", fake_bd), \
+                patch.object(controller, "activity", lambda *a, **k: None):
+            with self.assertRaises(ValueError) as caught:
+                controller.failed_issue(Path(self.tmp.name), {}, row, "step-a", "boom")
+        self.assertIn("cannot release a step not owned by this controller", str(caught.exception))
+        self.assertEqual(argvs, [])
