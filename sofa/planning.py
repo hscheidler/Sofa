@@ -375,11 +375,17 @@ def project(store, iid, run, actor, trace, pin, out):
                 elif out["decision"] == "unresolved":
                     question = out["question"]
                 else:
-                    q = policy["class_queues"][m["work_class"]]
-                    if q.startswith("closed-"):
+                    q = policy["class_queues"].get(m["work_class"])
+                    if q is None:
+                        # The classifier returned a class the profile no longer routes (e.g. after an intake
+                        # edit): close with the reason instead of crashing the projection and orphaning the item.
+                        q, reason = "closed-with-reason", f"classifier returned unrouted work class {m['work_class']!r}"
+                    elif q.startswith("closed-"):
                         reason = out["evidence"]
-                    else:
+                    elif q in policy["entry_steps"]:
                         nxt = policy["entry_steps"][q]
+                    else:
+                        reason = f"no entry step for routed queue {q!r}"
             elif step == "reproduce":
                 m["reproduction"] = out["reproduction"]
                 if out["status"] != "reproduced":

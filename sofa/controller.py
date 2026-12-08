@@ -31,6 +31,7 @@ from .ledger import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, 
 PREFIX = "sofa:step:"
 HOLD = "sofa:needs-inspection"
 MAX_ATTEMPTS = 3
+MAX_DEFERRALS = 6
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, BeadsError, sqlite3.Error, subprocess.SubprocessError)
 
@@ -241,8 +242,23 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     row, = json.loads(bd(repo, env, "show", iid, "--json"))
     if row["status"] == "in_progress" and row.get("assignee") == ACTOR:
         if blocker and not forced:
-            bd(repo, env, "update", iid, "--if-assignee", ACTOR, "--if-status", "in_progress",
-               "--assignee", "", "--status", "open", "--append-notes", f"Planning paused: {blocker}; no retry charged")
+            # A transient refusal does not consume a corrective attempt, but it is bounded: a request that
+            # repeatedly trips a limit (for example a token-per-minute cap scaled by the request's own size)
+            # is held for inspection instead of retrying for ever.
+            prefix = f"sofa:deferred:{name}:"
+            previous = [l for l in row.get("labels", []) if l.startswith(prefix)]
+            match = re.search(r"(\d+)$", previous[0]) if previous else None
+            count = (int(match[1]) if match else 0) + 1
+            args = ["update", iid, "--if-assignee", ACTOR, "--if-status", "in_progress",
+                    "--assignee", "", "--status", "open"]
+            args += [flag for label in previous for flag in ("--remove-label", label)]
+            if count >= MAX_DEFERRALS:
+                args += ["--add-label", HOLD]
+                outcome = f"held after {count} deferrals"
+            else:
+                args += ["--add-label", prefix + str(count)]
+                outcome = f"deferred {count}/{MAX_DEFERRALS}"
+            bd(repo, env, *args, "--append-notes", f"Planning paused: {blocker}; {outcome}; no retry charged")
         else:
             failed_issue(repo, env, row, name, reason, forced=forced)
     elif (not active and row["status"] == "open" and not row.get("assignee") and HOLD in row.get("labels", [])
@@ -466,9 +482,10 @@ class Controller:
                 continue
             try:
                 self.finish(worker, failure, forced=interrupted)
-            except ERRORS as exc:
+            except Exception as exc:
                 # This child has exited; retain durable state for relaunch and keep supervising its peers.
-                self.error = str(exc)
+                # A bug here must not kill the controller and orphan every in-flight claim and reservation.
+                self.error = f"{type(exc).__name__}: {exc}"
                 activity("controller.paused", error=self.error, active=worker.info)
                 del self.workers[worker.info["issue"]]
         if self.workers and time.monotonic() >= self.awake_at:
@@ -626,8 +643,10 @@ def serve(repo, env, profile, notify, listener_fd):
                 if not c.error or c.workers or force:
                     try:
                         c.advance(force)
-                    except ERRORS as exc:
-                        c.error = str(exc)
+                    except Exception as exc:
+                        # A bug must pause the controller and keep its workers for recovery, not kill the
+                        # process and orphan every in-flight claim and reservation.
+                        c.error = f"{type(exc).__name__}: {exc}"
                         activity("controller.paused", error=c.error, active=c.status()["active_steps"])
                 if c.draining and not c.workers:
                     break
