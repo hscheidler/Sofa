@@ -358,7 +358,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         item = store.issue(pin["item"])
         if (item["assignee"] != actor or item["status"] != "in_progress" or
                 item["metadata"]["sofa"]["source"]["revision"] != pin["base"] or
-                (planning and hashlib.sha256(encode(item["metadata"]["sofa"]).encode()).hexdigest()
+                (planning and hashlib.sha256(encode(planning_input(item["metadata"]["sofa"])).encode()).hexdigest()
                  != pin["input_version"]) or
                 hashlib.sha256(item["description"].encode()).hexdigest() != pin["source_version"]):
             raise Refused("claim or source changed")
