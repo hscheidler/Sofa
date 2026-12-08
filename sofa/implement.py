@@ -35,6 +35,15 @@ VERIFY = frozenset({"protect-tests", "verify-done", "verify-quality", "adversari
 ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
          "verify-done", "verify-quality", "review-prepare")
 MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality"})
+# The keys each model step's answer must carry; the runner names them in the prompt so a json_object reply
+# cannot drift into a shape the step cannot read.
+STEP_KEYS = {
+    "related-tasks": ["related", "evidence"],
+    "protect-tests": ["verdict", "guards", "evidence", "edits"],
+    "implement": ["edits"],
+    "verify-done": ["integrity", "criteria"],
+    "verify-quality": ["probability", "checklist"],
+}
 QUEUE = "ready-for-implementation"
 OUT_QUEUE = "pull-request"
 CORRECTION_DEFAULT = 2
@@ -137,6 +146,9 @@ class Worker:
         bundle = bundle_for_step(self.settings(), self.p, self.versions, self.stamp, self.pinned,
                                  "implement", step, self.op["owner"])
         bundle["routes"] = [route]
+        bundle["delivery"] = True
+        bundle["prompt"] += ("\nRequired keys (in addition to the retrospective and handover objects): "
+                             + encode(STEP_KEYS[step]))
         band = self.band(step)
         budget = self.op["budget_classes"][band["budget_class"]]
         pin = dict(item=task["id"], family=task["id"], step=step, process="implement", routes=[route],
@@ -298,9 +310,9 @@ class Worker:
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
         if step in ("protect-tests", "implement"):
-            ctx["repo_files"] = self.repo_files(tree)
             ctx["test_files"] = self.test_files(tree)
         if step == "implement":
+            ctx["repo_files"] = self.repo_files(tree)
             ctx["project_memory"] = self.project_memory()
         if step == "related-tasks":
             cands = self.candidates(task)

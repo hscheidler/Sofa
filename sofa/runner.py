@@ -202,6 +202,11 @@ def result(text, bundle):
                          f"({exc.msg}, line {exc.lineno}, column {exc.colno}); see the step transcript") from None
     if not isinstance(value, dict):
         raise ValueError(f"{step}: expected a JSON object in the assistant reply, got {type(value).__name__}")
+    if bundle.get("delivery"):
+        # An implementation step's evidence is its own step keys (edits, verdicts, guards); the retrospective
+        # and hand-over blocks are wanted but not load-bearing, so a model that omits or malforms one must not
+        # fail the step and waste a whole metered turn and its baseline checks.
+        return _delivery_result(value)
     if step == "separate-defects" and (
             value.get("work_class") not in bundle["classes"] or value.get("disposition") not in bundle["dispositions"]
             or not isinstance(value.get("evidence"), str) or not value["evidence"].strip()):
@@ -219,6 +224,18 @@ def result(text, bundle):
     if (step == "separate-defects" and value["disposition"] == "clarification-needed"
             and value["handover"]["next"].strip().lower() == "none"):
         raise ValueError("clarification-needed requires a deciding question in handover.next")
+    return value
+
+
+def _delivery_result(value):
+    """Normalize a delivery step's common blocks without rejecting the reply."""
+    for name, fields in FIELDS.items():
+        block = value.get(name)
+        if not isinstance(block, dict):
+            block = {}
+        value[name] = {k: block[k] if isinstance(block.get(k), str) and block[k].strip() else "none" for k in fields}
+    if value["retrospective"]["cheaper"] not in ("yes", "no", "unsure"):
+        value["retrospective"]["cheaper"] = "unsure"
     return value
 
 

@@ -3,6 +3,7 @@ import unittest
 
 from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_edits, next_step, safe_path)
 from sofa.ledger import Refused
+from sofa.runner import result
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
           input_usd_per_token=2e-8, output_usd_per_token=2e-7, verifier_input_usd_per_token=4e-8,
@@ -122,6 +123,19 @@ class StepTests(unittest.TestCase):
         low = w.risk["low"].get("verify_rounds_max", 2)
         self.assertEqual(w.correction_limit({"assessment": {"change_risk": "low"}}), low if isinstance(low, int) else 2)
         self.assertEqual(w.correction_limit({"assessment": {"change_risk": "unknown"}}), 2)
+
+
+class DeliveryResultTests(unittest.TestCase):
+    def test_delivery_reply_without_handover_is_normalized(self):
+        out = result('{"related": ["sofa-2"], "evidence": "x"}',
+                     {"step": "related-tasks", "delivery": True})
+        self.assertEqual(out["related"], ["sofa-2"])
+        self.assertEqual(out["handover"]["next"], "none")
+        self.assertEqual(out["retrospective"]["cheaper"], "unsure")
+
+    def test_planning_reply_still_requires_a_handover(self):
+        with self.assertRaises(ValueError):
+            result('{"decision": "unique", "evidence": "x"}', {"step": "dedupe"})
 
 
 if __name__ == "__main__":
