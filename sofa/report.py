@@ -110,6 +110,18 @@ def _pairs(mapping):
     return ", ".join(f"{k}={v}" for k, v in sorted(mapping.items())) or "-"
 
 
+def _table(headers, rows, *, right=()):
+    """A fixed-width table: columns not in `right` are left-aligned, those in `right` are right-aligned."""
+    widths = [len(h) for h in headers]
+    for row in rows:
+        for i, cell in enumerate(row):
+            widths[i] = max(widths[i], len(cell))
+    def line(cells):
+        return "  ".join(c.rjust(widths[i]) if i in right else c.ljust(widths[i])
+                         for i, c in enumerate(cells))
+    return [line(headers), "  ".join("-" * w for w in widths), *(line(r) for r in rows)]
+
+
 def render(data):
     internal = data["internal"]
     failed = data["failed"]
@@ -140,8 +152,9 @@ def render(data):
         lines.append(f"      {row['count']:>3}× {row['cause']}")
     if ledger.get("cost"):
         lines += ["", "COST BY PROVIDER / MODEL"]
-        for c in ledger["cost"]:
-            lines.append("  %-8s %-40s requests %-5d tokens %-9d $%.4f"
-                         % (c["provider"], c["model"], c["requests"], c["tokens"], c["pico_usd"] / 1e12))
+        rows = [[c["provider"], c["model"], str(c["requests"]), str(c["tokens"]),
+                 "$%.4f" % (c["pico_usd"] / 1e12)] for c in ledger["cost"]]
+        lines += ["  " + row for row in
+                  _table(["Provider", "Model", "Requests", "Tokens", "Cost"], rows, right=(2, 3, 4))]
         lines.append(f"  total: {ledger.get('requests', 0)} requests, ${ledger.get('spent_pico_usd', 0) / 1e12:.4f}")
     return "\n".join(lines)

@@ -33,6 +33,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("incoming 5   backlog 4   completed 1   generated tasks 4", text)
         self.assertIn("transient (retry waste) 7   fatal (needs attention) 3", text)
         self.assertIn("3× claim or source changed", text)
+        self.assertIn("Provider", text)
+        self.assertIn("strata", text)
         self.assertIn("total: 11 requests, $2.0000", text)
 
 
