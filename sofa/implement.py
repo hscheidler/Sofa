@@ -48,7 +48,9 @@ STEP_KEYS = {
     "implement": ["edits"],
     "verify-done": ["integrity", "criteria"],
     "verify-quality": ["probability", "checklist"],
+    "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
 }
+VALIDATE_MODEL = frozenset({"adversarial-review"})
 # The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
 # tells a reader what the change is.
 COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
@@ -128,6 +130,8 @@ class Worker:
         self.bands = load_yaml(resource(ROOT, "Project Configuration/estimate-bands.yaml").read_bytes())["bands"]
         self.risk = {level["name"]: level["effect"]
                      for level in load_yaml(resource(ROOT, "Project Configuration/risk.yaml").read_bytes())["levels"]}
+        self.severity = {level["name"]: level["effect"]
+                         for level in load_yaml(resource(ROOT, "Project Configuration/severity.yaml").read_bytes())["levels"]}
 
     # --- configuration and model routing -------------------------------------------------
     def pinned(self, name):
@@ -165,19 +169,21 @@ class Worker:
         name = self.p["steps"][step]["cost"]
         return next(b for b in self.bands if b["name"] == name)
 
-    def model_turn(self, task, step, context):
+    def model_turn(self, task, step, context, *, process="implement", perspective=None):
         """One metered model turn for `step`; returns (object, run) with the run still settling-finalizable.
 
         The turn goes straight to the operator-owned gateway (StaticModel), not through the OpenCode agent
-        wrapper: an implementation step reads the files it needs from the revision-bound inputs and returns one
-        JSON object, so it needs no tools and must not be primed as a bash/tool agent.
+        wrapper: a delivery step reads the files it needs from the revision-bound inputs and returns one JSON
+        object, so it needs no tools and must not be primed as a bash/tool agent.
         """
         from .project_planner import StaticModel
         route = self.route(step)
         bundle = bundle_for_step(self.settings(), self.p, self.versions, self.stamp, self.pinned,
-                                 "implement", step, self.op["owner"])
+                                 process, step, self.op["owner"])
         bundle["routes"] = [route]
         bundle["delivery"] = True
+        if perspective:
+            bundle["prompt"] += "\n" + bundle["perspectives"][perspective]
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
@@ -185,9 +191,10 @@ class Worker:
                              "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
         band = self.band(step)
         budget = self.op["budget_classes"][band["budget_class"]]
-        pin = dict(item=task["id"], family=task["id"], step=step, process="implement", routes=[route],
+        pin = dict(item=task["id"], family=task["id"], step=step, process=process, routes=[route],
                    tokens=budget["tokens"], iterations=band["max_iterations"], reserve_usd=budget["usd"],
-                   claim_actor=ACTOR, base=context.get("base"), priority=task["priority"], step_log=str(self.path))
+                   claim_actor=ACTOR, base=context.get("base"), priority=task["priority"],
+                   perspective=perspective, step_log=str(self.path))
         run = self.ledger.admit([pin])
         if run is None:
             raise Refused("no budget for implementation step " + step)
@@ -637,8 +644,10 @@ def plan(repo, private, log, path, process, step):
     """Entry point for one controller-claimed implementation step (see project_planner.plan)."""
     from .project_planner import bindings
     need(process in PROCESSES, "unsupported implementation process: " + process)
-    need(process == "implement", "validate-and-merge is not scheduled yet")
-    need(step in ORDER, "unknown implementation step: " + step)
+    if process == "implement":
+        need(step in ORDER, "unknown implementation step: " + step)
+    else:
+        need(step in ("adversarial-review", "merge"), "unknown validation step: " + step)
     cfg, template, _ = load_workflow(repo)
     op, p, files, versions, stamp = bindings(repo, cfg, template)
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
@@ -650,4 +659,8 @@ def plan(repo, private, log, path, process, step):
         m = task["metadata"]["sofa"]
         need(task["status"] == "in_progress" and task.get("assignee") == ACTOR and m.get("next_step") == step,
              "lost implementation claim")
-        Worker(repo, private, store, ledger, op, p, files, versions, stamp, path, log).advance(task)
+        if process == "implement":
+            Worker(repo, private, store, ledger, op, p, files, versions, stamp, path, log).advance(task)
+        else:
+            from .promote import Promoter
+            Promoter(repo, private, store, ledger, op, p, files, versions, stamp, path, log).validate(task)

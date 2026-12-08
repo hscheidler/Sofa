@@ -102,6 +102,18 @@ def steps(repo, cfg, template):
                 desc["model"] = op.get("verifier_model") if step in IMPLEMENT_VERIFY else op["model"]
                 desc.update(skills[spec["skill"]])
             result["implement." + step] = desc
+    if "validate-and-merge" in template["processes"]:
+        from .implement import VALIDATE_MODEL
+        proc, = [q for q in p["processes"] if q["name"] == "validate-and-merge"]
+        for step in (s.strip() for s in proc["graph"].split("->")):
+            spec = p["steps"][step]
+            timeout = op["timeout"] + 30 if step in VALIDATE_MODEL else max(4 * op["timeout"], 600)
+            desc = dict(type="task", timeout_seconds=timeout, queue=proc["in"], cursor=step,
+                        process="validate-and-merge", stamp=stamp, delivery=True)
+            if step in VALIDATE_MODEL:
+                desc["model"] = op.get("verifier_model") or op["model"]
+                desc.update(skills[spec["skill"]])
+            result["validate-and-merge." + step] = desc
     return result
 
 

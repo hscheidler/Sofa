@@ -1,0 +1,197 @@
+"""Review a task's pull request and either merge it or send it back (Requirements §1g).
+
+One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per
+perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``
+re-runs the project checks, merges through the forge API, closes the work item — which unblocks the tasks
+that ``blocks``-depend on it — and removes the task's worktree. A failing review or merge sends the task back
+to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.
+"""
+
+import json
+from pathlib import Path
+from urllib.error import HTTPError
+
+from .delivery import review_result
+from .decisions import open_decision
+from .gateway import local_json
+from .ledger import PROJECT_ACTOR as ACTOR, Refused, encode
+from .planning import cursor_labels, need
+from .implement import Worker
+
+
+REVIEW = "adversarial-review"
+MERGE = "merge"
+GATE_SECONDS = 7 * 86400
+
+
+class Promoter(Worker):
+    def perspectives(self, m):
+        """The review perspectives the task's risk and severity select, and the reviewer cap."""
+        assessment = m.get("assessment") or {}
+        risk = self.risk.get(assessment.get("change_risk"), {})
+        severity = self.severity.get(assessment.get("severity"), {})
+        names = list(dict.fromkeys([*risk.get("review_perspectives", []),
+                                    *severity.get("review_extra_perspectives", [])]))
+        if not names:
+            names = ["review-behavior", "review-test-evidence"]
+        reviewers = min(risk.get("reviewers_max") or 1, severity.get("reviewers_max") or len(names))
+        return names, max(1, reviewers)
+
+    def validate(self, task):
+        m = task["metadata"]["sofa"]
+        step = m.get("next_step")
+        if step == REVIEW:
+            return self.review(task, m)
+        if step == MERGE:
+            return self.merge(task, m)
+        raise Refused("not a validate-and-merge cursor: " + repr(step))
+
+    def review(self, task, m):
+        tree = self.tree_of(m)
+        impl = m.setdefault("impl", {})
+        names, _reviewers = self.perspectives(m)
+        base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
+        context = dict(task=task["id"], title=task["title"], description=task["description"],
+                       criteria=m.get("done_criteria", []), base=base, head=head,
+                       diff=self.git(tree, "diff", base, head),
+                       verification=impl.get("verification"), guards=impl.get("guards", []),
+                       checks=(impl.get("last_check") or {}).get("checks"),
+                       previous_findings=(impl.get("adversarial_review") or {}).get("findings", {}))
+        reports, last_run = {}, None
+        for name in names:
+            out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
+                                       process="validate-and-merge", perspective=name)
+            self.finalize(run, out)
+            reports[name], last_run = out, run
+        verdict, findings = review_result(reports, names)
+        impl["adversarial_review"] = dict(head=head, verdict=verdict, reviewers=names, findings=findings)
+        self.log("implement.review", issue=task["id"], verdict=verdict, perspectives=names,
+                 findings=sorted(findings))
+        if verdict == "LGTM":
+            return self.project_validate(task, m, MERGE)
+        if verdict == "reject":
+            return self.send_to_rework(task, m, "review rejected: " + (", ".join(sorted(findings)) or "findings"))
+        question = "Review is blocked for " + task["id"] + ": " + json.dumps(findings)[:400]
+        return self.open_gate(task, m, question, last_run)
+
+    def merge(self, task, m):
+        tree = self.tree_of(m)
+        impl = m.setdefault("impl", {})
+        report = self.run_checks(tree)
+        impl["merge_check"] = report
+        if not report["passed"]:
+            return self.send_to_rework(task, m, "merge checks failed: " + self.diagnostics(report))
+        pull = impl.get("pull_request") or {}
+        number = pull.get("number")
+        need(pull.get("opened") and number, "no pull request to merge")
+        state = self.pull_request_state(number)
+        if not state.get("merged"):
+            if state.get("state") != "open":
+                return self.send_to_rework(task, m, "pull request is closed without a merge")
+            if not self.merge_pull_request(task, number):
+                return self.send_to_rework(task, m, "pull request could not be merged (conflict or checks)")
+        self.refresh_main()
+        self.cleanup(m)
+        self.close_item(task, m, f"Merged pull request #{number}: {task['title']}")
+        self.log("implement.merged", issue=task["id"], number=number)
+        return "closed-successful"
+
+    def send_to_rework(self, task, m, reason):
+        impl = m.setdefault("impl", {})
+        n = impl.get("corrections", 0) + 1
+        limit = self.correction_limit(m)
+        impl["corrections"], impl["last_correction"] = n, reason[:500]
+        self.log("implement.rework", issue=task["id"], round=n, limit=limit, reason=reason)
+        if n > limit:
+            m["park_reason"] = f"Correction limit {limit}: {reason}"
+            self.cleanup(m)  # the change is abandoned; free its worktree
+            return self.project_validate(task, m, None, parked=True)
+        return self.project_validate(task, m, "implement", priority=0)
+
+    def open_gate(self, task, m, question, run):
+        policy = dict(owner=self.op["owner"], gate_seconds=GATE_SECONDS)
+        open_decision(self.store, task, run or "review", question, policy, "pull-request", MERGE)
+        return self.project_validate(task, m, None, gated=True)
+
+    def project_validate(self, task, m, nxt, *, parked=False, gated=False):
+        remove = set(cursor_labels(task))
+        if gated:
+            m["next_step"], add = "human-gate", {"sofa:waiting"}
+        elif parked or nxt is None:
+            m["next_step"], add = "parked", {"sofa:q-failed-work"}
+        elif nxt == "implement":
+            m["next_step"], add = "implement", {"sofa:q-ready-for-implementation", "sofa:next-implement"}
+        else:
+            m["next_step"], add = nxt, {"sofa:q-pull-request", "sofa:next-" + nxt}
+        task["metadata"]["sofa"] = m
+        args = ["update", task["id"], "--metadata", encode(task["metadata"]),
+                "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", "", "--status", "open"]
+        for label in sorted(remove - add):
+            args += ["--remove-label", label]
+        for label in sorted(add - remove):
+            args += ["--add-label", label]
+        if nxt == "implement":
+            args += ["--priority", "0"]
+        self.store.native(*args)
+        return m["next_step"]
+
+    def close_item(self, task, m, reason):
+        m["next_step"] = "closed-successful"
+        remove = set(cursor_labels(task)) | {"sofa:waiting"}
+        task["metadata"]["sofa"] = m
+        args = ["update", task["id"], "--metadata", encode(task["metadata"]), "--assignee", ""]
+        for label in sorted(remove):
+            args += ["--remove-label", label]
+        self.store.native(*args)
+        self.store.native("close", task["id"], "--reason", reason)
+
+    def cleanup(self, m):
+        """Remove the task's worktree and branch once the change needs no further work."""
+        impl = m.setdefault("impl", {})
+        tree, branch = impl.get("tree"), impl.get("branch")
+        if tree and Path(tree).is_dir():
+            try:
+                self.git(self.repo, "worktree", "remove", "--force", str(tree))
+            except Refused as exc:
+                self.log("merge.worktree_remove_failed", tree=str(tree), error=str(exc))
+        if branch:
+            try:
+                self.git(self.repo, "branch", "-D", branch)
+            except Refused as exc:
+                self.log("merge.branch_delete_failed", branch=branch, error=str(exc))
+        impl["tree"] = None
+
+    # --- the forge -----------------------------------------------------------------------
+    def api(self, remote):
+        return f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+
+    def pull_request_state(self, number):
+        remote, token = self.remote(), self.forge_token()
+        need(remote and token, "review and merge require a forge token")
+        data, _ = local_json(self.api(remote) + f"/pulls/{number}",
+                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 30)
+        return data
+
+    def merge_pull_request(self, task, number):
+        remote, token = self.remote(), self.forge_token()
+        try:
+            local_json(self.api(remote) + f"/pulls/{number}/merge",
+                       {"Authorization": "token " + token, "Accept": "application/json"},
+                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 60)
+        except HTTPError as exc:
+            body = exc.read()
+            self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
+            if exc.code in (405, 423):  # not mergeable: a conflict or a required check is red
+                return False
+            raise Refused(f"forge refused the merge: HTTP {exc.code} {body[:200]}") from exc
+        return True
+
+    def refresh_main(self):
+        """Fast-forward the project checkout so the next task's worktree branches from the merged revision."""
+        for args in (("-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main"),
+                     ("merge", "--ff-only", "origin/main")):
+            try:
+                self.git(self.repo, *args)
+            except Refused as exc:
+                self.log("merge.main_refresh_failed", error=str(exc))
+                return
