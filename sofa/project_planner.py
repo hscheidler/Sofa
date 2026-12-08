@@ -107,7 +107,8 @@ def steps(repo, cfg, template):
         proc, = [q for q in p["processes"] if q["name"] == "validate-and-merge"]
         for step in (s.strip() for s in proc["graph"].split("->")):
             spec = p["steps"][step]
-            timeout = op["timeout"] + 30 if step in VALIDATE_MODEL else max(4 * op["timeout"], 600)
+            # The review fans out several per-perspective turns in one worker, so its deadline covers them all.
+            timeout = (10 * op["timeout"] if step == "adversarial-review" else max(4 * op["timeout"], 600))
             desc = dict(type="task", timeout_seconds=timeout, queue=proc["in"], cursor=step,
                         process="validate-and-merge", stamp=stamp, delivery=True)
             if step in VALIDATE_MODEL:
