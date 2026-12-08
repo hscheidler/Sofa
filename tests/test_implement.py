@@ -68,7 +68,7 @@ class StepTests(unittest.TestCase):
         self.assertEqual(verdict_of("protected with additions"), "protected-after-additions")
         self.assertEqual(verdict_of("unprotected-with-reasons"), "unprotected-with-reasons")
         self.assertEqual(verdict_of("unprotected, missing tests"), "unprotected-with-reasons")
-        self.assertEqual(verdict_of("something else"), "something else")
+        self.assertEqual(verdict_of("something else"), "something-else")   # normalized, then rejected as unknown
 
     def test_order_is_one_linear_sequence(self):
         self.assertEqual(next_step("worktree"), "related-tasks")
