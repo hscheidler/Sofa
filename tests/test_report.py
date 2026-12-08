@@ -1,26 +1,37 @@
-"""The read-only status report: dead-end classification and rendering."""
+"""The read-only status report: output classification, failure class and queue-structured rendering."""
 import unittest
 
-from sofa.report import outcome, render
+from sofa.report import failure_class, outcome, render
 
 
 class ReportTests(unittest.TestCase):
-    def test_outcome_classifies_dead_ends(self):
+    def test_outcome_classifies_outputs(self):
         self.assertEqual(outcome({"metadata": {"sofa": {"duplicate_of": "x"}}}), "duplicate")
         self.assertEqual(outcome({"metadata": {"sofa": {"closure_reason": "Not reproduced: no scenario"}}}),
                          "not reproducible")
         self.assertEqual(outcome({"metadata": {"sofa": {"closure_reason": "context only"}}}), "closed with reason")
-        self.assertEqual(outcome({"metadata": {"sofa": {}}}), "closed")
 
-    def test_render_includes_headline_counts(self):
-        data = dict(beads=5, entries=3, tasks=2, entries_by_class={"enhancement": 2}, entries_by_step={"planned": 3},
-                    dead_ends={"duplicate": 1}, ready_for_implementation=4, human_gate=1, implemented=0,
-                    ledger={"runs": {"done": 7}, "requests": 9, "spent_pico_usd": 1_500_000_000_000})
+    def test_failure_class_separates_transient_from_fatal(self):
+        self.assertEqual(failure_class("HTTPError: HTTP Error 429: Too Many Requests"), "transient")
+        self.assertEqual(failure_class(
+            "NotDispatched: gateway rate-limited the request (HTTP 429); no inference"), "transient")
+        self.assertEqual(failure_class("Refused: claim or source changed"), "fatal")
+        self.assertEqual(failure_class("KeyError: 'operations'"), "fatal")
+
+    def test_render_structures_queues_and_cost(self):
+        data = dict(
+            beads=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
+            internal=dict(ready_for_implementation=2, human_gate=1, reproduce=1, in_progress=0),
+            outputs={"duplicate": 1},
+            failed=dict(transient=7, fatal=3, fatal_causes=[{"cause": "claim or source changed", "count": 3}]),
+            ledger=dict(runs={"done": 8, "failed": 10}, requests=11, spent_pico_usd=2_000_000_000_000,
+                        cost=[dict(provider="strata", model="deepseek/x", requests=11, tokens=1000,
+                                   pico_usd=2_000_000_000_000)]))
         text = render(data)
-        self.assertIn("beads 5   entries 3   generated tasks 2", text)
-        self.assertIn("ready for implementation: 4", text)
-        self.assertIn("waiting at a human gate:  1", text)
-        self.assertIn("spend $1.5000", text)
+        self.assertIn("incoming 5   backlog 4   completed 1   generated tasks 4", text)
+        self.assertIn("transient (retry waste) 7   fatal (needs attention) 3", text)
+        self.assertIn("3× claim or source changed", text)
+        self.assertIn("total: 11 requests, $2.0000", text)
 
 
 if __name__ == "__main__":

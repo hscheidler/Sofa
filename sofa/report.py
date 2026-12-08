@@ -1,12 +1,14 @@
-"""A read-only status report over a project's work records and step ledger.
+"""A read-only status report over a project's work records, step ledger and controller log.
 
-No dashboard yet: this summarizes where the work is — how much entered, what reached a
-dead end, what is ready, what is implemented and what waits at a human gate — from the
-Beads store and the operator's SQLite ledger. It never writes.
+No dashboard yet: this presents the work as the queues a user thinks in — the input queues
+that accept new beads, the internal queues where work waits, and the outputs that left the
+backlog — plus step-run health (fatal vs transient failures) and cost by provider and model.
+It never writes.
 """
 
 import collections
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -19,8 +21,23 @@ def _labels(issue):
     return issue.get("labels") or []
 
 
+# A step failure is transient when retrying without operator action is the right response (a provider rate
+# limit, an unavailable deployment, an interrupted turn, a settings reload); anything else needs a person.
+TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "unavailable",
+             "timed out", "timeout", "connection", "did not return a single complete response",
+             "stopped before completion", "project settings changed")
+
+
+def failure_class(error):
+    return "transient" if any(t in (error or "").lower() for t in TRANSIENT) else "fatal"
+
+
+def _reason(error):
+    return re.sub(r"\d+", "N", (error or "").strip())[:72]
+
+
 def outcome(issue):
-    """Why a closed entry reached a dead end."""
+    """Why a closed entry left the backlog."""
     if _meta(issue).get("duplicate_of"):
         return "duplicate"
     reason = _meta(issue).get("closure_reason") or ""
@@ -29,49 +46,99 @@ def outcome(issue):
     return "closed with reason" if reason else "closed"
 
 
-def build(store, ledger_path):
+def _failures(log_dir):
+    """(class, cause) -> count, from the controller log's step.error events."""
+    causes = collections.Counter()
+    for path in sorted(Path(log_dir).glob("controller.log*")):
+        try:
+            stream = path.open(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in stream:
+            if '"event":"step.error"' not in line:
+                continue
+            try:
+                error = json.loads(line).get("error", "")
+            except (ValueError, TypeError):
+                continue
+            causes[(failure_class(error), _reason(error))] += 1
+    return causes
+
+
+def _ledger(path):
+    path = Path(path)
+    if not path.is_file():
+        return {}
+    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+        runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
+        cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
+                for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
+                                    " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2"
+                                    " ORDER BY 5 DESC")]
+    return dict(runs=runs, cost=cost, requests=sum(c["requests"] for c in cost),
+                spent_pico_usd=sum(c["pico_usd"] for c in cost))
+
+
+def build(store, ledger_path, log_dir):
     issues = json.loads(store.native("list", "--all", "--limit", "0", "--json")) or []
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
-    ledger = {}
-    path = Path(ledger_path)
-    if path.is_file():
-        with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
-            ledger = {
-                "runs": {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")},
-                "requests": db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],
-                "spent_pico_usd": db.execute("SELECT COALESCE(SUM(cost),0) FROM requests").fetchone()[0],
-            }
+    closed = [r for r in entries if r["status"] == "closed"]
+    ledger = _ledger(ledger_path)
+    failures = _failures(log_dir)
     return dict(
-        beads=len(issues), entries=len(entries), tasks=len(tasks),
-        entries_by_class=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
-        entries_by_step=dict(collections.Counter(_meta(r).get("next_step") or "-" for r in entries)),
-        dead_ends=dict(collections.Counter(outcome(r) for r in entries if r["status"] == "closed")),
-        ready_for_implementation=sum(1 for r in issues if "sofa:q-ready-for-implementation" in _labels(r)),
-        human_gate=sum(1 for r in issues if "sofa:waiting" in _labels(r)
-                       or _meta(r).get("next_step") == "human-gate"),
-        implemented=sum(1 for r in issues if (_meta(r).get("closure_reason") or "").startswith("Accepted")),
+        beads=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
+        completed=len(closed), tasks=len(tasks),
+        input_queues=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
+        internal=dict(
+            ready_for_implementation=sum(1 for r in issues if "sofa:q-ready-for-implementation" in _labels(r)),
+            human_gate=sum(1 for r in issues if "sofa:waiting" in _labels(r)),
+            reproduce=sum(1 for r in entries if _meta(r).get("next_step") == "reproduce"),
+            in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
+        outputs=dict(collections.Counter(outcome(r) for r in closed)),
+        failed=dict(
+            transient=sum(n for (k, _), n in failures.items() if k == "transient"),
+            fatal=sum(n for (k, _), n in failures.items() if k == "fatal"),
+            fatal_causes=[{"cause": c, "count": n} for (k, c), n in failures.most_common() if k == "fatal"][:8]),
         ledger=ledger)
 
 
+def _pairs(mapping):
+    return ", ".join(f"{k}={v}" for k, v in sorted(mapping.items())) or "-"
+
+
 def render(data):
-    def pairs(mapping):
-        return ", ".join(f"{k}={v}" for k, v in sorted(mapping.items())) or "-"
+    internal = data["internal"]
+    failed = data["failed"]
+    ledger = data.get("ledger") or {}
     lines = [
         "SOFA REPORT",
-        "=" * 44,
-        f"beads {data['beads']}   entries {data['entries']}   generated tasks {data['tasks']}",
+        "=" * 52,
+        f"incoming {data['incoming']}   backlog {data['backlog']}   "
+        f"completed {data['completed']}   generated tasks {data['tasks']}",
         "",
-        "entered by work_class:    " + pairs(data["entries_by_class"]),
-        "entered by step:          " + pairs(data["entries_by_step"]),
-        "dead ends:                " + pairs(data["dead_ends"]),
-        f"ready for implementation: {data['ready_for_implementation']}",
-        f"waiting at a human gate:  {data['human_gate']}",
-        f"implemented:              {data['implemented']}",
+        "INPUT QUEUES (accepted new beads, by work class)",
+        "  " + _pairs(data["input_queues"]),
+        "",
+        "INTERNAL QUEUES (work waiting)",
+        f"  ready-for-implementation {internal['ready_for_implementation']}   "
+        f"human-gate {internal['human_gate']}   reproduce {internal['reproduce']}   "
+        f"in a step {internal['in_progress']}",
+        "",
+        "OUTPUTS (left the backlog)",
+        "  " + _pairs(data["outputs"]),
+        "",
+        "STEP RUNS",
+        "  done %s   failed %s" % (ledger.get("runs", {}).get("done", 0), ledger.get("runs", {}).get("failed", 0)),
+        f"  failures by cause: transient (retry waste) {failed['transient']}   "
+        f"fatal (needs attention) {failed['fatal']}",
     ]
-    ledger = data.get("ledger") or {}
-    if ledger:
-        lines += ["", "step runs:                " + pairs(ledger.get("runs", {})),
-                  f"requests {ledger.get('requests', 0)}   "
-                  f"spend ${ledger.get('spent_pico_usd', 0) / 1e12:.4f}"]
+    for row in failed["fatal_causes"]:
+        lines.append(f"      {row['count']:>3}× {row['cause']}")
+    if ledger.get("cost"):
+        lines += ["", "COST BY PROVIDER / MODEL"]
+        for c in ledger["cost"]:
+            lines.append("  %-8s %-40s requests %-5d tokens %-9d $%.4f"
+                         % (c["provider"], c["model"], c["requests"], c["tokens"], c["pico_usd"] / 1e12))
+        lines.append(f"  total: {ledger.get('requests', 0)} requests, ${ledger.get('spent_pico_usd', 0) / 1e12:.4f}")
     return "\n".join(lines)

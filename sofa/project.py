@@ -226,7 +226,7 @@ def main():
             from . import report as report_module
             from .project_config import state_dir
             with serving(repo, env) as store:
-                data = report_module.build(store, state_dir(repo)/"ledger.db")
+                data = report_module.build(store, state_dir(repo)/"ledger.db", state_dir(repo))
             print(json.dumps(data, indent=2) if args.json else report_module.render(data))
             return 0
         if args.action not in ("init", "import-chufu-todo"):
