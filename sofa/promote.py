@@ -116,17 +116,18 @@ class Promoter(Worker):
         return out
 
     def merge(self, task, m):
-        tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
-        report = self.run_checks(tree)
-        impl["merge_check"] = report
-        if not report["passed"]:
-            return self.send_to_rework(task, m, "merge checks failed: " + self.diagnostics(report))
         pull = impl.get("pull_request") or {}
         number = pull.get("number")
         need(pull.get("opened") and number, "no pull request to merge")
+        # Read the forge first: a retry after a merge whose close failed must not need the worktree again.
         state = self.pull_request_state(number)
         if not state.get("merged"):
+            tree = self.tree_of(m)
+            report = self.run_checks(tree)
+            impl["merge_check"] = report
+            if not report["passed"]:
+                return self.send_to_rework(task, m, "merge checks failed: " + self.diagnostics(report))
             if state.get("state") != "open":
                 return self.send_to_rework(task, m, "pull request is closed without a merge")
             if not self.merge_pull_request(task, number):
@@ -178,9 +179,11 @@ class Promoter(Worker):
 
     def close_item(self, task, m, reason):
         m["next_step"] = "closed-successful"
-        remove = set(cursor_labels(task)) | {"sofa:waiting"}
+        # Remove only labels the issue actually carries: bd fails on removing an absent one.
+        remove = (set(cursor_labels(task)) | {"sofa:waiting"}) & set(task.get("labels", []))
         task["metadata"]["sofa"] = m
-        args = ["update", task["id"], "--metadata", encode(task["metadata"]), "--assignee", ""]
+        args = ["update", task["id"], "--metadata", encode(task["metadata"]),
+                "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", "", "--status", "open"]
         for label in sorted(remove):
             args += ["--remove-label", label]
         self.store.native(*args)

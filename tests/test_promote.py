@@ -62,6 +62,15 @@ class ProjectionTests(unittest.TestCase):
         self.assertIn("sofa:next-implement", args)
         self.assertIn("--priority", args)                   # urgent rework
 
+    def test_close_item_removes_only_present_labels(self):
+        store = FakeStore()
+        t = item("merge", ["sofa:task-sofa-1", "sofa:q-pull-request", "sofa:next-merge"])
+        promoter(store).close_item(t, t["metadata"]["sofa"], "Merged pull request #9")
+        args = store.calls[0]
+        self.assertIn("sofa:next-merge", args)
+        self.assertNotIn("sofa:waiting", args)           # absent, so bd is not asked to remove it
+        self.assertEqual(store.calls[1][0:2], ("close", "sofa-1"))
+
     def test_blocked_gates_and_parked_parks(self):
         store = FakeStore()
         t = item("adversarial-review", ["sofa:q-pull-request"])

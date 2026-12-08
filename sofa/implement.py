@@ -534,8 +534,8 @@ class Worker:
     def prepare_review(self, task, m, tree):
         impl = m.setdefault("impl", {})
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
-        impl["review"] = dict(base=base, head=head, diff=self.git(tree, "diff", base, head),
-                              stat=self.git(tree, "diff", "--stat", base, head),
+        # Keep only the diffstat in the record: the full diff is read live for review and would bloat the bead.
+        impl["review"] = dict(base=base, head=head, stat=self.git(tree, "diff", "--stat", base, head),
                               checks=impl.get("last_check"), verification=impl.get("verification"),
                               prediction=impl.get("prediction"), criteria=m.get("done_criteria", []))
         impl["pull_request"] = self.push_and_open(task, m, tree, head)
