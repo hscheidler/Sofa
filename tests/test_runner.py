@@ -35,6 +35,7 @@ class WorktreeTests(unittest.TestCase):
             self.assertRegex(revision, r"^[0-9a-f]{40}$")
             name = "a" * 32
 
+            # C2: source_file is None here, so the empty category worktree holds no source file.
             state = root / "state"
             state.mkdir()
             tree = Path(worktree(state, repo, revision, name))
