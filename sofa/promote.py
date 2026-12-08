@@ -255,7 +255,7 @@ class Promoter(Worker):
         findings = (impl.get("adversarial_review") or {}).get("findings") or {}
         impl["polish"] = {k: f for k, f in findings.items() if f.get("severity") in ("minor", "trivial")}
         self.log("implement.polish", issue=task["id"], round=n, limit=limit, findings=sorted(impl["polish"]))
-        return self.project_validate(task, m, "implement", priority=0)
+        return self.project_validate(task, m, "implement")
 
     def send_to_rework(self, task, m, reason):
         impl = m.setdefault("impl", {})
@@ -268,7 +268,7 @@ class Promoter(Worker):
             m["park_reason"] = f"Correction limit {limit}: {reason}"
             self.cleanup(m)  # the change is abandoned; free its worktree
             return self.project_validate(task, m, None, parked=True)
-        return self.project_validate(task, m, "implement", priority=0)
+        return self.project_validate(task, m, "implement")
 
     def open_gate(self, task, m, question, run):
         policy = dict(owner=self.op["owner"], gate_seconds=GATE_SECONDS)

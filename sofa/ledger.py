@@ -40,7 +40,7 @@ def identity(route):
 
 INDEPENDENT = {"define-done", "protect-tests", "verify-done", "verify-quality", "adversarial-review"}
 PROJECT_ACTOR = "sofa-project-controller"
-MODEL_UNAVAILABLE = "planner unavailable before inference: "
+MODEL_UNAVAILABLE = "model unavailable before inference: "
 
 
 def zero_rate(route):
@@ -219,6 +219,22 @@ class Ledger:
     def _pause(db, reason, reset_at):
         db.execute("UPDATE pool SET paused=?,reset_at=?", (reason, reset_at))
         Ledger.event(db, "alarm", reason)
+
+    def clear_unreconciled_pause(self):
+        """Boot reconciliation: an unreconciled-request pause with no pending request and no active run is
+        stale — the worker that held the request is gone and its claim was already released. Clear it without
+        asking the operator, so a forced stop mid-turn does not wedge the next launch."""
+        with self.transaction() as db:
+            paused, = db.execute("SELECT paused FROM pool").fetchone()
+            if paused != "unreconciled provider request":
+                return False
+            if db.execute("SELECT 1 FROM requests WHERE state='pending'").fetchone():
+                return False
+            if db.execute("SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')").fetchone():
+                return False
+            db.execute("UPDATE pool SET paused=NULL,reset_at=NULL")
+            self.event(db, "resume", "boot: stale unreconciled-request pause cleared; no pending request or run")
+            return True
 
     def pause(self, reason, provider_reset_at=None):
         if provider_reset_at is not None and (type(provider_reset_at) is not int or provider_reset_at <= time.time()):

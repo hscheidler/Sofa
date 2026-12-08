@@ -411,12 +411,16 @@ class Controller:
         self.awake = []
 
     def status(self):
+        # Only models currently deferred, with the seconds left before the controller retries them: an expired
+        # deferral must not linger in the status as if it were still blocking that model.
+        now = time.monotonic()
+        unavailable = {model: "%s (retry in %ds)" % (reason, max(0, int(until - now)))
+                       for model, (until, reason) in self.unavailable.items() if until > now}
         return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
                     log=self.env["SOFA_CONTROLLER_LOG"], step_logs=self.env["SOFA_STEP_LOG_DIR"],
                     uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
                     active_steps=[w.info for w in self.workers.values()],
-                    **({"unavailable_models": {m: reason for m, (_, reason) in self.unavailable.items()}}
-                       if self.unavailable else {}))
+                    **({"unavailable_models": unavailable} if unavailable else {}))
 
     def cancel(self):
         for worker in self.workers.values():
@@ -767,6 +771,9 @@ def launch(repo, env, profile, step_logs, log, progress):
                     with redirect_stderr(output):
                         while recover_planning_attempt(repo, env, steps):
                             pass
+                        # A forced stop can leave an unreconciled-request pause with nothing to reconcile.
+                        if Ledger(state_dir(repo)/"ledger.db").clear_unreconciled_pause():
+                            progress("Cleared a stale unreconciled-request pause from a previous stop")
                         for row in json.loads(bd(repo, env, "list", "--status", "in_progress", "--assignee", ACTOR,
                                                  "--limit", "0", "--json")) or []:
                             bd(repo, env, "update", row["id"], "--if-assignee", ACTOR, "--if-status", "in_progress",

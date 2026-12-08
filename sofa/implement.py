@@ -407,6 +407,8 @@ class Worker:
             ctx["project_memory"] = self.project_memory()
             if impl.get("polish"):
                 ctx["review_findings_to_address"] = impl["polish"]
+            if impl.get("last_correction"):
+                ctx["previous_attempt_failed"] = impl["last_correction"]
         if step == "related-tasks":
             cands = self.candidates(task)
             impl["candidate_ids"] = ctx["candidate_ids"] = [c["id"] for c in cands]
@@ -491,7 +493,12 @@ class Worker:
         if step == "implement":
             edits = out.get("edits") or []
             need(edits, "implement returned no edits")
-            self.write(tree, edits)
+            try:
+                self.write(tree, edits)
+            except Refused as exc:
+                # The model's `old` text did not match the file. Retry as an informed correction — the next
+                # turn is told what failed — instead of exiting and repeating the same blind attempt.
+                return self.correct(task, m, "the proposed edit did not apply: " + str(exc))
             # A corrective round changes the work, not the history: amend this task's implement commit (the
             # tip, since check-build commits nothing) instead of piling up identical commits on the branch.
             amend = impl.get("implement_head") is not None and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
