@@ -286,7 +286,8 @@ class AccountingTests(unittest.TestCase):
                              "process": "internal-intake", "version": "test"}])
         # HTTP 429 is a refusal before inference: the planner raises NotDispatched, the ledger keeps the
         # reservation with a MODEL_UNAVAILABLE report, and the controller defers the issue without charging
-        # the item a retry. This case asserts the 429 path only.
+        # the item a retry. This case asserts the 429 path only; the 401/403/404 NotDispatched branch in
+        # StaticModel.infer is out of scope here and is recorded as an open question for Ask a Human.
         refusal = HTTPError("http://fixture", 429, "Too Many Requests", {}, None)
         model = StaticModel(dict(base="http://127.0.0.1:4700/v1", model=extra["model"], deployment="test",
                                  timeout=5))
