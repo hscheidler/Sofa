@@ -401,6 +401,8 @@ class Worker:
         if step == "implement":
             ctx["repo_files"] = self.repo_files(tree)
             ctx["project_memory"] = self.project_memory()
+            if impl.get("polish"):
+                ctx["review_findings_to_address"] = impl["polish"]
         if step == "related-tasks":
             cands = self.candidates(task)
             impl["candidate_ids"] = ctx["candidate_ids"] = [c["id"] for c in cands]
@@ -636,8 +638,13 @@ class Worker:
             m["next_step"] = "parked"
             add = {"sofa:q-failed-work"}
         elif nxt == OUT_QUEUE:
-            m["next_step"] = "adversarial-review"
-            add = {"sofa:q-pull-request", "sofa:next-adversarial-review"}
+            if m.get("impl", {}).get("polish"):
+                # A polish rework fixes minor findings and merges without another review.
+                m["next_step"] = "merge"
+                add = {"sofa:q-pull-request", "sofa:next-merge"}
+            else:
+                m["next_step"] = "adversarial-review"
+                add = {"sofa:q-pull-request", "sofa:next-adversarial-review"}
         else:
             m["next_step"] = nxt
             add = {"sofa:q-" + QUEUE, "sofa:next-" + nxt}

@@ -24,6 +24,16 @@ MERGE = "merge"
 GATE_SECONDS = 7 * 86400
 ATTRIBUTION = ("introduced", "newly-exposed", "pre-existing-unrelated")
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
+# The four outcomes of a review, worst last. `accept` merges as-is; `polish` fixes the minor findings and
+# merges without a new review; `rework` fixes major findings and resubmits for review; `gate` needs a person.
+DECISIONS = ("accept", "polish", "rework", "gate")
+DECISION_TEXT = {
+    "accept": "LGTM as is — merging.",
+    "polish": "LGTM once the minor findings below are addressed. No new review: the implementer fixes them, "
+              "the project checks re-run, and the pull request merges.",
+    "rework": "Not good enough. Address the major findings below and resubmit for review.",
+    "gate": "This needs a human decision before it can merge.",
+}
 FINDING_KEYS = ("attribution", "location", "scenario", "expected", "observed", "evidence", "impact",
                 "likelihood", "evidence-strength", "source-trust", "severity", "disposition", "owner", "fix")
 
@@ -67,27 +77,32 @@ class Promoter(Worker):
                                        process="validate-and-merge", perspective=name)
             self.finalize(run, out)
             reports[name], last_run = out, run
-        verdict, findings = self.summarize(reports, names)
-        impl["adversarial_review"] = dict(head=head, verdict=verdict, reviewers=names, findings=findings)
-        self.log("implement.review", issue=task["id"], verdict=verdict, perspectives=names,
+        decision, findings = self.decide(reports, names)
+        impl["adversarial_review"] = dict(head=head, decision=decision, reviewers=names,
+                                          verdicts={n: reports[n].get("verdict") for n in names},
+                                          findings=findings)
+        self.log("implement.review", issue=task["id"], decision=decision, perspectives=names,
                  findings=sorted(findings))
-        action = {"LGTM": "merging", "reject": "returned to rework",
-                  "blocked": "escalated to a human decision"}[verdict]
-        self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, action))
-        if verdict == "LGTM":
+        self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
+        if decision == "accept":
             return self.project_validate(task, m, MERGE)
-        if verdict == "reject":
+        if decision == "polish":
+            return self.send_to_polish(task, m)
+        if decision == "rework":
             return self.send_to_rework(task, m, "review rejected: " + (", ".join(sorted(findings)) or "findings"))
-        question = "Review is blocked for " + task["id"] + ": " + json.dumps(findings)[:400]
+        question = "Review needs a human decision for " + task["id"] + ": " + json.dumps(findings)[:400]
         return self.open_gate(task, m, question, last_run)
 
-    def review_report(self, m, action):
+    def review_report(self, m, decision):
         """The review as Markdown, posted onto the pull request so a reader sees what the reviewers found."""
         review = (m.get("impl") or {}).get("adversarial_review") or {}
         findings = review.get("findings") or {}
-        lines = [f"## Sofa independent review — **{review.get('verdict', '?')}**", "",
-                 f"Reviewers: {', '.join(review.get('reviewers') or []) or 'none'}", "",
-                 f"Decision: {action}."]
+        verdicts = review.get("verdicts") or {}
+        lines = [f"## Sofa independent review — **{decision.upper()}**", "",
+                 f"Reviewers: {', '.join(review.get('reviewers') or []) or 'none'}"]
+        if verdicts:
+            lines.append("Verdicts: " + ", ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
+        lines += ["", DECISION_TEXT.get(decision, decision)]
         if not findings:
             lines += ["", "No findings were recorded."]
         else:
@@ -112,12 +127,14 @@ class Promoter(Worker):
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
 
-    def summarize(self, reports, names):
-        """The reviewers' verdict, honoring what each one decided: a reviewer may pass a change while noting
-        minor follow-ups, so an LGTM carrying only trivial/minor findings stays a pass; a major finding against
-        an LGTM is a reject, and a reject with no finding is a blocked (a human must look). A reasoner rarely
-        matches the classification enums exactly, so each finding is normalized (unrecognized values coerced)
-        rather than failing the whole review."""
+    def decide(self, reports, names):
+        """Turn the reviewer reports into one of the four outcomes, from the findings' severities and the
+        reviewers' verdicts. A reasoner rarely matches the classification enums exactly, so each finding is
+        normalized rather than failing the whole review; the severities then drive the route:
+        critical / any blocked  -> gate (a person)
+        major / unknown / reject -> rework (fix, then review again)
+        minor / trivial          -> polish (fix, checks re-run, merge without a new review)
+        nothing                  -> accept (merge as is)"""
         for name in names:
             report = reports[name]
             raw = report.get("findings") if isinstance(report.get("findings"), list) else []
@@ -130,17 +147,16 @@ class Promoter(Worker):
                 report["evidence"] = "none"
             if report["verdict"] == "reject" and not report["findings"]:
                 report["verdict"] = "blocked"
-            # A pass is only a pass when every finding is a classified, non-blocking nit: a finding the
-            # reviewer rated unknown is a concern it could not assess, and must not ride a pass.
-            if report["verdict"] == "LGTM" and any(f["severity"] in ("major", "critical", "unknown")
-                                                   for f in report["findings"]):
-                report["verdict"] = "reject"
         _, findings = review_result(reports, names, clean_lgtm=False)
-        if any(reports[n].get("verdict") == "blocked" for n in names):
-            return "blocked", findings
-        if any(reports[n].get("verdict") == "reject" for n in names):
-            return "reject", findings
-        return "LGTM", findings
+        verdicts = {reports[n].get("verdict") for n in names}
+        severities = {f["severity"] for f in findings.values()}
+        if "blocked" in verdicts or "critical" in severities:
+            return "gate", findings
+        if "reject" in verdicts or severities & {"major", "unknown"}:
+            return "rework", findings
+        if severities & {"minor", "trivial"}:
+            return "polish", findings
+        return "accept", findings
 
     @staticmethod
     def finding(raw):
@@ -174,12 +190,29 @@ class Promoter(Worker):
                 return self.send_to_rework(task, m, "pull request could not be merged (conflict or checks)")
         self.refresh_main()
         self.cleanup(m)
+        impl.pop("polish", None)
         self.close_item(task, m, f"Merged pull request #{number}: {task['title']}")
         self.log("implement.merged", issue=task["id"], number=number)
         return "closed-successful"
 
+    def send_to_polish(self, task, m):
+        """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review."""
+        impl = m.setdefault("impl", {})
+        n = impl.get("corrections", 0) + 1
+        limit = self.correction_limit(m)
+        impl["corrections"] = n
+        if n > limit:
+            m["park_reason"] = f"Correction limit {limit} reached while addressing minor findings"
+            self.cleanup(m)
+            return self.project_validate(task, m, None, parked=True)
+        findings = (impl.get("adversarial_review") or {}).get("findings") or {}
+        impl["polish"] = {k: f for k, f in findings.items() if f.get("severity") in ("minor", "trivial")}
+        self.log("implement.polish", issue=task["id"], round=n, limit=limit, findings=sorted(impl["polish"]))
+        return self.project_validate(task, m, "implement", priority=0)
+
     def send_to_rework(self, task, m, reason):
         impl = m.setdefault("impl", {})
+        impl.pop("polish", None)  # a full resubmit re-reviews; drop any earlier polish intent
         n = impl.get("corrections", 0) + 1
         limit = self.correction_limit(m)
         impl["corrections"], impl["last_correction"] = n, reason[:500]

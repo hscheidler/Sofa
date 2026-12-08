@@ -92,25 +92,36 @@ def report(verdict, findings):
     return {"verdict": verdict, "change_risk": "low", "evidence": "x", "findings": findings}
 
 
-class SummarizeTests(unittest.TestCase):
-    def test_lgtm_with_only_minor_findings_stays_a_pass(self):
-        verdict, findings = promoter().summarize({"p": report("LGTM", [finding("minor")])}, ["p"])
-        self.assertEqual(verdict, "LGTM")
+class DecisionTests(unittest.TestCase):
+    def test_no_findings_accepts(self):
+        self.assertEqual(promoter().decide({"p": report("LGTM", [])}, ["p"])[0], "accept")
+
+    def test_minor_findings_polish(self):
+        decision, findings = promoter().decide({"p": report("LGTM", [finding("minor")])}, ["p"])
+        self.assertEqual(decision, "polish")
         self.assertTrue(findings)                       # the follow-ups stay visible
 
-    def test_major_finding_downgrades_an_lgtm_to_reject(self):
-        self.assertEqual(promoter().summarize({"p": report("LGTM", [finding("major")])}, ["p"])[0], "reject")
+    def test_major_findings_rework(self):
+        self.assertEqual(promoter().decide({"p": report("LGTM", [finding("major")])}, ["p"])[0], "rework")
 
-    def test_an_unassessed_finding_blocks_a_pass(self):
-        self.assertEqual(promoter().summarize({"p": report("LGTM", [finding("unknown")])}, ["p"])[0], "reject")
+    def test_unknown_findings_rework(self):
+        self.assertEqual(promoter().decide({"p": report("LGTM", [finding("unknown")])}, ["p"])[0], "rework")
+
+    def test_critical_findings_gate(self):
+        self.assertEqual(promoter().decide({"p": report("reject", [finding("critical")])}, ["p"])[0], "gate")
+
+    def test_a_reject_with_minor_findings_reworks_not_polishes(self):
+        self.assertEqual(promoter().decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "rework")
 
     def test_review_report_lists_the_findings_and_decision(self):
-        m = {"impl": {"adversarial_review": {"verdict": "LGTM", "reviewers": ["review-behavior"],
+        m = {"impl": {"adversarial_review": {"decision": "polish", "reviewers": ["review-behavior"],
+                                             "verdicts": {"review-behavior": "LGTM"},
                                              "findings": {"k": finding("minor")}}}}
-        text = promoter().review_report(m, "merging")
+        text = promoter().review_report(m, "polish")
         self.assertIn("Sofa independent review", text)
+        self.assertIn("POLISH", text)
         self.assertIn("minor", text)
-        self.assertIn("Decision: merging", text)
+        self.assertIn("No new review", text)
 
     def test_finding_enums_are_normalized(self):
         f = promoter().finding({"attribution": "review-test-evidence", "severity": "banana", "location": "l"})
@@ -119,8 +130,8 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual(f["severity"], "unknown")
 
     def test_reject_without_a_finding_becomes_blocked(self):
-        self.assertEqual(promoter().summarize({"p": report("reject", [])}, ["p"])[0], "blocked")
-        self.assertEqual(promoter().summarize({"p": report("blocked", [])}, ["p"])[0], "blocked")
+        self.assertEqual(promoter().decide({"p": report("reject", [])}, ["p"])[0], "gate")
+        self.assertEqual(promoter().decide({"p": report("blocked", [])}, ["p"])[0], "gate")
 
 
 if __name__ == "__main__":
