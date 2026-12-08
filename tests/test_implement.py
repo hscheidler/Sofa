@@ -1,7 +1,7 @@
 """The implementation worker: edit application, model routing, the step machine's cursor projection."""
 import unittest
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_edits, next_step, safe_path)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_edits, next_step, safe_path, verdict_of)
 from sofa.ledger import Refused
 from sofa.runner import result
 
@@ -62,6 +62,14 @@ class EditTests(unittest.TestCase):
 
 
 class StepTests(unittest.TestCase):
+    def test_verdict_of_folds_model_spellings(self):
+        self.assertEqual(verdict_of("protected"), "protected")
+        self.assertEqual(verdict_of("Protected_After_Additions"), "protected-after-additions")
+        self.assertEqual(verdict_of("protected with additions"), "protected-after-additions")
+        self.assertEqual(verdict_of("unprotected-with-reasons"), "unprotected-with-reasons")
+        self.assertEqual(verdict_of("unprotected, missing tests"), "unprotected-with-reasons")
+        self.assertEqual(verdict_of("something else"), "something else")
+
     def test_order_is_one_linear_sequence(self):
         self.assertEqual(next_step("worktree"), "related-tasks")
         self.assertEqual(next_step("protect-tests"), "implement")

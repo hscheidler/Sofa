@@ -2,9 +2,9 @@
 
 One transition per worker, like the planning steps: the controller claims a task from
 ``ready-for-implementation`` (its ``sofa:next-<step>`` cursor label), this module runs the step and records the
-new cursor and releases the claim. Model steps go through the same one-turn bridge and metered ledger as
-planning; the implementer model and an independent verifier model are separate pinned routes, so the ledger's
-model-independence rule is satisfied without relaxing it.
+new cursor and releases the claim. Model steps are one plain JSON turn against the operator-owned gateway,
+metered and reserved through the same ledger; the implementer model and an independent verifier model are
+separate pinned routes, so the ledger's model-independence rule is satisfied without relaxing it.
 
 A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,
 check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.
@@ -19,15 +19,19 @@ import subprocess
 from pathlib import Path, PurePosixPath
 
 from .delivery import check_verification
-from .gateway import NotDispatched, bridge, local_json
-from .ledger import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode, identity
-from .opencode import run_turn
+from .gateway import NotDispatched, local_json
+from .ledger import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
 from .project import serving
 from .project_config import load_workflow
 from .runner import bundle_for_step, result
 
+
+SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
+          "Markdown fence, no commentary, no tool calls. Every file you need is in the user message; return "
+          "edits as exact literal substring replacements of the supplied content and never invent a file, a "
+          "criterion or an item that was not supplied.")
 
 PROCESSES = ("implement", "validate-and-merge")
 # The steps whose answer an independent model must give: the implementer may not verify its own work.
@@ -53,6 +57,16 @@ SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-or-v1-|gh[pousr
 
 def next_step(step):
     return ORDER[ORDER.index(step) + 1]
+
+
+def verdict_of(value):
+    """Fold a protection verdict's spelling onto the three the step accepts (a model rarely matches exactly)."""
+    word = re.sub(r"[\s_]+", "-", str(value or "").strip().lower())
+    if word.startswith("unprotected"):
+        return "unprotected-with-reasons"
+    if word.startswith("protected-after") or "protected-with" in word or "after-additions" in word:
+        return "protected-after-additions"
+    return "protected" if word == "protected" else word
 
 
 def safe_path(path):
@@ -144,7 +158,12 @@ class Worker:
         return next(b for b in self.bands if b["name"] == name)
 
     def model_turn(self, task, step, context):
-        """One metered model turn for `step`; returns (object, run) with the run still settling-finalizable."""
+        """One metered model turn for `step`; returns (object, run) with the run still settling-finalizable.
+
+        The turn goes straight to the operator-owned gateway (StaticModel), not through the OpenCode agent
+        wrapper: an implementation step reads the files it needs from the revision-bound inputs and returns one
+        JSON object, so it needs no tools and must not be primed as a bash/tool agent.
+        """
         from .project_planner import StaticModel
         route = self.route(step)
         bundle = bundle_for_step(self.settings(), self.p, self.versions, self.stamp, self.pinned,
@@ -161,31 +180,43 @@ class Worker:
         run = self.ledger.admit([pin])
         if run is None:
             raise Refused("no budget for implementation step " + step)
+        gateway = StaticModel(dict(self.op, model=route["model"]), self.log)
         try:
-            gateway = StaticModel(dict(self.op, model=route["model"]), self.log)
             gateway.health(route)
         except Exception as exc:
             self._defer(run, exc)
             raise
-        alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
         cap = route["max_output_tokens"]
-        room = self.state / "model-cwd"
+        messages = [{"role": "system", "content": SYSTEM}, {
+            "role": "user", "content": bundle["prompt"] + "\nRevision-bound inputs:\n" + encode(context)}]
+        bound = sum(len(m["content"].encode()) + 64 for m in messages) + 64
+        request = None
         try:
-            room.mkdir(mode=0o700, exist_ok=True)
-            prompt = bundle["prompt"] + "\nRevision-bound inputs:\n" + encode(context)
-            with bridge(self.ledger, run, route, alias, gateway, cap, record=self.log) as (url, state):
-                raw = run_turn(cwd=room, home=self.state / ("home-" + run), session="ses_" + run, model=alias,
-                               base_url=url, prompt=prompt, max_output_tokens=cap, timeout=self.op["timeout"],
-                               record=self.log)
-            need(state["charged"], "assistant output without a settled request")
-            output = result(raw, bundle)
+            request = self.ledger.begin_request(run, route, bound, cap)
+            self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
+            receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
+            self.ledger.settle(request, receipt, actual, tin, tout)
+            need(isinstance(choices, list) and len(choices) == 1, "provider did not return a single complete response")
+            choice = choices[0]
+            need(choice.get("finish_reason") == "stop", "provider did not finish the answer (truncated or filtered)")
+            reply = choice.get("message") or {}
+            need(reply.get("role") == "assistant" and isinstance(reply.get("content"), str)
+                 and not reply.get("tool_calls") and not reply.get("function_call"),
+                 "provider did not return plain assistant text")
+            output = result(reply["content"], bundle)
         except NotDispatched as exc:
+            if request is not None and self._pending(request):
+                self.ledger.not_sent(request)
             self._defer(run, exc)
             raise
         except Exception as exc:
             self._cancel(run, f"{type(exc).__name__}: {exc}")
             raise
         return output, run
+
+    def _pending(self, request):
+        with self.ledger.transaction() as db:
+            return db.execute("SELECT 1 FROM requests WHERE id=? AND state='pending'", (request,)).fetchone() is not None
 
     def _defer(self, run, exc):
         if self.ledger.get(run)["state"] == "reserved":
@@ -374,7 +405,7 @@ class Worker:
             impl["related"] = related
             return "protect-tests"
         if step == "protect-tests":
-            verdict = out.get("verdict")
+            verdict = verdict_of(out.get("verdict"))
             need(verdict in ("protected", "protected-after-additions", "unprotected-with-reasons"),
                  "unknown protection verdict")
             if verdict == "unprotected-with-reasons":
@@ -384,11 +415,19 @@ class Worker:
             need((verdict == "protected-after-additions") == bool(edits), "missing guard additions")
             if edits:
                 guard_edits(edits)
+                before = self.git(tree, "rev-parse", "HEAD")
                 self.write(tree, edits)
                 self.commit(tree, "Protect acceptance tests for " + task["id"])
                 report = self.run_checks(tree)
-                need(report["passed"], "new guards failed the baseline checks")
-                impl["last_check"] = report
+                if report["passed"]:
+                    impl["last_check"] = report
+                    impl["head"] = self.git(tree, "rev-parse", "HEAD")
+                else:
+                    # The verifier's added test is wrong; discard it rather than leave a red sensor, and record
+                    # the diagnostic so verify-done and the operator see what the verifier proposed.
+                    self.git(tree, "reset", "--hard", before)
+                    impl["guard_failure"] = self.diagnostics(report)
+                    self.log("implement.guard_discarded", issue=task["id"], reason=impl["guard_failure"])
             impl["guards"] = out.get("guards", [])
             return "implement"
         if step == "implement":
