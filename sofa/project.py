@@ -102,25 +102,33 @@ def serving(repo, env):
     with tempfile.TemporaryDirectory(prefix="sofa-intake-") as temp:
         token = Path(temp)/"token"
         token.write_text(secrets.token_hex(32))
-        # --quiet suppresses bd serve's startup/request/shutdown lines from every command's stderr; errors still
-        # print, and the bound address is read from stdout below.
-        with subprocess.Popen(["bd", "--sandbox", "serve", "--quiet", "--addr", "127.0.0.1:0",
-                               "--auth-token-file", str(token)],
-                              cwd=repo, env=env, stdout=subprocess.PIPE, text=True) as service:
-            try:
-                if not select.select([service.stdout], [], [], 60)[0]:
-                    raise ValueError("timed out waiting for the project Beads service")
-                url = re.search(r"http://127\.0\.0\.1:\d+", service.stdout.readline())
-                if url is None:
-                    raise ValueError("Beads did not report a loopback endpoint")
-                yield Beads(url[0], token, repo)
-            finally:
-                service.terminate()
+        # bd serve writes its startup/request/shutdown lines to stderr on every command; keep them out of the
+        # user's terminal, but surface them if the service fails to come up (the bound address is on stdout).
+        with open(Path(temp)/"serve.log", "w+") as errors:
+            with subprocess.Popen(["bd", "--sandbox", "serve", "--addr", "127.0.0.1:0",
+                                   "--auth-token-file", str(token)],
+                                  cwd=repo, env=env, stdout=subprocess.PIPE, stderr=errors, text=True) as service:
                 try:
-                    service.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    service.kill()
-                    service.wait()
+                    if not select.select([service.stdout], [], [], 60)[0]:
+                        raise ValueError("timed out waiting for the project Beads service" + _serve_error(errors))
+                    url = re.search(r"http://127\.0\.0\.1:\d+", service.stdout.readline())
+                    if url is None:
+                        raise ValueError("Beads did not report a loopback endpoint" + _serve_error(errors))
+                    yield Beads(url[0], token, repo)
+                finally:
+                    service.terminate()
+                    try:
+                        service.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        service.kill()
+                        service.wait()
+
+
+def _serve_error(stream):
+    stream.flush()
+    stream.seek(0)
+    tail = stream.read()[-2000:].strip()
+    return (": " + tail) if tail else ""
 
 
 def file_issue(repo, env, title, description):
