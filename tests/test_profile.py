@@ -50,6 +50,27 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("ruff", commands["lint"])
         self.assertIn("mypy", commands["types"])
 
+    def test_intake_classes_route_to_planning_entry_steps(self):
+        """c3: for each shipped profile, every internal-intake out_by_class value
+        that is not a closed-* terminal is an input queue of a planning process."""
+        from sofa.planning import PLANNING_PROCESSES
+
+        for name, project in (("mvp", "chufu"), ("sofa", "sofa")):
+            with self.subTest(name=name):
+                p, _ = load_profile(name=name)
+                intake = next((proc for proc in p["processes"]
+                               if proc["name"] == "internal-intake"), None)
+                self.assertIsNotNone(intake, f"{project}: profile has no internal-intake process")
+                entry = {proc["in"] for proc in p["processes"]
+                         if proc["name"] in PLANNING_PROCESSES}
+                self.assertTrue(entry, f"{project}: no planning entry queues")
+                for work_class, queue in intake["out_by_class"].items():
+                    if queue.startswith("closed-"):
+                        continue
+                    self.assertIn(queue, entry, f"{project}: internal-intake routes "
+                                                f"{work_class!r} to {queue!r} with no "
+                                                "planning entry step")
+
 
 if __name__ == "__main__":
     unittest.main()
