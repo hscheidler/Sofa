@@ -245,24 +245,29 @@ def result(text, bundle):
             or not isinstance(value.get("evidence"), str) or not value["evidence"].strip()):
         raise ValueError("invalid category-only result")
     validate_report(value)
-    for name, fields in FIELDS.items():
-        block = value[name]
-        value[name] = {k: block[k] if block[k].strip() else "none" for k in fields}
+    for name, fields in REPORT_CONTRACT.items():
+        value[name] = _report_block(value[name], fields)
     if (step == "separate-defects" and value["disposition"] == "clarification-needed"
             and value["handover"]["next"].strip().lower() == "none"):
         raise ValueError("clarification-needed requires a deciding question in handover.next")
     return value
 
 
+def _report_block(block, fields):
+    """The single per-field shape rule for the common blocks: blank or non-string becomes 'none'."""
+    block = block if isinstance(block, dict) else {}
+    return {k: block[k] if isinstance(block.get(k), str) and block[k].strip() else "none" for k in fields}
+
+
 def _delivery_result(value):
     """Normalize a delivery step's common blocks without rejecting the reply."""
-    for name, fields in FIELDS.items():
-        block = value.get(name)
-        if not isinstance(block, dict):
-            block = {}
-        value[name] = {k: block[k] if isinstance(block.get(k), str) and block[k].strip() else "none" for k in fields}
-    if value["retrospective"]["cheaper"] not in ("yes", "no", "unsure"):
-        value["retrospective"]["cheaper"] = "unsure"
+    for name, fields in REPORT_CONTRACT.items():
+        value[name] = _report_block(value.get(name), fields)
+    allowed = REPORT_ENUM["retrospective.cheaper"]
+    if value["retrospective"]["cheaper"] not in allowed:
+        # Anchor the fallback to the unknown-safe sentinel by meaning, not by position: reordering the
+        # enum in REPORT_ENUM must not turn an unanswered certainty into a fabricated 'yes' or 'no'.
+        value["retrospective"]["cheaper"] = "unsure" if "unsure" in allowed else allowed[0]
     return value
 
 
