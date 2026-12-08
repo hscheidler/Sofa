@@ -51,21 +51,30 @@ def classification_label(profile, field, key, display):
 
 
 def validate_profile(p, voc):
-    require((p["schema_version"], p["project"], p["milestone"]) == (1, "chufu", 1),
-            "expected Chufu M1 profile version 1")
-    chufu = p["project_checks"]["chufu"]
-    unique(chufu["commands"], "check")
-    commands = {c["name"]: c for c in chufu["commands"]}
-    require(tuple((c["name"], c["cmd"], c["expect"]) for c in chufu["commands"])
-            == (CHECKS[0], APPLICATION, CHECKS[1]), "candidate command contract changed")
-    require(tuple((name, commands[name]["cmd"], commands[name]["expect"])
-                  for name in chufu["baseline"]) == CHECKS,
-            "baseline command contract differs from reviewed M1 checks")
-    require(p["import"]["source"] == "TODO.md" and p["import"]["into"] == "internal-issues",
-            "M1 only imports TODO.md into internal-issues")
+    require((p["schema_version"], p["milestone"]) == (1, 1) and isinstance(p.get("project"), str) and p["project"],
+            "expected a project profile version 1")
+    project = p["project"]
+    checks = p["project_checks"][project]
+    names = unique(checks["commands"], "check")
+    require(names and checks["baseline"] and set(checks["baseline"]) <= names
+            and all(isinstance(c.get("cmd"), str) and c["cmd"].strip() and c.get("expect")
+                    for c in checks["commands"]), f"invalid {project} project checks")
+    if project == "chufu":
+        # The Chufu experiment binds one reviewed command contract; the runner executes exactly these.
+        commands = {c["name"]: c for c in checks["commands"]}
+        require(tuple((c["name"], c["cmd"], c["expect"]) for c in checks["commands"])
+                == (CHECKS[0], APPLICATION, CHECKS[1]), "candidate command contract changed")
+        require(tuple((name, commands[name]["cmd"], commands[name]["expect"])
+                      for name in checks["baseline"]) == CHECKS,
+                "baseline command contract differs from reviewed M1 checks")
+        require(p["import"]["source"] == "TODO.md" and p["import"]["into"] == "internal-issues",
+                "M1 only imports TODO.md into internal-issues")
+    elif p.get("import") is not None:
+        require(isinstance(p["import"], dict) and p["import"].get("source")
+                and p["import"].get("into") in {q["name"] for q in p["queues"]}, "invalid import declaration")
     pool = p["budgets"]["projects"]
-    require(set(pool) == {"chufu"} and pool["chufu"]["pool"] == "shared-across-all-work-classes",
-            "expected one shared Chufu budget")
+    require(set(pool) == {project} and next(iter(pool.values()))["pool"] == "shared-across-all-work-classes",
+            f"expected one shared {project} budget")
     budgets = p["budgets"]
     require(budgets["providers"]["strata"]["concurrency_max"] == 1 and
             set(budgets["providers"]["strata"]["metering"]) == {"tokens", "iterations"} and
@@ -208,17 +217,19 @@ def resource(root, name):
     return root / name
 
 
-def load_profile(root=ROOT):
+def load_profile(root=ROOT, name="mvp"):
+    """Load and validate the process profile `process.<name>.yaml`. `mvp` is the Chufu
+    experiment; `sofa` is the Sofa-native self-hosting process."""
     versions = {}
 
     def read(path):
-        name = path.relative_to(root).as_posix()
-        data = resource(root, name).read_bytes()
-        versions[name] = digest(data)
+        key = path.relative_to(root).as_posix()
+        data = resource(root, key).read_bytes()
+        versions[key] = digest(data)
         return data
 
     config = root / "Project Configuration"
-    p = load_yaml(read(config / "process.mvp.yaml"))
+    p = load_yaml(read(config / ("process." + name + ".yaml")))
     voc = {}
     for name in ("estimate-bands", "risk", "severity", "priority"):
         v = load_yaml(read(config / (name + ".yaml")))

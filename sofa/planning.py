@@ -37,6 +37,12 @@ CONTRACTS = {
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
+    "understand-problem": "Return problem: the real problem behind the request, not just its proposed solution, "
+                          "with the request's goal, evidence and any deciding question.",
+    "scope-check": "Return in_scope (boolean), reason and evidence. An internal out-of-scope item names the scope "
+                   "change to ask the product owner; an external one closes with an explanation to the reporter.",
+    "design": "Return design (text): the chosen approach, the alternatives considered with why each was rejected, "
+              "and the risks and trade-offs it accepts.",
 }
 
 
@@ -252,6 +258,13 @@ def checked_output(pin, item, output, ctx):
     elif step == "plan-tasks":
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
         plan(output.get("tasks"), criteria(m["done_criteria"]))
+    elif step == "understand-problem":
+        text(output.get("problem"), "problem statement")
+    elif step == "scope-check":
+        need(type(output.get("in_scope")) is bool, "scope-check needs a boolean in_scope")
+        text(output.get("reason"), "scope reason")
+    elif step == "design":
+        text(output.get("design"), "design")
     else:
         raise Refused("not a planning step: " + step)
     return output
@@ -385,6 +398,14 @@ def project(store, iid, run, actor, trace, pin, out):
                     question = a.get("question") or "Supply the missing classification evidence: " + a["basis"]
             elif step == "define-done":
                 m.update(design=out["design"], done_criteria=out["criteria"])
+            elif step == "understand-problem":
+                m["problem"] = out["problem"]
+            elif step == "scope-check":
+                m["scope_check"] = {k: out[k] for k in ("in_scope", "reason")}
+                if not out["in_scope"]:
+                    question = out["reason"]
+            elif step == "design":
+                m["design"] = out["design"]
             elif step == "plan-tasks":
                 m["plan"] = out["tasks"]
                 m["planned_tasks"] = [child_task(store, item, run, pin, t, criteria(m["done_criteria"]),

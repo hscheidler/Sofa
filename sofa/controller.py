@@ -24,7 +24,7 @@ from .activity import activity, controller_log, log_path, new_step_log, prepare_
 from .beads import BeadsError
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import WORKFLOWS, local_file, project_models, read_json, selection, state_dir, write_json
+from .project_config import WORKFLOWS, load_workflow, local_file, project_models, read_json, selection, state_dir, write_json
 from .ledger import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -36,14 +36,13 @@ ERRORS = (OSError, ValueError, ImportError, Refused, BeadsError, sqlite3.Error, 
 
 
 def workflow(path, repo):
-    cfg, source, shared = selection(repo)
-    steps = read_json(source)
-    if isinstance(steps, dict) and "planner" in steps:
+    cfg, template, shared = load_workflow(repo)
+    if "profile" in template or "planner" in template:
         from .project_planner import steps as planning_steps
-        return planning_steps(repo, cfg, steps)
-    if not isinstance(steps, dict) or set(steps) != {"steps"} or not isinstance(steps["steps"], dict) or not steps["steps"]:
+        return planning_steps(repo, cfg, template)
+    if set(template) != {"steps"} or not isinstance(template["steps"], dict) or not template["steps"]:
         raise ValueError("workflow must define a nonempty steps mapping")
-    steps = steps["steps"]
+    steps = template["steps"]
     for name, spec in steps.items():
         if not shared:
             if not isinstance(spec, dict) or "command" in spec or not isinstance(spec.get("action"), str):

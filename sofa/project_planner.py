@@ -15,8 +15,8 @@ from .opencode import run_turn
 from .planning import PLANNING_PROCESSES
 from .profile import ROOT, digest, load_profile, resource
 from .project import serving
-from .project_config import (classifier_deployments, classifier_headers, local_file, model_inventory, project_models,
-                             read_json, selection, state_dir, validate_timing, write_json)
+from .project_config import (classifier_deployments, classifier_headers, load_workflow, local_file, model_inventory,
+                             project_models, read_json, selection, state_dir, validate_timing, write_json)
 from .runner import bundle_for_step, classification_schema, dispatch
 from .research import RESEARCH_STEPS, check_sandbox
 
@@ -32,7 +32,10 @@ def bindings(repo, cfg, template):
         raise ValueError("classification pool differs from approved binding; rerun init --workflow chufu")
     if not (private/"ledger.db").is_file():
         raise ValueError("missing project ledger; restore it before launch")
-    p, versions = load_profile()
+    profile = template.get("profile") or template.get("planner")
+    if not isinstance(profile, str) or not profile:
+        raise ValueError("expected a named process profile")
+    p, versions = load_profile(name=profile)
     overrides = cfg["skills"]
     if not isinstance(overrides, dict):
         raise ValueError("skills must map skill IDs to project-relative files")
@@ -50,10 +53,10 @@ def bindings(repo, cfg, template):
         else:
             files[matches[0]] = local_file(repo/".sofa", path)
         versions[matches[0]] = digest(files[matches[0]].read_bytes())
-    if (set(template) != {"planner", "processes"} or template["planner"] != "chufu"
-            or not isinstance(template["processes"], list) or not template["processes"]
-            or not all(isinstance(n, str) and n in PLANNING_PROCESSES for n in template["processes"])):
-        raise ValueError("expected named Chufu planning processes")
+    processes = {proc["name"] for proc in p["processes"]}
+    if (set(template) - {"profile", "planner", "processes"} or not isinstance(template.get("processes"), list)
+            or not template["processes"] or not all(isinstance(n, str) and n in processes for n in template["processes"])):
+        raise ValueError("expected named processes from the selected profile")
     return op, p, files, versions, digest(encode([template, op, versions]).encode())
 
 
@@ -63,16 +66,27 @@ def steps(repo, cfg, template):
     skills = {Path(key).parent.name: dict(skill=Path(key).parent.name, skill_source=str(path),
                                           skill_version=versions[key])
               for key, path in files.items() if key.endswith("/SKILL.md")}
-    return {proc["name"] + "." + step: dict(type="chore", timeout_seconds=op["timeout"]+30,
-                queue=proc["in"], cursor=step, process=proc["name"], stamp=stamp, model=op["model"],
+    result = {}
+    for proc in p["processes"]:
+        # The project controller schedules single-queue, model-only planning steps. Delivery
+        # processes (a list of input queues) and scheduled producers (no queue, compute steps)
+        # are driven by the delivery runner or a trigger engine, not from here.
+        if proc["name"] not in template["processes"] or not isinstance(proc.get("in"), str):
+            continue
+        for step in (s.strip() for s in proc["graph"].split("->")):
+            spec = p["steps"].get(step)
+            if spec is None or spec.get("mechanism") != "model" or step == "reproduce":
+                # Reproduction requires revision-bound operator/sensor evidence and is not scheduled.
+                continue
+            result[proc["name"] + "." + step] = dict(
+                type="chore", timeout_seconds=op["timeout"]+30, queue=proc["in"], cursor=step,
+                process=proc["name"], stamp=stamp, model=op["model"],
                 **({"slots": [op["model"], *op["classifier_deployments"]],
                     **({"daily_requests": daily} if daily else {})}
                    if op.get("classifier_deployments") and (proc["name"], step) == ("internal-intake", "separate-defects")
                    else {}),
                 **skills[p["steps"][step]["skill"]])
-            for proc in p["processes"] if proc["name"] in template["processes"]
-            for step in proc["graph"].split(" -> ")
-            if step != "reproduce"}  # Reproduction requires revision-bound operator/sensor evidence.
+    return result
 
 
 def select_model(private, op, slot):
@@ -239,8 +253,8 @@ def main():
 
 def plan(repo, private, log, path):
     from .controller import ACTOR
-    cfg, source, _ = selection(repo)
-    op, p, files, versions, stamp = bindings(repo, cfg, read_json(source))
+    cfg, template, _ = load_workflow(repo)
+    op, p, files, versions, stamp = bindings(repo, cfg, template)
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     process, step = os.environ["SOFA_STEP"].split(".")

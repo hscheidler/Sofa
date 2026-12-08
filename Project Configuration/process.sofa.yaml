@@ -1,0 +1,426 @@
+# The Sofa-native process: Sofa runs its own backlog (Requirements §1f, §1g, §1h,
+# §1i, §1j, §2a). Sofa is its own customer — input is trusted internal work filed
+# by operators, agents, alarms and the self-improvement producer. There is no
+# external tracker adapter, no sanitizer and no quarantine in this profile
+# (§1a-§1e stay declared-but-absent). Implementation and review are local: build,
+# lint, type-check and run the unit suite on the candidate revision in the Linux
+# container, then a manual Beads approval, then merge. Contrast
+# Project Configuration/process.mvp.yaml, the Chufu experiment profile.
+#
+# This file is read by the process runner, not by skills. Skills receive the
+# Project vocabulary block from the runner and never open these files.
+
+schema_version: 1
+project: sofa
+milestone: 1
+source_control: codeberg
+# No import: every input is an internal issue. The Chufu M1 TODO import lives in
+# process.mvp.yaml; a project with no import declares none.
+import: null
+common_activities: [retrospective, hand-over]
+
+# Project memory (Requirements §7) is held as Beads memories (`bd remember`/`bd recall`),
+# not as an AGENTS.md file: entries are versioned with the store, carry their source task and
+# step run, and are injected into any step that declares `project_memory`. A step that needs a
+# fact the memory does not hold reports it missing; it never assumes it.
+project_memory:
+  source: beads-memories
+  required:
+    - architecture-overview
+    - module-map
+    - conventions
+    - build-and-check-commands
+
+classification:
+  dispositions:
+    clarification-needed: Two plausible intents, contracts, or scopes change a rating or whether work exists. Record the deciding question and withhold only the affected ratings.
+    evidence-needed: The intent is clear but a measurement, reproduction, or code check is missing. Record the check, not a speculative rating.
+    assessed: The evidence supports the triage decision for the stated scope. This does not make the item ready for implementation.
+    context-only: Historical explanation or context with no standalone change or open decision. Record the reason and leave priority unknown.
+  # Export "<rank>-<localized display>"; never persist these strings as vocabulary keys.
+  report_ranks:
+    work_class: {defect: 0, enhancement: 1, refactoring: 2, ktlo: 3, operations: 4, other: 5, unknown: 8}
+    disposition: {clarification-needed: 0, evidence-needed: 1, assessed: 2, context-only: 3}
+    impact: {blocked: 0, wrong-result: 1, degraded: 2, indirect: 3, prospective-benefit: 4, unknown: 8, not-applicable: 9}
+    likelihood: {always: 0, regular: 1, rare: 2, once: 3, unknown: 8, not-applicable: 9}
+    severity: {critical: 0, major: 1, minor: 2, trivial: 3, unknown: 8, not-applicable: 9}
+    change_risk: {extreme: 0, high: 1, medium: 2, low: 3, unknown: 8, not-applicable: 9}
+    reversibility: {one-way: 0, coordinated: 1, readily-reversible: 2, unknown: 8, not-applicable: 9}
+    cost_band: {xl: 0, l: 1, m: 2, s: 3, unknown: 8, not-applicable: 9}
+    priority: {urgent: 0, high: 1, normal: 2, low: 3, backlog: 4, unknown: 8}
+    source_trust: {confirmed-in-code: 0, reported-only: 1, unknown: 8, not-applicable: 9}
+    evidence_strength: {confirmed-by-check: 0, static-reasoning: 1, hypothesis: 2, unknown: 8}
+
+# The human gate: a task that reaches it is marked for the gate and does not move
+# forward until an operator answers. In this build the answer is a manual Beads
+# approval; there is no Workbench inbox yet (see `absent`).
+human_gate:
+  channel: beads
+  gate_type: manual
+  applies_to: [required-approval, decision-needed]
+  deadline: operator.gate_timeout
+  on_timeout: park-and-notify
+  on_denial: park-with-reason
+  release_worker_while_waiting: true
+
+# --- Queues ------------------------------------------------------------
+# Encoded as labels `sofa:q-<name>` on the work item (Process Definition.md §1).
+queues:
+  - name: internal-issues
+    goal: empty
+    producer: operators, agents, alarms, CI/deployment adapters and the self-improvement producer (2a)
+  - name: internal-defects
+    goal: empty
+  - name: internal-enhancements
+    goal: empty
+  - name: refactoring
+    goal: empty
+    producer: the scheduled statistics producer and internal refactors classified by classify-indirect
+  - name: ktlo
+    goal: empty
+    producer: the scheduled tool-chain/BOM/CVE scan, an event trigger, or a directly filed ktlo item
+  - name: unreproducible-defects
+    goal: empty
+  - name: operations
+    goal: empty
+  - name: ready-for-implementation
+    goal: work-done            # empty is fine; check upstream, rework, operations and gates first
+    starvation: allowed
+    refill: [internal-issues, internal-defects, internal-enhancements, refactoring, ktlo]
+    refill_rule: >-
+       when this queue is empty and any queue in refill is not, run the graphs that feed it;
+       when one of those holds items that cannot move, record the item and the blocker as the
+       reason the queue is empty
+    budget_refusal: pause
+  - name: rework
+    goal: empty
+    priority: urgent
+  - name: pull-request
+    goal: empty
+  - name: failed-work
+    goal: operator-review
+    consumer: operator
+
+# --- Steps -------------------------------------------------------------
+# id: mechanism · role · skill · cost band (estimate-bands.yaml) · retry
+step_defaults:
+  retry: { max: 1, delays: [] }  # infrastructure attempts, not corrective rounds
+  timeout: operator.step_timeout
+  stalled_after: operator.stall_timeout
+steps:
+  # §1h intake
+  separate-defects:    { mechanism: model, role: route, skill: route-work-item, mode: category-only,
+                         requires: [item.title, item.description, source_reference],
+                         cost: s, retry: { max: 3, delays: [1m, 5m] } }
+  dedupe:              { mechanism: model, role: route, skill: identify-duplicates,
+                         requires: [item, items-in-recent-window], recent_window: operator.recent_closed_window,
+                         cost: s, retry: { max: 3, delays: [1m, 5m] } }
+  # §1c/§1h defect assessment
+  reproduce:           { mechanism: model, role: sensor, skill: reproduce-defect,
+                         requires: [item, workspace, project_checks.sofa],
+                         cost: m, retry: { max: 2, delays: [10m] },
+                         signals: [reproduced, not-reproduced],
+                         not_reproduced_kinds: [missing-information, environment-mismatch, not-in-current-build] }
+  bisect-blame:        { mechanism: model, role: sensor, skill: bisect-blame,
+                         requires: [item, reproduction, git_history], cost: m,
+                         signals: [blamed, not-determinable] }
+  diagnostic-coverage: { mechanism: model, role: work, skill: diagnostic-improvements,
+                         requires: [reproduction, reproduction.diagnostic_gaps],
+                         emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s }
+  # §1e/§1h enhancement design
+  understand-problem:  { mechanism: model, role: work, skill: understand-problem, requires: [item], cost: m }
+  scope-check:         { mechanism: model, role: route, skill: classify-work-items,
+                         requires: [item, item.problem], cost: s }
+  design:              { mechanism: model, role: work, skill: design,
+                         requires: [item, item.problem, project_memory], cost: l }
+  # assessment shared by every class
+  classify:            { mechanism: model, role: route, skill: classify-work-items,
+                         requires: [item, reproduction, project_vocabulary.severity, project_vocabulary.priority, project_vocabulary.risk, project_vocabulary.cost_bands],
+                         cost: s, retry: { max: 3, delays: [1m, 5m] } }
+  classify-indirect:   { mechanism: model, role: route, skill: classify-indirect,
+                         requires: [item, produced_by, statistics_or_todo_evidence, project_vocabulary.severity, project_vocabulary.priority, project_vocabulary.risk, project_vocabulary.cost_bands],
+                         cost: s, retry: { max: 3, delays: [1m, 5m] } }
+  define-done:         { mechanism: model, role: work, skill: define-done,
+                         requires: [item, item.design, project_vocabulary.risk, project_vocabulary.severity],
+                         cost: m, retry: { max: 3, delays: [5m, 15m] } }
+  plan-tasks:          { mechanism: model, role: work, skill: plan-and-tasks,
+                         requires: [item, item.design, item.done_criteria, project_vocabulary],
+                         after_step: define-done, cost: m, retry: { max: 3, delays: [5m, 15m] } }
+  # §1i producers
+  scan-toolchain:      { mechanism: compute, role: sensor, requires: [bom, toolchain, api_contracts], writes_to: ktlo }
+  assess-finding:      { mechanism: model, role: work, skill: assess-finding, requires: [finding, release_notes], cost: s }
+  group-updates:       { mechanism: model, role: work, skill: group-updates, requires: [findings, project_vocabulary], cost: s }
+  # §1j producers
+  gather-statistics:   { mechanism: compute, role: sensor, requires: [repository, history, existing_analysis_tools], writes_to: refactoring }
+  generate-refactoring: { mechanism: model, role: work, skill: generate-refactoring, requires: [statistics, project_memory], cost: s }
+  # §2a self-improvement
+  scan-retrospectives: { mechanism: compute, role: sensor, requires: [step_run_traces], writes_to: internal-issues }
+  generate-retrospectives: { mechanism: model, role: work, skill: observer-retrospective, requires: [step_runs], cost: s }
+  compare-actual-to-estimate: { mechanism: compute, role: sensor, requires: [ledger, estimate_vs_actual] }
+  # §1f implementation
+  worktree:            { mechanism: compute, role: work, requires: [task, base_revision] }
+  related-tasks:       { mechanism: model, role: work, skill: related-tasks,
+                         requires: [task, task.work_description, task.done_criteria], cost: s }
+  protect-tests:       { mechanism: model, role: sensor, skill: protect-tests,
+                         requires: [task.done_criteria, project_checks.sofa, workspace], cost: m,
+                         signals: [protected, protected-after-additions, unprotected-with-reasons] }
+  implement:           { mechanism: model, role: work, skill: implement-sofa,
+                         requires: [task.work_description, task.done_criteria, workspace, base_revision, project_vocabulary.risk, project_checks.sofa, project_memory],
+                         cost: l }
+  check-build:         { mechanism: compute, role: sensor, commands_ref: project_checks.sofa,
+                         requires: [workspace, project_checks.sofa],
+                         signals: [pass, fail, inconclusive] }
+  verify-done:         { mechanism: model, role: sensor, skill: verify-done, cost: m,
+                         requires: [change.diff-vs-base, task.done_criteria, acceptance_tests_pre_implementation, base_revision, project_checks.sofa, project_vocabulary.risk],
+                         signals: { integrity: [sensors-intact, sensors-touched, out-of-scope],
+                                    per_criterion: [pass, fail, unverifiable] } }
+  verify-quality:
+    mechanism: model
+    role: sensor
+    skill: review-change-coordinator
+    checklist: [review-behavior, review-test-evidence, review-readability, review-error-handling]
+    requires: [change.diff-vs-base, base_revision, head_revision, task.done_criteria, checklist]
+    signals: [predicted-pass, not-predictable]
+    output: >-
+      predicted probability that this change passes adversarial-review, with the
+      checklist item each judgement rests on; not the review itself and not a
+      grade: no threshold is configured here
+    cost: m
+  review-prepare:      { mechanism: compute, role: work,
+                         requires: [base_revision, head_revision, task.done_criteria, recorded_check_results] }
+  # §1g pull request validation
+  adversarial-review:
+    mechanism: model
+    role: sensor
+    skill: review-change-coordinator
+    perspectives_from: risk.effect.review_perspectives
+    extra_perspectives_from: severity.effect.review_extra_perspectives
+    reviewers_cap_from: [risk.effect.reviewers_max, severity.effect.reviewers_max]
+    perspectives_must_be_in: review_skills
+    fan_out: runner-starts-one-reviewer-per-perspective
+    reviewer_inputs: [base_revision, head_revision, requirements_or_design, assigned_paths, scenarios, permission_and_budget_limits]
+    coordinator_step: merge-findings-by-signature-then-decide
+    decision: { pass: ltm-for-this-change, fail: reject-with-the-findings-that-cause-it }
+    convergence: no-worse-open-findings-than-previous-round
+    requires: [change.diff-vs-base, base_revision, head_revision, requirements_or_design, perspectives]
+    signals: [pass, fail, blocked]
+    cost: l
+  merge:               { mechanism: compute, role: work, commands_ref: project_checks.sofa,
+                         requires: [candidate_revision, project_checks.sofa],
+                         signals: [pass, fail], output: tested revision and results }
+
+# --- Review configuration -----------------------------------------------
+review_skills: [review-behavior, review-test-evidence, review-readability, review-error-handling,
+  review-component-design, review-state-resources, review-data-durability, review-architecture,
+  review-api-contract, review-api-consumer-fit, review-documentation, review-performance,
+  review-security-input-handling, review-build-reproducibility]
+sensor_sets:
+  minimal: [check-build, verify-done, adversarial-review]
+  default: [check-build, protect-tests, verify-done, adversarial-review]
+  full:    [check-build, protect-tests, verify-done, verify-quality, adversarial-review]
+always_on_sensors: [check-build, verify-done, adversarial-review]
+
+# --- Processes ---------------------------------------------------------
+# Outcomes beginning with closed- are terminal. `human-gate` suspends the current
+# step until its Beads gate is resolved.
+processes:
+  - name: internal-intake              # §1h
+    in: internal-issues
+    graph: separate-defects -> dedupe
+    routes:
+      separate-defects: { clarification-needed: human-gate }
+      dedupe: { duplicate: closed-duplicate, unresolved: human-gate }
+    out_by_class: { defect: internal-defects, enhancement: internal-enhancements, refactoring: refactoring, ktlo: ktlo, operations: operations, other: closed-with-reason }
+  - name: internal-defect              # §1c/§1h
+    in: internal-defects
+    graph: reproduce -> bisect-blame -> diagnostic-coverage -> classify -> define-done -> plan-tasks
+    out: ready-for-implementation
+    routes:
+      reproduce: { not-reproduced: unreproducible-defects }
+      classify: { clarification-needed: human-gate }
+  - name: unreproducible               # §1d
+    in: unreproducible-defects
+    graph: diagnostic-coverage
+    out: closed-unsuccessful
+  - name: enhancement                  # §1e, internal variant
+    in: internal-enhancements
+    graph: understand-problem -> scope-check -> design -> classify -> define-done -> plan-tasks
+    out: ready-for-implementation
+    routes:
+      scope-check: { out-of-scope: human-gate }
+      classify: { clarification-needed: human-gate }
+  - name: imported-refactoring         # §1j
+    in: refactoring
+    graph: classify-indirect -> define-done -> plan-tasks
+    out: ready-for-implementation
+    routes:
+      classify-indirect: { clarification-needed: human-gate }
+  - name: imported-ktlo                # §1i, item that needs code work
+    in: ktlo
+    graph: assess-finding -> classify-indirect -> define-done -> plan-tasks
+    out: ready-for-implementation
+    routes:
+      classify-indirect: { clarification-needed: human-gate }
+  - name: implement                    # §1f
+    in: [ready-for-implementation, operations, rework]
+    graph: worktree -> related-tasks -> protect-tests -> implement -> check-build
+           -> verify-done -> verify-quality -> review-prepare
+    out: pull-request
+    resume_at: { rework: implement }
+    model_rule: implement must differ from define-done and all model verification and review steps, including on fallback
+    loop_back:
+      sensors: [check-build, verify-done, verify-quality]
+      verify_quality_is_a_prediction: true
+      review_opened_when: coordinator-judgement
+      loops_back_on: failed check, unmet criterion or Coordinator decision not to open review
+      resume_at: implement
+      correction_limit_from: risk.effect.verify_rounds_max
+      count: every corrective round including test-only and urgent rework; initial attempt excluded
+      on_exhaustion: failed-work
+  - name: validate-and-merge           # §1g
+    in: pull-request
+    graph: adversarial-review -> merge
+    out: closed-successful
+    routes:
+      adversarial-review: { fail: rework, blocked: human-gate }
+      merge: { fail: rework }
+    before_merge: human-gate
+    on_correction_limit: failed-work
+    merge_queue: absent
+  - name: ktlo-producer                # §1i scheduled/event producer
+    in: []
+    graph: scan-toolchain -> assess-finding -> group-updates
+    out: ktlo
+  - name: refactoring-producer         # §1j scheduled producer
+    in: []
+    graph: gather-statistics -> generate-refactoring
+    out: refactoring
+  - name: self-improvement             # §2a; writes into the Sofa-self project
+    in: []
+    graph: scan-retrospectives -> generate-retrospectives
+    out: internal-enhancements
+
+# --- Project checks ----------------------------------------------------
+# `check-build` is the project's own build with every check enabled, run in the
+# Linux container. Sofa is a Python project with no linter or CI configured in
+# the repository yet, so this profile adds ruff and mypy alongside the unit
+# suite. `candidate_checks` generalizes over these names; the Chufu commands stay
+# in process.mvp.yaml.
+project_checks:
+  sofa:
+    container: linux container with the devtools toolchain
+    commands:
+      - { name: lint, cmd: "python -m ruff check .", expect: exit-zero }
+      - { name: types, cmd: "python -m mypy sofa", expect: exit-zero }
+      - { name: unit-tests, cmd: "python -m unittest discover -s tests -p 'test_*.py'", expect: full-unfiltered-suite-passed }
+    baseline: [lint, types]     # configuration checks that gate implementation
+    verification_diagnostics: ruff and mypy diagnostics fail check-build
+    merge_success: lint, type-check and the unit suite pass on the same candidate revision
+    extend_later: [conformance sandboxes (beads_conformance.py, delivery_conformance.py, ...), coverage]
+
+# --- Sandbox, grants, credential broker, per-platform isolation ---------
+# Machine-readable encoding of Requirements §6 Security. Operator-controlled: a
+# project repository may not name a command, credential source or tool endpoint.
+sandbox:
+  per_task: create-per-task-and-discard-on-close
+  platform_isolation: linux-in-container
+  write_scope: workspace-only
+  credential_broker: broker-outside-sandbox
+  secret_scan_on_exit: true
+  audit_log: runner-owned-and-unmodifiable
+  violation_coordinator: runner-protected
+  untrusted_label_inherited: true
+grant_default:
+  tools: [workspace-fs, sandbox-shell]
+  network: deny
+  credentials: none
+grants:
+  reproduce:            { network: deny, credentials: none, untrusted_inputs: [report-artifacts] }
+  separate-defects:     { network: deny, credentials: none }
+  dedupe:               { network: deny, credentials: none }
+  classify:             { network: deny, credentials: none }
+  classify-indirect:    { network: deny, credentials: none }
+  assess-finding:       { network: research-allowlist, credentials: none, untrusted_inputs: [release-notes] }
+  group-updates:        { network: deny, credentials: none, untrusted_inputs: [release-notes] }
+  implement:            { network: deny, credentials: none }
+  protect-tests:        { network: deny, credentials: none }
+  verify-done:          { network: deny, credentials: none }
+  adversarial-review:   { network: deny, credentials: none }
+  merge:                { gated: crosses-out-of-sandbox, credentials: broker }
+
+# --- Budgets -----------------------------------------------------------
+budgets:
+  period: monthly
+  ledger_attribution: step-run
+  budget_refusal:
+    alarm: budget-exhausted
+    pause_graphs: feeding-ready-for-implementation
+    unpause:
+      when_reported_by_provider: true
+      read_reset_from: ["/key/info model_max_budget_usage[].budget_reset_at",
+                        "/key/info top-level budget_reset_at",
+                        "litellm_api_key_budget_remaining_hours_metric"]
+      otherwise: manual
+    match_signal_on: error_type
+    metering_needs_database: true
+    period_from_reset_not_calendar: true
+    reservation: enabled
+    free_models_skip_checks: true
+  projects:
+    sofa:
+      soft_limit_usd: operator.soft_limit_usd
+      hard_limit_usd: operator.hard_limit_usd
+      pool: shared-across-all-work-classes   # §1j reserves by class only in the full factory; one pool here
+  step_reservations: operator.budget_classes
+  on_metering_unavailable: pause-and-notify
+  providers:
+    strata:
+      kind: flat-rate
+      metering: [tokens, iterations]
+      concurrency_max: 1
+      model: operator.strata_model
+    copilot:
+      kind: subscription
+      tiers: [cheap, medium, expensive]
+      variants_and_rates: operator.copilot_variants
+
+# --- Scheduling --------------------------------------------------------
+scheduling:
+  selection: { eligible: unblocked and within budget and resource limits, order: [priority, oldest-first-within-priority] }
+  concurrency:
+    per_project: 1
+    per_queue: 1
+    per_provider: { strata: 1, copilot: 1 }
+    per_resource: { git_host: 1 }
+  agent_pool: { min: 0, max: 1 }
+  triggers:
+    - { kind: ready-work, processes: all, also_on_startup: true }
+    - { kind: gate-resolved-or-expired, action: reevaluate-waiters }
+    - { kind: schedule, processes: [ktlo-producer, refactoring-producer, self-improvement], note: not scheduled in this build }
+    - { kind: event, name: cve-match, processes: [ktlo-producer], note: a matching CVE files a ktlo item labelled sofa:cve at once }
+  pause: manual
+  resource_limits: operator.host_limits
+  retention_and_backup: operator.recovery_limits
+
+# --- Not built in this profile -----------------------------------------
+absent:
+  - >-
+    external processes 1a-1e: no GitHub/Codeberg/Jira adapter, sanitizer or
+    quarantine. All input is trusted internal work; an internal item derived from
+    untrusted content still inherits sofa:untrusted.
+  - >-
+    the agent message board (Ask the Expert) and the Workbench human inbox: M2.
+    Decisions and risk approvals are answered manually in Beads.
+  - >-
+    merge queue and hosted CI (Gaps G3, G4): merge runs as one serialized compute
+    step; the merge metric is the local lint, type-check and unit-suite pass on the
+    candidate revision, then a manual approval.
+  - >-
+    the scheduled producers are declared but not scheduled here: a trigger engine
+    and the compute steps (scan-toolchain, gather-statistics, scan-retrospectives)
+    have no implementation yet, so ktlo-producer, refactoring-producer and
+    self-improvement bind no work until they do. See the gaps in Process Definition.md §7.
+  - >-
+    project memory repository (§7) and the measured-threshold records (§6.16): the
+    classify steps record their criteria and evidence, but no memory graph or
+    threshold store is populated yet.

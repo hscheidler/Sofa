@@ -3,18 +3,22 @@
 import argparse
 from importlib import metadata
 from pathlib import Path
-from shutil import copyfile
 
 
 def install(source, prefix):
     lib = prefix / "libexec/sofa"
     share = prefix / "share/sofa"
 
-    def put(src, dst, mode=0o644):
+    def put(src, dst, mode=0o644, *, lf=False):
         dst.parent.mkdir(parents=True, exist_ok=True)
         if dst.is_symlink():
             raise ValueError(f"refusing to overwrite symlink {dst}")
-        copyfile(src, dst)
+        data = src.read_bytes()
+        if lf:
+            # The launcher and shell entry points run on Linux; a CRLF shebang breaks them
+            # when the source is checked out on Windows.
+            data = data.replace(b"\r\n", b"\n")
+        dst.write_bytes(data)
         dst.chmod(mode)
 
     for src in (source / "sofa").glob("*.py"):
@@ -27,7 +31,8 @@ def install(source, prefix):
                 (file.parts[0].endswith(".dist-info") and ("license" in str(file).lower() or file.name == "METADATA"))):
             put(yaml.locate_file(file), lib/file)
     for src in (source / "Project Configuration").glob("*.yaml"):
-        if src.name in {"process.mvp.yaml", "estimate-bands.yaml", "priority.yaml", "risk.yaml", "severity.yaml"}:
+        if src.name in {"process.mvp.yaml", "process.sofa.yaml", "estimate-bands.yaml", "priority.yaml",
+                        "risk.yaml", "severity.yaml"}:
             put(src, share / "config" / src.name)
     for group in ("Process Skill Drafts", "Review Skill Drafts", "Smell Mapping Skill Drafts"):
         for src in (source / group).glob("*/SKILL.md"):
@@ -39,7 +44,7 @@ def install(source, prefix):
     put(source / "defaults/static.json", share / "models/static.json")
     put(source / "defaults/planner-timing.json", share / "models/planner-timing.json")
     put(source / "gateway/strata.yaml", share / "gateway/strata.yaml")
-    put(source / "bin/sofa", prefix / "bin/sofa", 0o755)
+    put(source / "bin/sofa", prefix / "bin/sofa", 0o755, lf=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,114 @@
+---
+name: implement-sofa
+description: Implement one task in the Sofa code base inside its isolated workspace, satisfying every done criterion the task and its batched tasks carry, without editing a test to pass and without touching the delivery process.
+---
+
+# Implement the task
+
+Carry out exactly one task in the Sofa code base, in the workspace this task was
+given. The change is the deliverable; the verification steps after this one are
+not yours to satisfy by making them easier. Work discovered on the way is filed
+as a new work item, not fixed here.
+
+The runner injects the Project vocabulary block: the risk level's effects, the
+cost band and its iteration limit, and the project's configured checks
+(`project_checks.sofa`: `ruff`, `mypy`, the unit suite). Work within those.
+
+This skill holds no project fact. The project supplies them through its
+**project memory** — the runner injects the memory entries this step declares
+(`project_memory`), which are held as Beads memories (`bd recall`), not in an
+AGENTS.md file. Each memory entry records its source task and step run.
+Read them before relying on anything you think they carry. When the code
+disagrees with a memory entry, the code wins; record the conflict as a memory
+update, and treat a fact that is in neither as missing configuration to report,
+not a fact to assume. That is what makes this skill reusable: the same
+instructions drive any project, and its own project memory decides what it is
+built with and how it is checked.
+
+1. Read the hand-over blocks in this order: the plan and the task's work
+   description, the done criteria with the check each is bound to, the guards
+   this task must keep green and the wrong change each was written against, the
+   other tasks this change finishes together and their criteria, and the
+   failures the last round reported. Work from the criteria, never from the
+   summary of a previous attempt.
+
+2. Confirm what the workspace holds before you change anything: the base
+   commit, the state of the test set, and that the guards are green here. A
+   guard that is red in this workspace is not yours to fix: stop and report it
+   as the sensor being wrong, because every later judgement depends on it.
+
+3. Read the code the plan says the change touches, and its callers, before
+   writing it. If the code or the criteria contradict the plan or the design,
+   do not improvise a new design: record the conflict, name the option you
+   would take and what it would cost, and post an Ask a Human request. The
+   design is not yours to change.
+
+4. Implement each task in the plan's dependency order. For each, state which of
+   its criteria this change is meant to satisfy. A batch is not done until every
+   task in it can be checked against this change, so a change that satisfies the
+   first task and ignores the others is not complete.
+
+5. Stay inside the promised boundary. Unless the plan says otherwise: public
+   functions, module boundaries and caller-visible behaviour stay as designed,
+   no new import cycle is added between modules, unrelated files are not
+   reformatted, and no drive-by cleanup of something you noticed gets folded
+   in: that becomes a new item. A change to a ledger schema, the process
+   profile format or a step's data contract is a design decision at the top of
+   the risk scale, not an improvement you may make in passing.
+
+6. Tests are sensors, never the thing you change to make work pass.
+   - never edit an assertion, delete a test, add a `skip`/`xfail`, widen a
+     tolerance, relax an input, or change a fixture to make a check pass
+   - a protected test — one that encodes a done criterion or a regression guard
+     — may not be touched at all, no matter what the plan says
+   - where the plan or the cost band says a test must change, change it, and
+     record every edit with the reason it needed and whether it is protected
+   - if the only way to make a check pass is changing the check, stop and
+     report that the change is wrong: do not report the change as done
+
+7. Run the project's own checks (`ruff`, `mypy`, the unit suite) with all checks
+   enabled, and treat a diagnostic as a defect, not as noise. Fix it; do not
+   silence it, do not add a `# noqa`/`type: ignore` to hide it, do not change a
+   configuration file to narrow what is checked, and never widen what the
+   sandbox may run or reach in order to satisfy a check. A lint or type report
+   you left standing is a finding you must report, not something to mention in
+   prose as "known".
+
+8. Determinism and safety discipline is what this project's checks exist to
+   catch: no reliance on dict ordering where order matters, no unvalidated path
+   or label built from work-item text, no secret or credential written to a log
+   or a prompt, no command from a model response executed, and no change that
+   makes a refusal, a pause or a metered request silently succeed.
+
+9. Data discipline: where the change touches persisted state — the SQLite
+   ledger, a Beads record, a step transcript or a frozen input — existing data
+   must still read and replay. Say which fixture or test you checked that
+   against, and name it unresolved when you could not.
+
+10. Use the step's iteration budget. The runner also reports the corrective
+    round and the task's risk-based cap; when you cannot finish, stop and report
+    what remains and what you tried that did not work, so the next round does
+    not repeat it. Do not spend the remaining budget on a different design.
+
+11. Do not verify: do not run the loop's sensors to declare success, and never
+    report a criterion as met because you believe it is. The next steps run the
+    checks under a different model and measure what you claim.
+
+12. Do not deliver: do not merge, do not push, do not open or comment on a pull
+    request, do not touch the delivery branch or another workspace. The change
+    stays in this workspace until the merge step takes it.
+
+13. File every other defect, other task, and every part of this work that
+    belongs to another process — diagnostics, operations, refactoring — as a new
+    work item with its evidence, its queue, and the link to this task.
+
+Return a structured result: the change as files and functions touched with what
+each one is for, per task its state (changed, unchanged with reason) and which
+criteria this change is meant to satisfy, every test you touched with its reason
+and whether it is protected, the checks you ran with what they produced, the
+diagnostics still standing, the promises from the design and how this change
+keeps each, the items you filed with queue and link type, and the questions you
+could not answer from the code base. Report coverage: what you read, what you
+ran, and what you could not reach. Append the retrospective and hand-over block:
+the hand-over names what the verification steps must check, never what they must
+believe.

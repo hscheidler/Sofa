@@ -70,6 +70,53 @@ def selection(repo):
     return cfg, source, shared
 
 
+def workflow_path(referrer, ref):
+    if not isinstance(ref, str) or not ref or ref.startswith("/") or ".." in Path(ref).parts:
+        raise ValueError("expected a workflow filename or shared: reference")
+    if ref.startswith("shared:"):
+        return local_file(WORKFLOWS, ref.removeprefix("shared:"))
+    return local_file(referrer.parent, ref)
+
+
+def resolve_workflow(path, seen=()):
+    """Resolve a workflow selection, following `extends` so a project customizes a
+    shared default instead of copying it: a later edit to the default reaches every
+    project that extends it. `processes` may be replaced, or adjusted with `include`
+    and `exclude`; `profile`/`planner` and other keys override the base."""
+    if path in seen:
+        raise ValueError(f"workflow extends cycle: {path}")
+    data = read_json(path)
+    if not isinstance(data, dict):
+        raise ValueError(f"workflow must be an object: {path}")
+    data = dict(data)
+    parent = data.pop("extends", None)
+    if parent is None:
+        return data
+    merged = resolve_workflow(workflow_path(path, parent), (*seen, path))
+    for key in ("profile", "planner"):
+        if key in data:
+            merged[key] = data.pop(key)
+    for extra in data.pop("include", []):
+        if extra not in merged.get("processes", []):
+            merged.setdefault("processes", []).append(extra)
+    exclude = set(data.pop("exclude", []))
+    if "processes" in data:
+        merged["processes"] = data.pop("processes")
+    if "processes" in merged:
+        merged["processes"] = [p for p in merged["processes"] if p not in exclude]
+    merged.update(data)
+    return merged
+
+
+def load_workflow(repo):
+    """The resolved workflow selection for a project: (config, template, shared)."""
+    cfg, source, shared = selection(repo)
+    spec = resolve_workflow(source)
+    if "processes" in spec and (not isinstance(spec["processes"], list) or not spec["processes"]):
+        raise ValueError("workflow selects no processes")
+    return cfg, spec, shared
+
+
 def classifier_headers(private):
     name = "classifier-gateway.key"
     if not os.path.lexists(private/name):
