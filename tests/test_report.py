@@ -35,7 +35,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("3× claim or source changed", text)
         self.assertIn("Provider", text)
         self.assertIn("strata", text)
-        self.assertIn("total: 11 requests, $2.0000", text)
+        self.assertIn("Total", text)          # the total is a row in the table, not a separate line
+        self.assertIn("$2.0000", text)
 
 
 if __name__ == "__main__":

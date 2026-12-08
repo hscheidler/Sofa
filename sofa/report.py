@@ -154,7 +154,9 @@ def render(data):
         lines += ["", "COST BY PROVIDER / MODEL"]
         rows = [[c["provider"], c["model"], str(c["requests"]), str(c["tokens"]),
                  "$%.4f" % (c["pico_usd"] / 1e12)] for c in ledger["cost"]]
+        rows.append(["Total", "", str(ledger.get("requests", 0)),
+                     str(sum(c["tokens"] for c in ledger["cost"])),
+                     "$%.4f" % (ledger.get("spent_pico_usd", 0) / 1e12)])
         lines += ["  " + row for row in
                   _table(["Provider", "Model", "Requests", "Tokens", "Cost"], rows, right=(2, 3, 4))]
-        lines.append(f"  total: {ledger.get('requests', 0)} requests, ${ledger.get('spent_pico_usd', 0) / 1e12:.4f}")
     return "\n".join(lines)
