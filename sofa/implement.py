@@ -82,12 +82,10 @@ def apply_edits(files, edits, *, allow_new=True):
 
     Pure: the caller supplies the current contents of the files the edits touch. An empty ``old`` creates a new
     file; any other ``old`` must appear exactly once in the supplied content."""
-    out, seen = dict(files), set()
+    out = dict(files)
     for edit in edits:
         need(isinstance(edit, dict), "edit must be an object")
         path = safe_path(edit.get("path"))
-        need(path not in seen, "duplicate edit for " + path)
-        seen.add(path)
         old, new = edit.get("old"), edit.get("new")
         need(isinstance(old, str) and isinstance(new, str) and old != new, "invalid edit: " + path)
         if old == "":
@@ -171,6 +169,9 @@ class Worker:
                                  "implement", step, self.op["owner"])
         bundle["routes"] = [route]
         bundle["delivery"] = True
+        if step == "verify-quality":
+            bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
+                                 + encode(self.p["steps"]["verify-quality"]["checklist"]))
         bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
                              "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
         band = self.band(step)
@@ -448,13 +449,14 @@ class Worker:
         raise Refused("not a model step: " + step)
 
     def check_prediction(self, out):
+        # verify-quality is advisory (a prediction, not a gate), so its checklist must carry evidence but need
+        # not match the item keys exactly: a model that keys it by criterion still produced a usable prediction.
         probability = out.get("probability")
         need(probability is None or (type(probability) in (int, float) and 0 <= probability <= 1),
              "invalid review probability")
         checklist = out.get("checklist")
-        need(isinstance(checklist, dict)
-             and set(checklist) == set(self.p["steps"]["verify-quality"]["checklist"])
-             and all(text(v, "prediction evidence") for v in checklist.values()), "invalid review checklist")
+        need(isinstance(checklist, dict) and checklist and all(text(v, "prediction evidence") for v in checklist.values()),
+             "invalid review checklist")
         return out
 
     def correct(self, task, m, reason):

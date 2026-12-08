@@ -42,6 +42,12 @@ class EditTests(unittest.TestCase):
                               [{"path": "a.py", "old": "return 1", "new": "return 2"}])
         self.assertEqual(updated["a.py"], "def f():\n    return 2\n")
 
+    def test_apply_edits_applies_several_edits_to_one_file_in_order(self):
+        out = apply_edits({"a.py": "one\ntwo\n"},
+                          [{"path": "a.py", "old": "one", "new": "1"},
+                           {"path": "a.py", "old": "two", "new": "2"}])
+        self.assertEqual(out["a.py"], "1\n2\n")
+
     def test_apply_edits_rejects_ambiguous_overwrite_and_secret(self):
         with self.assertRaises(Refused):                     # old appears twice
             apply_edits({"a.py": "x\nx\n"}, [{"path": "a.py", "old": "x", "new": "y"}])
