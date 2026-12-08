@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 from pathlib import Path, PurePosixPath
+from urllib.error import HTTPError
 
 from .delivery import check_verification
 from .gateway import NotDispatched, local_json
@@ -501,14 +502,19 @@ class Worker:
         if not (remote and token):
             info["note"] = "no forge token (operator.json forge_token_file or SOFA_FORGE_TOKEN)"
             return info
-        url = f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}/pulls"
+        api = f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+        headers = {"Authorization": "token " + token, "Accept": "application/json"}
         try:
-            data, _ = local_json(url, {"Authorization": "token " + token},
+            data, _ = local_json(api + "/pulls", headers,
                                  {"head": branch, "base": self.op.get("forge_base_branch", "main"),
                                   "title": task["title"], "body": self.review_body(task, m)}, 30)
             info.update(opened=True, number=data.get("number"), url=data.get("html_url"))
-        except Exception as exc:
-            info["note"] = f"{type(exc).__name__}: {exc}"
+        except HTTPError as exc:
+            if exc.code == 409:  # a retry of a round that already opened the pull request
+                info.update(opened=True, note="pull request already open")
+            else:
+                # A misconfigured or under-scoped token must be visible, not a silently pushed branch.
+                raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, exc.read()[:200])) from exc
         return info
 
     def review_body(self, task, m):
@@ -538,9 +544,14 @@ class Worker:
         if token := os.environ.get("SOFA_FORGE_TOKEN"):
             return token.strip()
         name = self.op.get("forge_token_file")
-        if name and Path(name).is_file():
-            return Path(name).read_text(encoding="utf-8").strip()
-        return None
+        if not name:
+            return None
+        path, uid = Path(name), os.getuid() if hasattr(os, "getuid") else None
+        info = path.stat()
+        if (not path.is_file() or path.is_symlink() or (uid is not None and info.st_uid != uid)
+                or info.st_mode & 0o077):
+            raise Refused(f"forge token file must be a private regular file you own (mode 600): {path}")
+        return path.read_text(encoding="utf-8").strip()
 
     # --- projection ----------------------------------------------------------------------
     def project(self, task, m, nxt, *, parked=False):
