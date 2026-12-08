@@ -67,10 +67,10 @@ def steps(repo, cfg, template):
               for key, path in files.items() if key.endswith("/SKILL.md")}
     result = {}
     for proc in p["processes"]:
-        # The project controller schedules single-queue, model-only planning steps. Delivery
-        # processes (a list of input queues) and scheduled producers (no queue, compute steps)
-        # are driven by the delivery runner or a trigger engine, not from here.
-        if proc["name"] not in template["processes"] or not isinstance(proc.get("in"), str):
+        # The project controller schedules single-queue, model-only planning steps. The implementation
+        # process is built below; validate-and-merge and the scheduled producers are not scheduled here.
+        if (proc["name"] not in template["processes"] or proc["name"] in ("implement", "validate-and-merge")
+                or not isinstance(proc.get("in"), str)):
             continue
         for step in (s.strip() for s in proc["graph"].split("->")):
             spec = p["steps"].get(step)
