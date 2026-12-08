@@ -308,6 +308,28 @@ class Promoter(Worker):
             args += ["--remove-label", label]
         self.store.native(*args)
         self.store.native("close", task["id"], "--reason", reason)
+        self.complete_parent(task, m)
+
+    def complete_parent(self, task, m):
+        """When the last of an entry's planned tasks closes, close the work item too: otherwise the entry
+        lingers open, `completed` under-counts, and a dependent that waits on the entry never unblocks."""
+        parent = m.get("parent")
+        if not parent:
+            return None
+        try:
+            entry = self.store.issue(parent)
+        except Exception as exc:
+            self.log("implement.parent_check_failed", issue=parent, error=str(exc))
+            return None
+        planned = (entry.get("metadata", {}).get("sofa") or {}).get("planned_tasks") or []
+        if not planned or entry["status"] == "closed":
+            return None
+        if any(self.store.issue(child)["status"] != "closed" for child in planned):
+            return None
+        self.store.native("close", parent, "--reason",
+                          f"All {len(planned)} planned tasks completed (last {task['id']})")
+        self.log("implement.entry_completed", issue=parent, tasks=len(planned), last=task["id"])
+        return parent
 
     def cleanup(self, m):
         """Remove the task's worktree and branch once the change needs no further work."""

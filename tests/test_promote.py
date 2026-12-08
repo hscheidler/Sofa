@@ -9,12 +9,16 @@ OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.
 
 
 class FakeStore:
-    def __init__(self):
+    def __init__(self, issues=None):
         self.calls = []
+        self.issues = issues or {}
 
     def native(self, *args):
         self.calls.append(args)
         return "{}"
+
+    def issue(self, iid):
+        return self.issues[iid]
 
 
 def promoter(store=None):
@@ -146,6 +150,29 @@ class DecisionTests(unittest.TestCase):
     def test_reject_without_a_finding_becomes_blocked(self):
         self.assertEqual(promoter().decide({"p": report("reject", [])}, ["p"])[0], "gate")
         self.assertEqual(promoter().decide({"p": report("blocked", [])}, ["p"])[0], "gate")
+
+
+class WorkItemTests(unittest.TestCase):
+    def entry(self, *tasks):
+        return {"sofa-1": {"id": "sofa-1", "status": "open",
+                           "metadata": {"sofa": {"planned_tasks": list(tasks)}}}}
+
+    def test_the_last_task_closes_the_work_item(self):
+        store = FakeStore({**self.entry("t1", "t2"),
+                           "t1": {"id": "t1", "status": "closed"}, "t2": {"id": "t2", "status": "closed"}})
+        self.assertEqual(promoter(store).complete_parent({"id": "t2"}, {"parent": "sofa-1"}), "sofa-1")
+        self.assertEqual(store.calls[-1][:2], ("close", "sofa-1"))
+
+    def test_an_open_task_keeps_the_work_item_open(self):
+        store = FakeStore({**self.entry("t1", "t2"),
+                           "t1": {"id": "t1", "status": "closed"}, "t2": {"id": "t2", "status": "open"}})
+        self.assertIsNone(promoter(store).complete_parent({"id": "t1"}, {"parent": "sofa-1"}))
+        self.assertEqual(store.calls, [])
+
+    def test_an_unplanned_entry_is_left_alone(self):
+        store = FakeStore({"sofa-1": {"id": "sofa-1", "status": "open", "metadata": {"sofa": {}}}})
+        self.assertIsNone(promoter(store).complete_parent({"id": "t1"}, {"parent": "sofa-1"}))
+        self.assertEqual(store.calls, [])
 
 
 if __name__ == "__main__":

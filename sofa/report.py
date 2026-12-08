@@ -91,7 +91,7 @@ def build(store, ledger_path, log_dir, project):
     return dict(
         project=project, date=f"{now.month}/{now.day}/{now.year}",
         beads=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
-        completed=len(closed), tasks=len(tasks),
+        completed=len(closed), tasks=len(tasks), tasks_completed=sum(1 for r in tasks if r["status"] == "closed"),
         input_queues=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
         internal=dict(
             ready_for_implementation=sum(1 for r in issues if "sofa:q-ready-for-implementation" in _labels(r)),
@@ -130,7 +130,8 @@ def render(data):
         f"SOFA REPORT for {data.get('project', '?')}, {data.get('date', '?')}",
         "=" * 52,
         f"incoming {data['incoming']}   backlog {data['backlog']}   "
-        f"completed {data['completed']}   generated tasks {data['tasks']}",
+        f"completed {data['completed']}   generated tasks {data['tasks']} "
+        f"({data.get('tasks_completed', 0)} closed)",
         "",
         "INPUT QUEUES (accepted new beads, by work class)",
         "  " + _pairs(data["input_queues"]),
