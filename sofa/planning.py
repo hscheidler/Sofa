@@ -251,6 +251,7 @@ def checked_output(pin, item, output, ctx):
             t["assessment"] = assessment(policy, "operations", t["assessment"])
             need(plannable(t["assessment"]), "diagnostic lacks an assessed classification")
     elif step.startswith("classify"):
+        need(isinstance(output.get("assessment"), dict), "assessment must be an object")
         raw = dict(output["assessment"])
         if raw.get("performance_only") is True:
             measured = ctx.get("observation", {}).get("measurement")
