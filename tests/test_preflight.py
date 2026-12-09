@@ -97,6 +97,43 @@ class ConfigTests(unittest.TestCase):
         del omitted["layout"]["tools"]
         self.assertIn("operator.layout.tools", "\n".join(blockers(p, omitted, capacity)))
 
+    def test_project_retention_is_optional_and_validated(self):
+        p, _ = load_profile()
+        capacity = {"cpu": 2, "memory": 120, "disk": 230}
+        base = bindings()
+        self.assertEqual(blockers(p, base, capacity), [])
+        self.assertEqual(blockers(p, {**base, "project_retention": None}, capacity), [])
+        disabled = {"enabled": False, "keep_count": None, "max_age": None}
+        self.assertEqual(blockers(p, {**base, "project_retention": disabled}, capacity), [])
+        self.assertEqual(blockers(p, {**base, "project_retention": {
+            "enabled": True, "keep_count": 3, "max_age": "30d"}}, capacity), [])
+        self.assertEqual(blockers(p, {**base, "project_retention": {"enabled": True}}, capacity), [])
+        self.assertEqual(blockers(p, {**base, "project_retention": {
+            "enabled": None, "keep_count": None, "max_age": None}}, capacity), [])
+        for bad, expected in (
+            ({"enabled": True, "keep_count": -1}, "invalid operator.project_retention.keep_count"),
+            ({"enabled": True, "max_age": "5y"}, "invalid operator.project_retention.max_age"),
+            ({"enabled": "yes", "keep_count": 3}, "invalid operator.project_retention.enabled"),
+            ({"enabled": False, "unexpected": None}, "invalid operator.project_retention.unexpected"),
+            ({"enabled": False, "keep_count": 1},
+             "invalid operator.project_retention: disabled retention must not set keep_count or max_age"),
+            ({"enabled": False, "max_age": "30d"},
+             "invalid operator.project_retention: disabled retention must not set keep_count or max_age"),
+        ):
+            with self.subTest(bad=bad):
+                reasons = "\n".join(blockers(p, {**base, "project_retention": bad}, capacity))
+                self.assertIn(expected, reasons)
+        for bad in (5, "yes", [30, "d"]):
+            with self.subTest(bad=bad):
+                reasons = "\n".join(blockers(p, {**base, "project_retention": bad}, capacity))
+                self.assertEqual(reasons, "invalid operator.project_retention")
+        referencing = json.loads(json.dumps(p))
+        referencing["fixture"] = {"retention": "operator.project_retention"}
+        self.assertNotIn("invalid profile binding: operator.project_retention",
+                         "\n".join(blockers(referencing, base, capacity)))
+        self.assertNotIn("invalid profile binding: operator.project_retention",
+                         "\n".join(blockers(referencing, {**base, "project_retention": None}, capacity)))
+
     def test_broken_graph_effect_and_skill_block_static_validation(self):
         from sofa.profile import validate_profile
         voc = {}
