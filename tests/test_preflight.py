@@ -198,6 +198,17 @@ class ConfigTests(unittest.TestCase):
                 intake["out_by_class"]["other"] = terminal
                 validate_profile(profile, voc)
 
+    def test_inside_chufu_raises_when_dockerenv_file_is_missing(self):
+        from sofa.sandbox import InsideChufu
+        # Characterization guard: with no /.dockerenv file the matching
+        # checkout path must still be rejected, so removing the dockerenv
+        # disjunct at sofa/sandbox.py:52 or rewriting the message fails here.
+        with patch.object(Path, "is_file", autospec=True, return_value=False):
+            with self.assertRaisesRegex(
+                    ValueError,
+                    "expected the Chufu devcontainer and /workspaces/b-tree checkout"):
+                InsideChufu("/workspaces/b-tree")
+
 
 class PreviewTests(unittest.TestCase):
     def test_two_previews_only_read_snapshot_and_capacity(self):
