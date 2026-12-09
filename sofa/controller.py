@@ -14,6 +14,7 @@ import sqlite3
 import struct
 import subprocess
 import sys
+import threading
 import time
 from contextlib import ExitStack, nullcontext, redirect_stderr
 from dataclasses import dataclass
@@ -34,6 +35,7 @@ MAX_ATTEMPTS = 3
 MAX_DEFERRALS = 6
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, BeadsError, sqlite3.Error, subprocess.SubprocessError)
+SHUTDOWN_IN_PROGRESS = "shutdown in progress"
 
 
 def workflow(path, repo):
@@ -184,6 +186,34 @@ def stop_controller(repo, current, force=False):
         print("Interrupting the active step and stopping its workers.", file=sys.stderr, flush=True)
         result = request(repo, {**target, "stop": "force"})
     return result or {"state": "stopped"}
+
+
+def blocked_state(current):
+    """The phrase a lifecycle caller must report instead of touching a draining controller, or None.
+    Once a shutdown has begun, a second shutdown, a launch or a status reports this one phrase rather
+    than re-driving the drain or describing a half-shut-down system."""
+    if isinstance(current, dict) and current.get("state") in ("draining", SHUTDOWN_IN_PROGRESS):
+        return SHUTDOWN_IN_PROGRESS
+    return None
+
+
+def launching(repo):
+    """True while another process holds the project launch lock: a launch is between its first write
+    and a ready controller. Status must not describe that half-built system as if it were stopped."""
+    try:
+        import fcntl
+    except ImportError:  # A host without POSIX locks has no unix-socket controller to report on either.
+        return False
+    lock = state_dir(repo)/"launch.lock"
+    if not lock.exists():
+        return False
+    with lock.open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+        fcntl.flock(handle, fcntl.LOCK_UN)
+    return False
 
 
 def _retry_attempt(label, prefix, *, issue, step):
@@ -446,17 +476,27 @@ class Controller:
         self.last_blocker = None
         self.awake_at = 0
         self.awake = []
+        self.force = False
+        # The listener is served from a second thread (see serve()): a long advance() must not make a
+        # read-only status request wait or time out. Only the worker and availability maps and the waiter
+        # list cross threads, so a narrow lock guards those; draining/error/force are single assignments.
+        self.lock = threading.Lock()
+        self.waiters = []
+        self.listener = None
 
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
         # deferral must not linger in the status as if it were still blocking that model.
         now = time.monotonic()
+        with self.lock:
+            workers = list(self.workers.values())
+            deferred = list(self.unavailable.items())
         unavailable = {model: "%s (retry in %ds)" % (reason, max(0, int(until - now)))
-                       for model, (until, reason) in self.unavailable.items() if until > now}
+                       for model, (until, reason) in deferred if until > now}
         return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
                     log=self.env["SOFA_CONTROLLER_LOG"], step_logs=self.env["SOFA_STEP_LOG_DIR"],
                     uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
-                    active_steps=[w.info for w in self.workers.values()],
+                    active_steps=[w.info for w in workers],
                     **({"unavailable_models": unavailable} if unavailable else {}))
 
     def cancel(self):
@@ -499,7 +539,8 @@ class Controller:
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)
-        del self.workers[iid]
+        with self.lock:
+            del self.workers[iid]
 
     def ordered_steps(self):
         """The first eligible step receives the slot. Command workflows keep their configured order. Chufu
@@ -514,7 +555,8 @@ class Controller:
             # The provider reported its daily budget as spent: treat the remaining budget as zero until the reset.
             Ledger(state_dir(self.repo)/"ledger.db").exhaust_model(model, reset, reason)
             seconds = max(seconds, reset - time.time())
-        self.unavailable[model] = (time.monotonic()+seconds, reason)
+        with self.lock:
+            self.unavailable[model] = (time.monotonic()+seconds, reason)
         activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))
 
     def enforce_daily_budgets(self):
@@ -534,7 +576,8 @@ class Controller:
                     spent = midnight, reason
                     activity("model.budget_exhausted", model=model, used=used, limit=limit, reset_at=midnight)
             if spent:
-                self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
+                with self.lock:
+                    self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
 
     def ledger_gate(self):
         """A paused (or otherwise blocked) ledger is a normal "stop dispatching" state, not a controller fault:
@@ -579,7 +622,8 @@ class Controller:
                 # A bug here must not kill the controller and orphan every in-flight claim and reservation.
                 self.error = f"{type(exc).__name__}: {exc}"
                 activity("controller.paused", error=self.error, active=worker.info)
-                del self.workers[worker.info["issue"]]
+                with self.lock:
+                    del self.workers[worker.info["issue"]]
         if self.workers and time.monotonic() >= self.awake_at:
             # The managed Dolt proxy exits after 30 idle seconds, but a model turn can run for minutes. A worker
             # (in its own PID namespace) cannot restart it to publish, so keep it warm from here. The proxy samples
@@ -657,7 +701,8 @@ class Controller:
             info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model)
             worker = Worker(info, time.monotonic() + spec["timeout_seconds"],
                             [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")])
-            self.workers[issue["id"]] = worker
+            with self.lock:
+                self.workers[issue["id"]] = worker
             activity("issue.claimed", **info, title=issue["title"])
             record(path, "issue.claimed", **info, title=issue["title"], workflow_version=version(self.steps),
                    skill=spec.get("skill"), skill_source=spec.get("skill_source"),
@@ -689,13 +734,66 @@ class Controller:
             self.idle = True
 
 
+def serve_clients(c, stop):
+    """Read control requests while the main loop supervises workers. One advance() can block for the
+    length of a bounded bd call, far longer than the client's status timeout, so answering status inline
+    would report a live controller as unresponsive and hide an in-progress shutdown. A stop request sets
+    the shared drain flags and hands the client to serve(), which replies once the workers have drained;
+    a stop that arrives after draining began is answered with `shutdown in progress` instead."""
+    while not stop.is_set():
+        try:
+            client, _ = c.listener.accept()
+        except TimeoutError:
+            continue
+        except OSError:
+            break
+        try:
+            client.settimeout(2)
+            our_peer(client)
+            with client.makefile("rb") as stream:
+                action = message(stream)
+            if isinstance(action, dict):
+                if action.get("pid") != os.getpid():
+                    send(client, {"state": "stopped", "reason": "original controller exited"})
+                    continue
+                watch = action.get("watch")
+                action = action.get("stop")
+            else:
+                watch = False
+            if action in ("shutdown", "force"):
+                if c.draining and action != "force":
+                    # A second graceful shutdown reports the state; a force stop is a deliberate
+                    # escalation (Ctrl-C) and still interrupts the workers already draining.
+                    send(client, {"state": SHUTDOWN_IN_PROGRESS})
+                    continue
+                c.force = c.force or action == "force"
+                c.draining = True
+                active = c.status()["active_steps"]
+                activity("controller.draining", mode=action, active=active[0] if active else None,
+                         active_steps=active)
+                # Register before acknowledging: a drain that finishes between the two must still find and
+                # notify this client, or it would wait for a "stopped" reply that never comes.
+                with c.lock:
+                    c.waiters.append(client)
+                if watch:
+                    send(client, {"state": "draining", "active_steps": active})
+                client = None
+            elif action == "status":
+                send(client, c.status())
+        except (ConnectionError, TimeoutError, PermissionError, ValueError):
+            pass  # A denied or disconnected client cannot change controller ownership.
+        finally:
+            if client is not None:
+                client.close()
+
+
 def serve(repo, env, profile, notify, listener_fd):
-    waiters = []
     with socket.socket(fileno=listener_fd) as listener:
         steps = workflow(profile, repo)
         if version(steps) != env["SOFA_LAUNCH_VERSION"]:
             raise ValueError("workflow changed during startup; rerun sofa launch")
         c = Controller(repo, env, steps)
+        c.listener = listener
         def drain(*_):
             c.draining = True
         signal.signal(signal.SIGTERM, drain)
@@ -704,44 +802,12 @@ def serve(repo, env, profile, notify, listener_fd):
         listener.settimeout(0.2)
         activity("controller.started", pid=os.getpid(), workflow_version=version(steps))
         notify(c.status())
+        stop = threading.Event()
+        responder = threading.Thread(target=serve_clients, args=(c, stop), daemon=True)
+        responder.start()
         try:
             while True:
-                force = False
-                try:
-                    client, _ = listener.accept()
-                except TimeoutError:
-                    pass
-                else:
-                    try:
-                        client.settimeout(2)
-                        our_peer(client)
-                        with client.makefile("rb") as stream:
-                            action = message(stream)
-                        if isinstance(action, dict):
-                            if action.get("pid") != os.getpid():
-                                send(client, {"state": "stopped", "reason": "original controller exited"})
-                                continue
-                            watch = action.get("watch")
-                            action = action.get("stop")
-                        else:
-                            watch = False
-                        if action in ("shutdown", "force"):
-                            active = c.status()["active_steps"]
-                            activity("controller.draining", mode=action, active=active[0] if active else None,
-                                     active_steps=active)
-                            c.draining = True
-                            force = action == "force"
-                            if watch:
-                                send(client, {"state": "draining", "active_steps": c.status()["active_steps"]})
-                            waiters.append(client)
-                            client = None
-                        elif action == "status":
-                            send(client, c.status())
-                    except (ConnectionError, TimeoutError, PermissionError, ValueError):
-                        pass  # A denied or disconnected client cannot change controller ownership.
-                    finally:
-                        if client is not None:
-                            client.close()
+                force = c.force
                 if not c.error or c.workers or force:
                     try:
                         c.advance(force)
@@ -752,11 +818,16 @@ def serve(repo, env, profile, notify, listener_fd):
                         activity("controller.paused", error=c.error, active=c.status()["active_steps"])
                 if c.draining and not c.workers:
                     break
+                time.sleep(0.1)  # Pace the poll loop now that accept() no longer does.
         finally:
+            stop.set()
+            responder.join(timeout=5)
             c.cancel()
             listener.close()
             activity("controller.stopped", pid=os.getpid(), error=c.error)
-            for peer in waiters:
+            with c.lock:
+                peers, c.waiters = list(c.waiters), []
+            for peer in peers:
                 try:
                     send(peer, {"state": "stopped", "error": c.error})
                 except ConnectionError:
@@ -800,6 +871,8 @@ def launch(repo, env, profile, step_logs, log, progress):
     with (config/"launch.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         current = request(repo, "status")
+        if blocked := blocked_state(current):
+            raise ValueError(blocked)
         progress("Checking --controller-log and --step-logs destinations")
         logfile = log_path(defaults["log"] if log is None else log, "--controller-log")
         folder = log_path(defaults["step_logs"] if step_logs is None else step_logs, "--step-logs")
@@ -896,12 +969,21 @@ def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=Non
     if action == "launch":
         result = launch(repo, env, profile, step_logs, log, progress)
     elif action == "shutdown":
-        result = stop_controller(repo, request(repo, "status"), force=force)
+        current = request(repo, "status")
+        if not force and (blocked := blocked_state(current)):
+            raise ValueError(blocked)          # --force may escalate a drain that is already under way
+        result = stop_controller(repo, current, force=force)
+        if not force and (blocked := blocked_state(result)):
+            raise ValueError(blocked)
     else:
         try:
             current = request(repo, "status")
         except (TimeoutError, ConnectionError, ValueError) as exc:
             current = dict(state="unresponsive", error=str(exc), active_steps=None, uptime_seconds=None)
+        if blocked := blocked_state(current):
+            raise ValueError(blocked)
+        if current is None and launching(repo):
+            raise ValueError("launch in progress")
         result = diagnostics(repo, env, profile, current)
     print(json.dumps(result, indent=2))
     return int(bool(result.get("error")) or any(not check["ok"] for check in result.get("health", {}).values()))
