@@ -1,6 +1,9 @@
 import json
+import sys
+import tempfile
 import unittest
-from unittest.mock import Mock
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 from sofa.decisions import classification_report, validate_task
 from sofa.ledger import Refused
@@ -59,6 +62,28 @@ class PlanningRules(unittest.TestCase):
         self.assertIn("tasks", schema["required"])
         blame = answer_schema({"step": "bisect-blame", "policy": {"ranks": {}}})["properties"]
         self.assertEqual({"decision", "evidence"}, set(blame) & {"decision", "evidence"})
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_an_unreproducible_item_closes_with_a_fallback_diagnostic(self):
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".beads").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                    "metadata": {"sofa": {"next_step": "diagnostic-coverage",
+                                          "reproduction": {"diagnostic_gaps": ["no provider field"],
+                                                           "reason": "the new test passes"}}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.return_value = item
+            pin = {"step": "diagnostic-coverage", "queue": "unreproducible-defects",
+                   "next": "closed-unsuccessful", "process": "unreproducible",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            with patch.object(planning, "child_task", return_value="diag-1") as create, \
+                    patch("sofa.decisions.release_task"):
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, {"tasks": []})
+            self.assertEqual(create.call_count, 1)
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["diagnostics"], ["diag-1"])
+            self.assertEqual(m["closure_reason"], "Not reproduced: the new test passes")
 
     def test_a_diagnostic_coverage_answer_may_omit_tasks(self):
         pin = {"step": "diagnostic-coverage", "policy": self.policy}
