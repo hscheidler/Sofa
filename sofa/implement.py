@@ -303,9 +303,13 @@ class Worker:
         return tree
 
     def tree_of(self, m):
-        tree = Path(m.get("impl", {}).get("tree", ""))
-        need(tree.is_dir(), "missing task worktree")
-        return tree
+        tree = (m.get("impl") or {}).get("tree")
+        need(bool(tree) and Path(tree).is_dir(), "missing task worktree")
+        return Path(tree)
+
+    def tree_exists(self, m):
+        tree = (m.get("impl") or {}).get("tree")
+        return bool(tree) and Path(tree).is_dir()
 
     def write(self, tree, edits):
         existing = {}
@@ -494,6 +498,9 @@ class Worker:
         m = task["metadata"]["sofa"]
         step = m.get("next_step")
         need(step in ORDER, "not an implementation cursor: " + repr(step))
+        if step != "worktree" and not self.tree_exists(m):
+            # A prior park or merge removed the worktree; recreate it before resuming mid-graph.
+            self.ensure_worktree(task, m)
         run = output = None
         nxt, parked = None, False
         if step == "worktree":

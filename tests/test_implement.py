@@ -97,6 +97,13 @@ class StepTests(unittest.TestCase):
         with self.assertRaises(Refused):
             w.route("verify-done")
 
+    def test_a_missing_or_none_worktree_is_a_clear_refusal(self):
+        w = worker()
+        self.assertFalse(w.tree_exists({"impl": {"tree": None}}))   # a park/merge set it to None
+        self.assertFalse(w.tree_exists({}))
+        with self.assertRaises(Refused):
+            w.tree_of({"impl": {"tree": None}})
+
     def test_normalize_touchpoint_strips_line_ranges_and_trailing_slashes(self):
         w = worker()
         self.assertEqual(w.normalize_touchpoint("sofa/controller.py:34,249-262"), "sofa/controller.py")
