@@ -27,7 +27,9 @@ class ReportTests(unittest.TestCase):
         for error in ("Refused: provider did not return plain assistant text",
                       "Refused: provider did not finish the answer (truncated or filtered)",
                       "ValueError: incomplete handover: expected an object",
-                      "Refused: unknown protection verdict"):
+                      "Refused: unknown protection verdict",
+                      "Refused: empty response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 200)",
+                      'Refused: non-JSON response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 502): "<html>"'):
             with self.subTest(error=error):
                 self.assertEqual(failure_class(error), "transient")
 

@@ -85,7 +85,14 @@ def local_json(url, headers, data, timeout, *, on_response=None):
             raw = response.read()
             if on_response:
                 on_response(response.status, raw)
-            return json.loads(raw), response.headers
+            # An empty or non-JSON body is an upstream fault, not a parse bug to surface as a bare JSONDecodeError:
+            # name it so a retry is the obvious response and callers can classify it.
+            if not raw:
+                raise Refused(f"empty response from {url} (HTTP {response.status})")
+            try:
+                return json.loads(raw), response.headers
+            except ValueError as exc:
+                raise Refused(f"non-JSON response from {url} (HTTP {response.status}): {raw[:120]!r}") from exc
     except HTTPError as exc:
         if on_response:
             with exc:

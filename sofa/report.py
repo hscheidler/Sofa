@@ -29,6 +29,7 @@ TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "u
              "timed out", "timeout", "connection", "did not return a single complete response",
              "did not return plain assistant text", "did not finish the answer",
              "incomplete handover", "unknown protection verdict",
+             "empty response", "non-json response",
              "stopped before completion", "project settings changed")
 
 
