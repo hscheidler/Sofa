@@ -34,9 +34,9 @@ SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSO
           "edits as exact literal substring replacements of the supplied content and never invent a file, a "
           "criterion or an item that was not supplied.")
 
-PROCESSES = ("implement", "validate-and-merge")
+PROCESSES = ("implement", "validate-and-merge", "internal-defect")
 # The steps whose answer an independent model must give: the implementer may not verify its own work.
-VERIFY = frozenset({"protect-tests", "verify-done", "verify-quality", "adversarial-review"})
+VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review"})
 ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
          "verify-done", "verify-quality", "review-prepare")
 MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality"})
@@ -44,6 +44,7 @@ MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done",
 # cannot drift into a shape the step cannot read.
 STEP_KEYS = {
     "related-tasks": ["related", "evidence"],
+    "reproduce": ["edits", "scenario", "expected", "observed", "diagnostic_gaps"],
     "protect-tests": ["verdict", "guards", "evidence", "edits"],
     "implement": ["edits"],
     "verify-done": ["integrity", "criteria"],
@@ -471,7 +472,7 @@ class Worker:
                    base=base, head=head, diff=self.git(tree, "diff", base, head))
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
-        if step in ("protect-tests", "implement"):
+        if step in ("protect-tests", "implement", "reproduce"):
             ctx["test_files"] = self.test_files(tree)
         if step == "implement":
             ctx["repo_files"] = self.repo_files(tree)
@@ -773,6 +774,58 @@ class Worker:
             raise Refused(f"forge token file must be a private regular file you own (mode 600): {path}")
         return path.read_text(encoding="utf-8").strip()
 
+    def reproduce(self, task):
+        """Reproduce one defect in a per-issue worktree: the model writes the minimal failing test, the runner runs
+        the project checks on it, and that executed result — not a model claim — is the reproduction verdict."""
+        m = task["metadata"]["sofa"]
+        need(m.get("next_step") == "reproduce", "not a reproduce cursor")
+        tree = self.ensure_worktree(task, m)
+        impl = m.setdefault("impl", {})
+        baseline = self.run_checks(tree)
+        impl["last_check"] = baseline
+        if not baseline["passed"]:
+            m["park_reason"] = "baseline checks failed: " + self.diagnostics(baseline)
+            return self.project_reproduce(task, m, None)
+        output, run = self.model_turn(task, "reproduce", self.context(task, m, "reproduce", tree),
+                                      process="internal-defect")
+        edits = output.get("edits") or []
+        need(edits, "reproduce returned no test")
+        self.write(tree, edits)
+        self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True))
+        after = self.run_checks(tree)
+        reproduced = not after["passed"]
+        impl["reproduction"] = dict(
+            status="reproduced" if reproduced else "not-reproduced",
+            reason="" if reproduced else "no test the model wrote fails on this revision",
+            test_ref=edits[0].get("path"), observation=self.diagnostics(after),
+            scenario=output.get("scenario"), expected=output.get("expected"), observed=output.get("observed"),
+            diagnostic_gaps=output.get("diagnostic_gaps") or [])
+        self.log("implement.reproduce", issue=task["id"], status=impl["reproduction"]["status"])
+        self.finalize(run, output)
+        return self.project_reproduce(task, m, "internal-defects" if reproduced else "unreproducible-defects")
+
+    def project_reproduce(self, task, m, nxt):
+        """Hand the reproduced defect to the defect planning graph, or an unreproducible one to its queue."""
+        remove = set(cursor_labels(task))
+        if nxt is None:
+            m["next_step"] = "parked"
+            add = {"sofa:q-failed-work"}
+        elif nxt == "unreproducible-defects":
+            m["next_step"] = "diagnostic-coverage"
+            add = {"sofa:q-unreproducible-defects", "sofa:next-diagnostic-coverage"}
+        else:
+            m["next_step"] = "bisect-blame"
+            add = {"sofa:q-internal-defects", "sofa:next-bisect-blame"}
+        task["metadata"]["sofa"] = m
+        args = ["update", task["id"], "--metadata", encode(task["metadata"]),
+                "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", "", "--status", "open"]
+        for label in sorted(remove - add):
+            args += ["--remove-label", label]
+        for label in sorted(add - remove):
+            args += ["--add-label", label]
+        self.store.native(*args)
+        return m["next_step"]
+
     # --- projection ----------------------------------------------------------------------
     def project(self, task, m, nxt, *, parked=False):
         remove = set(cursor_labels(task))
@@ -808,6 +861,8 @@ def plan(repo, private, log, path, process, step):
     need(process in PROCESSES, "unsupported implementation process: " + process)
     if process == "implement":
         need(step in ORDER, "unknown implementation step: " + step)
+    elif process == "internal-defect":
+        need(step == "reproduce", "unknown defect step: " + step)
     else:
         need(step in ("adversarial-review", "merge"), "unknown validation step: " + step)
     cfg, template, _ = load_workflow(repo)
@@ -823,6 +878,8 @@ def plan(repo, private, log, path, process, step):
              "lost implementation claim")
         if process == "implement":
             Worker(repo, private, store, ledger, op, p, files, versions, stamp, path, log).advance(task)
+        elif process == "internal-defect":
+            Worker(repo, private, store, ledger, op, p, files, versions, stamp, path, log).reproduce(task)
         else:
             from .promote import Promoter
             Promoter(repo, private, store, ledger, op, p, files, versions, stamp, path, log).validate(task)

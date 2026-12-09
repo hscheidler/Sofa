@@ -116,6 +116,14 @@ def steps(repo, cfg, template):
                 desc["model"] = op.get("verifier_model") or op["model"]
                 desc.update(skills[spec["skill"]])
             result["validate-and-merge." + step] = desc
+    if "internal-defect" in template["processes"]:
+        # reproduce creates a per-issue worktree and runs the project checks on the model's failing test, so it is
+        # a delivery step; the rest of the defect graph stays on the planning path.
+        proc, = [q for q in p["processes"] if q["name"] == "internal-defect"]
+        result["internal-defect.reproduce"] = dict(
+            type="task", timeout_seconds=max(4 * op["timeout"], 600), queue=proc["in"], cursor="reproduce",
+            process="internal-defect", stamp=stamp, delivery=True,
+            model=op.get("verifier_model") or op["model"], **skills[p["steps"]["reproduce"]["skill"]])
     return result
 
 
@@ -311,7 +319,7 @@ def main():
 
 def plan(repo, private, log, path):
     process, step = os.environ["SOFA_STEP"].split(".", 1)
-    if process in ("implement", "validate-and-merge"):
+    if process in ("implement", "validate-and-merge") or (process, step) == ("internal-defect", "reproduce"):
         from .implement import plan as implement_plan
         return implement_plan(repo, private, log, path, process, step)
     from .controller import ACTOR

@@ -220,5 +220,36 @@ class DeliveryResultTests(unittest.TestCase):
             result('{"decision": "unique", "evidence": "x"}', {"step": "dedupe"})
 
 
+def reproduce_task():
+    return {"id": "sofa-1", "labels": ["sofa:q-internal-defects", "sofa:next-reproduce"],
+            "metadata": {"sofa": {"next_step": "reproduce", "done_criteria": []}}}
+
+
+class ReproduceProjectionTests(unittest.TestCase):
+    def project(self, nxt):
+        store = FakeStore()
+        task = reproduce_task()
+        state = worker(store).project_reproduce(task, task["metadata"]["sofa"], nxt)
+        return state, store.calls[0]
+
+    def test_reproduced_hands_back_to_the_defect_graph(self):
+        state, argv = self.project("internal-defects")
+        self.assertEqual(state, "bisect-blame")
+        self.assertIn("sofa:next-bisect-blame", argv)
+        self.assertIn("sofa:next-reproduce", argv)          # the reproduce cursor is removed
+
+    def test_unreproduced_goes_to_the_unreproducible_queue(self):
+        state, argv = self.project("unreproducible-defects")
+        self.assertEqual(state, "diagnostic-coverage")
+        self.assertIn("sofa:q-unreproducible-defects", argv)
+        self.assertIn("sofa:q-internal-defects", argv)      # the defect queue is left
+        self.assertNotIn("sofa:next-bisect-blame", argv)
+
+    def test_a_park_frees_the_cursor(self):
+        state, argv = self.project(None)
+        self.assertEqual(state, "parked")
+        self.assertIn("sofa:q-failed-work", argv)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -77,7 +77,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     from .profile import load_yaml
     from .planning import CONTRACTS, PLANNING_PROCESSES
     from .delivery import DELIVERY_CONTRACTS
-    delivery = process in ("implement", "validate-and-merge")
+    delivery = process in ("implement", "validate-and-merge") or (process, step) == ("internal-defect", "reproduce")
     if process not in PLANNING_PROCESSES and not delivery:
         raise Refused("unsupported process")
     proc, = (proc for proc in p["processes"] if proc["name"] == process)
