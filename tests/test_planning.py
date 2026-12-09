@@ -31,6 +31,21 @@ class PlanningRules(unittest.TestCase):
                                                            "reversibility": rollback})
                 self.assertEqual(a["change_risk"], expected)
 
+    def test_a_paraphrased_diagnostic_gap_binds_to_the_recorded_text(self):
+        gap = "sofa status does not surface the model route per step"
+        m = {"reproduction": {"diagnostic_gaps": [gap]}, "diagnostics": []}
+        task = {"title": "Surface the route", "description": "Emit it",
+                "gap": "The status does not surface the model route per step.",
+                "criteria": [{"id": "c1", "kind": "executable", "check": "status names the route",
+                              "expected": "the route is printed", "artifact": "sofa status"}],
+                "assessment": {**self.base, "impact": "indirect"}}
+        out = checked_output({"step": "diagnostic-coverage", "policy": self.policy},
+                             {"metadata": {"sofa": m}}, {"tasks": [task]}, {})
+        self.assertEqual(out["tasks"][0]["gap"], gap)   # bound to the recorded text, not rejected on wording
+        with self.assertRaisesRegex(Refused, "unrelated"):
+            checked_output({"step": "diagnostic-coverage", "policy": self.policy},
+                           {"metadata": {"sofa": m}}, {"tasks": [{**task, "gap": "something else entirely"}]}, {})
+
     def test_an_unreproducible_defect_always_gets_a_follow_up_diagnostic(self):
         pin = {"policy": self.policy}
         m = {"reproduction": {"diagnostic_gaps": ["no log field names the routed provider"], "diagnostics": []},

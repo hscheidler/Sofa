@@ -264,15 +264,39 @@ def checked_output(pin, item, output, ctx):
         tasks = seq(output.get("tasks") or [], "diagnostic tasks", empty=True)
         output["tasks"] = tasks
         need(len(tasks) + len(m.get("diagnostics", [])) <= policy["diagnostic_limit"], "diagnostic task limit")
-        need(len({text(t.get("gap"), "diagnostic gap") for t in tasks}) == len(tasks), "duplicate diagnostic gap")
+        gaps = m["reproduction"]["diagnostic_gaps"]
+
+        def recorded_gap(gap):
+            """A model paraphrases the gap it returns; accept a normalized equal, containing or substantially
+            overlapping wording and bind the task to the recorded text, instead of rejecting a real proposal on
+            spelling."""
+            words = lambda x: set(re.findall(r"[a-z0-9_]{3,}", str(x).lower()))
+            g = " ".join(str(gap).split()).lower()
+            best = None
+            for x in gaps:
+                r = " ".join(str(x).split()).lower()
+                if g == r or g in r or r in g:
+                    return x
+                gw, rw = words(g), words(r)
+                union = gw | rw
+                score = len(gw & rw) / len(union) if union else 0.0
+                if score >= 0.6 and (best is None or score > best[0]):
+                    best = (score, x)
+            return best[1] if best else None
+
+        matched = []
         for t in tasks:
             for k in ("title", "description"):
                 text(t.get(k), k)
-            need(t["gap"] in m["reproduction"]["diagnostic_gaps"], "diagnostic unrelated to observed gaps")
+            gap = recorded_gap(t.get("gap"))
+            need(gap is not None, "diagnostic unrelated to observed gaps")
+            t["gap"] = gap
+            matched.append(gap)
             need(all(c["kind"] == "executable" for c in criteria(t["criteria"]).values()),
                  "diagnostic needs an executable check")
             t["assessment"] = assessment(policy, "operations", t["assessment"])
             need(plannable(t["assessment"]), "diagnostic lacks an assessed classification")
+        need(len(set(matched)) == len(matched), "duplicate diagnostic gap")
     elif step.startswith("classify"):
         need(isinstance(output.get("assessment"), dict), "assessment must be an object")
         raw = dict(output["assessment"])
