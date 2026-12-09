@@ -251,6 +251,10 @@ class StaticModel:
                 raise NotDispatched("gateway rate-limited the request (HTTP 429); no inference") from exc
             if self.op.get("deployment") and exc.code in (401, 403, 404):
                 raise NotDispatched(f"classification gateway refused request: HTTP {exc.code}") from exc
+            if exc.code >= 500 or exc.code == 408:
+                # A gateway/upstream 5xx or a request timeout is a refusal before a completion: no receipt, no
+                # charge. Defer the model so the item retries instead of consuming a corrective attempt.
+                raise NotDispatched(f"gateway upstream error: HTTP {exc.code}") from exc
             raise
         actual = data.get("model")
         if deployment := self.op.get("deployment"):

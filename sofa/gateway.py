@@ -162,6 +162,8 @@ class LiteLLM:
                 raise CredentialsExpired("deployment authorization refused") from exc
             if exc.code == 404 and isinstance(error, dict) and error.get("code") == "model_not_found":
                 raise NotDispatched("pinned model not served") from exc
+            if exc.code >= 500 or exc.code == 408:
+                raise NotDispatched(f"gateway upstream error: HTTP {exc.code}") from exc
             raise
         except URLError as exc:
             if isinstance(exc.reason, ConnectionRefusedError):
