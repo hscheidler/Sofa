@@ -5,6 +5,65 @@ from importlib import metadata
 from pathlib import Path
 
 
+SOFA_MODULES = (
+    "__init__.py",
+    "activity.py",
+    "backup.py",
+    "baseline.py",
+    "beads.py",
+    "candidate_checks.py",
+    "checks.py",
+    "chufu.py",
+    "controller.py",
+    "decisions.py",
+    "delivery.py",
+    "experiment.py",
+    "experiment_report.py",
+    "gateway.py",
+    "implement.py",
+    "intake.py",
+    "ledger.py",
+    "opencode.py",
+    "operator.py",
+    "planning.py",
+    "preflight.py",
+    "preview.py",
+    "profile.py",
+    "project.py",
+    "project_config.py",
+    "project_planner.py",
+    "promote.py",
+    "recovery.py",
+    "report.py",
+    "research.py",
+    "runner.py",
+    "sandbox.py",
+)
+
+
+def package_files(source):
+    """Return source and destination paths for every declared sofa module."""
+    source = Path(source)
+    sofa = source / "sofa"
+    destinations = [Path("sofa") / name for name in SOFA_MODULES]
+    declared = set(destinations)
+    declared_flat = {name for name in SOFA_MODULES if Path(name).parent == Path(".")}
+    actual = {path.relative_to(source) for path in sofa.rglob("*.py")}
+    actual_flat = {path.name for path in sofa.glob("*.py")}
+
+    extra = actual - declared
+    missing = declared - actual
+    extra.update(Path("sofa") / name for name in actual_flat - declared_flat)
+    missing.update(Path("sofa") / name for name in declared_flat - actual_flat)
+
+    if extra or missing:
+        problems = [f"undeclared sofa module: {path}" for path in sorted(extra, key=str)]
+        problems += [f"declared sofa module missing: {path}" for path in sorted(missing, key=str)]
+        raise ValueError("; ".join(problems))
+
+    return [(source / destination, destination) for destination in destinations]
+
+
 def install(source, prefix):
     lib = prefix / "libexec/sofa"
     share = prefix / "share/sofa"
@@ -21,8 +80,8 @@ def install(source, prefix):
         dst.write_bytes(data)
         dst.chmod(mode)
 
-    for src in (source / "sofa").glob("*.py"):
-        put(src, lib / "sofa" / src.name)
+    for src, destination in package_files(source):
+        put(src, lib / destination)
     # The isolated /usr/bin/python3 launcher does not inherit the installer's venv.
     # Vendor the installed pure-Python reader and its license, not a relocatable virtualenv.
     yaml = metadata.distribution("PyYAML")
