@@ -86,8 +86,13 @@ class RetryLabelTest(unittest.TestCase):
                           lambda event, **fields: events.append((event, fields))):
             count = controller._retry_attempt("sofa:retry:s:2", "sofa:retry:s:",
                                               issue="i", step="s")
+            # "unchanged": the helper returns the parsed integer as-is; the retry
+            # increment belongs to failed_issue, not to this helper.
+            first = controller._retry_attempt("sofa:retry:s:1", "sofa:retry:s:",
+                                              issue="i", step="s")
         self.assertIsInstance(count, int)
         self.assertEqual(count, 2)
+        self.assertEqual(first, 1)
         self.assertEqual(events, [])
 
     def test_planning_projection_never_parses_the_counter(self):
