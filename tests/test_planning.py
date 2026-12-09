@@ -73,7 +73,8 @@ class PlanningRules(unittest.TestCase):
                                           "reproduction": {"diagnostic_gaps": ["no provider field"],
                                                            "reason": "the new test passes"}}}}
             store = Mock(workspace=Path(tmp))
-            store.issue.return_value = item
+            store.issue.side_effect = lambda iid: (item if iid == "sofa-x"
+                                                   else {"metadata": {"sofa": {"origin_run": "run-1"}}})
             pin = {"step": "diagnostic-coverage", "queue": "unreproducible-defects",
                    "next": "closed-unsuccessful", "process": "unreproducible", "version": "v1",
                    "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
