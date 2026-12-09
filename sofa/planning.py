@@ -255,7 +255,9 @@ def checked_output(pin, item, output, ctx):
         need(output.get("status") == ctx["observation"]["status"], "model contradicted the observed result")
         output["reproduction"] = ctx["observation"]
     elif step == "bisect-blame":
-        need(output.get("decision") in ("blamed", "not-determinable"), "invalid bisect decision")
+        # Informative only: recorded for evidence and it does not route, so normalize the wording rather than
+        # failing the step on a spelling the model chose.
+        output["decision"] = " ".join(str(output.get("decision") or "not-determinable").split()).lower().replace(" ", "-")
     elif step == "diagnostic-coverage":
         # No diagnostic tasks is a valid outcome; an omitted list means none, not a malformed answer. Write the
         # normalized list back so the projection can iterate out["tasks"].
