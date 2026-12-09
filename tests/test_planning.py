@@ -46,6 +46,29 @@ class PlanningRules(unittest.TestCase):
             checked_output({"step": "diagnostic-coverage", "policy": self.policy},
                            {"metadata": {"sofa": m}}, {"tasks": [{**task, "gap": "something else entirely"}]}, {})
 
+    def test_a_proposal_that_quotes_and_extends_a_gap_still_binds(self):
+        gap = "no log field names the routed provider"
+        m = {"reproduction": {"diagnostic_gaps": [gap]}, "diagnostics": []}
+        task = {"title": "Name the provider", "description": "Emit it",
+                "gap": "The logs should record a field naming the routed provider, with the provider and model.",
+                "criteria": [{"id": "c1", "kind": "executable", "check": "a log line names the provider",
+                              "expected": "the provider is printed", "artifact": "step log"}],
+                "assessment": {**self.base, "impact": "indirect"}}
+        out = checked_output({"step": "diagnostic-coverage", "policy": self.policy},
+                             {"metadata": {"sofa": m}}, {"tasks": [task]}, {})
+        self.assertEqual(out["tasks"][0]["gap"], gap)   # the elaboration still covers the recorded gap
+
+    def test_maintenance_and_diagnostic_assessments_fix_impact_to_indirect(self):
+        from sofa.runner import answer_schema
+        ranks = {"ranks": self.profile["classification"]["report_ranks"]}
+        indirect = answer_schema({"step": "classify-indirect", "policy": ranks})["properties"]["assessment"]
+        self.assertEqual(indirect["properties"]["impact"]["enum"], ["indirect"])
+        nxt = answer_schema({"step": "diagnostic-coverage", "policy": ranks})
+        nested = nxt["properties"]["tasks"]["items"]["properties"]["assessment"]["properties"]["impact"]
+        self.assertEqual(nested["enum"], ["indirect"])
+        ordinary = answer_schema({"step": "classify", "policy": ranks})["properties"]["assessment"]
+        self.assertGreater(len(ordinary["properties"]["impact"]["enum"]), 1)
+
     def test_an_unreproducible_defect_always_gets_a_follow_up_diagnostic(self):
         pin = {"policy": self.policy}
         m = {"reproduction": {"diagnostic_gaps": ["no log field names the routed provider"], "diagnostics": []},

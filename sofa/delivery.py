@@ -514,13 +514,16 @@ class Delivery:
             need(out["verdict"] in ("protected", "protected-after-additions"), "unknown protection verdict")
             guards = seq(out["guards"], "pre-implementation guards")
             need({g["criterion"] for g in guards} == set(defined), "guard coverage incomplete")
+            # The additions are the durable evidence and are validated below; the verdict label is bookkeeping,
+            # so derive it from the edits instead of refusing a step whose label and edits disagree.
+            out["edits"] = seq(out.get("edits") or [], "edits", empty=True)
+            out["verdict"] = "protected-after-additions" if out["edits"] else "protected"
             for g in guards:
                 checked_path(g["path"])
                 text(g["evidence"], "guard evidence")
                 text(g["wrong_change"], "guard counterexample")
                 need(g["path"] in {e["path"] for e in out["edits"]} or
                      (g["case"], g["path"]) in context["unit_cases"], "guard does not match the registered source")
-            need((out["verdict"] == "protected-after-additions") == bool(out["edits"]), "missing guard additions")
             need({g["path"] for g in guards} <= {p for p in blobs if builtin_sensor(p)} |
                  {e["path"] for e in out["edits"]}, "guard must name an existing or newly added test")
             head = commit_edits(tree, head, out["edits"], (), guards=True)

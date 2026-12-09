@@ -185,6 +185,10 @@ def answer_schema(bundle):
         "value": string, "basis": string, "rollback": string,
         "performance_only": {"type": "boolean"}, "scope_changes_cost": {"type": "boolean"},
         "measurement": string, "question": string})
+    # Maintenance (refactoring/ktlo) and diagnostic work has indirect customer value only, so its impact
+    # rating is fixed rather than chosen; a constrained model cannot spend a turn on a rejected value.
+    indirect = {**assessment, "properties": {**assessment["properties"],
+                                             "impact": {"type": "string", "enum": ["indirect"]}}}
     criterion = obj({"id": string, "kind": {"type": "string", "enum": ["executable", "checklist"]},
                      "check": string, "expected": string, "artifact": string})
     task = obj({"key": string, "title": string, "description": string,
@@ -196,7 +200,7 @@ def answer_schema(bundle):
                   "properties": {"title": string, "description": string, "gap": string,
                                  "criteria": {"type": "array", "items": criterion},
                                  "touchpoints": {"type": "array", "items": string},
-                                 "assessment": assessment},
+                                 "assessment": indirect},
                   "required": ["title", "description", "gap", "criteria", "assessment"],
                   "additionalProperties": False}
     fields = {
@@ -215,7 +219,7 @@ def answer_schema(bundle):
         "dedupe": {"decision": {"type": "string", "enum": ["unique", "duplicate", "unresolved"]},
                    "evidence": string, "original": string, "question": string},
         "classify": {"assessment": assessment},
-        "classify-indirect": {"assessment": assessment},
+        "classify-indirect": {"assessment": indirect},
         "define-done": {"design": string, "criteria": {"type": "array", "items": criterion}},
         "plan-tasks": {"tasks": {"type": "array", "items": task}},
         "diagnostic-coverage": {"tasks": {"type": "array", "items": diagnostic}},

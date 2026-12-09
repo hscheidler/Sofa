@@ -45,7 +45,12 @@ CONTRACTS = {
                            "or quoted from reproduction.diagnostic_gaps). Every diagnostic task is operations "
                            "work, so its assessment impact is indirect. "
                            "Each criterion has id, kind executable, check, expected, artifact. " + CLASSIFY,
-    "classify": CLASSIFY, "classify-indirect": CLASSIFY,
+    "classify": CLASSIFY,
+    # Maintenance work has no customer-facing result, so its customer value is indirect and the impact
+    # rating is fixed. Stating it here stops a model choosing a customer-impact value the assessment
+    # rejects, which otherwise spends every corrective attempt on the same refusal.
+    "classify-indirect": CLASSIFY + " The work_class is refactoring or ktlo, whose customer value is "
+                         "indirect, so assessment.impact is indirect.",
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
                    "kind is executable or checklist. Include the original reproduction sensor when present.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
@@ -271,7 +276,8 @@ def checked_output(pin, item, output, ctx):
         def recorded_gap(gap):
             """A model paraphrases the gap it returns; accept a normalized equal, containing or substantially
             overlapping wording and bind the task to the recorded text, instead of rejecting a real proposal on
-            spelling."""
+            spelling. A proposal that quotes the recorded gap and adds its own words still covers it, even when
+            the extra wording would drop the symmetric overlap below the threshold."""
             words = lambda x: set(re.findall(r"[a-z0-9_]{3,}", str(x).lower()))
             g = " ".join(str(gap).split()).lower()
             best = None
@@ -281,7 +287,9 @@ def checked_output(pin, item, output, ctx):
                     return x
                 gw, rw = words(g), words(r)
                 union = gw | rw
-                score = len(gw & rw) / len(union) if union else 0.0
+                jaccard = len(gw & rw) / len(union) if union else 0.0
+                coverage = len(gw & rw) / len(rw) if rw else 0.0
+                score = max(jaccard, coverage)
                 if score >= 0.6 and (best is None or score > best[0]):
                     best = (score, x)
             return best[1] if best else None
