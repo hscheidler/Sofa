@@ -52,6 +52,37 @@ class WorktreeTests(unittest.TestCase):
             self.assertEqual(sparse, other / ("b" * 32))
             self.assertEqual({p.name for p in sparse.iterdir()}, {".git", "TODO.md"})
 
+    def test_symlinked_source_file_is_refused(self):
+        # A source file checked out as a symlink escapes the read-only worktree, so
+        # worktree() must refuse it even though the sparse content matches expected.
+        # TODO.md is the only sparse path in this fixture, so the refusal has to
+        # come from the symlink check that follows the sparse-content check.
+        # The fixture assumes a POSIX-like platform where git checks a mode-120000
+        # entry out as a real symlink; elsewhere the refusal is unreachable, so the
+        # test errors loudly instead of passing silently.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("fixture\n")
+            (repo / "TODO.md").symlink_to("README.md")
+            git("add", "README.md", "TODO.md")
+            git("commit", "-m", "fixture")
+            revision = git("rev-parse", "HEAD")
+            state = root / "state"
+            state.mkdir()
+            with self.assertRaisesRegex(Refused, "unsafe or changed category-only worktree"):
+                worktree(state, repo, revision, "c" * 32, source_file="TODO.md")
+
 
 def model(name, free=False):
     return dict(provider="strata" if free else "copilot", model=name, version="fixture", options={},
