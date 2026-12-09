@@ -82,7 +82,8 @@ def install(source, prefix):
         data = src.read_bytes()
         if lf:
             # The launcher and shell entry points run on Linux; a CRLF shebang breaks them
-            # when the source is checked out on Windows.
+            # when the source is checked out on Windows. tests/test_install.py pins this
+            # normalisation (mode 0755, LF line endings, sys.path.insert).
             data = data.replace(b"\r\n", b"\n")
         dst.write_bytes(data)
         dst.chmod(mode)
