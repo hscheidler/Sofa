@@ -39,7 +39,11 @@ DELIVERY_CONTRACTS = {
                           "here, so the verdict is reject; or a problem in pre-existing code this change did "
                           "not cause (attribution pre-existing-unrelated) that is filed as its own work item "
                           "and is never part of this pull request. A finding you cannot state as a fix or as a "
-                          "new item does not belong in the report.",
+                          "new item does not belong in the report. When the input carries the previous round's "
+                          "findings, match each one you still see to its original signature and report it under "
+                          "that same signature — never a rephrased new one — noting in observed/evidence that it "
+                          "is still open; use a new signature only for a problem the previous round did not "
+                          "report, and call that out as divergence.",
 }
 
 
