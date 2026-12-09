@@ -77,3 +77,21 @@ class RetryLabelTest(unittest.TestCase):
                 controller.failed_issue(Path(self.tmp.name), {}, row, "step-a", "boom")
         self.assertIn("cannot release a step not owned by this controller", str(caught.exception))
         self.assertEqual(argvs, [])
+
+    def test_integer_label_helper_returns_parsed_value_without_anomaly(self):
+        # c3-integer-unchanged: the helper returns the parsed integer unchanged and
+        # logs nothing: no retry.label.malformed anomaly for a well-formed suffix.
+        events = []
+        with patch.object(controller, "activity",
+                          lambda event, **fields: events.append((event, fields))):
+            count = controller._retry_attempt("sofa:retry:s:2", "sofa:retry:s:",
+                                              issue="i", step="s")
+        self.assertIsInstance(count, int)
+        self.assertEqual(count, 2)
+        self.assertEqual(events, [])
+
+    def test_planning_projection_never_parses_the_counter(self):
+        # c6-scope-boundary: the counter is parsed only in controller._retry_attempt;
+        # sofa/planning.py strips retry labels without reading their value.
+        source = (Path(controller.__file__).parent / "planning.py").read_text()
+        self.assertNotIn("_retry_attempt", source)
