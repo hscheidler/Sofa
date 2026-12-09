@@ -553,6 +553,13 @@ class Controller:
                 activity("ledger.blocked", reason=paused)
         return not paused
 
+    def classifier_slot_free(self):
+        """True when no classification step is in flight. The local classifier is single-slot, so a second one would
+        only contend with the first and add roundtrip time the step's deadline does not have."""
+        from .research import CLASSIFIERS
+        return not any(self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS
+                       for w in self.workers.values())
+
     def advance(self, force=False):
         for worker in list(self.workers.values()):
             name = worker.info["step"]
@@ -595,9 +602,12 @@ class Controller:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         if not self.ledger_gate():
             return
+        from .research import CLASSIFIERS as CLASSIFIERS_SET
         for name, spec in self.ordered_steps():
             if len(self.workers) >= self.max_workers:
                 break
+            if spec.get("cursor") in CLASSIFIERS_SET and not self.classifier_slot_free():
+                continue
             slots = spec.get("slots", [])
             occupied = {w.info.get("model") for w in self.workers.values()}
             available = [s for s in slots if s not in occupied and
