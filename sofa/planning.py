@@ -440,7 +440,7 @@ def project(store, iid, run, actor, trace, pin, out):
                     store, item, run, pin, t, criteria(t["criteria"]), t["assessment"], diagnostic=True)
                     for t in out.get("tasks", []))]
                 if q == "unreproducible-defects":
-                    reason = "Not reproduced: " + m["reproduction"]["reason"]
+                    reason = "Not reproduced: " + ((m.get("reproduction") or {}).get("reason") or "reason not recorded")
             elif step.startswith("classify"):
                 a = m["assessment"] = out["assessment"]
                 m["disposition"] = a["disposition"]

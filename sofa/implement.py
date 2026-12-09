@@ -794,13 +794,13 @@ class Worker:
         self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True))
         after = self.run_checks(tree)
         reproduced = not after["passed"]
-        impl["reproduction"] = dict(
+        m["reproduction"] = dict(
             status="reproduced" if reproduced else "not-reproduced",
             reason="" if reproduced else "no test the model wrote fails on this revision",
             test_ref=edits[0].get("path"), observation=self.diagnostics(after),
             scenario=output.get("scenario"), expected=output.get("expected"), observed=output.get("observed"),
             diagnostic_gaps=output.get("diagnostic_gaps") or [])
-        self.log("implement.reproduce", issue=task["id"], status=impl["reproduction"]["status"])
+        self.log("implement.reproduce", issue=task["id"], status=m["reproduction"]["status"])
         self.finalize(run, output)
         return self.project_reproduce(task, m, "internal-defects" if reproduced else "unreproducible-defects")
 
