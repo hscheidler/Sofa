@@ -896,7 +896,9 @@ class Worker:
             return self.reproduce_problem(task, m, tree, before, run, output,
                                           "the new test passes on the unchanged tree, so it does not exercise "
                                           "the reported behavior; read the report and the supplied sources, and "
-                                          "make the test fail for the reported symptom")
+                                          "make the test fail for the reported symptom. If the symptom is "
+                                          "genuinely gone from this revision, record that in `observed` "
+                                          "instead of fabricating a failure")
         reproduced = verdict == "reproduced"
         m["reproduction"] = dict(
             status="reproduced" if reproduced else "not-reproduced",
