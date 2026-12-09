@@ -75,7 +75,7 @@ class PlanningRules(unittest.TestCase):
             store = Mock(workspace=Path(tmp))
             store.issue.return_value = item
             pin = {"step": "diagnostic-coverage", "queue": "unreproducible-defects",
-                   "next": "closed-unsuccessful", "process": "unreproducible",
+                   "next": "closed-unsuccessful", "process": "unreproducible", "version": "v1",
                    "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
             with patch.object(planning, "child_task", return_value="diag-1") as create, \
                     patch("sofa.decisions.release_task"):
