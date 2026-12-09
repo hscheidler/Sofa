@@ -199,11 +199,44 @@ class ConfigTests(unittest.TestCase):
                 validate_profile(profile, voc)
 
     def test_inside_chufu_raises_when_dockerenv_file_is_missing(self):
+        """Characterization guard for the dockerenv disjunct in InsideChufu.
+
+        With no /.dockerenv file present the matching checkout path must
+        still be rejected, so removing the dockerenv disjunct at
+        sofa/sandbox.py:52 or rewriting the message fails here. The check is
+        written against the raise, not against any internals.
+        """
         from sofa.sandbox import InsideChufu
-        # Characterization guard: with no /.dockerenv file the matching
-        # checkout path must still be rejected, so removing the dockerenv
-        # disjunct at sofa/sandbox.py:52 or rewriting the message fails here.
-        with patch.object(Path, "is_file", autospec=True, return_value=False):
+
+        sentinel = {"/.dockerenv": False}
+
+        def present(path, *args):
+            # Report every path present except the devcontainer sentinel, so the
+            # sentinel disjunct is the only branch that can raise here. Under a
+            # blanket return_value=False a checkout check going through a Path
+            # predicate would raise for a second reason and the case would pass
+            # even with the sentinel disjunct removed; keying the answer on the
+            # path keeps this assertion a live sensor for that disjunct.
+            return sentinel.get(str(path), True)
+
+        # Neutralise the checkout disjunct on every predicate the probe could
+        # use, not only Path.is_file. Otherwise the checkout probe could reach
+        # the real filesystem, raise on its own, and leave the case green with
+        # the sentinel disjunct at sofa/sandbox.py:52 removed; with all three
+        # predicates patched the sentinel is the only reason left to raise.
+        with contextlib.ExitStack() as stack:
+            for name in ("is_file", "is_dir", "exists"):
+                stack.enter_context(patch.object(
+                    Path, name, autospec=True, side_effect=present))
+            # Differential control, executed in the same patched environment: with
+            # the sentinel reported present the matching checkout must be
+            # accepted, so the raise in the negative case cannot come from the
+            # checkout disjunct. If this construction raises instead, the checkout
+            # disjunct does not go through a patched Path predicate and the
+            # negative case would be green even with the sentinel disjunct removed
+            # -- fail here rather than carry an inert sensor.
+            InsideChufu("/workspaces/b-tree")
+            sentinel["/.dockerenv"] = False
             with self.assertRaisesRegex(
                     ValueError,
                     "expected the Chufu devcontainer and /workspaces/b-tree checkout"):
