@@ -11,7 +11,8 @@ from .profile import positive_int
 BINDINGS = {"soft_limit_usd", "hard_limit_usd", "budget_classes", "copilot_variants", "strata_model",
             "gate_timeout", "step_timeout", "stall_timeout", "recent_closed_window",
             "diagnostic_task_limit", "host_limits", "recovery_limits", "layout"}
-OPTIONAL_BINDINGS = {"layout"}
+# Optional keys may be absent from BINDINGS: accepted, never required, validated below.
+OPTIONAL_BINDINGS = {"layout", "project_retention"}
 REQUIRED_BINDINGS = BINDINGS - OPTIONAL_BINDINGS
 
 
@@ -66,11 +67,12 @@ def blockers(profile, settings, capacity):
         return ["operator bindings must be a mapping"]
     errors = []
     referenced = set(references(profile))
-    for key in sorted((referenced - BINDINGS) | (REQUIRED_BINDINGS - referenced)):
+    accepted = BINDINGS | OPTIONAL_BINDINGS
+    for key in sorted((referenced - accepted) | (REQUIRED_BINDINGS - referenced)):
         errors.append(f"invalid profile binding: operator.{key}")
     for key in sorted(REQUIRED_BINDINGS - settings.keys()):
         errors.append(f"missing operator.{key}")
-    for key in sorted(settings.keys() - BINDINGS):
+    for key in sorted(settings.keys() - accepted):
         errors.append(f"unknown operator.{key}")
 
     def check(condition, name):
@@ -196,4 +198,24 @@ def blockers(profile, settings, capacity):
               uri.username is None and uri.password is None and not uri.query and
               uri.hostname not in {"localhost", "127.0.0.1", "::1"},
               "recovery_limits.backup_destination: expected off-instance URI")
+    if "project_retention" in settings:
+        retention = settings["project_retention"]
+        if retention is not None:
+            if not isinstance(retention, dict):
+                check(False, "project_retention")
+            else:
+                # Settings keys may be non-strings: sort and match via str() so preflight reports a blocker instead of raising.
+                for key in sorted(set(retention) - {"enabled", "keep_count", "max_age"}, key=str):
+                    check(False, "project_retention." + str(key))
+                enabled = retention.get("enabled")
+                keep_count = retention.get("keep_count")
+                max_age = retention.get("max_age")
+                if enabled is not None and type(enabled) is not bool:
+                    check(False, "project_retention.enabled")
+                if keep_count is not None and not positive_int(keep_count):
+                    check(False, "project_retention.keep_count")
+                if max_age is not None and not duration(max_age):
+                    check(False, "project_retention.max_age")
+                if (enabled is False or enabled is None) and (keep_count is not None or max_age is not None):
+                    check(False, "project_retention: disabled retention must not set keep_count or max_age")
     return errors
