@@ -121,7 +121,7 @@ def steps(repo, cfg, template):
         # a delivery step; the rest of the defect graph stays on the planning path.
         proc, = [q for q in p["processes"] if q["name"] == "internal-defect"]
         result["internal-defect.reproduce"] = dict(
-            type="task", timeout_seconds=max(4 * op["timeout"], 600), queue=proc["in"], cursor="reproduce",
+            type="chore", timeout_seconds=max(4 * op["timeout"], 600), queue=proc["in"], cursor="reproduce",
             process="internal-defect", stamp=stamp, delivery=True,
             model=op.get("verifier_model") or op["model"], **skills[p["steps"]["reproduce"]["skill"]])
     return result
