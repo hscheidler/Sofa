@@ -4,6 +4,13 @@ import argparse
 from importlib import metadata
 from pathlib import Path
 
+try:
+    # PyYAML is vendored at install time; a missing reader must fail closed inside install(),
+    # not at import time, so install() can name PyYAML in its ValueError.
+    import yaml
+except ImportError:
+    yaml = None
+
 
 SOFA_MODULES = (
     "__init__.py",
@@ -84,11 +91,33 @@ def install(source, prefix):
         put(src, lib / destination)
     # The isolated /usr/bin/python3 launcher does not inherit the installer's venv.
     # Vendor the installed pure-Python reader and its license, not a relocatable virtualenv.
-    yaml = metadata.distribution("PyYAML")
-    for file in yaml.files or ():
-        if ((file.parts[0] == "yaml" and file.suffix == ".py") or
-                (file.parts[0].endswith(".dist-info") and ("license" in str(file).lower() or file.name == "METADATA"))):
-            put(yaml.locate_file(file), lib/file)
+    yaml_files = []
+    yaml_metadata_files = []
+    try:
+        dist = metadata.distribution("PyYAML")
+    except metadata.PackageNotFoundError:
+        dist = None
+    if dist is not None and dist.files is not None:
+        for file in dist.files:
+            if file.parts[0] == "yaml" and file.suffix == ".py":
+                yaml_files.append((Path(dist.locate_file(file)), lib / file))
+            elif (file.parts[0].endswith(".dist-info") and
+                    ("license" in str(file).lower() or file.name == "METADATA")):
+                yaml_metadata_files.append((Path(dist.locate_file(file)), lib / file))
+    if not yaml_files:
+        yaml_file = getattr(yaml, "__file__", None) if yaml is not None else None
+        if yaml_file is not None:
+            source_yaml = Path(yaml_file).parent
+            yaml_files = [
+                (path, lib / "yaml" / path.name)
+                for path in sorted(source_yaml.glob("*.py"))
+            ]
+    if not yaml_files:
+        raise ValueError("PyYAML is not available: no yaml/*.py files to vendor")
+    for src, destination in yaml_files:
+        put(src, destination)
+    for src, destination in yaml_metadata_files:
+        put(src, destination)
     for src in (source / "Project Configuration").glob("*.yaml"):
         if src.name in {"process.mvp.yaml", "process.sofa.yaml", "estimate-bands.yaml", "priority.yaml",
                         "risk.yaml", "severity.yaml"}:

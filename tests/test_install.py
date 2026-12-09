@@ -1,4 +1,6 @@
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -84,6 +86,86 @@ class InstallTests(unittest.TestCase):
                 install.package_files(source)
 
         self.assertIn(missing, str(raised.exception))
+
+    def test_missing_pyyaml_metadata_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source"
+            source.mkdir()
+            prefix = root / "prefix"
+            missing_yaml = str(source / "missing" / "__init__.py")
+            with mock.patch.object(install, "package_files", return_value=[]):
+                with mock.patch.object(install.metadata, "distribution") as distribution:
+                    distribution.return_value.files = None
+                    with mock.patch.object(install.yaml, "__file__", missing_yaml):
+                        with self.assertRaisesRegex(ValueError, "PyYAML"):
+                            install.install(source, prefix)
+
+                    distribution.side_effect = install.metadata.PackageNotFoundError("PyYAML")
+                    with mock.patch.object(install.yaml, "__file__", missing_yaml):
+                        with self.assertRaisesRegex(ValueError, "PyYAML"):
+                            install.install(source, prefix)
+
+    def test_vendored_set_round_trips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp) / "prefix"
+            install.install(REPO_ROOT, prefix)
+
+            yaml_dir = Path(getattr(install.yaml, "__file__")).parent
+            expected = {path.name: path.read_bytes() for path in yaml_dir.glob("*.py")}
+            installed = prefix / "libexec/sofa/yaml"
+            actual = {path.name: path.read_bytes() for path in installed.glob("*.py")}
+            self.assertEqual(actual, expected)
+            self.assertTrue((installed / "__init__.py").exists())
+
+            libexec = prefix / "libexec/sofa"
+            self.assertTrue(any(
+                path.name == "METADATA" and any(part.endswith(".dist-info") for part in path.parts)
+                for path in libexec.rglob("METADATA")
+            ))
+            self.assertTrue(any(
+                "license" in path.name.lower()
+                and any(part.endswith(".dist-info") for part in path.parts)
+                for path in libexec.rglob("*")
+                if path.is_file()
+            ))
+
+            result = subprocess.run(
+                [sys.executable, "-I", "-c",
+                 "import sys; sys.path[:0] = [sys.argv[1]]; import yaml",
+                 str(libexec)],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_launcher_still_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp) / "prefix"
+            install.install(REPO_ROOT, prefix)
+
+            launcher = prefix / "bin/sofa"
+            self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)
+            launcher_bytes = launcher.read_bytes()
+            self.assertTrue(launcher_bytes.startswith(b"#!"))
+            self.assertNotIn(b"\r\n", launcher_bytes)
+
+            result = subprocess.run(
+                [str(launcher), "--help"], capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            output = (result.stdout + result.stderr).lower()
+            self.assertTrue("usage" in output or "help" in output, output)
+
+    def test_missing_pyyaml_import_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source"
+            source.mkdir()
+            prefix = root / "prefix"
+            with mock.patch.object(install, "package_files", return_value=[]):
+                with mock.patch.object(install.metadata, "distribution") as distribution:
+                    distribution.return_value.files = None
+                    with mock.patch.object(install, "yaml", None):
+                        with self.assertRaisesRegex(ValueError, "PyYAML"):
+                            install.install(source, prefix)
 
 
 if __name__ == '__main__':
