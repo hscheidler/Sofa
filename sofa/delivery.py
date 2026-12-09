@@ -19,7 +19,8 @@ from .planning import criteria, cursor_labels, edges, need, persist, seq, text
 from .sandbox import CAPACITY_PROBE
 
 
-EDIT = "edits is an array of {path,old,new}. Replace exactly one literal old substring per file; empty old creates a new file."
+EDIT = ("edits is an array of {path,old,new}: to change a file that already exists, give a non-empty old that "
+        "matches that file exactly once; use an empty old only to create a file that does not yet exist.")
 DELIVERY_CONTRACTS = {
     "related-tasks": "Return related (task IDs from supplied relationships) and evidence.",
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "

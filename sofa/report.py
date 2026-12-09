@@ -26,9 +26,10 @@ def _labels(issue):
 # limit, an unavailable deployment, an interrupted turn, a settings reload, or a provider/model answer that
 # did not arrive as the step expected); anything else needs a person.
 TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "unavailable",
-             "timed out", "timeout", "connection", "did not return a single complete response",
+             "timed out", "timeout", "connection", "bad gateway", "did not return a single complete response",
              "did not return plain assistant text", "did not finish the answer",
-             "incomplete handover", "unknown protection verdict",
+             "incomplete handover", "unknown protection verdict", "unknown test integrity", "missing text",
+             "edit would overwrite",
              "empty response", "non-json response",
              "stopped before completion", "project settings changed")
 
