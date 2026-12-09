@@ -153,9 +153,11 @@ class Promoter(Worker):
         """A human-understandable title: what the item asks for (the fix) or what is wrong (the scenario) —
         never the file/line, which tells a reader nothing about the work."""
         for key in ("fix", "scenario"):
-            value = " ".join(str(finding.get(key) or "").split())
+            value = " ".join(str(finding.get(key) or "").split()).rstrip(".")
             if value and value != "none":
-                return "Review finding: " + value.split(". ", 1)[0][:110]
+                if len(value) > 100:
+                    value = value[:100].rsplit(" ", 1)[0] + "…"
+                return "Review finding: " + value
         return "Review finding in " + (" ".join(str(finding.get("location") or "").split())[:110]
                                        or task["title"][:110])
 
