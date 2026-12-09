@@ -28,6 +28,12 @@ class PlanningRules(unittest.TestCase):
                                                            "reversibility": rollback})
                 self.assertEqual(a["change_risk"], expected)
 
+    def test_a_diagnostic_coverage_answer_may_omit_tasks(self):
+        pin = {"step": "diagnostic-coverage", "policy": self.policy}
+        item = {"metadata": {"sofa": {"reproduction": {"diagnostic_gaps": []}, "diagnostics": []}}}
+        out = checked_output(pin, item, {}, {})
+        self.assertEqual(out["tasks"], [])
+
     def test_every_model_step_has_a_contract(self):
         from sofa.delivery import DELIVERY_CONTRACTS
         from sofa.planning import CONTRACTS

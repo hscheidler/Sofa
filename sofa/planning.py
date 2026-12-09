@@ -257,8 +257,10 @@ def checked_output(pin, item, output, ctx):
     elif step == "bisect-blame":
         need(output.get("decision") in ("blamed", "not-determinable"), "invalid bisect decision")
     elif step == "diagnostic-coverage":
-        # No diagnostic tasks is a valid outcome; an omitted list means none, not a malformed answer.
+        # No diagnostic tasks is a valid outcome; an omitted list means none, not a malformed answer. Write the
+        # normalized list back so the projection can iterate out["tasks"].
         tasks = seq(output.get("tasks") or [], "diagnostics", empty=True)
+        output["tasks"] = tasks
         need(len(tasks) + len(m.get("diagnostics", [])) <= policy["diagnostic_limit"], "diagnostic task limit")
         need(len({text(t.get("gap"), "diagnostic gap") for t in tasks}) == len(tasks), "duplicate diagnostic gap")
         for t in tasks:
