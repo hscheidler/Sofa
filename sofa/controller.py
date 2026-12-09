@@ -443,6 +443,7 @@ class Controller:
         self.draining = False
         self.idle = False
         self.poll_at = 0
+        self.last_blocker = None
         self.awake_at = 0
         self.awake = []
 
@@ -535,6 +536,23 @@ class Controller:
             if spent:
                 self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
 
+    def ledger_gate(self):
+        """A paused (or otherwise blocked) ledger is a normal "stop dispatching" state, not a controller fault:
+        clear a reconciled unreconciled-request pause, and otherwise skip claiming, so the controller resumes on
+        its own when the pause lifts instead of latching until a relaunch."""
+        try:
+            ledger = Ledger(state_dir(self.repo) / "ledger.db")
+            if ledger.clear_reconciled_pause():
+                activity("ledger.recovered", reason="reconciled unreconciled-request pause cleared")
+            paused = ledger.paused_reason()
+        except sqlite3.Error:
+            return True  # an unreadable ledger is surfaced by health; do not wedge on it here
+        if paused != self.last_blocker:
+            self.last_blocker = paused
+            if paused:
+                activity("ledger.blocked", reason=paused)
+        return not paused
+
     def advance(self, force=False):
         for worker in list(self.workers.values()):
             name = worker.info["step"]
@@ -575,6 +593,8 @@ class Controller:
                 self.enforce_daily_budgets()
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
+        if not self.ledger_gate():
+            return
         for name, spec in self.ordered_steps():
             if len(self.workers) >= self.max_workers:
                 break
@@ -608,7 +628,10 @@ class Controller:
                         self.defer_model(slot or spec["model"], str(exc))
                         continue
                     if blocker := paused or hold or (set(reservations) - self.workers.keys()):
-                        raise Refused(f"inspect planning ledger: {blocker}")
+                        # A blocked planning ledger is a wait, not a controller error: skip this poll and
+                        # re-check, rather than latching the controller until a relaunch.
+                        activity("ledger.blocked", reason=str(blocker), step=name)
+                        return
                     self.unavailable.pop(model, None)
                     break
                 else:

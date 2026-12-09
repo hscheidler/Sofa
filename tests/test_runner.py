@@ -235,6 +235,25 @@ class AccountingTests(unittest.TestCase):
             Ledger(self.path).admit([pin()])
         self.assertFalse(self.path.exists())
 
+    def test_a_reconciled_pause_clears_without_a_relaunch(self):
+        self.ledger.pause("unreconciled provider request")
+        self.assertEqual(self.ledger.paused_reason(), "unreconciled provider request")
+        self.assertTrue(self.ledger.clear_reconciled_pause())      # no pending request: reconciled
+        self.assertIsNone(self.ledger.paused_reason())
+        self.assertFalse(self.ledger.clear_reconciled_pause())     # nothing left to clear
+
+    def test_a_pause_with_a_pending_request_is_not_cleared(self):
+        run = self.ledger.admit([pin(ceiling=.1)])
+        self.ledger.begin_request(run, PRIMARY, 5, 5)
+        self.ledger.pause("unreconciled provider request")
+        self.assertFalse(self.ledger.clear_reconciled_pause())     # the spend is still unknown
+        self.assertEqual(self.ledger.paused_reason(), "unreconciled provider request")
+
+    def test_clear_leaves_a_different_pause_alone(self):
+        self.ledger.pause("budget-exhausted")
+        self.assertFalse(self.ledger.clear_reconciled_pause())
+        self.assertEqual(self.ledger.paused_reason(), "budget-exhausted")
+
     def test_structured_output_required(self):
         value = answer()
         bundle = {"classes": ["enhancement"], "dispositions": ["assessed"]}

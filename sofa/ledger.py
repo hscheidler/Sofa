@@ -236,6 +236,25 @@ class Ledger:
             self.event(db, "resume", "boot: stale unreconciled-request pause cleared; no pending request or run")
             return True
 
+    def paused_reason(self):
+        with self.transaction() as db:
+            row = db.execute("SELECT paused FROM pool").fetchone()
+        return (row["paused"] if row else None) or None
+
+    def clear_reconciled_pause(self):
+        """A pause is reconciled once no request is pending: every request has a terminal state, so the spend is
+        known. Clear it without operator action so a worker that died mid-turn does not hold the whole factory
+        until the next relaunch. Unlike the boot variant, this does not require the pool to be idle."""
+        with self.transaction() as db:
+            row = db.execute("SELECT paused FROM pool").fetchone()
+            if not row or row["paused"] != "unreconciled provider request":
+                return False
+            if db.execute("SELECT 1 FROM requests WHERE state='pending'").fetchone():
+                return False
+            db.execute("UPDATE pool SET paused=NULL,reset_at=NULL")
+            self.event(db, "resume", "reconciled unreconciled-request pause cleared; no pending request")
+            return True
+
     def pause(self, reason, provider_reset_at=None):
         if provider_reset_at is not None and (type(provider_reset_at) is not int or provider_reset_at <= time.time()):
             raise ValueError("invalid provider reset timestamp")
