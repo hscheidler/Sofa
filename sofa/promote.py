@@ -63,6 +63,7 @@ class Promoter(Worker):
     def review(self, task, m):
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
+        previous = impl.get("adversarial_review") or {}
         names, _reviewers = self.perspectives(m)
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         context = dict(task=task["id"], title=task["title"], description=task["description"],
@@ -91,9 +92,28 @@ class Promoter(Worker):
             return self.send_to_polish(task, m)
         if decision == "rework":
             impl["review_findings_to_address"] = in_scope
+            before = len(previous.get("findings") or {})
+            if self.non_converging(previous, in_scope):
+                # The reviewer asked for another rework, and it gets one first — but a round that does not reduce
+                # the open findings is not converging, and the count is itself the signal. Escalate to a person
+                # instead of buying another full review round.
+                self.log("implement.review_nonconverging", issue=task["id"], now=len(in_scope), before=before)
+                self.comment((impl.get("pull_request") or {}).get("number"),
+                             "_Review is not converging: %d finding(s) this round, %d before, no reduction. "
+                             "Escalated to a person._" % (len(in_scope), before))
+                question = ("Review is not converging for %s: %d finding(s) this round, %d before, no reduction; a "
+                            "person must decide whether to keep reworking or merge as-is." % (task["id"], len(in_scope), before))
+                return self.open_gate(task, m, question, last_run)
             return self.send_to_rework(task, m, self.finding_summary(in_scope))
         question = "Review needs a human decision for " + task["id"] + ": " + json.dumps(in_scope)[:400]
         return self.open_gate(task, m, question, last_run)
+
+    @staticmethod
+    def non_converging(previous, in_scope):
+        """True when a rework round failed to reduce the open findings: the previous round also reworked and this
+        round has at least as many findings. An empty previous round (the first review) never escalates."""
+        return (previous.get("decision") == "rework"
+                and len(in_scope) >= len(previous.get("findings") or {}))
 
     @staticmethod
     def finding_summary(findings):

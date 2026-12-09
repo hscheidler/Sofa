@@ -131,6 +131,22 @@ class DecisionTests(unittest.TestCase):
     def test_a_reject_with_minor_findings_reworks_not_polishes(self):
         self.assertEqual(promoter().decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "rework")
 
+    def test_a_first_review_never_escalates(self):
+        self.assertFalse(Promoter.non_converging({}, {"a": finding("minor")}))
+
+    def test_a_rework_round_that_reduces_findings_continues(self):
+        previous = {"decision": "rework", "findings": {"a": finding("minor"), "b": finding("minor")}}
+        self.assertFalse(Promoter.non_converging(previous, {"a": finding("minor")}))
+
+    def test_a_rework_round_that_does_not_reduce_findings_escalates(self):
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}}
+        self.assertTrue(Promoter.non_converging(previous, {"a": finding("minor")}))                    # same count
+        self.assertTrue(Promoter.non_converging(previous, {"a": finding("minor"), "b": finding("minor")}))  # more
+
+    def test_a_non_rework_previous_does_not_escalate(self):
+        self.assertFalse(Promoter.non_converging({"decision": "polish", "findings": {"a": finding("minor")}},
+                                                 {"a": finding("minor")}))
+
     def test_review_report_lists_the_findings_and_decision(self):
         m = {"impl": {"adversarial_review": {"decision": "polish", "reviewers": ["review-behavior"],
                                              "verdicts": {"review-behavior": "LGTM"},
