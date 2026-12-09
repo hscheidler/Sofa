@@ -221,6 +221,37 @@ def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
     activity("issue.disposition", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason)
 
 
+def reconcile_cursors(repo, env, steps):
+    """A delivery step is claimed by its ``sofa:next-<cursor>`` label, and the delivery projection keeps exactly
+    one such label, matching ``metadata.sofa.next_step``. A crash, a forced stop or an operator requeue can leave
+    a stale cursor beside the recorded one; the controller then claims the stale step and the worker refuses it as
+    a lost claim, spending retries until the item is held. Before dispatch, make the labels agree with the record:
+    the recorded ``next_step`` is the authority, so keep its cursor and drop any other."""
+    delivery = {s["cursor"] for s in steps.values() if s.get("delivery") and s.get("cursor")}
+    if not delivery:
+        return 0
+    labels = {cursor: "sofa:next-" + cursor for cursor in delivery}
+    known = set(labels.values())
+    fixed = 0
+    for row in json.loads(bd(repo, env, "list", "--status", "open", "--limit", "0", "--json")) or []:
+        present = set(row.get("labels", [])) & known
+        if not present:
+            continue
+        want = labels.get(((row.get("metadata") or {}).get("sofa") or {}).get("next_step"))
+        keep = {want} if want else set()
+        if present == keep:
+            continue
+        args = ["update", row["id"]]
+        for label in sorted(present - keep):
+            args += ["--remove-label", label]
+        if want and want not in present:
+            args += ["--add-label", want]
+        bd(repo, env, *args)
+        activity("cursor.reconciled", issue=row["id"], kept=sorted(keep), removed=sorted(present - keep))
+        fixed += 1
+    return fixed
+
+
 def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion", forced=False):
     if not any("queue" in s for s in steps.values()):
         return
@@ -779,6 +810,9 @@ def launch(repo, env, profile, step_logs, log, progress):
                             bd(repo, env, "update", row["id"], "--if-assignee", ACTOR, "--if-status", "in_progress",
                                "--assignee", "", "--status", "open", "--add-label", HOLD,
                                "--append-notes", "Orphaned controller step; inspect partial effects before retrying")
+                        fixed = reconcile_cursors(repo, env, steps)
+                        if fixed:
+                            progress(f"Reconciled a stale step cursor on {fixed} work item(s)")
                     boot = diagnostics(repo, env, profile, None, prepared=steps, progress=progress)
                     for name, check in boot["health"].items():
                         if not check["ok"] and name != "interrupted_or_failed":
