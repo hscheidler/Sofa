@@ -55,6 +55,11 @@ class WorktreeTests(unittest.TestCase):
     def test_symlinked_source_file_is_refused(self):
         # A source file checked out as a symlink escapes the read-only worktree, so
         # worktree() must refuse it even though the sparse content matches expected.
+        # TODO.md is the only sparse path in this fixture, so the refusal has to
+        # come from the symlink check that follows the sparse-content check.
+        # The fixture assumes a POSIX-like platform where git checks a mode-120000
+        # entry out as a real symlink; elsewhere the refusal is unreachable, so the
+        # test errors loudly instead of passing silently.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
             repo = root / "repo"
