@@ -41,7 +41,9 @@ CONTRACTS = {
     "generate-retrospectives": "Return findings: array; each names one observed inefficiency or model-usability "
                                "signal, the step run it came from, and its evidence.",
     "diagnostic-coverage": "Return tasks: array, possibly empty; each has title, description, assessment "
-                           "(same as classify), criteria (see below), gap (one recorded diagnostic gap). "
+                           "(same as classify), criteria (see below), gap (one recorded diagnostic gap, copied "
+                           "or quoted from reproduction.diagnostic_gaps). Every diagnostic task is operations "
+                           "work, so its assessment impact is indirect. "
                            "Each criterion has id, kind executable, check, expected, artifact. " + CLASSIFY,
     "classify": CLASSIFY, "classify-indirect": CLASSIFY,
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
