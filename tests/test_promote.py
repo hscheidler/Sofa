@@ -132,20 +132,27 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(promoter().decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "rework")
 
     def test_a_first_review_never_escalates(self):
-        self.assertFalse(Promoter.non_converging({}, {"a": finding("minor")}))
+        self.assertEqual(Promoter.review_convergence({}, {"a": finding("minor")}), (None, {}))
 
-    def test_a_rework_round_that_reduces_findings_continues(self):
-        previous = {"decision": "rework", "findings": {"a": finding("minor"), "b": finding("minor")}}
-        self.assertFalse(Promoter.non_converging(previous, {"a": finding("minor")}))
-
-    def test_a_rework_round_that_does_not_reduce_findings_escalates(self):
+    def test_a_growing_open_set_escalates(self):
         previous = {"decision": "rework", "findings": {"a": finding("minor")}}
-        self.assertTrue(Promoter.non_converging(previous, {"a": finding("minor")}))                    # same count
-        self.assertTrue(Promoter.non_converging(previous, {"a": finding("minor"), "b": finding("minor")}))  # more
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor"), "b": finding("minor")})
+        self.assertIn("grew from 1 to 2", reason)
+
+    def test_an_unaddressed_finding_gets_another_rework_first(self):
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}}
+        reason, survived = Promoter.review_convergence(previous, {"a": finding("minor")})
+        self.assertIsNone(reason)
+        self.assertEqual(survived["a"], 1)
+
+    def test_a_finding_that_survives_the_limit_escalates(self):
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}, "survived": {"a": 1}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor")})
+        self.assertIn("survived 2 rework rounds", reason)
 
     def test_a_non_rework_previous_does_not_escalate(self):
-        self.assertFalse(Promoter.non_converging({"decision": "polish", "findings": {"a": finding("minor")}},
-                                                 {"a": finding("minor")}))
+        self.assertEqual(Promoter.review_convergence({"decision": "polish", "findings": {"a": finding("minor")}},
+                                                     {"a": finding("minor")}), (None, {}))
 
     def test_review_report_lists_the_findings_and_decision(self):
         m = {"impl": {"adversarial_review": {"decision": "polish", "reviewers": ["review-behavior"],

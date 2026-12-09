@@ -70,6 +70,8 @@ class Promoter(Worker):
                        criteria=m.get("done_criteria", []), base=base, head=head,
                        diff=self.git(tree, "diff", base, head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
+                       guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
+                       implementer_responses=impl.get("review_responses"),
                        checks=(impl.get("last_check") or {}).get("checks"),
                        previous_findings=(impl.get("adversarial_review") or {}).get("findings", {}))
         reports, last_run = {}, None
@@ -92,28 +94,39 @@ class Promoter(Worker):
             return self.send_to_polish(task, m)
         if decision == "rework":
             impl["review_findings_to_address"] = in_scope
-            before = len(previous.get("findings") or {})
-            if self.non_converging(previous, in_scope):
-                # The reviewer asked for another rework, and it gets one first — but a round that does not reduce
-                # the open findings is not converging, and the count is itself the signal. Escalate to a person
-                # instead of buying another full review round.
-                self.log("implement.review_nonconverging", issue=task["id"], now=len(in_scope), before=before)
+            reason, survived = self.review_convergence(previous, in_scope)
+            impl["adversarial_review"]["survived"] = survived
+            if reason:
+                # Another rework gets its chance first; only a growing open set, or a finding that has outlived
+                # N rework rounds, goes to a person.
+                self.log("implement.review_escalated", issue=task["id"], reason=reason, now=len(in_scope))
                 self.comment((impl.get("pull_request") or {}).get("number"),
-                             "_Review is not converging: %d finding(s) this round, %d before, no reduction. "
-                             "Escalated to a person._" % (len(in_scope), before))
-                question = ("Review is not converging for %s: %d finding(s) this round, %d before, no reduction; a "
-                            "person must decide whether to keep reworking or merge as-is." % (task["id"], len(in_scope), before))
+                             "_Review escalated: %s. A person must decide whether to keep reworking or merge "
+                             "as-is._" % reason)
+                question = ("Review needs a human decision for %s: %s; decide whether to keep reworking or merge "
+                            "as-is." % (task["id"], reason))
                 return self.open_gate(task, m, question, last_run)
             return self.send_to_rework(task, m, self.finding_summary(in_scope))
         question = "Review needs a human decision for " + task["id"] + ": " + json.dumps(in_scope)[:400]
         return self.open_gate(task, m, question, last_run)
 
     @staticmethod
-    def non_converging(previous, in_scope):
-        """True when a rework round failed to reduce the open findings: the previous round also reworked and this
-        round has at least as many findings. An empty previous round (the first review) never escalates."""
-        return (previous.get("decision") == "rework"
-                and len(in_scope) >= len(previous.get("findings") or {}))
+    def review_convergence(previous, in_scope, limit=2):
+        """Why a rework review should go to a person, or None. A finding the reviewer re-states as still open gets
+        another rework — immediate escalation is not for that. Escalate only when the open set *grows* (a genuinely
+        new problem) or a finding has survived `limit` consecutive rework rounds. Returns (reason, survived-by-sig)."""
+        if previous.get("decision") != "rework":
+            return None, {}
+        if len(in_scope) > len(previous.get("findings") or {}):
+            return "the open findings grew from %d to %d" % (len(previous.get("findings") or {}), len(in_scope)), {}
+        survived = dict(previous.get("survived") or {})
+        stale = 0
+        for sig in in_scope:
+            survived[sig] = survived.get(sig, 0) + 1
+            stale += survived[sig] >= limit
+        if stale:
+            return "%d finding(s) survived %d rework rounds without being resolved" % (stale, limit), survived
+        return None, survived
 
     @staticmethod
     def finding_summary(findings):

@@ -194,6 +194,15 @@ class Worker:
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
+        if step == "implement" and context.get("review_findings_to_address"):
+            bundle["prompt"] += ("\nThis is a rework. For every review finding supplied, include `resolved`: a map "
+                                 "from the finding's signature to one line on what this change did to resolve it, or "
+                                 "why it cannot be resolved in this change. Address every finding; do not silently "
+                                 "drop one.")
+        if step == "adversarial-review":
+            bundle["prompt"] += ("\nThe runner supplies each guard's executed mutation proof and the test inventory; "
+                                 "a proof that is already present is evidence — judge against it instead of asking for "
+                                 "it to be run again.")
         if step == "adversarial-review":
             bundle["prompt"] += ("\nBe adversarial: check the diff against each done criterion and the "
                                  "promised behavior and look for a defect the implementer missed. Verdict: "
@@ -592,6 +601,8 @@ class Worker:
             amend = impl.get("implement_head") is not None and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
             impl["implement_head"] = impl["head"] = self.commit(
                 tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend)
+            if isinstance(out.get("resolved"), dict):
+                impl["review_responses"] = out["resolved"]
             return "check-build"
         if step == "verify-done":
             impl["verification"] = out
