@@ -1,3 +1,9 @@
+"""Regression sensor for the planning deferral cap in sofa.controller.recover_planning_attempt.
+
+The test drives MAX_DEFERRALS transient refusals for one task and asserts that the last
+one holds the task for inspection instead of charging a retry; it pins the label strings,
+the notes wording and that no sofa:step: attempt label is written."""
+
 import json
 import tempfile
 import unittest
