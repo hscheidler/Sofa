@@ -33,7 +33,13 @@ DELIVERY_CONTRACTS = {
                       "Prediction only; do not issue LGTM.",
     "adversarial-review": "Review only your assigned perspective. Return verdict LGTM, reject or blocked, "
                           "change_risk (low, medium, high or extreme), evidence and findings: records with attribution,location,scenario,expected,observed,"
-                          "evidence,impact,likelihood,evidence-strength,source-trust,severity,disposition,owner,fix.",
+                          "evidence,impact,likelihood,evidence-strength,source-trust,severity,disposition,owner,fix. "
+                          "Every finding must be one of two actionable things, never a bare observation: a "
+                          "defect in THIS change (attribution introduced or newly-exposed) that must be fixed "
+                          "here, so the verdict is reject; or a problem in pre-existing code this change did "
+                          "not cause (attribution pre-existing-unrelated) that is filed as its own work item "
+                          "and is never part of this pull request. A finding you cannot state as a fix or as a "
+                          "new item does not belong in the report.",
 }
 
 

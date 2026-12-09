@@ -114,20 +114,20 @@ class Promoter(Worker):
         if verdicts:
             lines.append("Verdicts: " + ", ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
         lines += ["", DECISION_TEXT.get(decision, decision)]
-        if not findings:
+        out_of_scope = review.get("out_of_scope") or {}
+        if not findings and not out_of_scope:
             lines += ["", "No findings were recorded."]
-        else:
-            lines += ["", f"{len(findings)} finding(s):"]
+        if findings:
+            lines += ["", f"{len(findings)} finding(s) about this change:"]
             for f in findings.values():
                 lines.append(f"- **{f.get('severity')}** · {f.get('attribution')} · `{f.get('location')}`")
                 for key, label in (("scenario", "scenario"), ("expected", "expected"),
                                    ("observed", "observed"), ("fix", "fix")):
                     if f.get(key) and f[key] != "none":
                         lines.append(f"  - {label}: {' '.join(str(f[key]).split())[:600]}")
-        out_of_scope = review.get("out_of_scope") or {}
         if out_of_scope:
-            lines += ["", f"Filed as follow-up work items ({len(out_of_scope)}) — not blocking this pull "
-                      "request (they pre-date this change):"]
+            lines += ["", f"No findings about this change. {len(out_of_scope)} pre-existing issue(s) in "
+                      "neighbouring code were filed as separate work items and are not part of this pull request:"]
             for f in out_of_scope.values():
                 lines.append(f"- **{f.get('severity')}** · `{f.get('location')}`")
             if review.get("follow_ups"):

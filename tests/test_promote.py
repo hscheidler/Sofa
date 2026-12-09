@@ -150,6 +150,16 @@ class DecisionTests(unittest.TestCase):
         self.assertIn("guard the empty case", text)     # the fix, for the rework turn
         self.assertNotIn("deadbeef", text)              # not the opaque signature key
 
+    def test_the_report_separates_pre_existing_followups_from_this_change(self):
+        m = {"impl": {"adversarial_review": {
+            "decision": "accept", "reviewers": ["review-behavior"], "verdicts": {"review-behavior": "LGTM"},
+            "findings": {}, "out_of_scope": {"k": finding("minor", "pre-existing-unrelated")},
+            "follow_ups": ["sofa-x"]}}}
+        text = promoter().review_report(m, "accept")
+        self.assertIn("No findings about this change", text)
+        self.assertIn("sofa-x", text)                          # the filed bead is named
+        self.assertNotIn("No findings were recorded", text)    # not contradictory
+
     def test_finding_enums_are_normalized(self):
         f = promoter().finding({"attribution": "review-test-evidence", "severity": "banana", "location": "l"})
         self.assertEqual(set(f), set(FINDING_KEYS))          # every required key is present
