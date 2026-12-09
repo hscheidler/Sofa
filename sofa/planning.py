@@ -101,6 +101,20 @@ def edges(store, item):
             store.request("GET", "dependencies", issue_id=item)["items"]}
 
 
+def resolvable(store, item):
+    """Whether the store still holds this item.
+
+    A persisted ``duplicate_sources`` entry can outlive the item it names (a removal, retention or a manual
+    edit), so a projection checks resolvability up front and refuses by name instead of failing mid-write
+    with whatever error the client raises for a missing id.
+    """
+    try:
+        store.issue(item)
+    except BeadsError:
+        return False
+    return True
+
+
 def shortlist(item, pool, *, limit=12, cap=1500):
     """The pool entries most similar to the item (TF-IDF cosine), nearest first.
 
@@ -390,9 +404,30 @@ def project(store, iid, run, actor, trace, pin, out):
                 if out["decision"] == "duplicate":
                     original = store.issue(out["original"])
                     need(not original["metadata"]["sofa"].get("duplicate_of"), "original itself is a duplicate")
+                    # The source entries are bookkeeping an earlier projection persisted. Validate every one
+                    # before the first write, so a stale id surfaces as a named refusal with the item left
+                    # parked and retryable, not as an unnamed error after part of the chain has moved.
+                    for dup_id, dup_desc in m.get("duplicate_sources", {}).items():
+                        need(isinstance(dup_id, str) and isinstance(dup_desc, str) and resolvable(store, dup_id),
+                             "dangling duplicate_sources entry " + str(dup_id))
                     if (original["id"], "duplicates") not in edges(store, iid):
                         store.link(iid, original["id"], "duplicates")
-                    original["metadata"]["sofa"].setdefault("duplicate_sources", {})[iid] = item["description"]
+                    sources = original["metadata"]["sofa"].setdefault("duplicate_sources", {})
+                    sources[iid] = item["description"]
+                    # Collapse the chain: an item that duplicated this one now duplicates the canonical original,
+                    # so no item is ever left a duplicate of a duplicate. Its duplicate_sources entry moves to the
+                    # original and this item's own copy is dropped, so a replay merges the same keys instead of
+                    # growing a second, double-linked source graph.
+                    for dup_id, dup_desc in list(m.get("duplicate_sources", {}).items()):
+                        sources[dup_id] = dup_desc
+                        dupe = store.issue(dup_id)
+                        dupe["metadata"]["sofa"]["duplicate_of"] = original["id"]
+                        if (iid, "duplicates") in edges(store, dup_id):
+                            store.remove_link(dup_id, "duplicates", iid)
+                        if (original["id"], "duplicates") not in edges(store, dup_id):
+                            store.link(dup_id, original["id"], "duplicates")
+                        persist(store, dupe)
+                    m.pop("duplicate_sources", None)
                     persist(store, original)
                     m["duplicate_of"] = original["id"]
                     reason = "Duplicate of " + original["id"] + ": " + out["evidence"]
