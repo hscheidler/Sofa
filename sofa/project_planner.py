@@ -79,7 +79,7 @@ def steps(repo, cfg, template):
                 continue
             result[proc["name"] + "." + step] = dict(
                 type="chore", timeout_seconds=op["timeout"]+30, queue=proc["in"], cursor=step,
-                process=proc["name"], stamp=stamp, model=op["model"],
+                process=proc["name"], stamp=stamp, model=classifier_op(op, step)["model"],
                 **({"first": True} if step == "separate-defects" else {}),
                 **({"slots": [op["model"], *op["classifier_deployments"]],
                     **({"daily_requests": daily} if daily else {})}
@@ -142,9 +142,11 @@ def classifier_op(op, step):
     return op
 
 
-def health(repo, *, research=True, slot=None):
+def health(repo, *, research=True, slot=None, step=None):
     private = state_dir(repo)
-    op = select_model(private, read_json(local_file(private, "operator.json")), slot)
+    # A classification step is served by the operator's local classifier (classifier_op), so report and health-check
+    # the model that will actually run it, not the planner the step is otherwise labelled with.
+    op = classifier_op(select_model(private, read_json(local_file(private, "operator.json")), slot), step)
     check_model(op)
     if research:
         check_research(op)

@@ -621,7 +621,7 @@ class Controller:
                 for slot in available if slots else [None]:
                     try:
                         model, paused, reservations, hold = health(self.repo, research=spec["cursor"] in RESEARCH_STEPS,
-                                                                  slot=slot)
+                                                                  slot=slot, step=spec["cursor"])
                     except InventoryUnavailable as exc:
                         if not self.pool_models:
                             raise
