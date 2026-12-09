@@ -222,22 +222,27 @@ def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
 
 
 def reconcile_cursors(repo, env, steps):
-    """A delivery step is claimed by its ``sofa:next-<cursor>`` label, and the delivery projection keeps exactly
-    one such label, matching ``metadata.sofa.next_step``. A crash, a forced stop or an operator requeue can leave
-    a stale cursor beside the recorded one; the controller then claims the stale step and the worker refuses it as
-    a lost claim, spending retries until the item is held. Before dispatch, make the labels agree with the record:
-    the recorded ``next_step`` is the authority, so keep its cursor and drop any other."""
-    delivery = {s["cursor"] for s in steps.values() if s.get("delivery") and s.get("cursor")}
-    if not delivery:
+    """The first delivery step is claimed by its queue alone, so a fresh task carries no ``sofa:next-*`` cursor;
+    every later step is claimed by its cursor label, which the delivery projection keeps equal to
+    ``metadata.sofa.next_step``. A crash, a forced stop or an operator requeue can leave a stale cursor beside the
+    recorded one, or none where one is required; the controller then claims the wrong step and the worker refuses
+    it as a lost claim, spending retries until the item is held. Before dispatch, make the labels agree with the
+    record: the recorded ``next_step`` is the authority."""
+    specs = [s for s in steps.values() if s.get("delivery") and s.get("cursor")]
+    if not specs:
         return 0
-    labels = {cursor: "sofa:next-" + cursor for cursor in delivery}
+    labels = {s["cursor"]: "sofa:next-" + s["cursor"] for s in specs}
+    first = {s["cursor"] for s in specs if s.get("first")}
+    queues = {"sofa:q-" + s["queue"] for s in specs}
     known = set(labels.values())
     fixed = 0
     for row in json.loads(bd(repo, env, "list", "--status", "open", "--limit", "0", "--json")) or []:
-        present = set(row.get("labels", [])) & known
-        if not present:
+        row_labels = set(row.get("labels", []))
+        present = row_labels & known
+        if not present and not (row_labels & queues):
             continue
-        want = labels.get(((row.get("metadata") or {}).get("sofa") or {}).get("next_step"))
+        nxt = ((row.get("metadata") or {}).get("sofa") or {}).get("next_step")
+        want = None if nxt in first else labels.get(nxt)
         keep = {want} if want else set()
         if present == keep:
             continue

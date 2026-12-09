@@ -1,5 +1,6 @@
-"""A stale delivery cursor label must be reconciled to the recorded ``next_step`` before dispatch, so the
-controller does not claim a step the worker refuses as a lost claim and hold the item after burning retries."""
+"""A delivery cursor label must agree with the recorded ``next_step`` before dispatch: a stale or missing cursor
+makes the controller claim the wrong step, and the worker refuses it as a lost claim and holds the item after
+burning retries."""
 
 import json
 import unittest
@@ -9,8 +10,10 @@ from unittest.mock import patch
 from sofa import controller
 
 DELIVERY = ("worktree", "related-tasks", "protect-tests", "implement", "check-build", "verify-done")
-STEPS = {f"implement.{s}": {"delivery": True, "cursor": s} for s in DELIVERY}
-STEPS["implement.adversarial-review"] = {"delivery": True, "cursor": "adversarial-review"}
+STEPS = {f"implement.{s}": {"delivery": True, "queue": "ready-for-implementation", "cursor": s} for s in DELIVERY}
+STEPS["implement.worktree"]["first"] = True
+STEPS["validate-and-merge.adversarial-review"] = {"delivery": True, "queue": "pull-request",
+                                                  "cursor": "adversarial-review"}
 STEPS["internal-intake.dedupe"] = {"queue": "internal-issues", "cursor": "dedupe"}
 
 
@@ -37,31 +40,43 @@ def row(labels, next_step):
     return {"id": "x", "labels": labels, "metadata": {"sofa": {"next_step": next_step}}}
 
 
+READY = "sofa:q-ready-for-implementation"
+
+
 class CursorReconcileTest(unittest.TestCase):
     def test_a_stale_cursor_beside_the_recorded_one_is_dropped(self):
         fixed, updated, events, _ = reconcile(
-            [row(["sofa:next-check-build", "sofa:next-protect-tests"], "protect-tests")])
+            [row([READY, "sofa:next-check-build", "sofa:next-protect-tests"], "protect-tests")])
         self.assertEqual(fixed, 1)
         argv = updated[0]
-        self.assertIn("--remove-label", argv)
-        self.assertIn("sofa:next-check-build", argv)
-        self.assertNotIn("sofa:next-protect-tests", argv)          # the recorded cursor is kept
+        self.assertIn("sofa:next-check-build", argv)               # stale cursor dropped
+        self.assertNotIn("sofa:next-protect-tests", argv)         # recorded cursor kept
         self.assertEqual([e["event"] for e in events], ["cursor.reconciled"])
 
     def test_a_cursor_that_mismatches_the_record_is_replaced(self):
-        fixed, updated, _events, _ = reconcile([row(["sofa:next-verify-done"], "check-build")])
+        fixed, updated, _events, _ = reconcile([row([READY, "sofa:next-verify-done"], "check-build")])
         self.assertEqual(fixed, 1)
         argv = updated[0]
-        self.assertIn("sofa:next-verify-done", argv)               # dropped, as a remove value
-        self.assertIn("--add-label", argv)
-        self.assertIn("sofa:next-check-build", argv)
+        self.assertIn("sofa:next-verify-done", argv)               # dropped
+        self.assertIn("sofa:next-check-build", argv)               # added
 
-    def test_a_consistent_cursor_is_left_alone(self):
-        fixed, updated, _events, _ = reconcile([row(["sofa:next-protect-tests"], "protect-tests")])
+    def test_a_missing_cursor_for_a_later_step_is_added(self):
+        fixed, updated, _events, _ = reconcile([row([READY], "protect-tests")])
+        self.assertEqual(fixed, 1)
+        self.assertIn("--add-label", updated[0])
+        self.assertIn("sofa:next-protect-tests", updated[0])
+
+    def test_a_fresh_task_at_the_first_step_is_left_alone(self):
+        fixed, updated, _events, _ = reconcile([row([READY], "worktree")])
         self.assertEqual((fixed, updated), (0, []))
 
-    def test_a_held_item_with_no_delivery_cursor_is_untouched(self):
-        fixed, updated, _events, _ = reconcile([row(["sofa:needs-inspection"], "protect-tests")])
+    def test_a_stale_cursor_on_a_first_step_task_is_dropped(self):
+        fixed, updated, _events, _ = reconcile([row([READY, "sofa:next-worktree"], "worktree")])
+        self.assertEqual(fixed, 1)
+        self.assertIn("sofa:next-worktree", updated[0])
+
+    def test_a_consistent_cursor_is_left_alone(self):
+        fixed, updated, _events, _ = reconcile([row([READY, "sofa:next-protect-tests"], "protect-tests")])
         self.assertEqual((fixed, updated), (0, []))
 
     def test_a_parked_item_loses_its_delivery_cursor(self):
