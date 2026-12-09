@@ -28,6 +28,16 @@ class PlanningRules(unittest.TestCase):
                                                            "reversibility": rollback})
                 self.assertEqual(a["change_risk"], expected)
 
+    def test_every_model_step_has_a_contract(self):
+        from sofa.delivery import DELIVERY_CONTRACTS
+        from sofa.planning import CONTRACTS
+        for name in ("mvp", "sofa"):
+            profile, _ = load_profile(name=name)
+            missing = [n for n, s in profile["steps"].items()
+                       if s.get("mechanism") == "model" and n not in CONTRACTS and n not in DELIVERY_CONTRACTS
+                       and n != "separate-defects"]
+            self.assertEqual(missing, [], f"{name}: model steps with no contract")
+
     def test_an_assessment_may_omit_the_evidence_fields_without_holding_the_item(self):
         lean = {k: v for k, v in self.base.items()
                 if k not in ("rollback", "performance_only", "scope_changes_cost")}

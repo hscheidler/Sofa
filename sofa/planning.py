@@ -28,6 +28,18 @@ CONTRACTS = {
               "duplicate give original (one candidate ID); for unresolved give question. Similar text alone is "
               "not evidence.",
     "reproduce": "Report status and evidence from the runner-supplied observation, not an imagined execution.",
+    "bisect-blame": "Return decision blamed or not-determinable. When blamed, name the introducing change (id or "
+                    "revision) and its attribution (introduced, newly-exposed or pre-existing-unrelated), with the "
+                    "evidence; otherwise give the bounds you reached and why.",
+    "assess-finding": "Return the finding-record fields (impact, likelihood, evidence-strength, source-trust and "
+                       "disposition from the project vocabulary), the check that would decide whether this target is "
+                       "affected and where it runs, and the impact x likelihood risk read against the criteria.",
+    "group-updates": "Return groups: array; each names the rule that formed it, its cost band, and tasks: array of "
+                     "{title, description, criterion, check}. A task with no checkable criterion is a gap to report.",
+    "generate-refactoring": "Return refactorings: array; each has the issue, its tasks (work description, criterion, "
+                            "check), its cost band, and the cost removed with the measurement window it rests on.",
+    "generate-retrospectives": "Return findings: array; each names one observed inefficiency or model-usability "
+                               "signal, the step run it came from, and its evidence.",
     "diagnostic-coverage": "Return tasks: array, possibly empty; each has title, description, assessment "
                            "(same as classify), criteria (see below), gap (one recorded diagnostic gap). "
                            "Each criterion has id, kind executable, check, expected, artifact. " + CLASSIFY,
@@ -242,8 +254,11 @@ def checked_output(pin, item, output, ctx):
     elif step == "reproduce":
         need(output.get("status") == ctx["observation"]["status"], "model contradicted the observed result")
         output["reproduction"] = ctx["observation"]
+    elif step == "bisect-blame":
+        need(output.get("decision") in ("blamed", "not-determinable"), "invalid bisect decision")
     elif step == "diagnostic-coverage":
-        tasks = seq(output.get("tasks"), "diagnostics", empty=True)
+        # No diagnostic tasks is a valid outcome; an omitted list means none, not a malformed answer.
+        tasks = seq(output.get("tasks") or [], "diagnostics", empty=True)
         need(len(tasks) + len(m.get("diagnostics", [])) <= policy["diagnostic_limit"], "diagnostic task limit")
         need(len({text(t.get("gap"), "diagnostic gap") for t in tasks}) == len(tasks), "duplicate diagnostic gap")
         for t in tasks:
@@ -414,6 +429,10 @@ def project(store, iid, run, actor, trace, pin, out):
                 m["reproduction"] = out["reproduction"]
                 if out["status"] != "reproduced":
                     q, nxt = "unreproducible-defects", "diagnostic-coverage"
+            elif step == "bisect-blame":
+                m["blame"] = out
+            elif step == "assess-finding":
+                m["finding"] = out
             elif step == "diagnostic-coverage":
                 m["diagnostics"] = [*m.get("diagnostics", []), *(child_task(
                     store, item, run, pin, t, criteria(t["criteria"]), t["assessment"], diagnostic=True)
