@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -166,6 +167,75 @@ class InstallTests(unittest.TestCase):
                     with mock.patch.object(install, "yaml", None):
                         with self.assertRaisesRegex(ValueError, "PyYAML"):
                             install.install(source, prefix)
+
+    def test_installed_launcher_normalises_crlf_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'source'
+            blurbs = source / 'Common Activity Blurbs'
+            blurbs.mkdir(parents=True)
+            for name in ('hand-over', 'retrospective'):
+                (blurbs / (name + '.md')).write_text('', encoding='utf-8')
+            (source / 'defaults').mkdir()
+            for name in ('static.json', 'planner-timing.json'):
+                (source / 'defaults' / name).write_text('{}', encoding='utf-8')
+            (source / 'gateway').mkdir()
+            (source / 'gateway' / 'strata.yaml').write_text('', encoding='utf-8')
+            (source / 'bin').mkdir()
+            crlf = (REPO_ROOT / 'bin' / 'sofa').read_bytes().replace(b'\n', b'\r\n')
+            self.assertIn(b'\r\n', crlf)
+            (source / 'bin' / 'sofa').write_bytes(crlf)
+            prefix = root / 'prefix'
+            with mock.patch.object(install, 'package_files', return_value=[]):
+                with mock.patch.object(install, 'metadata') as metadata_module:
+                    metadata_module.distribution.return_value.files = None
+                    install.install(source, prefix)
+            installed = prefix / 'bin' / 'sofa'
+            self.assertEqual(installed.stat().st_mode & 0o777, 0o755)
+            data = installed.read_bytes()
+            self.assertTrue(data.startswith(b'#!'))
+            self.assertNotIn(b'\r\n', data)
+            self.assertIn(b'sys.path.insert(0,', data)
+
+    def test_documented_install_contract_is_pinned(self):
+        readme = (REPO_ROOT / 'README.md').read_text(encoding='utf-8')
+        self.assertIn('python3 install.py --prefix "$HOME/devtools"', readme)
+        self.assertEqual(
+            (REPO_ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()[0],
+            'PyYAML>=6.0.2,<7')
+        self.assertIn('default=Path.home() / "devtools"',
+                      (REPO_ROOT / 'install.py').read_text(encoding='utf-8'))
+        launcher = (REPO_ROOT / 'bin' / 'sofa').read_text(encoding='utf-8')
+        self.assertIn('sys.path.insert(0,', launcher)
+        self.assertIn('libexec', launcher)
+        controller = (REPO_ROOT / 'tests' / 'controller_conformance.py').read_text(encoding='utf-8')
+        self.assertIn(
+            'subprocess.run([sys.executable, SOURCE/"install.py", "--prefix", prefix], check=True)',
+            controller)
+        planner = (REPO_ROOT / 'tests' / 'project_planner_conformance.py').read_text(encoding='utf-8')
+        self.assertIn(
+            'run(sys.executable, Path(__file__).resolve().parents[1]'
+            '/"install.py", "--prefix", prefix)',
+            planner)
+        self.assertIn(
+            'subprocess.run([sys.executable, source/"install.py", "--prefix", prefix], check=True)',
+            planner)
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            env = dict(os.environ, HOME=str(home))
+            result = subprocess.run(
+                [sys.executable, str(REPO_ROOT / 'install.py')],
+                env=env, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            installed = home / 'devtools' / 'bin' / 'sofa'
+            self.assertTrue(installed.exists(), result.stdout + result.stderr)
+            self.assertEqual(installed.stat().st_mode & 0o777, 0o755)
+
+    def test_install_py_passes_pinned_ruff(self):
+        result = subprocess.run(
+            [sys.executable, '-m', 'ruff', 'check', 'install.py'],
+            cwd=REPO_ROOT, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':
