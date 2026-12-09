@@ -28,6 +28,15 @@ class PlanningRules(unittest.TestCase):
                                                            "reversibility": rollback})
                 self.assertEqual(a["change_risk"], expected)
 
+    def test_an_assessment_may_omit_the_evidence_fields_without_holding_the_item(self):
+        lean = {k: v for k, v in self.base.items()
+                if k not in ("rollback", "performance_only", "scope_changes_cost")}
+        a = assessment(self.policy, "enhancement", lean)
+        self.assertEqual(a["rollback"], "none")
+        self.assertFalse(a["performance_only"])
+        self.assertFalse(a["scope_changes_cost"])
+        self.assertEqual(assessment(self.policy, "enhancement", self.base | {"rollback": None})["rollback"], "none")
+
     def test_report_sorts_localized_labels_without_persisting_display_values(self):
         raw = [dict(scope_changes_cost=True, question="Export local or shared records?"),
                dict(performance_only=True), dict(priority="unknown")]

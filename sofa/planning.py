@@ -163,10 +163,14 @@ def assessment(policy, cls, data):
     a = dict(data)
     for field in ranks.keys() - {"work_class"}:
         need(a.get(field) in ranks[field], "invalid classification: " + field)
-    for field in ("value", "basis", "rollback"):
+    for field in ("value", "basis"):
         text(a.get(field), field)
+    # The rollback action and the two booleans are evidence, not switches the classification rests on: a model
+    # that omits them must not hold the item, so default them (the required ratings above are still checked).
+    a["rollback"] = " ".join(str(a.get("rollback") or "").split()) or "none"
     for flag in ("performance_only", "scope_changes_cost"):
-        need(type(a.get(flag)) is bool, "expected boolean: " + flag)
+        need(a.get(flag) is None or type(a[flag]) is bool, "expected boolean: " + flag)
+        a[flag] = bool(a.get(flag))
     a["measurement"] = a.get("measurement") or None   # an empty string means "no measurement reference"
     if a["measurement"] is not None:
         text(a["measurement"], "measurement")
