@@ -623,8 +623,8 @@ class Controller:
                         model, paused, reservations, hold = health(self.repo, research=spec["cursor"] in RESEARCH_STEPS,
                                                                   slot=slot, step=spec["cursor"])
                     except InventoryUnavailable as exc:
-                        if not self.pool_models:
-                            raise
+                        # A transient gateway/inventory blip must not latch the controller unhealthy; defer the
+                        # model and retry after a short wait, whether or not a classifier pool is configured.
                         self.defer_model(slot or spec["model"], str(exc))
                         continue
                     if blocker := paused or hold or (set(reservations) - self.workers.keys()):
