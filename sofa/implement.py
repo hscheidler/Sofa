@@ -890,9 +890,9 @@ class Worker:
         if verdict in ("uncollected", "wrong-failure"):
             return self.reproduce_problem(task, m, tree, before, run, output,
                                           detail + "; " + self.diagnostics(after))
-        if verdict == "green" and impl.get("reproduce_attempts", 0) < REPRODUCE_ATTEMPTS:
-            # The test ran and stayed green: the defect may still be real but this test does not exercise it.
-            # One informed retry is worth the turn; a repeated pass is a genuine "not reproduced".
+        if verdict == "green" and not impl.get("reproduce_attempts"):
+            # The test ran and stayed green on the first try: the defect may still be real but this test does
+            # not exercise it. One informed retry is worth the turn; a repeated pass is a genuine "not reproduced".
             return self.reproduce_problem(task, m, tree, before, run, output,
                                           "the new test passes on the unchanged tree, so it does not exercise "
                                           "the reported behavior; read the report and the supplied sources, and "
