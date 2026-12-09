@@ -150,16 +150,14 @@ class Promoter(Worker):
             self.log("review.comment_failed", number=number, error=str(exc))
 
     def followup_title(self, finding, task):
-        """A human-understandable title: what the item asks for (the fix) or what is wrong (the scenario) —
-        never the file/line, which tells a reader nothing about the work."""
+        """A concise, human-understandable title: what the item asks for (the fix) or what is wrong (the
+        scenario) — never the file/line, and without a prefix (the review origin is in the body and metadata)."""
         for key in ("fix", "scenario"):
             value = " ".join(str(finding.get(key) or "").split()).rstrip(".")
             if value and value != "none":
-                if len(value) > 100:
-                    value = value[:100].rsplit(" ", 1)[0] + "…"
-                return "Review finding: " + value
-        return "Review finding in " + (" ".join(str(finding.get("location") or "").split())[:110]
-                                       or task["title"][:110])
+                return value[:80].rsplit(" ", 1)[0] + "…" if len(value) > 80 else value
+        return "Review follow-up in " + (" ".join(str(finding.get("location") or "").split())[:80]
+                                         or task["title"][:80])
 
     def find_followup(self, ref):
         """The already-filed follow-up for a finding signature, so a re-review does not file a duplicate."""
@@ -196,7 +194,10 @@ class Promoter(Worker):
                    finding.get("expected"), finding.get("observed"), finding.get("evidence"), finding.get("fix")))
         metadata = {"sofa": {"schema_version": 1, "source": {
             "path": source, "revision": revision,
-            "entry_sha256": hashlib.sha256(body.encode()).hexdigest()}}}
+            "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
+            "origin": {"kind": "review-finding", "task": task["id"], "pull_request": number,
+                       "signature": key, "severity": finding.get("severity"),
+                       "attribution": finding.get("attribution")}}}
         title = self.followup_title(finding, task)
         saved = self.store.create(title=title[:200], description=body, issue_type="chore", external_ref=ref,
                                   labels=["sofa:q-internal-issues"], metadata=metadata)

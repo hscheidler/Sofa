@@ -153,8 +153,8 @@ class DecisionTests(unittest.TestCase):
     def test_followup_title_uses_the_fix_not_the_location(self):
         w = promoter()
         task = {"id": "sofa-1", "title": "T"}
-        self.assertTrue(w.followup_title({"location": "a.py:1", "fix": "Add the missing assertion"}, task)
-                        .startswith("Review finding: Add the missing assertion"))
+        self.assertEqual(w.followup_title({"location": "a.py:1", "fix": "Add the missing assertion"}, task),
+                         "Add the missing assertion")   # no prefix; the origin is in the body/metadata
         # a finding with no stated fix still gets a readable title, not the bare path
         self.assertIn("a.py:7", w.followup_title({"location": "a.py:7", "fix": "none", "scenario": "none"}, task))
 
