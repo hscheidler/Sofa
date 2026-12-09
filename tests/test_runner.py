@@ -84,6 +84,42 @@ class WorktreeTests(unittest.TestCase):
                 worktree(state, repo, revision, "c" * 32, source_file="TODO.md")
 
 
+class LedgerMigrationReportTests(unittest.TestCase):
+    def test_report_reads_old_ledger_and_ledger_migrates_error_columns(self):
+        from sofa.ledger import report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.sqlite"
+            db = sqlite3.connect(path)
+            try:
+                db.executescript(
+                    "CREATE TABLE pool(soft INTEGER,hard INTEGER,period INTEGER,paused TEXT,reset_at INTEGER);"
+                    "INSERT INTO pool VALUES(1,2,1,NULL,NULL);"
+                    "CREATE TABLE runs(id TEXT PRIMARY KEY,item TEXT,family TEXT,step TEXT,pin TEXT,"
+                    "period INTEGER,ceiling INTEGER,tokens INTEGER,iterations INTEGER,state TEXT,"
+                    "trace TEXT UNIQUE,output TEXT,report TEXT,timestamp TEXT DEFAULT CURRENT_TIMESTAMP);"
+                    "CREATE TABLE requests(id TEXT PRIMARY KEY,run TEXT,route TEXT,max_input INTEGER,"
+                    "max_output INTEGER,state TEXT,receipt TEXT UNIQUE,actual TEXT,input INTEGER,output INTEGER,cost INTEGER);"
+                    "CREATE TABLE events(at TEXT DEFAULT CURRENT_TIMESTAMP,kind TEXT,detail TEXT);"
+                    "INSERT INTO runs(id,item,step,state,trace) VALUES('run-1','item-1','implement','failed','trace-1');"
+                )
+                db.commit()
+            finally:
+                db.close()
+            before = report(path)
+            self.assertEqual((before["runs"][0]["error"], before["runs"][0]["error_class"]), (None, None))
+            Ledger(path)
+            check = sqlite3.connect(path)
+            try:
+                columns = {row[1] for row in check.execute("PRAGMA table_info(runs)")}
+            finally:
+                check.close()
+            self.assertIn("error", columns)
+            self.assertIn("error_class", columns)
+            after = report(path)
+            self.assertEqual((after["runs"][0]["error"], after["runs"][0]["error_class"]), (None, None))
+
+
 def model(name, free=False):
     return dict(provider="strata" if free else "copilot", model=name, version="fixture", options={},
                 input_usd_per_token=0 if free else .001, output_usd_per_token=0 if free else .002,
@@ -639,6 +675,31 @@ class AccountingTests(unittest.TestCase):
             self.assertEqual(self.ledger.usage(run)[0]["state"], "pending")
             self.ledger.not_sent(req)
             self.ledger.cancel(run, "fixture completed")
+
+    def test_retire_and_cancel_store_optional_error_fields(self):
+        # Guard: retire_local_attempt/cancel accept keyword-only error/error_class and store them durably, and an
+        # omitted keyword preserves the previously stored value (COALESCE) instead of clearing it.
+        retired = self.ledger.admit([{**pin(routes=[FREE], ceiling=0), "claim_actor": PROJECT_ACTOR}])
+        self.ledger.retire_local_attempt(retired, "worker exited", error="timeout", error_class="provider")
+        row = self.ledger.get(retired)
+        self.assertEqual((row["state"], row["report"]), ("failed", "worker exited"))
+        self.assertEqual((row["error"], row["error_class"]), ("timeout", "provider"))
+
+        failed = self.ledger.admit([pin("implement", ceiling=.1)])
+        self.ledger.cancel(failed, "refused before inference", error="refused", error_class="gateway")
+        row = self.ledger.get(failed)
+        self.assertEqual((row["state"], row["report"]), ("failed", "refused before inference"))
+        self.assertEqual((row["error"], row["error_class"]), ("refused", "gateway"))
+
+        uncertain = self.ledger.admit([pin("implement", ceiling=.1)])
+        self.ledger.begin_request(uncertain, PRIMARY, 4, 4)
+        with self.assertRaisesRegex(Refused, "unreconciled"):
+            self.ledger.cancel(uncertain, "first report", error="unreconciled", error_class="provider")
+        with self.assertRaisesRegex(Refused, "unreconciled"):
+            self.ledger.cancel(uncertain, "second report")
+        row = self.ledger.get(uncertain)
+        self.assertEqual(row["report"], "second report")
+        self.assertEqual((row["error"], row["error_class"]), ("unreconciled", "provider"))
 
     def test_local_retirement_preserves_settled_usage_and_unrelated_blocks(self):
         run = self.ledger.admit([{**pin(routes=[FREE], ceiling=0), "claim_actor": PROJECT_ACTOR}])
