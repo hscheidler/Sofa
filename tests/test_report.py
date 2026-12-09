@@ -1,6 +1,10 @@
 """The read-only status report: output classification, failure class and queue-structured rendering."""
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
+from sofa import report
 from sofa.report import failure_class, outcome, render
 
 
@@ -18,6 +22,15 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(failure_class("Refused: claim or source changed"), "fatal")
         self.assertEqual(failure_class("KeyError: 'operations'"), "fatal")
 
+    def test_a_provider_or_model_answer_that_did_not_arrive_is_retry_waste(self):
+        # retrying is the right response, so these are transient, not "needs attention"
+        for error in ("Refused: provider did not return plain assistant text",
+                      "Refused: provider did not finish the answer (truncated or filtered)",
+                      "ValueError: incomplete handover: expected an object",
+                      "Refused: unknown protection verdict"):
+            with self.subTest(error=error):
+                self.assertEqual(failure_class(error), "transient")
+
     def test_render_structures_queues_and_cost(self):
         data = dict(
             project="sofa", date="12/7/2026",
@@ -32,11 +45,42 @@ class ReportTests(unittest.TestCase):
         self.assertIn("SOFA REPORT for sofa, 12/7/2026", text)
         self.assertIn("incoming 5   backlog 4   completed 1   generated tasks 4", text)
         self.assertIn("transient (retry waste) 7   fatal (needs attention) 3", text)
+        self.assertIn("since this launch", text)   # the failure list is scoped to the current run
         self.assertIn("3× claim or source changed", text)
         self.assertIn("Provider", text)
         self.assertIn("strata", text)
         self.assertIn("Total", text)          # the total is a row in the table, not a separate line
         self.assertIn("$2.0000", text)
+
+
+def step_error(error):
+    return json.dumps({"time": "2026-12-09T00:00:00+00:00", "event": "step.error", "error": error},
+                      separators=(",", ":"))
+
+
+class FailureWindowTests(unittest.TestCase):
+    def log(self, directory, name, errors):
+        (Path(directory) / name).write_text("\n".join(step_error(e) for e in errors) + "\n", encoding="utf-8")
+
+    def test_failures_are_counted_from_the_active_log_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.log(tmp, "controller.log", ["Refused: no pull request to merge"])
+            self.log(tmp, "controller.log.2026-12-08.26", ["Refused: lost implementation claim"] * 5)
+            (Path(tmp) / "last-logs.json").write_text(json.dumps({"log": str(Path(tmp) / "controller.log")}),
+                                                      encoding="utf-8")
+            counts = report._failures(tmp)
+            self.assertEqual(sum(counts.values()), 1)          # the rotated log's history is not re-counted
+            self.assertEqual(counts[("fatal", "Refused: no pull request to merge")], 1)
+
+    def test_failures_fall_back_to_the_base_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.log(tmp, "controller.log", ["HTTPError: HTTP Error 429: Too Many Requests"])
+            counts = report._failures(tmp)
+            self.assertEqual(counts[("transient", "HTTPError: HTTP Error N: Too Many Requests")], 1)
+
+    def test_no_log_reports_no_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(sum(report._failures(tmp).values()), 0)
 
 
 if __name__ == "__main__":

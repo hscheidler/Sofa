@@ -23,9 +23,12 @@ def _labels(issue):
 
 
 # A step failure is transient when retrying without operator action is the right response (a provider rate
-# limit, an unavailable deployment, an interrupted turn, a settings reload); anything else needs a person.
+# limit, an unavailable deployment, an interrupted turn, a settings reload, or a provider/model answer that
+# did not arrive as the step expected); anything else needs a person.
 TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "unavailable",
              "timed out", "timeout", "connection", "did not return a single complete response",
+             "did not return plain assistant text", "did not finish the answer",
+             "incomplete handover", "unknown protection verdict",
              "stopped before completion", "project settings changed")
 
 
@@ -47,14 +50,28 @@ def outcome(issue):
     return "closed with reason" if reason else "closed"
 
 
+def _active_log(log_dir):
+    """The controller log of the current run. `sofa launch` rotates the previous log to a dated suffix and opens a
+    new one, so counting only the active file reports failures since this launch, not for all time."""
+    record = Path(log_dir) / "last-logs.json"
+    try:
+        path = Path(json.loads(record.read_text(encoding="utf-8"))["log"])
+    except (OSError, ValueError, KeyError, TypeError):
+        path = Path(log_dir) / "controller.log"
+    return path if path.is_file() else None
+
+
 def _failures(log_dir):
-    """(class, cause) -> count, from the controller log's step.error events."""
+    """(class, cause) -> count, from this run's controller log only (see `_active_log`)."""
     causes = collections.Counter()
-    for path in sorted(Path(log_dir).glob("controller.log*")):
-        try:
-            stream = path.open(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
+    path = _active_log(log_dir)
+    if path is None:
+        return causes
+    try:
+        stream = path.open(encoding="utf-8", errors="replace")
+    except OSError:
+        return causes
+    with stream:
         for line in stream:
             if '"event":"step.error"' not in line:
                 continue
@@ -145,8 +162,9 @@ def render(data):
         "  " + _pairs(data["outputs"]),
         "",
         "STEP RUNS",
-        "  done %s   failed %s" % (ledger.get("runs", {}).get("done", 0), ledger.get("runs", {}).get("failed", 0)),
-        f"  failures by cause: transient (retry waste) {failed['transient']}   "
+        "  runs: done %s   failed %s  (all time)" % (ledger.get("runs", {}).get("done", 0),
+                                                      ledger.get("runs", {}).get("failed", 0)),
+        f"  failures by cause (since this launch): transient (retry waste) {failed['transient']}   "
         f"fatal (needs attention) {failed['fatal']}",
     ]
     for row in failed["fatal_causes"]:
