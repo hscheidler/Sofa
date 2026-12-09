@@ -28,8 +28,11 @@ DELIVERY_CONTRACTS = {
                  "runs the project checks on your test: a test that does not fail is not a reproduction. " + EDIT,
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "
                      "guards: one {criterion,path,case,wrong_change,mutation,evidence} per criterion. case is a "
-                     "registered unit test name; mutation is an edit to the implementation that must fail it. "
-                     "Only new tests may be added to the protected tree. " + EDIT,
+                     "registered unit test name from the supplied inventory, or one your edits add; mutation is a "
+                     "{path,old,new} literal edit to production code that must make that case fail (old matches "
+                     "exactly once) - a prose description is not a mutation and cannot be proven. If the inventory "
+                     "already holds a case for the criterion, return protected and reference that case instead of "
+                     "adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
     "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
     "verify-done": "Return integrity sensors-intact, sensors-touched or out-of-scope and criteria: one "
                    "{id,verdict:pass|fail|unverifiable,evidence} per supplied criterion.",

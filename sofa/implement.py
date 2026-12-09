@@ -382,8 +382,11 @@ class Worker:
         case, mutation = guard.get("case"), guard.get("mutation")
         entry = dict(criterion=guard.get("criterion"), case=case,
                      path=(mutation or {}).get("path") if isinstance(mutation, dict) else None)
-        if not (isinstance(mutation, dict) and mutation.get("path") and mutation.get("old") and case):
-            return dict(entry, proof="skipped", detail="the guard carries no executable mutation or case")
+        if not case:
+            return dict(entry, proof="fail", detail="the guard names no registered case to prove")
+        if not (isinstance(mutation, dict) and mutation.get("path") and mutation.get("old")):
+            return dict(entry, proof="fail",
+                        detail="the guard declares no executable {path,old,new} mutation; prose cannot be proven")
         scratch = Path(tree).parent / ("mutation-" + uuid.uuid4().hex)
         try:
             self.git(self.repo, "worktree", "add", "--quiet", "--detach", str(scratch),
@@ -391,7 +394,7 @@ class Worker:
             try:
                 self.write(scratch, [mutation])
             except Refused as exc:
-                return dict(entry, proof="skipped", detail="the mutation did not apply: " + str(exc)[:200])
+                return dict(entry, proof="fail", detail="the declared mutation did not apply: " + str(exc)[:200])
             report = run_checks(scratch, unit, timeout=self.op["timeout"])
             row = (report.get("checks") or [{}])[-1]
             names = {name.split(".")[-1] for name in (row.get("failures") or [])}
@@ -483,6 +486,12 @@ class Worker:
             ctx["sources"] = self.sources(tree, m)
         if step in ("protect-tests", "implement", "reproduce"):
             ctx["test_files"] = self.test_files(tree)
+        if step == "protect-tests":
+            # The registered case names, so a guard references one that exists (or one the step itself adds)
+            # instead of inventing a name the proof run cannot execute.
+            ctx["test_inventory"] = impl.get("test_inventory") or self.test_inventory(tree)
+            if impl.get("last_correction"):
+                ctx["previous_attempt_failed"] = impl["last_correction"]
         if step == "implement":
             ctx["repo_files"] = self.repo_files(tree)
             ctx["project_memory"] = self.project_memory()
@@ -541,7 +550,10 @@ class Worker:
                 # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason.
                 proofs = impl["guard_proofs"] = self.prove_guards(tree, m)
                 if any(p.get("proof") in ("fail", "weak") for p in proofs):
-                    nxt = self.correct(task, m, self.proof_failures(proofs))
+                    # The guard or its mutation is at fault, and only the protection step may change a guard
+                    # test; send it back there to re-declare the sensor rather than asking the implementer to
+                    # guess at a test it is not allowed to touch.
+                    nxt = self.correct(task, m, self.proof_failures(proofs), nxt="protect-tests")
                     parked = nxt is None
                 else:
                     nxt = "verify-done"
@@ -568,12 +580,21 @@ class Worker:
             if verdict == "unprotected-with-reasons":
                 m["park_reason"] = text(out.get("evidence"), "unprotected evidence")
                 return None
-            edits = out.get("edits") or []
-            need((verdict == "protected-after-additions") == bool(edits), "missing guard additions")
+            edits, guards = out.get("edits") or [], out.get("guards") or []
+            if verdict == "protected-after-additions" and not edits:
+                return self.correct(task, m, "verdict protected-after-additions needs the new guard edits; if the "
+                                             "guard already exists, return protected and reference its case",
+                                    nxt="protect-tests")
+            if verdict == "protected" and edits:
+                return self.correct(task, m, "verdict protected conflicts with the supplied guard edits; use "
+                                             "protected-after-additions", nxt="protect-tests")
             if edits:
                 guard_edits(edits)
                 before = self.git(tree, "rev-parse", "HEAD")
-                self.write(tree, edits)
+                try:
+                    self.write(tree, edits)
+                except Refused as exc:
+                    return self.correct(task, m, "the guard edit did not apply: " + str(exc), nxt="protect-tests")
                 self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True))
                 report = self.run_checks(tree)
                 if report["passed"]:
@@ -585,7 +606,19 @@ class Worker:
                     self.git(tree, "reset", "--hard", before)
                     impl["guard_failure"] = self.diagnostics(report)
                     self.log("implement.guard_discarded", issue=task["id"], reason=impl["guard_failure"])
-            impl["guards"] = out.get("guards", [])
+            impl["test_inventory"] = self.test_inventory(tree)
+            prose = [g.get("criterion") for g in guards if not isinstance(g.get("mutation"), dict)]
+            if prose:
+                return self.correct(task, m, "the mutation for %s is prose; give a {path,old,new} edit to production "
+                                             "code that makes the guard case fail (a description cannot be executed)"
+                                    % ", ".join(map(str, prose)), nxt="protect-tests")
+            unknown = [g.get("case") for g in guards
+                       if impl["test_inventory"] and not self.known_case(g.get("case"), impl["test_inventory"])]
+            if unknown:
+                return self.correct(task, m, "the guard case(s) %s are not registered tests in the inventory; use a "
+                                             "supplied case name or add the test in edits"
+                                    % ", ".join(map(str, unknown)), nxt="protect-tests")
+            impl["guards"] = guards
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
@@ -630,7 +663,7 @@ class Worker:
              "invalid review checklist")
         return out
 
-    def correct(self, task, m, reason):
+    def correct(self, task, m, reason, *, nxt="implement"):
         impl = m.setdefault("impl", {})
         n = impl.get("corrections", 0) + 1
         limit = self.correction_limit(m)
@@ -639,7 +672,14 @@ class Worker:
         if n > limit:
             m["park_reason"] = f"Correction limit {limit} reached: {reason}"
             return None
-        return "implement"
+        return nxt
+
+    @staticmethod
+    def known_case(case, inventory):
+        """A guard case may be written as the bare method name, Class.method, or the full collected id; accept
+        any form whose trailing components match a registered case."""
+        tail = str(case or "").split(".")[-2:]
+        return bool(tail and any(entry.split(".")[-len(tail):] == tail for entry in inventory))
 
     def correction_limit(self, m):
         risk = (m.get("assessment") or {}).get("change_risk")

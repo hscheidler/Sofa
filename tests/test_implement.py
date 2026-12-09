@@ -107,6 +107,24 @@ class StepTests(unittest.TestCase):
     def test_normalize_touchpoint_strips_line_ranges_and_trailing_slashes(self):
         w = worker()
         self.assertEqual(w.normalize_touchpoint("sofa/controller.py:34,249-262"), "sofa/controller.py")
+
+    def test_known_case_accepts_the_forms_a_model_uses(self):
+        inventory = ["tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing"]
+        w = worker()
+        for form in ("test_inside_chufu_raises_when_dockerenv_file_is_missing",
+                     "ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing",
+                     "tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing"):
+            with self.subTest(form=form):
+                self.assertTrue(w.known_case(form, inventory))
+        self.assertFalse(w.known_case("ConfigTests.test_inside_chufu_raises_without_dockerenv_file",
+                                      inventory))   # an invented name must not pass
+        self.assertFalse(w.known_case("", inventory))
+
+    def test_a_protection_correction_returns_to_the_protection_step(self):
+        w = worker()
+        m = {"assessment": {"change_risk": "low"}, "impl": {}}
+        self.assertEqual(w.correct(task(), m, "the mutation is prose", nxt="protect-tests"), "protect-tests")
+        self.assertEqual(w.correct(task(), m, "ordinary implement correction"), "implement")
         self.assertEqual(w.normalize_touchpoint("tests/"), "tests")
         self.assertEqual(w.normalize_touchpoint("./sofa/x.py (new)"), "sofa/x.py")
 
