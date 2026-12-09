@@ -149,6 +149,12 @@ For change reviews, include known regressions, deleted safeguards, newly
 exposed pre-existing defects, unrelated pre-existing defects, and affected
 unchanged callers. Check attribution and locations as well as finding quality.
 
+Skill wording itself is a design choice with evidence. State the behaviour to
+produce, not the behaviour to avoid; keep a prohibition only where the model has
+a default toward the act or the act is a safety boundary, and always pair it with
+the positive alternative. The guideline and its research base are in
+[Process Skill Drafts/README.md](../Process%20Skill%20Drafts/README.md#negative-direction).
+
 The review-domain sources remain in [Code Review.md](../Code%20Review.md).
 For additional security and privacy guidance, see the
 [OWASP Secure Code Review Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Code_Review_Cheat_Sheet.html)
