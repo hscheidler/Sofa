@@ -438,7 +438,7 @@ def project(store, iid, run, actor, trace, pin, out):
             elif step == "diagnostic-coverage":
                 m["diagnostics"] = [*m.get("diagnostics", []), *(child_task(
                     store, item, run, pin, t, criteria(t["criteria"]), t["assessment"], diagnostic=True)
-                    for t in out["tasks"])]
+                    for t in out.get("tasks", []))]
                 if q == "unreproducible-defects":
                     reason = "Not reproduced: " + m["reproduction"]["reason"]
             elif step.startswith("classify"):
