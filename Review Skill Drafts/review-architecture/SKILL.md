@@ -24,7 +24,7 @@ and distinguish introduced or exposed problems from pre-existing issues.
    dependencies justify their costs. Explain tradeoffs; neither duplication
    nor a named smell alone proves that an abstraction is needed.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 material finding with scenario, expected and observed behavior, precise
 evidence, consequence, confidence, and a fix or next investigation. End with
 scope, changes traced, and unreviewed or unavailable evidence. Do not edit the

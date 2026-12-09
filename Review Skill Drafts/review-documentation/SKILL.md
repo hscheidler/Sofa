@@ -24,7 +24,7 @@ inaccuracies from pre-existing or unverified issues.
    unaddressed information. Prefer explaining intent or non-obvious rationale
    over repeating code; do not demand comments for self-explanatory code.
 
-Prioritize by user or maintainer impact; do not invent likelihood. Report each
+Prioritize by user or maintainer impact; record `unknown` when the evidence is silent. Report each
 material finding with task, documented claim or gap, precise evidence,
 consequence, confidence, and a correction or next investigation. End with
 documents and behavior checked and evidence gaps. Do not edit the system

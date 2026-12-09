@@ -23,7 +23,7 @@ defects from pre-existing or unverified issues.
    usage are bounded appropriately for the stated workload. Compare guarantees
    with actual enforcement and relevant tests.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 material finding with scenario, expected and observed behavior, precise
 evidence, consequence, confidence, and a fix or next investigation. End with
 scope, state and resource paths checked, and unreviewed or unavailable

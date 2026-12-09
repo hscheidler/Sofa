@@ -8,7 +8,7 @@ description: Group many related updates - dependency bumps, contract changes acr
 Group the assessed findings into the issues and tasks that fix them together. Many
 small related updates — dependency bumps, an API-contract change across consumers,
 repeated dead code — should become one issue with ordered tasks, not a queue of
-separate changes. Do not fix them here: the change belongs to implementation.
+separate changes. The change belongs to implementation.
 
 The runner injects the assessed findings (from `assess-finding` and the scans) and
 the Project vocabulary block (cost bands, severity and risk criteria).
@@ -19,8 +19,8 @@ the Project vocabulary block (cost bands, severity and risk criteria).
    follows so a later reviewer can see why a finding is in it.
 2. Size each group within a cost band: a group too large for one change is split at
    a boundary that keeps each task independently verifiable; two findings that need
-   the same file touched are one task with a stated order. Do not leave tasks that
-   overlap the same file with no dependency between them.
+   the same file touched are one task with a stated order: every pair of tasks
+   that overlaps a file needs a dependency between them.
 3. Give each task its work description and the criterion it can be checked against —
    taken from the finding's "testing that would decide it". A task with no checkable
    criterion is how a group hides its work: report it.

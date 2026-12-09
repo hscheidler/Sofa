@@ -26,7 +26,7 @@ exposed vulnerabilities from pre-existing or unverified issues.
    assets and controls. Identify paths requiring the access-control,
    input-handling, or memory/concurrency security skills.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 finding with attacker scenario, expected and observed control, precise
 evidence, consequence, confidence, and a fix or next investigation. Do not
 reproduce secrets in the report. End with attack surfaces checked, excluded

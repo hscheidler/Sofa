@@ -25,7 +25,7 @@ exposed vulnerabilities from pre-existing or unverified issues.
    Inspect relevant bounds, concurrency, and sanitizer tests where available;
    distinguish missing evidence from a demonstrated vulnerability.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 finding with attacker scenario, expected and observed control, precise
 evidence, consequence, confidence, and a fix or next investigation. End with
 paths checked, applicable language assumptions, and evidence gaps. Do not

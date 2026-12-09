@@ -24,7 +24,7 @@ from pre-existing or unverified issues.
    including behavior when assertions are disabled. Compare error paths with
    tests and available operational evidence.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 finding with failure scenario, expected and observed behavior, precise
 evidence, consequence, confidence, and a fix or next investigation. End with
 failure paths checked and evidence gaps. Do not inject failures into live

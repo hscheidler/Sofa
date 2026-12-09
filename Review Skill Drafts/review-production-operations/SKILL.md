@@ -21,7 +21,7 @@ risks from pre-existing or unverified issues.
 4. Review runbooks, incident response, backup and restoration evidence, and
    relevant tests. Distinguish documented procedures from verified practice.
 
-Prioritize by user impact and likelihood; do not invent likelihood. Report
+Prioritize by user impact and likelihood; record `unknown` when the evidence is silent. Report
 each material finding with operational scenario, expected and observed
 behavior, precise evidence, consequence, confidence, and a fix or next
 investigation. End with services and evidence checked and unavailable

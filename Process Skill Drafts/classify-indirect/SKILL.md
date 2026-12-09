@@ -6,15 +6,16 @@ description: Classify work whose value to the customer is indirect - refactoring
 # Classify indirect-value work
 
 Classify exactly one item whose value is not customer-facing: refactoring and
-quality work from the statistics steps or an imported Chufu TODO entry. Do not implement it and do not propose
-a different restructuring: this is a routing and pricing decision.
+quality work from the statistics steps or an imported Chufu TODO entry. The
+product is a routing and pricing decision; implementation and a different
+restructuring belong to other steps.
 
 `classify-work-items` judges customer impact, and that is not what this work
 returns: refactoring's value is indirect, it keeps development from slowing
 down and it lowers the later defect rate and the later change risk. Judge
 against that, on the same scales. If a level in the injected Project
 vocabulary block has no criteria, or a scale is missing, stop and report a
-configuration error: never classify from level names.
+configuration error: classify only by matching evidence to the block's criteria.
 
 1. Read the item and how it was produced: the statistic that named it
    (duplicated blocks, dependency and cycle counts, test kill rate, change and
@@ -43,8 +44,8 @@ configuration error: never classify from level names.
    and `indirect_boundary` from the severity vocabulary. Select the level whose criteria
    the evidence meets for development being slowed down or later defect and
    change risk raised. State the criteria that matched. A component nobody
-   works in is low value regardless of how unclean it is: say so, and do not
-   raise severity for its size.
+   works in is low value regardless of how unclean it is: say so; severity
+   follows the value, not the size.
 
 6. Risk from the change's complexity: touchpoints, components, and whether
    tests exist that will pin behaviour as being preserved. Refactoring has no
@@ -57,12 +58,12 @@ configuration error: never classify from level names.
    floor even to changes described as behavior-preserving.
 
 7. Estimate the cost band from the scope: touchpoints, components, tests that
-   must change. Count from code or an existing plan, not from the report alone.
+   must change. Count from code or an existing plan rather than the report alone.
 
 8. Derive priority from indirect value, cost and risk, in that order of weight,
-   against the block's priority scale and its overrides. Do not adjust priority
-   to win budget: M1 has one shared pool; later profiles can reserve class shares.
-   Report `unknown`, never N/A, when priority cannot be assigned.
+   against the block's priority scale and its overrides, on the scales alone; M1
+   has one shared pool, and later profiles can reserve class shares. Report
+   `unknown` when priority cannot be assigned.
 
 9. Record the boundary: if the change adds, removes or changes a public API, a
    file format, or caller-visible behaviour, this is not indirect work. State
@@ -75,7 +76,7 @@ configuration error: never classify from level names.
     measured next to it, with the period it covers. Thresholds start empirical
     and are replaced by values measured from the ledger: this step is where the
     pair is visible, so the comparison that improves the rule later exists at
-    all. Report threshold and measurement, never the verdict alone: a rule that
+    all. Report the threshold and the measurement alongside the verdict: a rule that
     cannot be compared against evidence cannot be improved, and an unrecorded
     threshold is a guess the next round cannot see (Tenet 4).
 

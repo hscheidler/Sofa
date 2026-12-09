@@ -8,8 +8,8 @@ description: Before implementing a change, verify that the current unit tests ca
 Run before the change exists. Decide whether the current tests would catch a
 wrong change at this task's touchpoints, and add the guards they do not have.
 Those tests are the regression sensors the implementation step is measured
-against. Do not implement the change and do not change behaviour: the only
-edits you make are test additions, and one temporary experiment you revert.
+against. The only edits you make are test additions and one temporary
+experiment you revert; the change itself is a later step.
 
 The runner injects the Project vocabulary block: risk levels with their
 criteria and effects, and the project's configured build and test commands.
@@ -24,8 +24,8 @@ configuration error.
 
 2. Inventory the existing test set around those touchpoints: which tests
    exercise which file, symbol or call path, what each asserts, and how the
-   project runs them. Record ids and counts. A test that never runs in the
-   project's configured test command is not a sensor: record it as dead.
+   project runs them. Record ids and counts. Only a test the project's
+   configured command runs is a sensor; record the rest as dead.
 
 3. Run the current test set against the unchanged code and record its state.
    The baseline must be green. Where it is not, that is a defect against the
@@ -80,7 +80,7 @@ configuration error.
 
 10. File every defect you noticed while reading the test set or the touched
    code, each with its evidence and the queue its origin implies. Work found
-   during a step is filed, not fixed and not dropped.
+   during a step is filed.
 
 Return a structured result: verdict (protected, protected-after-additions,
 unprotected-with-reasons), per touchpoint the wrong change you named and
