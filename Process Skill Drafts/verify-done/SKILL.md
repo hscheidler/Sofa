@@ -45,6 +45,9 @@ stop with a configuration error if the block is missing.
    the per-criterion result and the guard's mutation proof, each with the
    command, its exit status and the output that decides it. Do not ask to run a
    command; you have no shell, and a purely declarative claim is not a check.
+   - a criterion that names a unittest case is checked against the runner's
+     collected inventory and its full-suite result: the case is in the inventory
+     and the suite is green
    - a criterion with no bound check, or whose bound check the runner did not
      execute, is unverifiable: report it as such, never as passed. The criterion
      belongs to this task, so a criterion not verified as met is not met: the

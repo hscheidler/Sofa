@@ -397,6 +397,21 @@ class Worker:
                  for p in proofs if p.get("proof") in ("fail", "weak")]
         return "guard proof failed: " + " | ".join(parts) if parts else "guard proof failed"
 
+    def test_inventory(self, tree):
+        """The collected unittest case ids, so a criterion that names a case can be confirmed as present and
+        green instead of being called unverifiable. Best effort: enumeration failure yields []."""
+        snippet = ("import unittest\n"
+                   "def ids(s):\n"
+                   "    for t in s:\n"
+                   "        yield from (ids(t) if isinstance(t, unittest.TestSuite) else [t.id()])\n"
+                   "print('\\n'.join(ids(unittest.defaultTestLoader.discover('tests', 'test_*.py'))))")
+        try:
+            p = subprocess.run(["python", "-c", snippet], cwd=tree, capture_output=True, text=True,
+                               errors="replace", timeout=120)
+            return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
+        except (OSError, subprocess.SubprocessError):
+            return []
+
     # --- context for the model -----------------------------------------------------------
     def normalize_touchpoint(self, raw):
         """A planner touchpoint may be a path with a line range or a trailing slash; take the path part."""
@@ -471,6 +486,7 @@ class Worker:
             ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
         if step == "verify-done":
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
+            ctx["test_inventory"] = impl.get("test_inventory", [])
         return ctx
 
     # --- the step machine ----------------------------------------------------------------
@@ -504,6 +520,7 @@ class Worker:
                 nxt = self.correct(task, m, "check-build failed: " + self.diagnostics(report))
                 parked = nxt is None
             else:
+                impl["test_inventory"] = self.test_inventory(tree)
                 # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason.
                 proofs = impl["guard_proofs"] = self.prove_guards(tree, m)
                 if any(p.get("proof") in ("fail", "weak") for p in proofs):
