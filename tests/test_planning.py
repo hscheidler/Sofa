@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 from sofa.decisions import classification_report, validate_task
 from sofa.ledger import Refused
-from sofa.planning import assessment, checked_output, plan
+from sofa.planning import assessment, checked_output, criteria, diagnostic_fallback, plan
 from sofa.profile import load_profile
 
 
@@ -27,6 +27,38 @@ class PlanningRules(unittest.TestCase):
                 a = assessment(self.policy, "enhancement", {**self.base, "change_risk": ordinary,
                                                            "reversibility": rollback})
                 self.assertEqual(a["change_risk"], expected)
+
+    def test_an_unreproducible_defect_always_gets_a_follow_up_diagnostic(self):
+        pin = {"policy": self.policy}
+        m = {"reproduction": {"diagnostic_gaps": ["no log field names the routed provider"], "diagnostics": []},
+             "diagnostics": []}
+        tasks = diagnostic_fallback(m, pin, [])
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(tasks[0]["gap"], "no log field names the routed provider")
+        self.assertEqual(criteria(tasks[0]["criteria"]).keys(), {"c1-observable"})
+        a = assessment(pin["policy"], "operations", tasks[0]["assessment"])
+        self.assertEqual((a["disposition"], a["impact"], a["priority"]), ("assessed", "indirect", "normal"))
+        # A gap the model already proposed is not duplicated.
+        self.assertEqual(diagnostic_fallback(m, pin, [{"gap": "no log field names the routed provider"}]), [])
+        # No recorded gap still leaves one task: an unreproducible item may not close empty-handed.
+        bare = {"reproduction": {"reason": "the new test passes"}, "diagnostics": []}
+        self.assertEqual(len(diagnostic_fallback(bare, pin, [])), 1)
+        self.assertTrue(bare["reproduction"]["diagnostic_gaps"])
+        # The limit is respected across runs and model proposals.
+        self.assertEqual(diagnostic_fallback(m, {"policy": dict(self.policy, diagnostic_limit=1)},
+                                             [{"gap": "uncovered"}]), [])
+
+    def test_the_answer_schema_declares_the_new_planning_step_keys(self):
+        from sofa.runner import answer_schema
+        schema = answer_schema({"step": "diagnostic-coverage",
+                                "policy": {"ranks": self.profile["classification"]["report_ranks"]}})
+        props = schema["properties"]
+        self.assertIn("tasks", props)
+        self.assertEqual(set(props["tasks"]["items"]["required"]),
+                         {"title", "description", "gap", "criteria", "assessment"})
+        self.assertIn("tasks", schema["required"])
+        blame = answer_schema({"step": "bisect-blame", "policy": {"ranks": {}}})["properties"]
+        self.assertEqual({"decision", "evidence"}, set(blame) & {"decision", "evidence"})
 
     def test_a_diagnostic_coverage_answer_may_omit_tasks(self):
         pin = {"step": "diagnostic-coverage", "policy": self.policy}

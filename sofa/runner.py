@@ -191,6 +191,14 @@ def answer_schema(bundle):
                 "criteria": {"type": "array", "items": string},
                 "touchpoints": {"type": "array", "items": string},
                 "depends_on": {"type": "array", "items": string}})
+    # A diagnostic task carries its own defined criteria and assessment; only touchpoints may be omitted.
+    diagnostic = {"type": "object",
+                  "properties": {"title": string, "description": string, "gap": string,
+                                 "criteria": {"type": "array", "items": criterion},
+                                 "touchpoints": {"type": "array", "items": string},
+                                 "assessment": assessment},
+                  "required": ["title", "description", "gap", "criteria", "assessment"],
+                  "additionalProperties": False}
     fields = {
         name: {
             key: {"type": "string", **({"enum": list(allowed)} if allowed else {})}
@@ -210,6 +218,8 @@ def answer_schema(bundle):
         "classify-indirect": {"assessment": assessment},
         "define-done": {"design": string, "criteria": {"type": "array", "items": criterion}},
         "plan-tasks": {"tasks": {"type": "array", "items": task}},
+        "diagnostic-coverage": {"tasks": {"type": "array", "items": diagnostic}},
+        "bisect-blame": {"decision": string, "evidence": string},
         "understand-problem": {"problem": string},
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},

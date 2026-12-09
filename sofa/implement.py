@@ -63,6 +63,8 @@ INTEGRITY = {"sensors-intact": "acceptance tests left unchanged by the implement
 QUEUE = "ready-for-implementation"
 OUT_QUEUE = "pull-request"
 CORRECTION_DEFAULT = 2
+# A reproduction attempt whose test the runner cannot trust gets one informed retry, then a person.
+REPRODUCE_ATTEMPTS = 2
 
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-or-v1-|gh[pousr]_)[A-Za-z0-9]{16,}")
 
@@ -118,6 +120,22 @@ def guard_edits(edits, prefix="tests/"):
         path = safe_path(edit.get("path"))
         need(path.startswith(prefix), "protection may only touch tests: " + path)
     return edits
+
+
+def reproduction_verdict(new_cases, report):
+    """Judge one reproduction attempt from the executed checks: a trustworthy reproduction fails on the test
+    that was just added. A test the runner never collected, or a suite that went red somewhere else, proves
+    nothing about the reported defect."""
+    unit = next((c for c in report.get("checks", []) if str(c.get("name", "")).startswith("unit")), {})
+    failures = set(unit.get("failures") or [])
+    names = {str(case).split(".")[-1] for case in new_cases}
+    if not new_cases:
+        return "uncollected", "the test is not collected by the project's unittest runner"
+    if not report.get("passed") and not failures & names:
+        return "wrong-failure", "the checks are red but not on the new test"
+    if failures & names:
+        return "reproduced", "the new test fails: " + ", ".join(sorted(failures & names))
+    return "green", "the new test passes on the current revision"
 
 
 class Worker:
@@ -199,6 +217,12 @@ class Worker:
                                  "from the finding's signature to one line on what this change did to resolve it, or "
                                  "why it cannot be resolved in this change. Address every finding; do not silently "
                                  "drop one.")
+        if step == "reproduce":
+            bundle["prompt"] += ("\nThe runner runs the project checks exactly as configured; the unit suite is "
+                                 "`python -m unittest discover -s tests -p 'test_*.py'`, so the test must be a "
+                                 "unittest.TestCase in tests/test_*.py — a pytest-style free function is not "
+                                 "collected. A test that is not collected, or that fails for a reason other than "
+                                 "the reported symptom, is not a reproduction.")
         if step == "adversarial-review":
             bundle["prompt"] += ("\nThe runner supplies each guard's executed mutation proof and the test inventory; "
                                  "a proof that is already present is evidence — judge against it instead of asking for "
@@ -490,6 +514,14 @@ class Worker:
             # The registered case names, so a guard references one that exists (or one the step itself adds)
             # instead of inventing a name the proof run cannot execute.
             ctx["test_inventory"] = impl.get("test_inventory") or self.test_inventory(tree)
+            if impl.get("last_correction"):
+                ctx["previous_attempt_failed"] = impl["last_correction"]
+        if step == "reproduce":
+            # A reproduce turn cannot read files: give it the repository map and the project memory, so the
+            # test is written against the real module layout instead of a guessed API.
+            ctx["repo_files"] = self.repo_files(tree)
+            ctx["project_memory"] = self.project_memory()
+            ctx["project_checks"] = self.p["project_checks"][self.p["project"]]["commands"]
             if impl.get("last_correction"):
                 ctx["previous_attempt_failed"] = impl["last_correction"]
         if step == "implement":
@@ -826,8 +858,10 @@ class Worker:
         return path.read_text(encoding="utf-8").strip()
 
     def reproduce(self, task):
-        """Reproduce one defect in a per-issue worktree: the model writes the minimal failing test, the runner runs
-        the project checks on it, and that executed result — not a model claim — is the reproduction verdict."""
+        """Reproduce one defect in a per-issue worktree: the model writes the minimal failing test, the runner
+        runs the project checks on it, and that executed result — not a model claim — is the reproduction verdict.
+        A test the runner cannot collect, or one that passes, is never silently accepted: it gets a corrective
+        round and, if still untrustworthy, parks for inspection instead of closing the defect as unreproducible."""
         m = task["metadata"]["sofa"]
         need(m.get("next_step") == "reproduce", "not a reproduce cursor")
         tree = self.ensure_worktree(task, m)
@@ -837,30 +871,72 @@ class Worker:
         if not baseline["passed"]:
             m["park_reason"] = "baseline checks failed: " + self.diagnostics(baseline)
             return self.project_reproduce(task, m, None)
+        before_cases = set(self.test_inventory(tree))
         output, run = self.model_turn(task, "reproduce", self.context(task, m, "reproduce", tree),
                                       process="internal-defect")
         edits = output.get("edits") or []
         need(edits, "reproduce returned no test")
-        self.write(tree, edits)
+        before = self.git(tree, "rev-parse", "HEAD")
+        try:
+            self.write(tree, edits)
+        except Refused as exc:
+            return self.reproduce_problem(task, m, tree, before, run, output,
+                                          "the proposed test edit did not apply: " + str(exc))
         self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True))
+        new_cases = sorted(set(self.test_inventory(tree)) - before_cases)
         after = self.run_checks(tree)
-        reproduced = not after["passed"]
+        impl["last_check"] = after
+        verdict, detail = reproduction_verdict(new_cases, after)
+        if verdict in ("uncollected", "wrong-failure"):
+            return self.reproduce_problem(task, m, tree, before, run, output,
+                                          detail + "; " + self.diagnostics(after))
+        if verdict == "green" and impl.get("reproduce_attempts", 0) < REPRODUCE_ATTEMPTS:
+            # The test ran and stayed green: the defect may still be real but this test does not exercise it.
+            # One informed retry is worth the turn; a repeated pass is a genuine "not reproduced".
+            return self.reproduce_problem(task, m, tree, before, run, output,
+                                          "the new test passes on the unchanged tree, so it does not exercise "
+                                          "the reported behavior; read the report and the supplied sources, and "
+                                          "make the test fail for the reported symptom")
+        reproduced = verdict == "reproduced"
         m["reproduction"] = dict(
             status="reproduced" if reproduced else "not-reproduced",
-            reason="" if reproduced else "no test the model wrote fails on this revision",
-            test_ref=edits[0].get("path"), observation=self.diagnostics(after),
+            reason="" if reproduced else ("the new test passes on the current revision"
+                                          if verdict == "green" else detail),
+            test_ref=edits[0].get("path"), observation=detail,
             scenario=output.get("scenario"), expected=output.get("expected"), observed=output.get("observed"),
-            diagnostic_gaps=output.get("diagnostic_gaps") or [])
-        self.log("implement.reproduce", issue=task["id"], status=m["reproduction"]["status"])
+            diagnostic_gaps=output.get("diagnostic_gaps") or [],
+            attempts=impl.get("reproduce_attempts", 0))
+        self.log("implement.reproduce", issue=task["id"], status=m["reproduction"]["status"],
+                 detail=detail, attempts=m["reproduction"]["attempts"])
         self.finalize(run, output)
         return self.project_reproduce(task, m, "internal-defects" if reproduced else "unreproducible-defects")
 
+    def reproduce_problem(self, task, m, tree, before, run, output, reason):
+        """A reproduction attempt whose test cannot be trusted: discard it, record why, and ask for another
+        attempt (bounded). After the cap the item parks for a person — closing it as unreproducible on a test
+        the runner never executed would be a false verdict."""
+        self.git(tree, "reset", "--hard", before)
+        impl = m.setdefault("impl", {})
+        attempts = impl.get("reproduce_attempts", 0) + 1
+        impl["reproduce_attempts"], impl["last_correction"] = attempts, reason[:1500]
+        self.log("implement.reproduce_attempt_failed", issue=task["id"], attempt=attempts, reason=reason)
+        self.finalize(run, output)
+        if attempts >= REPRODUCE_ATTEMPTS:
+            m["park_reason"] = ("reproduction produced no trustworthy failing test after %d attempts: %s"
+                                % (attempts, reason))
+            return self.project_reproduce(task, m, None)
+        return self.project_reproduce(task, m, "reproduce")
+
     def project_reproduce(self, task, m, nxt):
-        """Hand the reproduced defect to the defect planning graph, or an unreproducible one to its queue."""
+        """Hand the reproduced defect to the defect planning graph, an unreproducible one to its queue with
+        follow-up diagnostics, or another attempt back to the reproduce step."""
         remove = set(cursor_labels(task))
         if nxt is None:
             m["next_step"] = "parked"
             add = {"sofa:q-failed-work"}
+        elif nxt == "reproduce":
+            m["next_step"] = "reproduce"
+            add = {"sofa:q-internal-defects", "sofa:next-reproduce"}
         elif nxt == "unreproducible-defects":
             m["next_step"] = "diagnostic-coverage"
             add = {"sofa:q-unreproducible-defects", "sofa:next-diagnostic-coverage"}

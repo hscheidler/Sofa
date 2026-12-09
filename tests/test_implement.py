@@ -1,7 +1,8 @@
 """The implementation worker: edit application, model routing, the step machine's cursor projection."""
 import unittest
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_edits, next_step, safe_path, verdict_of)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_edits, next_step, reproduction_verdict,
+                            safe_path, verdict_of)
 from sofa.ledger import Refused
 from sofa.runner import result
 
@@ -107,6 +108,8 @@ class StepTests(unittest.TestCase):
     def test_normalize_touchpoint_strips_line_ranges_and_trailing_slashes(self):
         w = worker()
         self.assertEqual(w.normalize_touchpoint("sofa/controller.py:34,249-262"), "sofa/controller.py")
+        self.assertEqual(w.normalize_touchpoint("tests/"), "tests")
+        self.assertEqual(w.normalize_touchpoint("./sofa/x.py (new)"), "sofa/x.py")
 
     def test_known_case_accepts_the_forms_a_model_uses(self):
         inventory = ["tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing"]
@@ -125,8 +128,25 @@ class StepTests(unittest.TestCase):
         m = {"assessment": {"change_risk": "low"}, "impl": {}}
         self.assertEqual(w.correct(task(), m, "the mutation is prose", nxt="protect-tests"), "protect-tests")
         self.assertEqual(w.correct(task(), m, "ordinary implement correction"), "implement")
-        self.assertEqual(w.normalize_touchpoint("tests/"), "tests")
-        self.assertEqual(w.normalize_touchpoint("./sofa/x.py (new)"), "sofa/x.py")
+
+    def test_a_reproduction_must_be_collected_and_fail_on_its_own_case(self):
+        green = {"passed": True, "checks": [{"name": "unit-tests", "passed": True, "failures": [],
+                                             "counts": {"total": 201, "passed": 201}}]}
+        red_on_new = {"passed": False, "checks": [{"name": "unit-tests", "passed": False,
+                                                   "failures": ["test_the_defect"], "counts": None}]}
+        red_elsewhere = {"passed": False, "checks": [{"name": "unit-tests", "passed": False,
+                                                      "failures": ["test_unrelated"], "counts": None}]}
+        lint = {"passed": False, "checks": [{"name": "lint", "passed": False, "failures": []}]}
+        new = ["tests.test_x.Repro.test_the_defect"]
+        # A pytest-style function is not collected, so the green suite proves nothing.
+        self.assertEqual(reproduction_verdict([], green)[0], "uncollected")
+        # A collected test that stays green is a pass, i.e. not reproduced.
+        self.assertEqual(reproduction_verdict(new, green)[0], "green")
+        # Red on the new case is the only trustworthy reproduction.
+        self.assertEqual(reproduction_verdict(new, red_on_new)[0], "reproduced")
+        # Red elsewhere (another case, or lint) is not a reproduction of this defect.
+        self.assertEqual(reproduction_verdict(new, red_elsewhere)[0], "wrong-failure")
+        self.assertEqual(reproduction_verdict(new, lint)[0], "wrong-failure")
 
     def test_related_tasks_may_only_name_offered_items(self):
         w, t = worker(), task("related-tasks")

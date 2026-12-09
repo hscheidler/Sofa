@@ -261,7 +261,7 @@ def checked_output(pin, item, output, ctx):
     elif step == "diagnostic-coverage":
         # No diagnostic tasks is a valid outcome; an omitted list means none, not a malformed answer. Write the
         # normalized list back so the projection can iterate out["tasks"].
-        tasks = seq(output.get("tasks") or [], "diagnostics", empty=True)
+        tasks = seq(output.get("tasks") or [], "diagnostic tasks", empty=True)
         output["tasks"] = tasks
         need(len(tasks) + len(m.get("diagnostics", [])) <= policy["diagnostic_limit"], "diagnostic task limit")
         need(len({text(t.get("gap"), "diagnostic gap") for t in tasks}) == len(tasks), "duplicate diagnostic gap")
@@ -375,6 +375,49 @@ def child_task(store, item, run, pin, t, defined, a, *, diagnostic):
     return tid
 
 
+def diagnostic_fallback(m, pin, proposed):
+    """An unreproducible defect must always leave a trail that makes the next occurrence reproducible. For
+    every recorded diagnostic gap the model did not turn into a task, return the operations task that closes
+    it (bounded by the policy limit), in the shape ``child_task`` expects. With no recorded gap at all, emit
+    one task to capture the evidence the report needed; never close an unreproducible item without follow-up."""
+    rep = m.get("reproduction")
+    if rep is None:
+        rep = m["reproduction"] = {}
+    gaps = list(rep.get("diagnostic_gaps") or [])
+    if not gaps:
+        gaps = ["no diagnostic gap was recorded: capture the scenario, state and evidence the reported defect needs"]
+        rep["diagnostic_gaps"] = gaps
+    covered = {t.get("gap") for t in proposed}
+    room = max(0, pin["policy"]["diagnostic_limit"] - len(m.get("diagnostics") or []) - len(proposed))
+    rank = pin["policy"]["ranks"]
+    a = assessment(pin["policy"], "operations", {
+        "impact": "indirect", "likelihood": "regular", "severity": "not-applicable",
+        "change_risk": "low", "reversibility": "readily-reversible", "cost_band": "s",
+        "priority": "normal", "source_trust": "reported-only", "evidence_strength": "static-reasoning",
+        "disposition": "assessed",
+        "value": "the next occurrence of this defect is diagnosable from the system's own output",
+        "basis": "the reproduce step could not settle this defect and named the missing evidence"})
+    need(a["priority"] in rank["priority"] and a["cost_band"] in rank["cost_band"], "unroutable fallback band")
+    tasks = []
+    for gap in [g for g in gaps if g not in covered][:room]:
+        short = " ".join(str(gap).split())
+        tasks.append({
+            "title": "Make the unreproducible defect observable: " + short[:80],
+            "description": ("Parent item could not be reproduced. Close the diagnostic gap so the next "
+                            "occurrence is reproducible: " + short),
+            "gap": gap,
+            "touchpoints": [],
+            "criteria": [{
+                "id": "c1-observable", "kind": "executable",
+                "check": "the system's own output (a log field, metric, error message or configured check) "
+                         "reports: " + short,
+                "expected": "the gap is closed: the next occurrence is reproducible from the system's output, "
+                            "without reporter-supplied evidence",
+                "artifact": "sofa output (log line, metric or check)"}],
+            "assessment": a})
+    return tasks
+
+
 def cursor_labels(issue):
     return [l for l in issue.get("labels", []) if l.startswith(("sofa:next-", "sofa:q-"))]
 
@@ -438,11 +481,17 @@ def project(store, iid, run, actor, trace, pin, out):
             elif step == "assess-finding":
                 m["finding"] = out
             elif step == "diagnostic-coverage":
+                tasks = out.get("tasks") or []
+                if pin.get("process") == "unreproducible":
+                    # The model's proposals are not the only guarantee: every unreproducible defect leaves at
+                    # least one operations task that would have made it reproducible.
+                    tasks = [*tasks, *diagnostic_fallback(m, pin, tasks)]
                 m["diagnostics"] = [*m.get("diagnostics", []), *(child_task(
                     store, item, run, pin, t, criteria(t["criteria"]), t["assessment"], diagnostic=True)
-                    for t in out.get("tasks", []))]
+                    for t in tasks)]
                 if q == "unreproducible-defects":
-                    reason = "Not reproduced: " + ((m.get("reproduction") or {}).get("reason") or "reason not recorded")
+                    rep = m.get("reproduction") or {}
+                    reason = "Not reproduced: " + (rep.get("reason") or "no failing test on the current revision")
             elif step.startswith("classify"):
                 a = m["assessment"] = out["assessment"]
                 m["disposition"] = a["disposition"]
@@ -488,7 +537,7 @@ def project(store, iid, run, actor, trace, pin, out):
         if pin["step"] in ("plan-tasks", "diagnostic-coverage"):
             from .decisions import release_task
             diag = pin["step"] == "diagnostic-coverage"
-            for tid in m["diagnostics" if diag else "planned_tasks"]:
+            for tid in m.get("diagnostics" if diag else "planned_tasks", []):
                 task = store.issue(tid)
                 if task["metadata"]["sofa"]["origin_run"] == run:
                     release_task(store, task, run, pin["policy"], "operations" if diag
