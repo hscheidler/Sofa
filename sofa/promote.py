@@ -78,7 +78,7 @@ class Promoter(Worker):
             self.finalize(run, out)
             reports[name], last_run = out, run
         decision, in_scope, out_of_scope = self.decide(reports, names)
-        follow_ups = [self.file_followup(task, m, f) for f in out_of_scope.values()]
+        follow_ups = [self.file_followup(task, m, key, f) for key, f in out_of_scope.items()]
         impl["adversarial_review"] = dict(head=head, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, out_of_scope=out_of_scope, follow_ups=follow_ups)
@@ -128,10 +128,13 @@ class Promoter(Worker):
         if out_of_scope:
             lines += ["", f"No findings about this change. {len(out_of_scope)} pre-existing issue(s) in "
                       "neighbouring code were filed as separate work items and are not part of this pull request:"]
-            for f in out_of_scope.values():
-                lines.append(f"- **{f.get('severity')}** · `{f.get('location')}`")
-            if review.get("follow_ups"):
-                lines.append("Beads: " + ", ".join(review["follow_ups"]))
+            follow = list(review.get("follow_ups") or [])
+            for i, f in enumerate(out_of_scope.values()):
+                bead = follow[i] if i < len(follow) else None
+                title = bead.get("title") if isinstance(bead, dict) else None
+                ident = bead.get("id") if isinstance(bead, dict) else bead
+                lines.append("- **%s** · %s%s" % (f.get("severity"), title or f.get("location") or "",
+                                                  (" — `%s`" % ident) if ident else ""))
         return "\n".join(lines)[:20000]
 
     def comment(self, number, body):
@@ -146,12 +149,38 @@ class Promoter(Worker):
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
 
-    def file_followup(self, task, m, finding):
+    def followup_title(self, finding, task):
+        """A human-understandable title: what the item asks for (the fix) or what is wrong (the scenario) —
+        never the file/line, which tells a reader nothing about the work."""
+        for key in ("fix", "scenario"):
+            value = " ".join(str(finding.get(key) or "").split())
+            if value and value != "none":
+                return "Review finding: " + value.split(". ", 1)[0][:110]
+        return "Review finding in " + (" ".join(str(finding.get("location") or "").split())[:110]
+                                       or task["title"][:110])
+
+    def find_followup(self, ref):
+        """The already-filed follow-up for a finding signature, so a re-review does not file a duplicate."""
+        try:
+            rows = json.loads(self.store.native("list", "--all", "--limit", "0", "--json"))
+        except Exception:
+            return None
+        for r in rows:
+            if r.get("external_ref") == ref:
+                return {"id": r["id"], "title": r.get("title") or ""}
+        return None
+
+    def file_followup(self, task, m, key, finding):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
-        pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it."""
+        pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it. Idempotent
+        on the finding's signature, so a re-review does not file the same item twice."""
         import hashlib
         from .project_config import load_workflow
         from .profile import load_profile
+        ref = "sofa:review-finding:" + key
+        existing = self.find_followup(ref)
+        if existing:
+            return existing
         _, template, _ = load_workflow(self.repo)
         source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
                   or {}).get("path") or "internal"
@@ -166,9 +195,8 @@ class Promoter(Worker):
         metadata = {"sofa": {"schema_version": 1, "source": {
             "path": source, "revision": revision,
             "entry_sha256": hashlib.sha256(body.encode()).hexdigest()}}}
-        title = "Review finding: " + (" ".join(str(finding.get("location") or "").split())[:110]
-                                      or task["title"][:110])
-        saved = self.store.create(title=title[:200], description=body, issue_type="chore",
+        title = self.followup_title(finding, task)
+        saved = self.store.create(title=title[:200], description=body, issue_type="chore", external_ref=ref,
                                   labels=["sofa:q-internal-issues"], metadata=metadata)
         try:
             self.store.link(saved["id"], task["id"], "discovered-from")
@@ -176,7 +204,7 @@ class Promoter(Worker):
             self.log("review.followup_link_failed", item=saved["id"], error=str(exc))
         self.log("review.followup_filed", issue=task["id"], followup=saved["id"],
                  severity=finding.get("severity"))
-        return saved["id"]
+        return {"id": saved["id"], "title": saved.get("title") or title}
 
     def decide(self, reports, names):
         """Turn the reviewer reports into one of the four outcomes (in scope) plus the findings they filed

@@ -150,6 +150,23 @@ class DecisionTests(unittest.TestCase):
         self.assertIn("guard the empty case", text)     # the fix, for the rework turn
         self.assertNotIn("deadbeef", text)              # not the opaque signature key
 
+    def test_followup_title_uses_the_fix_not_the_location(self):
+        w = promoter()
+        task = {"id": "sofa-1", "title": "T"}
+        self.assertTrue(w.followup_title({"location": "a.py:1", "fix": "Add the missing assertion"}, task)
+                        .startswith("Review finding: Add the missing assertion"))
+        # a finding with no stated fix still gets a readable title, not the bare path
+        self.assertIn("a.py:7", w.followup_title({"location": "a.py:7", "fix": "none", "scenario": "none"}, task))
+
+    def test_the_report_pairs_each_followup_with_its_bead_title_and_id(self):
+        m = {"impl": {"adversarial_review": {
+            "decision": "accept", "findings": {},
+            "out_of_scope": {"k": finding("minor", "pre-existing-unrelated")},
+            "follow_ups": [{"id": "sofa-z", "title": "Review finding: Add the missing assertion"}]}}}
+        text = promoter().review_report(m, "accept")
+        self.assertIn("Add the missing assertion", text)
+        self.assertIn("sofa-z", text)
+
     def test_the_report_separates_pre_existing_followups_from_this_change(self):
         m = {"impl": {"adversarial_review": {
             "decision": "accept", "reviewers": ["review-behavior"], "verdicts": {"review-behavior": "LGTM"},
