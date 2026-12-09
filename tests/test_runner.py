@@ -464,10 +464,15 @@ class AccountingTests(unittest.TestCase):
                     model.infer("request", extra, [], None)
             upstream.return_value = (data, {"x-litellm-model-id": "test"})
             self.assertEqual(model.infer("request", extra, [], None)[:4], ("receipt", extra, 4, 2))
-            for code in (429, 504):
+            # A rate limit, an upstream 5xx and a request timeout are all refusals before a completion:
+            # defer the model rather than fail the item. A client error still raises.
+            for code in (429, 500, 502, 503, 504, 408):
                 upstream.side_effect = HTTPError("http://fixture", code, "", {}, None)
-                with self.assertRaises(NotDispatched if code == 429 else HTTPError):
+                with self.assertRaises(NotDispatched):
                     model.infer("request", extra, [], None)
+            upstream.side_effect = HTTPError("http://fixture", 400, "", {}, None)
+            with self.assertRaises(HTTPError):
+                model.infer("request", extra, [], None)
 
     def test_daily_free_budget_429_is_recognized_and_zeroes_the_model_until_reset(self):
         import io
