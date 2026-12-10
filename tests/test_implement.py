@@ -360,6 +360,16 @@ class ReproduceProjectionTests(unittest.TestCase):
         self.assertIn("sofa:q-failed-work", argv)
 
 
+class ProtectFreshnessTests(unittest.TestCase):
+    def test_fresh_only_without_prior_protection_or_implement_work(self):
+        w = worker()
+        self.assertTrue(w.protect_is_fresh({"base": "abc"}, "abc"))
+        self.assertFalse(w.protect_is_fresh({"base": "abc"}, "def"))        # a protection commit moved HEAD
+        self.assertFalse(w.protect_is_fresh({"base": "abc", "protection_head": "def"}, "abc"))
+        self.assertFalse(w.protect_is_fresh({"base": "abc", "implement_head": "def"}, "abc"))
+        self.assertFalse(w.protect_is_fresh({"base": None}, "abc"))
+
+
 class IntegrityTests(unittest.TestCase):
     def test_only_new_test_files_is_intact(self):
         self.assertEqual(integrity_verdict(""), "sensors-intact")

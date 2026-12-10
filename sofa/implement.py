@@ -429,6 +429,14 @@ class Worker:
         impl.update(branch=branch, tree=str(tree), head=self.git(tree, "rev-parse", "HEAD"))
         return tree
 
+    @staticmethod
+    def protect_is_fresh(impl, tree_head):
+        """True only when protection has no prior work: no implement commit, no protection commit, and the tree
+        still at its base. A committed protection test moves HEAD past base, so a re-run is never mistaken for a
+        fresh, genuinely red base (which is the only case worth parking)."""
+        return (not impl.get("implement_head") and not impl.get("protection_head")
+                and impl.get("base") is not None and tree_head == impl["base"])
+
     def tree_of(self, m):
         tree = (m.get("impl") or {}).get("tree")
         need(bool(tree) and Path(tree).is_dir(), "missing task worktree")
@@ -709,8 +717,10 @@ class Worker:
                 if not report["passed"]:
                     # A first protection must start from a green tree. A rework re-runs protection on a tree
                     # that already carries the verifier's earlier tests; a red guard there is the verifier's
-                    # to repair, not a reason to park before it gets a turn.
-                    fresh = not impl.get("implement_head") and impl.get("head") in (None, impl.get("base"))
+                    # to repair, not a reason to park before it gets a turn. Judge freshness by the tree itself:
+                    # a committed protection test moves HEAD past the base, so a stale recorded head can no
+                    # longer make a re-run look like a fresh (genuinely red base) start.
+                    fresh = self.protect_is_fresh(impl, self.git(tree, "rev-parse", "HEAD"))
                     if fresh:
                         m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
                         return self.project(task, m, None, parked=True)
