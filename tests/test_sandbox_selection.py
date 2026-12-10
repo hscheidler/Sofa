@@ -36,6 +36,8 @@ class SandboxSelectionTests(unittest.TestCase):
         with mock.patch.object(sandbox.subprocess, "check_output",
                                fake_check_output(rows, calls)):
             box = Sandbox(local_checkout)
+        # one build makes exactly two docker calls: ps rows, then inspect
+        self.assertEqual(2, len(calls))
         self.assertEqual(
             ["docker", "ps", "--filter", "label=devcontainer.local_folder"],
             calls[0][:4])
