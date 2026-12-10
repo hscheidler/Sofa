@@ -43,6 +43,7 @@ SOFA_MODULES = (
     "project_config.py",
     "project_planner.py",
     "promote.py",
+    "reaper.py",
     "recovery.py",
     "report.py",
     "research.py",

@@ -748,6 +748,9 @@ class Controller:
             try:
                 argv = ([sys.executable, "-I", str(Path(sys.argv[0]).resolve()), "_plan", str(self.repo)]
                         if "queue" in spec else spec["command"])
+                # The step is PID 1 of its namespace; run it under the reaper so orphaned grandchildren do not
+                # accumulate as zombies for the step's whole life.
+                argv = [sys.executable, "-I", str(Path(__file__).with_name("reaper.py")), "--", *argv]
                 with nullcontext() if planner else path.open("ab") as output:
                     worker.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
                         env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
