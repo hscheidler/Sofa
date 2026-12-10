@@ -15,7 +15,9 @@ are named so the promise equals the comprehension: a module that defines no test
 holder at all (imports and a docstring only), a case built by a module-level
 factory call rather than a ``class`` statement, a case whose base is imported and
 therefore unresolvable here, and any file below the top level of ``tests/``.
-Each of those is a filed follow-up, not a promise this guard makes.
+Each of those is a filed follow-up, not a promise this guard makes; the gap for a module
+with no test holder at all is pinned by
+``DiscoveryGuardTests.test_a_module_with_no_test_holder_is_out_of_scope``.
 
 A module's shape is read with ``ast``, never by matching header text: a
 ``TestCase`` header may span lines, end in a comma, or list ``TestCase`` after
@@ -139,12 +141,14 @@ class DiscoveryGuardTests(unittest.TestCase):
         ]
         self.assertEqual(missed, [], f"not collected by {PATTERN}: {', '.join(missed)}")
 
-    def test_a_collected_module_whose_tests_no_unittest_runner_collects_fails_loudly(self):
-        """A collected module must not hold a test that only a pytest-style runner would pick up.
+    def test_a_collected_module_with_only_uncollected_test_holders_is_named(self):
+        """A collected module whose only test holders unittest does not collect is named.
 
-        The shapes read as a case are listed on ``class_kind``. A module named here holds a
-        module-level ``def test_`` function or a ``test_`` method of a class the scan reads as a
-        non-case (the forgotten-``TestCase`` shape), and no class a runner collects.
+        The enforced shape is the module docstring's: a module-level ``def test_`` function, or a
+        ``test_`` method of a class ``class_kind`` reads as a non-case (the forgotten-``TestCase``
+        shape), with no class a runner collects. A module with no test holder at all is out of
+        scope in the module docstring, and pinned by
+        ``test_a_module_with_no_test_holder_is_out_of_scope``.
         """
         empty = []
         for path in sorted(TESTS.glob(PATTERN)):   # top level only, per the module docstring
@@ -200,6 +204,18 @@ class DiscoveryGuardTests(unittest.TestCase):
             path = Path(tmp) / "test_widget.py"
             path.write_text(source, encoding="utf-8")
             self.assertEqual((True, False), module_shape(path))
+
+    def test_a_module_with_no_test_holder_is_out_of_scope(self):
+        """A module with no test holder is named out of scope, not promised here.
+
+        The module docstring names this shape; the scan reports no case and no holder, so the
+        scope enforced here stays equal to the scope that paragraph states.
+        """
+        source = "import unittest\n\n# collected, and holds no test at all\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test_empty.py"
+            path.write_text(source, encoding="utf-8")
+            self.assertEqual((False, False), module_shape(path))
 
 
 if __name__ == "__main__":
