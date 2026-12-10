@@ -134,6 +134,14 @@ def guard_cases(m):
     return names
 
 
+def budget_note(cap):
+    """Tell a reasoning model how to split a completion budget it cannot count: the hard cap covers reasoning
+    plus answer, so state a reserve for the answer instead of equating the cap with the thinking allowance."""
+    reserve = min(16384, max(2048, cap // 4))
+    return ("Completion budget: %d tokens total, reasoning included. Keep at least %d tokens for the final "
+            "answer and stop reasoning before the total would run out; the final answer is mandatory." % (cap, reserve))
+
+
 def output_cap(route, m):
     """A task whose change needs a long answer may declare more head-room than the operator's default. A
     reasoning model can spend the whole budget before it writes anything, so the override may only raise the
@@ -224,6 +232,7 @@ class Worker:
                                  process, step, self.op["owner"])
         bundle["routes"] = [route]
         bundle["delivery"] = True
+        bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
         if perspective:
             bundle["prompt"] += "\n" + bundle["perspectives"][perspective]
         if step == "verify-done":
