@@ -65,8 +65,18 @@ def require_check_block(checks, project):
     a caller-supplied profile cannot resolve a plan the reviewed contract
     forbids. The messages are the reviewed ones.
     """
+    require(isinstance(checks, dict) and isinstance(checks.get("commands"), list)
+            and isinstance(checks.get("baseline"), list)
+            and all(isinstance(c, dict) and isinstance(c.get("name"), str) for c in checks["commands"]),
+            f"invalid {project} project checks")
     names = unique(checks["commands"], "check")
-    require(names and checks["baseline"] and set(checks["baseline"]) <= names
+    # Baseline names feed a set subset test, so they must be hashable strings
+    # first: a non-string entry has to fail with this module's `ValueError`, not
+    # a `TypeError` escaping from `set(...)` on the read path or the load path.
+    require(names and checks["baseline"]
+            and all(isinstance(name, str) for name in checks["baseline"]),
+            f"invalid {project} project checks")
+    require(set(checks["baseline"]) <= names
             and all(isinstance(c.get("cmd"), str) and c["cmd"].strip() and c.get("expect")
                     for c in checks["commands"]), f"invalid {project} project checks")
     if project != "chufu":
@@ -82,10 +92,19 @@ def require_check_block(checks, project):
 def project_checks(p, project):
     """Validate `p["project_checks"][project]` and return that block.
 
+    This is the one rule both paths run: the load path (`validate_profile`) and
+    the read path (`project_check_commands`, `resolve_check_plan`) call it, so
+    the reviewed `chufu` command contract is enforced on a caller-supplied
+    profile too and a plan `validate_profile` would reject cannot be resolved.
     The returned mapping is the profile's own, not a copy; callers that keep it
     use `project_check_commands`, which copies.
     """
-    checks = p["project_checks"][project]
+    blocks = p.get("project_checks")
+    # A caller-supplied profile may lack the project's check block entirely; the
+    # read path reports that with this module's `ValueError`, like every other
+    # rule in `require_check_block`, instead of a `KeyError` escaping the lookup.
+    require(isinstance(blocks, dict) and project in blocks, f"missing {project} project checks")
+    checks = blocks[project]
     require_check_block(checks, project)
     return checks
 

@@ -114,6 +114,43 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             project_check_commands(p, "chufu")
 
+    def test_read_path_rejects_a_malformed_check_block(self):
+        """A malformed check block fails the read path with the same
+        `ValueError` the shape rule raises, not a `KeyError` from a lookup."""
+        p, _ = load_profile(name="sofa")
+        checks = p["project_checks"]["sofa"]
+        for command in ({"cmd": "python -m pytest", "expect": "exit 0"}, "not-a-mapping"):
+            with self.subTest(command=command):
+                p["project_checks"]["sofa"] = {**checks, "commands": [command]}
+                try:
+                    with self.assertRaises(ValueError):
+                        resolve_check_plan(p)
+                finally:
+                    p["project_checks"]["sofa"] = checks
+
+    def test_read_path_rejects_non_string_baseline_name(self):
+        """A baseline entry that is not a string fails the read path with the
+        shape rule's `ValueError`, not a `TypeError` from the set subset test."""
+        p, _ = load_profile(name="sofa")
+        checks = p["project_checks"]["sofa"]
+        p["project_checks"]["sofa"] = {**checks, "baseline": [["lint"]]}
+        try:
+            with self.assertRaises(ValueError):
+                resolve_check_plan(p)
+        finally:
+            p["project_checks"]["sofa"] = checks
+
+    def test_read_path_rejects_a_missing_check_block(self):
+        """A profile without the project's check block fails the read path with
+        this module's `ValueError`, not a `KeyError` escaping the lookup."""
+        p, _ = load_profile(name="sofa")
+        checks = p["project_checks"].pop("sofa")
+        try:
+            with self.assertRaises(ValueError):
+                resolve_check_plan(p)
+        finally:
+            p["project_checks"]["sofa"] = checks
+
 
 if __name__ == "__main__":
     unittest.main()
