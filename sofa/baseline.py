@@ -24,12 +24,29 @@ DIAGNOSTIC = re.compile(
     r"(?:\b(?:warning|error|fatal error):|CMake (?:Error|Warning)\b|runtime error:"
     r"|(?:ERROR|SUMMARY): (?:Address|Leak|UndefinedBehavior)Sanitizer"
     r"|:\d+(?::\d+)?: (?:style|performance|portability|information):"
+    r"|:\d+(?::\d+)?: [A-Z]+[0-9]+ "
+    r"|\bFound \d+ errors?\b"
     r"|\]: \((?:error|warning|style|performance|portability)\))", re.I)
+
+# FAILED-summary labels that fail a unittest run; "expected failures" does not.
+_FAILING = ("failures", "errors", "unexpected successes")
+
+
+def _summary_failures(summary):
+    """Count the failing parts of a unittest ``FAILED (...)`` summary.
+
+    Each ``<label>=<n>`` pair is read as a whole, so ``unexpected successes``
+    counts as a failure and ``expected failures`` is ignored.
+    """
+    return sum(int(number) for label, number in
+               re.findall(r"([A-Za-z][A-Za-z ]*?)\s*=\s*(\d+)", summary)
+               if label.strip().lower() in _FAILING)
 
 
 def evidence(path):
     counts = None
     diagnostics = []
+    unittest_total = None
     with path.open(encoding="utf-8", errors="replace") as log:
         for raw in log:
             line = ANSI.sub("", raw).strip()
@@ -46,6 +63,22 @@ def evidence(path):
                 match = re.fullmatch(r"Passed (?:all |both )?(\d+) test cases? with \d+ assertions?\.", line, re.I)
             if match:
                 counts = {"total": int(match[1]), "passed": int(match[1])}
+            match = re.fullmatch(r"Ran (\d+) tests? in [\d.]+s", line, re.I)
+            if match:
+                unittest_total = int(match[1])
+                counts = {"total": unittest_total}
+            if unittest_total is not None:
+                # "Ran N tests" arms the total; OK/FAILED completes the summary.
+                # unittest prints OK only on success, so an annotated
+                # "OK (skipped=1)" still certifies N passes; a bare "Ran" line
+                # stays at {"total": N} so a killed run is not certified.
+                match = re.fullmatch(r"OK(?:\s*\(.*\))?", line, re.I)
+                if match:
+                    counts = {"total": unittest_total, "passed": unittest_total}
+                match = re.fullmatch(r"FAILED\s*\((.*)\)", line, re.I)
+                if match:
+                    counts = {"total": unittest_total,
+                              "failed": _summary_failures(match[1])}
     return counts, diagnostics
 
 

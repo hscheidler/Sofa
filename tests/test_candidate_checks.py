@@ -121,6 +121,40 @@ class EvidenceParserTests(unittest.TestCase):
             self.assertEqual(counts["total"], 4)
             self.assertEqual(counts["failed"], 1)
 
+    def test_annotated_ok_and_summary_variants(self):
+        """D2 guard: documented unittest wordings must not misreport the run.
+
+        A green run with skips prints 'OK (skipped=N)'; a failed run whose
+        failure is an unexpected success prints 'unexpected successes=1', and
+        'expected failures=N' never counts against the run.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            skipped = self._log(tmp, "skipped.log",
+                                "Ran 6 tests in 0.010s\n\nOK (skipped=1)\n")
+            counts, diagnostics = evidence(skipped)
+            self.assertEqual(counts, {"total": 6, "passed": 6})
+            self.assertEqual(diagnostics, [])
+            annotated = self._log(
+                tmp, "annotated.log",
+                "Ran 3 tests in 0.005s\n\nOK (skipped=2, expected failures=1)\n")
+            counts, _ = evidence(annotated)
+            self.assertEqual(counts, {"total": 3, "passed": 3})
+            ran_only = self._log(tmp, "ran-only.log", "Ran 9 tests in 0.020s\n")
+            counts, _ = evidence(ran_only)
+            self.assertEqual(counts, {"total": 9})
+            unexpected = self._log(
+                tmp, "unexpected.log",
+                "Ran 2 tests in 0.010s\n\nFAILED (unexpected successes=1)\n")
+            counts, _ = evidence(unexpected)
+            self.assertEqual(counts["total"], 2)
+            self.assertEqual(counts["failed"], 1)
+            expected = self._log(
+                tmp, "expected.log",
+                "Ran 4 tests in 0.010s\n\nFAILED (failures=1, expected failures=2)\n")
+            counts, _ = evidence(expected)
+            self.assertEqual(counts["total"], 4)
+            self.assertEqual(counts["failed"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
