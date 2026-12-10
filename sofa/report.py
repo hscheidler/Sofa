@@ -10,6 +10,7 @@ import collections
 import json
 import re
 import sqlite3
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -29,6 +30,7 @@ TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "u
              "timed out", "timeout", "connection", "bad gateway", "gateway upstream error",
              "did not return a single complete response",
              "did not return plain assistant text", "did not finish the answer",
+             "assistant reply is not a single json object", "tool-call markup as final text",
              "incomplete handover", "unknown protection verdict", "unknown test integrity", "missing text",
              "edit would overwrite",
              "empty response", "non-json response",
@@ -106,6 +108,16 @@ def build(store, ledger_path, log_dir, project):
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
     closed = [r for r in entries if r["status"] == "closed"]
+    parked = [r for r in issues
+              if "sofa:q-failed-work" in _labels(r) or _meta(r).get("next_step") == "parked"]
+    queued = [r for r in issues if "sofa:q-ready-for-implementation" in _labels(r)]
+    queued_in_progress = sum(1 for r in queued if r["status"] == "in_progress")
+    try:
+        offered = json.loads(store.native("ready", "--type", "task", "--label", "sofa:q-ready-for-implementation",
+                                          "--unassigned", "--limit", "0", "--json")) or []
+        claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
+    except (ValueError, TypeError, subprocess.SubprocessError):
+        claimable = None
     ledger = _ledger(ledger_path)
     failures = _failures(log_dir)
     return dict(
@@ -114,10 +126,18 @@ def build(store, ledger_path, log_dir, project):
         completed=len(closed), tasks=len(tasks), tasks_completed=sum(1 for r in tasks if r["status"] == "closed"),
         input_queues=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
         internal=dict(
-            ready_for_implementation=sum(1 for r in issues if "sofa:q-ready-for-implementation" in _labels(r)),
+            ready_for_implementation=len(queued),
+            claimable=claimable,
+            blocked=((len(queued) - queued_in_progress - claimable)
+                     if claimable is not None else None),
             human_gate=sum(1 for r in issues if "sofa:waiting" in _labels(r)),
             reproduce=sum(1 for r in entries if _meta(r).get("next_step") == "reproduce"),
+            failed_work=len(parked),
             in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
+        parked=[{"id": r["id"], "title": " ".join((r.get("title") or "").split())[:64],
+                 "reason": " ".join((_meta(r).get("park_reason") or _meta(r).get("closure_reason")
+                                     or "parked without a recorded reason").split())[:110]}
+                for r in parked],
         outputs=dict(collections.Counter(outcome(r) for r in closed)),
         failed=dict(
             transient=sum(n for (k, _), n in failures.items() if k == "transient"),
@@ -157,13 +177,25 @@ def render(data):
         "  " + _pairs(data["input_queues"]),
         "",
         "INTERNAL QUEUES (work waiting)",
-        f"  ready-for-implementation {internal['ready_for_implementation']}   "
-        f"human-gate {internal['human_gate']}   reproduce {internal['reproduce']}   "
-        f"in a step {internal['in_progress']}",
+        "  ready-for-implementation %s labeled%s   human-gate %s   reproduce %s   in a step %s" % (
+            internal["ready_for_implementation"],
+            (" (%s claimable, %s blocked)" % (internal["claimable"], internal["blocked"])
+             if internal.get("claimable") is not None else ""),
+            internal["human_gate"], internal["reproduce"], internal["in_progress"]),
+        "  failed-work %s (parked for operator review)" % internal.get("failed_work", 0),
         "",
         "OUTPUTS (left the backlog)",
         "  " + _pairs(data["outputs"]),
         "",
+    ]
+    parked = data.get("parked") or []
+    if parked:
+        lines += ["FAILED WORK (parked; their dependents wait)",
+                  *["  %-36s %s — %s" % (p["id"], p["title"], p["reason"]) for p in parked[:12]]]
+        if len(parked) > 12:
+            lines.append("  ... and %d more parked items" % (len(parked) - 12))
+        lines.append("")
+    lines += [
         "STEP RUNS",
         "  runs: done %s   failed %s  (all time)" % (ledger.get("runs", {}).get("done", 0),
                                                       ledger.get("runs", {}).get("failed", 0)),

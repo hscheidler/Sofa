@@ -14,6 +14,7 @@ import sqlite3
 import struct
 import subprocess
 import sys
+import threading
 import time
 from contextlib import ExitStack, nullcontext, redirect_stderr
 from dataclasses import dataclass
@@ -34,6 +35,7 @@ MAX_ATTEMPTS = 3
 MAX_DEFERRALS = 6
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, BeadsError, sqlite3.Error, subprocess.SubprocessError)
+SHUTDOWN_IN_PROGRESS = "shutdown in progress"
 
 
 def workflow(path, repo):
@@ -184,6 +186,34 @@ def stop_controller(repo, current, force=False):
         print("Interrupting the active step and stopping its workers.", file=sys.stderr, flush=True)
         result = request(repo, {**target, "stop": "force"})
     return result or {"state": "stopped"}
+
+
+def blocked_state(current):
+    """The phrase a lifecycle caller must report instead of touching a draining controller, or None.
+    Once a shutdown has begun, a second shutdown, a launch or a status reports this one phrase rather
+    than re-driving the drain or describing a half-shut-down system."""
+    if isinstance(current, dict) and current.get("state") in ("draining", SHUTDOWN_IN_PROGRESS):
+        return SHUTDOWN_IN_PROGRESS
+    return None
+
+
+def launching(repo):
+    """True while another process holds the project launch lock: a launch is between its first write
+    and a ready controller. Status must not describe that half-built system as if it were stopped."""
+    try:
+        import fcntl
+    except ImportError:  # A host without POSIX locks has no unix-socket controller to report on either.
+        return False
+    lock = state_dir(repo)/"launch.lock"
+    if not lock.exists():
+        return False
+    with lock.open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+        fcntl.flock(handle, fcntl.LOCK_UN)
+    return False
 
 
 def _retry_attempt(label, prefix, *, issue, step):
@@ -340,6 +370,9 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     health = {}
     try:
         if prepared is None:
+            # sofa-78w.12 C9: initialize=False keeps this health check read-only - it opens the existing store
+            # as-is (never bd init, never a metadata rewrite), so a store created before the keepalive route is
+            # still the store this check reports on, and a missing store is refused instead of created here.
             project_store(repo, env, initialize=False)
         health["beads_dolt"] = {"ok": True}
     except ERRORS as exc:
@@ -412,6 +445,23 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     logs = {"log": str(private/"controller.log"), "step_logs": str(private/"steps")}
     if not current and (private/"last-logs.json").exists():
         logs = read_json(local_file(private, "last-logs.json"))
+    if steps and count is not None:
+        # `ready` counts every step's eligible issues; the report counts the implementation queue's label.
+        # Expose the queue-wide breakdown so the two numbers cannot be read as a contradiction.
+        try:
+            queued = json.loads(bd(repo, env, "list", "--label", "sofa:q-ready-for-implementation",
+                                   "--limit", "0", "--json")) or []
+            claimed = sum(1 for r in queued if r["status"] == "in_progress")
+            offered = json.loads(bd(repo, env, "ready", "--type", "task", "--label",
+                                    "sofa:q-ready-for-implementation", "--unassigned", "--limit", "0", "--json")) or []
+            claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
+            result["ready_detail"] = {"eligible_across_steps": count,
+                                      "ready_for_implementation": {
+                                          "labeled": len(queued), "in_progress": claimed,
+                                          "claimable": claimable,
+                                          "blocked": max(0, len(queued) - claimed - claimable)}}
+        except ERRORS:
+            pass
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
                 ready=count, health=health)
 
@@ -446,17 +496,27 @@ class Controller:
         self.last_blocker = None
         self.awake_at = 0
         self.awake = []
+        self.force = False
+        # The listener is served from a second thread (see serve()): a long advance() must not make a
+        # read-only status request wait or time out. Only the worker and availability maps and the waiter
+        # list cross threads, so a narrow lock guards those; draining/error/force are single assignments.
+        self.lock = threading.Lock()
+        self.waiters = []
+        self.listener = None
 
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
         # deferral must not linger in the status as if it were still blocking that model.
         now = time.monotonic()
+        with self.lock:
+            workers = list(self.workers.values())
+            deferred = list(self.unavailable.items())
         unavailable = {model: "%s (retry in %ds)" % (reason, max(0, int(until - now)))
-                       for model, (until, reason) in self.unavailable.items() if until > now}
+                       for model, (until, reason) in deferred if until > now}
         return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
                     log=self.env["SOFA_CONTROLLER_LOG"], step_logs=self.env["SOFA_STEP_LOG_DIR"],
                     uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
-                    active_steps=[w.info for w in self.workers.values()],
+                    active_steps=[w.info for w in workers],
                     **({"unavailable_models": unavailable} if unavailable else {}))
 
     def cancel(self):
@@ -499,7 +559,8 @@ class Controller:
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)
-        del self.workers[iid]
+        with self.lock:
+            del self.workers[iid]
 
     def ordered_steps(self):
         """The first eligible step receives the slot. Command workflows keep their configured order. Chufu
@@ -514,7 +575,8 @@ class Controller:
             # The provider reported its daily budget as spent: treat the remaining budget as zero until the reset.
             Ledger(state_dir(self.repo)/"ledger.db").exhaust_model(model, reset, reason)
             seconds = max(seconds, reset - time.time())
-        self.unavailable[model] = (time.monotonic()+seconds, reason)
+        with self.lock:
+            self.unavailable[model] = (time.monotonic()+seconds, reason)
         activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))
 
     def enforce_daily_budgets(self):
@@ -534,7 +596,8 @@ class Controller:
                     spent = midnight, reason
                     activity("model.budget_exhausted", model=model, used=used, limit=limit, reset_at=midnight)
             if spent:
-                self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
+                with self.lock:
+                    self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
 
     def ledger_gate(self):
         """A paused (or otherwise blocked) ledger is a normal "stop dispatching" state, not a controller fault:
@@ -552,6 +615,35 @@ class Controller:
             if paused:
                 activity("ledger.blocked", reason=paused)
         return not paused
+
+    def classifier_slot_free(self):
+        """True when no classification step is in flight. The local classifier is single-slot, so a second one would
+        only contend with the first and add roundtrip time the step's deadline does not have."""
+        from .research import CLASSIFIERS
+        return not any(self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS
+                       for w in self.workers.values())
+
+    KEEPALIVE = ("bd", "--sandbox", "--actor", ACTOR, "sql", "SELECT SLEEP(25)")
+
+    def keep_alive(self):
+        """Keep the project's managed Dolt proxy warm while a worker holds the store.
+
+        sofa-78w.12 C8 chose this controller-local mechanism over route A (an init flag), and C9 needs it to cover
+        every supervised store: controller.diagnostics and controller.launch open the store with
+        initialize=False, project_store never re-runs init on an existing store, and nothing rewrites
+        .beads/metadata.json, so an init flag would reach only stores created after the change. The managed proxy
+        exits after 30 idle seconds and a model turn can run for minutes, while a worker in its own PID namespace
+        cannot restart it to publish. The proxy samples its connections only every 7.5 s, so a quick query is
+        invisible: hold one open with overlapping sleeps.
+        """
+        self.awake_at = time.monotonic() + 20
+        self.awake = [p for p in self.awake if p.poll() is None]
+        try:
+            self.awake.append(subprocess.Popen(
+                list(self.KEEPALIVE), cwd=self.repo, env=self.env,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        except OSError as exc:
+            activity("beads.keepalive_failed", error=str(exc))
 
     def advance(self, force=False):
         for worker in list(self.workers.values()):
@@ -572,19 +664,10 @@ class Controller:
                 # A bug here must not kill the controller and orphan every in-flight claim and reservation.
                 self.error = f"{type(exc).__name__}: {exc}"
                 activity("controller.paused", error=self.error, active=worker.info)
-                del self.workers[worker.info["issue"]]
+                with self.lock:
+                    del self.workers[worker.info["issue"]]
         if self.workers and time.monotonic() >= self.awake_at:
-            # The managed Dolt proxy exits after 30 idle seconds, but a model turn can run for minutes. A worker
-            # (in its own PID namespace) cannot restart it to publish, so keep it warm from here. The proxy samples
-            # its connections only every 7.5 s, so a quick query is invisible: hold one open with overlapping sleeps.
-            self.awake_at = time.monotonic() + 20
-            self.awake = [p for p in self.awake if p.poll() is None]
-            try:
-                self.awake.append(subprocess.Popen(
-                    ["bd", "--sandbox", "--actor", ACTOR, "sql", "SELECT SLEEP(25)"], cwd=self.repo, env=self.env,
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-            except OSError as exc:
-                activity("beads.keepalive_failed", error=str(exc))
+            self.keep_alive()
         if self.draining or self.error or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
@@ -595,9 +678,12 @@ class Controller:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         if not self.ledger_gate():
             return
+        from .research import CLASSIFIERS as CLASSIFIERS_SET
         for name, spec in self.ordered_steps():
             if len(self.workers) >= self.max_workers:
                 break
+            if spec.get("cursor") in CLASSIFIERS_SET and not self.classifier_slot_free():
+                continue
             slots = spec.get("slots", [])
             occupied = {w.info.get("model") for w in self.workers.values()}
             available = [s for s in slots if s not in occupied and
@@ -623,8 +709,8 @@ class Controller:
                         model, paused, reservations, hold = health(self.repo, research=spec["cursor"] in RESEARCH_STEPS,
                                                                   slot=slot, step=spec["cursor"])
                     except InventoryUnavailable as exc:
-                        if not self.pool_models:
-                            raise
+                        # A transient gateway/inventory blip must not latch the controller unhealthy; defer the
+                        # model and retry after a short wait, whether or not a classifier pool is configured.
                         self.defer_model(slot or spec["model"], str(exc))
                         continue
                     if blocker := paused or hold or (set(reservations) - self.workers.keys()):
@@ -644,10 +730,12 @@ class Controller:
                 continue
             issue, = issues
             self.idle = False
-            info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model)
+            info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model,
+                        mechanism="model" if model else "compute")
             worker = Worker(info, time.monotonic() + spec["timeout_seconds"],
                             [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")])
-            self.workers[issue["id"]] = worker
+            with self.lock:
+                self.workers[issue["id"]] = worker
             activity("issue.claimed", **info, title=issue["title"])
             record(path, "issue.claimed", **info, title=issue["title"], workflow_version=version(self.steps),
                    skill=spec.get("skill"), skill_source=spec.get("skill_source"),
@@ -660,6 +748,9 @@ class Controller:
             try:
                 argv = ([sys.executable, "-I", str(Path(sys.argv[0]).resolve()), "_plan", str(self.repo)]
                         if "queue" in spec else spec["command"])
+                # The step is PID 1 of its namespace; run it under the reaper so orphaned grandchildren do not
+                # accumulate as zombies for the step's whole life.
+                argv = [sys.executable, "-I", str(Path(__file__).with_name("reaper.py")), "--", *argv]
                 with nullcontext() if planner else path.open("ab") as output:
                     worker.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
                         env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
@@ -679,13 +770,66 @@ class Controller:
             self.idle = True
 
 
+def serve_clients(c, stop):
+    """Read control requests while the main loop supervises workers. One advance() can block for the
+    length of a bounded bd call, far longer than the client's status timeout, so answering status inline
+    would report a live controller as unresponsive and hide an in-progress shutdown. A stop request sets
+    the shared drain flags and hands the client to serve(), which replies once the workers have drained;
+    a stop that arrives after draining began is answered with `shutdown in progress` instead."""
+    while not stop.is_set():
+        try:
+            client, _ = c.listener.accept()
+        except TimeoutError:
+            continue
+        except OSError:
+            break
+        try:
+            client.settimeout(2)
+            our_peer(client)
+            with client.makefile("rb") as stream:
+                action = message(stream)
+            if isinstance(action, dict):
+                if action.get("pid") != os.getpid():
+                    send(client, {"state": "stopped", "reason": "original controller exited"})
+                    continue
+                watch = action.get("watch")
+                action = action.get("stop")
+            else:
+                watch = False
+            if action in ("shutdown", "force"):
+                if c.draining and action != "force":
+                    # A second graceful shutdown reports the state; a force stop is a deliberate
+                    # escalation (Ctrl-C) and still interrupts the workers already draining.
+                    send(client, {"state": SHUTDOWN_IN_PROGRESS})
+                    continue
+                c.force = c.force or action == "force"
+                c.draining = True
+                active = c.status()["active_steps"]
+                activity("controller.draining", mode=action, active=active[0] if active else None,
+                         active_steps=active)
+                # Register before acknowledging: a drain that finishes between the two must still find and
+                # notify this client, or it would wait for a "stopped" reply that never comes.
+                with c.lock:
+                    c.waiters.append(client)
+                if watch:
+                    send(client, {"state": "draining", "active_steps": active})
+                client = None
+            elif action == "status":
+                send(client, c.status())
+        except (ConnectionError, TimeoutError, PermissionError, ValueError):
+            pass  # A denied or disconnected client cannot change controller ownership.
+        finally:
+            if client is not None:
+                client.close()
+
+
 def serve(repo, env, profile, notify, listener_fd):
-    waiters = []
     with socket.socket(fileno=listener_fd) as listener:
         steps = workflow(profile, repo)
         if version(steps) != env["SOFA_LAUNCH_VERSION"]:
             raise ValueError("workflow changed during startup; rerun sofa launch")
         c = Controller(repo, env, steps)
+        c.listener = listener
         def drain(*_):
             c.draining = True
         signal.signal(signal.SIGTERM, drain)
@@ -694,44 +838,12 @@ def serve(repo, env, profile, notify, listener_fd):
         listener.settimeout(0.2)
         activity("controller.started", pid=os.getpid(), workflow_version=version(steps))
         notify(c.status())
+        stop = threading.Event()
+        responder = threading.Thread(target=serve_clients, args=(c, stop), daemon=True)
+        responder.start()
         try:
             while True:
-                force = False
-                try:
-                    client, _ = listener.accept()
-                except TimeoutError:
-                    pass
-                else:
-                    try:
-                        client.settimeout(2)
-                        our_peer(client)
-                        with client.makefile("rb") as stream:
-                            action = message(stream)
-                        if isinstance(action, dict):
-                            if action.get("pid") != os.getpid():
-                                send(client, {"state": "stopped", "reason": "original controller exited"})
-                                continue
-                            watch = action.get("watch")
-                            action = action.get("stop")
-                        else:
-                            watch = False
-                        if action in ("shutdown", "force"):
-                            active = c.status()["active_steps"]
-                            activity("controller.draining", mode=action, active=active[0] if active else None,
-                                     active_steps=active)
-                            c.draining = True
-                            force = action == "force"
-                            if watch:
-                                send(client, {"state": "draining", "active_steps": c.status()["active_steps"]})
-                            waiters.append(client)
-                            client = None
-                        elif action == "status":
-                            send(client, c.status())
-                    except (ConnectionError, TimeoutError, PermissionError, ValueError):
-                        pass  # A denied or disconnected client cannot change controller ownership.
-                    finally:
-                        if client is not None:
-                            client.close()
+                force = c.force
                 if not c.error or c.workers or force:
                     try:
                         c.advance(force)
@@ -742,11 +854,16 @@ def serve(repo, env, profile, notify, listener_fd):
                         activity("controller.paused", error=c.error, active=c.status()["active_steps"])
                 if c.draining and not c.workers:
                     break
+                time.sleep(0.1)  # Pace the poll loop now that accept() no longer does.
         finally:
+            stop.set()
+            responder.join(timeout=5)
             c.cancel()
             listener.close()
             activity("controller.stopped", pid=os.getpid(), error=c.error)
-            for peer in waiters:
+            with c.lock:
+                peers, c.waiters = list(c.waiters), []
+            for peer in peers:
                 try:
                     send(peer, {"state": "stopped", "error": c.error})
                 except ConnectionError:
@@ -790,6 +907,8 @@ def launch(repo, env, profile, step_logs, log, progress):
     with (config/"launch.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         current = request(repo, "status")
+        if blocked := blocked_state(current):
+            raise ValueError(blocked)
         progress("Checking --controller-log and --step-logs destinations")
         logfile = log_path(defaults["log"] if log is None else log, "--controller-log")
         folder = log_path(defaults["step_logs"] if step_logs is None else step_logs, "--step-logs")
@@ -825,6 +944,9 @@ def launch(repo, env, profile, step_logs, log, progress):
             write_json(config/"last-logs.json", logs)
             try:
                 with ExitStack() as rollback:
+                    # sofa-78w.12 C9: launch opens the existing store the same read-only way (initialize=False),
+                    # so the keepalive in advance() covers a store created before the route; the decision record
+                    # and its pending persistence check sit in sofa/project.py beside the bd init line.
                     project_store(repo, env, initialize=False, progress=progress, rollback=rollback)
                     progress("Checking for interrupted planner reservations and orphaned Beads claims")
                     with redirect_stderr(output):
@@ -886,12 +1008,21 @@ def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=Non
     if action == "launch":
         result = launch(repo, env, profile, step_logs, log, progress)
     elif action == "shutdown":
-        result = stop_controller(repo, request(repo, "status"), force=force)
+        current = request(repo, "status")
+        if not force and (blocked := blocked_state(current)):
+            raise ValueError(blocked)          # --force may escalate a drain that is already under way
+        result = stop_controller(repo, current, force=force)
+        if not force and (blocked := blocked_state(result)):
+            raise ValueError(blocked)
     else:
         try:
             current = request(repo, "status")
         except (TimeoutError, ConnectionError, ValueError) as exc:
             current = dict(state="unresponsive", error=str(exc), active_steps=None, uptime_seconds=None)
+        if blocked := blocked_state(current):
+            raise ValueError(blocked)
+        if current is None and launching(repo):
+            raise ValueError("launch in progress")
         result = diagnostics(repo, env, profile, current)
     print(json.dumps(result, indent=2))
     return int(bool(result.get("error")) or any(not check["ok"] for check in result.get("health", {}).values()))

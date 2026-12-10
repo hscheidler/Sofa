@@ -10,8 +10,18 @@ from pathlib import Path
 
 class Sandbox:
     checkout = "/workspaces/b-tree"
+    devtools_destination = "/home/vscode/devtools"
+    devtools_volume = "b-tree-devtools"
+    tools = None
 
-    def __init__(self, local_checkout):
+    def __init__(self, local_checkout, layout=None):
+        settings = layout or {}
+        self.checkout = settings.get("checkout", type(self).checkout)
+        self.devtools_destination = settings.get("devtools", {}).get(
+            "destination", type(self).devtools_destination)
+        self.devtools_volume = settings.get("devtools", {}).get(
+            "volume", type(self).devtools_volume)
+        self.tools = settings.get("tools")
         rows = subprocess.check_output([
             "docker", "ps", "--filter", "label=devcontainer.local_folder",
             "--format", '{{.ID}}\t{{.Label "devcontainer.local_folder"}}',
@@ -25,14 +35,16 @@ class Sandbox:
         mounts = json.loads(subprocess.check_output([
             "docker", "inspect", "--format", "{{json .Mounts}}", self.id,
         ]))
-        if not any(m["Destination"] == "/home/vscode/devtools" and
-                   m.get("Name") == "b-tree-devtools" for m in mounts):
-            raise ValueError("Chufu devtools volume is not mounted")
+        if not any(m["Destination"] == self.devtools_destination and
+                   m.get("Name") == self.devtools_volume for m in mounts):
+            raise ValueError(f"Chufu devtools volume is not mounted: {self.devtools_volume} "
+                             f"at {self.devtools_destination}")
 
     def command(self, *args, cwd=None):
+        tools = f"{self.tools}/bin" if self.tools else "$HOME/devtools/bin"
         return ["docker", "exec", "--user", "vscode", "--workdir", cwd or self.checkout,
                 self.id, "bash", "-lc",
-                'export PATH="$HOME/.opencode/bin:$HOME/devtools/bin:$PATH"; exec ' + shlex.join(args)]
+                f'export PATH="$HOME/.opencode/bin:{tools}:$PATH"; exec ' + shlex.join(args)]
 
     def read(self, *args, cwd=None):
         return subprocess.check_output(self.command(*args, cwd=cwd))
@@ -48,9 +60,13 @@ class Sandbox:
 class InsideChufu(Sandbox):
     """Use the same checks and capture commands without a Docker socket inside Chufu."""
 
-    def __init__(self, checkout):
-        if not Path("/.dockerenv").is_file() or Path(checkout).resolve(strict=True) != Path(self.checkout):
-            raise ValueError("expected the Chufu devcontainer and /workspaces/b-tree checkout")
+    def __init__(self, checkout, layout=None):
+        configured = (layout or {}).get("checkout", type(self).checkout)
+        actual = Path(checkout).resolve(strict=True)
+        if not Path("/.dockerenv").is_file() or actual != Path(configured).resolve():
+            raise ValueError(
+                f"expected the Chufu devcontainer and {configured} checkout, found {actual}")
+        self.checkout = configured
         self.id = socket.gethostname()
 
     def command(self, *args, cwd=None):
