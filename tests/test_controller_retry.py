@@ -2,6 +2,8 @@
 
 import io
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -100,3 +102,16 @@ class RetryLabelTest(unittest.TestCase):
         # sofa/planning.py strips retry labels without reading their value.
         source = (Path(controller.__file__).parent / "planning.py").read_text()
         self.assertNotIn("_retry_attempt", source)
+
+
+class StaticDiagnosticsTest(unittest.TestCase):
+    def test_ruff_stays_clean_on_the_changed_module_and_test(self):
+        # c5-no-new-diagnostics: no new static diagnostic on the module under change
+        # or this test file; the profile's lint check (python -m ruff check .) runs
+        # the same rule over the same config from the repo root.
+        root = Path(controller.__file__).resolve().parent.parent
+        proc = subprocess.run(
+            [sys.executable, "-m", "ruff", "check", "sofa/controller.py",
+             "tests/test_controller_retry.py"],
+            capture_output=True, text=True, cwd=str(root))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
