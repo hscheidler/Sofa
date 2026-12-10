@@ -235,7 +235,11 @@ class ConfigTests(unittest.TestCase):
             # disjunct does not go through a patched Path predicate and the
             # negative case would be green even with the sentinel disjunct removed
             # -- fail here rather than carry an inert sensor.
-            InsideChufu("/workspaces/b-tree")
+            try:
+                InsideChufu("/workspaces/b-tree")
+            except ValueError as error:
+                self.fail("checkout probe ignored the patched Path predicates, so this case "
+                          "cannot isolate the /.dockerenv disjunct: " + str(error))
             sentinel["/.dockerenv"] = False
             with self.assertRaisesRegex(
                     ValueError,
