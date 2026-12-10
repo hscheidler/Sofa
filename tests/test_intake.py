@@ -1,4 +1,13 @@
+import contextlib
+import io
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 from sofa.beads import BeadsError
 from sofa.intake import import_records, proposals
@@ -62,3 +71,96 @@ class IntakeTests(unittest.TestCase):
         error_lines = [line for line in stderr.getvalue().splitlines() if "error:" in line]
         self.assertTrue(error_lines, stderr.getvalue())
         self.assertIn("--checkout is required", "\n".join(error_lines))
+
+
+class CheckoutValidationGuards(unittest.TestCase):
+    """Guards for sofa-312d26ee97578b3393ab8e0fa046e0ae (define-done criteria
+    C1, C2, C3, C6): main() must refuse a bad --checkout, naming `--checkout`
+    and the offending path, before any git subprocess runs; the read-only
+    `git rev-parse --is-inside-work-tree` probe is the only git call that
+    validation may make. Each case runs the real entry point with
+    subprocess.check_output stubbed, so reaching check_output fails the test
+    by itself. The cases are red until the validation exists; the
+    implementing step must turn them green and may not edit them.
+    """
+
+    def setUp(self):
+        self.scratch = Path(tempfile.mkdtemp(prefix="intake-guard-"))
+        self.addCleanup(shutil.rmtree, self.scratch, True)
+
+    def run_main(self, *argv):
+        """Run sofa.intake's __main__ block with patched argv. Returns
+        (exit_code, delivered, run_calls); delivered joins the SystemExit
+        text (the `intake blocked:` channel) with argparse `error:` lines,
+        so a refusal hidden behind the usage line cannot pass."""
+        stderr = io.StringIO()
+        real_run = subprocess.run
+        run_calls = []
+
+        def spy(*args, **kwargs):
+            run_calls.append(args[0] if args else kwargs.get("args"))
+            return real_run(*args, **kwargs)
+
+        with patch.object(sys, "argv", ["intake", *argv]), \
+                contextlib.redirect_stderr(stderr), \
+                patch.object(subprocess, "check_output", Mock(side_effect=AssertionError(
+                    "subprocess.check_output ran before --checkout was validated"))), \
+                patch.object(subprocess, "run", spy):
+            try:
+                runpy.run_module("sofa.intake", run_name="__main__")
+            except SystemExit as exc:
+                code = exc.code
+            else:
+                code = 0
+        text = code if isinstance(code, str) else ""
+        text += "\n" + "\n".join(
+            line for line in stderr.getvalue().splitlines() if "error:" in line)
+        return code, text, run_calls
+
+    def test_c1_missing_checkout_path_is_refused_before_any_git_call(self):
+        missing = self.scratch / "no-such-checkout"
+        code, text, run_calls = self.run_main(
+            "--checkout", str(missing), "--workspace", "store",
+            "--endpoint", "http://beads", "--token-file", "token", "--all")
+        self.assertNotEqual(code, 0, text)
+        self.assertIn("--checkout", text)
+        self.assertIn(str(missing), text)
+        self.assertEqual(run_calls, [])
+
+    def test_c2_regular_file_checkout_is_refused_before_any_git_call(self):
+        plain = self.scratch / "plain.txt"
+        plain.write_text("not a directory")
+        code, text, run_calls = self.run_main(
+            "--checkout", str(plain), "--workspace", "store",
+            "--endpoint", "http://beads", "--token-file", "token", "--all")
+        self.assertNotEqual(code, 0, text)
+        self.assertIn("--checkout", text)
+        self.assertIn(str(plain), text)
+        self.assertEqual(run_calls, [])
+
+    def test_c3_non_git_directory_is_probed_then_refused_naming_flag(self):
+        code, text, run_calls = self.run_main(
+            "--checkout", str(self.scratch), "--workspace", "store",
+            "--endpoint", "http://beads", "--token-file", "token", "--all")
+        self.assertNotEqual(code, 0, text)
+        self.assertIn("--checkout", text)
+        self.assertIn(str(self.scratch), text)
+        self.assertNotIn("CalledProcessError", text)
+        self.assertEqual(len(run_calls), 1, run_calls)
+        probe = run_calls[0]
+        self.assertIn("rev-parse", probe)
+        self.assertIn("--is-inside-work-tree", probe)
+        self.assertIn(str(self.scratch), probe)
+        self.assertNotIn("--verify", probe)
+
+    def test_c6_late_calledprocesserror_reproduction_is_gone(self):
+        missing = self.scratch / "nonexistent-checkout-xyz"
+        code, text, run_calls = self.run_main(
+            "--checkout", str(missing), "--workspace", "store",
+            "--endpoint", "http://beads", "--token-file", "token", "--all")
+        self.assertNotEqual(code, 0, text)
+        self.assertIn("--checkout", text)
+        self.assertIn(str(missing), text)
+        self.assertNotIn("CalledProcessError", text)
+        self.assertEqual(run_calls, [])
+
