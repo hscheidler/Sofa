@@ -64,6 +64,13 @@ def require_check_block(checks, project):
     `chufu` block must additionally carry the one reviewed command contract, so
     a caller-supplied profile cannot resolve a plan the reviewed contract
     forbids. The messages are the reviewed ones.
+
+    Both branches run for a caller-supplied profile the load path never saw:
+    `project_checks` (read path: `project_check_commands`, `resolve_check_plan`)
+    and `validate_profile` (load path) call this same function, and
+    `tests/test_profile.py::test_read_path_rejects_a_well_shaped_chufu_deviation`
+    pins that a well-shaped `chufu` deviation is rejected by the read path, not
+    only at load.
     """
     require(isinstance(checks, dict) and isinstance(checks.get("commands"), list)
             and isinstance(checks.get("baseline"), list)
@@ -96,17 +103,23 @@ def project_checks(p, project):
     the read path (`project_check_commands`, `resolve_check_plan`) call it, so
     the reviewed `chufu` command contract is enforced on a caller-supplied
     profile too and a plan `validate_profile` would reject cannot be resolved.
-    The returned mapping is the profile's own, not a copy; callers that keep it
-    use `project_check_commands`, which copies.
+    The returned mapping is a fresh copy -- `commands` as new `dict`s and
+    `baseline` as a new list -- so nothing reachable through it aliases the
+    profile: a caller that annotates or normalizes the result cannot change what
+    a later `resolve_check_plan`, `project_check_commands` or `validate_profile`
+    reads. `project_check_commands` copies again for the plan path.
     """
-    blocks = p.get("project_checks")
-    # A caller-supplied profile may lack the project's check block entirely; the
-    # read path reports that with this module's `ValueError`, like every other
-    # rule in `require_check_block`, instead of a `KeyError` escaping the lookup.
-    require(isinstance(blocks, dict) and project in blocks, f"missing {project} project checks")
+    # A caller-supplied profile may lack the project's check block entirely, or
+    # not be a mapping at all; the read path reports that with this module's
+    # `ValueError`, like every other rule in `require_check_block`, instead of an
+    # `AttributeError`/`KeyError` escaping the lookup.
+    blocks = p.get("project_checks") if isinstance(p, dict) else None
+    require(isinstance(project, str) and project and isinstance(blocks, dict) and project in blocks,
+            f"missing {project} project checks")
     checks = blocks[project]
     require_check_block(checks, project)
-    return checks
+    return {"commands": [dict(c) for c in checks["commands"]],
+            "baseline": list(checks["baseline"])}
 
 
 def project_check_commands(p, project):
@@ -114,16 +127,26 @@ def project_check_commands(p, project):
 
     Returns `(commands, baseline)`: the `{name, cmd, expect}` mappings in profile
     file order and the baseline names in declared order. Both are independent
-    copies -- the list is new and every command mapping is copied -- so nothing
-    reachable through the result aliases mutable profile state.
+    copies -- the list is new, every command mapping is a fresh `dict`, and the
+    baseline entries are validated strings -- so nothing reachable through the
+    result aliases mutable profile state: a caller that annotates or normalizes
+    a returned command cannot change what a later `resolve_check_plan`,
+    `project_check_commands` or `validate_profile` reads.
     """
     checks = project_checks(p, project)
     return [dict(c) for c in checks["commands"]], list(checks["baseline"])
 
 
 def resolve_check_plan(p):
-    """The ordered `(name, cmd, expect)` check plan of the profile's own project."""
-    commands, _ = project_check_commands(p, p["project"])
+    """The ordered `(name, cmd, expect)` check plan of the profile's own project.
+
+    A caller-supplied profile that declares no project name fails with this
+    module's `ValueError`, like every other read-path rule, instead of a
+    `KeyError` from the lookup.
+    """
+    project = p.get("project") if isinstance(p, dict) else None
+    require(isinstance(project, str) and project, "profile declares no project")
+    commands, _ = project_check_commands(p, project)
     return [(c["name"], c["cmd"], c["expect"]) for c in commands]
 
 

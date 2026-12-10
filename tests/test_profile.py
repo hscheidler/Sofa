@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 from sofa.baseline import APPLICATION, CHECKS
-from sofa.profile import load_profile, project_check_commands, resolve_check_plan
+from sofa.profile import (load_profile, project_check_commands, project_checks,
+                          resolve_check_plan)
 from sofa.project_config import resolve_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,6 +115,24 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             project_check_commands(p, "chufu")
 
+    def test_read_path_rejects_a_reordered_chufu_baseline(self):
+        """The reviewed baseline order is part of the contract the read path
+        enforces: a well-shaped `chufu` block whose baseline names are reordered
+        is rejected by `resolve_check_plan`, not only by the load path. This pins
+        the baseline half of the shared rule that
+        test_read_path_rejects_a_well_shaped_chufu_deviation pins for `commands`.
+        """
+        p, _ = load_profile(name="mvp")
+        checks = p["project_checks"]["chufu"]
+        reordered = list(reversed(checks["baseline"]))
+        self.assertNotEqual(reordered, checks["baseline"])
+        p["project_checks"]["chufu"] = {**checks, "baseline": reordered}
+        try:
+            with self.assertRaises(ValueError):
+                resolve_check_plan(p)
+        finally:
+            p["project_checks"]["chufu"] = checks
+
     def test_read_path_rejects_a_malformed_check_block(self):
         """A malformed check block fails the read path with the same
         `ValueError` the shape rule raises, not a `KeyError` from a lookup."""
@@ -151,6 +170,46 @@ class ProfileTests(unittest.TestCase):
         finally:
             p["project_checks"]["sofa"] = checks
 
+    def test_read_path_reports_the_reviewed_chufu_contract_message(self):
+        """The read path rejects a well-shaped `chufu` deviation with the reviewed
+        contract message, not only with some `ValueError`: `require_check_block`
+        runs the same `candidate command contract changed` require on the load and
+        the read path, so no plan `validate_profile` would reject can be resolved."""
+        p, _ = load_profile(name="mvp")
+        checks = p["project_checks"]["chufu"]
+        deviating = [{"name": c["name"], "cmd": "python -m pytest", "expect": c["expect"]}
+                     for c in checks["commands"]]
+        self.assertNotEqual(tuple((c["name"], c["cmd"], c["expect"]) for c in deviating),
+                            (CHECKS[0], APPLICATION, CHECKS[1]))
+        p["project_checks"]["chufu"] = {**checks, "commands": deviating}
+        try:
+            with self.assertRaisesRegex(ValueError, "candidate command contract changed"):
+                resolve_check_plan(p)
+        finally:
+            p["project_checks"]["chufu"] = checks
+
+    def test_project_checks_returns_a_copy_not_the_profile_block(self):
+        """No caller can reach the loaded profile through `project_checks`: the
+        returned block is a fresh `commands` list of fresh `dict`s and a fresh
+        `baseline` list, so mutating it leaves the profile intact and every later
+        read (`project_check_commands`, `resolve_check_plan`) sees the same
+        validated values."""
+        p, _ = load_profile(name="sofa")
+        before = json.loads(json.dumps(p["project_checks"]["sofa"]))
+        returned = project_checks(p, "sofa")
+        returned["commands"][0]["cmd"] = "mutated"
+        returned["baseline"].clear()
+        self.assertEqual(p["project_checks"]["sofa"], before)
+
+    def test_returned_baseline_list_does_not_alias_the_profile(self):
+        """`project_check_commands` copies the baseline list too, so clearing the
+        returned list cannot empty the profile's declared baseline."""
+        p, _ = load_profile(name="sofa")
+        _, baseline = project_check_commands(p, "sofa")
+        baseline.clear()
+        self.assertTrue(p["project_checks"]["sofa"]["baseline"])
+
 
 if __name__ == "__main__":
+
     unittest.main()
