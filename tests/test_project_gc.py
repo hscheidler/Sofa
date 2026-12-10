@@ -140,3 +140,91 @@ class BoundedState(unittest.TestCase):
                     'run_ids', 'step_run_ids', 'delivery_head', 'swept_at'):
             self.assertIn(key, item)
         self.assertEqual(item['terminal_state'], 'closed-successful')
+
+    def test_second_sweep_replaces_summaries_by_key(self):
+        self._item('c1')
+        with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
+            project_gc.sweep(self.repo, self._settings(keep_count=0), self.conn)
+            first = (self.state / 'summaries.jsonl').read_text()
+            project_gc.sweep(self.repo, self._settings(keep_count=0), self.conn)
+        second = (self.state / 'summaries.jsonl').read_text()
+        self.assertEqual(
+            [json.loads(line)['issue_id'] for line in first.splitlines()],
+            [json.loads(line)['issue_id'] for line in second.splitlines()])
+        self.assertEqual(len(second.splitlines()), 1)
+
+    def test_summaries_are_durable_before_the_first_deletion(self):
+        self._item('c1')
+        snapshots = []
+        real_rmtree = project_gc.shutil.rmtree
+
+        def spy(path, *args, **kwargs):
+            summaries = self.state / 'summaries.jsonl'
+            ids = []
+            if summaries.exists():
+                ids = [json.loads(line)['issue_id']
+                       for line in summaries.read_text().splitlines() if line.strip()]
+            snapshots.append(ids)
+            return real_rmtree(path, *args, **kwargs)
+
+        with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
+            with mock.patch('sofa.project_gc.shutil.rmtree', side_effect=spy):
+                project_gc.sweep(self.repo, self._settings(keep_count=0), self.conn)
+        self.assertTrue(snapshots)
+        self.assertEqual(snapshots[0], ['c1'])
+
+    def test_sweep_temp_and_deletions_stay_inside_state_dir(self):
+        worktree, home, _ = self._item('c1')
+        decoy = self.repo / 'decoy.txt'
+        decoy.write_text('keep')
+        kept = ['operator.json', 'last-logs.json', 'controller.log', '.retro.jsonl']
+        for name in kept:
+            (self.state / name).write_text('keep')
+        workflows = self.state / 'workflows'
+        workflows.mkdir()
+        (workflows / 'w.json').write_text('{}')
+        temp_dirs = []
+        real_mkstemp = project_gc.tempfile.mkstemp
+
+        def spy_mkstemp(*args, **kwargs):
+            temp_dirs.append(kwargs.get('dir'))
+            return real_mkstemp(*args, **kwargs)
+
+        with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
+            with mock.patch('sofa.project_gc.tempfile.mkstemp', side_effect=spy_mkstemp):
+                project_gc.sweep(self.repo, self._settings(keep_count=1), self.conn)
+        self.assertTrue(decoy.exists())
+        for name in kept:
+            self.assertTrue((self.state / name).exists())
+        self.assertTrue((self.state / 'ledger.db').exists())
+        self.assertTrue((workflows / 'w.json').exists())
+        self.assertFalse(worktree.exists())
+        self.assertFalse(home.exists())
+        self.assertTrue(temp_dirs)
+        for target in temp_dirs:
+            self.assertEqual(Path(str(target)).resolve(), self.state.resolve())
+
+    def test_unattributed_artefacts_are_kept_and_indexed_homes_are_swept(self):
+        worktree, home, _ = self._item('c1')
+        indexed = self.state / 'home-run-c1-2'
+        indexed.mkdir()
+        orphan_home = self.state / 'home-run-ghost'
+        orphan_home.mkdir()
+        orphan_log = self.state / 'step-ghost.jsonl'
+        orphan_log.write_text(json.dumps({'event': 'step.started'}) + chr(10))
+        with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
+            project_gc.sweep(self.repo, self._settings(keep_count=1), self.conn)
+        self.assertFalse(worktree.exists())
+        self.assertFalse(home.exists())
+        self.assertFalse(indexed.exists())
+        self.assertTrue(orphan_home.exists())
+        self.assertTrue(orphan_log.exists())
+
+    def test_max_age_alone_deletes_the_old_transcript(self):
+        item = self._item('c1')
+        past = project_gc.time.time() - 5000
+        project_gc.os.utime(str(item[2]), (past, past))
+        settings = {'project_retention': {'enabled': True, 'keep_count': None, 'max_age': 1000}}
+        with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
+            project_gc.sweep(self.repo, settings, self.conn)
+        self.assertFalse(item[2].exists())
