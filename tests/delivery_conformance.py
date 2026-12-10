@@ -124,10 +124,12 @@ class CompiledDelivery(unittest.TestCase):
                             if output is not None:
                                 model.output = {**answer(), **output}
                             return worker.advance(iid, **kw)
-                        def start(before):
+                        def start(before, verdict="protected"):
                             self.assertEqual(worker.claim()["item"], iid)
                             advance("related-tasks", dict(related=[], evidence="read the native links"))
-                            advance("protect-tests", dict(verdict="protected", guards=[dict(criterion="value",
+                            # The verdict label is bookkeeping; a label that disagrees with the (empty) edits is
+                            # derived from them rather than refused. The second task exercises that.
+                            advance("protect-tests", dict(verdict=verdict, guards=[dict(criterion="value",
                                     path="test/unit.cpp", case="nonnegative value", mutation=edit(before, -2),
                                     wrong_change="negative return", evidence="compiled unit assertion")], edits=[]))
                         def verify():
@@ -200,7 +202,7 @@ class CompiledDelivery(unittest.TestCase):
                         self.assertEqual(store.issue(iid)["status"], "closed")
                         passed_task = iid
                         iid = plan("Limit fixture", "low")
-                        start(2)
+                        start(2, verdict="protected-after-additions")
                         self.assertEqual(meta()["delivery"]["base"], accepted)
                         old = 2
                         for n in (1, 2, 3):

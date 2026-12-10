@@ -8,6 +8,16 @@ from sofa import gateway
 from sofa.ledger import Refused
 
 
+class ResearchBudgetTests(unittest.TestCase):
+    def test_a_slow_research_round_keeps_the_final_answer_reserve(self):
+        # With 283 s of research time left and a 93 s longest round, one more round may take longer than the
+        # reserve: the margin must stop research there and leave the time for the final JSON answer.
+        self.assertEqual(gateway.research_margin(0), 180)
+        self.assertEqual(gateway.research_margin(93), 4 * 93 + 30)
+        self.assertLess(gateway.research_margin(93), 4 * 93 + 60)
+        self.assertGreater(gateway.research_margin(93), gateway.research_margin(60))
+
+
 class FakeResponse:
     def __init__(self, status, body):
         self.status = status

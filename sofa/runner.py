@@ -72,6 +72,20 @@ def freeze(settings, capacity, *, process="internal-intake", step="separate-defe
     return bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner)
 
 
+# The steps whose output is read by a person: the review's findings and the pull-request description. Everything
+# else is a note to the next step or stored evidence, and is written in the terse style the operator chose.
+HUMAN_FACING = frozenset({"adversarial-review", "review-prepare"})
+INTERNAL_STYLE = (
+    "Internal communication: every field except a pull-request body, review finding/comment or gate question is "
+    "read by a later step, not by a person. Write it in caveman style: 3-6 word sentences or bullets, drop "
+    "articles and filler, one fact per line, cite `file:line`. JSON structure, code and edits stay normal and "
+    "readable. Human-facing text stays complete and actionable.")
+
+
+def internal_style(step):
+    return INTERNAL_STYLE if step not in HUMAN_FACING else ""
+
+
 def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):
     from .operator import duration
     from .profile import load_yaml
@@ -95,7 +109,9 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     vocabulary = ([encode(p["classification"]["dispositions"])] if step == "separate-defects"
                   else [] if step == "dedupe"  # Compares wording; it never assigns a class, rank or band.
                   else [encode(p["classification"]), *vocab.values()])
-    prompt = "\n\n".join((pinned(skill), contract, *(("Project vocabulary:", *vocabulary) if vocabulary else ()),
+    style = internal_style(step)
+    prompt = "\n\n".join((pinned(skill), contract, *((style,) if style else ()),
+                           *(("Project vocabulary:", *vocabulary) if vocabulary else ()),
                            *(pinned(f"Common Activity Blurbs/{s}.md") for s in p["common_activities"]),
                            report_prompt()))
     rates = settings.get("planner_rates", {})
@@ -185,12 +201,24 @@ def answer_schema(bundle):
         "value": string, "basis": string, "rollback": string,
         "performance_only": {"type": "boolean"}, "scope_changes_cost": {"type": "boolean"},
         "measurement": string, "question": string})
+    # Maintenance (refactoring/ktlo) and diagnostic work has indirect customer value only, so its impact
+    # rating is fixed rather than chosen; a constrained model cannot spend a turn on a rejected value.
+    indirect = {**assessment, "properties": {**assessment["properties"],
+                                             "impact": {"type": "string", "enum": ["indirect"]}}}
     criterion = obj({"id": string, "kind": {"type": "string", "enum": ["executable", "checklist"]},
                      "check": string, "expected": string, "artifact": string})
     task = obj({"key": string, "title": string, "description": string,
                 "criteria": {"type": "array", "items": string},
                 "touchpoints": {"type": "array", "items": string},
                 "depends_on": {"type": "array", "items": string}})
+    # A diagnostic task carries its own defined criteria and assessment; only touchpoints may be omitted.
+    diagnostic = {"type": "object",
+                  "properties": {"title": string, "description": string, "gap": string,
+                                 "criteria": {"type": "array", "items": criterion},
+                                 "touchpoints": {"type": "array", "items": string},
+                                 "assessment": indirect},
+                  "required": ["title", "description", "gap", "criteria", "assessment"],
+                  "additionalProperties": False}
     fields = {
         name: {
             key: {"type": "string", **({"enum": list(allowed)} if allowed else {})}
@@ -207,9 +235,11 @@ def answer_schema(bundle):
         "dedupe": {"decision": {"type": "string", "enum": ["unique", "duplicate", "unresolved"]},
                    "evidence": string, "original": string, "question": string},
         "classify": {"assessment": assessment},
-        "classify-indirect": {"assessment": assessment},
+        "classify-indirect": {"assessment": indirect},
         "define-done": {"design": string, "criteria": {"type": "array", "items": criterion}},
         "plan-tasks": {"tasks": {"type": "array", "items": task}},
+        "diagnostic-coverage": {"tasks": {"type": "array", "items": diagnostic}},
+        "bisect-blame": {"decision": string, "evidence": string},
         "understand-problem": {"problem": string},
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},

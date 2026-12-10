@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 from .baseline import run_baseline
-from .operator import blockers, resolve
+from .operator import blockers, layout, resolve
 from .preview import preview_entries
 from .profile import ROOT, digest, load_profile, load_yaml
 from .sandbox import InsideChufu, Sandbox
@@ -21,22 +21,36 @@ def main():
     parser.add_argument("--inside-container", action="store_true", help="run directly in the Chufu devcontainer")
     parser.add_argument("--base", default="HEAD")
     parser.add_argument("--operator", type=Path, help="operator-owned YAML bindings")
+    shared = argparse.ArgumentParser(add_help=False)
+    shared.add_argument("--checkout", type=Path, default=argparse.SUPPRESS)
+    shared.add_argument("--inside-container", action="store_true",
+                        default=argparse.SUPPRESS)
+    shared.add_argument("--operator", type=Path, default=argparse.SUPPRESS)
     actions = parser.add_subparsers(dest="action", required=True)
-    preview = actions.add_parser("preview", help="read committed TODO entries; never dispatch")
+    preview = actions.add_parser("preview", parents=[shared],
+                                 help="read committed TODO entries; never dispatch")
     preview.add_argument("--line", action="append", type=int, required=True,
                          help="select entry containing line; repeatable")
-    actions.add_parser("validate", help="check configuration; never activate or dispatch")
-    baseline = actions.add_parser("baseline", help="run Chufu checks in a new private worktree")
+    actions.add_parser("validate", parents=[shared],
+                       help="check configuration; never activate or dispatch")
+    baseline = actions.add_parser("baseline", parents=[shared],
+                                  help="run Chufu checks in a new private worktree")
     baseline.add_argument("--output", type=Path, required=True, help="new host evidence directory")
     baseline.add_argument("--timeout", type=int, help="manual baseline time limit in seconds per check")
     baseline.add_argument("--allow-crc-skip", action="store_true", help="allow only the pinned Chufu WAL CRC skip")
     args = parser.parse_args()
     profile, versions = load_profile()
-    args.checkout = args.checkout or (Path(Sandbox.checkout) if args.inside_container else ROOT.parent / "b-tree")
-    box = (InsideChufu if args.inside_container else Sandbox)(args.checkout)
+    settings = load_yaml(args.operator.read_bytes()) if args.operator else {}
+    resolved_layout = layout(settings) if settings else None
+    if args.checkout is None:
+        if args.inside_container:
+            args.checkout = (Path(resolved_layout["checkout"]) if resolved_layout
+                             else Path(Sandbox.checkout))
+        else:
+            args.checkout = ROOT.parent / "b-tree"
+    box = (InsideChufu if args.inside_container else Sandbox)(args.checkout, resolved_layout)
     sha = box.revision(args.base)
     snapshot = box.read("git", "show", f"{sha}:TODO.md")
-    settings = load_yaml(args.operator.read_bytes()) if args.operator else {}
     errors = blockers(profile, settings, box.capacity())
     result = {"mode": args.action, "container": box.id, "base_revision": sha,
               "source": "TODO.md", "todo_sha256": digest(snapshot), "versions_sha256": versions,

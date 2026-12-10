@@ -334,3 +334,77 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(commands, ["./c.sh -c -d -s -a"])
             self.assertEqual(report["checks"][-1]["status"], "not-run")
             self.assertEqual(report["baseline"], "blocked")
+
+
+class CheckoutDefaultTests(unittest.TestCase):
+    """The resolved layout, not a literal, decides the checkout and box defaults."""
+
+    def run_preflight(self, argv, constructor_name):
+        sandbox = Mock(spec_set=["id", "revision", "read", "capacity"])
+        sandbox.id = "test"
+        sandbox.revision.return_value = "abc"
+        sandbox.capacity.return_value = {"cpu": 2, "memory": 1000, "disk": 1000}
+        sandbox.read.return_value = b"# TODO\n"
+        constructor = Mock(return_value=sandbox)
+        with patch.object(preflight, constructor_name, constructor), patch.object(
+                sys, "argv", ["preflight", *argv]), contextlib.redirect_stdout(io.StringIO()):
+            preflight.main()
+        return constructor
+
+    def write_operator(self, directory, settings):
+        operator = Path(directory) / "operator.yaml"
+        operator.write_text(json.dumps(settings))
+        return operator
+
+    def test_outside_container_default_checkout_stays_beside_the_sofa_root(self):
+        constructor = self.run_preflight(["validate"], "Sandbox")
+        constructor.assert_called_once_with(ROOT.parent / "b-tree", None)
+
+    def test_outside_container_ignores_the_layout_checkout_but_still_passes_the_layout(self):
+        resolved = {
+            "checkout": "/srv/proj",
+            "devtools": {"destination": "/opt/tools", "volume": "proj-tools"},
+            "tools": "/opt/tools",
+            "model_base": "http://host.docker.internal:8080/v1",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self.write_operator(tmp, {"layout": resolved})
+            with patch.object(preflight, "layout", return_value=resolved):
+                constructor = self.run_preflight(
+                    ["validate", "--operator", str(operator)], "Sandbox")
+        constructor.assert_called_once_with(ROOT.parent / "b-tree", resolved)
+
+    def test_inside_container_default_checkout_without_operator_is_b_tree(self):
+        constructor = self.run_preflight(["validate", "--inside-container"], "InsideChufu")
+        constructor.assert_called_once_with(Path("/workspaces/b-tree"), None)
+
+    def test_inside_container_default_checkout_follows_the_operator_layout(self):
+        resolved = {
+            "checkout": "/srv/proj",
+            "devtools": {"destination": "/opt/tools", "volume": "proj-tools"},
+            "tools": "/opt/tools",
+            "model_base": "http://host.docker.internal:8080/v1",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self.write_operator(tmp, {"layout": resolved})
+            with patch.object(preflight, "layout", return_value=resolved):
+                constructor = self.run_preflight(
+                    ["validate", "--inside-container", "--operator", str(operator)],
+                    "InsideChufu")
+        checkout, _ = constructor.call_args.args
+        self.assertEqual(checkout, Path("/srv/proj"))
+
+    def test_the_box_receives_the_resolved_operator_layout(self):
+        resolved = {
+            "checkout": "/srv/proj",
+            "devtools": {"destination": "/opt/tools", "volume": "proj-tools"},
+            "tools": "/opt/tools",
+            "model_base": "http://host.docker.internal:8080/v1",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self.write_operator(tmp, {"layout": resolved})
+            with patch.object(preflight, "layout", return_value=resolved):
+                constructor = self.run_preflight(
+                    ["validate", "--inside-container", "--operator", str(operator)],
+                    "InsideChufu")
+        self.assertIs(constructor.call_args.args[1], resolved)

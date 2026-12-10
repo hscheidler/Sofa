@@ -61,9 +61,14 @@ duplicate is confirmed against the code, a plan names real files and a criterion
 log path and health. `sofa shutdown .` stops taking new work, names the active
 steps and waits for them. Press **Ctrl-C** while waiting (or use `--force`) to
 cancel the remaining worker trees and hold interrupted issues for inspection. Closing the client
-does not cancel the drain. `launch` reuses a matching running controller.
-If the old controller is draining, unhealthy, or using a different workflow,
-`launch` waits for it to stop before checking whether a replacement can start.
+does not cancel the drain. Once a shutdown has begun, every other call — `shutdown`,
+`launch` or `status` — reports `shutdown in progress` instead of re-driving the
+drain or describing a half-shut-down system; a `status` while a launch is starting
+reports `launch in progress`. The controller answers `status` from a separate
+thread, so a step busy in a `bd` call or an inventory probe no longer looks
+unresponsive. `launch` reuses a matching running controller; an unhealthy
+controller or one using a different workflow is drained and replaced before a
+replacement starts.
 
 A failed step is requeued twice; a third failure holds that issue for
 inspection without stopping unrelated work. The local planner records an
