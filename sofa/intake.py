@@ -3,12 +3,24 @@
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 from .beads import Beads, BeadsError
 from .preview import proposed_issue, select_entries, source_entries
+
+
+# Git variables that redirect repository discovery. Inherited from the caller they
+# make `rev-parse --is-inside-work-tree` answer about a repository other than the
+# one named by --checkout, so a bad path validates and the verdict depends on the
+# caller's shell instead of on the path.
+DISCOVERY_ENV = frozenset({
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE",
+    "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM", "GIT_PREFIX",
+})
 
 
 def sha256(data):
@@ -96,11 +108,16 @@ def main():
         raise ValueError("use a separate work store outside the Chufu checkout")
     # Read-only work-tree probe: subprocess.run (captured, unchecked) rather
     # than check_output, so a probe failure names the flag and the path
-    # instead of escaping as a late CalledProcessError.
+    # instead of escaping as a late CalledProcessError. The probe runs without
+    # the caller's repository-redirecting git variables, so it answers for
+    # --checkout rather than for whatever repository the environment names.
     probe_argv = ["git", "-C", str(args.checkout), "rev-parse",
                   "--is-inside-work-tree"]
+    probe_env = {name: value for name, value in os.environ.items()
+                 if name not in DISCOVERY_ENV}
     try:
-        probe = subprocess.run(probe_argv, capture_output=True, text=True)
+        probe = subprocess.run(probe_argv, capture_output=True, text=True,
+                               env=probe_env)
     except OSError as exc:
         raise ValueError(f"--checkout {args.checkout}: the git work-tree probe "
                          f"could not be launched: {exc}") from exc
