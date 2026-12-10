@@ -12,6 +12,9 @@ from .beads import BeadsError
 from .ledger import Refused, encode
 
 
+# Unit-test discovery is external; this module never collects tests.
+# tests/test_suite_integrity.py guards that discovery at the top level of tests/ only.
+# Recursive coverage and the accepted TestCase header shapes are open follow-ups.
 PLANNING_PROCESSES = {"internal-intake", "internal-defect", "unreproducible", "enhancement",
                       "imported-refactoring", "imported-ktlo"}
 CLASSIFY = ("Return assessment with keys impact, likelihood, severity, change_risk, reversibility, "
