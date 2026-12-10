@@ -618,7 +618,8 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(controller.awake, [])
 
     def test_two_items_plan_at_once_up_to_the_worker_count(self):
-        # C4: one advance fills every free worker slot, and never more than the limit allows.
+        # C4: one advance fills every free worker slot, and never more than the limit allows. The total cap is
+        # the delivery workers plus the dedicated classifier worker(s).
         from sofa.controller import Controller
         folder = self.path.parent
         claims = iter([dict(id="item-1", title="first", labels=[]),
@@ -633,7 +634,8 @@ class AccountingTests(unittest.TestCase):
               patch("sofa.controller.activity"),
               patch("sofa.project_planner.health", return_value=("local", None, [], None)),
               patch("sofa.controller.subprocess.Popen")):
-            controller = Controller(folder, {"SOFA_MAX_WORKERS": "2", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            # 2 delivery slots + 1 classifier slot
+            controller = Controller(folder, {"SOFA_MAX_WORKERS": "3", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
             controller.advance()
             self.assertIn("item-1", controller.workers)
             self.assertIn("item-2", controller.workers)
@@ -646,12 +648,17 @@ class AccountingTests(unittest.TestCase):
         profile = {"scheduling": {"concurrency": {"per_project": 4}}}
         with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
               patch("sofa.profile.load_profile", return_value=(profile, {}))):
-            self.assertEqual(concurrency(Path("/project")), 4)
+            # delivery workers plus the dedicated classifier worker (default 1)
+            self.assertEqual(concurrency(Path("/project")), 5)
+        with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
+              patch("sofa.profile.load_profile",
+                    return_value=({"scheduling": {"concurrency": {"per_project": 4, "classifier": 1}}}, {}))):
+            self.assertEqual(concurrency(Path("/project")), 5)
         with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
               patch("sofa.profile.load_profile", side_effect=ValueError("profile unavailable"))):
-            self.assertEqual(concurrency(Path("/project")), 1)
+            self.assertEqual(concurrency(Path("/project")), 2)
         with patch("sofa.project_config.load_workflow", side_effect=ValueError("workflow unavailable")):
-            self.assertEqual(concurrency(Path("/project")), 1)
+            self.assertEqual(concurrency(Path("/project")), 2)
         self.assertEqual(Controller(Path("/project"), {}, {}).max_workers, 1)
         self.assertEqual(Controller(Path("/project"), {"SOFA_MAX_WORKERS": "0"}, {}).max_workers, 1)
 

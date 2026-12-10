@@ -398,13 +398,15 @@ budgets:
 scheduling:
   selection: { eligible: unblocked and within budget and resource limits, order: [priority, oldest-first-within-priority] }
   # A hosted, metered planner (1f/1h/1i/1j/2a) reaches many parallel requests; the runner may hold several
-  # planning steps in flight at once. The provider's own concurrency is the real ceiling.
+  # planning and delivery steps in flight at once. The provider's own concurrency is the real ceiling: the
+  # OpenRouter aliases allow 8 each, the local classifier is single-slot and serialized by the runner.
   concurrency:
-    per_project: 4
-    per_queue: 4
+    per_project: 8
+    classifier: 1
+    per_queue: 8
     per_provider: { strata: 4, copilot: 1 }
-    per_resource: { git_host: 4 }
-  agent_pool: { min: 0, max: 4 }
+    per_resource: { git_host: 8 }
+  agent_pool: { min: 0, max: 9 }
   triggers:
     - { kind: ready-work, processes: all, also_on_startup: true }
     - { kind: gate-resolved-or-expired, action: reevaluate-waiters }

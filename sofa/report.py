@@ -14,6 +14,11 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+import yaml
+
+from . import project_config
+from .profile import load_yaml
+
 
 def _meta(issue):
     return (issue.get("metadata") or {}).get("sofa") or {}
@@ -102,6 +107,51 @@ def _ledger(path):
                 spent_pico_usd=sum(c["pico_usd"] for c in cost))
 
 
+def _upstream_providers():
+    """Map each installed gateway model alias to the upstream provider serving it.
+
+    `project_config` reads this same catalog to validate a project's `openrouter`
+    deployments (sofa/project_config.py:163-165); the report reads it to label a
+    cost row by the provider that billed it instead of by the gateway route name.
+    One rule, one catalog. A missing or unreadable catalog yields an empty map, so
+    a broken catalog cannot raise out of a report or blank its cost table, and
+    every row keeps the provider the ledger recorded.
+
+    Pure: no caching, so a second call re-reads the catalog and agrees with it.
+    """
+    try:
+        catalog = load_yaml(project_config.local_file(project_config.SHARED / "gateway",
+                                                      "strata.yaml").read_text(encoding="utf-8"))
+        rows = catalog["model_list"]
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
+        return {}
+    providers: dict[str, str] = {}
+    for row in rows if isinstance(rows, list) else []:
+        params = row.get("litellm_params") if isinstance(row, dict) else None
+        alias = row.get("model_name") if isinstance(row, dict) else None
+        model = params.get("model") if isinstance(params, dict) else None
+        if (isinstance(alias, str) and alias and isinstance(model, str)
+                and model.startswith("openrouter/")):
+            providers[alias] = "openrouter"
+    return providers
+
+
+def _relabel_cost(ledger, providers):
+    """Point each cost row at the provider the catalog names for its alias.
+
+    An alias the catalog does not know (a retired route, or a model the gateway
+    serves itself) keeps the provider the ledger recorded, so the rewrite never
+    erases what the run actually billed.
+    """
+    if not providers:
+        return ledger
+    for row in ledger.get("cost") or []:
+        provider = providers.get(row.get("model"))
+        if provider is not None:
+            row["provider"] = provider
+    return ledger
+
+
 def build(store, ledger_path, log_dir, project):
     now = datetime.now()
     issues = json.loads(store.native("list", "--all", "--limit", "0", "--json")) or []
@@ -118,7 +168,7 @@ def build(store, ledger_path, log_dir, project):
         claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
     except (ValueError, TypeError, subprocess.SubprocessError):
         claimable = None
-    ledger = _ledger(ledger_path)
+    ledger = _relabel_cost(_ledger(ledger_path), _upstream_providers())
     failures = _failures(log_dir)
     return dict(
         project=project, date=f"{now.month}/{now.day}/{now.year}",

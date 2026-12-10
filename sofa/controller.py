@@ -114,17 +114,26 @@ def version(steps):
     return hashlib.sha256(json.dumps(steps).encode()).hexdigest()
 
 
-def concurrency(repo):
-    """How many planning steps the controller may hold in flight, from the active profile."""
+def concurrency_limits(repo):
+    """(delivery, classifier) worker caps from the active profile. The local classifier is a slow single
+    slot; it gets its own worker so a classification turn never consumes a delivery slot."""
     try:
         from .project_config import load_workflow
         from .profile import load_profile
         _, template, _ = load_workflow(repo)
         name = template.get("profile") or template.get("planner") or "mvp"
         profile, _versions = load_profile(name=name)
-        return max(1, int(profile["scheduling"]["concurrency"]["per_project"]))
+        limits = profile["scheduling"]["concurrency"]
+        return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
     except Exception:
-        return 1
+        return 1, 1
+
+
+def concurrency(repo):
+    """How many steps the controller may hold in flight, from the active profile: the delivery workers plus
+    the dedicated classifier worker(s)."""
+    delivery, classifier = concurrency_limits(repo)
+    return delivery + classifier
 
 
 def our_peer(sock):
@@ -488,6 +497,10 @@ class Controller:
         self.pool_models = {m for s in steps.values() for m in s.get("slots", [])}
         self.daily_requests = {m: n for s in steps.values() for m, n in s.get("daily_requests", {}).items()}
         self.max_workers = max(1, int(env.get("SOFA_MAX_WORKERS") or 1))
+        try:
+            _delivery, self.classifier_max = concurrency_limits(repo)
+        except Exception:
+            self.classifier_max = 1
         self.last_slot = None
         self.error = None
         self.draining = False
@@ -616,12 +629,12 @@ class Controller:
                 activity("ledger.blocked", reason=paused)
         return not paused
 
-    def classifier_slot_free(self):
-        """True when no classification step is in flight. The local classifier is single-slot, so a second one would
-        only contend with the first and add roundtrip time the step's deadline does not have."""
+    def classifiers_running(self):
+        """How many classification steps are in flight. The local classifier is single-slot, so extras only
+        contend with the first and add roundtrip time the step's deadline does not have."""
         from .research import CLASSIFIERS
-        return not any(self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS
-                       for w in self.workers.values())
+        return sum(1 for w in self.workers.values()
+                   if self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS)
 
     KEEPALIVE = ("bd", "--sandbox", "--actor", ACTOR, "sql", "SELECT SLEEP(25)")
 
@@ -679,10 +692,16 @@ class Controller:
         if not self.ledger_gate():
             return
         from .research import CLASSIFIERS as CLASSIFIERS_SET
+        delivery_cap = max(1, self.max_workers - self.classifier_max)
         for name, spec in self.ordered_steps():
             if len(self.workers) >= self.max_workers:
                 break
-            if spec.get("cursor") in CLASSIFIERS_SET and not self.classifier_slot_free():
+            classifiers = self.classifiers_running()
+            if spec.get("cursor") in CLASSIFIERS_SET:
+                # One classification turn at a time, in its own slot; it never consumes a delivery slot.
+                if classifiers >= self.classifier_max:
+                    continue
+            elif len(self.workers) - classifiers >= delivery_cap:
                 continue
             slots = spec.get("slots", [])
             occupied = {w.info.get("model") for w in self.workers.values()}

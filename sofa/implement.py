@@ -133,8 +133,37 @@ def guard_edits(edits, prefix="tests/"):
 
 
 def touchpoint_path(raw):
-    """A touchpoint may be a path with a line range or a trailing slash; take the path part."""
-    return re.split(r"[:\s(]", str(raw).strip(), 1)[0].removeprefix("./").rstrip("/")
+    """A touchpoint may carry a line range (``path:34,249-262``) or a trailing annotation (``path (new)``);
+    strip only those suffixes, keeping spaces inside the path (``Project Configuration/process.sofa.yaml``)."""
+    value = re.split(r"\s+\(", str(raw).strip(), maxsplit=1)[0].removeprefix("./").rstrip("/")
+    return re.sub(r":\d[\d,\-]*$", "", value)
+
+
+def line_excerpt(content, raw, limit=20):
+    """A numbered excerpt of the lines a ``path:start-end`` touchpoint names. A mutation declaration must
+    reproduce its preimage byte-for-byte, so echoing the declared lines back (whitespace included) lets the
+    next turn copy them instead of re-guessing the indentation."""
+    lines = content.splitlines()
+    match = re.search(r":(\d+)(?:-(\d+))?\s*$", str(raw).strip())
+    if match:
+        start = int(match.group(1))
+        end = int(match.group(2) or start)
+    else:
+        start, end = 1, len(lines) or 1
+    start = max(1, min(start, len(lines) or 1))
+    end = max(start, min(end, len(lines) or 1))
+    return "\n".join("%d: %s" % (start + i, line) for i, line in enumerate(lines[start - 1:end][:limit]))
+
+
+def integrity_verdict(statuses):
+    """The runner's test-integrity verdict from a ``git diff --name-status`` over the test tree: a change that
+    only adds new files is intact; modifying, deleting or renaming an existing one is touched. The model's
+    label is advisory, so a mislabelled new-test-only change cannot deadlock the verifier."""
+    for line in str(statuses).splitlines():
+        status = line.split("\t", 1)[0].strip()
+        if status and not status.startswith("A"):
+            return "sensors-touched"
+    return "sensors-intact"
 
 
 def edit_in_scope(path, allowed, tree):
@@ -269,7 +298,9 @@ class Worker:
                                  "adding them is intact. sensors-touched only when this implementation modified "
                                  "or deleted an existing acceptance test relative to the protection commit — a "
                                  "new test file is intact, and the diff to judge is the implement commit, not "
-                                 "the new test file.")
+                                 "the new test file. The runner computes the verdict from that diff and overrides "
+                                 "your label, so return sensors-intact unless you are sure an existing acceptance "
+                                 "test was edited or deleted; never return out-of-scope here, scope is the review's.")
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
@@ -479,7 +510,11 @@ class Worker:
             try:
                 self.write(scratch, [mutation])
             except Refused as exc:
-                return dict(entry, proof="fail", detail="the declared mutation did not apply: " + str(exc)[:200])
+                detail = "the declared mutation did not apply: " + str(exc)[:200]
+                hint = self.mutation_hint(tree, guard, mutation)
+                if hint:
+                    detail += "; copy the declared lines verbatim, leading spaces included:\n" + hint
+                return dict(entry, proof="fail", detail=detail)
             report = run_checks(scratch, unit, timeout=self.op["timeout"])
             row = (report.get("checks") or [{}])[-1]
             names = {name.split(".")[-1] for name in (row.get("failures") or [])}
@@ -548,6 +583,29 @@ class Worker:
         except Refused:
             return set()
         return {Path(path).stem for path in changed if path.endswith(".py")}
+
+    def mutation_hint(self, tree, guard, mutation):
+        """The lines a failed mutation preimage must match, read at the tree's current revision."""
+        path = touchpoint_path((mutation or {}).get("path") or (guard or {}).get("path") or "")
+        if not path:
+            return ""
+        try:
+            content = (Path(tree) / path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return ""
+        return line_excerpt(content, (guard or {}).get("path") or path)
+
+    def test_integrity(self, tree, base, head):
+        """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
+        are unknown so the model's label is left alone. The implement commit is diffed against the protection
+        commit: only new test files is intact, an edit or deletion of an existing one is touched."""
+        if not base or not head:
+            return None
+        try:
+            statuses = self.git(tree, "diff", "--name-status", base, head, "--", "tests")
+        except Refused:
+            return None
+        return integrity_verdict(statuses)
 
     def repo_files(self, tree):
         try:
@@ -732,6 +790,9 @@ class Worker:
                     self.git(tree, "reset", "--hard", before)
                     impl["guard_failure"] = self.diagnostics(report)
                     self.log("implement.guard_discarded", issue=task["id"], reason=impl["guard_failure"])
+            # The boundary the implement diff is judged against: the protection commit (or the head when the
+            # protection step added nothing). verify-done's integrity comes from this, not the model.
+            impl["protection_head"] = self.git(tree, "rev-parse", "HEAD")
             impl["test_inventory"] = self.test_inventory(tree)
             prose = [g.get("criterion") for g in guards if not isinstance(g.get("mutation"), dict)]
             if prose:
@@ -777,6 +838,14 @@ class Worker:
                 impl["review_responses"] = out["resolved"]
             return "check-build"
         if step == "verify-done":
+            # Test integrity is the runner's call, diffed from the implement commit against the protection
+            # commit: the model's label is advisory, so a mislabelled new-test-only change cannot deadlock
+            # the verifier into a correction the implementer can never satisfy.
+            computed = self.test_integrity(tree, impl.get("protection_head"), impl.get("implement_head"))
+            if computed and computed != out.get("integrity"):
+                self.log("implement.integrity_reconciled", issue=task["id"],
+                         reported=out.get("integrity"), computed=computed)
+                out["integrity"] = computed
             impl["verification"] = out
             if check_verification(out, criteria(m["done_criteria"])):
                 return "verify-quality"

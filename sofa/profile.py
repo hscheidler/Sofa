@@ -207,13 +207,13 @@ def validate_profile(p, voc):
             budgets["on_metering_unavailable"] == "pause-and-notify", "unsafe M1 metering policy")
     concurrency = p["scheduling"]["concurrency"]
     require(all(positive_int(n) for n in (
-        concurrency["per_project"], concurrency["per_queue"],
+        concurrency["per_project"], concurrency["per_queue"], concurrency.get("classifier", 1),
         concurrency["per_provider"]["strata"], concurrency["per_provider"]["copilot"],
         concurrency["per_resource"]["git_host"], p["scheduling"]["agent_pool"]["max"],
     )), "concurrency limits must be positive integers")
     if project == "chufu":
         require(all(n == 1 for n in (
-            concurrency["per_project"], concurrency["per_queue"],
+            concurrency["per_project"], concurrency["per_queue"], concurrency.get("classifier", 1),
             concurrency["per_provider"]["strata"], concurrency["per_provider"]["copilot"],
             concurrency["per_resource"]["git_host"], p["scheduling"]["agent_pool"]["max"],
         )), "Chufu M1 concurrency limits must be one")
