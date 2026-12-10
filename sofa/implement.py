@@ -134,6 +134,16 @@ def guard_cases(m):
     return names
 
 
+def output_cap(route, m):
+    """A task whose change needs a long answer may declare more head-room than the operator's default. A
+    reasoning model can spend the whole budget before it writes anything, so the override may only raise the
+    cap; the ledger still reserves the declared maximum."""
+    override = (m.get("impl") or {}).get("max_output_tokens")
+    if isinstance(override, int) and 0 < override <= 262144:
+        return max(route["max_output_tokens"], override)
+    return route["max_output_tokens"]
+
+
 def reproduction_verdict(new_cases, report):
     """Judge one reproduction attempt from the executed checks: a trustworthy reproduction fails on the test
     that was just added. A test the runner never collected, or a suite that went red somewhere else, proves
@@ -209,6 +219,7 @@ class Worker:
         """
         from .project_planner import StaticModel
         route = self.route(step)
+        route = {**route, "max_output_tokens": output_cap(route, task["metadata"]["sofa"])}
         bundle = bundle_for_step(self.settings(), self.p, self.versions, self.stamp, self.pinned,
                                  process, step, self.op["owner"])
         bundle["routes"] = [route]
