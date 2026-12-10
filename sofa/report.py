@@ -173,7 +173,7 @@ def render(data):
         "  " + _pairs(data["input_queues"]),
         "",
         "INTERNAL QUEUES (work waiting)",
-        "  ready-for-implementation %s%s   human-gate %s   reproduce %s   in a step %s" % (
+        "  ready-for-implementation %s labeled%s   human-gate %s   reproduce %s   in a step %s" % (
             internal["ready_for_implementation"],
             (" (%s claimable, %s blocked)" % (internal["claimable"], internal["blocked"])
              if internal.get("claimable") is not None else ""),

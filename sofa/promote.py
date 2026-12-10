@@ -19,6 +19,13 @@ from .planning import cursor_labels, need
 from .implement import Worker
 
 
+def refusal_body(exc):
+    """The forge's refusal body as text. `HTTPError.read()` returns bytes, and passing those into the JSON
+    step log crashes the merge step instead of reporting the refusal."""
+    raw = exc.read()
+    return raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+
+
 REVIEW = "adversarial-review"
 MERGE = "merge"
 GATE_SECONDS = 7 * 86400
@@ -445,7 +452,7 @@ class Promoter(Worker):
                        {"Authorization": "token " + token, "Accept": "application/json"},
                        {"Do": "merge", "DeleteBranchAfterMerge": True}, 60)
         except HTTPError as exc:
-            body = exc.read()
+            body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
             if exc.code in (405, 423):  # not mergeable: a conflict or a required check is red
                 return False

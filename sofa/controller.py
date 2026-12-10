@@ -442,6 +442,22 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     logs = {"log": str(private/"controller.log"), "step_logs": str(private/"steps")}
     if not current and (private/"last-logs.json").exists():
         logs = read_json(local_file(private, "last-logs.json"))
+    if steps and count is not None:
+        # `ready` counts every step's eligible issues; the report counts the implementation queue's label.
+        # Expose the breakdown so the two numbers cannot be read as a contradiction.
+        entry = next((n for n, s in steps.items()
+                      if s.get("queue") == "ready-for-implementation" and s.get("first")), None)
+        if entry:
+            try:
+                labeled = len(json.loads(bd(repo, env, "list", "--label", "sofa:q-ready-for-implementation",
+                                            "--status", "open", "--limit", "0", "--json")) or [])
+                claimable = len(ready(repo, env, steps, entry))
+                result["ready_detail"] = {"eligible_across_steps": count,
+                                          "ready_for_implementation": {
+                                              "labeled": labeled, "claimable": claimable,
+                                              "blocked": max(0, labeled - claimable)}}
+            except ERRORS:
+                pass
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
                 ready=count, health=health)
 
@@ -698,7 +714,8 @@ class Controller:
                 continue
             issue, = issues
             self.idle = False
-            info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model)
+            info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model,
+                        mechanism="model" if model else "compute")
             worker = Worker(info, time.monotonic() + spec["timeout_seconds"],
                             [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")])
             with self.lock:

@@ -1,7 +1,11 @@
 """The validate-and-merge worker: perspective selection and the rework/merge/gate projection."""
+import io
+import json
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
 
-from sofa.promote import FINDING_KEYS, Promoter
+from sofa.promote import FINDING_KEYS, Promoter, refusal_body
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
           input_usd_per_token=2e-8, output_usd_per_token=2e-7, verifier_input_usd_per_token=4e-8,
@@ -27,6 +31,30 @@ def promoter(store=None):
 
 def item(next_step, labels):
     return {"id": "sofa-1", "labels": labels, "metadata": {"sofa": {"next_step": next_step}}}
+
+
+class RefusalBodyTests(unittest.TestCase):
+    def test_a_bytes_error_body_never_reaches_the_json_log(self):
+        p = Promoter.__new__(Promoter)
+        logged = []
+        p.log = lambda event, **kw: logged.append(json.dumps(kw))   # fails if bytes leak into the log
+        p.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        p.forge_token = lambda: "t"
+        p.api = lambda remote: "https://h/api/v1/repos/o/r"
+        exc = HTTPError("u", 405, "no", {}, io.BytesIO(b"conflict"))
+        with patch("sofa.promote.local_json", side_effect=exc):
+            self.assertFalse(p.merge_pull_request({"id": "sofa-1"}, 3))
+        self.assertIn("conflict", logged[0])
+
+        class Fake:
+            def read(self):
+                return b"\xff"
+        self.assertEqual(refusal_body(Fake()), "\ufffd")   # decoded, never raw bytes
+
+        class Text:
+            def read(self):
+                return "already text"
+        self.assertEqual(refusal_body(Text()), "already text")
 
 
 class PerspectiveTests(unittest.TestCase):

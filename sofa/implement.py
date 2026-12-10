@@ -803,7 +803,9 @@ class Worker:
                             note="pull request already open")
             else:
                 # A misconfigured or under-scoped token must be visible, not a silently pushed branch.
-                raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, exc.read()[:200])) from exc
+                raw = exc.read()
+                body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, body[:200])) from exc
         return info
 
     def review_body(self, task, m):

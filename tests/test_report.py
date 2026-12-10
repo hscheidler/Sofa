@@ -48,7 +48,7 @@ class ReportTests(unittest.TestCase):
             outputs={"duplicate": 1}, failed=dict(transient=0, fatal=0, fatal_causes=[]), ledger={})
         text = render(data)
         self.assertIn("failed-work 19 (parked for operator review)", text)
-        self.assertIn("44 (0 claimable, 44 blocked)", text)
+        self.assertIn("44 labeled (0 claimable, 44 blocked)", text)
         self.assertIn("FAILED WORK (parked; their dependents wait)", text)
         self.assertIn("sofa-abc", text)
         self.assertIn("Correction limit 2 reached", text)
