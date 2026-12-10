@@ -9,7 +9,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sofa.ledger import Ledger, PROJECT_ACTOR, Refused, identity, units
-from sofa.runner import FIELDS, result, worktree
+from sofa.runner import FIELDS, internal_style, result, worktree
+
+
+class InternalStyleTests(unittest.TestCase):
+    def test_machine_steps_are_terse_and_review_text_is_not(self):
+        for step in ("implement", "protect-tests", "classify", "dedupe", "reproduce", "verify-done",
+                     "diagnostic-coverage"):
+            with self.subTest(step=step):
+                self.assertIn("caveman style", internal_style(step))
+        for step in ("adversarial-review", "review-prepare"):
+            with self.subTest(step=step):
+                self.assertEqual(internal_style(step), "")
 
 
 class WorktreeTests(unittest.TestCase):
@@ -635,12 +646,17 @@ class AccountingTests(unittest.TestCase):
         profile = {"scheduling": {"concurrency": {"per_project": 4}}}
         with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
               patch("sofa.profile.load_profile", return_value=(profile, {}))):
-            self.assertEqual(concurrency(Path("/project")), 4)
+            # delivery workers plus the dedicated classifier worker (default 1)
+            self.assertEqual(concurrency(Path("/project")), 5)
+        with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
+              patch("sofa.profile.load_profile",
+                    return_value=({"scheduling": {"concurrency": {"per_project": 4, "classifier": 1}}}, {}))):
+            self.assertEqual(concurrency(Path("/project")), 5)
         with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
               patch("sofa.profile.load_profile", side_effect=ValueError("profile unavailable"))):
-            self.assertEqual(concurrency(Path("/project")), 1)
+            self.assertEqual(concurrency(Path("/project")), 2)
         with patch("sofa.project_config.load_workflow", side_effect=ValueError("workflow unavailable")):
-            self.assertEqual(concurrency(Path("/project")), 1)
+            self.assertEqual(concurrency(Path("/project")), 2)
         self.assertEqual(Controller(Path("/project"), {}, {}).max_workers, 1)
         self.assertEqual(Controller(Path("/project"), {"SOFA_MAX_WORKERS": "0"}, {}).max_workers, 1)
 

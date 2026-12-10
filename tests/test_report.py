@@ -33,9 +33,22 @@ class ReportTests(unittest.TestCase):
                       "Refused: edit would overwrite an existing file: tests/test_runner.py",
                       "HTTPError: HTTP Error 502: Bad Gateway",
                       "Refused: empty response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 200)",
+                      "ValueError: adversarial-review: assistant reply is not a single JSON object (Expecting value, line 1, column 1)",
                       'Refused: non-JSON response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 502): "<html>"'):
             with self.subTest(error=error):
                 self.assertEqual(failure_class(error), "transient")
+
+    def test_a_parked_item_without_the_label_is_still_counted(self):
+        issues = [{"id": "sofa-x", "status": "open", "labels": [], "metadata": {"sofa": {
+            "next_step": "parked", "park_reason": "Correction limit 2 reached"}}}]
+
+        class Store:
+            def native(self, *args):
+                return json.dumps(issues) if args and args[0] == "list" else "[]"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = report.build(Store(), Path(tmp) / "ledger.db", tmp, "sofa")
+        self.assertEqual(data["internal"]["failed_work"], 1)
+        self.assertEqual([p["id"] for p in data["parked"]], ["sofa-x"])
 
     def test_render_shows_parked_items_and_blocked_ready_work(self):
         data = dict(
@@ -43,14 +56,15 @@ class ReportTests(unittest.TestCase):
             beads=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
             internal=dict(ready_for_implementation=44, claimable=0, blocked=44, human_gate=1, reproduce=0,
                           in_progress=1, failed_work=19),
-            parked=[{"id": "sofa-abc", "title": "Add X",
+            parked=[{"id": "sofa-6d9a17aa2f05cb9a5b18517d6e3b745b", "title": "Add X",
                      "reason": "Correction limit 2 reached: check-build failed"}],
             outputs={"duplicate": 1}, failed=dict(transient=0, fatal=0, fatal_causes=[]), ledger={})
         text = render(data)
         self.assertIn("failed-work 19 (parked for operator review)", text)
         self.assertIn("44 labeled (0 claimable, 44 blocked)", text)
         self.assertIn("FAILED WORK (parked; their dependents wait)", text)
-        self.assertIn("sofa-abc", text)
+        self.assertIn("sofa-6d9a17aa2f05cb9a5b18517d6e3b745b", text)   # a copyable, full id
+        self.assertNotIn("sofa-6d9a17aa2f05cb9a5b1 ", text)
         self.assertIn("Correction limit 2 reached", text)
 
     def test_render_structures_queues_and_cost(self):
