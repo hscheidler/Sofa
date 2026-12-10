@@ -37,6 +37,18 @@ class ReportTests(unittest.TestCase):
             with self.subTest(error=error):
                 self.assertEqual(failure_class(error), "transient")
 
+    def test_a_parked_item_without_the_label_is_still_counted(self):
+        issues = [{"id": "sofa-x", "status": "open", "labels": [], "metadata": {"sofa": {
+            "next_step": "parked", "park_reason": "Correction limit 2 reached"}}}]
+
+        class Store:
+            def native(self, *args):
+                return json.dumps(issues) if args and args[0] == "list" else "[]"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = report.build(Store(), Path(tmp) / "ledger.db", tmp, "sofa")
+        self.assertEqual(data["internal"]["failed_work"], 1)
+        self.assertEqual([p["id"] for p in data["parked"]], ["sofa-x"])
+
     def test_render_shows_parked_items_and_blocked_ready_work(self):
         data = dict(
             project="sofa", date="12/9/2026",
