@@ -169,6 +169,15 @@ class StepTests(unittest.TestCase):
         self.assertEqual(reproduction_verdict(new, red_elsewhere)[0], "wrong-failure")
         self.assertEqual(reproduction_verdict(new, lint)[0], "wrong-failure")
 
+    def test_implement_refuses_edits_outside_the_touchpoints(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["touchpoints"] = ["sofa/profile.py", "tests/test_profile.py"]
+        out = {"edits": [{"path": "tests/test_runner.py", "old": "old", "new": "new"}]}
+        self.assertEqual(w.apply_model_step(t, m, "implement", out, None), "implement")
+        self.assertIn("outside the task's permitted files",
+                      (m.get("impl") or {}).get("last_correction", ""))
+
     def test_related_tasks_may_only_name_offered_items(self):
         w, t = worker(), task("related-tasks")
         m = t["metadata"]["sofa"]

@@ -726,6 +726,15 @@ class Worker:
         if step == "implement":
             edits = out.get("edits") or []
             need(edits, "implement returned no edits")
+            allowed = {self.normalize_touchpoint(t) for t in m.get("touchpoints", [])}
+            outside = [e.get("path") for e in edits
+                       if allowed and self.normalize_touchpoint(str(e.get("path") or "")) not in allowed]
+            if outside:
+                # A model that "fixes" a failing test by editing a file outside its criteria can revert a
+                # recent main fix and loop check-build forever. Only the declared files are in scope.
+                return self.correct(task, m, "the edit(s) %s are outside the task's permitted files (%s); "
+                                             "implement only the linked criteria there"
+                                    % (", ".join(sorted(set(map(str, outside)))), ", ".join(sorted(allowed))))
             try:
                 self.write(tree, edits)
             except Refused as exc:
