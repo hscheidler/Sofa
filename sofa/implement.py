@@ -250,7 +250,12 @@ class Worker:
                                  "evidence the exact change that would make it pass. Use unverifiable only "
                                  "when the check needs evidence no step can produce, and name the missing "
                                  "evidence: an unverifiable criterion stops the task for a person, so never "
-                                 "use it to avoid deciding.")
+                                 "use it to avoid deciding."
+                                 "\nTest integrity: the acceptance set is the tests the protection step added; "
+                                 "adding them is intact. sensors-touched only when this implementation modified "
+                                 "or deleted an existing acceptance test relative to the protection commit — a "
+                                 "new test file is intact, and the diff to judge is the implement commit, not "
+                                 "the new test file.")
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
