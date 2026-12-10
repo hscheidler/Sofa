@@ -30,6 +30,7 @@ TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "u
              "timed out", "timeout", "connection", "bad gateway", "gateway upstream error",
              "did not return a single complete response",
              "did not return plain assistant text", "did not finish the answer",
+             "assistant reply is not a single json object", "tool-call markup as final text",
              "incomplete handover", "unknown protection verdict", "unknown test integrity", "missing text",
              "edit would overwrite",
              "empty response", "non-json response",

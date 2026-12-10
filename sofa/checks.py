@@ -65,6 +65,12 @@ def run(tree, commands, *, timeout=1800, execute=_subprocess):
         except subprocess.TimeoutExpired:
             exit_code, output = 124, "timed out"
         found, diags = counts(output), diagnostics(output)
+        if exit_code != 0 and not diags:
+            # A non-zero check with no recognised diagnostic line must still hand the model the output: ruff's
+            # `invalid-syntax:` header and compiler banners are real evidence, and "no diagnostic" leaves the
+            # correction round with nothing to act on.
+            lines = [line.strip() for line in _clean(output).splitlines() if line.strip()]
+            diags = list(dict.fromkeys(lines[:10] + lines[-5:]))
         full = c.get("expect") == "full-unfiltered-suite-passed"
         passed = exit_code == 0 and not diags and (
             not full or bool(found and found["total"] > 0 and found["total"] == found["passed"]))
