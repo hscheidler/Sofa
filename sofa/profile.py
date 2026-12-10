@@ -88,6 +88,13 @@ def require_check_block(checks, project):
                     for c in checks["commands"]), f"invalid {project} project checks")
     if project != "chufu":
         return
+    # Enforced on the read path too, not only at load: these two requires run inside
+    # `require_check_block`, which `check_block` calls for `project_checks`,
+    # `project_check_commands` and `resolve_check_plan`, so a caller-supplied,
+    # well-shaped `chufu` deviation is rejected there as well. Pinned by
+    # tests/test_profile.py::test_read_path_rejects_a_well_shaped_chufu_deviation,
+    # ::test_read_path_rejects_a_reordered_chufu_baseline and
+    # ::test_read_path_reports_the_reviewed_chufu_contract_message.
     require(tuple((c["name"], c["cmd"], c["expect"]) for c in checks["commands"])
             == (CHECKS[0], APPLICATION, CHECKS[1]), "candidate command contract changed")
     commands = {c["name"]: c for c in checks["commands"]}
@@ -96,18 +103,28 @@ def require_check_block(checks, project):
             "baseline command contract differs from reviewed M1 checks")
 
 
-def project_checks(p, project):
-    """Validate `p["project_checks"][project]` and return that block.
+def copy_block(checks):
+    """A fresh copy of a validated `{commands, baseline}` check block.
 
-    This is the one rule both paths run: the load path (`validate_profile`) and
-    the read path (`project_check_commands`, `resolve_check_plan`) call it, so
-    the reviewed `chufu` command contract is enforced on a caller-supplied
-    profile too and a plan `validate_profile` would reject cannot be resolved.
-    The returned mapping is a fresh copy -- `commands` as new `dict`s and
-    `baseline` as a new list -- so nothing reachable through it aliases the
-    profile: a caller that annotates or normalizes the result cannot change what
-    a later `resolve_check_plan`, `project_check_commands` or `validate_profile`
-    reads. `project_check_commands` copies again for the plan path.
+    Every `{name, cmd, expect}` mapping and the baseline list are new objects,
+    so nothing reachable through the copy aliases the profile. The load path
+    (`project_checks`) and the read path (`project_check_commands`) both copy
+    through this one site: two independent copy sites would each mask the
+    other, while one site makes a broken copy visible on both paths at once --
+    one mutation of this body flips both ownership guards red.
+    """
+    return {"commands": [dict(c) for c in checks["commands"]],
+            "baseline": list(checks["baseline"])}
+
+
+def check_block(p, project):
+    """Validate `p["project_checks"][project]` and return the profile's block.
+
+    This is the one validation site both paths run: `project_checks` and
+    `project_check_commands` call it, so the reviewed `chufu` command contract is
+    enforced on a caller-supplied profile too and a plan `validate_profile` would
+    reject cannot be resolved. The block comes back as a fresh copy through
+    `copy_block`, so nothing reachable through it aliases mutable profile state.
     """
     # A caller-supplied profile may lack the project's check block entirely, or
     # not be a mapping at all; the read path reports that with this module's
@@ -118,23 +135,36 @@ def project_checks(p, project):
             f"missing {project} project checks")
     checks = blocks[project]
     require_check_block(checks, project)
-    return {"commands": [dict(c) for c in checks["commands"]],
-            "baseline": list(checks["baseline"])}
+    return copy_block(checks)
+
+
+def project_checks(p, project):
+    """Validate `p["project_checks"][project]` and return a fresh copy of it.
+
+    The copy is made once, in `check_block`: `commands` as new `dict`s and
+    `baseline` as a new list, so nothing reachable through it aliases the
+    profile. A caller that annotates or normalizes the result cannot change what
+    a later `resolve_check_plan`, `project_check_commands` or `validate_profile`
+    reads.
+    """
+    return check_block(p, project)
 
 
 def project_check_commands(p, project):
     """The ordered `project_checks[project]` commands and baseline names.
 
     Returns `(commands, baseline)`: the `{name, cmd, expect}` mappings in profile
-    file order and the baseline names in declared order. Both are independent
-    copies -- the list is new, every command mapping is a fresh `dict`, and the
-    baseline entries are validated strings -- so nothing reachable through the
-    result aliases mutable profile state: a caller that annotates or normalizes
-    a returned command cannot change what a later `resolve_check_plan`,
+    file order and the baseline names in declared order. It reads the block
+    through `check_block`, the one validation-and-copy site, so the result never
+    aliases mutable profile state: a caller that annotates or normalizes a
+    returned command cannot change what a later `resolve_check_plan`,
     `project_check_commands` or `validate_profile` reads.
     """
-    checks = project_checks(p, project)
-    return [dict(c) for c in checks["commands"]], list(checks["baseline"])
+    checks = check_block(p, project)
+    # `check_block` returned a `copy_block` copy: each mapping below is a fresh
+    # dict and the baseline a fresh list, so annotating or normalizing a returned
+    # command cannot reach `p["project_checks"][project]` for a later read.
+    return checks["commands"], checks["baseline"]
 
 
 def resolve_check_plan(p):

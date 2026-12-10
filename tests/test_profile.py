@@ -170,6 +170,15 @@ class ProfileTests(unittest.TestCase):
         finally:
             p["project_checks"]["sofa"] = checks
 
+    def test_read_path_rejects_a_profile_without_a_project(self):
+        """The `profile declares no project` require in `resolve_check_plan`
+        fails with this module's `ValueError`, not a `KeyError` escaping the
+        lookup, for a caller-supplied profile with no usable project name."""
+        for profile in ({}, {"project": ""}, {"project": None}):
+            with self.subTest(profile=profile):
+                with self.assertRaisesRegex(ValueError, "profile declares no project"):
+                    resolve_check_plan(profile)
+
     def test_read_path_reports_the_reviewed_chufu_contract_message(self):
         """The read path rejects a well-shaped `chufu` deviation with the reviewed
         contract message, not only with some `ValueError`: `require_check_block`
@@ -208,6 +217,33 @@ class ProfileTests(unittest.TestCase):
         _, baseline = project_check_commands(p, "sofa")
         baseline.clear()
         self.assertTrue(p["project_checks"]["sofa"]["baseline"])
+
+    def test_project_check_commands_copies_at_element_level(self):
+        """The ownership boundary sits on `project_check_commands` itself, not
+        only on `project_checks`: the copy site is `check_block`, which
+        `project_check_commands` calls directly, so mutating a returned command
+        cannot reach the loaded profile. An earlier version stubbed
+        `project_checks`; that stub was inert and is removed rather than
+        relocated, because `project_check_commands` never calls it."""
+        p, _ = load_profile(name="sofa")
+        block = p["project_checks"]["sofa"]
+        before = json.loads(json.dumps(block))
+        commands, baseline = project_check_commands(p, "sofa")
+        commands[0]["cmd"] = "mutated"
+        commands.clear()
+        baseline.clear()
+        self.assertEqual(p["project_checks"]["sofa"], before)
+
+    def test_read_path_rejects_a_profile_that_is_not_a_mapping(self):
+        """`check_block` reports a profile that is not a mapping with this
+        module's `ValueError`, not an `AttributeError` escaping the lookup. The
+        `isinstance(p, dict)` guard at `check_block` gets its own guard case, so
+        a refactor cannot turn the read-path error contract back into an
+        attribute error."""
+        for profile in (None, [], "profile"):
+            with self.subTest(profile=profile):
+                with self.assertRaisesRegex(ValueError, "missing sofa project checks"):
+                    project_check_commands(profile, "sofa")
 
 
 if __name__ == "__main__":
