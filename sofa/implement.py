@@ -839,9 +839,11 @@ class Worker:
             return "check-build"
         if step == "verify-done":
             # Test integrity is the runner's call, diffed from the implement commit against the protection
-            # commit: the model's label is advisory, so a mislabelled new-test-only change cannot deadlock
-            # the verifier into a correction the implementer can never satisfy.
-            computed = self.test_integrity(tree, impl.get("protection_head"), impl.get("implement_head"))
+            # commit (or the branch base when the protection boundary predates this code): the model's label is
+            # advisory, so a mislabelled new-test-only change cannot deadlock the verifier into a correction the
+            # implementer can never satisfy.
+            boundary = impl.get("protection_head") or impl.get("base")
+            computed = self.test_integrity(tree, boundary, impl.get("implement_head"))
             if computed and computed != out.get("integrity"):
                 self.log("implement.integrity_reconciled", issue=task["id"],
                          reported=out.get("integrity"), computed=computed)
