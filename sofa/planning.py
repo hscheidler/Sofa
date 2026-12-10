@@ -196,11 +196,22 @@ def step_context(store, item, pin, observation):
     return ctx
 
 
+def enum_key(value, allowed):
+    """A classification asks for a keyword, but a local model often appends its rationale inside the field
+    (``"low - one file"``, ``"not-applicable: no deviation to rate"``). Take the leading token when it names an
+    allowed value, so the answer plus detail is accepted and only a genuinely unknown value is refused."""
+    if value in allowed:
+        return value
+    token = re.split(r"[\s:]", str(value).strip(), maxsplit=1)[0]
+    return token if token in allowed else value
+
+
 def assessment(policy, cls, data):
     ranks = policy["ranks"]
     a = dict(data)
     for field in ranks.keys() - {"work_class"}:
-        need(a.get(field) in ranks[field], "invalid classification: " + field)
+        a[field] = enum_key(a.get(field), ranks[field])
+        need(a[field] in ranks[field], "invalid classification: " + field)
     for field in ("value", "basis"):
         text(a.get(field), field)
     # The rollback action and the two booleans are evidence, not switches the classification rests on: a model
