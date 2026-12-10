@@ -14,6 +14,10 @@ from pathlib import Path
 from .project_config import state_dir
 
 
+class _SchemaError(Exception):
+    '''The ledger schema cannot supply a fact the summary must record.'''
+
+
 def _rows(conn, sql, params=()):
     cur = conn.execute(sql, params)
     names = [d[0] for d in cur.description]
@@ -135,14 +139,22 @@ def _spend(conn):
     out = {}
     columns = _columns(conn, 'requests')
     if not columns:
-        return out
+        raise _SchemaError('requests table missing')
     amount = 'amount' if 'amount' in columns else ('spend' if 'spend' in columns else None)
     if not amount:
-        return out
+        raise _SchemaError('requests table has no amount/spend column')
+    if 'issue_id' not in columns:
+        raise _SchemaError('requests table has no issue_id column')
     for row in _rows(conn, 'SELECT issue_id, %s AS amount FROM requests' % amount):
         issue = row.get('issue_id')
-        if issue:
-            out[issue] = out.get(issue, 0.0) + float(row.get('amount') or 0)
+        if not issue:
+            continue
+        try:
+            value = float(row.get('amount') or 0)
+        except (TypeError, ValueError) as exc:
+            # an unusable spend value must abort the sweep, never archive 0.0
+            raise _SchemaError('requests amount is not numeric: %s' % exc) from exc
+        out[issue] = out.get(issue, 0.0) + value
     return out
 
 
@@ -166,6 +178,19 @@ def _read_summaries(path):
     return out, raw
 
 
+def _fsync_dir(directory):
+    '''fsync a directory so the replacing rename of the summary is durable.'''
+    try:
+        fd = os.open(str(directory), os.O_RDONLY)
+    except OSError:
+        # platform without directory fds: file fsync above still stands
+        return
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _atomic_write(path, items, raw=()):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + '.')
@@ -181,6 +206,8 @@ def _atomic_write(path, items, raw=()):
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
+    # write_json semantics: rename durable before any body is dropped
+    _fsync_dir(path.parent)
 
 
 def _transcript_issue(path, runs):
@@ -198,8 +225,10 @@ def _transcript_issue(path, runs):
             return item.get('issue_id')
     name = path.name
     for run_id, row in runs.items():
-        if name.startswith('step-%s.' % run_id):
-            return row.get('issue_id')
+        # exact shapes only: step-<run>.log / step-<run>.jsonl, no prefix lookalikes
+        for suffix in ('.log', '.jsonl'):
+            if name == 'step-%s%s' % (run_id, suffix):
+                return row.get('issue_id')
     return None
 
 
@@ -240,14 +269,20 @@ def _prune_worktrees(st, failures):
     if not git_dir.exists():
         return
     try:
-        subprocess.run(['git', '--git-dir', str(git_dir), 'worktree', 'prune'], check=False, capture_output=True)
+        proc = subprocess.run(['git', '--git-dir', str(git_dir), 'worktree', 'prune'], check=False, capture_output=True)
     except OSError as exc:
         failures.append('worktree prune: %s' % exc)
+        return
+    if proc.returncode != 0:
+        detail = (proc.stderr or b'').decode('utf-8', 'replace').strip()
+        failures.append('worktree prune exit %s%s' % (proc.returncode, ': ' + detail if detail else ''))
 
 
 def sweep(repo, settings, ledger):
     retention = settings.get('project_retention') if hasattr(settings, 'get') else None
-    if not retention or not retention.get('enabled'):
+    if not retention or not hasattr(retention, 'get'):
+        return {'status': 'disabled'}
+    if not retention.get('enabled'):
         return {'status': 'disabled'}
     keep_count = retention.get('keep_count')
     max_age = retention.get('max_age')
@@ -269,6 +304,8 @@ def sweep(repo, settings, ledger):
             issues = _issues(conn)
             runs = _runs(conn)
             spend = _spend(conn)
+        except _SchemaError as exc:
+            return {'status': 'schema-mismatch', 'error': str(exc)}
         except sqlite3.Error as exc:
             return {'status': 'ledger-unavailable', 'error': str(exc)}
         eligible = {}
@@ -297,6 +334,7 @@ def sweep(repo, settings, ledger):
         existing, raw = _read_summaries(summaries)
         for issue_id, item in eligible.items():
             existing[issue_id] = item
+        # durable summary first: nothing below deletes until os.replace succeeds
         _atomic_write(summaries, [existing[k] for k in sorted(existing)], raw)
         failures = []
         for issue_id in eligible:
@@ -322,11 +360,15 @@ def sweep(repo, settings, ledger):
             except OSError:
                 continue
             attributed.append((age, path))
-        attributed.sort(key=lambda item: item[0])  # youngest first: keep_count protects the newest N
+        # youngest first: index order is what lets keep_count protect the newest N
+        attributed.sort(key=lambda item: item[0])
+        # One named predicate. Precedence: keep_count protects the newest N
+        # whatever their age; max_age applies only when keep_count is absent;
+        # both bounds absent already returned 'no-bounds' before any deletion.
         for index, (age, path) in enumerate(attributed):
             beyond_keep = kept is not None and index >= kept
-            too_old = max_age_value is not None and age > max_age_value
-            if beyond_keep or (kept is None and too_old):
+            too_old = kept is None and max_age_value is not None and age > max_age_value
+            if beyond_keep or too_old:
                 _unlink(path, failures)
         result = {'status': 'partial' if failures else 'ok', 'swept': len(eligible)}
         result['transcripts_eligible'] = len(attributed)
