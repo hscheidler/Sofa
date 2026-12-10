@@ -24,7 +24,7 @@ unverified issues.
 4. Identify missing evidence or controls in relation to plausible threats.
    Do not infer a formal security or SLSA level from a single mechanism.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 material finding with threat scenario, expected and observed control, precise
 evidence, consequence, confidence, and a fix or next investigation. End with
 boundaries checked and evidence gaps. Do not access secrets, exploit live

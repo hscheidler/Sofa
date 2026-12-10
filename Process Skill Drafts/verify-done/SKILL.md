@@ -9,9 +9,8 @@ Verify one change against the criteria this task carries. You are the verifier:
 a different model runs this step than the one that made the change, so nothing
 the implementer claims is evidence — read the code and the checks the runner
 executed. You have no shell: the runner ran the project checks, each guard's
-mutation proof, and the bound cases, and put the results in your inputs. Do not
-fix, do not change, do not improve: a failing change is reported, and what it
-takes to fix it belongs to the next round's implementer.
+mutation proof, and the bound cases, and put the results in your inputs. A failing change is reported, and what it takes
+to fix it belongs to the next round's implementer.
 
 The runner injects the Project vocabulary block: the risk level's effects, the
 task's remaining corrective rounds, the severity level's verification effects, and
@@ -20,7 +19,7 @@ stop with a configuration error if the block is missing.
 
 1. Take the change from the workspace itself: diff it against the task's base
    and record the files, the functions, and the size of the change. The
-   implementer's summary is a claim to check, never a source of what happened.
+   implementer's summary is a claim to check against the workspace.
 
 2. Check the sensors before the change, because a change that moved a sensor
    is not a change. Compare the protected set — the tests that encode the
@@ -28,8 +27,7 @@ stop with a configuration error if the block is missing.
    the state recorded before the change. Any edit, deletion, rename, skip,
    relaxed assertion, widened tolerance, changed fixture, or a test that now
    passes only because its text changed is a hard failure: quote the exact
-   line and stop here. Do not judge the change's value at all before this
-   check passes, and do not run the change with the altered sensors.
+   line and stop here: judge the change's value only after this check passes.
 
 3. Check the same for every other test: nothing in the project's test set was
    removed or weakened by this change. Compare the set's composition and the
@@ -43,13 +41,14 @@ stop with a configuration error if the block is missing.
 5. Verify each done criterion as its own sensor, one score each. Score it
    against the runner's executed evidence in your inputs: the project checks,
    the per-criterion result and the guard's mutation proof, each with the
-   command, its exit status and the output that decides it. Do not ask to run a
-   command; you have no shell, and a purely declarative claim is not a check.
+   command, its exit status and the output that decides it. Score only from the
+   executed evidence; you have no shell, so a declarative claim cannot serve as
+   the check.
    - a criterion that names a unittest case is checked against the runner's
      collected inventory and its full-suite result: the case is in the inventory
      and the suite is green
    - a criterion with no bound check, or whose bound check the runner did not
-     execute, is unverifiable: report it as such, never as passed. The criterion
+     execute, is unverifiable: report it as such. The criterion
      belongs to this task, so a criterion not verified as met is not met: the
      round fails and the criterion gets rewritten with a check
    - a guard whose mutation proof did not fail the guard's own case is not a
@@ -70,7 +69,7 @@ stop with a configuration error if the block is missing.
    failure, and so is a suite that did not pass unfiltered. A diagnostic that
    stopped appearing because a flag or a suppression changed is not progress:
    compare the build configuration, not only the output. This rule is the same
-   for every task at every risk and severity level — no level switches it off.
+   for every task at every risk and severity level: every level keeps it on.
    Where the criteria name a reproduction scenario, run it as well and require
    no new diagnostic: "it stopped crashing" without that run is a failure,
    because the crash may have moved instead of gone.
@@ -83,10 +82,10 @@ stop with a configuration error if the block is missing.
 
 9. Report what you could not check: the criteria whose check you could not run
    and why, the touchpoints the change did not reach, and the parts of the
-   code base you did not read. Unverified is not verified.
+   code base you did not read. Verification requires an executed check.
 
-10. Do not route. Emit per-criterion signals with evidence and severity; the
-    runner owns retry, rework and parking on the same task.
+10. Emit per-criterion signals with evidence and severity; the runner owns
+    retry, rework and parking on the same task.
 
 Return a structured result: the integrity verdict with the exact offending
 lines when it fails, the scope verdict with files outside the touchpoints, one

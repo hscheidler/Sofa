@@ -25,7 +25,7 @@ vulnerabilities from pre-existing or unverified issues.
    ownership, permissions, or sessions can change concurrently. Inspect
    relevant negative tests and record missing evidence.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 finding with attacker scenario, expected and observed control, precise
 evidence, consequence, confidence, and a fix or next investigation. Do not
 include secrets. End with paths and identities checked and evidence gaps. Do

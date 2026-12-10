@@ -97,6 +97,43 @@ class ConfigTests(unittest.TestCase):
         del omitted["layout"]["tools"]
         self.assertIn("operator.layout.tools", "\n".join(blockers(p, omitted, capacity)))
 
+    def test_project_retention_is_optional_and_validated(self):
+        p, _ = load_profile()
+        capacity = {"cpu": 2, "memory": 120, "disk": 230}
+        base = bindings()
+        self.assertEqual(blockers(p, base, capacity), [])
+        self.assertEqual(blockers(p, {**base, "project_retention": None}, capacity), [])
+        disabled = {"enabled": False, "keep_count": None, "max_age": None}
+        self.assertEqual(blockers(p, {**base, "project_retention": disabled}, capacity), [])
+        self.assertEqual(blockers(p, {**base, "project_retention": {
+            "enabled": True, "keep_count": 3, "max_age": "30d"}}, capacity), [])
+        self.assertEqual(blockers(p, {**base, "project_retention": {"enabled": True}}, capacity), [])
+        self.assertEqual(blockers(p, {**base, "project_retention": {
+            "enabled": None, "keep_count": None, "max_age": None}}, capacity), [])
+        for bad, expected in (
+            ({"enabled": True, "keep_count": -1}, "invalid operator.project_retention.keep_count"),
+            ({"enabled": True, "max_age": "5y"}, "invalid operator.project_retention.max_age"),
+            ({"enabled": "yes", "keep_count": 3}, "invalid operator.project_retention.enabled"),
+            ({"enabled": False, "unexpected": None}, "invalid operator.project_retention.unexpected"),
+            ({"enabled": False, "keep_count": 1},
+             "invalid operator.project_retention: disabled retention must not set keep_count or max_age"),
+            ({"enabled": False, "max_age": "30d"},
+             "invalid operator.project_retention: disabled retention must not set keep_count or max_age"),
+        ):
+            with self.subTest(bad=bad):
+                reasons = "\n".join(blockers(p, {**base, "project_retention": bad}, capacity))
+                self.assertIn(expected, reasons)
+        for bad in (5, "yes", [30, "d"]):
+            with self.subTest(bad=bad):
+                reasons = "\n".join(blockers(p, {**base, "project_retention": bad}, capacity))
+                self.assertEqual(reasons, "invalid operator.project_retention")
+        referencing = json.loads(json.dumps(p))
+        referencing["fixture"] = {"retention": "operator.project_retention"}
+        self.assertNotIn("invalid profile binding: operator.project_retention",
+                         "\n".join(blockers(referencing, base, capacity)))
+        self.assertNotIn("invalid profile binding: operator.project_retention",
+                         "\n".join(blockers(referencing, {**base, "project_retention": None}, capacity)))
+
     def test_broken_graph_effect_and_skill_block_static_validation(self):
         from sofa.profile import validate_profile
         voc = {}
@@ -160,6 +197,54 @@ class ConfigTests(unittest.TestCase):
                 profile, voc, intake = loaded()
                 intake["out_by_class"]["other"] = terminal
                 validate_profile(profile, voc)
+
+    def test_inside_chufu_raises_when_dockerenv_file_is_missing(self):
+        """Characterization guard for the dockerenv disjunct in InsideChufu.
+
+        With no /.dockerenv file present the matching checkout path must
+        still be rejected, so removing the dockerenv disjunct at
+        sofa/sandbox.py:52 or rewriting the message fails here. The check is
+        written against the raise, not against any internals.
+        """
+        from sofa.sandbox import InsideChufu
+
+        sentinel = {"/.dockerenv": True}
+
+        def present(path, *args):
+            # Report every path present except the devcontainer sentinel, so the
+            # sentinel disjunct is the only branch that can raise here. Under a
+            # blanket return_value=False a checkout check going through a Path
+            # predicate would raise for a second reason and the case would pass
+            # even with the sentinel disjunct removed; keying the answer on the
+            # path keeps this assertion a live sensor for that disjunct.
+            return sentinel.get(str(path), True)
+
+        # Neutralise the checkout disjunct on every predicate the probe could
+        # use, not only Path.is_file. Otherwise the checkout probe could reach
+        # the real filesystem, raise on its own, and leave the case green with
+        # the sentinel disjunct at sofa/sandbox.py:52 removed; with all three
+        # predicates patched the sentinel is the only reason left to raise.
+        with contextlib.ExitStack() as stack:
+            for name in ("is_file", "is_dir", "exists"):
+                stack.enter_context(patch.object(
+                    Path, name, autospec=True, side_effect=present))
+            # Differential control, executed in the same patched environment: with
+            # the sentinel reported present the matching checkout must be
+            # accepted, so the raise in the negative case cannot come from the
+            # checkout disjunct. If this construction raises instead, the checkout
+            # disjunct does not go through a patched Path predicate and the
+            # negative case would be green even with the sentinel disjunct removed
+            # -- fail here rather than carry an inert sensor.
+            try:
+                InsideChufu("/workspaces/b-tree")
+            except ValueError as error:
+                self.fail("checkout probe ignored the patched Path predicates, so this case "
+                          "cannot isolate the /.dockerenv disjunct: " + str(error))
+            sentinel["/.dockerenv"] = False
+            with self.assertRaisesRegex(
+                    ValueError,
+                    "expected the Chufu devcontainer and /workspaces/b-tree checkout"):
+                InsideChufu("/workspaces/b-tree")
 
 
 class PreviewTests(unittest.TestCase):
@@ -249,3 +334,77 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(commands, ["./c.sh -c -d -s -a"])
             self.assertEqual(report["checks"][-1]["status"], "not-run")
             self.assertEqual(report["baseline"], "blocked")
+
+
+class CheckoutDefaultTests(unittest.TestCase):
+    """The resolved layout, not a literal, decides the checkout and box defaults."""
+
+    def run_preflight(self, argv, constructor_name):
+        sandbox = Mock(spec_set=["id", "revision", "read", "capacity"])
+        sandbox.id = "test"
+        sandbox.revision.return_value = "abc"
+        sandbox.capacity.return_value = {"cpu": 2, "memory": 1000, "disk": 1000}
+        sandbox.read.return_value = b"# TODO\n"
+        constructor = Mock(return_value=sandbox)
+        with patch.object(preflight, constructor_name, constructor), patch.object(
+                sys, "argv", ["preflight", *argv]), contextlib.redirect_stdout(io.StringIO()):
+            preflight.main()
+        return constructor
+
+    def write_operator(self, directory, settings):
+        operator = Path(directory) / "operator.yaml"
+        operator.write_text(json.dumps(settings))
+        return operator
+
+    def test_outside_container_default_checkout_stays_beside_the_sofa_root(self):
+        constructor = self.run_preflight(["validate"], "Sandbox")
+        constructor.assert_called_once_with(ROOT.parent / "b-tree", None)
+
+    def test_outside_container_ignores_the_layout_checkout_but_still_passes_the_layout(self):
+        resolved = {
+            "checkout": "/srv/proj",
+            "devtools": {"destination": "/opt/tools", "volume": "proj-tools"},
+            "tools": "/opt/tools",
+            "model_base": "http://host.docker.internal:8080/v1",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self.write_operator(tmp, {"layout": resolved})
+            with patch.object(preflight, "layout", return_value=resolved):
+                constructor = self.run_preflight(
+                    ["validate", "--operator", str(operator)], "Sandbox")
+        constructor.assert_called_once_with(ROOT.parent / "b-tree", resolved)
+
+    def test_inside_container_default_checkout_without_operator_is_b_tree(self):
+        constructor = self.run_preflight(["validate", "--inside-container"], "InsideChufu")
+        constructor.assert_called_once_with(Path("/workspaces/b-tree"), None)
+
+    def test_inside_container_default_checkout_follows_the_operator_layout(self):
+        resolved = {
+            "checkout": "/srv/proj",
+            "devtools": {"destination": "/opt/tools", "volume": "proj-tools"},
+            "tools": "/opt/tools",
+            "model_base": "http://host.docker.internal:8080/v1",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self.write_operator(tmp, {"layout": resolved})
+            with patch.object(preflight, "layout", return_value=resolved):
+                constructor = self.run_preflight(
+                    ["validate", "--inside-container", "--operator", str(operator)],
+                    "InsideChufu")
+        checkout, _ = constructor.call_args.args
+        self.assertEqual(checkout, Path("/srv/proj"))
+
+    def test_the_box_receives_the_resolved_operator_layout(self):
+        resolved = {
+            "checkout": "/srv/proj",
+            "devtools": {"destination": "/opt/tools", "volume": "proj-tools"},
+            "tools": "/opt/tools",
+            "model_base": "http://host.docker.internal:8080/v1",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            operator = self.write_operator(tmp, {"layout": resolved})
+            with patch.object(preflight, "layout", return_value=resolved):
+                constructor = self.run_preflight(
+                    ["validate", "--inside-container", "--operator", str(operator)],
+                    "InsideChufu")
+        self.assertIs(constructor.call_args.args[1], resolved)

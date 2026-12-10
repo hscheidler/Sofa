@@ -1,6 +1,9 @@
 """The classification model override: a local flat-rate classifier for the classification steps only."""
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
+from sofa import project_planner
 from sofa.project_planner import classifier_op
 
 OP = {"model": "deepseek/deepseek-v4.1-flash-1017", "input_usd_per_token": 2e-8, "output_usd_per_token": 2e-7,
@@ -21,6 +24,56 @@ class ClassifierOpTests(unittest.TestCase):
     def test_no_classifier_configured_leaves_the_op_unchanged(self):
         op = {"model": "deepseek/deepseek-v4.1-flash-1017"}
         self.assertEqual(classifier_op(op, "separate-defects")["model"], op["model"])
+
+
+class HealthLabelTests(unittest.TestCase):
+    """The step is claimed, health-checked and (so) labelled with the model that will actually run it."""
+
+    def health(self, step, op):
+        with patch.object(project_planner, "state_dir", lambda repo: Path("/state")), \
+                patch.object(project_planner, "read_json", lambda path: op), \
+                patch.object(project_planner, "local_file", lambda folder, name: Path("/state") / name), \
+                patch.object(project_planner, "select_model", lambda private, operator, slot: operator), \
+                patch.object(project_planner, "check_model", lambda op: None), \
+                patch.object(project_planner, "check_research", lambda op: None), \
+                patch.object(project_planner, "ledger_status", lambda repo: (None, None, None)):
+            return project_planner.health(Path("/repo"), step=step)
+
+    def test_a_classification_step_is_health_checked_and_labelled_with_the_classifier(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "classifier_model": "strata",
+              "classifier_input_usd_per_token": 0, "classifier_output_usd_per_token": 0}
+        for step in ("separate-defects", "classify", "classify-indirect"):
+            with self.subTest(step=step):
+                self.assertEqual(self.health(step, op)[0], "strata")
+
+    def test_a_non_classification_step_keeps_the_planner(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017", "classifier_model": "strata"}
+        self.assertEqual(self.health("dedupe", op)[0], "deepseek/deepseek-v4.1-flash-1017")
+
+    def test_without_a_classifier_the_planner_is_kept(self):
+        op = {"model": "deepseek/deepseek-v4.1-flash-1017"}
+        self.assertEqual(self.health("classify", op)[0], "deepseek/deepseek-v4.1-flash-1017")
+
+
+class StaticModelGatewayErrorTests(unittest.TestCase):
+    """A gateway/upstream 5xx or a request timeout is a refusal before a completion: defer, do not fail the item."""
+
+    @staticmethod
+    def _error(code):
+        import io
+        from urllib.error import HTTPError
+        return HTTPError("http://127.0.0.1:1/v1/chat/completions", code, "x", {}, io.BytesIO(b""))
+
+    def test_a_gateway_5xx_or_timeout_defers_instead_of_failing(self):
+        from sofa.gateway import NotDispatched
+        op = dict(base="http://127.0.0.1:1/v1", model="strata", timeout=5, json_mode=True)
+        model = project_planner.StaticModel(op, None, schema=None, research=False)
+        route = dict(model="strata", options={})
+        for code in (500, 502, 503, 504, 408):
+            with self.subTest(code=code), \
+                    patch.object(project_planner, "local_json", side_effect=self._error(code)):
+                with self.assertRaises(NotDispatched):
+                    model.infer("req", route, [{"role": "user", "content": "q"}], 10)
 
 
 if __name__ == "__main__":

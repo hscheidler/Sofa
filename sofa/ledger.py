@@ -91,7 +91,8 @@ class Ledger:
                 "CREATE TABLE pool(soft INTEGER,hard INTEGER,period INTEGER,paused TEXT,reset_at INTEGER)",
                 "CREATE TABLE runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step TEXT, pin TEXT,"
                 " period INTEGER, ceiling INTEGER, tokens INTEGER, iterations INTEGER, state TEXT,"
-                " trace TEXT UNIQUE, output TEXT, report TEXT, timestamp TEXT DEFAULT CURRENT_TIMESTAMP)",
+                " trace TEXT UNIQUE, output TEXT, report TEXT,"
+                " timestamp TEXT DEFAULT CURRENT_TIMESTAMP, error TEXT, error_class TEXT)",
                 *CONCURRENCY_INDEXES,
                 "CREATE TABLE requests(id TEXT PRIMARY KEY,run TEXT REFERENCES runs(id),route TEXT,"
                 " max_input INTEGER,max_output INTEGER,state TEXT,receipt TEXT UNIQUE,actual TEXT,"
@@ -111,6 +112,15 @@ class Ledger:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
                 # Migrate an older ledger from one global active run to one active run per item.
                 db.execute("DROP INDEX IF EXISTS slot")
+                # Add the runs error columns to an older ledger. The ALTERs append after timestamp, which is why
+                # CREATE TABLE keeps error/error_class last, so fresh and migrated ledgers share one layout; the
+                # duplicate-column tolerance lets two processes migrate the same file and both open it.
+                for column in ("error", "error_class"):
+                    try:
+                        db.execute("ALTER TABLE runs ADD COLUMN " + column + " TEXT")
+                    except sqlite3.OperationalError as exc:
+                        if "duplicate column" not in str(exc).lower():
+                            raise
                 for statement in CONCURRENCY_INDEXES:
                     db.execute(statement)
 
@@ -236,6 +246,25 @@ class Ledger:
             self.event(db, "resume", "boot: stale unreconciled-request pause cleared; no pending request or run")
             return True
 
+    def paused_reason(self):
+        with self.transaction() as db:
+            row = db.execute("SELECT paused FROM pool").fetchone()
+        return (row["paused"] if row else None) or None
+
+    def clear_reconciled_pause(self):
+        """A pause is reconciled once no request is pending: every request has a terminal state, so the spend is
+        known. Clear it without operator action so a worker that died mid-turn does not hold the whole factory
+        until the next relaunch. Unlike the boot variant, this does not require the pool to be idle."""
+        with self.transaction() as db:
+            row = db.execute("SELECT paused FROM pool").fetchone()
+            if not row or row["paused"] != "unreconciled provider request":
+                return False
+            if db.execute("SELECT 1 FROM requests WHERE state='pending'").fetchone():
+                return False
+            db.execute("UPDATE pool SET paused=NULL,reset_at=NULL")
+            self.event(db, "resume", "reconciled unreconciled-request pause cleared; no pending request")
+            return True
+
     def pause(self, reason, provider_reset_at=None):
         if provider_reset_at is not None and (type(provider_reset_at) is not int or provider_reset_at <= time.time()):
             raise ValueError("invalid provider reset timestamp")
@@ -258,14 +287,16 @@ class Ledger:
             db.execute("UPDATE pool SET paused=NULL,reset_at=NULL,period=period+?", (int(elapsed or new_period),))
             self.event(db, "resume", operator or "provider reset")
 
-    def cancel(self, run, reason):
+    def cancel(self, run, reason, *, error=None, error_class=None):
         with self.transaction() as db:
             uncertain = db.execute("SELECT 1 FROM requests WHERE run=? AND state='pending'", (run,)).fetchone()
             if uncertain:
                 self._pause(db, "unreconciled provider request", None)
-                db.execute("UPDATE runs SET report=? WHERE id=?", (reason, run))
-            elif db.execute("UPDATE runs SET state='failed',report=? WHERE id=? AND state='reserved'",
-                            (reason, run)).rowcount != 1:
+                db.execute("UPDATE runs SET report=?, error=COALESCE(?,error), "
+                           "error_class=COALESCE(?,error_class) WHERE id=?", (reason, error, error_class, run))
+            elif db.execute("UPDATE runs SET state='failed', report=?, error=COALESCE(?,error), "
+                            "error_class=COALESCE(?,error_class) WHERE id=? AND state='reserved'",
+                            (reason, error, error_class, run)).rowcount != 1:
                 raise Refused("reservation no longer cancellable")
             self.event(db, "failed", reason)
         if uncertain:
@@ -280,20 +311,65 @@ class Ledger:
                 raise Refused("cannot defer an unowned run or one with an outstanding request")
             db.execute("UPDATE runs SET report=? WHERE id=?", (MODEL_UNAVAILABLE + str(error), run))
 
-    def retire_local_attempt(self, run, reason):
-        """After its worker exits, retire a project-owned flat-rate attempt without inventing a receipt."""
+    def retire_local_attempt(self, run, reason, *, error=None, error_class=None):
+        """After its worker exits, retire a project-owned flat-rate attempt without inventing a receipt.
+
+        The recorded class classifies the text the row records: the caller's explicit error, else the
+        worker's last error line, else the row's earlier error, and only when no evidence exists at all
+        'interrupted' (the reason wording is recorded as the failure text, never classified). The
+        transcript is read before the write transaction and only when the caller supplied no explicit
+        error, so worker-written content can neither block nor abort the retirement. Every recorded
+        error, a caller's explicit one included, is bounded at MAX_ERROR_CHARS characters.
+        """
+        # Function-local import: sofa.failure imports only the stdlib, so this is not a cycle guard. The
+        # deferred lookup keeps the failure contract out of the ledger's import graph and lets a caller (or
+        # a test) replace sofa.failure.read_worker_error and have the replacement observed per call.
+        from .failure import classify, clean, read_worker_error
+        explicit = clean(error)
+        transcript = None
+        # Only an absent explicit error needs the transcript: when the caller supplies one, the row text
+        # and the class both derive from it, so the pinned log is never opened and worker-written
+        # content cannot even be read on that path.
+        if explicit is None:
+            with self.transaction() as db:
+                row = db.execute("SELECT pin FROM runs WHERE id=?", (run,)).fetchone()
+            log = None
+            if row is not None:
+                try:
+                    stored = json.loads(row["pin"])
+                except (TypeError, ValueError):
+                    stored = {}
+                if isinstance(stored, dict):
+                    log = stored.get("step_log")
+            if isinstance(log, str) and log:
+                transcript = read_worker_error(log)
         with self.transaction() as db:
-            r = db.execute("SELECT state,pin FROM runs WHERE id=?", (run,)).fetchone()
+            r = db.execute("SELECT state,pin,error FROM runs WHERE id=?", (run,)).fetchone()
+            # Pre-existing and deliberately unguarded, unlike the defensive parse of the pre-read above:
+            # the pin is planner-written, so a malformed pin aborts here as it did at base.
             pin = json.loads(r["pin"]) if r else {}
-            if not r or r["state"] != "reserved" or not project_flat_rate_pin(pin):
+            if not r or not project_flat_rate_pin(pin):
                 raise Refused("cannot retire an unowned, priced or publishing attempt")
+            if r["state"] != "reserved":
+                # A state change between the two transactions is a race, not an ownership error.
+                raise Refused("cannot retire: run left the reserved state during retirement")
             pending = db.execute("SELECT id,route FROM requests WHERE run=? AND state='pending'", (run,)).fetchall()
             for q in pending:
                 if json.loads(q["route"]) not in pin["routes"]:
                     raise Refused("request differs from the approved local routes")
                 db.execute("UPDATE requests SET state='interrupted',cost=0 WHERE id=?", (q["id"],))
                 self.event(db, "unknown-usage", encode(dict(run=run, request=q["id"], reason=reason)))
-            db.execute("UPDATE runs SET state='failed', report=? WHERE id=?", (reason, run))
+            # Evidence order: caller's explicit error, worker transcript line, earlier row error. The text
+            # is chosen first and only then classified, so the persisted (error, error_class) pair always
+            # agrees; a retirement with no evidence records the reason wording and stays 'interrupted',
+            # because wording is context, not evidence.
+            evidence = explicit or transcript or r["error"]
+            recorded = clean(evidence)
+            failure = recorded or clean(reason) or "interrupted"
+            if error_class is None:
+                error_class = classify(recorded) if recorded else "interrupted"
+            db.execute("UPDATE runs SET state='failed', report=?, error=?, error_class=? WHERE id=?",
+                       (reason, failure, error_class, run))
             if pending:
                 db.execute("UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL "
                            "AND period=(SELECT period FROM runs WHERE id=?) "
@@ -450,8 +526,11 @@ def report(path, run=None):
         pool = dict(db.execute("SELECT * FROM pool").fetchone())
         pool["spent"], = db.execute("SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run "
                                     "WHERE period=?", (pool["period"],)).fetchone()
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(runs)")}
+        detail = ["id", "item", "step", "state", "trace"]
+        detail += [name if name in columns else "NULL AS " + name for name in ("error", "error_class")]
         out = {"project": "chufu", "currency_unit": "pico-USD", "pool": pool,
-               "runs": [dict(r) for r in db.execute("SELECT id,item,step,state,trace FROM runs ORDER BY rowid")],
+               "runs": [dict(r) for r in db.execute("SELECT " + ",".join(detail) + " FROM runs ORDER BY rowid")],
                "events": [dict(e) for e in db.execute("SELECT * FROM events ORDER BY rowid")]}
         out["accepted_candidates"] = ([dict(r) for r in db.execute(
             "SELECT item,base,head FROM deliveries WHERE state='accepted' ORDER BY rowid")]

@@ -55,23 +55,143 @@ def entry_queues(processes, planning):
     return {proc["in"] for proc in processes if proc["name"] in planning}
 
 
+def require_check_block(checks, project):
+    """Require `checks` to be a well-formed `project_checks[project]` block.
+
+    One rule serves the load path (`validate_profile`) and the read path
+    (`project_check_commands`, `resolve_check_plan`), so the same data cannot
+    pass one and fail the other. The shape checks apply to every project; a
+    `chufu` block must additionally carry the one reviewed command contract, so
+    a caller-supplied profile cannot resolve a plan the reviewed contract
+    forbids. The messages are the reviewed ones.
+
+    Both branches run for a caller-supplied profile the load path never saw:
+    `project_checks` (read path: `project_check_commands`, `resolve_check_plan`)
+    and `validate_profile` (load path) call this same function, and
+    `tests/test_profile.py::test_read_path_rejects_a_well_shaped_chufu_deviation`
+    pins that a well-shaped `chufu` deviation is rejected by the read path, not
+    only at load.
+    """
+    require(isinstance(checks, dict) and isinstance(checks.get("commands"), list)
+            and isinstance(checks.get("baseline"), list)
+            and all(isinstance(c, dict) and isinstance(c.get("name"), str) for c in checks["commands"]),
+            f"invalid {project} project checks")
+    names = unique(checks["commands"], "check")
+    # Baseline names feed a set subset test, so they must be hashable strings
+    # first: a non-string entry has to fail with this module's `ValueError`, not
+    # a `TypeError` escaping from `set(...)` on the read path or the load path.
+    require(names and checks["baseline"]
+            and all(isinstance(name, str) for name in checks["baseline"]),
+            f"invalid {project} project checks")
+    require(set(checks["baseline"]) <= names
+            and all(isinstance(c.get("cmd"), str) and c["cmd"].strip() and c.get("expect")
+                    for c in checks["commands"]), f"invalid {project} project checks")
+    if project != "chufu":
+        return
+    # Enforced on the read path too, not only at load: these two requires run inside
+    # `require_check_block`, which `check_block` calls for `project_checks`,
+    # `project_check_commands` and `resolve_check_plan`, so a caller-supplied,
+    # well-shaped `chufu` deviation is rejected there as well. Pinned by
+    # tests/test_profile.py::test_read_path_rejects_a_well_shaped_chufu_deviation,
+    # ::test_read_path_rejects_a_reordered_chufu_baseline and
+    # ::test_read_path_reports_the_reviewed_chufu_contract_message.
+    require(tuple((c["name"], c["cmd"], c["expect"]) for c in checks["commands"])
+            == (CHECKS[0], APPLICATION, CHECKS[1]), "candidate command contract changed")
+    commands = {c["name"]: c for c in checks["commands"]}
+    require(tuple((name, commands[name]["cmd"], commands[name]["expect"])
+                  for name in checks["baseline"]) == CHECKS,
+            "baseline command contract differs from reviewed M1 checks")
+
+
+def copy_block(checks):
+    """A fresh copy of a validated `{commands, baseline}` check block.
+
+    Every `{name, cmd, expect}` mapping and the baseline list are new objects,
+    so nothing reachable through the copy aliases the profile. The load path
+    (`project_checks`) and the read path (`project_check_commands`) both copy
+    through this one site: two independent copy sites would each mask the
+    other, while one site makes a broken copy visible on both paths at once --
+    one mutation of this body flips both ownership guards red.
+    """
+    return {"commands": [dict(c) for c in checks["commands"]],
+            "baseline": list(checks["baseline"])}
+
+
+def check_block(p, project):
+    """Validate `p["project_checks"][project]` and return the profile's block.
+
+    This is the one validation site both paths run: `project_checks` and
+    `project_check_commands` call it, so the reviewed `chufu` command contract is
+    enforced on a caller-supplied profile too and a plan `validate_profile` would
+    reject cannot be resolved. The block comes back as a fresh copy through
+    `copy_block`, so nothing reachable through it aliases mutable profile state.
+    """
+    # A caller-supplied profile may lack the project's check block entirely, or
+    # not be a mapping at all; the read path reports that with this module's
+    # `ValueError`, like every other rule in `require_check_block`, instead of an
+    # `AttributeError`/`KeyError` escaping the lookup.
+    blocks = p.get("project_checks") if isinstance(p, dict) else None
+    require(isinstance(project, str) and project and isinstance(blocks, dict) and project in blocks,
+            f"missing {project} project checks")
+    checks = blocks[project]
+    require_check_block(checks, project)
+    return copy_block(checks)
+
+
+def project_checks(p, project):
+    """Validate `p["project_checks"][project]` and return a fresh copy of it.
+
+    The copy is made once, in `check_block`: `commands` as new `dict`s and
+    `baseline` as a new list, so nothing reachable through it aliases the
+    profile. A caller that annotates or normalizes the result cannot change what
+    a later `resolve_check_plan`, `project_check_commands` or `validate_profile`
+    reads.
+    """
+    return check_block(p, project)
+
+
+def project_check_commands(p, project):
+    """The ordered `project_checks[project]` commands and baseline names.
+
+    Returns `(commands, baseline)`: the `{name, cmd, expect}` mappings in profile
+    file order and the baseline names in declared order. It reads the block
+    through `check_block`, the one validation-and-copy site, so the result never
+    aliases mutable profile state: a caller that annotates or normalizes a
+    returned command cannot change what a later `resolve_check_plan`,
+    `project_check_commands` or `validate_profile` reads.
+    """
+    checks = check_block(p, project)
+    # `check_block` returned a `copy_block` copy: each mapping below is a fresh
+    # dict and the baseline a fresh list, so annotating or normalizing a returned
+    # command cannot reach `p["project_checks"][project]` for a later read.
+    return checks["commands"], checks["baseline"]
+
+
+def resolve_check_plan(p):
+    """The ordered `(name, cmd, expect)` check plan of the profile's own project.
+
+    A caller-supplied profile that declares no project name fails with this
+    module's `ValueError`, like every other read-path rule, instead of a
+    `KeyError` from the lookup.
+    """
+    project = p.get("project") if isinstance(p, dict) else None
+    require(isinstance(project, str) and project, "profile declares no project")
+    commands, _ = project_check_commands(p, project)
+    return [(c["name"], c["cmd"], c["expect"]) for c in commands]
+
+
 def validate_profile(p, voc):
     require((p["schema_version"], p["milestone"]) == (1, 1) and isinstance(p.get("project"), str) and p["project"],
             "expected a project profile version 1")
     project = p["project"]
-    checks = p["project_checks"][project]
-    names = unique(checks["commands"], "check")
-    require(names and checks["baseline"] and set(checks["baseline"]) <= names
-            and all(isinstance(c.get("cmd"), str) and c["cmd"].strip() and c.get("expect")
-                    for c in checks["commands"]), f"invalid {project} project checks")
+    # One validation rule for the check block: `project_checks` runs the shape
+    # checks for every project and, for `chufu`, the reviewed command contract
+    # (`require_check_block`) as well -- so the load path here and the read path
+    # (`project_check_commands`, `resolve_check_plan`) cannot disagree, and
+    # `resolve_check_plan` cannot emit a plan this function would have rejected.
+    # The block itself is not needed here; only its validation is.
+    project_checks(p, project)
     if project == "chufu":
-        # The Chufu experiment binds one reviewed command contract; the runner executes exactly these.
-        commands = {c["name"]: c for c in checks["commands"]}
-        require(tuple((c["name"], c["cmd"], c["expect"]) for c in checks["commands"])
-                == (CHECKS[0], APPLICATION, CHECKS[1]), "candidate command contract changed")
-        require(tuple((name, commands[name]["cmd"], commands[name]["expect"])
-                      for name in checks["baseline"]) == CHECKS,
-                "baseline command contract differs from reviewed M1 checks")
         require(p["import"]["source"] == "TODO.md" and p["import"]["into"] == "internal-issues",
                 "M1 only imports TODO.md into internal-issues")
     elif p.get("import") is not None:

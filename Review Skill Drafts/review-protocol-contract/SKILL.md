@@ -24,7 +24,7 @@ exposed defects from pre-existing or unverified issues.
    authorization, confidentiality, replay protection, and resource limits
    where applicable.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 material finding with message or sequence, expected and observed behavior,
 precise evidence from both sides when available, consequence, confidence, and
 a fix or next investigation. End with participants and versions checked and

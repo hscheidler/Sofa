@@ -23,7 +23,7 @@ Distinguish introduced or exposed risks from pre-existing or unverified issues.
 4. Compare runbooks and tests with implementation and available operational
    evidence. Record manual steps, missing permissions, and unknown outcomes.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 material finding with release or failure scenario, expected and observed
 behavior, precise evidence, consequence, confidence, and a fix or next
 investigation. End with release paths checked and evidence gaps. Do not deploy,

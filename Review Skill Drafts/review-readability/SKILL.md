@@ -22,7 +22,7 @@ code; distinguish change-related problems from pre-existing issues.
    rationale and whether they contradict or merely repeat the code. Consider
    simpler structure or naming before suggesting extra comments.
 
-Prioritize by comprehension and maintenance impact; do not invent likelihood.
+Prioritize by comprehension and maintenance impact; record `unknown` when the evidence is silent.
 Report each material finding with comprehension scenario, precise evidence,
 consequence, confidence, and a proportionate improvement. End with code paths
 checked and evidence gaps. Do not edit the system unless explicitly requested.

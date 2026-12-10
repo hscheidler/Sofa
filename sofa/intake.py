@@ -74,6 +74,12 @@ def main():
     if args.checkout is None:
         parser.error("--checkout is required: name the Chufu checkout that holds TODO.md")
     if args.workspace.resolve().is_relative_to(args.checkout.resolve()):
+        # Blocked intake keeps this ValueError: the entry point at the bottom of
+        # this module turns it into `intake blocked: {exc}` with a non-zero
+        # exit, deliberately not parser.error/exit 2 (so the message prefix and
+        # status the guards assert stay stable). --checkout accepts any path git
+        # can resolve, including a subdirectory of a work tree; no
+        # `rev-parse --show-toplevel` equality check is applied here.
         raise ValueError("use a separate work store outside the Chufu checkout")
     git = ["git", "-C", str(args.checkout)]
     revision = subprocess.check_output([*git, "rev-parse", "--verify", "--end-of-options",

@@ -19,6 +19,13 @@ from .planning import cursor_labels, need
 from .implement import Worker
 
 
+def refusal_body(exc):
+    """The forge's refusal body as text. `HTTPError.read()` returns bytes, and passing those into the JSON
+    step log crashes the merge step instead of reporting the refusal."""
+    raw = exc.read()
+    return raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+
+
 REVIEW = "adversarial-review"
 MERGE = "merge"
 GATE_SECONDS = 7 * 86400
@@ -63,12 +70,15 @@ class Promoter(Worker):
     def review(self, task, m):
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
+        previous = impl.get("adversarial_review") or {}
         names, _reviewers = self.perspectives(m)
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
                        diff=self.git(tree, "diff", base, head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
+                       guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
+                       implementer_responses=impl.get("review_responses"),
                        checks=(impl.get("last_check") or {}).get("checks"),
                        previous_findings=(impl.get("adversarial_review") or {}).get("findings", {}))
         reports, last_run = {}, None
@@ -78,7 +88,7 @@ class Promoter(Worker):
             self.finalize(run, out)
             reports[name], last_run = out, run
         decision, in_scope, out_of_scope = self.decide(reports, names)
-        follow_ups = [self.file_followup(task, m, f) for f in out_of_scope.values()]
+        follow_ups = [self.file_followup(task, m, key, f) for key, f in out_of_scope.items()]
         impl["adversarial_review"] = dict(head=head, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, out_of_scope=out_of_scope, follow_ups=follow_ups)
@@ -91,9 +101,39 @@ class Promoter(Worker):
             return self.send_to_polish(task, m)
         if decision == "rework":
             impl["review_findings_to_address"] = in_scope
+            reason, survived = self.review_convergence(previous, in_scope)
+            impl["adversarial_review"]["survived"] = survived
+            if reason:
+                # Another rework gets its chance first; only a growing open set, or a finding that has outlived
+                # N rework rounds, goes to a person.
+                self.log("implement.review_escalated", issue=task["id"], reason=reason, now=len(in_scope))
+                self.comment((impl.get("pull_request") or {}).get("number"),
+                             "_Review escalated: %s. A person must decide whether to keep reworking or merge "
+                             "as-is._" % reason)
+                question = ("Review needs a human decision for %s: %s; decide whether to keep reworking or merge "
+                            "as-is." % (task["id"], reason))
+                return self.open_gate(task, m, question, last_run)
             return self.send_to_rework(task, m, self.finding_summary(in_scope))
         question = "Review needs a human decision for " + task["id"] + ": " + json.dumps(in_scope)[:400]
         return self.open_gate(task, m, question, last_run)
+
+    @staticmethod
+    def review_convergence(previous, in_scope, limit=2):
+        """Why a rework review should go to a person, or None. A finding the reviewer re-states as still open gets
+        another rework — immediate escalation is not for that. Escalate only when the open set *grows* (a genuinely
+        new problem) or a finding has survived `limit` consecutive rework rounds. Returns (reason, survived-by-sig)."""
+        if previous.get("decision") != "rework":
+            return None, {}
+        if len(in_scope) > len(previous.get("findings") or {}):
+            return "the open findings grew from %d to %d" % (len(previous.get("findings") or {}), len(in_scope)), {}
+        survived = dict(previous.get("survived") or {})
+        stale = 0
+        for sig in in_scope:
+            survived[sig] = survived.get(sig, 0) + 1
+            stale += survived[sig] >= limit
+        if stale:
+            return "%d finding(s) survived %d rework rounds without being resolved" % (stale, limit), survived
+        return None, survived
 
     @staticmethod
     def finding_summary(findings):
@@ -114,24 +154,27 @@ class Promoter(Worker):
         if verdicts:
             lines.append("Verdicts: " + ", ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
         lines += ["", DECISION_TEXT.get(decision, decision)]
-        if not findings:
+        out_of_scope = review.get("out_of_scope") or {}
+        if not findings and not out_of_scope:
             lines += ["", "No findings were recorded."]
-        else:
-            lines += ["", f"{len(findings)} finding(s):"]
+        if findings:
+            lines += ["", f"{len(findings)} finding(s) about this change:"]
             for f in findings.values():
                 lines.append(f"- **{f.get('severity')}** · {f.get('attribution')} · `{f.get('location')}`")
                 for key, label in (("scenario", "scenario"), ("expected", "expected"),
                                    ("observed", "observed"), ("fix", "fix")):
                     if f.get(key) and f[key] != "none":
                         lines.append(f"  - {label}: {' '.join(str(f[key]).split())[:600]}")
-        out_of_scope = review.get("out_of_scope") or {}
         if out_of_scope:
-            lines += ["", f"Filed as follow-up work items ({len(out_of_scope)}) — not blocking this pull "
-                      "request (they pre-date this change):"]
-            for f in out_of_scope.values():
-                lines.append(f"- **{f.get('severity')}** · `{f.get('location')}`")
-            if review.get("follow_ups"):
-                lines.append("Beads: " + ", ".join(review["follow_ups"]))
+            lines += ["", f"No findings about this change. {len(out_of_scope)} pre-existing issue(s) in "
+                      "neighbouring code were filed as separate work items and are not part of this pull request:"]
+            follow = list(review.get("follow_ups") or [])
+            for i, f in enumerate(out_of_scope.values()):
+                bead = follow[i] if i < len(follow) else None
+                title = bead.get("title") if isinstance(bead, dict) else None
+                ident = bead.get("id") if isinstance(bead, dict) else bead
+                lines.append("- **%s** · %s%s" % (f.get("severity"), title or f.get("location") or "",
+                                                  (" — `%s`" % ident) if ident else ""))
         return "\n".join(lines)[:20000]
 
     def comment(self, number, body):
@@ -146,12 +189,38 @@ class Promoter(Worker):
         except Exception as exc:
             self.log("review.comment_failed", number=number, error=str(exc))
 
-    def file_followup(self, task, m, finding):
+    def followup_title(self, finding, task):
+        """A concise, human-understandable title: what the item asks for (the fix) or what is wrong (the
+        scenario) — never the file/line, and without a prefix (the review origin is in the body and metadata)."""
+        for key in ("fix", "scenario"):
+            value = " ".join(str(finding.get(key) or "").split()).rstrip(".")
+            if value and value != "none":
+                return value[:80].rsplit(" ", 1)[0] + "…" if len(value) > 80 else value
+        return "Review follow-up in " + (" ".join(str(finding.get("location") or "").split())[:80]
+                                         or task["title"][:80])
+
+    def find_followup(self, ref):
+        """The already-filed follow-up for a finding signature, so a re-review does not file a duplicate."""
+        try:
+            rows = json.loads(self.store.native("list", "--all", "--limit", "0", "--json"))
+        except Exception:
+            return None
+        for r in rows:
+            if r.get("external_ref") == ref:
+                return {"id": r["id"], "title": r.get("title") or ""}
+        return None
+
+    def file_followup(self, task, m, key, finding):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
-        pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it."""
+        pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it. Idempotent
+        on the finding's signature, so a re-review does not file the same item twice."""
         import hashlib
         from .project_config import load_workflow
         from .profile import load_profile
+        ref = "sofa:review-finding:" + key
+        existing = self.find_followup(ref)
+        if existing:
+            return existing
         _, template, _ = load_workflow(self.repo)
         source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
                   or {}).get("path") or "internal"
@@ -165,10 +234,12 @@ class Promoter(Worker):
                    finding.get("expected"), finding.get("observed"), finding.get("evidence"), finding.get("fix")))
         metadata = {"sofa": {"schema_version": 1, "source": {
             "path": source, "revision": revision,
-            "entry_sha256": hashlib.sha256(body.encode()).hexdigest()}}}
-        title = "Review finding: " + (" ".join(str(finding.get("location") or "").split())[:110]
-                                      or task["title"][:110])
-        saved = self.store.create(title=title[:200], description=body, issue_type="chore",
+            "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
+            "origin": {"kind": "review-finding", "task": task["id"], "pull_request": number,
+                       "signature": key, "severity": finding.get("severity"),
+                       "attribution": finding.get("attribution")}}}
+        title = self.followup_title(finding, task)
+        saved = self.store.create(title=title[:200], description=body, issue_type="chore", external_ref=ref,
                                   labels=["sofa:q-internal-issues"], metadata=metadata)
         try:
             self.store.link(saved["id"], task["id"], "discovered-from")
@@ -176,7 +247,7 @@ class Promoter(Worker):
             self.log("review.followup_link_failed", item=saved["id"], error=str(exc))
         self.log("review.followup_filed", issue=task["id"], followup=saved["id"],
                  severity=finding.get("severity"))
-        return saved["id"]
+        return {"id": saved["id"], "title": saved.get("title") or title}
 
     def decide(self, reports, names):
         """Turn the reviewer reports into one of the four outcomes (in scope) plus the findings they filed
@@ -237,13 +308,26 @@ class Promoter(Worker):
         # Read the forge first: a retry after a merge whose close failed must not need the worktree again.
         state = self.pull_request_state(number)
         if not state.get("merged"):
+            if not self.tree_exists(m):
+                self.ensure_worktree(task, m)
             tree = self.tree_of(m)
+            # Integrate main before asking the forge to merge: a branch that has fallen behind cannot be
+            # merged, and a blind rework on the same base would keep the conflict forever.
+            integrated, conflicts = self.integrate_main(tree)
+            if conflicts:
+                self.comment(number, "Sofa could not merge this pull request: the branch conflicts with main in "
+                             + ", ".join(conflicts) + ". A person must reconcile the conflicting files.")
+                m["park_reason"] = "merge conflict with main: " + ", ".join(conflicts)
+                return self.project_validate(task, m, None, parked=True)
             report = self.run_checks(tree)
             impl["merge_check"] = report
             if not report["passed"]:
                 self.comment(number, "Sofa did not merge this pull request: the candidate checks failed — "
                              + self.diagnostics(report) + ". It is returned to implementation.")
                 return self.send_to_rework(task, m, "merge checks failed: " + self.diagnostics(report))
+            if integrated:
+                impl["head"] = self.git(tree, "rev-parse", "HEAD")
+                self.push_branch(tree, m)
             if state.get("state") != "open":
                 return self.send_to_rework(task, m, "pull request is closed without a merge")
             if not self.merge_pull_request(task, number):
@@ -363,6 +447,33 @@ class Promoter(Worker):
                 self.log("merge.branch_delete_failed", branch=branch, error=str(exc))
         impl["tree"] = None
 
+    def integrate_main(self, tree):
+        """Bring the branch up to date with main before merging. Returns (changed, conflicting paths). A clean
+        integration is re-checked and pushed; a conflict is reported for a person, because a rework on the old
+        base cannot remove it."""
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
+        before = self.git(tree, "rev-parse", "HEAD")
+        try:
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "merge", "--no-edit", "origin/main")
+        except Refused:
+            conflicts = self.git(tree, "diff", "--name-only", "--diff-filter=U").splitlines()
+            try:
+                self.git(tree, "merge", "--abort")
+            except Refused:
+                pass
+            if not conflicts:
+                raise
+            return False, conflicts
+        return self.git(tree, "rev-parse", "HEAD") != before, []
+
+    def push_branch(self, tree, m):
+        """Update the pull request's branch after integrating main; the forge merges that head."""
+        branch = (m.get("impl") or {}).get("branch")
+        need(branch, "no branch to push")
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "--force-with-lease",
+                 "origin", "HEAD:refs/heads/" + branch)
+
     # --- the forge -----------------------------------------------------------------------
     def api(self, remote):
         return f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
@@ -381,7 +492,7 @@ class Promoter(Worker):
                        {"Authorization": "token " + token, "Accept": "application/json"},
                        {"Do": "merge", "DeleteBranchAfterMerge": True}, 60)
         except HTTPError as exc:
-            body = exc.read()
+            body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
             if exc.code in (405, 423):  # not mergeable: a conflict or a required check is red
                 return False

@@ -5,10 +5,9 @@ description: Write an implementation plan for one work item and split it into bo
 
 # Plan and generate tasks
 
-Plan one work item and write the tasks that implement it. Do not implement
-anything and do not change the code base: the plan is a guide for later steps.
-Work that belongs elsewhere (operations, diagnostics, unrelated defects) is
-filed as new items, not folded into this plan.
+Plan one work item and write the tasks that implement it. The plan is a guide
+for later steps; the code change belongs to implementation. Work that belongs
+elsewhere (operations, diagnostics, unrelated defects) is filed as new items.
 
 The runner injects the Project vocabulary block: cost bands with their budget
 class, `max_iterations`, and the risk level's effects. Plan against those
@@ -16,7 +15,7 @@ values. If the block is missing, stop and report a configuration error.
 
 1. Read the work item: its classification (work class, severity, risk, cost
    band), its design and acceptance criteria, its links, and the tasks it
-   already has. Record what is already decided and do not decide it again.
+   already has. Record what is already decided rather than deciding it again.
 2. Read what a fix would touch: files, components, callers, public API, and
    the tests around them. Record touchpoints by name. A plan built from the
    report instead of the code prices the wrong work.
@@ -47,9 +46,9 @@ values. If the block is missing, stop and report a configuration error.
 7. `define-done` runs before this step: the task's criteria derive from the issue's
    criteria and may not contradict them. If the item carries no `done_criteria`
    block, the dependency was not met: stop and report that `define-done` must run
-   first, so the runner runs it and re-runs this step behind it. Do not invent
-   issue-level criteria here — two criteria sets for one item is how a change
-   gets called done against a weaker rule than the one it was planned for.
+   first, so the runner runs it and re-runs this step behind it. Issue-level
+   criteria come from `define-done` — two criteria sets for one item is how a
+   change gets called done against a weaker rule than the one it was planned for.
 
 Report a structured result: the ordered plan, tasks with ids, work
 descriptions, touchpoints, done criteria with kind and check, dependencies

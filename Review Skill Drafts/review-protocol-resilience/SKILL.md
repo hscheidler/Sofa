@@ -24,7 +24,7 @@ defects from pre-existing or unverified issues.
    Determine whether stuck or ambiguous states are detectable and repairable.
    Compare the claims with tests and available operational evidence.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 material finding with failure sequence, expected and observed behavior,
 precise evidence, consequence, confidence, and a fix or next investigation.
 End with failure sequences checked and evidence gaps. Do not inject failures
