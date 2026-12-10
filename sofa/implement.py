@@ -133,10 +133,11 @@ def guard_edits(edits, prefix="tests/"):
 
 
 def touchpoint_path(raw):
-    """A touchpoint may carry a line range (``path:34,249-262``) or a trailing annotation (``path (new)``);
-    strip only those suffixes, keeping spaces inside the path (``Project Configuration/process.sofa.yaml``)."""
-    value = re.split(r"\s+\(", str(raw).strip(), maxsplit=1)[0].removeprefix("./").rstrip("/")
-    return re.sub(r":\d[\d,\-]*$", "", value)
+    """A touchpoint names a file, optionally with a line range or symbol (``path:34`` or ``path:func``, also
+    ``path::func``) or a trailing annotation (``path (new)``). The path is everything before the first colon,
+    so spaces inside it (``Project Configuration/process.sofa.yaml``) survive."""
+    value = re.split(r"\s+\(", str(raw).strip(), maxsplit=1)[0]
+    return value.split(":", 1)[0].removeprefix("./").rstrip("/")
 
 
 def line_excerpt(content, raw, limit=20):

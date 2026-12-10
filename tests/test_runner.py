@@ -9,7 +9,21 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sofa.ledger import Ledger, PROJECT_ACTOR, Refused, identity, units
-from sofa.runner import FIELDS, internal_style, result, worktree
+from sofa.runner import FIELDS, internal_style, operator_answer_note, result, worktree
+
+
+class OperatorAnswerNoteTests(unittest.TestCase):
+    def test_a_classification_with_an_answer_is_told_it_is_settled(self):
+        for step in ("separate-defects", "classify", "classify-indirect"):
+            with self.subTest(step=step):
+                note = operator_answer_note(step, "Owned by sofa-6y76; do not widen.")
+                self.assertIn("Owned by sofa-6y76; do not widen.", note)
+                self.assertIn("do not choose disposition=clarification-needed", note)
+
+    def test_other_steps_and_missing_answers_get_no_note(self):
+        self.assertEqual(operator_answer_note("classify", None), "")
+        self.assertEqual(operator_answer_note("classify", ""), "")
+        self.assertEqual(operator_answer_note("implement", "some answer"), "")
 
 
 class InternalStyleTests(unittest.TestCase):

@@ -121,6 +121,15 @@ class StepTests(unittest.TestCase):
         self.assertEqual(w.normalize_touchpoint("Project Configuration/process.sofa.yaml"),
                          "Project Configuration/process.sofa.yaml")
 
+    def test_normalize_touchpoint_strips_a_symbol_suffix(self):
+        w = worker()
+        self.assertEqual(w.normalize_touchpoint("sofa/ledger.py:cancel"), "sofa/ledger.py")
+        self.assertEqual(w.normalize_touchpoint("sofa/intake.py::main"), "sofa/intake.py")
+        self.assertEqual(w.normalize_touchpoint("sofa/planning.py:86-105 shortlist()"), "sofa/planning.py")
+        self.assertEqual(w.normalize_touchpoint("tests/test_profile.py:44-51 (read-only, protected)"),
+                         "tests/test_profile.py")
+        self.assertEqual(w.normalize_touchpoint("tests/ (26 files, read-only)"), "tests")
+
     def test_known_case_accepts_the_forms_a_model_uses(self):
         inventory = ["tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing"]
         w = worker()
