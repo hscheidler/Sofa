@@ -101,6 +101,26 @@ class EvidenceParserTests(unittest.TestCase):
             self.assertEqual(counts, {"total": 5, "passed": 5})
             self.assertEqual(diagnostics, [])
 
+    def test_failed_summary_counts_errors_with_failures(self):
+        """D2 guard: unittest merges failures and errors in one FAILED summary.
+
+        'FAILED (failures=2, errors=1)' and 'FAILED (errors=1)' are real
+        unittest wordings; dropping the errors half must fail here, so
+        failed counts failures plus errors.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            combined = self._log(tmp, "combined.log",
+                                 "Ran 6 tests in 0.012s\n\n"
+                                 "FAILED (failures=2, errors=1)\n")
+            counts, _ = evidence(combined)
+            self.assertEqual(counts["total"], 6)
+            self.assertEqual(counts["failed"], 3)
+            errors_only = self._log(
+                tmp, "errors.log", "Ran 4 tests in 0.010s\n\nFAILED (errors=1)\n")
+            counts, _ = evidence(errors_only)
+            self.assertEqual(counts["total"], 4)
+            self.assertEqual(counts["failed"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
