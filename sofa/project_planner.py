@@ -116,6 +116,14 @@ def steps(repo, cfg, template):
                 desc["model"] = op.get("verifier_model") or op["model"]
                 desc.update(skills[spec["skill"]])
             result["validate-and-merge." + step] = desc
+    if "internal-defect" in template["processes"]:
+        # reproduce creates a per-issue worktree and runs the project checks on the model's failing test, so it is
+        # a delivery step; the rest of the defect graph stays on the planning path.
+        proc, = [q for q in p["processes"] if q["name"] == "internal-defect"]
+        result["internal-defect.reproduce"] = dict(
+            type="chore", timeout_seconds=max(4 * op["timeout"], 600), queue=proc["in"], cursor="reproduce",
+            process="internal-defect", stamp=stamp, delivery=True,
+            model=op.get("verifier_model") or op["model"], **skills[p["steps"]["reproduce"]["skill"]])
     return result
 
 
@@ -251,6 +259,10 @@ class StaticModel:
                 raise NotDispatched("gateway rate-limited the request (HTTP 429); no inference") from exc
             if self.op.get("deployment") and exc.code in (401, 403, 404):
                 raise NotDispatched(f"classification gateway refused request: HTTP {exc.code}") from exc
+            if exc.code >= 500 or exc.code == 408:
+                # A gateway/upstream 5xx or a request timeout is a refusal before a completion: no receipt, no
+                # charge. Defer the model so the item retries instead of consuming a corrective attempt.
+                raise NotDispatched(f"gateway upstream error: HTTP {exc.code}") from exc
             raise
         actual = data.get("model")
         if deployment := self.op.get("deployment"):
@@ -307,7 +319,7 @@ def main():
 
 def plan(repo, private, log, path):
     process, step = os.environ["SOFA_STEP"].split(".", 1)
-    if process in ("implement", "validate-and-merge"):
+    if process in ("implement", "validate-and-merge") or (process, step) == ("internal-defect", "reproduce"):
         from .implement import plan as implement_plan
         return implement_plan(repo, private, log, path, process, step)
     from .controller import ACTOR

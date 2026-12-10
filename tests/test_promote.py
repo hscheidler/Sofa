@@ -1,7 +1,11 @@
 """The validate-and-merge worker: perspective selection and the rework/merge/gate projection."""
+import io
+import json
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
 
-from sofa.promote import FINDING_KEYS, Promoter
+from sofa.promote import FINDING_KEYS, Promoter, refusal_body
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
           input_usd_per_token=2e-8, output_usd_per_token=2e-7, verifier_input_usd_per_token=4e-8,
@@ -27,6 +31,30 @@ def promoter(store=None):
 
 def item(next_step, labels):
     return {"id": "sofa-1", "labels": labels, "metadata": {"sofa": {"next_step": next_step}}}
+
+
+class RefusalBodyTests(unittest.TestCase):
+    def test_a_bytes_error_body_never_reaches_the_json_log(self):
+        p = Promoter.__new__(Promoter)
+        logged = []
+        p.log = lambda event, **kw: logged.append(json.dumps(kw))   # fails if bytes leak into the log
+        p.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        p.forge_token = lambda: "t"
+        p.api = lambda remote: "https://h/api/v1/repos/o/r"
+        exc = HTTPError("u", 405, "no", {}, io.BytesIO(b"conflict"))
+        with patch("sofa.promote.local_json", side_effect=exc):
+            self.assertFalse(p.merge_pull_request({"id": "sofa-1"}, 3))
+        self.assertIn("conflict", logged[0])
+
+        class Fake:
+            def read(self):
+                return b"\xff"
+        self.assertEqual(refusal_body(Fake()), "\ufffd")   # decoded, never raw bytes
+
+        class Text:
+            def read(self):
+                return "already text"
+        self.assertEqual(refusal_body(Text()), "already text")
 
 
 class PerspectiveTests(unittest.TestCase):
@@ -132,20 +160,27 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(promoter().decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "rework")
 
     def test_a_first_review_never_escalates(self):
-        self.assertFalse(Promoter.non_converging({}, {"a": finding("minor")}))
+        self.assertEqual(Promoter.review_convergence({}, {"a": finding("minor")}), (None, {}))
 
-    def test_a_rework_round_that_reduces_findings_continues(self):
-        previous = {"decision": "rework", "findings": {"a": finding("minor"), "b": finding("minor")}}
-        self.assertFalse(Promoter.non_converging(previous, {"a": finding("minor")}))
-
-    def test_a_rework_round_that_does_not_reduce_findings_escalates(self):
+    def test_a_growing_open_set_escalates(self):
         previous = {"decision": "rework", "findings": {"a": finding("minor")}}
-        self.assertTrue(Promoter.non_converging(previous, {"a": finding("minor")}))                    # same count
-        self.assertTrue(Promoter.non_converging(previous, {"a": finding("minor"), "b": finding("minor")}))  # more
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor"), "b": finding("minor")})
+        self.assertIn("grew from 1 to 2", reason)
+
+    def test_an_unaddressed_finding_gets_another_rework_first(self):
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}}
+        reason, survived = Promoter.review_convergence(previous, {"a": finding("minor")})
+        self.assertIsNone(reason)
+        self.assertEqual(survived["a"], 1)
+
+    def test_a_finding_that_survives_the_limit_escalates(self):
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}, "survived": {"a": 1}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor")})
+        self.assertIn("survived 2 rework rounds", reason)
 
     def test_a_non_rework_previous_does_not_escalate(self):
-        self.assertFalse(Promoter.non_converging({"decision": "polish", "findings": {"a": finding("minor")}},
-                                                 {"a": finding("minor")}))
+        self.assertEqual(Promoter.review_convergence({"decision": "polish", "findings": {"a": finding("minor")}},
+                                                     {"a": finding("minor")}), (None, {}))
 
     def test_review_report_lists_the_findings_and_decision(self):
         m = {"impl": {"adversarial_review": {"decision": "polish", "reviewers": ["review-behavior"],

@@ -162,6 +162,8 @@ class LiteLLM:
                 raise CredentialsExpired("deployment authorization refused") from exc
             if exc.code == 404 and isinstance(error, dict) and error.get("code") == "model_not_found":
                 raise NotDispatched("pinned model not served") from exc
+            if exc.code >= 500 or exc.code == 408:
+                raise NotDispatched(f"gateway upstream error: HTTP {exc.code}") from exc
             raise
         except URLError as exc:
             if isinstance(exc.reason, ConnectionRefusedError):
@@ -187,6 +189,12 @@ class LiteLLM:
 
 class BudgetExceeded(NotDispatched):
     pass
+
+
+def research_margin(longest_round):
+    """How much of the step must remain before another research round is started: a slow round must not eat
+    the final-answer reserve. The failure mode is a round several times longer than any seen so far."""
+    return max(180, 4 * longest_round + 30)
 
 
 def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0,
@@ -223,7 +231,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             if remaining <= 0:
                 raise Refused("model step reached its deadline before the next request")
             research_seconds = remaining - final_reserve
-            if final_reserve and research_seconds <= longest_round:
+            if final_reserve and research_seconds <= research_margin(longest_round):
                 researching = False
             timing = f"Time left in this step: {int(remaining)} seconds. "
             if researching:

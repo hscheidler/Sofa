@@ -27,5 +27,11 @@ Rules:
   file to open, an item to claim.
 - If the step failed: say where it stopped, what is still true, and what was
   already tried that did not work. Repeating a failed attempt wastes budget.
+- Ask a human only when the answer is not obtainable from what you have:
+  information only the reporter or owner holds, a product or owner decision, or
+  genuinely conflicting requirements. Never post an Ask a Human request for a
+  human to read a file, run a check, or answer a code fact you can determine
+  yourself from the source, tests, history or project vocabulary — resolve it,
+  cite the evidence, and record it in `decided`.
 - Bounded near 30 lines. Include what a reader needs in order to act; leave
   out the reasoning that produced it.

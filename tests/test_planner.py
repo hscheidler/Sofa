@@ -55,5 +55,26 @@ class HealthLabelTests(unittest.TestCase):
         self.assertEqual(self.health("classify", op)[0], "deepseek/deepseek-v4.1-flash-1017")
 
 
+class StaticModelGatewayErrorTests(unittest.TestCase):
+    """A gateway/upstream 5xx or a request timeout is a refusal before a completion: defer, do not fail the item."""
+
+    @staticmethod
+    def _error(code):
+        import io
+        from urllib.error import HTTPError
+        return HTTPError("http://127.0.0.1:1/v1/chat/completions", code, "x", {}, io.BytesIO(b""))
+
+    def test_a_gateway_5xx_or_timeout_defers_instead_of_failing(self):
+        from sofa.gateway import NotDispatched
+        op = dict(base="http://127.0.0.1:1/v1", model="strata", timeout=5, json_mode=True)
+        model = project_planner.StaticModel(op, None, schema=None, research=False)
+        route = dict(model="strata", options={})
+        for code in (500, 502, 503, 504, 408):
+            with self.subTest(code=code), \
+                    patch.object(project_planner, "local_json", side_effect=self._error(code)):
+                with self.assertRaises(NotDispatched):
+                    model.infer("req", route, [{"role": "user", "content": "q"}], 10)
+
+
 if __name__ == "__main__":
     unittest.main()

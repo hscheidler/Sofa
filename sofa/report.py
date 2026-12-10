@@ -10,8 +10,14 @@ import collections
 import json
 import re
 import sqlite3
+import subprocess
 from datetime import datetime
 from pathlib import Path
+
+import yaml
+
+from . import project_config
+from .profile import load_yaml
 
 
 def _meta(issue):
@@ -26,9 +32,12 @@ def _labels(issue):
 # limit, an unavailable deployment, an interrupted turn, a settings reload, or a provider/model answer that
 # did not arrive as the step expected); anything else needs a person.
 TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "unavailable",
-             "timed out", "timeout", "connection", "did not return a single complete response",
+             "timed out", "timeout", "connection", "bad gateway", "gateway upstream error",
+             "did not return a single complete response",
              "did not return plain assistant text", "did not finish the answer",
-             "incomplete handover", "unknown protection verdict",
+             "assistant reply is not a single json object", "tool-call markup as final text",
+             "incomplete handover", "unknown protection verdict", "unknown test integrity", "missing text",
+             "edit would overwrite",
              "empty response", "non-json response",
              "stopped before completion", "project settings changed")
 
@@ -98,13 +107,68 @@ def _ledger(path):
                 spent_pico_usd=sum(c["pico_usd"] for c in cost))
 
 
+def _upstream_providers():
+    """Map each installed gateway model alias to the upstream provider serving it.
+
+    `project_config` reads this same catalog to validate a project's `openrouter`
+    deployments (sofa/project_config.py:163-165); the report reads it to label a
+    cost row by the provider that billed it instead of by the gateway route name.
+    One rule, one catalog. A missing or unreadable catalog yields an empty map, so
+    a broken catalog cannot raise out of a report or blank its cost table, and
+    every row keeps the provider the ledger recorded.
+
+    Pure: no caching, so a second call re-reads the catalog and agrees with it.
+    """
+    try:
+        catalog = load_yaml(project_config.local_file(project_config.SHARED / "gateway",
+                                                      "strata.yaml").read_text(encoding="utf-8"))
+        rows = catalog["model_list"]
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
+        return {}
+    providers: dict[str, str] = {}
+    for row in rows if isinstance(rows, list) else []:
+        params = row.get("litellm_params") if isinstance(row, dict) else None
+        alias = row.get("model_name") if isinstance(row, dict) else None
+        model = params.get("model") if isinstance(params, dict) else None
+        if (isinstance(alias, str) and alias and isinstance(model, str)
+                and model.startswith("openrouter/")):
+            providers[alias] = "openrouter"
+    return providers
+
+
+def _relabel_cost(ledger, providers):
+    """Point each cost row at the provider the catalog names for its alias.
+
+    An alias the catalog does not know (a retired route, or a model the gateway
+    serves itself) keeps the provider the ledger recorded, so the rewrite never
+    erases what the run actually billed.
+    """
+    if not providers:
+        return ledger
+    for row in ledger.get("cost") or []:
+        provider = providers.get(row.get("model"))
+        if provider is not None:
+            row["provider"] = provider
+    return ledger
+
+
 def build(store, ledger_path, log_dir, project):
     now = datetime.now()
     issues = json.loads(store.native("list", "--all", "--limit", "0", "--json")) or []
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
     closed = [r for r in entries if r["status"] == "closed"]
-    ledger = _ledger(ledger_path)
+    parked = [r for r in issues
+              if "sofa:q-failed-work" in _labels(r) or _meta(r).get("next_step") == "parked"]
+    queued = [r for r in issues if "sofa:q-ready-for-implementation" in _labels(r)]
+    queued_in_progress = sum(1 for r in queued if r["status"] == "in_progress")
+    try:
+        offered = json.loads(store.native("ready", "--type", "task", "--label", "sofa:q-ready-for-implementation",
+                                          "--unassigned", "--limit", "0", "--json")) or []
+        claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
+    except (ValueError, TypeError, subprocess.SubprocessError):
+        claimable = None
+    ledger = _relabel_cost(_ledger(ledger_path), _upstream_providers())
     failures = _failures(log_dir)
     return dict(
         project=project, date=f"{now.month}/{now.day}/{now.year}",
@@ -112,10 +176,18 @@ def build(store, ledger_path, log_dir, project):
         completed=len(closed), tasks=len(tasks), tasks_completed=sum(1 for r in tasks if r["status"] == "closed"),
         input_queues=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
         internal=dict(
-            ready_for_implementation=sum(1 for r in issues if "sofa:q-ready-for-implementation" in _labels(r)),
+            ready_for_implementation=len(queued),
+            claimable=claimable,
+            blocked=((len(queued) - queued_in_progress - claimable)
+                     if claimable is not None else None),
             human_gate=sum(1 for r in issues if "sofa:waiting" in _labels(r)),
             reproduce=sum(1 for r in entries if _meta(r).get("next_step") == "reproduce"),
+            failed_work=len(parked),
             in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
+        parked=[{"id": r["id"], "title": " ".join((r.get("title") or "").split())[:64],
+                 "reason": " ".join((_meta(r).get("park_reason") or _meta(r).get("closure_reason")
+                                     or "parked without a recorded reason").split())[:110]}
+                for r in parked],
         outputs=dict(collections.Counter(outcome(r) for r in closed)),
         failed=dict(
             transient=sum(n for (k, _), n in failures.items() if k == "transient"),
@@ -155,13 +227,25 @@ def render(data):
         "  " + _pairs(data["input_queues"]),
         "",
         "INTERNAL QUEUES (work waiting)",
-        f"  ready-for-implementation {internal['ready_for_implementation']}   "
-        f"human-gate {internal['human_gate']}   reproduce {internal['reproduce']}   "
-        f"in a step {internal['in_progress']}",
+        "  ready-for-implementation %s labeled%s   human-gate %s   reproduce %s   in a step %s" % (
+            internal["ready_for_implementation"],
+            (" (%s claimable, %s blocked)" % (internal["claimable"], internal["blocked"])
+             if internal.get("claimable") is not None else ""),
+            internal["human_gate"], internal["reproduce"], internal["in_progress"]),
+        "  failed-work %s (parked for operator review)" % internal.get("failed_work", 0),
         "",
         "OUTPUTS (left the backlog)",
         "  " + _pairs(data["outputs"]),
         "",
+    ]
+    parked = data.get("parked") or []
+    if parked:
+        lines += ["FAILED WORK (parked; their dependents wait)",
+                  *["  %-36s %s — %s" % (p["id"], p["title"], p["reason"]) for p in parked[:12]]]
+        if len(parked) > 12:
+            lines.append("  ... and %d more parked items" % (len(parked) - 12))
+        lines.append("")
+    lines += [
         "STEP RUNS",
         "  runs: done %s   failed %s  (all time)" % (ledger.get("runs", {}).get("done", 0),
                                                       ledger.get("runs", {}).get("failed", 0)),
