@@ -25,7 +25,7 @@ or unverified issues.
    tests, and configuration. Explain concrete consequences; size or a named
    design smell alone is not a finding.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 material finding with scenario, expected and observed behavior, precise
 evidence, consequence, confidence, and a fix or next investigation. End with
 scope, callers and change scenario checked, and evidence gaps. Do not edit the

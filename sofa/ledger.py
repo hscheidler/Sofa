@@ -91,7 +91,8 @@ class Ledger:
                 "CREATE TABLE pool(soft INTEGER,hard INTEGER,period INTEGER,paused TEXT,reset_at INTEGER)",
                 "CREATE TABLE runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step TEXT, pin TEXT,"
                 " period INTEGER, ceiling INTEGER, tokens INTEGER, iterations INTEGER, state TEXT,"
-                " trace TEXT UNIQUE, output TEXT, report TEXT, timestamp TEXT DEFAULT CURRENT_TIMESTAMP)",
+                " trace TEXT UNIQUE, output TEXT, report TEXT,"
+                " timestamp TEXT DEFAULT CURRENT_TIMESTAMP, error TEXT, error_class TEXT)",
                 *CONCURRENCY_INDEXES,
                 "CREATE TABLE requests(id TEXT PRIMARY KEY,run TEXT REFERENCES runs(id),route TEXT,"
                 " max_input INTEGER,max_output INTEGER,state TEXT,receipt TEXT UNIQUE,actual TEXT,"
@@ -111,6 +112,15 @@ class Ledger:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
                 # Migrate an older ledger from one global active run to one active run per item.
                 db.execute("DROP INDEX IF EXISTS slot")
+                # Add the runs error columns to an older ledger. The ALTERs append after timestamp, which is why
+                # CREATE TABLE keeps error/error_class last, so fresh and migrated ledgers share one layout; the
+                # duplicate-column tolerance lets two processes migrate the same file and both open it.
+                for column in ("error", "error_class"):
+                    try:
+                        db.execute("ALTER TABLE runs ADD COLUMN " + column + " TEXT")
+                    except sqlite3.OperationalError as exc:
+                        if "duplicate column" not in str(exc).lower():
+                            raise
                 for statement in CONCURRENCY_INDEXES:
                     db.execute(statement)
 
@@ -236,6 +246,25 @@ class Ledger:
             self.event(db, "resume", "boot: stale unreconciled-request pause cleared; no pending request or run")
             return True
 
+    def paused_reason(self):
+        with self.transaction() as db:
+            row = db.execute("SELECT paused FROM pool").fetchone()
+        return (row["paused"] if row else None) or None
+
+    def clear_reconciled_pause(self):
+        """A pause is reconciled once no request is pending: every request has a terminal state, so the spend is
+        known. Clear it without operator action so a worker that died mid-turn does not hold the whole factory
+        until the next relaunch. Unlike the boot variant, this does not require the pool to be idle."""
+        with self.transaction() as db:
+            row = db.execute("SELECT paused FROM pool").fetchone()
+            if not row or row["paused"] != "unreconciled provider request":
+                return False
+            if db.execute("SELECT 1 FROM requests WHERE state='pending'").fetchone():
+                return False
+            db.execute("UPDATE pool SET paused=NULL,reset_at=NULL")
+            self.event(db, "resume", "reconciled unreconciled-request pause cleared; no pending request")
+            return True
+
     def pause(self, reason, provider_reset_at=None):
         if provider_reset_at is not None and (type(provider_reset_at) is not int or provider_reset_at <= time.time()):
             raise ValueError("invalid provider reset timestamp")
@@ -258,14 +287,16 @@ class Ledger:
             db.execute("UPDATE pool SET paused=NULL,reset_at=NULL,period=period+?", (int(elapsed or new_period),))
             self.event(db, "resume", operator or "provider reset")
 
-    def cancel(self, run, reason):
+    def cancel(self, run, reason, *, error=None, error_class=None):
         with self.transaction() as db:
             uncertain = db.execute("SELECT 1 FROM requests WHERE run=? AND state='pending'", (run,)).fetchone()
             if uncertain:
                 self._pause(db, "unreconciled provider request", None)
-                db.execute("UPDATE runs SET report=? WHERE id=?", (reason, run))
-            elif db.execute("UPDATE runs SET state='failed',report=? WHERE id=? AND state='reserved'",
-                            (reason, run)).rowcount != 1:
+                db.execute("UPDATE runs SET report=?, error=COALESCE(?,error), "
+                           "error_class=COALESCE(?,error_class) WHERE id=?", (reason, error, error_class, run))
+            elif db.execute("UPDATE runs SET state='failed', report=?, error=COALESCE(?,error), "
+                            "error_class=COALESCE(?,error_class) WHERE id=? AND state='reserved'",
+                            (reason, error, error_class, run)).rowcount != 1:
                 raise Refused("reservation no longer cancellable")
             self.event(db, "failed", reason)
         if uncertain:
@@ -280,7 +311,7 @@ class Ledger:
                 raise Refused("cannot defer an unowned run or one with an outstanding request")
             db.execute("UPDATE runs SET report=? WHERE id=?", (MODEL_UNAVAILABLE + str(error), run))
 
-    def retire_local_attempt(self, run, reason):
+    def retire_local_attempt(self, run, reason, *, error=None, error_class=None):
         """After its worker exits, retire a project-owned flat-rate attempt without inventing a receipt."""
         with self.transaction() as db:
             r = db.execute("SELECT state,pin FROM runs WHERE id=?", (run,)).fetchone()
@@ -293,7 +324,8 @@ class Ledger:
                     raise Refused("request differs from the approved local routes")
                 db.execute("UPDATE requests SET state='interrupted',cost=0 WHERE id=?", (q["id"],))
                 self.event(db, "unknown-usage", encode(dict(run=run, request=q["id"], reason=reason)))
-            db.execute("UPDATE runs SET state='failed', report=? WHERE id=?", (reason, run))
+            db.execute("UPDATE runs SET state='failed', report=?, error=COALESCE(?,error), "
+                       "error_class=COALESCE(?,error_class) WHERE id=?", (reason, error, error_class, run))
             if pending:
                 db.execute("UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL "
                            "AND period=(SELECT period FROM runs WHERE id=?) "
@@ -450,8 +482,11 @@ def report(path, run=None):
         pool = dict(db.execute("SELECT * FROM pool").fetchone())
         pool["spent"], = db.execute("SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run "
                                     "WHERE period=?", (pool["period"],)).fetchone()
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(runs)")}
+        detail = ["id", "item", "step", "state", "trace"]
+        detail += [name if name in columns else "NULL AS " + name for name in ("error", "error_class")]
         out = {"project": "chufu", "currency_unit": "pico-USD", "pool": pool,
-               "runs": [dict(r) for r in db.execute("SELECT id,item,step,state,trace FROM runs ORDER BY rowid")],
+               "runs": [dict(r) for r in db.execute("SELECT " + ",".join(detail) + " FROM runs ORDER BY rowid")],
                "events": [dict(e) for e in db.execute("SELECT * FROM events ORDER BY rowid")]}
         out["accepted_candidates"] = ([dict(r) for r in db.execute(
             "SELECT item,base,head FROM deliveries WHERE state='accepted' ORDER BY rowid")]

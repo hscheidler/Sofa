@@ -24,8 +24,8 @@ pre-existing or unverified problems.
    production metrics where available. Recommend a measurement when a
    bottleneck is plausible but unverified; do not assume an optimization helps.
 
-Prioritize by measured or plausible impact and likelihood; do not invent
-either. Report each material finding with workload, evidence, consequence,
+Prioritize by measured or plausible impact and likelihood; record `unknown`
+when the evidence is silent. Report each material finding with workload, evidence, consequence,
 confidence, tradeoffs, and a fix or measurement. End with paths and workload
 assumptions checked and evidence gaps. Do not load-test live systems or edit
 code without explicit authorization.

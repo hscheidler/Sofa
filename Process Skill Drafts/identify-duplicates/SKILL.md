@@ -5,8 +5,8 @@ description: Determine whether a work item duplicates an open or recently closed
 
 # Identify duplicate work items
 
-For one work item, decide whether it duplicates an existing item. Do not fix,
-merge code, or change anything besides links, comments, and status.
+For one work item, decide whether it duplicates an existing item. The only
+changes you make are links, comments, and status.
 
 1. Search candidates deterministically first: exact or near-exact error text,
    symbols and file names, stack or crash signatures, and shared labels and
@@ -21,7 +21,7 @@ merge code, or change anything besides links, comments, and status.
 3. Confirm or reject with evidence. Compare the reported scenario, component,
    and expected behavior of both items. Uncertain cases stay unresolved:
    record the candidate, the evidence for and against, and leave the item
-   open. Never close on a guess.
+   open: close only when the evidence confirms the duplicate.
 
 4. If confirmed a duplicate:
    - link it to the original as duplicate-of; the original stays open
@@ -38,4 +38,4 @@ merge code, or change anything besides links, comments, and status.
 Return a structured result: decision (duplicate, not duplicate, unresolved),
 original ID, evidence, information merged, link types proposed, and search
 coverage with its unknowns. State the search method used so later duplicate
-detections are comparable. Do not merge information from unresolved cases.
+detections are comparable. Merge information only from confirmed duplicates.

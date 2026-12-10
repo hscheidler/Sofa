@@ -1,6 +1,10 @@
 """The read-only status report: output classification, failure class and queue-structured rendering."""
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
+from sofa import report
 from sofa.report import failure_class, outcome, render
 
 
@@ -18,6 +22,49 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(failure_class("Refused: claim or source changed"), "fatal")
         self.assertEqual(failure_class("KeyError: 'operations'"), "fatal")
 
+    def test_a_provider_or_model_answer_that_did_not_arrive_is_retry_waste(self):
+        # retrying is the right response, so these are transient, not "needs attention"
+        for error in ("Refused: provider did not return plain assistant text",
+                      "Refused: provider did not finish the answer (truncated or filtered)",
+                      "ValueError: incomplete handover: expected an object",
+                      "Refused: unknown protection verdict",
+                      "Refused: unknown test integrity",
+                      "ValueError: missing text: rollback",
+                      "Refused: edit would overwrite an existing file: tests/test_runner.py",
+                      "HTTPError: HTTP Error 502: Bad Gateway",
+                      "Refused: empty response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 200)",
+                      'Refused: non-JSON response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 502): "<html>"'):
+            with self.subTest(error=error):
+                self.assertEqual(failure_class(error), "transient")
+
+    def test_a_parked_item_without_the_label_is_still_counted(self):
+        issues = [{"id": "sofa-x", "status": "open", "labels": [], "metadata": {"sofa": {
+            "next_step": "parked", "park_reason": "Correction limit 2 reached"}}}]
+
+        class Store:
+            def native(self, *args):
+                return json.dumps(issues) if args and args[0] == "list" else "[]"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = report.build(Store(), Path(tmp) / "ledger.db", tmp, "sofa")
+        self.assertEqual(data["internal"]["failed_work"], 1)
+        self.assertEqual([p["id"] for p in data["parked"]], ["sofa-x"])
+
+    def test_render_shows_parked_items_and_blocked_ready_work(self):
+        data = dict(
+            project="sofa", date="12/9/2026",
+            beads=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
+            internal=dict(ready_for_implementation=44, claimable=0, blocked=44, human_gate=1, reproduce=0,
+                          in_progress=1, failed_work=19),
+            parked=[{"id": "sofa-abc", "title": "Add X",
+                     "reason": "Correction limit 2 reached: check-build failed"}],
+            outputs={"duplicate": 1}, failed=dict(transient=0, fatal=0, fatal_causes=[]), ledger={})
+        text = render(data)
+        self.assertIn("failed-work 19 (parked for operator review)", text)
+        self.assertIn("44 labeled (0 claimable, 44 blocked)", text)
+        self.assertIn("FAILED WORK (parked; their dependents wait)", text)
+        self.assertIn("sofa-abc", text)
+        self.assertIn("Correction limit 2 reached", text)
+
     def test_render_structures_queues_and_cost(self):
         data = dict(
             project="sofa", date="12/7/2026",
@@ -32,11 +79,42 @@ class ReportTests(unittest.TestCase):
         self.assertIn("SOFA REPORT for sofa, 12/7/2026", text)
         self.assertIn("incoming 5   backlog 4   completed 1   generated tasks 4", text)
         self.assertIn("transient (retry waste) 7   fatal (needs attention) 3", text)
+        self.assertIn("since this launch", text)   # the failure list is scoped to the current run
         self.assertIn("3× claim or source changed", text)
         self.assertIn("Provider", text)
         self.assertIn("strata", text)
         self.assertIn("Total", text)          # the total is a row in the table, not a separate line
         self.assertIn("$2.0000", text)
+
+
+def step_error(error):
+    return json.dumps({"time": "2026-12-09T00:00:00+00:00", "event": "step.error", "error": error},
+                      separators=(",", ":"))
+
+
+class FailureWindowTests(unittest.TestCase):
+    def log(self, directory, name, errors):
+        (Path(directory) / name).write_text("\n".join(step_error(e) for e in errors) + "\n", encoding="utf-8")
+
+    def test_failures_are_counted_from_the_active_log_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.log(tmp, "controller.log", ["Refused: no pull request to merge"])
+            self.log(tmp, "controller.log.2026-12-08.26", ["Refused: lost implementation claim"] * 5)
+            (Path(tmp) / "last-logs.json").write_text(json.dumps({"log": str(Path(tmp) / "controller.log")}),
+                                                      encoding="utf-8")
+            counts = report._failures(tmp)
+            self.assertEqual(sum(counts.values()), 1)          # the rotated log's history is not re-counted
+            self.assertEqual(counts[("fatal", "Refused: no pull request to merge")], 1)
+
+    def test_failures_fall_back_to_the_base_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.log(tmp, "controller.log", ["HTTPError: HTTP Error 429: Too Many Requests"])
+            counts = report._failures(tmp)
+            self.assertEqual(counts[("transient", "HTTPError: HTTP Error N: Too Many Requests")], 1)
+
+    def test_no_log_reports_no_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(sum(report._failures(tmp).values()), 0)
 
 
 if __name__ == "__main__":

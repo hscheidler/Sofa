@@ -25,7 +25,7 @@ from pre-existing or unverified issues.
    proof; observation of actual developers, if available, is stronger
    evidence of usability than guessing from code.
 
-Prioritize by consumer impact and likelihood; do not invent likelihood.
+Prioritize by consumer impact and likelihood; record `unknown` when the evidence is silent.
 Report each material finding with consumer task, expected and observed
 behavior, precise evidence, consequence, confidence, and a fix or next
 investigation. End with consumers and tasks sampled, selection limits, and

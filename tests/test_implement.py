@@ -1,7 +1,8 @@
 """The implementation worker: edit application, model routing, the step machine's cursor projection."""
 import unittest
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_edits, next_step, safe_path, verdict_of)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_cases, guard_edits, next_step,
+                            output_cap, reproduction_verdict, safe_path, verdict_of)
 from sofa.ledger import Refused
 from sofa.runner import result
 
@@ -97,11 +98,70 @@ class StepTests(unittest.TestCase):
         with self.assertRaises(Refused):
             w.route("verify-done")
 
+    def test_a_missing_or_none_worktree_is_a_clear_refusal(self):
+        w = worker()
+        self.assertFalse(w.tree_exists({"impl": {"tree": None}}))   # a park/merge set it to None
+        self.assertFalse(w.tree_exists({}))
+        with self.assertRaises(Refused):
+            w.tree_of({"impl": {"tree": None}})
+
     def test_normalize_touchpoint_strips_line_ranges_and_trailing_slashes(self):
         w = worker()
         self.assertEqual(w.normalize_touchpoint("sofa/controller.py:34,249-262"), "sofa/controller.py")
         self.assertEqual(w.normalize_touchpoint("tests/"), "tests")
         self.assertEqual(w.normalize_touchpoint("./sofa/x.py (new)"), "sofa/x.py")
+
+    def test_known_case_accepts_the_forms_a_model_uses(self):
+        inventory = ["tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing"]
+        w = worker()
+        for form in ("test_inside_chufu_raises_when_dockerenv_file_is_missing",
+                     "ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing",
+                     "tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing"):
+            with self.subTest(form=form):
+                self.assertTrue(w.known_case(form, inventory))
+        self.assertFalse(w.known_case("ConfigTests.test_inside_chufu_raises_without_dockerenv_file",
+                                      inventory))   # an invented name must not pass
+        self.assertFalse(w.known_case("", inventory))
+
+    def test_a_protection_correction_returns_to_the_protection_step(self):
+        w = worker()
+        m = {"assessment": {"change_risk": "low"}, "impl": {}}
+        self.assertEqual(w.correct(task(), m, "the mutation is prose", nxt="protect-tests"), "protect-tests")
+        self.assertEqual(w.correct(task(), m, "ordinary implement correction"), "implement")
+
+    def test_guard_cases_fold_the_forms_the_model_writes(self):
+        m = {"impl": {"guards": [
+            {"case": "tests.test_preflight.ConfigTests.test_x"},
+            {"case": "AccountingTests.test_a; AccountingTests.test_b"},
+            {"case": "tests.test_scheduling_order.DeclaredPlanningOrderGuard"},
+            {"criterion": "c9", "case": None}]}}
+        self.assertEqual(guard_cases(m), {"test_x", "test_a", "test_b", "DeclaredPlanningOrderGuard"})
+
+    def test_a_task_may_raise_but_not_lower_its_output_cap(self):
+        route = {"max_output_tokens": 32768}
+        self.assertEqual(output_cap(route, {"impl": {"max_output_tokens": 65536}}), 65536)
+        self.assertEqual(output_cap(route, {"impl": {"max_output_tokens": 1000}}), 32768)
+        self.assertEqual(output_cap(route, {"impl": {"max_output_tokens": 10 ** 9}}), 32768)
+        self.assertEqual(output_cap(route, {}), 32768)
+
+    def test_a_reproduction_must_be_collected_and_fail_on_its_own_case(self):
+        green = {"passed": True, "checks": [{"name": "unit-tests", "passed": True, "failures": [],
+                                             "counts": {"total": 201, "passed": 201}}]}
+        red_on_new = {"passed": False, "checks": [{"name": "unit-tests", "passed": False,
+                                                   "failures": ["test_the_defect"], "counts": None}]}
+        red_elsewhere = {"passed": False, "checks": [{"name": "unit-tests", "passed": False,
+                                                      "failures": ["test_unrelated"], "counts": None}]}
+        lint = {"passed": False, "checks": [{"name": "lint", "passed": False, "failures": []}]}
+        new = ["tests.test_x.Repro.test_the_defect"]
+        # A pytest-style function is not collected, so the green suite proves nothing.
+        self.assertEqual(reproduction_verdict([], green)[0], "uncollected")
+        # A collected test that stays green is a pass, i.e. not reproduced.
+        self.assertEqual(reproduction_verdict(new, green)[0], "green")
+        # Red on the new case is the only trustworthy reproduction.
+        self.assertEqual(reproduction_verdict(new, red_on_new)[0], "reproduced")
+        # Red elsewhere (another case, or lint) is not a reproduction of this defect.
+        self.assertEqual(reproduction_verdict(new, red_elsewhere)[0], "wrong-failure")
+        self.assertEqual(reproduction_verdict(new, lint)[0], "wrong-failure")
 
     def test_related_tasks_may_only_name_offered_items(self):
         w, t = worker(), task("related-tasks")
@@ -211,6 +271,37 @@ class DeliveryResultTests(unittest.TestCase):
     def test_planning_reply_still_requires_a_handover(self):
         with self.assertRaises(ValueError):
             result('{"decision": "unique", "evidence": "x"}', {"step": "dedupe"})
+
+
+def reproduce_task():
+    return {"id": "sofa-1", "labels": ["sofa:q-internal-defects", "sofa:next-reproduce"],
+            "metadata": {"sofa": {"next_step": "reproduce", "done_criteria": []}}}
+
+
+class ReproduceProjectionTests(unittest.TestCase):
+    def project(self, nxt):
+        store = FakeStore()
+        task = reproduce_task()
+        state = worker(store).project_reproduce(task, task["metadata"]["sofa"], nxt)
+        return state, store.calls[0]
+
+    def test_reproduced_hands_back_to_the_defect_graph(self):
+        state, argv = self.project("internal-defects")
+        self.assertEqual(state, "bisect-blame")
+        self.assertIn("sofa:next-bisect-blame", argv)
+        self.assertIn("sofa:next-reproduce", argv)          # the reproduce cursor is removed
+
+    def test_unreproduced_goes_to_the_unreproducible_queue(self):
+        state, argv = self.project("unreproducible-defects")
+        self.assertEqual(state, "diagnostic-coverage")
+        self.assertIn("sofa:q-unreproducible-defects", argv)
+        self.assertIn("sofa:q-internal-defects", argv)      # the defect queue is left
+        self.assertNotIn("sofa:next-bisect-blame", argv)
+
+    def test_a_park_frees_the_cursor(self):
+        state, argv = self.project(None)
+        self.assertEqual(state, "parked")
+        self.assertIn("sofa:q-failed-work", argv)
 
 
 if __name__ == "__main__":

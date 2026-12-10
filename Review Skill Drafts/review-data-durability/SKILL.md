@@ -23,7 +23,7 @@ introduced or exposed defects from pre-existing or unverified issues.
 4. Compare the guarantees with tests and available runtime evidence, including
    boundary and failure cases. Do not infer persistence from an API call alone.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 finding with data or failure scenario, expected and observed behavior, precise
 evidence, consequence, confidence, and a fix or next investigation. End with
 formats and failure paths checked and evidence gaps. Do not corrupt live data

@@ -26,7 +26,7 @@ from pre-existing or unverified issues.
    effects; review version coexistence, deprecation, migration, and existing
    consumer contract tests. Avoid assuming unseen consumers do not exist.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 material finding with usage scenario, expected and observed behavior, precise
 provider and consumer evidence where available, consequence, confidence, and
 a fix or next investigation. End with scope and evidence gaps. Do not edit the

@@ -25,7 +25,7 @@ exposed vulnerabilities from pre-existing or unverified issues.
    missing validation, and assumptions that a source is trusted merely
    because it is internal.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 finding with source, data path, sink, missing or ineffective control, precise
 evidence, consequence, confidence, and a fix or next investigation. End with
 sources and sinks checked and evidence gaps. Do not exploit live systems or

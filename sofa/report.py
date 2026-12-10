@@ -10,6 +10,7 @@ import collections
 import json
 import re
 import sqlite3
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -23,9 +24,15 @@ def _labels(issue):
 
 
 # A step failure is transient when retrying without operator action is the right response (a provider rate
-# limit, an unavailable deployment, an interrupted turn, a settings reload); anything else needs a person.
+# limit, an unavailable deployment, an interrupted turn, a settings reload, or a provider/model answer that
+# did not arrive as the step expected); anything else needs a person.
 TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "unavailable",
-             "timed out", "timeout", "connection", "did not return a single complete response",
+             "timed out", "timeout", "connection", "bad gateway", "gateway upstream error",
+             "did not return a single complete response",
+             "did not return plain assistant text", "did not finish the answer",
+             "incomplete handover", "unknown protection verdict", "unknown test integrity", "missing text",
+             "edit would overwrite",
+             "empty response", "non-json response",
              "stopped before completion", "project settings changed")
 
 
@@ -47,14 +54,28 @@ def outcome(issue):
     return "closed with reason" if reason else "closed"
 
 
+def _active_log(log_dir):
+    """The controller log of the current run. `sofa launch` rotates the previous log to a dated suffix and opens a
+    new one, so counting only the active file reports failures since this launch, not for all time."""
+    record = Path(log_dir) / "last-logs.json"
+    try:
+        path = Path(json.loads(record.read_text(encoding="utf-8"))["log"])
+    except (OSError, ValueError, KeyError, TypeError):
+        path = Path(log_dir) / "controller.log"
+    return path if path.is_file() else None
+
+
 def _failures(log_dir):
-    """(class, cause) -> count, from the controller log's step.error events."""
+    """(class, cause) -> count, from this run's controller log only (see `_active_log`)."""
     causes = collections.Counter()
-    for path in sorted(Path(log_dir).glob("controller.log*")):
-        try:
-            stream = path.open(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
+    path = _active_log(log_dir)
+    if path is None:
+        return causes
+    try:
+        stream = path.open(encoding="utf-8", errors="replace")
+    except OSError:
+        return causes
+    with stream:
         for line in stream:
             if '"event":"step.error"' not in line:
                 continue
@@ -86,6 +107,16 @@ def build(store, ledger_path, log_dir, project):
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
     closed = [r for r in entries if r["status"] == "closed"]
+    parked = [r for r in issues
+              if "sofa:q-failed-work" in _labels(r) or _meta(r).get("next_step") == "parked"]
+    queued = [r for r in issues if "sofa:q-ready-for-implementation" in _labels(r)]
+    queued_in_progress = sum(1 for r in queued if r["status"] == "in_progress")
+    try:
+        offered = json.loads(store.native("ready", "--type", "task", "--label", "sofa:q-ready-for-implementation",
+                                          "--unassigned", "--limit", "0", "--json")) or []
+        claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
+    except (ValueError, TypeError, subprocess.SubprocessError):
+        claimable = None
     ledger = _ledger(ledger_path)
     failures = _failures(log_dir)
     return dict(
@@ -94,10 +125,18 @@ def build(store, ledger_path, log_dir, project):
         completed=len(closed), tasks=len(tasks), tasks_completed=sum(1 for r in tasks if r["status"] == "closed"),
         input_queues=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
         internal=dict(
-            ready_for_implementation=sum(1 for r in issues if "sofa:q-ready-for-implementation" in _labels(r)),
+            ready_for_implementation=len(queued),
+            claimable=claimable,
+            blocked=((len(queued) - queued_in_progress - claimable)
+                     if claimable is not None else None),
             human_gate=sum(1 for r in issues if "sofa:waiting" in _labels(r)),
             reproduce=sum(1 for r in entries if _meta(r).get("next_step") == "reproduce"),
+            failed_work=len(parked),
             in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
+        parked=[{"id": r["id"], "title": " ".join((r.get("title") or "").split())[:64],
+                 "reason": " ".join((_meta(r).get("park_reason") or _meta(r).get("closure_reason")
+                                     or "parked without a recorded reason").split())[:110]}
+                for r in parked],
         outputs=dict(collections.Counter(outcome(r) for r in closed)),
         failed=dict(
             transient=sum(n for (k, _), n in failures.items() if k == "transient"),
@@ -137,16 +176,29 @@ def render(data):
         "  " + _pairs(data["input_queues"]),
         "",
         "INTERNAL QUEUES (work waiting)",
-        f"  ready-for-implementation {internal['ready_for_implementation']}   "
-        f"human-gate {internal['human_gate']}   reproduce {internal['reproduce']}   "
-        f"in a step {internal['in_progress']}",
+        "  ready-for-implementation %s labeled%s   human-gate %s   reproduce %s   in a step %s" % (
+            internal["ready_for_implementation"],
+            (" (%s claimable, %s blocked)" % (internal["claimable"], internal["blocked"])
+             if internal.get("claimable") is not None else ""),
+            internal["human_gate"], internal["reproduce"], internal["in_progress"]),
+        "  failed-work %s (parked for operator review)" % internal.get("failed_work", 0),
         "",
         "OUTPUTS (left the backlog)",
         "  " + _pairs(data["outputs"]),
         "",
+    ]
+    parked = data.get("parked") or []
+    if parked:
+        lines += ["FAILED WORK (parked; their dependents wait)",
+                  *["  %-24s %s — %s" % (p["id"][:24], p["title"], p["reason"]) for p in parked[:12]]]
+        if len(parked) > 12:
+            lines.append("  ... and %d more parked items" % (len(parked) - 12))
+        lines.append("")
+    lines += [
         "STEP RUNS",
-        "  done %s   failed %s" % (ledger.get("runs", {}).get("done", 0), ledger.get("runs", {}).get("failed", 0)),
-        f"  failures by cause: transient (retry waste) {failed['transient']}   "
+        "  runs: done %s   failed %s  (all time)" % (ledger.get("runs", {}).get("done", 0),
+                                                      ledger.get("runs", {}).get("failed", 0)),
+        f"  failures by cause (since this launch): transient (retry waste) {failed['transient']}   "
         f"fatal (needs attention) {failed['fatal']}",
     ]
     for row in failed["fatal_causes"]:

@@ -8,7 +8,7 @@ description: Implement one task in the Sofa code base inside its isolated worksp
 Carry out exactly one task in the Sofa code base, in the workspace this task was
 given. The change is the deliverable; the verification steps after this one are
 not yours to satisfy by making them easier. Work discovered on the way is filed
-as a new work item, not fixed here.
+as a new work item.
 
 The runner injects the Project vocabulary block: the risk level's effects, the
 cost band and its iteration limit, and the project's configured checks
@@ -29,19 +29,19 @@ built with and how it is checked.
    description, the done criteria with the check each is bound to, the guards
    this task must keep green and the wrong change each was written against, the
    other tasks this change finishes together and their criteria, and the
-   failures the last round reported. Work from the criteria, never from the
+   failures the last round reported. Work from the criteria rather than the
    summary of a previous attempt.
 
 2. Confirm what the workspace holds before you change anything: the base
    commit, the state of the test set, and that the guards are green here. A
-   guard that is red in this workspace is not yours to fix: stop and report it
-   as the sensor being wrong, because every later judgement depends on it.
+   guard that is red in this workspace is the sensor being wrong: stop and
+   report it, because every later judgement depends on it.
 
 3. Read the code the plan says the change touches, and its callers, before
    writing it. If the code or the criteria contradict the plan or the design,
-   do not improvise a new design: record the conflict, name the option you
-   would take and what it would cost, and post an Ask a Human request. The
-   design is not yours to change.
+   record the conflict, name the option you would take and what it would cost,
+   and post an Ask a Human request rather than improvising a new design: the
+   design belongs to the `design` step.
 
 4. Implement each task in the plan's dependency order. For each, state which of
    its criteria this change is meant to satisfy. A batch is not done until every
@@ -90,13 +90,12 @@ built with and how it is checked.
     what remains and what you tried that did not work, so the next round does
     not repeat it. Do not spend the remaining budget on a different design.
 
-11. Do not verify: do not run the loop's sensors to declare success, and never
-    report a criterion as met because you believe it is. The next steps run the
-    checks under a different model and measure what you claim.
+11. Your report states what you did and what you observed. The next steps run
+    the loop's checks under a different model and measure what you claim; they,
+    not you, declare the criteria met.
 
-12. Do not deliver: do not merge, do not push, do not open or comment on a pull
-    request, do not touch the delivery branch or another workspace. The change
-    stays in this workspace until the merge step takes it.
+12. The change stays in this workspace until the merge step takes it: delivery —
+    push, pull request, merge, the delivery branch — belongs to the merge step.
 
 13. File every other defect, other task, and every part of this work that
     belongs to another process — diagnostics, operations, refactoring — as a new
@@ -110,5 +109,4 @@ diagnostics still standing, the promises from the design and how this change
 keeps each, the items you filed with queue and link type, and the questions you
 could not answer from the code base. Report coverage: what you read, what you
 ran, and what you could not reach. Append the retrospective and hand-over block:
-the hand-over names what the verification steps must check, never what they must
-believe.
+the hand-over names what the verification steps must check, from the evidence.

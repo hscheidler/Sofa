@@ -264,6 +264,26 @@ Setting a variable in a new Windows terminal or `docker exec` shell cannot
 change the environment of an already-running proxy. Clients still authenticate
 to LiteLLM with their gateway key, **not** the OpenRouter key.
 
+### Start/health checklist
+
+Run these steps in order; each green result is a precondition for the next.
+
+1. In the environment of the process that starts LiteLLM, export
+   `OPENROUTER_API_KEY` (the same key-injection rule above: the variable must
+   belong to that process, not to the OpenCode client or an unrelated shell).
+2. Start LiteLLM at `127.0.0.1:4000` with the gateway config.
+3. Check the proxy readiness endpoint:
+   `curl -fsS http://127.0.0.1:4000/health/readiness`.
+4. Start Strata so it serves `host.docker.internal:8080`.
+5. Check model discovery:
+   `curl -fsS http://host.docker.internal:8080/v1/models`.
+6. Run `sofa status` and expect the `strata` and `litellm` entries to be ok.
+7. Map each red entry in `sofa status` back to the step that produced it and
+   redo that step before continuing. The steps after it must be re-run too: an
+   already-running proxy keeps its old environment, so after re-exporting
+   `OPENROUTER_API_KEY` restart LiteLLM and then repeat every later step in
+   order.
+
 ## Running M1.3
 
 On the host, with Chufu running, run the deterministic planning acceptance:

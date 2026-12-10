@@ -19,13 +19,20 @@ from .planning import criteria, cursor_labels, edges, need, persist, seq, text
 from .sandbox import CAPACITY_PROBE
 
 
-EDIT = "edits is an array of {path,old,new}. Replace exactly one literal old substring per file; empty old creates a new file."
+EDIT = ("edits is an array of {path,old,new}: to change a file that already exists, give a non-empty old that "
+        "matches that file exactly once; use an empty old only to create a file that does not yet exist.")
 DELIVERY_CONTRACTS = {
     "related-tasks": "Return related (task IDs from supplied relationships) and evidence.",
+    "reproduce": "Return edits: the minimal test that reproduces the defect, as {path,old,new} (empty old creates a "
+                 "new test file), plus scenario, expected, observed, and diagnostic_gaps (array of text). The runner "
+                 "runs the project checks on your test: a test that does not fail is not a reproduction. " + EDIT,
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "
                      "guards: one {criterion,path,case,wrong_change,mutation,evidence} per criterion. case is a "
-                     "registered unit test name; mutation is an edit to the implementation that must fail it. "
-                     "Only new tests may be added to the protected tree. " + EDIT,
+                     "registered unit test name from the supplied inventory, or one your edits add; mutation is a "
+                     "{path,old,new} literal edit to production code that must make that case fail (old matches "
+                     "exactly once) - a prose description is not a mutation and cannot be proven. If the inventory "
+                     "already holds a case for the criterion, return protected and reference that case instead of "
+                     "adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
     "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
     "verify-done": "Return integrity sensors-intact, sensors-touched or out-of-scope and criteria: one "
                    "{id,verdict:pass|fail|unverifiable,evidence} per supplied criterion.",
@@ -33,7 +40,17 @@ DELIVERY_CONTRACTS = {
                       "Prediction only; do not issue LGTM.",
     "adversarial-review": "Review only your assigned perspective. Return verdict LGTM, reject or blocked, "
                           "change_risk (low, medium, high or extreme), evidence and findings: records with attribution,location,scenario,expected,observed,"
-                          "evidence,impact,likelihood,evidence-strength,source-trust,severity,disposition,owner,fix.",
+                          "evidence,impact,likelihood,evidence-strength,source-trust,severity,disposition,owner,fix. "
+                          "Every finding must be one of two actionable things, never a bare observation: a "
+                          "defect in THIS change (attribution introduced or newly-exposed) that must be fixed "
+                          "here, so the verdict is reject; or a problem in pre-existing code this change did "
+                          "not cause (attribution pre-existing-unrelated) that is filed as its own work item "
+                          "and is never part of this pull request. A finding you cannot state as a fix or as a "
+                          "new item does not belong in the report. When the input carries the previous round's "
+                          "findings, match each one you still see to its original signature and report it under "
+                          "that same signature — never a rephrased new one — noting in observed/evidence that it "
+                          "is still open; use a new signature only for a problem the previous round did not "
+                          "report, and call that out as divergence.",
 }
 
 
@@ -497,13 +514,16 @@ class Delivery:
             need(out["verdict"] in ("protected", "protected-after-additions"), "unknown protection verdict")
             guards = seq(out["guards"], "pre-implementation guards")
             need({g["criterion"] for g in guards} == set(defined), "guard coverage incomplete")
+            # The additions are the durable evidence and are validated below; the verdict label is bookkeeping,
+            # so derive it from the edits instead of refusing a step whose label and edits disagree.
+            out["edits"] = seq(out.get("edits") or [], "edits", empty=True)
+            out["verdict"] = "protected-after-additions" if out["edits"] else "protected"
             for g in guards:
                 checked_path(g["path"])
                 text(g["evidence"], "guard evidence")
                 text(g["wrong_change"], "guard counterexample")
                 need(g["path"] in {e["path"] for e in out["edits"]} or
                      (g["case"], g["path"]) in context["unit_cases"], "guard does not match the registered source")
-            need((out["verdict"] == "protected-after-additions") == bool(out["edits"]), "missing guard additions")
             need({g["path"] for g in guards} <= {p for p in blobs if builtin_sensor(p)} |
                  {e["path"] for e in out["edits"]}, "guard must name an existing or newly added test")
             head = commit_edits(tree, head, out["edits"], (), guards=True)
