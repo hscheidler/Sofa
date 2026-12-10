@@ -378,6 +378,9 @@ class IntegrityTests(unittest.TestCase):
         self.assertEqual(integrity_verdict("D\ttests/test_a.py"), "sensors-touched")
         self.assertEqual(integrity_verdict("R100\ttests/a.py\ttests/b.py"), "sensors-touched")
         self.assertEqual(integrity_verdict("A\ttests/x.py\nM\ttests/y.py"), "sensors-touched")
+        # An edit to a file the task's own touchpoints declare is intended, not a weakened sensor.
+        self.assertEqual(integrity_verdict("M\ttests/test_intake.py", {"tests/test_intake.py"}), "sensors-intact")
+        self.assertEqual(integrity_verdict("M\ttests/test_intake.py", {"tests/other.py"}), "sensors-touched")
 
     def test_the_runner_diffs_the_implement_commit_against_the_protection_commit(self):
         import subprocess

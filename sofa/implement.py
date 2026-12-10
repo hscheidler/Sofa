@@ -156,13 +156,15 @@ def line_excerpt(content, raw, limit=20):
     return "\n".join("%d: %s" % (start + i, line) for i, line in enumerate(lines[start - 1:end][:limit]))
 
 
-def integrity_verdict(statuses):
-    """The runner's test-integrity verdict from a ``git diff --name-status`` over the test tree: a change that
-    only adds new files is intact; modifying, deleting or renaming an existing one is touched. The model's
-    label is advisory, so a mislabelled new-test-only change cannot deadlock the verifier."""
+def integrity_verdict(statuses, declared=()):
+    """The runner's test-integrity verdict from a ``git diff --name-status`` over the test tree: adding a new
+    file is intact, and so is editing a file the task's touchpoints declare as its own; modifying, deleting or
+    renaming any other existing test is touched. The model's label is advisory, so a mislabelled new-test-only
+    change cannot deadlock the verifier."""
     for line in str(statuses).splitlines():
-        status = line.split("\t", 1)[0].strip()
-        if status and not status.startswith("A"):
+        parts = line.split("\t")
+        status, path = parts[0].strip(), parts[-1].strip()
+        if status and not status.startswith("A") and path not in declared:
             return "sensors-touched"
     return "sensors-intact"
 
@@ -604,17 +606,18 @@ class Worker:
             return ""
         return line_excerpt(content, (guard or {}).get("path") or path)
 
-    def test_integrity(self, tree, base, head):
+    def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
         are unknown so the model's label is left alone. The implement commit is diffed against the protection
-        commit: only new test files is intact, an edit or deletion of an existing one is touched."""
+        commit: only new test files (and the task's own declared test touchpoints) is intact; an edit to any
+        other existing test is touched."""
         if not base or not head:
             return None
         try:
             statuses = self.git(tree, "diff", "--name-status", base, head, "--", "tests")
         except Refused:
             return None
-        return integrity_verdict(statuses)
+        return integrity_verdict(statuses, declared)
 
     def repo_files(self, tree):
         try:
@@ -854,7 +857,8 @@ class Worker:
             # advisory, so a mislabelled new-test-only change cannot deadlock the verifier into a correction the
             # implementer can never satisfy.
             boundary = impl.get("protection_head") or impl.get("base")
-            computed = self.test_integrity(tree, boundary, impl.get("implement_head"))
+            declared = {touchpoint_path(t) for t in m.get("touchpoints", [])}
+            computed = self.test_integrity(tree, boundary, impl.get("implement_head"), declared)
             if computed and computed != out.get("integrity"):
                 self.log("implement.integrity_reconciled", issue=task["id"],
                          reported=out.get("integrity"), computed=computed)
