@@ -28,6 +28,7 @@ SOFA_MODULES = (
     "delivery.py",
     "experiment.py",
     "experiment_report.py",
+    "failure.py",
     "gateway.py",
     "implement.py",
     "intake.py",
