@@ -313,3 +313,15 @@ class BoundedState(unittest.TestCase):
         self.assertFalse(worktree.exists())
         self.assertTrue(home.exists())
 
+    def test_unreadable_ledger_is_reported_not_silently_ok(self):
+        worktree, home, transcript = self._item('c1')
+        self.conn.execute('DROP TABLE runs')
+        self.conn.commit()
+        with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
+            result = project_gc.sweep(self.repo, self._settings(keep_count=0), self.conn)
+        self.assertEqual(result['status'], 'schema-mismatch')
+        self.assertFalse((self.state / 'summaries.jsonl').exists())
+        self.assertTrue(worktree.exists())
+        self.assertTrue(home.exists())
+        self.assertTrue(transcript.exists())
+

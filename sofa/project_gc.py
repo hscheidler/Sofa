@@ -94,7 +94,8 @@ def _beads_state(repo, issue_id):
 def _deliveries(conn):
     out = {}
     if not _columns(conn, 'deliveries'):
-        return out
+        # fail loudly: an absent table must not read as 'nothing accepted'
+        raise _SchemaError('deliveries table missing')
     for row in _rows(conn, 'SELECT * FROM deliveries'):
         issue = row.get('issue_id') or row.get('issue')
         head = row.get('head') or row.get('delivery_head')
@@ -116,7 +117,7 @@ def _deliveries(conn):
 def _issues(conn):
     out = {}
     if not _columns(conn, 'issues'):
-        return out
+        raise _SchemaError('issues table missing')
     for row in _rows(conn, 'SELECT * FROM issues'):
         issue = row.get('issue_id') or row.get('id')
         if issue:
@@ -127,7 +128,7 @@ def _issues(conn):
 def _runs(conn):
     out = {}
     if not _columns(conn, 'runs'):
-        return out
+        raise _SchemaError('runs table missing')
     for row in _rows(conn, 'SELECT * FROM runs'):
         run = row.get('run_id') or row.get('id')
         if run:
