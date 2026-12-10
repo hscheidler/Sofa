@@ -208,7 +208,7 @@ class ConfigTests(unittest.TestCase):
         """
         from sofa.sandbox import InsideChufu
 
-        sentinel = {"/.dockerenv": False}
+        sentinel = {"/.dockerenv": True}
 
         def present(path, *args):
             # Report every path present except the devcontainer sentinel, so the
