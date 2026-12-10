@@ -132,6 +132,20 @@ def guard_edits(edits, prefix="tests/"):
     return edits
 
 
+def touchpoint_path(raw):
+    """A touchpoint may be a path with a line range or a trailing slash; take the path part."""
+    return re.split(r"[:\s(]", str(raw).strip(), 1)[0].removeprefix("./").rstrip("/")
+
+
+def edit_in_scope(path, allowed, tree):
+    """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
+    existing file is not, so an implementer cannot revert a main fix to make a check pass."""
+    normalized = touchpoint_path(path)
+    if not allowed or normalized in allowed:
+        return True
+    return normalized.startswith("tests/") and tree is not None and not (tree / normalized).exists()
+
+
 def guard_cases(m):
     """The case names the protection step declared in its guards; a guard names one case or a ';'-separated
     list, and the runner may write it bare, Class.method or as a full dotted id."""
@@ -504,7 +518,7 @@ class Worker:
     def normalize_touchpoint(self, raw):
         """A planner touchpoint may be a path with a line range or a trailing slash; take the path part."""
         text(raw, "touchpoint")
-        return re.split(r"[:\s(]", raw.strip(), 1)[0].removeprefix("./").rstrip("/")
+        return touchpoint_path(raw)
 
     def sources(self, tree, m):
         raw = set(m.get("touchpoints", [])) | set(m.get("source_paths", [])) | {
@@ -734,15 +748,19 @@ class Worker:
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
-            need(edits, "implement returned no edits")
-            allowed = {self.normalize_touchpoint(t) for t in m.get("touchpoints", [])}
+            if not edits:
+                return self.correct(task, m, "implement returned no edits; make the change the criteria require "
+                                             "(a new test file counts) or say in the JSON why the criterion is "
+                                             "already satisfied and which file carries it")
+            allowed = {touchpoint_path(t) for t in m.get("touchpoints", [])}
             outside = [e.get("path") for e in edits
-                       if allowed and self.normalize_touchpoint(str(e.get("path") or "")) not in allowed]
+                       if not edit_in_scope(str(e.get("path") or ""), allowed, tree)]
             if outside:
-                # A model that "fixes" a failing test by editing a file outside its criteria can revert a
-                # recent main fix and loop check-build forever. Only the declared files are in scope.
+                # A model that "fixes" a failing test by editing an existing file outside its criteria can
+                # revert a recent main fix and loop check-build forever. Declared files and new tests are in
+                # scope; edits to other existing files are not.
                 return self.correct(task, m, "the edit(s) %s are outside the task's permitted files (%s); "
-                                             "implement only the linked criteria there"
+                                             "implement only the linked criteria there, or add a new test file"
                                     % (", ".join(sorted(set(map(str, outside)))), ", ".join(sorted(allowed))))
             try:
                 self.write(tree, edits)

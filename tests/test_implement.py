@@ -1,8 +1,10 @@
 """The implementation worker: edit application, model routing, the step machine's cursor projection."""
+import tempfile
 import unittest
+from pathlib import Path
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, guard_cases, guard_edits, next_step,
-                            normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, edit_in_scope, guard_cases, guard_edits,
+                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
 from sofa.ledger import Refused
 from sofa.runner import result
 
@@ -175,14 +177,28 @@ class StepTests(unittest.TestCase):
         self.assertEqual(reproduction_verdict(new, red_elsewhere)[0], "wrong-failure")
         self.assertEqual(reproduction_verdict(new, lint)[0], "wrong-failure")
 
-    def test_implement_refuses_edits_outside_the_touchpoints(self):
+    def test_implement_refuses_edits_to_an_existing_file_outside_the_touchpoints(self):
         w, t = worker(), task("implement")
         m = t["metadata"]["sofa"]
         m["touchpoints"] = ["sofa/profile.py", "tests/test_profile.py"]
-        out = {"edits": [{"path": "tests/test_runner.py", "old": "old", "new": "new"}]}
-        self.assertEqual(w.apply_model_step(t, m, "implement", out, None), "implement")
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests").mkdir()
+            (tree / "tests" / "test_runner.py").write_text("# existing\n", encoding="utf-8")
+            out = {"edits": [{"path": "tests/test_runner.py", "old": "old", "new": "new"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
         self.assertIn("outside the task's permitted files",
                       (m.get("impl") or {}).get("last_correction", ""))
+
+    def test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests").mkdir()
+            (tree / "tests" / "test_runner.py").write_text("# existing\n", encoding="utf-8")
+            allowed = {"sofa/profile.py"}
+            self.assertTrue(edit_in_scope("sofa/profile.py", allowed, tree))
+            self.assertTrue(edit_in_scope("tests/test_new.py", allowed, tree))        # a new sensor file
+            self.assertFalse(edit_in_scope("tests/test_runner.py", allowed, tree))    # an existing outsider
 
     def test_related_tasks_may_only_name_offered_items(self):
         w, t = worker(), task("related-tasks")
