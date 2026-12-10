@@ -1,9 +1,11 @@
 """The check plan a loaded profile resolves: `resolve_check_plan` emits the
 profile's own `project_checks` commands in file order, and the Chufu experiment
 keeps the reviewed [CHECKS[0], APPLICATION, CHECKS[1]] sandwich."""
+import tempfile
 import unittest
+from pathlib import Path
 
-from sofa.baseline import APPLICATION, CHECKS
+from sofa.baseline import APPLICATION, CHECKS, evidence
 from sofa.profile import load_profile, resolve_check_plan
 
 
@@ -19,6 +21,66 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(p["project"], "chufu")
         self.assertEqual(resolve_check_plan(p), [CHECKS[0], APPLICATION, CHECKS[1]])
         self.assertEqual(len(resolve_check_plan(p)), 3)
+
+
+class EvidenceParserTests(unittest.TestCase):
+    """Done criteria D2/D3: unittest summaries and ruff/mypy diagnostics in
+    sofa.baseline.evidence, beside the Catch2 wording it must keep."""
+
+    @staticmethod
+    def _log(directory, name, text):
+        path = Path(directory) / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_unittest_summary_parsed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ok = self._log(tmp, "ok.log", "Ran 12 tests in 0.034s\n\nOK\n")
+            counts, diagnostics = evidence(ok)
+            self.assertEqual(counts, {"total": 12, "passed": 12})
+            self.assertEqual(diagnostics, [])
+            failed = self._log(tmp, "failed.log",
+                               "Ran 12 tests in 0.034s\n\nFAILED (failures=1)\n")
+            counts, diagnostics = evidence(failed)
+            self.assertEqual(counts["total"], 12)
+            self.assertEqual(counts["failed"], 1)
+            self.assertEqual(diagnostics, [])
+            table = self._log(tmp, "table.log",
+                              "test cases: 12 | 10 passed | 1 failed as expected"
+                              " | 1 skipped\n")
+            counts, _ = evidence(table)
+            self.assertEqual(counts, {"total": 12, "passed": 10,
+                                      "failed as expected": 1, "skipped": 1})
+            brief = self._log(tmp, "brief.log",
+                              "All tests passed (10 assertions in 3 test cases)\n")
+            counts, _ = evidence(brief)
+            self.assertEqual(counts, {"total": 3, "passed": 3})
+            listed = self._log(tmp, "listed.log",
+                               "Passed all 12 test cases with 34 assertions.\n")
+            counts, _ = evidence(listed)
+            self.assertEqual(counts, {"total": 12, "passed": 12})
+
+    def test_ruff_mypy_diagnostics_prevent_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ruff = self._log(tmp, "ruff.log",
+                             "sofa/x.py:3:1: F401 unused\nFound 1 error\n")
+            counts, diagnostics = evidence(ruff)
+            self.assertIsNone(counts)
+            self.assertTrue(any("F401" in line for line in diagnostics))
+            mypy = self._log(tmp, "mypy.log",
+                             "sofa/x.py:3: error: Incompatible return value\n")
+            counts, diagnostics = evidence(mypy)
+            self.assertTrue(any("Incompatible return value" in line
+                                for line in diagnostics))
+            cmake = self._log(tmp, "cmake.log",
+                              "CMake Error at cmake/foo.cmake:5 (target_link):\n")
+            counts, diagnostics = evidence(cmake)
+            self.assertEqual(
+                diagnostics, ["CMake Error at cmake/foo.cmake:5 (target_link):"])
+            for name, clean in (("ruff-clean.log", "All checks passed!\n"),
+                                ("mypy-clean.log", "Success: no issues found\n")):
+                counts, diagnostics = evidence(self._log(tmp, name, clean))
+                self.assertEqual(diagnostics, [])
 
 
 if __name__ == "__main__":
