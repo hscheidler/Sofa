@@ -108,7 +108,8 @@ def build(store, ledger_path, log_dir, project):
     tasks = [r for r in issues if _meta(r).get("parent")]
     closed = [r for r in entries if r["status"] == "closed"]
     parked = [r for r in issues if "sofa:q-failed-work" in _labels(r)]
-    queued = [r for r in issues if "sofa:q-ready-for-implementation" in _labels(r) and r["status"] == "open"]
+    queued = [r for r in issues if "sofa:q-ready-for-implementation" in _labels(r)]
+    queued_in_progress = sum(1 for r in queued if r["status"] == "in_progress")
     try:
         offered = json.loads(store.native("ready", "--type", "task", "--label", "sofa:q-ready-for-implementation",
                                           "--unassigned", "--limit", "0", "--json")) or []
@@ -125,7 +126,8 @@ def build(store, ledger_path, log_dir, project):
         internal=dict(
             ready_for_implementation=len(queued),
             claimable=claimable,
-            blocked=(len(queued) - claimable) if claimable is not None else None,
+            blocked=((len(queued) - queued_in_progress - claimable)
+                     if claimable is not None else None),
             human_gate=sum(1 for r in issues if "sofa:waiting" in _labels(r)),
             reproduce=sum(1 for r in entries if _meta(r).get("next_step") == "reproduce"),
             failed_work=len(parked),

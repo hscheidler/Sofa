@@ -444,20 +444,21 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         logs = read_json(local_file(private, "last-logs.json"))
     if steps and count is not None:
         # `ready` counts every step's eligible issues; the report counts the implementation queue's label.
-        # Expose the breakdown so the two numbers cannot be read as a contradiction.
-        entry = next((n for n, s in steps.items()
-                      if s.get("queue") == "ready-for-implementation" and s.get("first")), None)
-        if entry:
-            try:
-                labeled = len(json.loads(bd(repo, env, "list", "--label", "sofa:q-ready-for-implementation",
-                                            "--status", "open", "--limit", "0", "--json")) or [])
-                claimable = len(ready(repo, env, steps, entry))
-                result["ready_detail"] = {"eligible_across_steps": count,
-                                          "ready_for_implementation": {
-                                              "labeled": labeled, "claimable": claimable,
-                                              "blocked": max(0, labeled - claimable)}}
-            except ERRORS:
-                pass
+        # Expose the queue-wide breakdown so the two numbers cannot be read as a contradiction.
+        try:
+            queued = json.loads(bd(repo, env, "list", "--label", "sofa:q-ready-for-implementation",
+                                   "--limit", "0", "--json")) or []
+            claimed = sum(1 for r in queued if r["status"] == "in_progress")
+            offered = json.loads(bd(repo, env, "ready", "--type", "task", "--label",
+                                    "sofa:q-ready-for-implementation", "--unassigned", "--limit", "0", "--json")) or []
+            claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
+            result["ready_detail"] = {"eligible_across_steps": count,
+                                      "ready_for_implementation": {
+                                          "labeled": len(queued), "in_progress": claimed,
+                                          "claimable": claimable,
+                                          "blocked": max(0, len(queued) - claimed - claimable)}}
+        except ERRORS:
+            pass
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
                 ready=count, health=health)
 
