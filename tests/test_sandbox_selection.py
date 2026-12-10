@@ -1,8 +1,9 @@
 """Selection cases for Sandbox with a fake docker harness.
 
-Every case patches sofa.sandbox.subprocess.check_output and serves the two
+Every case patches sofa.sandbox.subprocess.check_output and serves the docker
 calls one Sandbox build makes in order: the docker ps rows, then the docker
-inspect mount query. No docker daemon, no writes outside the test tree.
+inspect mount query. The two rejection cases stop after the ps rows. No docker
+daemon, no writes outside the test tree.
 """
 
 import json
