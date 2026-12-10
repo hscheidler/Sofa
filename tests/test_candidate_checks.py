@@ -82,6 +82,25 @@ class EvidenceParserTests(unittest.TestCase):
                 counts, diagnostics = evidence(self._log(tmp, name, clean))
                 self.assertEqual(diagnostics, [])
 
+    def test_parser_selection_reads_formats_not_file_or_tool_names(self):
+        """Promise: parser selection stays by expect/format, never by tool name.
+
+        A log whose name names one tool carries another tool's wording, and a
+        unittest summary sits in a lint-named log: the parsers must still fire.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            mypy_in_ruff = self._log(
+                tmp, "ruff.log", "sofa/y.py:7: error: Name 'x' is not defined\n")
+            counts, diagnostics = evidence(mypy_in_ruff)
+            self.assertIsNone(counts)
+            self.assertTrue(
+                any("Name 'x' is not defined" in line for line in diagnostics))
+            unittest_in_lint = self._log(
+                tmp, "lint.log", "Ran 5 tests in 0.001s\n\nOK\n")
+            counts, diagnostics = evidence(unittest_in_lint)
+            self.assertEqual(counts, {"total": 5, "passed": 5})
+            self.assertEqual(diagnostics, [])
+
 
 if __name__ == "__main__":
     unittest.main()
