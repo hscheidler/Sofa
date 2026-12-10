@@ -312,20 +312,64 @@ class Ledger:
             db.execute("UPDATE runs SET report=? WHERE id=?", (MODEL_UNAVAILABLE + str(error), run))
 
     def retire_local_attempt(self, run, reason, *, error=None, error_class=None):
-        """After its worker exits, retire a project-owned flat-rate attempt without inventing a receipt."""
+        """After its worker exits, retire a project-owned flat-rate attempt without inventing a receipt.
+
+        The recorded class classifies the text the row records: the caller's explicit error, else the
+        worker's last error line, else the row's earlier error, and only when no evidence exists at all
+        'interrupted' (the reason wording is recorded as the failure text, never classified). The
+        transcript is read before the write transaction and only when the caller supplied no explicit
+        error, so worker-written content can neither block nor abort the retirement. Every recorded
+        error, a caller's explicit one included, is bounded at MAX_ERROR_CHARS characters.
+        """
+        # Function-local import: sofa.failure imports only the stdlib, so this is not a cycle guard. The
+        # deferred lookup keeps the failure contract out of the ledger's import graph and lets a caller (or
+        # a test) replace sofa.failure.read_worker_error and have the replacement observed per call.
+        from .failure import classify, clean, read_worker_error
+        explicit = clean(error)
+        transcript = None
+        # Only an absent explicit error needs the transcript: when the caller supplies one, the row text
+        # and the class both derive from it, so the pinned log is never opened and worker-written
+        # content cannot even be read on that path.
+        if explicit is None:
+            with self.transaction() as db:
+                row = db.execute("SELECT pin FROM runs WHERE id=?", (run,)).fetchone()
+            log = None
+            if row is not None:
+                try:
+                    stored = json.loads(row["pin"])
+                except (TypeError, ValueError):
+                    stored = {}
+                if isinstance(stored, dict):
+                    log = stored.get("step_log")
+            if isinstance(log, str) and log:
+                transcript = read_worker_error(log)
         with self.transaction() as db:
-            r = db.execute("SELECT state,pin FROM runs WHERE id=?", (run,)).fetchone()
+            r = db.execute("SELECT state,pin,error FROM runs WHERE id=?", (run,)).fetchone()
+            # Pre-existing and deliberately unguarded, unlike the defensive parse of the pre-read above:
+            # the pin is planner-written, so a malformed pin aborts here as it did at base.
             pin = json.loads(r["pin"]) if r else {}
-            if not r or r["state"] != "reserved" or not project_flat_rate_pin(pin):
+            if not r or not project_flat_rate_pin(pin):
                 raise Refused("cannot retire an unowned, priced or publishing attempt")
+            if r["state"] != "reserved":
+                # A state change between the two transactions is a race, not an ownership error.
+                raise Refused("cannot retire: run left the reserved state during retirement")
             pending = db.execute("SELECT id,route FROM requests WHERE run=? AND state='pending'", (run,)).fetchall()
             for q in pending:
                 if json.loads(q["route"]) not in pin["routes"]:
                     raise Refused("request differs from the approved local routes")
                 db.execute("UPDATE requests SET state='interrupted',cost=0 WHERE id=?", (q["id"],))
                 self.event(db, "unknown-usage", encode(dict(run=run, request=q["id"], reason=reason)))
-            db.execute("UPDATE runs SET state='failed', report=?, error=COALESCE(?,error), "
-                       "error_class=COALESCE(?,error_class) WHERE id=?", (reason, error, error_class, run))
+            # Evidence order: caller's explicit error, worker transcript line, earlier row error. The text
+            # is chosen first and only then classified, so the persisted (error, error_class) pair always
+            # agrees; a retirement with no evidence records the reason wording and stays 'interrupted',
+            # because wording is context, not evidence.
+            evidence = explicit or transcript or r["error"]
+            recorded = clean(evidence)
+            failure = recorded or clean(reason) or "interrupted"
+            if error_class is None:
+                error_class = classify(recorded) if recorded else "interrupted"
+            db.execute("UPDATE runs SET state='failed', report=?, error=?, error_class=? WHERE id=?",
+                       (reason, failure, error_class, run))
             if pending:
                 db.execute("UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL "
                            "AND period=(SELECT period FROM runs WHERE id=?) "
