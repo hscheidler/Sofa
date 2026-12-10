@@ -28,10 +28,29 @@ CONTRACTS = {
               "duplicate give original (one candidate ID); for unresolved give question. Similar text alone is "
               "not evidence.",
     "reproduce": "Report status and evidence from the runner-supplied observation, not an imagined execution.",
+    "bisect-blame": "Return decision blamed or not-determinable. When blamed, name the introducing change (id or "
+                    "revision) and its attribution (introduced, newly-exposed or pre-existing-unrelated), with the "
+                    "evidence; otherwise give the bounds you reached and why.",
+    "assess-finding": "Return the finding-record fields (impact, likelihood, evidence-strength, source-trust and "
+                       "disposition from the project vocabulary), the check that would decide whether this target is "
+                       "affected and where it runs, and the impact x likelihood risk read against the criteria.",
+    "group-updates": "Return groups: array; each names the rule that formed it, its cost band, and tasks: array of "
+                     "{title, description, criterion, check}. A task with no checkable criterion is a gap to report.",
+    "generate-refactoring": "Return refactorings: array; each has the issue, its tasks (work description, criterion, "
+                            "check), its cost band, and the cost removed with the measurement window it rests on.",
+    "generate-retrospectives": "Return findings: array; each names one observed inefficiency or model-usability "
+                               "signal, the step run it came from, and its evidence.",
     "diagnostic-coverage": "Return tasks: array, possibly empty; each has title, description, assessment "
-                           "(same as classify), criteria (see below), gap (one recorded diagnostic gap). "
+                           "(same as classify), criteria (see below), gap (one recorded diagnostic gap, copied "
+                           "or quoted from reproduction.diagnostic_gaps). Every diagnostic task is operations "
+                           "work, so its assessment impact is indirect. "
                            "Each criterion has id, kind executable, check, expected, artifact. " + CLASSIFY,
-    "classify": CLASSIFY, "classify-indirect": CLASSIFY,
+    "classify": CLASSIFY,
+    # Maintenance work has no customer-facing result, so its customer value is indirect and the impact
+    # rating is fixed. Stating it here stops a model choosing a customer-impact value the assessment
+    # rejects, which otherwise spends every corrective attempt on the same refusal.
+    "classify-indirect": CLASSIFY + " The work_class is refactoring or ktlo, whose customer value is "
+                         "indirect, so assessment.impact is indirect.",
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
                    "kind is executable or checklist. Include the original reproduction sensor when present.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
@@ -99,6 +118,20 @@ def rows(store, *filters):
 def edges(store, item):
     return {(e["depends_on_id"], e["type"]) for e in
             store.request("GET", "dependencies", issue_id=item)["items"]}
+
+
+def resolvable(store, item):
+    """Whether the store still holds this item.
+
+    A persisted ``duplicate_sources`` entry can outlive the item it names (a removal, retention or a manual
+    edit), so a projection checks resolvability up front and refuses by name instead of failing mid-write
+    with whatever error the client raises for a missing id.
+    """
+    try:
+        store.issue(item)
+    except BeadsError:
+        return False
+    return True
 
 
 def shortlist(item, pool, *, limit=12, cap=1500):
@@ -242,18 +275,52 @@ def checked_output(pin, item, output, ctx):
     elif step == "reproduce":
         need(output.get("status") == ctx["observation"]["status"], "model contradicted the observed result")
         output["reproduction"] = ctx["observation"]
+    elif step == "bisect-blame":
+        # Informative only: recorded for evidence and it does not route, so normalize the wording rather than
+        # failing the step on a spelling the model chose.
+        output["decision"] = " ".join(str(output.get("decision") or "not-determinable").split()).lower().replace(" ", "-")
     elif step == "diagnostic-coverage":
-        tasks = seq(output.get("tasks"), "diagnostics", empty=True)
+        # No diagnostic tasks is a valid outcome; an omitted list means none, not a malformed answer. Write the
+        # normalized list back so the projection can iterate out["tasks"].
+        tasks = seq(output.get("tasks") or [], "diagnostic tasks", empty=True)
+        output["tasks"] = tasks
         need(len(tasks) + len(m.get("diagnostics", [])) <= policy["diagnostic_limit"], "diagnostic task limit")
-        need(len({text(t.get("gap"), "diagnostic gap") for t in tasks}) == len(tasks), "duplicate diagnostic gap")
+        gaps = m["reproduction"]["diagnostic_gaps"]
+
+        def recorded_gap(gap):
+            """A model paraphrases the gap it returns; accept a normalized equal, containing or substantially
+            overlapping wording and bind the task to the recorded text, instead of rejecting a real proposal on
+            spelling. A proposal that quotes the recorded gap and adds its own words still covers it, even when
+            the extra wording would drop the symmetric overlap below the threshold."""
+            words = lambda x: set(re.findall(r"[a-z0-9_]{3,}", str(x).lower()))
+            g = " ".join(str(gap).split()).lower()
+            best = None
+            for x in gaps:
+                r = " ".join(str(x).split()).lower()
+                if g == r or g in r or r in g:
+                    return x
+                gw, rw = words(g), words(r)
+                union = gw | rw
+                jaccard = len(gw & rw) / len(union) if union else 0.0
+                coverage = len(gw & rw) / len(rw) if rw else 0.0
+                score = max(jaccard, coverage)
+                if score >= 0.6 and (best is None or score > best[0]):
+                    best = (score, x)
+            return best[1] if best else None
+
+        matched = []
         for t in tasks:
             for k in ("title", "description"):
                 text(t.get(k), k)
-            need(t["gap"] in m["reproduction"]["diagnostic_gaps"], "diagnostic unrelated to observed gaps")
+            gap = recorded_gap(t.get("gap"))
+            need(gap is not None, "diagnostic unrelated to observed gaps")
+            t["gap"] = gap
+            matched.append(gap)
             need(all(c["kind"] == "executable" for c in criteria(t["criteria"]).values()),
                  "diagnostic needs an executable check")
             t["assessment"] = assessment(policy, "operations", t["assessment"])
             need(plannable(t["assessment"]), "diagnostic lacks an assessed classification")
+        need(len(set(matched)) == len(matched), "duplicate diagnostic gap")
     elif step.startswith("classify"):
         need(isinstance(output.get("assessment"), dict), "assessment must be an object")
         raw = dict(output["assessment"])
@@ -356,6 +423,49 @@ def child_task(store, item, run, pin, t, defined, a, *, diagnostic):
     return tid
 
 
+def diagnostic_fallback(m, pin, proposed):
+    """An unreproducible defect must always leave a trail that makes the next occurrence reproducible. For
+    every recorded diagnostic gap the model did not turn into a task, return the operations task that closes
+    it (bounded by the policy limit), in the shape ``child_task`` expects. With no recorded gap at all, emit
+    one task to capture the evidence the report needed; never close an unreproducible item without follow-up."""
+    rep = m.get("reproduction")
+    if rep is None:
+        rep = m["reproduction"] = {}
+    gaps = list(rep.get("diagnostic_gaps") or [])
+    if not gaps:
+        gaps = ["no diagnostic gap was recorded: capture the scenario, state and evidence the reported defect needs"]
+        rep["diagnostic_gaps"] = gaps
+    covered = {t.get("gap") for t in proposed}
+    room = max(0, pin["policy"]["diagnostic_limit"] - len(m.get("diagnostics") or []) - len(proposed))
+    rank = pin["policy"]["ranks"]
+    a = assessment(pin["policy"], "operations", {
+        "impact": "indirect", "likelihood": "regular", "severity": "not-applicable",
+        "change_risk": "low", "reversibility": "readily-reversible", "cost_band": "s",
+        "priority": "normal", "source_trust": "reported-only", "evidence_strength": "static-reasoning",
+        "disposition": "assessed",
+        "value": "the next occurrence of this defect is diagnosable from the system's own output",
+        "basis": "the reproduce step could not settle this defect and named the missing evidence"})
+    need(a["priority"] in rank["priority"] and a["cost_band"] in rank["cost_band"], "unroutable fallback band")
+    tasks = []
+    for gap in [g for g in gaps if g not in covered][:room]:
+        short = " ".join(str(gap).split())
+        tasks.append({
+            "title": "Make the unreproducible defect observable: " + short[:80],
+            "description": ("Parent item could not be reproduced. Close the diagnostic gap so the next "
+                            "occurrence is reproducible: " + short),
+            "gap": gap,
+            "touchpoints": [],
+            "criteria": [{
+                "id": "c1-observable", "kind": "executable",
+                "check": "the system's own output (a log field, metric, error message or configured check) "
+                         "reports: " + short,
+                "expected": "the gap is closed: the next occurrence is reproducible from the system's output, "
+                            "without reporter-supplied evidence",
+                "artifact": "sofa output (log line, metric or check)"}],
+            "assessment": a})
+    return tasks
+
+
 def cursor_labels(issue):
     return [l for l in issue.get("labels", []) if l.startswith(("sofa:next-", "sofa:q-"))]
 
@@ -390,9 +500,30 @@ def project(store, iid, run, actor, trace, pin, out):
                 if out["decision"] == "duplicate":
                     original = store.issue(out["original"])
                     need(not original["metadata"]["sofa"].get("duplicate_of"), "original itself is a duplicate")
+                    # The source entries are bookkeeping an earlier projection persisted. Validate every one
+                    # before the first write, so a stale id surfaces as a named refusal with the item left
+                    # parked and retryable, not as an unnamed error after part of the chain has moved.
+                    for dup_id, dup_desc in m.get("duplicate_sources", {}).items():
+                        need(isinstance(dup_id, str) and isinstance(dup_desc, str) and resolvable(store, dup_id),
+                             "dangling duplicate_sources entry " + str(dup_id))
                     if (original["id"], "duplicates") not in edges(store, iid):
                         store.link(iid, original["id"], "duplicates")
-                    original["metadata"]["sofa"].setdefault("duplicate_sources", {})[iid] = item["description"]
+                    sources = original["metadata"]["sofa"].setdefault("duplicate_sources", {})
+                    sources[iid] = item["description"]
+                    # Collapse the chain: an item that duplicated this one now duplicates the canonical original,
+                    # so no item is ever left a duplicate of a duplicate. Its duplicate_sources entry moves to the
+                    # original and this item's own copy is dropped, so a replay merges the same keys instead of
+                    # growing a second, double-linked source graph.
+                    for dup_id, dup_desc in list(m.get("duplicate_sources", {}).items()):
+                        sources[dup_id] = dup_desc
+                        dupe = store.issue(dup_id)
+                        dupe["metadata"]["sofa"]["duplicate_of"] = original["id"]
+                        if (iid, "duplicates") in edges(store, dup_id):
+                            store.remove_link(dup_id, "duplicates", iid)
+                        if (original["id"], "duplicates") not in edges(store, dup_id):
+                            store.link(dup_id, original["id"], "duplicates")
+                        persist(store, dupe)
+                    m.pop("duplicate_sources", None)
                     persist(store, original)
                     m["duplicate_of"] = original["id"]
                     reason = "Duplicate of " + original["id"] + ": " + out["evidence"]
@@ -414,12 +545,22 @@ def project(store, iid, run, actor, trace, pin, out):
                 m["reproduction"] = out["reproduction"]
                 if out["status"] != "reproduced":
                     q, nxt = "unreproducible-defects", "diagnostic-coverage"
+            elif step == "bisect-blame":
+                m["blame"] = out
+            elif step == "assess-finding":
+                m["finding"] = out
             elif step == "diagnostic-coverage":
+                tasks = out.get("tasks") or []
+                if pin.get("process") == "unreproducible":
+                    # The model's proposals are not the only guarantee: every unreproducible defect leaves at
+                    # least one operations task that would have made it reproducible.
+                    tasks = [*tasks, *diagnostic_fallback(m, pin, tasks)]
                 m["diagnostics"] = [*m.get("diagnostics", []), *(child_task(
                     store, item, run, pin, t, criteria(t["criteria"]), t["assessment"], diagnostic=True)
-                    for t in out["tasks"])]
+                    for t in tasks)]
                 if q == "unreproducible-defects":
-                    reason = "Not reproduced: " + m["reproduction"]["reason"]
+                    rep = m.get("reproduction") or {}
+                    reason = "Not reproduced: " + (rep.get("reason") or "no failing test on the current revision")
             elif step.startswith("classify"):
                 a = m["assessment"] = out["assessment"]
                 m["disposition"] = a["disposition"]
@@ -465,7 +606,7 @@ def project(store, iid, run, actor, trace, pin, out):
         if pin["step"] in ("plan-tasks", "diagnostic-coverage"):
             from .decisions import release_task
             diag = pin["step"] == "diagnostic-coverage"
-            for tid in m["diagnostics" if diag else "planned_tasks"]:
+            for tid in m.get("diagnostics" if diag else "planned_tasks", []):
                 task = store.issue(tid)
                 if task["metadata"]["sofa"]["origin_run"] == run:
                     release_task(store, task, run, pin["policy"], "operations" if diag
