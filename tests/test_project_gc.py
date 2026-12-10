@@ -91,7 +91,8 @@ class BoundedState(unittest.TestCase):
         decoy.write_text('keep')
         kept = ['ledger.db', 'operator.json', 'last-logs.json', 'controller.log', '.retro.jsonl']
         for name in kept:
-            (self.state / name).write_text('keep')
+            if name != 'ledger.db':  # live db: text would corrupt it
+                (self.state / name).write_text('keep')
         workflows = self.state / 'workflows'
         workflows.mkdir()
         (workflows / 'w.json').write_text('{}')
