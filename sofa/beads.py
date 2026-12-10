@@ -3,10 +3,31 @@
 import ipaddress
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+
+# bd takes `--metadata` as a JSON argv element, but a single argv element is capped by the kernel (MAX_ARG_STRLEN,
+# ~128 KiB). The review records every finding into the task metadata, so it grows past that and the exec fails with
+# E2BIG ("Argument list too long"). bd reads `@file`, so a large metadata value is spilled to a file instead.
+_METADATA_ARG_CAP = 60000
+
+
+def _spill_metadata(args):
+    """Replace an oversized ``--metadata`` value with ``@file``; return the args and the file to delete, if any."""
+    args = list(args)
+    for index in range(len(args) - 1):
+        if args[index] == "--metadata" and len(args[index + 1]) > _METADATA_ARG_CAP:
+            handle = tempfile.NamedTemporaryFile("w", prefix="sofa-metadata-", suffix=".json", delete=False,
+                                                 encoding="utf-8")
+            with handle:
+                handle.write(args[index + 1])
+            args[index + 1] = "@" + handle.name
+            return args, Path(handle.name)
+    return args, None
 
 
 class BeadsError(RuntimeError):
@@ -71,8 +92,13 @@ class Beads:
                             label="sofa:q-" + queue, unassigned="true").get("claimed")
 
     def native(self, *args):
-        return subprocess.check_output(["bd", "-C", str(self.workspace), "--sandbox", "--actor", "sofa",
-                                        *args], text=True)
+        args, spilled = _spill_metadata(args)
+        try:
+            return subprocess.check_output(["bd", "-C", str(self.workspace), "--sandbox", "--actor", "sofa",
+                                            *args], text=True)
+        finally:
+            if spilled is not None:
+                spilled.unlink(missing_ok=True)
 
     def step_ready(self, queue, *, actor=None, priority=None, step=None):
         cursor = ["--label", "sofa:next-" + step] if step else ["--exclude-label", "sofa:step-pending"]

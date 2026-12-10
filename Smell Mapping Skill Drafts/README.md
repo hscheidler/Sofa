@@ -34,3 +34,11 @@ absent. A lower count is an indicator for investigation, not proof of improved
 design or of causation. Removed or unexamined code can also reduce observed
 counts. Save a baseline in a user-specified location when persistence is
 requested.
+
+## Skill wording
+
+A skill states the behaviour to produce, not the behaviour to avoid: naming a
+forbidden concept activates it, so a prohibition is kept only where the model has
+a default toward the act or the act is a safety or ownership boundary, and it is
+always paired with the positive alternative. The guideline and its research base
+are in [Process Skill Drafts/README.md](../Process%20Skill%20Drafts/README.md#negative-direction).

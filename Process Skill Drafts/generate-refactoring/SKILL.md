@@ -8,11 +8,11 @@ description: Turn code-quality statistics - duplication, dead or unused code, we
 Turn statistics over the code base (jscpd duplication, dependency-cruiser coupling,
 Stryker mutation score, dead-code counts from `gather-statistics`) into refactoring
 issues and tasks worth doing. The customer value is indirect: this is maintenance work,
-classified against the block's `indirect_criteria`. Do not perform the refactor here:
-the change belongs to implementation.
+classified against the block's `indirect_criteria`; the change itself belongs to
+implementation.
 
 The runner injects the statistics and the Project vocabulary block (cost bands, and the
-severity and risk `indirect_criteria`). Do not classify a level whose criteria carry no
+severity and risk `indirect_criteria`). Classify only a level whose criteria carry a
 rule.
 
 1. Judge the statistics against cost, not just presence. A duplication or dead-code
@@ -28,8 +28,8 @@ rule.
 3. Rank and cap: order the refactorings by cost removed against the budget classes, and
    stop at the cap. Filing every statistic as an issue is how maintenance work crowds the
    queue; the ones you leave are leads, recorded not filed.
-4. Do not file a refactoring that only restates an existing open issue or a defect already
-   filed: link it instead, so it is not counted twice.
+4. File a refactoring only when it is new work; where it restates an existing
+   open issue or a filed defect, link it instead, so it is not counted twice.
 
 Report a structured result: each refactoring as issue plus tasks with work description,
 criterion and check, its cost band and the cost-removed the decision rested on with the

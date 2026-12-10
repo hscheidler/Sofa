@@ -29,5 +29,16 @@ class OutputContractTests(unittest.TestCase):
         validate_report(value)
 
 
+    def test_classify_without_assessment_is_refused_by_name(self):
+        from sofa.ledger import Refused
+        from sofa.planning import checked_output
+        policy = {"ranks": {}, "severity": {}, "diagnostic_limit": 1}
+        item = {"metadata": {"sofa": {"work_class": "enhancement"}}}
+        with self.assertRaisesRegex(Refused, "assessment"):
+            checked_output({"step": "classify", "policy": policy}, item, {}, {})
+        with self.assertRaisesRegex(Refused, "assessment"):
+            checked_output({"step": "classify", "policy": policy}, item, {"assessment": []}, {})
+
+
 if __name__ == "__main__":
     unittest.main()

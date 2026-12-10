@@ -65,6 +65,70 @@ overlap the same file without a dependency, and criteria no verifier can
 check as defects in the skill. Cost, context size, and wall-clock time belong
 to the same experiment. See [2c. A/B Experiments for Skill Changes](../Requirements.md).
 
+## Negative direction
+
+A skill should state the behaviour to produce, not the behaviour to avoid. An
+instruction that names a behaviour — "do not X" — introduces X into the model's
+context, and the activation is often stronger than the suppression: the model
+attends to the forbidden concept more than to the negation. This is the
+**attentional white bear** or **ironic rebound**, the transformer analogue of
+Wegner's ironic process. It spends capacity on X and can make X more likely, so a
+prohibition with no default behind it buys nothing and costs attention.
+
+Negatives are not always wrong. A prohibition earns its place when the model
+already tends toward the act — a trained or agentic default — or when the act is
+a safety or ownership boundary the model cannot infer. There it does real work.
+The failure mode is the bare negative: one with no default behind it, or one that
+gives no positive alternative. A negative that only restates a positive already
+stated is dead weight.
+
+The evidence:
+
+- Wegner, Schneider, Carter & White (1987), [*Paradoxical effects of thought
+  suppression*](https://doi.org/10.1037/0022-3514.53.1.5) — the original
+  ironic-process result, in people.
+- [*Don't Think of the White Bear: Ironic Negation in Transformer Models Under
+  Cognitive Load*](https://arxiv.org/abs/2511.12381) (arXiv 2511.12381).
+- [*The Attentional White Bear Effect in Transformer Language
+  Models*](https://arxiv.org/abs/2605.28639) (arXiv 2605.28639).
+- Mann et al., *semantic gravity well* (ACL MWE 2026,
+  [2026.mwe-1.25](https://aclanthology.org/2026.mwe-1.25.pdf)) — violation
+  probability rises with the model's prior for the concept, so a negative is
+  weakest exactly when the model has no default and strongest when it does.
+- Practical syntheses agree a negative needs a positive alternative and
+  specificity, or it loses to the rest of the prompt.
+
+The guidelines:
+
+1. **State the product, not its absence.** "The product is the design; the code
+   change belongs to implementation" beats "Do not implement".
+2. **Keep a prohibition only where the model has a default toward the act** —
+   reward hacking, fabrication, over-reach — **or where it is a safety or
+   ownership boundary** the model cannot infer. Otherwise drop it.
+3. **Pair every retained prohibition with the positive alternative**, in the same
+   sentence or the next. Keep test integrity by naming what to do: "change the
+   test only where the plan says it must, and record every edit", beside "never
+   edit a test to make a check pass".
+4. **Name ownership for a boundary**, not just refusal: "delivery belongs to the
+   merge step" rather than "do not push or open a pull request".
+5. **Drop the tail that restates a positive already stated.** "…is unverifiable:
+   report it as such" needs no "never as passed".
+6. **Flip negated-copula aphorisms** to the affirmative: "no level switches it
+   off" → "every level keeps it on"; "unverified is not verified" → "verification
+   requires an executed check".
+7. **Prefer the positive fallback over a prohibition on a value**: "record
+   `unknown` when the evidence is silent" instead of "never invent likelihood".
+8. **Keep prohibitions out of the output contract.** The contract names only what
+   to produce.
+9. **Keep the load-bearing anti-cheat prohibitions** — test integrity,
+   diagnostics, sandbox, secrets. The model's default is exactly to weaken them,
+   and the concrete enumeration is what makes them stick; keep the positive
+   alternative visible within the same item.
+
+This is a judgment, not a measurable threshold, and it is evaluated like any
+other skill change: see [Evaluate rather than assume](#evaluate-rather-than-assume)
+above.
+
 ## Resolved against the process definition
 
 Decisions are recorded in [Process Definition.md](../Process%20Definition.md).

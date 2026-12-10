@@ -26,5 +26,5 @@ Choose a class from the runner's routable classes:
 Choose a disposition using the supplied project definitions. If different
 interpretations change the route, include the deciding question in the handover.
 If a missing check would decide it, identify the check. Return the runner's
-category-only result with evidence, retrospective and handover. Do not implement
-the item or assign severity, risk, cost or priority.
+category-only result with evidence, retrospective and handover; the item's
+severity, risk, cost and priority belong to the assessment step.

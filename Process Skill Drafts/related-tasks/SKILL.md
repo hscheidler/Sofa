@@ -6,9 +6,9 @@ description: Find open tasks the same change could solve before implementing one
 # Find related tasks
 
 Run before implementing one task. Decide which other open tasks this same
-change would also finish. Do not implement, do not change the code base, do
-not write the plan: the plan exists, and its touchpoints decide what this
-change can honestly cover.
+change would also finish. The plan exists, and its touchpoints decide what this
+change can honestly cover; implementation and plan-writing belong to other
+steps.
 
 The runner injects the Project vocabulary block: cost bands with their touchpoint
 criteria and budget class, and the risk level's effects. Batch against those.
@@ -60,9 +60,8 @@ If the block is missing, stop and report a configuration error.
    meet does not belong in the batch.
 
 6. Link the batch with the store's related link type, one entry per task, each
-   with the one-line reason it belongs. Links are per task, never one note for
-   the whole batch: if the runner splits the change later, the links must be
-   splittable too.
+   with the one-line reason it belongs. Links are per task, one entry each, so
+   if the runner splits the change later the links are splittable too.
 
 7. Estimate the batch: count the union's touchpoints and components against the
    bands, and state whether the band changed. Report any task you expected to
@@ -70,8 +69,7 @@ If the block is missing, stop and report a configuration error.
    up without re-searching.
 
 8. Record every other task you found but did not batch, with its queue and link
-   type, as a finding for the runner: work discovered during a step is filed,
-   not fixed and not dropped.
+   type, as a finding for the runner: work discovered during a step is filed.
 
 Return a structured result: the tasks batched with the reason each belongs and
 the criterion each is checked against, the candidates rejected with one reason

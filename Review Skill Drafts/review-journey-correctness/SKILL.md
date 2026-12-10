@@ -23,7 +23,7 @@ defects from pre-existing or unverified issues.
 4. Check available end-to-end and lower-level evidence for critical outcomes.
    Record inaccessible services, unspecified requirements, and untraced paths.
 
-Prioritize by user impact and likelihood; do not invent likelihood. Report
+Prioritize by user impact and likelihood; record `unknown` when the evidence is silent. Report
 each material finding with user scenario, expected and observed behavior,
 precise evidence across boundaries, consequence, confidence, and a fix or next
 investigation. End with the path checked and evidence gaps. Do not edit the

@@ -1,7 +1,11 @@
 """The validate-and-merge worker: perspective selection and the rework/merge/gate projection."""
+import io
+import json
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
 
-from sofa.promote import FINDING_KEYS, Promoter
+from sofa.promote import FINDING_KEYS, Promoter, refusal_body
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
           input_usd_per_token=2e-8, output_usd_per_token=2e-7, verifier_input_usd_per_token=4e-8,
@@ -9,12 +13,16 @@ OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.
 
 
 class FakeStore:
-    def __init__(self):
+    def __init__(self, issues=None):
         self.calls = []
+        self.issues = issues or {}
 
     def native(self, *args):
         self.calls.append(args)
         return "{}"
+
+    def issue(self, iid):
+        return self.issues[iid]
 
 
 def promoter(store=None):
@@ -23,6 +31,30 @@ def promoter(store=None):
 
 def item(next_step, labels):
     return {"id": "sofa-1", "labels": labels, "metadata": {"sofa": {"next_step": next_step}}}
+
+
+class RefusalBodyTests(unittest.TestCase):
+    def test_a_bytes_error_body_never_reaches_the_json_log(self):
+        p = Promoter.__new__(Promoter)
+        logged = []
+        p.log = lambda event, **kw: logged.append(json.dumps(kw))   # fails if bytes leak into the log
+        p.remote = lambda: {"host": "h", "owner": "o", "repo": "r"}
+        p.forge_token = lambda: "t"
+        p.api = lambda remote: "https://h/api/v1/repos/o/r"
+        exc = HTTPError("u", 405, "no", {}, io.BytesIO(b"conflict"))
+        with patch("sofa.promote.local_json", side_effect=exc):
+            self.assertFalse(p.merge_pull_request({"id": "sofa-1"}, 3))
+        self.assertIn("conflict", logged[0])
+
+        class Fake:
+            def read(self):
+                return b"\xff"
+        self.assertEqual(refusal_body(Fake()), "\ufffd")   # decoded, never raw bytes
+
+        class Text:
+            def read(self):
+                return "already text"
+        self.assertEqual(refusal_body(Text()), "already text")
 
 
 class PerspectiveTests(unittest.TestCase):
@@ -81,8 +113,8 @@ class ProjectionTests(unittest.TestCase):
         self.assertIn("sofa:q-failed-work", store.calls[-1])
 
 
-def finding(severity):
-    return {"attribution": "introduced", "location": "l", "scenario": "s", "expected": "e", "observed": "o",
+def finding(severity, attribution="introduced"):
+    return {"attribution": attribution, "location": "l", "scenario": "s", "expected": "e", "observed": "o",
             "evidence": "ev", "impact": "i", "likelihood": "regular", "evidence-strength": "confirmed-by-check",
             "source-trust": "confirmed-in-code", "severity": severity, "disposition": "assessed",
             "owner": "vscode", "fix": "f"}
@@ -92,14 +124,109 @@ def report(verdict, findings):
     return {"verdict": verdict, "change_risk": "low", "evidence": "x", "findings": findings}
 
 
-class SummarizeTests(unittest.TestCase):
-    def test_lgtm_with_only_minor_findings_stays_a_pass(self):
-        verdict, findings = promoter().summarize({"p": report("LGTM", [finding("minor")])}, ["p"])
-        self.assertEqual(verdict, "LGTM")
-        self.assertTrue(findings)                       # the follow-ups stay visible
+class DecisionTests(unittest.TestCase):
+    def test_no_findings_accepts(self):
+        self.assertEqual(promoter().decide({"p": report("LGTM", [])}, ["p"])[0], "accept")
 
-    def test_major_finding_downgrades_an_lgtm_to_reject(self):
-        self.assertEqual(promoter().summarize({"p": report("LGTM", [finding("major")])}, ["p"])[0], "reject")
+    def test_minor_findings_polish(self):
+        decision, in_scope, _out = promoter().decide({"p": report("LGTM", [finding("minor")])}, ["p"])
+        self.assertEqual(decision, "polish")
+        self.assertTrue(in_scope)                       # the follow-ups stay visible
+
+    def test_pre_existing_findings_are_out_of_scope(self):
+        decision, in_scope, out = promoter().decide(
+            {"p": report("LGTM", [finding("major", "pre-existing-unrelated")])}, ["p"])
+        self.assertEqual(decision, "accept")            # a pre-existing problem does not hold this PR
+        self.assertEqual(in_scope, {})
+        self.assertEqual(len(out), 1)
+
+    def test_scope_splits_in_scope_from_pre_existing(self):
+        decision, in_scope, out = promoter().decide(
+            {"p": report("LGTM", [finding("minor"), finding("major", "pre-existing-unrelated")])}, ["p"])
+        self.assertEqual(decision, "polish")            # only the in-scope minor drives the route
+        self.assertEqual(len(in_scope), 1)
+        self.assertEqual(len(out), 1)
+
+    def test_major_findings_rework(self):
+        self.assertEqual(promoter().decide({"p": report("LGTM", [finding("major")])}, ["p"])[0], "rework")
+
+    def test_unknown_findings_rework(self):
+        self.assertEqual(promoter().decide({"p": report("LGTM", [finding("unknown")])}, ["p"])[0], "rework")
+
+    def test_critical_findings_gate(self):
+        self.assertEqual(promoter().decide({"p": report("reject", [finding("critical")])}, ["p"])[0], "gate")
+
+    def test_a_reject_with_minor_findings_reworks_not_polishes(self):
+        self.assertEqual(promoter().decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "rework")
+
+    def test_a_first_review_never_escalates(self):
+        self.assertEqual(Promoter.review_convergence({}, {"a": finding("minor")}), (None, {}))
+
+    def test_a_growing_open_set_escalates(self):
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor"), "b": finding("minor")})
+        self.assertIn("grew from 1 to 2", reason)
+
+    def test_an_unaddressed_finding_gets_another_rework_first(self):
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}}
+        reason, survived = Promoter.review_convergence(previous, {"a": finding("minor")})
+        self.assertIsNone(reason)
+        self.assertEqual(survived["a"], 1)
+
+    def test_a_finding_that_survives_the_limit_escalates(self):
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}, "survived": {"a": 1}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor")})
+        self.assertIn("survived 2 rework rounds", reason)
+
+    def test_a_non_rework_previous_does_not_escalate(self):
+        self.assertEqual(Promoter.review_convergence({"decision": "polish", "findings": {"a": finding("minor")}},
+                                                     {"a": finding("minor")}), (None, {}))
+
+    def test_review_report_lists_the_findings_and_decision(self):
+        m = {"impl": {"adversarial_review": {"decision": "polish", "reviewers": ["review-behavior"],
+                                             "verdicts": {"review-behavior": "LGTM"},
+                                             "findings": {"k": finding("minor")}}}}
+        text = promoter().review_report(m, "polish")
+        self.assertIn("Sofa independent review", text)
+        self.assertIn("POLISH", text)
+        self.assertIn("minor", text)
+        self.assertIn("No new review", text)
+
+    def test_a_reject_carries_the_fix_not_a_signature(self):
+        findings = {"deadbeef": {"severity": "major", "location": "sofa/x.py:9", "scenario": "empty input",
+                                 "fix": "guard the empty case", "attribution": "introduced"}}
+        text = promoter().finding_summary(findings)
+        self.assertIn("major", text)
+        self.assertIn("sofa/x.py:9", text)
+        self.assertIn("guard the empty case", text)     # the fix, for the rework turn
+        self.assertNotIn("deadbeef", text)              # not the opaque signature key
+
+    def test_followup_title_uses_the_fix_not_the_location(self):
+        w = promoter()
+        task = {"id": "sofa-1", "title": "T"}
+        self.assertEqual(w.followup_title({"location": "a.py:1", "fix": "Add the missing assertion"}, task),
+                         "Add the missing assertion")   # no prefix; the origin is in the body/metadata
+        # a finding with no stated fix still gets a readable title, not the bare path
+        self.assertIn("a.py:7", w.followup_title({"location": "a.py:7", "fix": "none", "scenario": "none"}, task))
+
+    def test_the_report_pairs_each_followup_with_its_bead_title_and_id(self):
+        m = {"impl": {"adversarial_review": {
+            "decision": "accept", "findings": {},
+            "out_of_scope": {"k": finding("minor", "pre-existing-unrelated")},
+            "follow_ups": [{"id": "sofa-z", "title": "Review finding: Add the missing assertion"}]}}}
+        text = promoter().review_report(m, "accept")
+        self.assertIn("Add the missing assertion", text)
+        self.assertIn("sofa-z", text)
+
+    def test_the_report_separates_pre_existing_followups_from_this_change(self):
+        m = {"impl": {"adversarial_review": {
+            "decision": "accept", "reviewers": ["review-behavior"], "verdicts": {"review-behavior": "LGTM"},
+            "findings": {}, "out_of_scope": {"k": finding("minor", "pre-existing-unrelated")},
+            "follow_ups": ["sofa-x"]}}}
+        text = promoter().review_report(m, "accept")
+        self.assertIn("No findings about this change", text)
+        self.assertIn("sofa-x", text)                          # the filed bead is named
+        self.assertNotIn("No findings were recorded", text)    # not contradictory
 
     def test_finding_enums_are_normalized(self):
         f = promoter().finding({"attribution": "review-test-evidence", "severity": "banana", "location": "l"})
@@ -108,8 +235,31 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual(f["severity"], "unknown")
 
     def test_reject_without_a_finding_becomes_blocked(self):
-        self.assertEqual(promoter().summarize({"p": report("reject", [])}, ["p"])[0], "blocked")
-        self.assertEqual(promoter().summarize({"p": report("blocked", [])}, ["p"])[0], "blocked")
+        self.assertEqual(promoter().decide({"p": report("reject", [])}, ["p"])[0], "gate")
+        self.assertEqual(promoter().decide({"p": report("blocked", [])}, ["p"])[0], "gate")
+
+
+class WorkItemTests(unittest.TestCase):
+    def entry(self, *tasks):
+        return {"sofa-1": {"id": "sofa-1", "status": "open",
+                           "metadata": {"sofa": {"planned_tasks": list(tasks)}}}}
+
+    def test_the_last_task_closes_the_work_item(self):
+        store = FakeStore({**self.entry("t1", "t2"),
+                           "t1": {"id": "t1", "status": "closed"}, "t2": {"id": "t2", "status": "closed"}})
+        self.assertEqual(promoter(store).complete_parent({"id": "t2"}, {"parent": "sofa-1"}), "sofa-1")
+        self.assertEqual(store.calls[-1][:2], ("close", "sofa-1"))
+
+    def test_an_open_task_keeps_the_work_item_open(self):
+        store = FakeStore({**self.entry("t1", "t2"),
+                           "t1": {"id": "t1", "status": "closed"}, "t2": {"id": "t2", "status": "open"}})
+        self.assertIsNone(promoter(store).complete_parent({"id": "t1"}, {"parent": "sofa-1"}))
+        self.assertEqual(store.calls, [])
+
+    def test_an_unplanned_entry_is_left_alone(self):
+        store = FakeStore({"sofa-1": {"id": "sofa-1", "status": "open", "metadata": {"sofa": {}}}})
+        self.assertIsNone(promoter(store).complete_parent({"id": "t1"}, {"parent": "sofa-1"}))
+        self.assertEqual(store.calls, [])
 
 
 if __name__ == "__main__":

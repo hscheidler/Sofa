@@ -1,3 +1,9 @@
+"""Regression sensor for the planning deferral cap in sofa.controller.recover_planning_attempt.
+
+The test drives MAX_DEFERRALS transient refusals for one task and asserts that the last
+one holds the task for inspection instead of charging a retry; it pins the label strings,
+the notes wording and that no sofa:step: attempt label is written."""
+
 import json
 import tempfile
 import unittest
@@ -90,7 +96,7 @@ class DeferralCapTests(unittest.TestCase):
             stack.enter_context(patch('sofa.controller.state_dir', return_value=repo))
             stack.enter_context(patch('sofa.controller.activity'))
             stack.enter_context(patch('sofa.controller.bd', fake))
-            for k in range(1, 6):
+            for k in range(1, 7):
                 with self.subTest(pass_number=k):
                     fake.row.update(status='in_progress', assignee=PROJECT_ACTOR)
                     run = ledger.admit([_pin()])
@@ -101,10 +107,20 @@ class DeferralCapTests(unittest.TestCase):
                     self.assertTrue(reason.startswith(MODEL_UNAVAILABLE))
                     prefix = f'sofa:deferred:{NAME}:'
                     labels = [l for l in fake.row['labels'] if l.startswith(prefix)]
-                    self.assertEqual(labels, [prefix + str(k)])
-                    self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
-                    self.assertTrue(fake.row['notes'].endswith(
-                        f'deferred {k}/6; no retry charged'))
+                    # At MAX_DEFERRALS the cap branch adds sofa:needs-inspection instead of another
+                    # sofa:deferred label, and no attempt label (sofa:step:) is written.
+                    if k < 6:
+                        self.assertEqual(labels, [prefix + str(k)])
+                        self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
+                        self.assertTrue(fake.row['notes'].endswith(
+                            f'deferred {k}/6; no retry charged'))
+                    else:
+                        self.assertEqual(labels, [])
+                        self.assertIn('sofa:needs-inspection', fake.row['labels'])
+                        self.assertTrue(fake.row['notes'].endswith(
+                            'held after 6 deferrals; no retry charged'))
+                    self.assertFalse(
+                        any(l.startswith('sofa:step:') for l in fake.row['labels']))
 
 
 if __name__ == '__main__':

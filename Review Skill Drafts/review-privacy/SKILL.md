@@ -25,7 +25,7 @@ or exposed privacy risks from pre-existing or unverified issues.
    and defaults match the context. Do not assume consent is always required
    or claim legal compliance without established requirements and evidence.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 finding with data and processing scenario, expected and observed behavior,
 precise evidence, possible consequence, confidence, and a fix or next
 investigation. Do not reproduce personal data. End with lifecycle stages

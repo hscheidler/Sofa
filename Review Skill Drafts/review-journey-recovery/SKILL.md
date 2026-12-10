@@ -23,7 +23,7 @@ defects from pre-existing or unverified issues.
    understandable to users. Check cross-component diagnostics and relevant
    failure and recovery tests without assuming logs prove correctness.
 
-Prioritize by user impact and likelihood; do not invent likelihood. Report
+Prioritize by user impact and likelihood; record `unknown` when the evidence is silent. Report
 each material finding with failure sequence, expected and observed behavior,
 precise evidence, consequence, confidence, and a fix or next investigation.
 End with paths checked and evidence gaps. Do not trigger live failures or edit

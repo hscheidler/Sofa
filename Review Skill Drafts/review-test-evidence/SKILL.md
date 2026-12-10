@@ -25,7 +25,7 @@ gaps from pre-existing or unverified issues.
    or experiments for material gaps; consider mutation testing where feasible,
    not as a required coverage score.
 
-Prioritize by impact and likelihood; do not invent likelihood. Report each
+Prioritize by impact and likelihood; record `unknown` when the evidence is silent. Report each
 material gap with scenario, expected guarantee, precise evidence, consequence,
 confidence, and a specific test or next investigation. End with scope,
 scenarios checked, and unreviewed or unavailable evidence. Do not change

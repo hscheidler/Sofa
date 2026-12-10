@@ -9,7 +9,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sofa.ledger import Ledger, PROJECT_ACTOR, Refused, identity, units
-from sofa.runner import FIELDS, result, worktree
+from sofa.runner import FIELDS, internal_style, result, worktree
+
+
+class InternalStyleTests(unittest.TestCase):
+    def test_machine_steps_are_terse_and_review_text_is_not(self):
+        for step in ("implement", "protect-tests", "classify", "dedupe", "reproduce", "verify-done",
+                     "diagnostic-coverage"):
+            with self.subTest(step=step):
+                self.assertIn("caveman style", internal_style(step))
+        for step in ("adversarial-review", "review-prepare"):
+            with self.subTest(step=step):
+                self.assertEqual(internal_style(step), "")
 
 
 class WorktreeTests(unittest.TestCase):
@@ -51,6 +62,73 @@ class WorktreeTests(unittest.TestCase):
             sparse = Path(worktree(other, repo, revision, "b" * 32, source_file="TODO.md"))
             self.assertEqual(sparse, other / ("b" * 32))
             self.assertEqual({p.name for p in sparse.iterdir()}, {".git", "TODO.md"})
+
+    def test_symlinked_source_file_is_refused(self):
+        # A source file checked out as a symlink escapes the read-only worktree, so
+        # worktree() must refuse it even though the sparse content matches expected.
+        # TODO.md is the only sparse path in this fixture, so the refusal has to
+        # come from the symlink check that follows the sparse-content check.
+        # The fixture assumes a POSIX-like platform where git checks a mode-120000
+        # entry out as a real symlink; elsewhere the refusal is unreachable, so the
+        # test errors loudly instead of passing silently.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("fixture\n")
+            (repo / "TODO.md").symlink_to("README.md")
+            git("add", "README.md", "TODO.md")
+            git("commit", "-m", "fixture")
+            revision = git("rev-parse", "HEAD")
+            state = root / "state"
+            state.mkdir()
+            with self.assertRaisesRegex(Refused, "unsafe or changed category-only worktree"):
+                worktree(state, repo, revision, "c" * 32, source_file="TODO.md")
+
+
+class LedgerMigrationReportTests(unittest.TestCase):
+    def test_report_reads_old_ledger_and_ledger_migrates_error_columns(self):
+        from sofa.ledger import report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.sqlite"
+            db = sqlite3.connect(path)
+            try:
+                db.executescript(
+                    "CREATE TABLE pool(soft INTEGER,hard INTEGER,period INTEGER,paused TEXT,reset_at INTEGER);"
+                    "INSERT INTO pool VALUES(1,2,1,NULL,NULL);"
+                    "CREATE TABLE runs(id TEXT PRIMARY KEY,item TEXT,family TEXT,step TEXT,pin TEXT,"
+                    "period INTEGER,ceiling INTEGER,tokens INTEGER,iterations INTEGER,state TEXT,"
+                    "trace TEXT UNIQUE,output TEXT,report TEXT,timestamp TEXT DEFAULT CURRENT_TIMESTAMP);"
+                    "CREATE TABLE requests(id TEXT PRIMARY KEY,run TEXT,route TEXT,max_input INTEGER,"
+                    "max_output INTEGER,state TEXT,receipt TEXT UNIQUE,actual TEXT,input INTEGER,output INTEGER,cost INTEGER);"
+                    "CREATE TABLE events(at TEXT DEFAULT CURRENT_TIMESTAMP,kind TEXT,detail TEXT);"
+                    "INSERT INTO runs(id,item,step,state,trace) VALUES('run-1','item-1','implement','failed','trace-1');"
+                )
+                db.commit()
+            finally:
+                db.close()
+            before = report(path)
+            self.assertEqual((before["runs"][0]["error"], before["runs"][0]["error_class"]), (None, None))
+            Ledger(path)
+            check = sqlite3.connect(path)
+            try:
+                columns = {row[1] for row in check.execute("PRAGMA table_info(runs)")}
+            finally:
+                check.close()
+            self.assertIn("error", columns)
+            self.assertIn("error_class", columns)
+            after = report(path)
+            self.assertEqual((after["runs"][0]["error"], after["runs"][0]["error_class"]), (None, None))
 
 
 def model(name, free=False):
@@ -203,6 +281,25 @@ class AccountingTests(unittest.TestCase):
         with self.assertRaises(sqlite3.OperationalError):
             Ledger(self.path).admit([pin()])
         self.assertFalse(self.path.exists())
+
+    def test_a_reconciled_pause_clears_without_a_relaunch(self):
+        self.ledger.pause("unreconciled provider request")
+        self.assertEqual(self.ledger.paused_reason(), "unreconciled provider request")
+        self.assertTrue(self.ledger.clear_reconciled_pause())      # no pending request: reconciled
+        self.assertIsNone(self.ledger.paused_reason())
+        self.assertFalse(self.ledger.clear_reconciled_pause())     # nothing left to clear
+
+    def test_a_pause_with_a_pending_request_is_not_cleared(self):
+        run = self.ledger.admit([pin(ceiling=.1)])
+        self.ledger.begin_request(run, PRIMARY, 5, 5)
+        self.ledger.pause("unreconciled provider request")
+        self.assertFalse(self.ledger.clear_reconciled_pause())     # the spend is still unknown
+        self.assertEqual(self.ledger.paused_reason(), "unreconciled provider request")
+
+    def test_clear_leaves_a_different_pause_alone(self):
+        self.ledger.pause("budget-exhausted")
+        self.assertFalse(self.ledger.clear_reconciled_pause())
+        self.assertEqual(self.ledger.paused_reason(), "budget-exhausted")
 
     def test_structured_output_required(self):
         value = answer()
@@ -422,10 +519,15 @@ class AccountingTests(unittest.TestCase):
                     model.infer("request", extra, [], None)
             upstream.return_value = (data, {"x-litellm-model-id": "test"})
             self.assertEqual(model.infer("request", extra, [], None)[:4], ("receipt", extra, 4, 2))
-            for code in (429, 504):
+            # A rate limit, an upstream 5xx and a request timeout are all refusals before a completion:
+            # defer the model rather than fail the item. A client error still raises.
+            for code in (429, 500, 502, 503, 504, 408):
                 upstream.side_effect = HTTPError("http://fixture", code, "", {}, None)
-                with self.assertRaises(NotDispatched if code == 429 else HTTPError):
+                with self.assertRaises(NotDispatched):
                     model.infer("request", extra, [], None)
+            upstream.side_effect = HTTPError("http://fixture", 400, "", {}, None)
+            with self.assertRaises(HTTPError):
+                model.infer("request", extra, [], None)
 
     def test_daily_free_budget_429_is_recognized_and_zeroes_the_model_until_reset(self):
         import io
@@ -560,7 +662,8 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(controller.awake, [])
 
     def test_two_items_plan_at_once_up_to_the_worker_count(self):
-        # C4: one advance fills every free worker slot, and never more than the limit allows.
+        # C4: one advance fills every free worker slot, and never more than the limit allows. The total cap is
+        # the delivery workers plus the dedicated classifier worker(s).
         from sofa.controller import Controller
         folder = self.path.parent
         claims = iter([dict(id="item-1", title="first", labels=[]),
@@ -575,7 +678,8 @@ class AccountingTests(unittest.TestCase):
               patch("sofa.controller.activity"),
               patch("sofa.project_planner.health", return_value=("local", None, [], None)),
               patch("sofa.controller.subprocess.Popen")):
-            controller = Controller(folder, {"SOFA_MAX_WORKERS": "2", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            # 2 delivery slots + 1 classifier slot
+            controller = Controller(folder, {"SOFA_MAX_WORKERS": "3", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
             controller.advance()
             self.assertIn("item-1", controller.workers)
             self.assertIn("item-2", controller.workers)
@@ -588,12 +692,17 @@ class AccountingTests(unittest.TestCase):
         profile = {"scheduling": {"concurrency": {"per_project": 4}}}
         with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
               patch("sofa.profile.load_profile", return_value=(profile, {}))):
-            self.assertEqual(concurrency(Path("/project")), 4)
+            # delivery workers plus the dedicated classifier worker (default 1)
+            self.assertEqual(concurrency(Path("/project")), 5)
+        with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
+              patch("sofa.profile.load_profile",
+                    return_value=({"scheduling": {"concurrency": {"per_project": 4, "classifier": 1}}}, {}))):
+            self.assertEqual(concurrency(Path("/project")), 5)
         with (patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})),
               patch("sofa.profile.load_profile", side_effect=ValueError("profile unavailable"))):
-            self.assertEqual(concurrency(Path("/project")), 1)
+            self.assertEqual(concurrency(Path("/project")), 2)
         with patch("sofa.project_config.load_workflow", side_effect=ValueError("workflow unavailable")):
-            self.assertEqual(concurrency(Path("/project")), 1)
+            self.assertEqual(concurrency(Path("/project")), 2)
         self.assertEqual(Controller(Path("/project"), {}, {}).max_workers, 1)
         self.assertEqual(Controller(Path("/project"), {"SOFA_MAX_WORKERS": "0"}, {}).max_workers, 1)
 
@@ -633,6 +742,31 @@ class AccountingTests(unittest.TestCase):
             self.assertEqual(self.ledger.usage(run)[0]["state"], "pending")
             self.ledger.not_sent(req)
             self.ledger.cancel(run, "fixture completed")
+
+    def test_retire_and_cancel_store_optional_error_fields(self):
+        # Guard: retire_local_attempt/cancel accept keyword-only error/error_class and store them durably, and an
+        # omitted keyword preserves the previously stored value (COALESCE) instead of clearing it.
+        retired = self.ledger.admit([{**pin(routes=[FREE], ceiling=0), "claim_actor": PROJECT_ACTOR}])
+        self.ledger.retire_local_attempt(retired, "worker exited", error="timeout", error_class="provider")
+        row = self.ledger.get(retired)
+        self.assertEqual((row["state"], row["report"]), ("failed", "worker exited"))
+        self.assertEqual((row["error"], row["error_class"]), ("timeout", "provider"))
+
+        failed = self.ledger.admit([pin("implement", ceiling=.1)])
+        self.ledger.cancel(failed, "refused before inference", error="refused", error_class="gateway")
+        row = self.ledger.get(failed)
+        self.assertEqual((row["state"], row["report"]), ("failed", "refused before inference"))
+        self.assertEqual((row["error"], row["error_class"]), ("refused", "gateway"))
+
+        uncertain = self.ledger.admit([pin("implement", ceiling=.1)])
+        self.ledger.begin_request(uncertain, PRIMARY, 4, 4)
+        with self.assertRaisesRegex(Refused, "unreconciled"):
+            self.ledger.cancel(uncertain, "first report", error="unreconciled", error_class="provider")
+        with self.assertRaisesRegex(Refused, "unreconciled"):
+            self.ledger.cancel(uncertain, "second report")
+        row = self.ledger.get(uncertain)
+        self.assertEqual(row["report"], "second report")
+        self.assertEqual((row["error"], row["error_class"]), ("unreconciled", "provider"))
 
     def test_local_retirement_preserves_settled_usage_and_unrelated_blocks(self):
         run = self.ledger.admit([{**pin(routes=[FREE], ceiling=0), "claim_actor": PROJECT_ACTOR}])
@@ -937,7 +1071,9 @@ class AccountingTests(unittest.TestCase):
 
         route = {**FREE, "max_output_tokens": 16000}
         for durations in ([90, 150], [360]):
-            # First case: another round may no longer fit. Second: queued tool at the exact cutoff.
+            # A research round must not eat the final-answer reserve: after the first 90 s round only 270 s of
+            # research remain against a margin of 4x90+30, so the loop stops and asks for the final JSON object
+            # with the whole remaining 510 s. A 360 s round leaves the 240 s reserve untouched.
             clock = 1000
             requests = []
             run = self.ledger.admit([{**pin("separate-defects", routes=[route], iterations=8), "tokens": 20000}])
@@ -967,13 +1103,12 @@ class AccountingTests(unittest.TestCase):
                 _completion(self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Classify."}],
                             None, Path("fixture"), lambda event, **kw: results.append(kw["body"]), {}, 1600, 240)
             self.assertEqual([r[:2] for r in requests],
-                             [(True, 360), (True, 270), (False, 360)] if len(durations) == 2
+                             [(True, 360), (False, 510)] if len(durations) == 2
                              else [(True, 360), (False, 240)])
-            for i, (_, _, prompt) in enumerate(requests[:-1]):
-                self.assertIn(f"Time left in this step: {600-sum(durations[:i])} seconds", prompt)
-                self.assertIn("Stop research when 240 seconds remain", prompt)
-            self.assertIn(f"Time left in this step: {600-sum(durations)} seconds. Stop research", requests[-1][2])
-            self.assertEqual(len(results), len(durations))
+            self.assertIn("Research time left: 360 seconds", requests[0][2])
+            self.assertIn("Stop research", requests[-1][2])
+            self.assertIn(f"Time left in this step: {600 - durations[0]} seconds. Stop research", requests[-1][2])
+            self.assertEqual(len(results), 1)   # one research round ran its one tool call
             self.assertTrue(all(r["state"] == "settled" for r in self.ledger.usage(run)))
             self.ledger.complete(run, answer())
             self.ledger.published(run)

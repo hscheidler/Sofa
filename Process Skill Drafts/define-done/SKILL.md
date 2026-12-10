@@ -5,9 +5,9 @@ description: Define what done means for one work item - the design of the best s
 
 # Define done
 
-For one work item, decide what done means before anyone tries to achieve it. Do
-not implement, fix, or refactor: the acceptance tests you write are the sensor
-the implementation step works against, and the work is the next step's.
+For one work item, decide what done means before anyone tries to achieve it. The
+acceptance tests you write are the sensor the implementation step works against,
+and the implementation is the next step's.
 
 The runner injects the Project vocabulary block: risk levels with their
 criteria and effects, cost bands, and the project's configured build and test
@@ -16,7 +16,7 @@ criteria, stop and report a configuration error instead of choosing.
 
 1. Read the work item: its class, severity, risk, cost band, reproduction, and
    its links. Record what is already decided — the design, a criterion, an
-   existing failing test — and do not decide it again. A `done` block already
+   existing failing test — rather than deciding it again. A `done` block already
    on the item is the record of the last pass: read it, extend it, and say
    which field you changed.
 
@@ -27,8 +27,8 @@ criteria, stop and report a configuration error instead of choosing.
    pass. A design that cannot be checked against the code base is not a
    design: mark it unresolved and route the question to Ask a Human.
 
-3. Derive the criteria from the requirement, not from the symptom. Each one is
-   about the finished product, never about the change: "the reported scenario
+3. Derive the criteria from the requirement rather than the symptom. Each one is
+   about the finished product: "the reported scenario
    no longer produces the reported symptom", "this behaviour still holds after
    the change", "this function returns the documented range for these inputs".
    Order them so the cheapest check runs first.
@@ -58,10 +58,10 @@ criteria, stop and report a configuration error instead of choosing.
      test: an agent must not edit an acceptance test to make it pass, and the
      review step reports any edit to one
 
-6. Follow the risk level's effects for the acceptance set. Do not invent your own
-   scale. The block names exactly one switch for this step: `acceptance_tests_pre_implementation`.
+6. Follow the risk level's effects for the acceptance set; the block's scale is
+   the one to use. The block names exactly one switch for this step: `acceptance_tests_pre_implementation`.
    Write the pre-implementation acceptance tests only when that effect says true,
-   and never rank level names against each other — the keys are the switches.
+   and the keys are the switches, not a rank of the level names.
 
    The build rule is the same for every task at every level: the project's
    configured build, with every check its command enables (the static analyzer,
@@ -69,8 +69,8 @@ criteria, stop and report a configuration error instead of choosing.
    full unfiltered unit-test suite must pass on the candidate revision without a
    new compiler, analyzer or sanitizer diagnostic. Record the exact commands and
    what they enable. A change that "stops crashing" without that run is unproven:
-   the diagnostic is what shows whether the defect moved or hid, and no level may
-   turn this rule off.
+   the diagnostic is what shows whether the defect moved or hid, and every level
+   keeps this rule on.
 
 7. Bind the criteria to the tasks. Name which criterion each task in the plan
    can be checked against, and which criterion can only be checked at the end.

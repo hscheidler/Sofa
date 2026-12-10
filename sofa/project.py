@@ -20,6 +20,19 @@ from .intake import import_records, proposals
 from .ledger import Refused
 
 
+# sofa-78w.12 C8 route record - chosen route: keep the controller-local keepalive (sofa/controller.py,
+# Controller.keep_alive) and do NOT add `--proxied-server-idle-timeout 0` to this init argv. Route A is not
+# complete for this task: controller.diagnostics and controller.launch open the store with initialize=False, an
+# existing store is never re-initialized or rewritten here, and nothing rewrites .beads/metadata.json, so a flag
+# added below would reach only stores initialized after the change and would leave C9 (the proxy stays warm for
+# every supervised store) unmet without a metadata migration: at least high risk. The persistence check this rests
+# on needs bd and could not be run in this step, so it is a failed check, never an assumed fact: in a scratch repo
+# run this exact STORE_INIT argv, then read .beads/metadata.json for the key carrying --proxied-server-idle-timeout
+# (key name UNVERIFIED: read from the bd CLI, not from a recorded init or metadata read). Escalated, not narrowed.
+STORE_INIT = ("bd", "--sandbox", "init", "--stealth", "--non-interactive", "--skip-hooks", "--skip-agents",
+              "--proxied-server", "-p", "sofa")
+
+
 def command(repo, env, *args):
     if args[0] == "bd":
         p = subprocess.run(args, cwd=repo, env=env, text=True, timeout=120, capture_output=True)
@@ -56,8 +69,9 @@ def project_store(repo, env, *, initialize, progress=lambda msg: None, rollback=
             raise ValueError("no project issue database; run sofa init first")
         if (repo/".gitignore").is_symlink():
             raise ValueError("refusing to initialize Beads through a linked .gitignore")
-        subprocess.run(["bd", "--sandbox", "init", "--stealth", "--non-interactive", "--skip-hooks",
-                        "--skip-agents", "--proxied-server", "-p", "sofa"], cwd=repo, env=env, check=True, timeout=120)
+        # The init argv is STORE_INIT, defined at module level beside the sofa-78w.12 C8 route record: this line
+        # gains no --proxied-server-idle-timeout flag, and it only runs for a store that does not exist yet.
+        subprocess.run(list(STORE_INIT), cwd=repo, env=env, check=True, timeout=120)
     if not (store/"metadata.json").is_file():
         raise ValueError("incomplete or linked .beads database; refusing to reinitialize")
     def dolt_status():
@@ -102,22 +116,33 @@ def serving(repo, env):
     with tempfile.TemporaryDirectory(prefix="sofa-intake-") as temp:
         token = Path(temp)/"token"
         token.write_text(secrets.token_hex(32))
-        with subprocess.Popen(["bd", "--sandbox", "serve", "--addr", "127.0.0.1:0", "--auth-token-file", str(token)],
-                              cwd=repo, env=env, stdout=subprocess.PIPE, text=True) as service:
-            try:
-                if not select.select([service.stdout], [], [], 60)[0]:
-                    raise ValueError("timed out waiting for the project Beads service")
-                url = re.search(r"http://127\.0\.0\.1:\d+", service.stdout.readline())
-                if url is None:
-                    raise ValueError("Beads did not report a loopback endpoint")
-                yield Beads(url[0], token, repo)
-            finally:
-                service.terminate()
+        # bd serve writes its startup/request/shutdown lines to stderr on every command; keep them out of the
+        # user's terminal, but surface them if the service fails to come up (the bound address is on stdout).
+        with open(Path(temp)/"serve.log", "w+") as errors:
+            with subprocess.Popen(["bd", "--sandbox", "serve", "--addr", "127.0.0.1:0",
+                                   "--auth-token-file", str(token)],
+                                  cwd=repo, env=env, stdout=subprocess.PIPE, stderr=errors, text=True) as service:
                 try:
-                    service.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    service.kill()
-                    service.wait()
+                    if not select.select([service.stdout], [], [], 60)[0]:
+                        raise ValueError("timed out waiting for the project Beads service" + _serve_error(errors))
+                    url = re.search(r"http://127\.0\.0\.1:\d+", service.stdout.readline())
+                    if url is None:
+                        raise ValueError("Beads did not report a loopback endpoint" + _serve_error(errors))
+                    yield Beads(url[0], token, repo)
+                finally:
+                    service.terminate()
+                    try:
+                        service.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        service.kill()
+                        service.wait()
+
+
+def _serve_error(stream):
+    stream.flush()
+    stream.seek(0)
+    tail = stream.read()[-2000:].strip()
+    return (": " + tail) if tail else ""
 
 
 def file_issue(repo, env, title, description):

@@ -1,7 +1,7 @@
 """The profile-driven check runner: output parsing and pass/fail judgement."""
 import unittest
 
-from sofa.checks import counts, diagnostics, run
+from sofa.checks import counts, diagnostics, failures, run
 
 COMMANDS = [{"name": "lint", "cmd": "ruff check .", "expect": "exit-zero"},
             {"name": "types", "cmd": "mypy sofa", "expect": "exit-zero"},
@@ -24,9 +24,23 @@ class CheckTests(unittest.TestCase):
                          {"total": 12, "passed": 9, "failed": 3})
         self.assertIsNone(counts("no summary here"))
 
+    def test_failures_lists_the_failing_case_names(self):
+        text = "FAIL: test_x (tests.test_a.Fixture)\n\nRan 3 tests\nFAILED (failures=1)\n"
+        self.assertEqual(failures(text), ["test_x"])
+        self.assertEqual(failures("Ran 3 tests in 0.1s\nOK\n"), [])
+
     def test_diagnostics_ignore_ansi_and_read_ruff_and_mypy(self):
         self.assertEqual(diagnostics("\x1b[31msofa/x.py:3:1: E501 line too long\x1b[0m"), ["sofa/x.py:3:1: E501 line too long"])
         self.assertEqual(diagnostics("sofa/y.py:9: error: incompatible type"), ["sofa/y.py:9: error: incompatible type"])
+
+    def test_a_failed_check_with_no_named_diagnostic_keeps_the_output(self):
+        execute, _ = fake([(1, "invalid-syntax: Expected `:`, found `for`\n   --> sofa/beads.py:102:40\n"
+                               "    |\nFound 1 error.\n")])
+        report = run(".", COMMANDS[:1], execute=execute)
+        self.assertFalse(report["passed"])
+        diags = report["checks"][0]["diagnostics"]
+        self.assertTrue(diags)
+        self.assertTrue(any("invalid-syntax" in line for line in diags))
 
     def test_all_commands_must_run_and_pass(self):
         execute, calls = fake([(0, ""), (0, ""), (0, "Ran 5 tests in 0.1s\nOK\n")])
