@@ -9,7 +9,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sofa.ledger import Ledger, PROJECT_ACTOR, Refused, identity, units
-from sofa.runner import FIELDS, result, worktree
+from sofa.runner import FIELDS, internal_style, result, worktree
+
+
+class InternalStyleTests(unittest.TestCase):
+    def test_machine_steps_are_terse_and_review_text_is_not(self):
+        for step in ("implement", "protect-tests", "classify", "dedupe", "reproduce", "verify-done",
+                     "diagnostic-coverage"):
+            with self.subTest(step=step):
+                self.assertIn("caveman style", internal_style(step))
+        for step in ("adversarial-review", "review-prepare"):
+            with self.subTest(step=step):
+                self.assertEqual(internal_style(step), "")
 
 
 class WorktreeTests(unittest.TestCase):
