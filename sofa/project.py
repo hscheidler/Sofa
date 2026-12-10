@@ -32,6 +32,10 @@ from .ledger import Refused
 # Operator decision, 2026-12-10 (vscode): route A rejected; the controller-local keepalive is kept. sofa-78w.12 C3
 # ("Disable proxy idle exit in project_store init") therefore does not apply to this init argv, and STORE_INIT
 # below stays exactly as recorded: no --proxied-server-idle-timeout pair, no other change.
+# Pinned as a regression guard by tests/test_route_record_guard.py (RouteRecordTests): STORE_INIT must equal the
+# recorded tuple and must stay free of the idle-timeout flag. project_store runs subprocess.run(list(STORE_INIT)),
+# so any injected flag has to change this constant and turns that guard red. sofa/backup.py:99 init_store keeps
+# the flag at 0 for restoration, unrelated to this init argv (pinned by BackupInitStoreGuardTests).
 STORE_INIT = ("bd", "--sandbox", "init", "--stealth", "--non-interactive", "--skip-hooks", "--skip-agents",
               "--proxied-server", "-p", "sofa")
 
