@@ -55,23 +55,71 @@ def entry_queues(processes, planning):
     return {proc["in"] for proc in processes if proc["name"] in planning}
 
 
-def validate_profile(p, voc):
-    require((p["schema_version"], p["milestone"]) == (1, 1) and isinstance(p.get("project"), str) and p["project"],
-            "expected a project profile version 1")
-    project = p["project"]
-    checks = p["project_checks"][project]
+def require_check_block(checks, project):
+    """Require `checks` to be a well-formed `project_checks[project]` block.
+
+    One rule serves the load path (`validate_profile`) and the read path
+    (`project_check_commands`, `resolve_check_plan`), so the same data cannot
+    pass one and fail the other. The shape checks apply to every project; a
+    `chufu` block must additionally carry the one reviewed command contract, so
+    a caller-supplied profile cannot resolve a plan the reviewed contract
+    forbids. The messages are the reviewed ones.
+    """
     names = unique(checks["commands"], "check")
     require(names and checks["baseline"] and set(checks["baseline"]) <= names
             and all(isinstance(c.get("cmd"), str) and c["cmd"].strip() and c.get("expect")
                     for c in checks["commands"]), f"invalid {project} project checks")
+    if project != "chufu":
+        return
+    require(tuple((c["name"], c["cmd"], c["expect"]) for c in checks["commands"])
+            == (CHECKS[0], APPLICATION, CHECKS[1]), "candidate command contract changed")
+    commands = {c["name"]: c for c in checks["commands"]}
+    require(tuple((name, commands[name]["cmd"], commands[name]["expect"])
+                  for name in checks["baseline"]) == CHECKS,
+            "baseline command contract differs from reviewed M1 checks")
+
+
+def project_checks(p, project):
+    """Validate `p["project_checks"][project]` and return that block.
+
+    The returned mapping is the profile's own, not a copy; callers that keep it
+    use `project_check_commands`, which copies.
+    """
+    checks = p["project_checks"][project]
+    require_check_block(checks, project)
+    return checks
+
+
+def project_check_commands(p, project):
+    """The ordered `project_checks[project]` commands and baseline names.
+
+    Returns `(commands, baseline)`: the `{name, cmd, expect}` mappings in profile
+    file order and the baseline names in declared order. Both are independent
+    copies -- the list is new and every command mapping is copied -- so nothing
+    reachable through the result aliases mutable profile state.
+    """
+    checks = project_checks(p, project)
+    return [dict(c) for c in checks["commands"]], list(checks["baseline"])
+
+
+def resolve_check_plan(p):
+    """The ordered `(name, cmd, expect)` check plan of the profile's own project."""
+    commands, _ = project_check_commands(p, p["project"])
+    return [(c["name"], c["cmd"], c["expect"]) for c in commands]
+
+
+def validate_profile(p, voc):
+    require((p["schema_version"], p["milestone"]) == (1, 1) and isinstance(p.get("project"), str) and p["project"],
+            "expected a project profile version 1")
+    project = p["project"]
+    # One validation rule for the check block: `project_checks` runs the shape
+    # checks for every project and, for `chufu`, the reviewed command contract
+    # (`require_check_block`) as well -- so the load path here and the read path
+    # (`project_check_commands`, `resolve_check_plan`) cannot disagree, and
+    # `resolve_check_plan` cannot emit a plan this function would have rejected.
+    # The block itself is not needed here; only its validation is.
+    project_checks(p, project)
     if project == "chufu":
-        # The Chufu experiment binds one reviewed command contract; the runner executes exactly these.
-        commands = {c["name"]: c for c in checks["commands"]}
-        require(tuple((c["name"], c["cmd"], c["expect"]) for c in checks["commands"])
-                == (CHECKS[0], APPLICATION, CHECKS[1]), "candidate command contract changed")
-        require(tuple((name, commands[name]["cmd"], commands[name]["expect"])
-                      for name in checks["baseline"]) == CHECKS,
-                "baseline command contract differs from reviewed M1 checks")
         require(p["import"]["source"] == "TODO.md" and p["import"]["into"] == "internal-issues",
                 "M1 only imports TODO.md into internal-issues")
     elif p.get("import") is not None:

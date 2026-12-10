@@ -5,7 +5,8 @@ import json
 import unittest
 from pathlib import Path
 
-from sofa.profile import load_profile
+from sofa.baseline import APPLICATION, CHECKS
+from sofa.profile import load_profile, project_check_commands, resolve_check_plan
 from sofa.project_config import resolve_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,6 +71,48 @@ class ProfileTests(unittest.TestCase):
                     self.assertIn(queue, entry, f"{project}: internal-intake routes "
                                                 f"{work_class!r} to {queue!r} with no "
                                                 "planning entry step")
+
+    def test_project_check_commands_copies_every_command_mapping(self):
+        """The read path returns copies: neither the list nor the command
+        mappings it holds alias the loaded profile."""
+        p, _ = load_profile(name="sofa")
+        commands, baseline = project_check_commands(p, "sofa")
+        self.assertEqual(baseline, list(p["project_checks"]["sofa"]["baseline"]))
+        expected = [dict(c) for c in p["project_checks"]["sofa"]["commands"]]
+        commands[0]["cmd"] = "mutated"
+        commands.clear()
+        self.assertEqual(p["project_checks"]["sofa"]["commands"], expected)
+
+    def test_resolve_check_plan_reads_the_same_validated_block(self):
+        """The plan API and the copy API cannot drift: for each shipped profile
+        the plan is exactly the validated commands in file order."""
+        for name, project in (("sofa", "sofa"), ("mvp", "chufu")):
+            with self.subTest(name=name):
+                p, _ = load_profile(name=name)
+                commands, _ = project_check_commands(p, project)
+                self.assertEqual(resolve_check_plan(p),
+                                 [(c["name"], c["cmd"], c["expect"]) for c in commands])
+
+    def test_read_path_rejects_a_well_shaped_chufu_deviation(self):
+        """`project_checks` enforces the reviewed Chufu command tuple for a
+        caller-supplied profile too: one rule serves the load path and the read
+        path, so `resolve_check_plan` cannot emit a plan that `validate_profile`
+        would have rejected."""
+        p, _ = load_profile(name="mvp")
+        checks = p["project_checks"]["chufu"]
+        commands = [
+            {"name": "lint", "cmd": "python -m pytest", "expect": "exit 0"},
+            {"name": "unit-tests", "cmd": "python -m pytest", "expect": "exit 0"},
+            {"name": "types", "cmd": "python -m pytest", "expect": "exit 0"},
+        ]
+        self.assertNotEqual([(c["name"], c["cmd"], c["expect"]) for c in commands],
+                            [CHECKS[0], APPLICATION, CHECKS[1]])
+        checks["commands"] = commands
+        checks["baseline"] = [c["name"] for c in commands]
+        with self.assertRaises(ValueError):
+            resolve_check_plan(p)
+        with self.assertRaises(ValueError):
+            project_check_commands(p, "chufu")
 
 
 if __name__ == "__main__":
