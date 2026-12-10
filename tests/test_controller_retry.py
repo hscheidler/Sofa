@@ -65,6 +65,24 @@ class RetryLabelTest(unittest.TestCase):
         notes = argv[argv.index("--append-notes") + 1]
         self.assertIn("attempt 2/3", notes)
 
+    def test_repeated_failure_holds_at_attempt_three(self):
+        # c3-integer-unchanged: the repeated-failure scenario at
+        # tests/controller_conformance.py:216-224 reaches attempt 3/3 and the hold
+        # label. That file is excluded by the unit command's pattern, so the same
+        # expectation is pinned here at unit level: numeric suffix parsed as-is,
+        # count 3 of 3, held, notes carry "attempt 3/3".
+        row = {"id": "x", "status": "in_progress", "assignee": PROJECT_ACTOR,
+               "labels": ["sofa:retry:step-a:2"]}
+        argvs, events = release(row, repo=self.tmp.name)
+        argv = argvs[0]
+        self.assertIn(controller.HOLD, argv)
+        self.assertNotIn("sofa:retry:step-a:3", argv)
+        self.assertIn("--remove-label", argv)
+        self.assertIn("sofa:retry:step-a:2", argv)
+        notes = argv[argv.index("--append-notes") + 1]
+        self.assertIn("attempt 3/3", notes)
+        self.assertEqual([e["attempt"] for e in events if e["event"] == "issue.disposition"], [3])
+
     def test_ownership_guard_runs_before_parsing(self):
         row = {"id": "x", "status": "open", "assignee": "", "labels": ["sofa:retry:step-a:junk"]}
         argvs = []
