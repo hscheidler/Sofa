@@ -33,6 +33,15 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(diagnostics("\x1b[31msofa/x.py:3:1: E501 line too long\x1b[0m"), ["sofa/x.py:3:1: E501 line too long"])
         self.assertEqual(diagnostics("sofa/y.py:9: error: incompatible type"), ["sofa/y.py:9: error: incompatible type"])
 
+    def test_a_failed_check_with_no_named_diagnostic_keeps_the_output(self):
+        execute, _ = fake([(1, "invalid-syntax: Expected `:`, found `for`\n   --> sofa/beads.py:102:40\n"
+                               "    |\nFound 1 error.\n")])
+        report = run(".", COMMANDS[:1], execute=execute)
+        self.assertFalse(report["passed"])
+        diags = report["checks"][0]["diagnostics"]
+        self.assertTrue(diags)
+        self.assertTrue(any("invalid-syntax" in line for line in diags))
+
     def test_all_commands_must_run_and_pass(self):
         execute, calls = fake([(0, ""), (0, ""), (0, "Ran 5 tests in 0.1s\nOK\n")])
         report = run(".", COMMANDS, execute=execute)

@@ -73,6 +73,16 @@ def next_step(step):
     return ORDER[ORDER.index(step) + 1]
 
 
+def normalized_verdict(verdict, edits):
+    """The verdict is a label; the edits are the substance. A model that says protected but supplies guard
+    additions is doing protected-after-additions, and one that says additions with none is protected."""
+    if verdict == "protected" and edits:
+        return "protected-after-additions"
+    if verdict == "protected-after-additions" and not edits:
+        return "protected"
+    return verdict
+
+
 def verdict_of(value):
     """Fold a protection verdict's spelling onto the three the step accepts (a model rarely matches exactly)."""
     word = re.sub(r"[\s_]+", "-", str(value or "").strip().lower())
@@ -240,7 +250,12 @@ class Worker:
                                  "evidence the exact change that would make it pass. Use unverifiable only "
                                  "when the check needs evidence no step can produce, and name the missing "
                                  "evidence: an unverifiable criterion stops the task for a person, so never "
-                                 "use it to avoid deciding.")
+                                 "use it to avoid deciding."
+                                 "\nTest integrity: the acceptance set is the tests the protection step added; "
+                                 "adding them is intact. sensors-touched only when this implementation modified "
+                                 "or deleted an existing acceptance test relative to the protection commit — a "
+                                 "new test file is intact, and the diff to judge is the implement commit, not "
+                                 "the new test file.")
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
@@ -492,8 +507,8 @@ class Worker:
         return re.split(r"[:\s(]", raw.strip(), 1)[0].removeprefix("./").rstrip("/")
 
     def sources(self, tree, m):
-        raw = set(m.get("touchpoints", [])) | {g.get("path") for g in m.get("impl", {}).get("guards", [])
-                                               if isinstance(g, dict) and g.get("path")}
+        raw = set(m.get("touchpoints", [])) | set(m.get("source_paths", [])) | {
+            g.get("path") for g in m.get("impl", {}).get("guards", []) if isinstance(g, dict) and g.get("path")}
         out = {}
         for entry in raw:
             path = self.normalize_touchpoint(entry)
@@ -684,13 +699,7 @@ class Worker:
                 m["park_reason"] = text(out.get("evidence"), "unprotected evidence")
                 return None
             edits, guards = out.get("edits") or [], out.get("guards") or []
-            if verdict == "protected-after-additions" and not edits:
-                return self.correct(task, m, "verdict protected-after-additions needs the new guard edits; if the "
-                                             "guard already exists, return protected and reference its case",
-                                    nxt="protect-tests")
-            if verdict == "protected" and edits:
-                return self.correct(task, m, "verdict protected conflicts with the supplied guard edits; use "
-                                             "protected-after-additions", nxt="protect-tests")
+            verdict = normalized_verdict(verdict, edits)
             if edits:
                 guard_edits(edits)
                 before = self.git(tree, "rev-parse", "HEAD")
@@ -726,6 +735,15 @@ class Worker:
         if step == "implement":
             edits = out.get("edits") or []
             need(edits, "implement returned no edits")
+            allowed = {self.normalize_touchpoint(t) for t in m.get("touchpoints", [])}
+            outside = [e.get("path") for e in edits
+                       if allowed and self.normalize_touchpoint(str(e.get("path") or "")) not in allowed]
+            if outside:
+                # A model that "fixes" a failing test by editing a file outside its criteria can revert a
+                # recent main fix and loop check-build forever. Only the declared files are in scope.
+                return self.correct(task, m, "the edit(s) %s are outside the task's permitted files (%s); "
+                                             "implement only the linked criteria there"
+                                    % (", ".join(sorted(set(map(str, outside)))), ", ".join(sorted(allowed))))
             try:
                 self.write(tree, edits)
             except Refused as exc:
