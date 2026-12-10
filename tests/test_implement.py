@@ -1,8 +1,8 @@
 """The implementation worker: edit application, model routing, the step machine's cursor projection."""
 import unittest
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_cases, guard_edits, next_step,
-                            reproduction_verdict, safe_path, verdict_of)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, guard_cases, guard_edits, next_step,
+                            output_cap, reproduction_verdict, safe_path, verdict_of)
 from sofa.ledger import Refused
 from sofa.runner import result
 
@@ -136,6 +136,19 @@ class StepTests(unittest.TestCase):
             {"case": "tests.test_scheduling_order.DeclaredPlanningOrderGuard"},
             {"criterion": "c9", "case": None}]}}
         self.assertEqual(guard_cases(m), {"test_x", "test_a", "test_b", "DeclaredPlanningOrderGuard"})
+
+    def test_the_completion_budget_states_an_answer_reserve(self):
+        self.assertIn("65536 tokens total", budget_note(65536))
+        self.assertIn("16384 tokens for the final", budget_note(65536))
+        self.assertIn("8192 tokens for the final", budget_note(32768))
+        self.assertIn("2048 tokens for the final", budget_note(4096))
+
+    def test_a_task_may_raise_but_not_lower_its_output_cap(self):
+        route = {"max_output_tokens": 32768}
+        self.assertEqual(output_cap(route, {"impl": {"max_output_tokens": 65536}}), 65536)
+        self.assertEqual(output_cap(route, {"impl": {"max_output_tokens": 1000}}), 32768)
+        self.assertEqual(output_cap(route, {"impl": {"max_output_tokens": 10 ** 9}}), 32768)
+        self.assertEqual(output_cap(route, {}), 32768)
 
     def test_a_reproduction_must_be_collected_and_fail_on_its_own_case(self):
         green = {"passed": True, "checks": [{"name": "unit-tests", "passed": True, "failures": [],

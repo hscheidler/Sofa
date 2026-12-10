@@ -134,6 +134,24 @@ def guard_cases(m):
     return names
 
 
+def budget_note(cap):
+    """Tell a reasoning model how to split a completion budget it cannot count: the hard cap covers reasoning
+    plus answer, so state a reserve for the answer instead of equating the cap with the thinking allowance."""
+    reserve = min(16384, max(2048, cap // 4))
+    return ("Completion budget: %d tokens total, reasoning included. Keep at least %d tokens for the final "
+            "answer and stop reasoning before the total would run out; the final answer is mandatory." % (cap, reserve))
+
+
+def output_cap(route, m):
+    """A task whose change needs a long answer may declare more head-room than the operator's default. A
+    reasoning model can spend the whole budget before it writes anything, so the override may only raise the
+    cap; the ledger still reserves the declared maximum."""
+    override = (m.get("impl") or {}).get("max_output_tokens")
+    if isinstance(override, int) and 0 < override <= 262144:
+        return max(route["max_output_tokens"], override)
+    return route["max_output_tokens"]
+
+
 def reproduction_verdict(new_cases, report):
     """Judge one reproduction attempt from the executed checks: a trustworthy reproduction fails on the test
     that was just added. A test the runner never collected, or a suite that went red somewhere else, proves
@@ -209,10 +227,12 @@ class Worker:
         """
         from .project_planner import StaticModel
         route = self.route(step)
+        route = {**route, "max_output_tokens": output_cap(route, task["metadata"]["sofa"])}
         bundle = bundle_for_step(self.settings(), self.p, self.versions, self.stamp, self.pinned,
                                  process, step, self.op["owner"])
         bundle["routes"] = [route]
         bundle["delivery"] = True
+        bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
         if perspective:
             bundle["prompt"] += "\n" + bundle["perspectives"][perspective]
         if step == "verify-done":
@@ -489,6 +509,17 @@ class Worker:
         base = tree / "tests"
         return sorted(p.relative_to(tree).as_posix() for p in base.rglob("*.py")) if base.is_dir() else []
 
+    def changed_test_modules(self, tree, base):
+        """The unittest modules whose file changed since the task branched; a failing case in one of them is
+        the protection step's to repair, not the implementer's."""
+        if not base:
+            return set()
+        try:
+            changed = self.git(tree, "diff", "--name-only", base, "--", "tests").splitlines()
+        except Refused:
+            return set()
+        return {Path(path).stem for path in changed if path.endswith(".py")}
+
     def repo_files(self, tree):
         try:
             return self.git(tree, "ls-files").splitlines()[:2000]
@@ -522,6 +553,14 @@ class Worker:
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
             ctx["operator_answer"] = m["operator_answer"]
+        if m.get("parent") and step in ("verify-done", "implement"):
+            # A criterion may bind a decision recorded on the parent item rather than on this task.
+            try:
+                parent = self.store.issue(m["parent"])["metadata"]["sofa"]
+            except Exception:
+                parent = {}
+            if parent.get("operator_answer"):
+                ctx["parent_operator_answer"] = parent["operator_answer"]
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
         if step in ("protect-tests", "implement", "reproduce"):
@@ -580,8 +619,15 @@ class Worker:
                 report = self.run_checks(tree)
                 impl["last_check"] = report
                 if not report["passed"]:
-                    m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
-                    return self.project(task, m, None, parked=True)
+                    # A first protection must start from a green tree. A rework re-runs protection on a tree
+                    # that already carries the verifier's earlier tests; a red guard there is the verifier's
+                    # to repair, not a reason to park before it gets a turn.
+                    fresh = not impl.get("implement_head") and impl.get("head") in (None, impl.get("base"))
+                    if fresh:
+                        m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
+                        return self.project(task, m, None, parked=True)
+                    self.log("implement.protect_baseline_red", issue=task["id"],
+                             reason=self.diagnostics(report))
             output, run = self.model_turn(task, step, self.context(task, m, step, tree))
             nxt = self.apply_model_step(task, m, step, output, tree)
             parked = nxt is None
@@ -594,8 +640,13 @@ class Worker:
                 # A failing case that the protection step added belongs to that step: the implementer may not
                 # edit a sensor, so send the correction there instead of burning its turns on a test it cannot fix.
                 failures = {name for check in report["checks"] for name in (check.get("failures") or [])}
+                routed = bool(failures & guard_cases(m))
+                if not routed:
+                    changed = self.changed_test_modules(tree, impl.get("base"))
+                    routed = any(c.split(".")[0] in changed and c.split(".")[-1] in failures
+                                 for c in impl.get("test_inventory") or [])
                 nxt = self.correct(task, m, "check-build failed: " + self.diagnostics(report),
-                                   nxt="protect-tests" if failures & guard_cases(m) else "implement")
+                                   nxt="protect-tests" if routed else "implement")
                 parked = nxt is None
             else:
                 impl["test_inventory"] = self.test_inventory(tree)

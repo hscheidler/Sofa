@@ -55,14 +55,15 @@ class ReportTests(unittest.TestCase):
             beads=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
             internal=dict(ready_for_implementation=44, claimable=0, blocked=44, human_gate=1, reproduce=0,
                           in_progress=1, failed_work=19),
-            parked=[{"id": "sofa-abc", "title": "Add X",
+            parked=[{"id": "sofa-6d9a17aa2f05cb9a5b18517d6e3b745b", "title": "Add X",
                      "reason": "Correction limit 2 reached: check-build failed"}],
             outputs={"duplicate": 1}, failed=dict(transient=0, fatal=0, fatal_causes=[]), ledger={})
         text = render(data)
         self.assertIn("failed-work 19 (parked for operator review)", text)
         self.assertIn("44 labeled (0 claimable, 44 blocked)", text)
         self.assertIn("FAILED WORK (parked; their dependents wait)", text)
-        self.assertIn("sofa-abc", text)
+        self.assertIn("sofa-6d9a17aa2f05cb9a5b18517d6e3b745b", text)   # a copyable, full id
+        self.assertNotIn("sofa-6d9a17aa2f05cb9a5b1 ", text)
         self.assertIn("Correction limit 2 reached", text)
 
     def test_render_structures_queues_and_cost(self):
