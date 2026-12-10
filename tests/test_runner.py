@@ -427,6 +427,8 @@ class AccountingTests(unittest.TestCase):
         # reservation with a MODEL_UNAVAILABLE report, and the controller defers the issue without charging
         # the item a retry. This case asserts the 429 path only; the 401/403/404 NotDispatched branch in
         # StaticModel.infer is out of scope here and is recorded as an open question for Ask a Human.
+        # The label assertions below fail when the `if blocker and not forced:` defer branch in
+        # sofa/controller.py is disabled, so they pin that branch instead of passing vacuously.
         refusal = HTTPError("http://fixture", 429, "Too Many Requests", {}, None)
         model = StaticModel(dict(base="http://127.0.0.1:4700/v1", model=extra["model"], deployment="test",
                                  timeout=5))
@@ -459,6 +461,48 @@ class AccountingTests(unittest.TestCase):
         self.assertIn("no retry charged", note)
         self.assertNotIn("attempt 1/", note)
         self.assertEqual((ledger.get(run)["state"], ledger.usage(run)), ("failed", []))
+
+    def test_defer_branch_keeps_a_transient_refusal_off_the_retry_counter(self):
+        # C3 sensor, separately named so the inventory carries it: this case fails when the guard
+        # `if blocker and not forced:` in sofa/controller.py recover_planning_attempt is changed to
+        # `if False:`, because the mutation reports `sofa:retry:...:1` and drops ``sofa:deferred:...:1``.
+        # It pins the defer branch only; non-429 NotDispatched paths are not asserted here.
+        from urllib.error import HTTPError
+        from sofa.controller import recover_planning_attempt
+        from sofa.ledger import MODEL_UNAVAILABLE
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "internal-intake.separate-defects"
+        extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
+        run = ledger.admit([{**pin("separate-defects", item="refused", ceiling=0, routes=[extra]),
+                             "claim_actor": PROJECT_ACTOR, "classifier_slot": extra["model"],
+                             "process": "internal-intake", "version": "test"}])
+        ledger.defer_local_attempt(run, HTTPError("http://fixture", 429, "Too Many Requests", {}, None))
+        blocked = ledger.get(run)["report"]
+        self.assertTrue(blocked.startswith(MODEL_UNAVAILABLE))
+        with (patch("sofa.controller.state_dir", return_value=repo), patch("sofa.controller.activity"),
+              patch("sofa.controller.bd", side_effect=lambda repo, env, cmd, iid, *args:
+                    json.dumps([{"id": iid, "status": "in_progress", "assignee": PROJECT_ACTOR,
+                                 "labels": []}])) as bd):
+            outcome = recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}}, active=("refused", name))
+        self.assertEqual(outcome, ("step.deferred", blocked))
+        update, = [call for call in bd.call_args_list if call.args[2] == "update"]
+        flags = update.args[3:]
+        added = [value for flag, value in zip(flags, flags[1:]) if flag == "--add-label"]
+        removed = [value for flag, value in zip(flags, flags[1:]) if flag == "--remove-label"]
+        self.assertEqual(added, ["sofa:deferred:" + name + ":1"])
+        self.assertEqual(removed, [])
+        self.assertFalse(any(value.startswith("sofa:retry:") or value == "sofa:needs-inspection"
+                             for value in added + removed))
+        # Under the mutation `if blocker and not forced:` -> `if False:` the code reaches failed_issue, so
+        # these two assertions also fail: the update targets a retry label and an "attempt 1/3" note.
+        self.assertEqual(flags[0], "refused")  # the issue id this controller recovers
+        self.assertEqual(flags[-2], "--append-notes")
+        note = flags[-1]
+        self.assertIn("deferred 1/6", note)
+        self.assertIn("no retry charged", note)
+        self.assertNotIn("attempt 1/", note)
 
     def test_classifier_gateway_checks_deployment_and_distinguishes_rate_limits(self):
         from urllib.error import HTTPError

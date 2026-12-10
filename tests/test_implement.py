@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 
 from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, edit_in_scope, guard_cases, guard_edits,
-                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
+                            integrity_verdict, line_excerpt, next_step, normalized_verdict, output_cap,
+                            reproduction_verdict, safe_path, verdict_of)
 from sofa.ledger import Refused
 from sofa.runner import result
 
@@ -113,6 +114,13 @@ class StepTests(unittest.TestCase):
         self.assertEqual(w.normalize_touchpoint("tests/"), "tests")
         self.assertEqual(w.normalize_touchpoint("./sofa/x.py (new)"), "sofa/x.py")
 
+    def test_normalize_touchpoint_keeps_spaces_in_the_path(self):
+        w = worker()
+        self.assertEqual(w.normalize_touchpoint("Project Configuration/process.sofa.yaml:26-32"),
+                         "Project Configuration/process.sofa.yaml")
+        self.assertEqual(w.normalize_touchpoint("Project Configuration/process.sofa.yaml"),
+                         "Project Configuration/process.sofa.yaml")
+
     def test_known_case_accepts_the_forms_a_model_uses(self):
         inventory = ["tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing"]
         w = worker()
@@ -199,6 +207,8 @@ class StepTests(unittest.TestCase):
             self.assertTrue(edit_in_scope("sofa/profile.py", allowed, tree))
             self.assertTrue(edit_in_scope("tests/test_new.py", allowed, tree))        # a new sensor file
             self.assertFalse(edit_in_scope("tests/test_runner.py", allowed, tree))    # an existing outsider
+            spaced = {"Project Configuration/process.sofa.yaml"}
+            self.assertTrue(edit_in_scope("Project Configuration/process.sofa.yaml", spaced, tree))
 
     def test_related_tasks_may_only_name_offered_items(self):
         w, t = worker(), task("related-tasks")
@@ -339,6 +349,73 @@ class ReproduceProjectionTests(unittest.TestCase):
         state, argv = self.project(None)
         self.assertEqual(state, "parked")
         self.assertIn("sofa:q-failed-work", argv)
+
+
+class IntegrityTests(unittest.TestCase):
+    def test_only_new_test_files_is_intact(self):
+        self.assertEqual(integrity_verdict(""), "sensors-intact")
+        self.assertEqual(integrity_verdict("A\ttests/test_new.py"), "sensors-intact")
+        self.assertEqual(integrity_verdict("M\ttests/test_a.py"), "sensors-touched")
+        self.assertEqual(integrity_verdict("D\ttests/test_a.py"), "sensors-touched")
+        self.assertEqual(integrity_verdict("R100\ttests/a.py\ttests/b.py"), "sensors-touched")
+        self.assertEqual(integrity_verdict("A\ttests/x.py\nM\ttests/y.py"), "sensors-touched")
+
+    def test_the_runner_diffs_the_implement_commit_against_the_protection_commit(self):
+        import subprocess
+
+        def run(*args):
+            subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgSign=false",
+                            "-C", str(tree), *args], check=True, capture_output=True)
+
+        def head():
+            return subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            run("init", "-q")
+            (tree / "tests").mkdir()
+            (tree / "tests" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+            run("add", "-A")
+            run("commit", "-qm", "protect")
+            protection = head()
+            self.assertIsNone(worker().test_integrity(tree, None, protection))       # unknown boundary
+            (tree / "tests" / "test_new.py").write_text("y = 2\n", encoding="utf-8")  # new file only
+            run("add", "-A")
+            run("commit", "-qm", "implement")
+            implement = head()
+            self.assertEqual(worker().test_integrity(tree, protection, implement), "sensors-intact")
+            (tree / "tests" / "test_a.py").write_text("x = 3\n", encoding="utf-8")    # edit an existing sensor
+            run("add", "-A")
+            run("commit", "-qm", "rework")
+            self.assertEqual(worker().test_integrity(tree, implement, head()), "sensors-touched")
+
+
+class MutationHintTests(unittest.TestCase):
+    def test_line_excerpt_numbers_and_preserves_indentation(self):
+        content = "commands:\n      - name: lint\n        cmd: python -m ruff check .\n      - name: types\n"
+        self.assertEqual(line_excerpt(content, "p.yaml:2-3"),
+                         "2:       - name: lint\n3:         cmd: python -m ruff check .")
+        self.assertEqual(line_excerpt(content, "p.yaml:2"), "2:       - name: lint")
+        self.assertEqual(line_excerpt(content, "p.yaml").splitlines()[0], "1: commands:")
+        self.assertEqual(len(line_excerpt(content, "p.yaml", limit=2).splitlines()), 2)
+
+    def test_line_excerpt_clamps_a_range_past_the_file(self):
+        content = "\n".join("l%d" % i for i in range(1, 31))
+        self.assertEqual(line_excerpt(content, "p.yaml:99"), "30: l30")
+        self.assertEqual(line_excerpt(content, "p.yaml:30-99"), "30: l30")
+
+    def test_a_failed_preimage_echoes_the_declared_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "Project Configuration").mkdir()
+            (tree / "Project Configuration" / "process.yaml").write_text(
+                "checks:\n      - name: lint\n        cmd: python -m ruff check .\n", encoding="utf-8")
+            guard = {"path": "Project Configuration/process.yaml:2-3"}
+            hint = worker().mutation_hint(tree, guard, {"path": "Project Configuration/process.yaml"})
+            self.assertIn("2:       - name: lint", hint)
+            self.assertIn("3:         cmd: python -m ruff check .", hint)
+            self.assertEqual(worker().mutation_hint(tree, guard, {"path": "missing.py"}), "")
 
 
 if __name__ == "__main__":
