@@ -77,8 +77,8 @@ class Beads:
         # the subcommand. The required set is unchanged, so a store that only serves the documented operations
         # still constructs.
         self.capabilities = frozenset(context["capabilities"])
-        # Cached removal probe: not asked yet. Two plain flags rather than a `None` sentinel, so the
-        # attribute is never inferred as `None` and a later True/False is a type-correct assignment.
+        # Cached removal probe: not asked yet. Two plain flags rather than a `None` sentinel keep the
+        # inferred attribute type boolean, so a later True/False assignment stays type-correct.
         self._removal_known = False
         self._removal = False
 
@@ -155,10 +155,14 @@ class Beads:
                 # The executable here refuses the subcommand while the store advertises the removal: ask the
                 # store that already answered, instead of reporting a question the store has settled.
                 return self._remove_over_http(dependent, prerequisite, kind)
-            # The operation exists here (removal_available() said so), so a refusal is about this edge: name the
-            # triple and the exit, and never report a real failure as the absence of the operation.
-            raise ValueError("bd dep remove refused %s -> %s (%s), exit %s: %s; the edge is still recorded, so "
-                             "a re-point must stop here instead of treating it as removed"
+            # The operation exists here (removal_available() said so), so a non-zero exit is about this edge: name
+            # the triple and the exit, and never report a real failure as the absence of the operation. No edge
+            # state is read on this path, so the message may not claim the edge is still recorded: an absent edge
+            # (a retried or concurrently removed re-point) exits non-zero too, and a false state claim would start
+            # recovery from a wrong statement about the store.
+            raise ValueError("bd dep remove failed for %s -> %s (%s), exit %s: %s; the removal did not succeed, "
+                             "so the edge may or may not still be recorded: verify current edge state with "
+                             "dependencies.list before retrying, and never treat this as removed"
                              % (dependent, prerequisite, kind, code, detail)) from exc
 
     # One constant for the subcommand: the probe's answer only means something when it probes the subcommand
@@ -178,7 +182,13 @@ class Beads:
         return any(name in getattr(self, "capabilities", frozenset()) for name in self.REMOVAL_CAPABILITIES)
 
     def _remove_over_http(self, dependent, prerequisite, kind):
-        """Remove the named edge through the advertised operation, with the same edge triple `link` sends."""
+        """Remove the named edge through the advertised operation, with the same edge triple `link` sends.
+
+        The body mirrors `dependencies:add` because no reachable store here serves a removal: the pinned 1.3.4
+        context advertises none, so this shape is unverified against one that does. A rejected request raises
+        `BeadsError` with the HTTP status and problem code, so an unsupported shape fails loudly and never
+        passes for a removed edge; capturing that operation's real contract is the open follow-up item.
+        """
         edge = self._edge(dependent, prerequisite, kind)
         return self.request("POST", self.REMOVAL_HTTP, {"actor": "sofa", "edges": [edge]})
 
