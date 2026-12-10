@@ -1,6 +1,8 @@
 """Install the project CLI (Linux). No project data or services are created."""
 
 import argparse
+import os
+import sys
 from importlib import metadata
 from pathlib import Path
 
@@ -72,7 +74,13 @@ def package_files(source):
     return [(source / destination, destination) for destination in destinations]
 
 
-def install(source, prefix):
+def install(source, prefix, home=None):
+    """Write the CLI and its data under prefix, then link bd and dolt.
+
+    home is the directory whose .sofa/tools tree supplies bd and dolt, so a
+    caller can keep the run independent of host state; it defaults to the
+    invoking user's home directory.
+    """
     lib = prefix / "libexec/sofa"
     share = prefix / "share/sofa"
 
@@ -135,6 +143,97 @@ def install(source, prefix):
     put(source / "defaults/planner-timing.json", share / "models/planner-timing.json")
     put(source / "gateway/strata.yaml", share / "gateway/strata.yaml")
     put(source / "bin/sofa", prefix / "bin/sofa", 0o755, lf=True)
+    link_tools(prefix, home)
+
+
+def _note(message):
+    """Write one diagnostic line to stderr; a skip never aborts the install."""
+    print(f"install: {message}", file=sys.stderr)
+
+
+def _version_key(version):
+    """Return a sortable key for a version directory name such as 1.10.0.
+
+    A part with no digits keys as -1 and sorts below any numeric version, and
+    digits within a part are stripped and concatenated ("0-rc1" keys as 1).
+    """
+    key = []
+    for part in version.split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        key.append(int(digits) if digits else -1)
+    return key
+
+
+def link_tools(prefix, home=None):
+    """Link the newest bd and dolt from <home>/.sofa/tools into <prefix>/bin.
+
+    Only bd and dolt are linked. A tool that is not installed is skipped, a
+    regular file already at the link path is left alone, any other existing
+    entry at the link path (such as a directory) is left alone as well, and a
+    symlink that points at another version is repointed at the newest one.
+    """
+    try:
+        base = Path(home).expanduser() if home is not None else Path.home()
+        # An explicit home is made absolute: symlink_to stores its target
+        # verbatim, so a relative home would write a relative target that
+        # resolves against <prefix>/bin instead of the caller's CWD.
+        root = (base.resolve() if home is not None else base) / ".sofa" / "tools"
+    except (OSError, RuntimeError) as exc:
+        # No resolvable home directory means no tool tree to link from; the
+        # core install must still complete. This keeps install() independent
+        # of host HOME state (the C8 regression sensor calls install() without
+        # a patched HOME).
+        _note(f"skipping bd/dolt links: no usable tool root ({exc})")
+        return
+    bin_dir = prefix / "bin"
+    for name in ("bd", "dolt"):
+        installed = root / name
+        try:
+            if not installed.is_dir():
+                continue
+            candidates = [d for d in installed.iterdir() if (d / name).is_file()]
+        except OSError as exc:
+            # An unreadable tool tree is treated like an absent tool: skip it
+            # instead of aborting an install whose core outputs are written.
+            _note(f"skipping {name}: tool tree unreadable ({exc})")
+            continue
+        if not candidates:
+            continue
+        newest = max(candidates, key=lambda d: (_version_key(d.name), d.name))
+        target = newest / name
+        link = bin_dir / name
+        if link.is_symlink():
+            try:
+                if link.resolve() == target.resolve():
+                    continue
+            except (OSError, RuntimeError):
+                # A looping or dangling symlink cannot be resolved to compare:
+                # Path.resolve() raises OSError on a realpath implementation
+                # and RuntimeError on the older pathlib one. Either way the
+                # entry names the wrong version, so fall through and repoint
+                # it below, exactly as C4 repoints a stale link. install()
+                # must not abort after its core outputs are written, and the
+                # repair must not depend on re-running install().
+                pass
+        elif link.exists():
+            # A directory or other non-regular entry owns the name; leave it
+            # and say so, so an unlinked tool is never a silent exit 0.
+            _note(f"skipping {link}: exists and is not a symlink")
+            continue
+        try:
+            bin_dir.mkdir(parents=True, exist_ok=True)
+            staged = link.with_name(f".{link.name}.new")
+            if staged.is_symlink() or staged.exists():
+                staged.unlink()
+            staged.symlink_to(target)
+            # Replace atomically: a concurrent install or a crash mid-swap
+            # leaves either the old link or the new one, never neither, and
+            # the staged name carries the change so os.replace cannot miss.
+            os.replace(staged, link)
+        except OSError as exc:
+            # Re-running install() repairs this, exactly as C6 repairs an
+            # absent tool; the core outputs are already written.
+            _note(f"skipping {link}: link could not be written ({exc})")
 
 
 if __name__ == "__main__":

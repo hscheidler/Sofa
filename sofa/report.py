@@ -107,8 +107,10 @@ def build(store, ledger_path, log_dir, project):
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
     closed = [r for r in entries if r["status"] == "closed"]
-    parked = [r for r in issues if "sofa:q-failed-work" in _labels(r)]
-    queued = [r for r in issues if "sofa:q-ready-for-implementation" in _labels(r) and r["status"] == "open"]
+    parked = [r for r in issues
+              if "sofa:q-failed-work" in _labels(r) or _meta(r).get("next_step") == "parked"]
+    queued = [r for r in issues if "sofa:q-ready-for-implementation" in _labels(r)]
+    queued_in_progress = sum(1 for r in queued if r["status"] == "in_progress")
     try:
         offered = json.loads(store.native("ready", "--type", "task", "--label", "sofa:q-ready-for-implementation",
                                           "--unassigned", "--limit", "0", "--json")) or []
@@ -125,7 +127,8 @@ def build(store, ledger_path, log_dir, project):
         internal=dict(
             ready_for_implementation=len(queued),
             claimable=claimable,
-            blocked=(len(queued) - claimable) if claimable is not None else None,
+            blocked=((len(queued) - queued_in_progress - claimable)
+                     if claimable is not None else None),
             human_gate=sum(1 for r in issues if "sofa:waiting" in _labels(r)),
             reproduce=sum(1 for r in entries if _meta(r).get("next_step") == "reproduce"),
             failed_work=len(parked),
@@ -173,7 +176,7 @@ def render(data):
         "  " + _pairs(data["input_queues"]),
         "",
         "INTERNAL QUEUES (work waiting)",
-        "  ready-for-implementation %s%s   human-gate %s   reproduce %s   in a step %s" % (
+        "  ready-for-implementation %s labeled%s   human-gate %s   reproduce %s   in a step %s" % (
             internal["ready_for_implementation"],
             (" (%s claimable, %s blocked)" % (internal["claimable"], internal["blocked"])
              if internal.get("claimable") is not None else ""),
@@ -187,7 +190,7 @@ def render(data):
     parked = data.get("parked") or []
     if parked:
         lines += ["FAILED WORK (parked; their dependents wait)",
-                  *["  %-24s %s — %s" % (p["id"][:24], p["title"], p["reason"]) for p in parked[:12]]]
+                  *["  %-36s %s — %s" % (p["id"], p["title"], p["reason"]) for p in parked[:12]]]
         if len(parked) > 12:
             lines.append("  ... and %d more parked items" % (len(parked) - 12))
         lines.append("")

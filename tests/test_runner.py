@@ -9,7 +9,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sofa.ledger import Ledger, PROJECT_ACTOR, Refused, identity, units
-from sofa.runner import FIELDS, result, worktree
+from sofa.runner import FIELDS, internal_style, result, worktree
+
+
+class InternalStyleTests(unittest.TestCase):
+    def test_machine_steps_are_terse_and_review_text_is_not(self):
+        for step in ("implement", "protect-tests", "classify", "dedupe", "reproduce", "verify-done",
+                     "diagnostic-coverage"):
+            with self.subTest(step=step):
+                self.assertIn("caveman style", internal_style(step))
+        for step in ("adversarial-review", "review-prepare"):
+            with self.subTest(step=step):
+                self.assertEqual(internal_style(step), "")
 
 
 class WorktreeTests(unittest.TestCase):
@@ -1009,7 +1020,9 @@ class AccountingTests(unittest.TestCase):
 
         route = {**FREE, "max_output_tokens": 16000}
         for durations in ([90, 150], [360]):
-            # First case: another round may no longer fit. Second: queued tool at the exact cutoff.
+            # A research round must not eat the final-answer reserve: after the first 90 s round only 270 s of
+            # research remain against a margin of 4x90+30, so the loop stops and asks for the final JSON object
+            # with the whole remaining 510 s. A 360 s round leaves the 240 s reserve untouched.
             clock = 1000
             requests = []
             run = self.ledger.admit([{**pin("separate-defects", routes=[route], iterations=8), "tokens": 20000}])
@@ -1039,13 +1052,12 @@ class AccountingTests(unittest.TestCase):
                 _completion(self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Classify."}],
                             None, Path("fixture"), lambda event, **kw: results.append(kw["body"]), {}, 1600, 240)
             self.assertEqual([r[:2] for r in requests],
-                             [(True, 360), (True, 270), (False, 360)] if len(durations) == 2
+                             [(True, 360), (False, 510)] if len(durations) == 2
                              else [(True, 360), (False, 240)])
-            for i, (_, _, prompt) in enumerate(requests[:-1]):
-                self.assertIn(f"Time left in this step: {600-sum(durations[:i])} seconds", prompt)
-                self.assertIn("Stop research when 240 seconds remain", prompt)
-            self.assertIn(f"Time left in this step: {600-sum(durations)} seconds. Stop research", requests[-1][2])
-            self.assertEqual(len(results), len(durations))
+            self.assertIn("Research time left: 360 seconds", requests[0][2])
+            self.assertIn("Stop research", requests[-1][2])
+            self.assertIn(f"Time left in this step: {600 - durations[0]} seconds. Stop research", requests[-1][2])
+            self.assertEqual(len(results), 1)   # one research round ran its one tool call
             self.assertTrue(all(r["state"] == "settled" for r in self.ledger.usage(run)))
             self.ledger.complete(run, answer())
             self.ledger.published(run)

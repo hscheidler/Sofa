@@ -73,6 +73,16 @@ def next_step(step):
     return ORDER[ORDER.index(step) + 1]
 
 
+def normalized_verdict(verdict, edits):
+    """The verdict is a label; the edits are the substance. A model that says protected but supplies guard
+    additions is doing protected-after-additions, and one that says additions with none is protected."""
+    if verdict == "protected" and edits:
+        return "protected-after-additions"
+    if verdict == "protected-after-additions" and not edits:
+        return "protected"
+    return verdict
+
+
 def verdict_of(value):
     """Fold a protection verdict's spelling onto the three the step accepts (a model rarely matches exactly)."""
     word = re.sub(r"[\s_]+", "-", str(value or "").strip().lower())
@@ -132,6 +142,24 @@ def guard_cases(m):
             if part:
                 names.add(part)
     return names
+
+
+def budget_note(cap):
+    """Tell a reasoning model how to split a completion budget it cannot count: the hard cap covers reasoning
+    plus answer, so state a reserve for the answer instead of equating the cap with the thinking allowance."""
+    reserve = min(16384, max(2048, cap // 4))
+    return ("Completion budget: %d tokens total, reasoning included. Keep at least %d tokens for the final "
+            "answer and stop reasoning before the total would run out; the final answer is mandatory." % (cap, reserve))
+
+
+def output_cap(route, m):
+    """A task whose change needs a long answer may declare more head-room than the operator's default. A
+    reasoning model can spend the whole budget before it writes anything, so the override may only raise the
+    cap; the ledger still reserves the declared maximum."""
+    override = (m.get("impl") or {}).get("max_output_tokens")
+    if isinstance(override, int) and 0 < override <= 262144:
+        return max(route["max_output_tokens"], override)
+    return route["max_output_tokens"]
 
 
 def reproduction_verdict(new_cases, report):
@@ -209,10 +237,12 @@ class Worker:
         """
         from .project_planner import StaticModel
         route = self.route(step)
+        route = {**route, "max_output_tokens": output_cap(route, task["metadata"]["sofa"])}
         bundle = bundle_for_step(self.settings(), self.p, self.versions, self.stamp, self.pinned,
                                  process, step, self.op["owner"])
         bundle["routes"] = [route]
         bundle["delivery"] = True
+        bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
         if perspective:
             bundle["prompt"] += "\n" + bundle["perspectives"][perspective]
         if step == "verify-done":
@@ -220,7 +250,12 @@ class Worker:
                                  "evidence the exact change that would make it pass. Use unverifiable only "
                                  "when the check needs evidence no step can produce, and name the missing "
                                  "evidence: an unverifiable criterion stops the task for a person, so never "
-                                 "use it to avoid deciding.")
+                                 "use it to avoid deciding."
+                                 "\nTest integrity: the acceptance set is the tests the protection step added; "
+                                 "adding them is intact. sensors-touched only when this implementation modified "
+                                 "or deleted an existing acceptance test relative to the protection commit — a "
+                                 "new test file is intact, and the diff to judge is the implement commit, not "
+                                 "the new test file.")
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
@@ -472,8 +507,8 @@ class Worker:
         return re.split(r"[:\s(]", raw.strip(), 1)[0].removeprefix("./").rstrip("/")
 
     def sources(self, tree, m):
-        raw = set(m.get("touchpoints", [])) | {g.get("path") for g in m.get("impl", {}).get("guards", [])
-                                               if isinstance(g, dict) and g.get("path")}
+        raw = set(m.get("touchpoints", [])) | set(m.get("source_paths", [])) | {
+            g.get("path") for g in m.get("impl", {}).get("guards", []) if isinstance(g, dict) and g.get("path")}
         out = {}
         for entry in raw:
             path = self.normalize_touchpoint(entry)
@@ -488,6 +523,17 @@ class Worker:
     def test_files(self, tree):
         base = tree / "tests"
         return sorted(p.relative_to(tree).as_posix() for p in base.rglob("*.py")) if base.is_dir() else []
+
+    def changed_test_modules(self, tree, base):
+        """The unittest modules whose file changed since the task branched; a failing case in one of them is
+        the protection step's to repair, not the implementer's."""
+        if not base:
+            return set()
+        try:
+            changed = self.git(tree, "diff", "--name-only", base, "--", "tests").splitlines()
+        except Refused:
+            return set()
+        return {Path(path).stem for path in changed if path.endswith(".py")}
 
     def repo_files(self, tree):
         try:
@@ -518,6 +564,18 @@ class Worker:
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
                    base=base, head=head, diff=self.git(tree, "diff", base, head))
+        if m.get("operator_answer"):
+            # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
+            # decision rather than a code fact.
+            ctx["operator_answer"] = m["operator_answer"]
+        if m.get("parent") and step in ("verify-done", "implement"):
+            # A criterion may bind a decision recorded on the parent item rather than on this task.
+            try:
+                parent = self.store.issue(m["parent"])["metadata"]["sofa"]
+            except Exception:
+                parent = {}
+            if parent.get("operator_answer"):
+                ctx["parent_operator_answer"] = parent["operator_answer"]
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
         if step in ("protect-tests", "implement", "reproduce"):
@@ -576,8 +634,15 @@ class Worker:
                 report = self.run_checks(tree)
                 impl["last_check"] = report
                 if not report["passed"]:
-                    m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
-                    return self.project(task, m, None, parked=True)
+                    # A first protection must start from a green tree. A rework re-runs protection on a tree
+                    # that already carries the verifier's earlier tests; a red guard there is the verifier's
+                    # to repair, not a reason to park before it gets a turn.
+                    fresh = not impl.get("implement_head") and impl.get("head") in (None, impl.get("base"))
+                    if fresh:
+                        m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
+                        return self.project(task, m, None, parked=True)
+                    self.log("implement.protect_baseline_red", issue=task["id"],
+                             reason=self.diagnostics(report))
             output, run = self.model_turn(task, step, self.context(task, m, step, tree))
             nxt = self.apply_model_step(task, m, step, output, tree)
             parked = nxt is None
@@ -590,8 +655,13 @@ class Worker:
                 # A failing case that the protection step added belongs to that step: the implementer may not
                 # edit a sensor, so send the correction there instead of burning its turns on a test it cannot fix.
                 failures = {name for check in report["checks"] for name in (check.get("failures") or [])}
+                routed = bool(failures & guard_cases(m))
+                if not routed:
+                    changed = self.changed_test_modules(tree, impl.get("base"))
+                    routed = any(c.split(".")[0] in changed and c.split(".")[-1] in failures
+                                 for c in impl.get("test_inventory") or [])
                 nxt = self.correct(task, m, "check-build failed: " + self.diagnostics(report),
-                                   nxt="protect-tests" if failures & guard_cases(m) else "implement")
+                                   nxt="protect-tests" if routed else "implement")
                 parked = nxt is None
             else:
                 impl["test_inventory"] = self.test_inventory(tree)
@@ -629,13 +699,7 @@ class Worker:
                 m["park_reason"] = text(out.get("evidence"), "unprotected evidence")
                 return None
             edits, guards = out.get("edits") or [], out.get("guards") or []
-            if verdict == "protected-after-additions" and not edits:
-                return self.correct(task, m, "verdict protected-after-additions needs the new guard edits; if the "
-                                             "guard already exists, return protected and reference its case",
-                                    nxt="protect-tests")
-            if verdict == "protected" and edits:
-                return self.correct(task, m, "verdict protected conflicts with the supplied guard edits; use "
-                                             "protected-after-additions", nxt="protect-tests")
+            verdict = normalized_verdict(verdict, edits)
             if edits:
                 guard_edits(edits)
                 before = self.git(tree, "rev-parse", "HEAD")
@@ -671,6 +735,15 @@ class Worker:
         if step == "implement":
             edits = out.get("edits") or []
             need(edits, "implement returned no edits")
+            allowed = {self.normalize_touchpoint(t) for t in m.get("touchpoints", [])}
+            outside = [e.get("path") for e in edits
+                       if allowed and self.normalize_touchpoint(str(e.get("path") or "")) not in allowed]
+            if outside:
+                # A model that "fixes" a failing test by editing a file outside its criteria can revert a
+                # recent main fix and loop check-build forever. Only the declared files are in scope.
+                return self.correct(task, m, "the edit(s) %s are outside the task's permitted files (%s); "
+                                             "implement only the linked criteria there"
+                                    % (", ".join(sorted(set(map(str, outside)))), ", ".join(sorted(allowed))))
             try:
                 self.write(tree, edits)
             except Refused as exc:
@@ -799,7 +872,9 @@ class Worker:
                             note="pull request already open")
             else:
                 # A misconfigured or under-scoped token must be visible, not a silently pushed branch.
-                raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, exc.read()[:200])) from exc
+                raw = exc.read()
+                body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, body[:200])) from exc
         return info
 
     def review_body(self, task, m):

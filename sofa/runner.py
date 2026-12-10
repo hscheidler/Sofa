@@ -72,6 +72,20 @@ def freeze(settings, capacity, *, process="internal-intake", step="separate-defe
     return bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner)
 
 
+# The steps whose output is read by a person: the review's findings and the pull-request description. Everything
+# else is a note to the next step or stored evidence, and is written in the terse style the operator chose.
+HUMAN_FACING = frozenset({"adversarial-review", "review-prepare"})
+INTERNAL_STYLE = (
+    "Internal communication: every field except a pull-request body, review finding/comment or gate question is "
+    "read by a later step, not by a person. Write it in caveman style: 3-6 word sentences or bullets, drop "
+    "articles and filler, one fact per line, cite `file:line`. JSON structure, code and edits stay normal and "
+    "readable. Human-facing text stays complete and actionable.")
+
+
+def internal_style(step):
+    return INTERNAL_STYLE if step not in HUMAN_FACING else ""
+
+
 def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):
     from .operator import duration
     from .profile import load_yaml
@@ -95,7 +109,9 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     vocabulary = ([encode(p["classification"]["dispositions"])] if step == "separate-defects"
                   else [] if step == "dedupe"  # Compares wording; it never assigns a class, rank or band.
                   else [encode(p["classification"]), *vocab.values()])
-    prompt = "\n\n".join((pinned(skill), contract, *(("Project vocabulary:", *vocabulary) if vocabulary else ()),
+    style = internal_style(step)
+    prompt = "\n\n".join((pinned(skill), contract, *((style,) if style else ()),
+                           *(("Project vocabulary:", *vocabulary) if vocabulary else ()),
                            *(pinned(f"Common Activity Blurbs/{s}.md") for s in p["common_activities"]),
                            report_prompt()))
     rates = settings.get("planner_rates", {})
