@@ -518,6 +518,10 @@ class Worker:
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
                    base=base, head=head, diff=self.git(tree, "diff", base, head))
+        if m.get("operator_answer"):
+            # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
+            # decision rather than a code fact.
+            ctx["operator_answer"] = m["operator_answer"]
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
         if step in ("protect-tests", "implement", "reproduce"):
