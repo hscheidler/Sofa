@@ -502,8 +502,8 @@ class Worker:
         return re.split(r"[:\s(]", raw.strip(), 1)[0].removeprefix("./").rstrip("/")
 
     def sources(self, tree, m):
-        raw = set(m.get("touchpoints", [])) | {g.get("path") for g in m.get("impl", {}).get("guards", [])
-                                               if isinstance(g, dict) and g.get("path")}
+        raw = set(m.get("touchpoints", [])) | set(m.get("source_paths", [])) | {
+            g.get("path") for g in m.get("impl", {}).get("guards", []) if isinstance(g, dict) and g.get("path")}
         out = {}
         for entry in raw:
             path = self.normalize_touchpoint(entry)
