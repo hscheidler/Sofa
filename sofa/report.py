@@ -190,7 +190,7 @@ def render(data):
     parked = data.get("parked") or []
     if parked:
         lines += ["FAILED WORK (parked; their dependents wait)",
-                  *["  %-24s %s — %s" % (p["id"][:24], p["title"], p["reason"]) for p in parked[:12]]]
+                  *["  %-36s %s — %s" % (p["id"], p["title"], p["reason"]) for p in parked[:12]]]
         if len(parked) > 12:
             lines.append("  ... and %d more parked items" % (len(parked) - 12))
         lines.append("")
