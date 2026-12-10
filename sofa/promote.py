@@ -308,13 +308,26 @@ class Promoter(Worker):
         # Read the forge first: a retry after a merge whose close failed must not need the worktree again.
         state = self.pull_request_state(number)
         if not state.get("merged"):
+            if not self.tree_exists(m):
+                self.ensure_worktree(task, m)
             tree = self.tree_of(m)
+            # Integrate main before asking the forge to merge: a branch that has fallen behind cannot be
+            # merged, and a blind rework on the same base would keep the conflict forever.
+            integrated, conflicts = self.integrate_main(tree)
+            if conflicts:
+                self.comment(number, "Sofa could not merge this pull request: the branch conflicts with main in "
+                             + ", ".join(conflicts) + ". A person must reconcile the conflicting files.")
+                m["park_reason"] = "merge conflict with main: " + ", ".join(conflicts)
+                return self.project_validate(task, m, None, parked=True)
             report = self.run_checks(tree)
             impl["merge_check"] = report
             if not report["passed"]:
                 self.comment(number, "Sofa did not merge this pull request: the candidate checks failed — "
                              + self.diagnostics(report) + ". It is returned to implementation.")
                 return self.send_to_rework(task, m, "merge checks failed: " + self.diagnostics(report))
+            if integrated:
+                impl["head"] = self.git(tree, "rev-parse", "HEAD")
+                self.push_branch(tree, m)
             if state.get("state") != "open":
                 return self.send_to_rework(task, m, "pull request is closed without a merge")
             if not self.merge_pull_request(task, number):
@@ -433,6 +446,33 @@ class Promoter(Worker):
             except Refused as exc:
                 self.log("merge.branch_delete_failed", branch=branch, error=str(exc))
         impl["tree"] = None
+
+    def integrate_main(self, tree):
+        """Bring the branch up to date with main before merging. Returns (changed, conflicting paths). A clean
+        integration is re-checked and pushed; a conflict is reported for a person, because a rework on the old
+        base cannot remove it."""
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
+        before = self.git(tree, "rev-parse", "HEAD")
+        try:
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "merge", "--no-edit", "origin/main")
+        except Refused:
+            conflicts = self.git(tree, "diff", "--name-only", "--diff-filter=U").splitlines()
+            try:
+                self.git(tree, "merge", "--abort")
+            except Refused:
+                pass
+            if not conflicts:
+                raise
+            return False, conflicts
+        return self.git(tree, "rev-parse", "HEAD") != before, []
+
+    def push_branch(self, tree, m):
+        """Update the pull request's branch after integrating main; the forge merges that head."""
+        branch = (m.get("impl") or {}).get("branch")
+        need(branch, "no branch to push")
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "--force-with-lease",
+                 "origin", "HEAD:refs/heads/" + branch)
 
     # --- the forge -----------------------------------------------------------------------
     def api(self, remote):
