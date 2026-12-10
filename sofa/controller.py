@@ -370,6 +370,9 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     health = {}
     try:
         if prepared is None:
+            # sofa-78w.12 C9: initialize=False keeps this health check read-only - it opens the existing store
+            # as-is (never bd init, never a metadata rewrite), so a store created before the keepalive route is
+            # still the store this check reports on, and a missing store is refused instead of created here.
             project_store(repo, env, initialize=False)
         health["beads_dolt"] = {"ok": True}
     except ERRORS as exc:
@@ -620,6 +623,28 @@ class Controller:
         return not any(self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS
                        for w in self.workers.values())
 
+    KEEPALIVE = ("bd", "--sandbox", "--actor", ACTOR, "sql", "SELECT SLEEP(25)")
+
+    def keep_alive(self):
+        """Keep the project's managed Dolt proxy warm while a worker holds the store.
+
+        sofa-78w.12 C8 chose this controller-local mechanism over route A (an init flag), and C9 needs it to cover
+        every supervised store: controller.diagnostics and controller.launch open the store with
+        initialize=False, project_store never re-runs init on an existing store, and nothing rewrites
+        .beads/metadata.json, so an init flag would reach only stores created after the change. The managed proxy
+        exits after 30 idle seconds and a model turn can run for minutes, while a worker in its own PID namespace
+        cannot restart it to publish. The proxy samples its connections only every 7.5 s, so a quick query is
+        invisible: hold one open with overlapping sleeps.
+        """
+        self.awake_at = time.monotonic() + 20
+        self.awake = [p for p in self.awake if p.poll() is None]
+        try:
+            self.awake.append(subprocess.Popen(
+                list(self.KEEPALIVE), cwd=self.repo, env=self.env,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        except OSError as exc:
+            activity("beads.keepalive_failed", error=str(exc))
+
     def advance(self, force=False):
         for worker in list(self.workers.values()):
             name = worker.info["step"]
@@ -642,17 +667,7 @@ class Controller:
                 with self.lock:
                     del self.workers[worker.info["issue"]]
         if self.workers and time.monotonic() >= self.awake_at:
-            # The managed Dolt proxy exits after 30 idle seconds, but a model turn can run for minutes. A worker
-            # (in its own PID namespace) cannot restart it to publish, so keep it warm from here. The proxy samples
-            # its connections only every 7.5 s, so a quick query is invisible: hold one open with overlapping sleeps.
-            self.awake_at = time.monotonic() + 20
-            self.awake = [p for p in self.awake if p.poll() is None]
-            try:
-                self.awake.append(subprocess.Popen(
-                    ["bd", "--sandbox", "--actor", ACTOR, "sql", "SELECT SLEEP(25)"], cwd=self.repo, env=self.env,
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-            except OSError as exc:
-                activity("beads.keepalive_failed", error=str(exc))
+            self.keep_alive()
         if self.draining or self.error or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
@@ -926,6 +941,9 @@ def launch(repo, env, profile, step_logs, log, progress):
             write_json(config/"last-logs.json", logs)
             try:
                 with ExitStack() as rollback:
+                    # sofa-78w.12 C9: launch opens the existing store the same read-only way (initialize=False),
+                    # so the keepalive in advance() covers a store created before the route; the decision record
+                    # and its pending persistence check sit in sofa/project.py beside the bd init line.
                     project_store(repo, env, initialize=False, progress=progress, rollback=rollback)
                     progress("Checking for interrupted planner reservations and orphaned Beads claims")
                     with redirect_stderr(output):
