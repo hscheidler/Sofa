@@ -37,6 +37,22 @@ class ReportTests(unittest.TestCase):
             with self.subTest(error=error):
                 self.assertEqual(failure_class(error), "transient")
 
+    def test_render_shows_parked_items_and_blocked_ready_work(self):
+        data = dict(
+            project="sofa", date="12/9/2026",
+            beads=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
+            internal=dict(ready_for_implementation=44, claimable=0, blocked=44, human_gate=1, reproduce=0,
+                          in_progress=1, failed_work=19),
+            parked=[{"id": "sofa-abc", "title": "Add X",
+                     "reason": "Correction limit 2 reached: check-build failed"}],
+            outputs={"duplicate": 1}, failed=dict(transient=0, fatal=0, fatal_causes=[]), ledger={})
+        text = render(data)
+        self.assertIn("failed-work 19 (parked for operator review)", text)
+        self.assertIn("44 (0 claimable, 44 blocked)", text)
+        self.assertIn("FAILED WORK (parked; their dependents wait)", text)
+        self.assertIn("sofa-abc", text)
+        self.assertIn("Correction limit 2 reached", text)
+
     def test_render_structures_queues_and_cost(self):
         data = dict(
             project="sofa", date="12/7/2026",

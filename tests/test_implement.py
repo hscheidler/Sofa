@@ -1,8 +1,8 @@
 """The implementation worker: edit application, model routing, the step machine's cursor projection."""
 import unittest
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_edits, next_step, reproduction_verdict,
-                            safe_path, verdict_of)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, guard_cases, guard_edits, next_step,
+                            reproduction_verdict, safe_path, verdict_of)
 from sofa.ledger import Refused
 from sofa.runner import result
 
@@ -128,6 +128,14 @@ class StepTests(unittest.TestCase):
         m = {"assessment": {"change_risk": "low"}, "impl": {}}
         self.assertEqual(w.correct(task(), m, "the mutation is prose", nxt="protect-tests"), "protect-tests")
         self.assertEqual(w.correct(task(), m, "ordinary implement correction"), "implement")
+
+    def test_guard_cases_fold_the_forms_the_model_writes(self):
+        m = {"impl": {"guards": [
+            {"case": "tests.test_preflight.ConfigTests.test_x"},
+            {"case": "AccountingTests.test_a; AccountingTests.test_b"},
+            {"case": "tests.test_scheduling_order.DeclaredPlanningOrderGuard"},
+            {"criterion": "c9", "case": None}]}}
+        self.assertEqual(guard_cases(m), {"test_x", "test_a", "test_b", "DeclaredPlanningOrderGuard"})
 
     def test_a_reproduction_must_be_collected_and_fail_on_its_own_case(self):
         green = {"passed": True, "checks": [{"name": "unit-tests", "passed": True, "failures": [],

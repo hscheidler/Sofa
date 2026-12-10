@@ -122,6 +122,18 @@ def guard_edits(edits, prefix="tests/"):
     return edits
 
 
+def guard_cases(m):
+    """The case names the protection step declared in its guards; a guard names one case or a ';'-separated
+    list, and the runner may write it bare, Class.method or as a full dotted id."""
+    names = set()
+    for g in (m.get("impl") or {}).get("guards") or []:
+        for part in str((g or {}).get("case") or "").split(";"):
+            part = part.strip().split(".")[-1] if part.strip() else ""
+            if part:
+                names.add(part)
+    return names
+
+
 def reproduction_verdict(new_cases, report):
     """Judge one reproduction attempt from the executed checks: a trustworthy reproduction fails on the test
     that was just added. A test the runner never collected, or a suite that went red somewhere else, proves
@@ -575,7 +587,11 @@ class Worker:
             report = self.run_checks(tree)
             impl["last_check"] = report
             if not report["passed"]:
-                nxt = self.correct(task, m, "check-build failed: " + self.diagnostics(report))
+                # A failing case that the protection step added belongs to that step: the implementer may not
+                # edit a sensor, so send the correction there instead of burning its turns on a test it cannot fix.
+                failures = {name for check in report["checks"] for name in (check.get("failures") or [])}
+                nxt = self.correct(task, m, "check-build failed: " + self.diagnostics(report),
+                                   nxt="protect-tests" if failures & guard_cases(m) else "implement")
                 parked = nxt is None
             else:
                 impl["test_inventory"] = self.test_inventory(tree)
