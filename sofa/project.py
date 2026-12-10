@@ -29,6 +29,9 @@ from .ledger import Refused
 # on needs bd and could not be run in this step, so it is a failed check, never an assumed fact: in a scratch repo
 # run this exact STORE_INIT argv, then read .beads/metadata.json for the key carrying --proxied-server-idle-timeout
 # (key name UNVERIFIED: read from the bd CLI, not from a recorded init or metadata read). Escalated, not narrowed.
+# Operator decision, 2026-12-10 (vscode): route A rejected; the controller-local keepalive is kept. sofa-78w.12 C3
+# ("Disable proxy idle exit in project_store init") therefore does not apply to this init argv, and STORE_INIT
+# below stays exactly as recorded: no --proxied-server-idle-timeout pair, no other change.
 STORE_INIT = ("bd", "--sandbox", "init", "--stealth", "--non-interactive", "--skip-hooks", "--skip-agents",
               "--proxied-server", "-p", "sofa")
 
