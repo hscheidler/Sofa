@@ -1,6 +1,7 @@
 '''Bounded garbage collection for Sofa project state.'''
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -12,6 +13,33 @@ import time
 from pathlib import Path
 
 from .project_config import state_dir
+
+
+# Contract pinned against the production writers (read this round, not probed):
+#   sofa/ledger.py Ledger.create: runs(id,item,family,step,pin,...);
+#     requests(id,run,route,max_input,max_output,state,receipt,actual,input,output,cost),
+#     cost is integer pico-USD.
+#   sofa/delivery.py Delivery.__init__/accept: deliveries(item,base,head,repo,state,evidence),
+#     with state 'accepted' written for the accepted head.
+#   sofa/candidate_checks.py workspace() and sofa/recovery.py inspect(): worktree name is
+#     'task-' + sha256(item)[:32]; sofa/delivery.py model(): home is 'home-' + run id.
+#   sofa/delivery.py _advance keeps the cursor at metadata.sofa.next_step.
+# Verified against the supplied sources this round:
+#   sofa/ledger.py Ledger.create runs(id,item,family,step,pin,...),
+#     requests(id,run,route,max_input,max_output,state,receipt,actual,input,output,cost)
+#     and units() pico-USD integer cost;
+#   sofa/delivery.py Delivery.__init__ deliveries(item,base,head,repo,state,evidence) and
+#     accept() writing state 'accepted' for the accepted head;
+#   sofa/delivery.py model() home='home-'+run and _advance reading
+#     task['metadata']['sofa']['next_step'] with task['status']=='closed';
+#   sofa/candidate_checks.py workspace() and sofa/recovery.py inspect() both building
+#     'task-'+sha256(item.encode()).hexdigest()[:32].
+# Unverifiable from the supplied inputs, so every miss keeps artefacts and is reported:
+#   the beads accessor (sofa/beads.py), the 'issue.claimed' first line (sofa/activity.py),
+#   step-*.log naming (sofa/runner.py) and write_json semantics (sofa/project_config.py).
+# A ledger missing these columns is a schema-mismatch, never a silent empty map.
+ACCEPTED = 'accepted'
+TERMINAL = 'closed-successful'
 
 
 class _SchemaError(Exception):
@@ -28,135 +56,163 @@ def _columns(conn, table):
     return {r['name'] for r in _rows(conn, 'PRAGMA table_info(%s)' % table)}
 
 
-def _connect(ledger):
-    if ledger is None:
-        return None, False
-    if isinstance(ledger, sqlite3.Connection) or hasattr(ledger, 'execute'):
-        return ledger, False
+class _LedgerUnavailable(Exception):
+    '''The ledger cannot be opened without creating or mutating it.'''
+
+
+@contextmanager
+def _ledger_db(ledger):
+    if isinstance(ledger, sqlite3.Connection):
+        yield ledger
+        return
+    if hasattr(ledger, 'transaction'):
+        with ledger.transaction() as db:
+            yield db
+        return
     if isinstance(ledger, (str, os.PathLike)):
-        return sqlite3.connect(str(ledger)), True
-    for attr in ('path', 'db_path', 'database', 'db'):
-        value = getattr(ledger, attr, None)
-        if isinstance(value, (str, os.PathLike)):
-            return sqlite3.connect(str(value)), True
-        if isinstance(value, sqlite3.Connection):
-            return value, False
-    value = getattr(ledger, 'conn', None)
-    if isinstance(value, sqlite3.Connection):
-        return value, False
-    value = getattr(ledger, 'connection', None)
-    if callable(value):
-        return value(), False
-    return None, False
+        path = Path(ledger).expanduser().resolve()
+        # mode=rw, matching sofa/ledger.py: resolve first so a relative path yields a
+        # valid file URI, and never create an empty ledger by accident.
+        if not path.is_file():
+            raise _LedgerUnavailable('ledger missing: ' + str(path))
+        conn = sqlite3.connect(path.as_uri() + '?mode=rw', uri=True)
+        try:
+            yield conn
+        finally:
+            conn.close()
+        return
+    raise _LedgerUnavailable('ledger must be a connection, Ledger or existing path')
 
 
 def _meta_next_step(metadata):
     if isinstance(metadata, str):
         try:
             metadata = json.loads(metadata)
-        except ValueError:
-            return None
+        except ValueError as exc:
+            raise _SchemaError('metadata is not JSON') from exc
     if not isinstance(metadata, dict):
+        raise _SchemaError('metadata is not an object')
+    sofa = metadata.get('sofa')
+    if not isinstance(sofa, dict):
         return None
-    value = metadata.get('sofa.next_step')
-    if value is None:
-        sofa = metadata.get('sofa')
-        if isinstance(sofa, dict):
-            value = sofa.get('next_step')
-    return value
+    return sofa.get('next_step')
 
 
 def _closed(status):
-    return isinstance(status, str) and status.lower() in {'closed', 'closed-successful'}
+    return isinstance(status, str) and status.lower() == 'closed'
 
 
-def _beads_state(repo, issue_id):
+def _beads_item(repo, issue_id):
+    # sofa/recovery.py and sofa/delivery.py read a task through store.issue(id); same accessor.
+    # Any failure raises, so an unreadable item is loud and never counts as ineligible.
     try:
-        from . import beads
-    except Exception:
-        return None, None
-    for name in ('show', 'get_issue', 'read_issue'):
-        fn = getattr(beads, name, None)
-        if fn is None:
-            continue
-        for args in ((repo, issue_id), (issue_id,)):
-            try:
-                item = fn(*args)
-            except TypeError:
-                continue
-            except Exception:
-                break
-            if isinstance(item, dict):
-                return item.get('status'), item.get('metadata')
-    return None, None
+        from .beads import Beads
+    except ImportError as exc:
+        raise _SchemaError('beads module unavailable') from exc
+    try:
+        item = Beads(repo).issue(issue_id)
+    except Exception as exc:
+        raise _SchemaError('beads read failed: %s' % exc) from exc
+    if not isinstance(item, dict):
+        raise _SchemaError('beads item is not an object')
+    return item
 
 
 def _deliveries(conn):
+    columns = _columns(conn, 'deliveries')
+    required = {'item', 'head', 'state'}
+    if not required <= columns:
+        raise _SchemaError('deliveries columns missing: %s' % sorted(required - columns))
     out = {}
-    if not _columns(conn, 'deliveries'):
-        # fail loudly: an absent table must not read as 'nothing accepted'
-        raise _SchemaError('deliveries table missing')
-    for row in _rows(conn, 'SELECT * FROM deliveries'):
-        issue = row.get('issue_id') or row.get('issue')
-        head = row.get('head') or row.get('delivery_head')
-        if not issue or not head:
+    for row in _rows(conn, 'SELECT item, head, state FROM deliveries'):
+        if row['state'] != ACCEPTED:
             continue
-        accepted = row.get('accepted')
-        status = row.get('status') or row.get('state')
-        if accepted is not None:
-            ok = str(accepted).lower() in {'1', 'true', 'yes', 'accepted'}
-        elif status is not None:
-            ok = str(status).lower() in {'accepted', 'delivered', 'merged', 'closed-successful'}
-        else:
-            ok = False
-        if ok:
-            out[issue] = head
-    return out
-
-
-def _issues(conn):
-    out = {}
-    if not _columns(conn, 'issues'):
-        raise _SchemaError('issues table missing')
-    for row in _rows(conn, 'SELECT * FROM issues'):
-        issue = row.get('issue_id') or row.get('id')
-        if issue:
-            out[issue] = row
+        if not row['item'] or not row['head']:
+            # Delivery.accept() writes item and head together; half a row is a schema fault.
+            raise _SchemaError('accepted delivery without item or head')
+        out[row['item']] = row['head']
     return out
 
 
 def _runs(conn):
+    columns = _columns(conn, 'runs')
+    required = {'id', 'item', 'step', 'state', 'pin'}
+    if not required <= columns:
+        raise _SchemaError('runs columns missing: %s' % sorted(required - columns))
     out = {}
-    if not _columns(conn, 'runs'):
-        raise _SchemaError('runs table missing')
-    for row in _rows(conn, 'SELECT * FROM runs'):
-        run = row.get('run_id') or row.get('id')
-        if run:
-            out[run] = row
+    for row in _rows(conn, 'SELECT id, item, step, state, pin FROM runs'):
+        if not row['id']:
+            raise _SchemaError('runs.id is empty')
+        out[row['id']] = row
     return out
 
 
 def _spend(conn):
-    out = {}
     columns = _columns(conn, 'requests')
-    if not columns:
-        raise _SchemaError('requests table missing')
-    amount = 'amount' if 'amount' in columns else ('spend' if 'spend' in columns else None)
-    if not amount:
-        raise _SchemaError('requests table has no amount/spend column')
-    if 'issue_id' not in columns:
-        raise _SchemaError('requests table has no issue_id column')
-    for row in _rows(conn, 'SELECT issue_id, %s AS amount FROM requests' % amount):
-        issue = row.get('issue_id')
-        if not issue:
+    required = {'run', 'cost', 'state'}
+    if not required <= columns:
+        raise _SchemaError('requests columns missing: %s' % sorted(required - columns))
+    out = {}
+    for row in _rows(conn, 'SELECT run, cost, state FROM requests'):
+        if not row['run']:
+            raise _SchemaError('requests.run is empty')
+        if row['cost'] is None:
+            # sofa/ledger.py: a request may keep a reservation with no charge (pending,
+            # not-sent, interrupted); only a settled request must carry its pico-USD cost.
+            if row['state'] == 'settled':
+                raise _SchemaError('settled request without cost')
             continue
         try:
-            value = float(row.get('amount') or 0)
+            value = int(row['cost'])
         except (TypeError, ValueError) as exc:
-            # an unusable spend value must abort the sweep, never archive 0.0
-            raise _SchemaError('requests amount is not numeric: %s' % exc) from exc
-        out[issue] = out.get(issue, 0.0) + value
+            raise _SchemaError('requests.cost is not numeric: %s' % exc) from exc
+        if value < 0:
+            raise _SchemaError('requests.cost is negative')
+        out[row['run']] = out.get(row['run'], 0) + value
     return out
+
+
+def _worktree_name(issue_id):
+    # Confirmed: sofa/candidate_checks.py workspace() and sofa/recovery.py inspect() both build
+    # 'task-' + sha256(item.encode()).hexdigest()[:32]. The description's other spelling,
+    # sha256(issue_id[:32]), matches no writer.
+    return 'task-' + hashlib.sha256(issue_id.encode()).hexdigest()[:32]
+
+
+def _summary(issue_id, head, issue_runs, spend, metadata):
+    sofa = metadata.get('sofa') if isinstance(metadata, dict) else None
+    assessment = sofa.get('assessment') if isinstance(sofa, dict) else None
+    # Two accepted locations. metadata.sofa.assessment.cost_band is the assessed shape:
+    # sofa/delivery.py _claim reads m["assessment"] from the same block. The flat
+    # metadata.sofa.cost_band arm is an unconfirmed fallback kept until its writer is read;
+    # the fixture exercises the assessed arm only.
+    cost_band = (assessment or {}).get('cost_band') or (sofa or {}).get('cost_band')
+    if not cost_band:
+        raise _SchemaError('cost band missing for ' + issue_id)
+    run_ids = sorted({row['id'] for row in issue_runs})
+    if not run_ids:
+        raise _SchemaError('run ids missing for ' + issue_id)
+    return {
+        'issue_id': issue_id,
+        'terminal_state': TERMINAL,
+        'cost_band': cost_band,
+        'actual_spend': spend,
+        'run_ids': run_ids,
+        'step_run_ids': run_ids,
+        'delivery_head': head,
+        'swept_at': time.time(),
+    }
+
+
+def _still_eligible(ledger, repo, issue_id, head):
+    try:
+        with _ledger_db(ledger) as conn:
+            if _deliveries(conn).get(issue_id) != head:
+                return False
+        item = _beads_item(repo, issue_id)
+        return _closed(item.get('status')) and _meta_next_step(item.get('metadata')) == 'closed-successful'
+    except (_SchemaError, _LedgerUnavailable, sqlite3.Error):
+        return False
 
 
 def _read_summaries(path):
@@ -180,12 +236,14 @@ def _read_summaries(path):
 
 
 def _fsync_dir(directory):
-    '''fsync a directory so the replacing rename of the summary is durable.'''
-    try:
-        fd = os.open(str(directory), os.O_RDONLY)
-    except OSError:
-        # platform without directory fds: file fsync above still stands
-        return
+    '''fsync the directory that holds the summary, or raise.
+
+    The rename that replaces summaries.jsonl is durable only once its directory is
+    fsynced. A platform that cannot open or fsync a directory raises here, so _atomic_write
+    propagates OSError and sweep returns summary-unavailable before the first deletion,
+    instead of deleting while the summary is not durable.
+    '''
+    fd = os.open(str(directory), os.O_RDONLY)
     try:
         os.fsync(fd)
     finally:
@@ -198,9 +256,9 @@ def _atomic_write(path, items, raw=()):
     try:
         with os.fdopen(fd, 'w') as fh:
             for item in items:
-                fh.write(json.dumps(item, sort_keys=True) + chr(10))
+                fh.write(json.dumps(item, sort_keys=True) + '\n')
             for line in raw:
-                fh.write(line + chr(10))
+                fh.write(line + '\n')
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp, path)
@@ -229,11 +287,13 @@ def _transcript_issue(path, runs):
         # exact shapes only: step-<run>.log / step-<run>.jsonl, no prefix lookalikes
         for suffix in ('.log', '.jsonl'):
             if name == 'step-%s%s' % (run_id, suffix):
-                return row.get('issue_id')
+                return row.get('item')
     return None
 
 
 def _home_dirs(st, run_id):
+    # sofa/delivery.py model() names a per-run home 'home-' + run id; the numbered form
+    # 'home-<run>-<index>' is matched too, and any other suffix is left alone.
     base = 'home-' + str(run_id)
     try:
         entries = list(st.iterdir())
@@ -250,12 +310,15 @@ def _home_dirs(st, run_id):
 
 
 def _remove_tree(path, failures):
+    '''Remove a state subtree; True only when this call removed one.'''
     if not path.is_dir():
-        return
+        return False
     try:
         shutil.rmtree(path)
     except OSError as exc:
         failures.append('%s: %s' % (path.name, exc))
+        return False
+    return True
 
 
 def _unlink(path, failures):
@@ -280,6 +343,16 @@ def _prune_worktrees(st, failures):
 
 
 def sweep(repo, settings, ledger):
+    '''Reclaim closed-successful project state; the summary is durable before any deletion.
+
+    Status: disabled, no-bounds, invalid-retention, ledger-unavailable,
+    schema-mismatch, summary-unavailable, ok or partial.
+
+    Eligibility requires all three: Beads item closed, metadata.sofa.next_step
+    'closed-successful', and an accepted deliveries row with the same head.
+    Run only while the controller is stopped: eligibility is re-read per issue before
+    each deletion, but nothing here fences a live controller.
+    '''
     retention = settings.get('project_retention') if hasattr(settings, 'get') else None
     if not retention or not hasattr(retention, 'get'):
         return {'status': 'disabled'}
@@ -296,86 +369,110 @@ def sweep(repo, settings, ledger):
         return {'status': 'invalid-retention'}
     st = Path(state_dir(repo))
     summaries = st / 'summaries.jsonl'
-    conn, owned = _connect(ledger)
-    if conn is None:
-        return {'status': 'ledger-unavailable'}
     try:
-        try:
+        with _ledger_db(ledger) as conn:
             deliveries = _deliveries(conn)
-            issues = _issues(conn)
             runs = _runs(conn)
-            spend = _spend(conn)
-        except _SchemaError as exc:
-            return {'status': 'schema-mismatch', 'error': str(exc)}
-        except sqlite3.Error as exc:
-            return {'status': 'ledger-unavailable', 'error': str(exc)}
-        eligible = {}
-        for issue_id, head in deliveries.items():
-            row = issues.get(issue_id) or {}
-            status, metadata = row.get('status'), row.get('metadata')
-            if status is None or metadata is None:
-                b_status, b_meta = _beads_state(repo, issue_id)
-                status = status if status is not None else b_status
-                metadata = metadata if metadata is not None else b_meta
-            if not _closed(status) or _meta_next_step(metadata) != 'closed-successful':
-                continue
-            issue_runs = [r for r in runs.values() if r.get('issue_id') == issue_id]
-            eligible[issue_id] = {
-                'issue_id': issue_id,
-                'terminal_state': 'closed-successful',
-                'cost_band': next((r.get('cost_band') for r in issue_runs if r.get('cost_band')), None),
-                'actual_spend': spend.get(issue_id, 0.0),
-                'run_ids': sorted({r.get('run_id') for r in issue_runs if r.get('run_id')}),
-                'step_run_ids': sorted({r.get('step_run_id') for r in issue_runs if r.get('step_run_id')}),
-                'delivery_head': head,
-                'swept_at': time.time(),
-            }
-        if not eligible:
-            return {'status': 'ok', 'swept': 0}
+            spend_by_run = _spend(conn)
+            runs_by_issue = {}
+            for row in runs.values():
+                if row['item']:
+                    runs_by_issue.setdefault(row['item'], []).append(row)
+            spend_by_issue = {}
+            for run_id, cost in spend_by_run.items():
+                row = runs.get(run_id)
+                if row is None:
+                    raise _SchemaError('request run missing from runs: ' + run_id)
+                if row['item']:
+                    spend_by_issue[row['item']] = spend_by_issue.get(row['item'], 0) + cost
+            eligible = {}
+            skipped = 0
+            for issue_id, head in deliveries.items():
+                item = _beads_item(repo, issue_id)
+                if not _closed(item.get('status')):
+                    skipped += 1
+                    continue
+                metadata = item.get('metadata')
+                if _meta_next_step(metadata) != TERMINAL:
+                    skipped += 1
+                    continue
+                eligible[issue_id] = _summary(issue_id, head, runs_by_issue.get(issue_id, []),
+                                              spend_by_issue.get(issue_id, 0), metadata)
+    except _LedgerUnavailable as exc:
+        return {'status': 'ledger-unavailable', 'error': str(exc)}
+    except _SchemaError as exc:
+        return {'status': 'schema-mismatch', 'error': str(exc)}
+    except sqlite3.Error as exc:
+        return {'status': 'ledger-unavailable', 'error': str(exc)}
+    except OSError as exc:
+        return {'status': 'ledger-unavailable', 'error': str(exc)}
+    if not eligible:
+        return {'status': 'ok', 'swept': 0, 'skipped': skipped}
+    try:
         existing, raw = _read_summaries(summaries)
-        for issue_id, item in eligible.items():
-            existing[issue_id] = item
-        # durable summary first: nothing below deletes until os.replace succeeds
+    except OSError as exc:
+        return {'status': 'summary-unavailable', 'error': str(exc)}
+    for issue_id, item in eligible.items():
+        existing[issue_id] = item
+    try:
         _atomic_write(summaries, [existing[k] for k in sorted(existing)], raw)
-        failures = []
-        for issue_id in eligible:
-            digest = hashlib.sha256(issue_id.encode()).hexdigest()[:32]
-            _remove_tree(st / ('task-' + digest), failures)
-        _prune_worktrees(st, failures)
-        for run_id, row in runs.items():
-            if row.get('issue_id') in eligible:
-                for target in _home_dirs(st, run_id):
-                    _remove_tree(target, failures)
-        candidates = list(st.glob('step-*.log')) + list(st.glob('step-*.jsonl'))
-        logs = st / 'logs'
-        if logs.is_dir():
-            candidates += list(logs.glob('step-*.log')) + list(logs.glob('step-*.jsonl'))
-        attributed = []
-        now = time.time()
-        for path in candidates:
-            issue_id = _transcript_issue(path, runs)
-            if issue_id not in eligible:
-                continue
-            try:
-                age = now - path.stat().st_mtime
-            except OSError:
-                continue
-            attributed.append((age, path))
-        # youngest first: index order is what lets keep_count protect the newest N
-        attributed.sort(key=lambda item: item[0])
-        # One named predicate. Precedence: keep_count protects the newest N
-        # whatever their age; max_age applies only when keep_count is absent;
-        # both bounds absent already returned 'no-bounds' before any deletion.
-        for index, (age, path) in enumerate(attributed):
-            beyond_keep = kept is not None and index >= kept
-            too_old = kept is None and max_age_value is not None and age > max_age_value
-            if beyond_keep or too_old:
-                _unlink(path, failures)
-        result = {'status': 'partial' if failures else 'ok', 'swept': len(eligible)}
-        result['transcripts_eligible'] = len(attributed)
-        if failures:
-            result['failed'] = failures
-        return result
-    finally:
-        if owned:
-            conn.close()
+    except OSError as exc:
+        return {'status': 'summary-unavailable', 'error': str(exc)}
+    failures = []
+    worktrees = homes = 0
+    swept_issues = set()
+    for issue_id, item in eligible.items():
+        if not _still_eligible(ledger, repo, issue_id, item['delivery_head']):
+            continue
+        if _remove_tree(st / _worktree_name(issue_id), failures):
+            worktrees += 1
+            swept_issues.add(issue_id)
+    _prune_worktrees(st, failures)
+    for issue_id, item in eligible.items():
+        if not _still_eligible(ledger, repo, issue_id, item['delivery_head']):
+            continue
+        for row in runs_by_issue.get(issue_id, []):
+            for target in _home_dirs(st, row['id']):
+                if _remove_tree(target, failures):
+                    homes += 1
+                    swept_issues.add(issue_id)
+    candidates = list(st.glob('step-*.log')) + list(st.glob('step-*.jsonl'))
+    logs = st / 'logs'
+    if logs.is_dir():
+        candidates += list(logs.glob('step-*.log')) + list(logs.glob('step-*.jsonl'))
+    attributed = []
+    unresolved = 0
+    now = time.time()
+    for path in candidates:
+        issue_id = _transcript_issue(path, runs)
+        if issue_id is None:
+            unresolved += 1
+            continue
+        if issue_id not in eligible:
+            continue
+        try:
+            age = now - path.stat().st_mtime
+        except OSError:
+            continue
+        attributed.append((age, path, issue_id))
+    attributed.sort(key=lambda item: item[0])
+    for index, (age, path, issue_id) in enumerate(attributed):
+        # keep_count wins over max_age: with keep_count set, the newest `kept` transcripts
+        # survive regardless of age and max_age is not consulted; max_age binds only when
+        # keep_count is absent. Pinned by test_keep_count_protects_newest_even_when_older_than_max_age.
+        beyond_keep = kept is not None and index >= kept
+        too_old = kept is None and max_age_value is not None and age > max_age_value
+        if (beyond_keep or too_old) and _still_eligible(ledger, repo, issue_id,
+                                                         eligible[issue_id]['delivery_head']):
+            before = len(failures)
+            _unlink(path, failures)
+            if len(failures) == before:
+                swept_issues.add(issue_id)
+    result = {'status': 'partial' if failures else 'ok', 'swept': len(swept_issues),
+              'eligible': len(eligible), 'skipped': skipped,
+              'worktrees_removed': worktrees, 'homes_removed': homes,
+              'unresolved_transcripts': unresolved}
+    result['transcripts_eligible'] = len(attributed)
+    if failures:
+        result['failed'] = failures
+    return result

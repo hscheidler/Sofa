@@ -2,7 +2,6 @@ import json
 import sqlite3
 import tempfile
 import unittest
-from hashlib import sha256
 from pathlib import Path
 from unittest import mock
 
@@ -17,30 +16,41 @@ class BoundedState(unittest.TestCase):
         self.state.mkdir()
         self.conn = sqlite3.connect(self.state / 'ledger.db')
         self.conn.executescript('''
-            CREATE TABLE issues(issue_id TEXT PRIMARY KEY, status TEXT, metadata TEXT);
-            CREATE TABLE runs(run_id TEXT, issue_id TEXT, step_run_id TEXT, cost_band TEXT);
-            CREATE TABLE deliveries(issue_id TEXT, head TEXT, status TEXT);
-            CREATE TABLE requests(issue_id TEXT, amount REAL);
+            CREATE TABLE runs(id TEXT PRIMARY KEY, item TEXT, step TEXT, state TEXT, pin TEXT);
+            CREATE TABLE deliveries(item TEXT PRIMARY KEY, base TEXT, head TEXT UNIQUE, repo TEXT, state TEXT, evidence TEXT);
+            CREATE TABLE requests(id TEXT PRIMARY KEY, run TEXT, cost INTEGER, state TEXT);
         ''')
+        self.beads = {}
+        self.beads_patch = mock.patch('sofa.project_gc._beads_item', side_effect=self._beads_item)
+        self.beads_patch.start()
 
     def tearDown(self):
+        self.beads_patch.stop()
         self.conn.close()
         self.tmp.cleanup()
 
+    def _beads_item(self, repo, issue_id):
+        if issue_id not in self.beads:
+            raise project_gc._SchemaError('missing beads item ' + issue_id)
+        return self.beads[issue_id]
+
     def _item(self, issue_id, closed=True, next_step='closed-successful', delivery_status='accepted'):
-        digest = sha256(issue_id.encode()).hexdigest()[:32]
-        worktree = self.state / ('task-' + digest)
+        worktree = self.state / project_gc._worktree_name(issue_id)
         worktree.mkdir()
         run_id = 'run-' + issue_id
         home = self.state / ('home-' + run_id)
         home.mkdir()
         transcript = self.state / ('step-' + run_id + '.jsonl')
-        transcript.write_text(json.dumps({'event': 'issue.claimed', 'issue_id': issue_id}) + chr(10))
-        metadata = json.dumps({'sofa': {'next_step': next_step}})
-        self.conn.execute('INSERT INTO issues VALUES (?, ?, ?)', (issue_id, 'closed' if closed else 'open', metadata))
-        self.conn.execute('INSERT INTO runs VALUES (?, ?, ?, ?)', (run_id, issue_id, 'step-' + issue_id, 'm'))
-        self.conn.execute('INSERT INTO deliveries VALUES (?, ?, ?)', (issue_id, 'head-' + issue_id, delivery_status))
-        self.conn.execute('INSERT INTO requests VALUES (?, ?)', (issue_id, 1.5))
+        transcript.write_text(json.dumps({'event': 'issue.claimed', 'issue_id': issue_id}) + '\n')
+        metadata = {'sofa': {'next_step': next_step, 'assessment': {'cost_band': 'm'}}}
+        self.beads[issue_id] = {'status': 'closed' if closed else 'open', 'metadata': metadata}
+        self.conn.execute('INSERT INTO runs VALUES (?, ?, ?, ?, ?)',
+                          (run_id, issue_id, 'implement', 'done', json.dumps({})))
+        if delivery_status is not None:
+            self.conn.execute('INSERT INTO deliveries VALUES (?, ?, ?, ?, ?, ?)',
+                              (issue_id, 'base-' + issue_id, 'head-' + issue_id, 'repo', delivery_status, 'proof'))
+        self.conn.execute('INSERT INTO requests VALUES (?, ?, ?, ?)',
+                          ('req-' + issue_id, run_id, 1500000000000, 'settled'))
         self.conn.commit()
         return worktree, home, transcript
 
@@ -77,13 +87,13 @@ class BoundedState(unittest.TestCase):
         self.assertEqual(item['issue_id'], 'c1')
         self.assertEqual(item['terminal_state'], 'closed-successful')
         self.assertEqual(item['cost_band'], 'm')
-        self.assertEqual(item['actual_spend'], 1.5)
+        self.assertEqual(item['actual_spend'], 1500000000000)
         self.assertEqual(item['delivery_head'], 'head-c1')
         self.assertTrue(item['run_ids'])
         self.assertTrue(item['step_run_ids'])
         self.assertIn('swept_at', item)
-        self.assertTrue(self.conn.execute("SELECT 1 FROM runs WHERE issue_id='c1'").fetchone())
-        self.assertTrue(self.conn.execute("SELECT 1 FROM deliveries WHERE issue_id='c1'").fetchone())
+        self.assertTrue(self.conn.execute("SELECT 1 FROM runs WHERE item='c1'").fetchone())
+        self.assertTrue(self.conn.execute("SELECT 1 FROM deliveries WHERE item='c1'").fetchone())
 
     def test_sweep_never_leaves_state_dir(self):
         self._item('c1')
@@ -249,13 +259,13 @@ class BoundedState(unittest.TestCase):
 
     def test_delivery_without_acceptance_columns_is_not_swept(self):
         worktree, home, transcript = self._item('c1')
-        self.conn.execute('ALTER TABLE deliveries RENAME TO deliveries_head_only')
-        self.conn.execute('CREATE TABLE deliveries(issue_id TEXT, head TEXT)')
-        self.conn.execute('INSERT INTO deliveries SELECT issue_id, head FROM deliveries_head_only')
+        self.conn.execute('ALTER TABLE deliveries RENAME TO deliveries_full')
+        self.conn.execute('CREATE TABLE deliveries(item TEXT, head TEXT)')
+        self.conn.execute('INSERT INTO deliveries SELECT item, head FROM deliveries_full')
         self.conn.commit()
         with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
             result = project_gc.sweep(self.repo, self._settings(keep_count=0), self.conn)
-        self.assertEqual(result['swept'], 0)
+        self.assertEqual(result['status'], 'schema-mismatch')
         self.assertTrue(worktree.exists())
         self.assertTrue(home.exists())
         self.assertTrue(transcript.exists())
@@ -263,8 +273,8 @@ class BoundedState(unittest.TestCase):
     def test_missing_spend_column_fails_closed_before_any_deletion(self):
         worktree, home, transcript = self._item('c1')
         self.conn.execute('ALTER TABLE requests RENAME TO requests_readonly')
-        self.conn.execute('CREATE TABLE requests(issue_id TEXT, cost REAL)')
-        self.conn.execute("INSERT INTO requests VALUES ('c1', 2.0)")
+        self.conn.execute('CREATE TABLE requests(run TEXT, amount REAL)')
+        self.conn.execute("INSERT INTO requests VALUES ('run-c1', 2.0)")
         self.conn.commit()
         with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
             result = project_gc.sweep(self.repo, self._settings(keep_count=0), self.conn)
@@ -277,8 +287,8 @@ class BoundedState(unittest.TestCase):
     def test_non_numeric_spend_fails_closed_before_any_deletion(self):
         worktree, home, transcript = self._item('c1')
         self.conn.execute('ALTER TABLE requests RENAME TO requests_numeric')
-        self.conn.execute('CREATE TABLE requests(issue_id TEXT, amount TEXT)')
-        self.conn.execute("INSERT INTO requests VALUES ('c1', 'n/a')")
+        self.conn.execute('CREATE TABLE requests(run TEXT, cost TEXT)')
+        self.conn.execute("INSERT INTO requests VALUES ('run-c1', 'n/a')")
         self.conn.commit()
         with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
             result = project_gc.sweep(self.repo, self._settings(keep_count=0), self.conn)
@@ -323,5 +333,39 @@ class BoundedState(unittest.TestCase):
         self.assertFalse((self.state / 'summaries.jsonl').exists())
         self.assertTrue(worktree.exists())
         self.assertTrue(home.exists())
+        self.assertTrue(transcript.exists())
+
+    def test_null_spend_fails_closed_before_any_deletion(self):
+        worktree, home, transcript = self._item('c1')
+        self.conn.execute("UPDATE requests SET cost=NULL WHERE run='run-c1'")
+        self.conn.commit()
+        with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
+            result = project_gc.sweep(self.repo, self._settings(keep_count=0), self.conn)
+        self.assertEqual(result['status'], 'schema-mismatch')
+        self.assertFalse((self.state / 'summaries.jsonl').exists())
+        self.assertTrue(worktree.exists())
+        self.assertTrue(home.exists())
+        self.assertTrue(transcript.exists())
+
+    def test_missing_ledger_path_is_reported_without_creating_it(self):
+        worktree, home, transcript = self._item('c1')
+        missing = self.state / 'missing.db'
+        with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
+            result = project_gc.sweep(self.repo, self._settings(keep_count=1), str(missing))
+        self.assertEqual(result['status'], 'ledger-unavailable')
+        self.assertFalse(missing.exists())
+        self.assertTrue(worktree.exists())
+        self.assertTrue(home.exists())
+        self.assertTrue(transcript.exists())
+
+    def test_keep_count_protects_newest_even_when_older_than_max_age(self):
+        worktree, home, transcript = self._item('c1')
+        old = project_gc.time.time() - 5000
+        project_gc.os.utime(str(transcript), (old, old))
+        settings = {'project_retention': {'enabled': True, 'keep_count': 1, 'max_age': 1}}
+        with mock.patch('sofa.project_gc.state_dir', return_value=str(self.state)):
+            project_gc.sweep(self.repo, settings, self.conn)
+        self.assertTrue(worktree.exists() is False)
+        self.assertTrue(home.exists() is False)
         self.assertTrue(transcript.exists())
 
