@@ -73,6 +73,16 @@ def next_step(step):
     return ORDER[ORDER.index(step) + 1]
 
 
+def normalized_verdict(verdict, edits):
+    """The verdict is a label; the edits are the substance. A model that says protected but supplies guard
+    additions is doing protected-after-additions, and one that says additions with none is protected."""
+    if verdict == "protected" and edits:
+        return "protected-after-additions"
+    if verdict == "protected-after-additions" and not edits:
+        return "protected"
+    return verdict
+
+
 def verdict_of(value):
     """Fold a protection verdict's spelling onto the three the step accepts (a model rarely matches exactly)."""
     word = re.sub(r"[\s_]+", "-", str(value or "").strip().lower())
@@ -684,13 +694,7 @@ class Worker:
                 m["park_reason"] = text(out.get("evidence"), "unprotected evidence")
                 return None
             edits, guards = out.get("edits") or [], out.get("guards") or []
-            if verdict == "protected-after-additions" and not edits:
-                return self.correct(task, m, "verdict protected-after-additions needs the new guard edits; if the "
-                                             "guard already exists, return protected and reference its case",
-                                    nxt="protect-tests")
-            if verdict == "protected" and edits:
-                return self.correct(task, m, "verdict protected conflicts with the supplied guard edits; use "
-                                             "protected-after-additions", nxt="protect-tests")
+            verdict = normalized_verdict(verdict, edits)
             if edits:
                 guard_edits(edits)
                 before = self.git(tree, "rev-parse", "HEAD")

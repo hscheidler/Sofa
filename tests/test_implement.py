@@ -2,7 +2,7 @@
 import unittest
 
 from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, guard_cases, guard_edits, next_step,
-                            output_cap, reproduction_verdict, safe_path, verdict_of)
+                            normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
 from sofa.ledger import Refused
 from sofa.runner import result
 
@@ -142,6 +142,12 @@ class StepTests(unittest.TestCase):
         self.assertIn("16384 tokens for the final", budget_note(65536))
         self.assertIn("8192 tokens for the final", budget_note(32768))
         self.assertIn("2048 tokens for the final", budget_note(4096))
+
+    def test_a_protection_verdict_is_normalized_to_the_edits(self):
+        self.assertEqual(normalized_verdict("protected", [{"path": "x"}]), "protected-after-additions")
+        self.assertEqual(normalized_verdict("protected-after-additions", []), "protected")
+        self.assertEqual(normalized_verdict("protected", []), "protected")
+        self.assertEqual(normalized_verdict("unprotected-with-reasons", []), "unprotected-with-reasons")
 
     def test_a_task_may_raise_but_not_lower_its_output_cap(self):
         route = {"max_output_tokens": 32768}
