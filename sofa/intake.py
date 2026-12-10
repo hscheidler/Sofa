@@ -73,6 +73,19 @@ def main():
     args = parser.parse_args()
     if args.checkout is None:
         parser.error("--checkout is required: name the Chufu checkout that holds TODO.md")
+    # Validate --checkout locally, before the git calls that read TODO.md: a
+    # missing path or a non-directory is refused before any subprocess runs;
+    # a path that is not inside a git work tree is refused by the probe below,
+    # after the cheaper workspace guard. The entry point at the bottom of this
+    # module turns each ValueError into `intake blocked: {exc}` with a non-zero
+    # exit, so a bad path never surfaces as a late CalledProcessError from
+    # `rev-parse --verify`.
+    if not args.checkout.exists():
+        raise ValueError(f"--checkout {args.checkout} does not exist; name the "
+                         "Chufu checkout that holds TODO.md")
+    if not args.checkout.is_dir():
+        raise ValueError(f"--checkout {args.checkout} is not a directory; name the "
+                         "Chufu checkout that holds TODO.md")
     if args.workspace.resolve().is_relative_to(args.checkout.resolve()):
         # Blocked intake keeps this ValueError: the entry point at the bottom of
         # this module turns it into `intake blocked: {exc}` with a non-zero
@@ -81,6 +94,23 @@ def main():
         # can resolve, including a subdirectory of a work tree; no
         # `rev-parse --show-toplevel` equality check is applied here.
         raise ValueError("use a separate work store outside the Chufu checkout")
+    # Read-only work-tree probe: subprocess.run (captured, unchecked) rather
+    # than check_output, so a probe failure names the flag and the path
+    # instead of escaping as a late CalledProcessError.
+    probe_argv = ["git", "-C", str(args.checkout), "rev-parse",
+                  "--is-inside-work-tree"]
+    try:
+        probe = subprocess.run(probe_argv, capture_output=True, text=True)
+    except OSError as exc:
+        raise ValueError(f"--checkout {args.checkout}: the git work-tree probe "
+                         f"could not be launched: {exc}") from exc
+    probed = (probe.stdout or "").strip()
+    if probe.returncode != 0:
+        detail = (probe.stderr or "").strip() or f"git exited {probe.returncode}"
+        raise ValueError(f"--checkout {args.checkout} is not inside a git work tree: {detail}")
+    if probed != "true":
+        raise ValueError(f"--checkout {args.checkout} is not inside a git work tree: "
+                         f"rev-parse --is-inside-work-tree said {probed!r}")
     git = ["git", "-C", str(args.checkout)]
     revision = subprocess.check_output([*git, "rev-parse", "--verify", "--end-of-options",
                                         args.base + "^{commit}"], text=True).strip()
