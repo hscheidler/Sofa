@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
-from planning_conformance import StepResults
+from tests.sofa.planning_conformance import StepResults
 from sofa.candidate_checks import file_hash
 from sofa.delivery import Delivery
 from sofa.gateway import BudgetExceeded, CredentialsExpired, LiteLLM

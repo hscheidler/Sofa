@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from beads_conformance import serving
-from planning_conformance import StepResults, rating
+from tests.sofa.planning_conformance import StepResults, rating
 from sofa.candidate_checks import REF, git, initialize
 from sofa.decisions import decide, release_task
 from sofa.delivery import Delivery

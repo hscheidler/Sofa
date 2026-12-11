@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import delivery_conformance as fixture
 from beads_conformance import serving
-from planning_conformance import StepResults
+from tests.sofa.planning_conformance import StepResults
 from sofa import candidate_checks
 from sofa.candidate_checks import REF, git, initialize
 from sofa.decisions import decide

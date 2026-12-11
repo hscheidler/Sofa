@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from beads_conformance import serving
 from delivery_conformance import PROJECT, edit
-from planning_conformance import StepResults, rating
+from tests.sofa.planning_conformance import StepResults, rating
 from sofa.backup import init_store
 from sofa.candidate_checks import git, initialize
 from sofa.decisions import decide

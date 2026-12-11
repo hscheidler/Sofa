@@ -357,7 +357,7 @@ class AccountingTests(unittest.TestCase):
     def test_publication_reconnect_is_bounded_and_only_for_db_unavailable(self):
         from contextlib import nullcontext
         from unittest.mock import Mock
-        from ottoman import BeadsError
+        from sofa.storage import BeadsError
         from sofa.runner import publish
 
         run = self.ledger.admit([pin(routes=[FREE], ceiling=0)])

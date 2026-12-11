@@ -18,9 +18,9 @@ CONFIG = ROOT / 'pyproject.toml'
 FORBIDDEN_KEYS = ('ignore_errors', 'disable_error_code')
 # Read-only touchpoints named by the task, pinned at their exact lines.
 YAML_IMPORT_LINES = {
-    'sofa/chufu.py': 13,
-    'sofa/preflight.py': 9,
-    'sofa/profile.py': 7,
+    'src/sofa/chufu.py': 13,
+    'src/sofa/preflight.py': 9,
+    'src/sofa/profile.py': 7,
 }
 
 
@@ -68,8 +68,8 @@ class MypyConfigGuard(unittest.TestCase):
         # examines.
         mains = [body for header, body in self.tables if header == '[tool.mypy]']
         self.assertEqual(len(mains), 1, 'expected exactly one [tool.mypy] table')
-        self.assertIn('files = ["sofa"]', code(mains[0]),
-                      'the [tool.mypy] files list must keep scanning sofa')
+        self.assertIn('files = ["src/sofa", "src/ottoman", "src/diwan"]', code(mains[0]),
+                      'the [tool.mypy] files list must keep scanning the packages')
 
     def test_no_suppression_keys_in_mypy_tables(self):
         # Criterion C3: exit 0 must come from a correct configuration, not
