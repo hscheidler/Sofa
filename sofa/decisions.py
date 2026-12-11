@@ -68,6 +68,9 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
             labels = ["sofa:waiting"]  # retained until the native gate close is also durable
             if action == "approved":
                 m["next_step"] = d["resume"]
+                # The answer must reach the resumed step, or a classification that gated on a code fact re-runs
+                # blind and asks the same question again. The step prompt carries metadata.sofa.operator_answer.
+                m["operator_answer"] = d["answer"]
                 labels += ["sofa:q-" + d["queue"]]
                 if d["resume"] != "worktree":
                     labels.append("sofa:next-" + d["resume"])

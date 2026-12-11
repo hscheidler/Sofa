@@ -23,6 +23,16 @@ class PlanningRules(unittest.TestCase):
                         value="Requested export", basis="One private entry point", rollback="Remove opt-in option",
                         scope_changes_cost=False, performance_only=False, measurement=None)
 
+    def test_a_keyword_may_carry_a_rationale_after_it(self):
+        a = assessment(self.policy, "enhancement", {**self.base,
+                                                    "severity": "not-applicable - no deviation to rate",
+                                                    "change_risk": "low - one private file",
+                                                    "impact": "prospective-benefit: enables scheduling"})
+        self.assertEqual((a["severity"], a["change_risk"], a["impact"]),
+                         ("not-applicable", "low", "prospective-benefit"))
+        with self.assertRaisesRegex(Refused, "invalid classification: severity"):
+            assessment(self.policy, "enhancement", {**self.base, "severity": "severe"})
+
     def test_rollback_can_only_raise_risk(self):
         for ordinary, rollback, expected in (("low", "readily-reversible", "low"), ("low", "coordinated", "high"),
                                              ("low", "one-way", "extreme"), ("extreme", "readily-reversible", "extreme")):
@@ -123,6 +133,37 @@ class PlanningRules(unittest.TestCase):
             m = item["metadata"]["sofa"]
             self.assertEqual(m["diagnostics"], ["diag-1"])
             self.assertEqual(m["closure_reason"], "Not reproduced: the new test passes")
+
+    def test_a_repeated_question_is_detected(self):
+        from sofa.planning import restates
+        answered = ["Does the added test pin the current message, or the destination wording?"]
+        self.assertTrue(restates("does the added test pin the current message or the destination wording?", answered))
+        self.assertTrue(restates("Does the added test pin the current message, or the destination wording? "
+                                 "Plus which command name?", answered))
+        self.assertFalse(restates("which cost band does this carry?", answered))
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_a_repeated_classification_question_parks_instead_of_regating(self):
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".beads").mkdir()
+            answered = "Does the added test pin the current message, or the destination wording?"
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                    "priority": 2, "title": "t", "description": "d",
+                    "metadata": {"sofa": {"next_step": "classify", "assessment": dict(self.base),
+                                          "decisions": [{"state": "approved", "question": answered,
+                                                         "answer": "Pin the current message."}]}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            pin = {"step": "classify", "queue": "internal-enhancements", "next": "define-done",
+                   "process": "enhancement", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            repeated = {**self.base, "disposition": "clarification-needed", "cost_band": "unknown",
+                        "question": "does the added test pin the current message or the destination wording?"}
+            planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, {"assessment": repeated})
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "parked")
+            self.assertIn("repeated an answered question", m["park_reason"])
 
     def test_a_diagnostic_coverage_answer_may_omit_tasks(self):
         pin = {"step": "diagnostic-coverage", "policy": self.policy}

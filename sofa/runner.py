@@ -22,6 +22,21 @@ FIELDS = {
     "retrospective": ("fit", "missing", "wanted", "cost", "friction", "cheaper", "notes"),
 }
 
+
+def operator_answer_note(step, answer):
+    """Guidance appended to a classification prompt once the operator has answered the deciding question. The
+    answer is a binding premise: apply it, changing work_class or any rating it changes, instead of re-deriving
+    the same question. Empty for other steps."""
+    from .research import CLASSIFIERS
+    if not answer or step not in CLASSIFIERS:
+        return ""
+    return ("\nThe operator has answered this item's deciding question and the answer is binding:\n" + str(answer) +
+            "\nApply it now: re-derive the whole assessment so it is consistent with the answer, changing "
+            "work_class or any rating the answer changes (for example clear scope_changes_cost when the answer "
+            "puts the wider scope out of this item) and setting any rating the operator names. Return a final "
+            "assessment with disposition=assessed. Do not ask a question the answer settles, never repeat a "
+            "question already answered, and do not raise a question that cannot change a rating.")
+
 REPORT_ENUM = {"retrospective.cheaper": ("yes", "no", "unsure")}
 REPORT_CONTRACT = {
     name: {key: REPORT_ENUM.get(f"{name}.{key}") for key in keys}
@@ -449,8 +464,14 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 tree = worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
         else:
             tree = worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
-        prompt = bundle["prompt"] + "\nWork item data:\n" + encode({k: item[k] for k in (
-            "id", "title", "description", "metadata")})
+        from .research import CLASSIFIERS
+        data = {k: item[k] for k in ("id", "title", "description", "metadata")}
+        if bundle["step"] in CLASSIFIERS:
+            # The operator_answer is the only decision history a classifier needs; the accumulated `decisions`
+            # list just repeats settled questions and buries the premise it must apply.
+            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items() if k != "decisions"}
+            data["metadata"] = {**item["metadata"], "sofa": sofa}
+        prompt = bundle["prompt"] + "\nWork item data:\n" + encode(data)
         if planning:
             prompt += "\nRunner evidence:\n" + encode({k: v for k, v in context.items() if not k.startswith("_")})
         else:
@@ -459,6 +480,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                        f"{encode(bundle['dispositions'])}. Return only one JSON object with those values, "
                        "nonempty evidence, and the complete retrospective and handover objects. "
                        "Do not answer the work item directly or use Markdown.")
+        prompt += operator_answer_note(bundle["step"], (item["metadata"]["sofa"] or {}).get("operator_answer"))
         deadline = time.monotonic() + bundle["timeout"]
         for index, route in enumerate(routes):
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
