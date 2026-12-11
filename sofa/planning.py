@@ -231,9 +231,8 @@ def assessment(policy, cls, data):
     floor = {"coordinated": "high", "one-way": "extreme"}.get(a["reversibility"])
     if floor and ranks["change_risk"][floor] < ranks["change_risk"][risk]:
         a["change_risk"] = floor
-    pf = policy["severity"].get(a["severity"], {}).get("priority_floor")
-    if pf is not None and a["priority"] != "unknown" and pf < ranks["priority"][a["priority"]]:
-        a["priority"] = next(k for k, n in ranks["priority"].items() if n == pf)
+    # Priority is a judgement the classify model makes from impact, effort and risk, not a rule: a severity
+    # floor would replace that judgement with an expression and pin every nit at the same band as a feature.
     if cls == "enhancement" and a["performance_only"] and not a["measurement"]:
         a["priority"] = "backlog"
     if a["scope_changes_cost"]:
