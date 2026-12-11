@@ -17,8 +17,7 @@ FIRST_STEPS = frozenset({"worktree", "separate-defects"})
 def open_decision(store, item, run, question, policy, queue, resume):
     owner = text(policy["owner"], "decision owner")
     title = "Sofa decision " + run + ": " + text(question, "question")[:140]
-    matches = [g for g in json.loads(store.native("gate", "list", item["id"], "--all", "--json")) or []
-               if g["title"] == title]
+    matches = [g for g in store.gates_for(item["id"]) if g["title"] == title]
     need(len(matches) <= 1, "ambiguous native gate")
     gate = matches[0] if matches else store.manual_gate(item["id"], title)
     deadline = (datetime.fromisoformat(gate["created_at"].replace("Z", "+00:00"))
@@ -95,9 +94,9 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
         gate.setdefault("metadata", {})["sofa"] = dict(d, waiter=waiter)
         if gate["status"] != "closed":
             persist(store, gate)
-            store.native("gate", "resolve", gate_id, "--reason", d["state"] + ": " + d["answer"])
+            store.resolve_gate(gate_id, d["state"] + ": " + d["answer"])
         if "sofa:waiting" in store.issue(waiter).get("labels", []):
-            store.native("update", waiter, "--remove-label", "sofa:waiting")
+            store.update(waiter, remove=["sofa:waiting"])
         return d
 
 
@@ -153,8 +152,7 @@ def offers(store, actor=None):
         queues = ("rework", "operations", "ready-for-implementation")
         for q in queues:
             label = "sofa:q-" + q
-            native = json.loads(store.native("ready", "--label", label, "--exclude-label", "sofa:waiting",
-                                            "--unassigned", "--json", "--limit", "0"))
+            native = store.ready(labels=[label], exclude=["sofa:waiting"])
             for task in native:
                 try:
                     validate_task(store, task, resume=q == "rework")
@@ -176,11 +174,8 @@ def offers(store, actor=None):
         if actor and ready:
             tid = ready[0]["id"]
             q, = [q for q in queues if "sofa:q-" + q in ready[0]["labels"]]
-            claimed = json.loads(store.native("ready", "--label", "sofa:task-" + tid, "--label", "sofa:q-" + q,
-                                              "--exclude-label", "sofa:waiting", "--type", "task", "--unassigned",
-                                              "--actor", actor, "--claim", "--json"))
-            if isinstance(claimed, list):
-                claimed = claimed[0] if claimed else None
+            claimed = store.claim_ready(actor, labels=["sofa:task-" + tid, "sofa:q-" + q],
+                                        exclude=["sofa:waiting"], type="task")
             if claimed and claimed["id"] != tid:
                 store.release(claimed["id"], actor)
                 raise Refused("ready task changed during claim")
@@ -195,8 +190,7 @@ def offers(store, actor=None):
             items = rows(store, "--label", "sofa:q-" + q)
             if not items:
                 continue
-            available = {r["id"] for r in json.loads(store.native("ready", "--label", "sofa:q-" + q,
-                                     "--unassigned", "--limit", "0", "--json"))}
+            available = {r["id"] for r in store.ready(labels=["sofa:q-" + q])}
             for item in items:
                 m = item["metadata"]["sofa"]
                 if item["id"] not in available:

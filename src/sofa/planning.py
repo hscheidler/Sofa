@@ -117,7 +117,19 @@ def writer(store):
 
 
 def rows(store, *filters):
-    return json.loads(store.native("list", "--limit", "0", "--json", *filters))
+    labels, label_any, status, assignee = [], [], None, None
+    tokens = list(filters)
+    for index, token in enumerate(tokens):
+        value = tokens[index + 1] if index + 1 < len(tokens) else None
+        if token == "--label":
+            labels.append(value)
+        elif token == "--label-any":
+            label_any += value.split(",")
+        elif token == "--status":
+            status = value
+        elif token == "--assignee":
+            assignee = value
+    return store.list(labels=labels, label_any=label_any, status=status, assignee=assignee)
 
 
 def edges(store, item):
@@ -411,16 +423,11 @@ def ensure(store, *, id, **fields):
 
 
 def persist(store, item, *, actor=None, add=(), remove=(), **flags):
-    args = ["update", item["id"], "--metadata", encode(item["metadata"])]
-    if actor:
-        args += ["--if-status", "in_progress", "--if-assignee", actor, "--assignee", "", "--status", "open"]
-    for label in remove:
-        args.extend(["--remove-label", label])
-    for label in add:
-        args.extend(["--add-label", label])
-    for flag, value in flags.items():
-        args.extend(["--" + flag, str(value)])
-    store.native(*args)
+    guard = {"status": "in_progress", "assignee": actor} if actor else None
+    setting = {"assignee": None, "status": "open"} if actor else None
+    priority = int(flags["priority"]) if "priority" in flags else None
+    store.update(item["id"], metadata=item["metadata"], add=add, remove=remove,
+                 guard=guard, set=setting, priority=priority)
 
 
 def child_task(store, item, run, pin, t, defined, a, *, diagnostic):
@@ -641,7 +648,7 @@ def project(store, iid, run, actor, trace, pin, out):
             persist(store, item, actor=actor, add=labels, remove=(set(cursor_labels(item)) | retries)-set(labels), **flags)
         # Finish interrupted projections before acknowledging the ledger's publishing state.
         if m.get("closure_reason") and item["status"] != "closed":
-            store.native("close", iid, "--reason", m["closure_reason"])
+            store.close(iid, m["closure_reason"])
         if pin["step"] in ("plan-tasks", "diagnostic-coverage"):
             from .decisions import release_task
             diag = pin["step"] == "diagnostic-coverage"

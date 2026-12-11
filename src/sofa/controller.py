@@ -81,8 +81,74 @@ def workflow(path, repo):
 
 
 def bd(repo, env, *args):
+    """The controller's typed store access.
+
+    Last remnant of the Beads argv interface — it maps the argv shapes this module still uses
+    onto typed Tracker calls. The call sites should be rewritten to typed calls and this
+    helper removed.
+    """
     from .storage import Beads
-    return Beads(repo).native(*args)
+    store = Beads(repo)
+    command, rest = args[0], list(args[1:])
+    if command == "show":
+        return json.dumps([store.issue(rest[0])])
+    flags = _flags(rest if command != "update" else rest[1:])
+    if command == "list":
+        return json.dumps(store.list(labels=_vals(flags, "label"), status=_val(flags, "status"),
+                                     assignee=_val(flags, "assignee")))
+    if command == "ready":
+        labels = _vals(flags, "label")
+        exclude = _vals(flags, "exclude-label")
+        if "claim" in flags:
+            return json.dumps(store.claim_ready(ACTOR, labels=labels, exclude=exclude,
+                                                type=_val(flags, "type")))
+        return json.dumps(store.ready(labels=labels, exclude=exclude, type=_val(flags, "type"),
+                                      limit=int(_val(flags, "limit") or 0)))
+    if command == "update":
+        iid = rest[0]
+        guard, setting = {}, {}
+        if "if-status" in flags:
+            guard["status"] = _val(flags, "if-status")
+        if "if-assignee" in flags:
+            guard["assignee"] = _val(flags, "if-assignee") or None
+        if "status" in flags:
+            setting["status"] = _val(flags, "status")
+        if "assignee" in flags:
+            setting["assignee"] = _val(flags, "assignee") or None
+        notes = _val(flags, "append-notes")
+        if notes is not None:
+            current = store.issue(iid).get("notes") or ""
+            setting["notes"] = (current + "\n" + notes).strip("\n") if current else notes
+        return json.dumps(store.update(iid, add=flags.get("add-label", []),
+                                       remove=flags.get("remove-label", []),
+                                       guard=guard or None, set=setting or None))
+    raise ValueError(f"unsupported store command: {command}")
+
+
+def _flags(argv):
+    flags = {}
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token.startswith("--") and len(token) > 2:
+            if index + 1 < len(argv) and not argv[index + 1].startswith("--"):
+                flags.setdefault(token[2:], []).append(argv[index + 1])
+                index += 2
+            else:
+                flags.setdefault(token[2:], []).append(True)
+                index += 1
+        else:
+            index += 1
+    return flags
+
+
+def _val(flags, key, default=None):
+    values = flags.get(key)
+    return values[0] if values else default
+
+
+def _vals(flags, key):
+    return [part for value in flags.get(key, []) for part in value.split(",") if part]
 
 
 def ready(repo, env, steps, name, claim=False):

@@ -154,7 +154,7 @@ def _relabel_cost(ledger, providers):
 
 def build(store, ledger_path, log_dir, project):
     now = datetime.now()
-    issues = json.loads(store.native("list", "--all", "--limit", "0", "--json")) or []
+    issues = store.list()
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
     closed = [r for r in entries if r["status"] == "closed"]
@@ -163,8 +163,7 @@ def build(store, ledger_path, log_dir, project):
     queued = [r for r in issues if "sofa:q-ready-for-implementation" in _labels(r)]
     queued_in_progress = sum(1 for r in queued if r["status"] == "in_progress")
     try:
-        offered = json.loads(store.native("ready", "--type", "task", "--label", "sofa:q-ready-for-implementation",
-                                          "--unassigned", "--limit", "0", "--json")) or []
+        offered = store.ready(type="task", labels=["sofa:q-ready-for-implementation"])
         claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
     except (ValueError, TypeError, subprocess.SubprocessError):
         claimable = None

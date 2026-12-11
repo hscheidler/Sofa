@@ -382,8 +382,7 @@ class Recovery:
             self.reconcile()
             if m.get("recovery_event") == event and cursor(m) != pin["cursor"]:
                 if m["next_step"] == "closed-successful" and task["status"] != "closed":
-                    self.worker.store.native("close", task["id"], "--reason", "Accepted experiment revision " +
-                                             m["delivery"]["head"])
+                    self.worker.store.close(task["id"], "Accepted experiment revision " + m["delivery"]["head"])
                 result = ("human-gate" if m.get("decision", {}).get("recovery_event") == event else m["next_step"])
                 return self._finish(event, result, m.get("park_reason") if result == "parked" else None)
             need(cursor(m) == pin["cursor"], "event cursor diverged")
@@ -464,10 +463,10 @@ class Recovery:
             need(not self.ledger.holds(), "other recovery holds remain")
             m["next_step"] = m.pop("recovery_resume")
             m["repair"] = dict(event=event, actor=actor, previous=m.pop("park_reason"))
-            self.worker.store.native("update", task["id"], "--if-status", "open", "--if-assignee", "",
-                                     "--assignee", self.worker.actor, "--status", "in_progress", "--metadata",
-                                     encode(task["metadata"]), "--remove-label", "sofa:q-failed-work", "--remove-label",
-                                     "sofa:notify")
+            self.worker.store.update(task["id"], metadata=task["metadata"],
+                                     set={"assignee": self.worker.actor, "status": "in_progress"},
+                                     remove=["sofa:q-failed-work", "sofa:notify"],
+                                     guard={"status": "open", "assignee": None})
             with self.ledger.transaction() as db:
                 db.execute("UPDATE recovery_ops SET state='repaired',progress=? WHERE id=?", (time.time(), event))
                 self.ledger.event(db, "repair-task", encode(dict(item=task["id"], event=event, actor=actor)))

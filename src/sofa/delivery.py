@@ -443,7 +443,7 @@ class Delivery:
             [m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]]), "delivery inputs or policy changed")
         if step == "closed-successful":
             if task["status"] != "closed":
-                self.store.native("close", iid, "--reason", "Accepted experiment revision " + d["head"])
+                self.store.close(iid, "Accepted experiment revision " + d["head"])
             return step
         need(step not in ("human-gate", "parked"), "task is parked or waiting")
         if not task.get("assignee") and "sofa:q-pull-request" in task["labels"]:
@@ -452,9 +452,8 @@ class Delivery:
             decision = m["decision"]
             need(decision["state"] == "approved" and decision["revision"] == d["head"] and decision["resume"] == step
                  and self.store.issue(decision["id"])["status"] == "closed", "review gate not resolved")
-            claimed = self.store.native("ready", "--label", "sofa:task-" + iid, "--label", "sofa:q-pull-request",
-                                        "--unassigned", "--claim", "--actor", self.actor, "--json")
-            need(json.loads(claimed), "candidate not ready after approval")
+            claimed = self.store.claim_ready(self.actor, labels=["sofa:task-" + iid, "sofa:q-pull-request"])
+            need(claimed, "candidate not ready after approval")
             task = self.store.issue(iid)
             task["metadata"]["sofa"] = m
         need(task["status"] == "in_progress" and task.get("assignee") == self.actor, "missing delivery claim")
@@ -627,5 +626,5 @@ class Delivery:
         persist(self.store, task, remove=cursor_labels(task),
                 actor=self.actor if nxt == "closed-successful" else None)
         if nxt == "closed-successful":
-            self.store.native("close", iid, "--reason", "Accepted experiment revision " + head)
+            self.store.close(iid, "Accepted experiment revision " + head)
         return nxt

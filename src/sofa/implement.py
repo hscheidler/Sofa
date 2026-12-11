@@ -643,8 +643,7 @@ class Worker:
         return out
 
     def candidates(self, task):
-        rows = json.loads(self.store.native("list", "--label", "sofa:q-" + QUEUE, "--status", "open",
-                                           "--limit", "0", "--json")) or []
+        rows = self.store.list(labels=["sofa:q-" + QUEUE], status="open")
         return [{"id": r["id"], "title": r["title"], "description": (r["description"] or "")[:400]}
                 for r in rows if r["id"] != task["id"]]
 
@@ -1152,13 +1151,9 @@ class Worker:
             m["next_step"] = "bisect-blame"
             add = {"sofa:q-internal-defects", "sofa:next-bisect-blame"}
         task["metadata"]["sofa"] = m
-        args = ["update", task["id"], "--metadata", encode(task["metadata"]),
-                "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", "", "--status", "open"]
-        for label in sorted(remove - add):
-            args += ["--remove-label", label]
-        for label in sorted(add - remove):
-            args += ["--add-label", label]
-        self.store.native(*args)
+        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+                          remove=sorted(remove - add), set={"assignee": None, "status": "open"},
+                          guard={"assignee": ACTOR, "status": "in_progress"})
         return m["next_step"]
 
     # --- projection ----------------------------------------------------------------------
@@ -1179,14 +1174,10 @@ class Worker:
             m["next_step"] = nxt
             add = {"sofa:q-" + QUEUE, "sofa:next-" + nxt}
         task["metadata"]["sofa"] = m
-        args = ["update", task["id"], "--metadata", encode(task["metadata"]),
-                "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", "", "--status", "open"]
-        for label in sorted(remove - add):
-            args += ["--remove-label", label]
-        for label in sorted(add - remove):
-            args += ["--add-label", label]
         self.log("implement.advanced", issue=task["id"], next=m["next_step"], labels=sorted(add))
-        self.store.native(*args)
+        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+                          remove=sorted(remove - add), set={"assignee": None, "status": "open"},
+                          guard={"assignee": ACTOR, "status": "in_progress"})
         return m["next_step"]
 
 

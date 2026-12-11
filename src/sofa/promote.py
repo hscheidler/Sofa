@@ -202,7 +202,7 @@ class Promoter(Worker):
     def find_followup(self, ref):
         """The already-filed follow-up for a finding signature, so a re-review does not file a duplicate."""
         try:
-            rows = json.loads(self.store.native("list", "--all", "--limit", "0", "--json"))
+            rows = self.store.list()
         except Exception:
             return None
         for r in rows:
@@ -386,15 +386,10 @@ class Promoter(Worker):
         else:
             m["next_step"], add = nxt, {"sofa:q-pull-request", "sofa:next-" + nxt}
         task["metadata"]["sofa"] = m
-        args = ["update", task["id"], "--metadata", encode(task["metadata"]),
-                "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", "", "--status", "open"]
-        for label in sorted(remove - add):
-            args += ["--remove-label", label]
-        for label in sorted(add - remove):
-            args += ["--add-label", label]
-        if nxt == "implement":
-            args += ["--priority", "0"]
-        self.store.native(*args)
+        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+                          remove=sorted(remove - add), set={"assignee": None, "status": "open"},
+                          guard={"assignee": ACTOR, "status": "in_progress"},
+                          priority=0 if nxt == "implement" else None)
         return m["next_step"]
 
     def close_item(self, task, m, reason):
@@ -402,12 +397,10 @@ class Promoter(Worker):
         # Remove only labels the issue actually carries: bd fails on removing an absent one.
         remove = (set(cursor_labels(task)) | {"sofa:waiting"}) & set(task.get("labels", []))
         task["metadata"]["sofa"] = m
-        args = ["update", task["id"], "--metadata", encode(task["metadata"]),
-                "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", "", "--status", "open"]
-        for label in sorted(remove):
-            args += ["--remove-label", label]
-        self.store.native(*args)
-        self.store.native("close", task["id"], "--reason", reason)
+        self.store.update(task["id"], metadata=task["metadata"], remove=sorted(remove),
+                          set={"assignee": None, "status": "open"},
+                          guard={"assignee": ACTOR, "status": "in_progress"})
+        self.store.close(task["id"], reason)
         self.complete_parent(task, m)
 
     def complete_parent(self, task, m):
@@ -426,8 +419,7 @@ class Promoter(Worker):
             return None
         if any(self.store.issue(child)["status"] != "closed" for child in planned):
             return None
-        self.store.native("close", parent, "--reason",
-                          f"All {len(planned)} planned tasks completed (last {task['id']})")
+        self.store.close(parent, f"All {len(planned)} planned tasks completed (last {task['id']})")
         self.log("implement.entry_completed", issue=parent, tasks=len(planned), last=task["id"])
         return parent
 
