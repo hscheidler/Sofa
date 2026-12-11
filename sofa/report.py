@@ -39,7 +39,7 @@ TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "u
              "incomplete handover", "unknown protection verdict", "unknown test integrity", "missing text",
              "edit would overwrite",
              "empty response", "non-json response",
-             "stopped before completion", "project settings changed")
+             "stopped before completion", "project settings changed", "database is locked")
 
 
 def failure_class(error):

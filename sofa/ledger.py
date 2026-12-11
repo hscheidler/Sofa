@@ -5,7 +5,7 @@ import json
 import sqlite3
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -107,6 +107,14 @@ class Ledger:
     def __init__(self, path):
         # mode=rw: losing the DB never creates an empty pool and fresh spending authority.
         self.uri = Path(path).resolve().as_uri() + "?mode=rw"
+        with closing(sqlite3.connect(self.uri, uri=True, isolation_level=None, timeout=30)) as db:
+            # WAL lets a reader proceed while a writer holds the lock, so many workers polling the ledger at once
+            # (a launch, or a burst of retries) do not collide into 'database is locked'. Best effort: a file on
+            # a read-only mount stays usable in its current mode.
+            try:
+                db.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.OperationalError:
+                pass
         with self.transaction() as db:
             db.execute("CREATE TABLE IF NOT EXISTS holds(key TEXT PRIMARY KEY,detail TEXT NOT NULL)")
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
@@ -157,7 +165,9 @@ class Ledger:
 
     @contextmanager
     def transaction(self):
-        db = sqlite3.connect(self.uri, uri=True, isolation_level=None, timeout=5)
+        # A generous busy timeout: a writer waits its turn instead of failing fast under contention, since a
+        # step is metered and a spurious 'database is locked' abandons real work.
+        db = sqlite3.connect(self.uri, uri=True, isolation_level=None, timeout=30)
         db.row_factory = sqlite3.Row
         try:
             db.execute("PRAGMA foreign_keys=ON")
