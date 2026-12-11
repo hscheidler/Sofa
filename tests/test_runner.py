@@ -175,6 +175,7 @@ class AccountingTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "ledger.sqlite"
         self.ledger = Ledger.create(self.path, .11, .22)
+        self.addCleanup(self.ledger.close)  # the reused connection holds the file until it is closed
 
     def spend(self, step, tin, tout, **kwargs):
         run = self.ledger.admit([pin(step, **kwargs)])
@@ -1139,6 +1140,7 @@ class PlanningMeteringTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "ledger.sqlite"
         self.ledger = Ledger.create(self.path, 1, 2)
+        self.addCleanup(self.ledger.close)  # the reused connection holds the file until it is closed
 
     def test_priced_planner_route_reserves_and_settles_actuals(self):
         from sofa.ledger import zero_rate

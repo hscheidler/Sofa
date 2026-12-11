@@ -40,6 +40,7 @@ class FailureContractTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name) / "ledger.db"
         self.ledger = Ledger.create(str(self.path), 1_000_000, 4_000_000)
+        self.addCleanup(self.ledger.close)  # the reused connection holds the file until it is closed
         self.count = 0
 
     def reopen(self):

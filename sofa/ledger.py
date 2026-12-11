@@ -3,6 +3,7 @@
 import argparse
 import json
 import sqlite3
+import threading
 import time
 import uuid
 from contextlib import closing, contextmanager
@@ -107,6 +108,8 @@ class Ledger:
     def __init__(self, path):
         # mode=rw: losing the DB never creates an empty pool and fresh spending authority.
         self.uri = Path(path).resolve().as_uri() + "?mode=rw"
+        # A connection is reused per thread for the life of this Ledger (see _connection/transaction).
+        self.local = threading.local()
         with closing(sqlite3.connect(self.uri, uri=True, isolation_level=None, timeout=30)) as db:
             # WAL lets a reader proceed while a writer holds the lock, so many workers polling the ledger at once
             # (a launch, or a burst of retries) do not collide into 'database is locked'. Best effort: a file on
@@ -163,24 +166,44 @@ class Ledger:
             return db.execute("SELECT id,item,state FROM recovery_ops WHERE state IN "
                               "('submitted','running','backoff')").fetchone()
 
+    def connection(self):
+        """One connection per thread, reused for the Ledger's life. SQLite's own BEGIN/COMMIT delimit the
+        transaction and a commit is durable, so opening and closing a connection per transaction bought nothing
+        and, on a container volume where fsync costs ~0.3s, paid that latency twice (commit + close/checkpoint).
+        WAL plus synchronous=NORMAL fsyncs at a checkpoint rather than every commit: crash-consistent, losing
+        only the last commits on a power cut, which a metering ledger tolerates."""
+        db = getattr(self.local, "db", None)
+        if db is None:
+            db = sqlite3.connect(self.uri, uri=True, isolation_level=None, timeout=30)
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA synchronous=NORMAL")
+            self.local.db = db
+        return db
+
     @contextmanager
     def transaction(self):
-        # A generous busy timeout: a writer waits its turn instead of failing fast under contention, since a
-        # step is metered and a spurious 'database is locked' abandons real work.
-        db = sqlite3.connect(self.uri, uri=True, isolation_level=None, timeout=30)
-        db.row_factory = sqlite3.Row
+        db = self.connection()
+        db.execute("BEGIN IMMEDIATE")
         try:
-            db.execute("PRAGMA foreign_keys=ON")
-            # WAL + synchronous=NORMAL fsyncs at checkpoints, not on every commit. On a container volume a raw
-            # fsync measured ~0.34s and each step's ~5 ledger commits ~2s of pure hazard; NORMAL keeps the DB
-            # crash-consistent while losing only the last commits on a power cut, which a metering ledger
-            # tolerates. Without it, every transaction pays the disk latency.
-            db.execute("PRAGMA synchronous=NORMAL")
-            db.execute("BEGIN IMMEDIATE")
             yield db
             db.commit()
-        finally:
+        except BaseException:
+            db.rollback()
+            raise
+
+    def close(self):
+        """Release this thread's connection (the WAL checkpoints on the last close)."""
+        db = getattr(self.local, "db", None)
+        if db is not None:
             db.close()
+            self.local.db = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
 
     @staticmethod
     def event(db, kind, detail):
