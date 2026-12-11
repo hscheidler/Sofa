@@ -133,8 +133,7 @@ def rows(store, *filters):
 
 
 def edges(store, item):
-    return {(e["depends_on_id"], e["type"]) for e in
-            store.request("GET", "dependencies", issue_id=item)["items"]}
+    return {(edge["target"], edge["type"]) for edge in store.links(item)}
 
 
 def resolvable(store, item):
@@ -553,7 +552,7 @@ def project(store, iid, run, actor, trace, pin, out):
                         dupe = store.issue(dup_id)
                         dupe["metadata"]["sofa"]["duplicate_of"] = original["id"]
                         if (iid, "duplicates") in edges(store, dup_id):
-                            store.remove_link(dup_id, "duplicates", iid)
+                            store.unlink(dup_id, iid, "duplicates")
                         if (original["id"], "duplicates") not in edges(store, dup_id):
                             store.link(dup_id, original["id"], "duplicates")
                         persist(store, dupe)

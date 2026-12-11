@@ -197,8 +197,8 @@ class PlanningRules(unittest.TestCase):
         self.assertEqual((scored[0]["disposition"], scored[0]["cost_band"], scored[0]["priority"]),
                          ("clarification-needed", "unknown", "high"))
         store = Mock()
-        store.native.return_value = json.dumps([{"id": str(i), "metadata": {"sofa": {
-            "assessment": a, "work_class": "enhancement"}}} for i, a in enumerate(reversed(scored))])
+        store.list.return_value = [{"id": str(i), "metadata": {"sofa": {
+            "assessment": a, "work_class": "enhancement"}}} for i, a in enumerate(reversed(scored))]
         rendered = classification_report(store, self.profile, "priority",
                                          {"priority": {"backlog": "AAA", "unknown": "BBB", "high": "ZZZ"}})
         self.assertEqual([r["labels"]["priority"] for r in rendered], ["1-ZZZ", "4-AAA", "8-BBB"])

@@ -88,60 +88,38 @@ class Store:
     def link(self, src: str, dst: str, kind: str = "duplicates") -> None:
         self.add_link(src, kind, dst)
 
-    def request(self, method: str, resource: str, **params: object) -> dict:
-        if (method, resource) != ("GET", "dependencies"):
-            raise AssertionError(f"unexpected store request: {method} {resource}")
-        iid = params["issue_id"]
-        return {"items": [{"depends_on_id": dst, "type": kind}
-                          for src, kind, dst in self.links if src == iid]}
+    def links(self, item_id: str) -> list[dict]:
+        return [{"type": kind, "target": dst} for src, kind, dst in self.links if src == item_id]
 
-    def native(self, *args: str) -> str:
-        tokens = [str(arg) for arg in args]
-        command = tokens.pop(0)
-        if command == "close":
-            iid = tokens[0]
-            self.items[iid]["status"] = "closed"
-            return json.dumps(self.items[iid])
-        if command != "update":
-            raise AssertionError("unexpected store command: " + command)
-        return self._update(tokens)
+    def unlink(self, src: str, dst: str, kind: str = "duplicates") -> None:
+        self.remove_link(src, kind, dst)
 
-    def _update(self, tokens: list[str]) -> str:
-        iid, rest = tokens[0], tokens[1:]
-        stored = self.items[iid]
-        metadata = None
-        added: list[str] = []
-        removed: list[str] = []
-        flags: dict[str, str] = {}
-        while rest:
-            token = rest.pop(0)
-            if token == "--metadata":
-                metadata = json.loads(rest.pop(0))
-            elif token == "--add-label":
-                added.append(rest.pop(0))
-            elif token == "--remove-label":
-                removed.append(rest.pop(0))
-            elif token.startswith("--"):
-                flags[token[2:]] = rest.pop(0) if rest else ""
-            else:
-                raise AssertionError("unexpected update argument: " + token)
-        if "if-status" in flags and stored["status"] != flags["if-status"]:
-            raise AssertionError("planning claim lost: status")
-        if "if-assignee" in flags and stored["assignee"] != flags["if-assignee"]:
-            raise AssertionError("planning claim lost: assignee")
-        if "assignee" in flags:
-            stored["assignee"] = flags["assignee"]
-        if "status" in flags:
-            stored["status"] = flags["status"]
+    def create(self, id: str | None = None, **fields: object) -> dict:
+        item_id = id or str(fields.get("title") or "new")
+        self.add_item(item_id, description=str(fields.get("description", "")))
+        return copy.deepcopy(self.items[item_id])
+
+    def update(self, item_id: str, *, add=(), remove=(), guard=None, set=None, metadata=None,
+               priority=None) -> dict:
+        stored = self.items[item_id]
+        for key, expected in (guard or {}).items():
+            if stored.get(key) != expected:
+                raise AssertionError("planning claim lost: " + key)
+        for key, value in (set or {}).items():
+            stored[key] = value
         if metadata is not None:
             stored["metadata"] = metadata
-        for label in removed:
+        for label in remove:
             if label in stored["labels"]:
                 stored["labels"].remove(label)
-        for label in added:
+        for label in add:
             if label not in stored["labels"]:
                 stored["labels"].append(label)
-        return json.dumps(stored)
+        return copy.deepcopy(stored)
+
+    def close(self, item_id: str, reason: str | None = None) -> dict:
+        self.items[item_id]["status"] = "closed"
+        return copy.deepcopy(self.items[item_id])
 
 
 def _sofa(item: dict) -> dict:
