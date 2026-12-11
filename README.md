@@ -294,7 +294,7 @@ and relaunch to apply it.
 
 ## Install from source
 
-On Linux, run `python3 install.py --prefix "$HOME/devtools"` from the Sofa
+On Linux, run `python3 src/install/install.py --prefix "$HOME/devtools"` from the Sofa
 source tree using Python 3.10+ with [PyYAML](requirements.txt). Put the
 prefix's `bin` on `PATH`. The controller requires Git, Beads/Dolt, `unshare`
 with user/PID namespaces, and OpenCode for model workflows. Offline source

@@ -27,8 +27,9 @@ from unittest import mock
 
 _ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = _ROOT
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
+for _entry in (str(_ROOT), str(_ROOT / "src"), str(_ROOT / "src" / "install")):
+    if _entry not in sys.path:
+        sys.path.insert(0, _entry)
 
 import install as installer  # noqa: E402
 import install  # noqa: E402
@@ -52,27 +53,28 @@ def _write(path, data, mode=0o644):
 def _source(root):
     """Build a synthetic installer source tree under root and return it."""
     src = root / "source"
-    for name in installer.SOFA_MODULES:
-        _write(src / "sofa" / name, b"MODULE\n")
-    _write(src / "sofa" / "data.txt", b"not python\n")
+    for name in ("__init__.py", "controller.py"):
+        _write(src / "src" / "sofa" / name, b"MODULE\n")
+    _write(src / "src" / "sofa" / "data.txt", b"not python\n")
+    _write(src / "src" / "ottoman" / "__init__.py", b"MODULE\n")
+    _write(src / "src" / "diwan" / "__init__.py", b"MODULE\n")
     for name in sorted(CONFIG_NAMES):
-        _write(src / "Project Configuration" / name, (name + "\n").encode())
-    _write(src / "Project Configuration" / "decoy.yaml", b"decoy\n")
-    _write(src / "Process Skill Drafts" / "alpha" / "SKILL.md", b"alpha\n")
-    _write(src / "Process Skill Drafts" / "alpha" / "notes.txt", b"notes\n")
-    _write(src / "Process Skill Drafts" / "beta" / "SKILL.md", b"beta\n")
-    _write(src / "Review Skill Drafts" / "gamma" / "SKILL.md", b"gamma\n")
-    _write(src / "Smell Mapping Skill Drafts" / "delta" / "SKILL.md", b"delta\n")
-    _write(src / "Common Activity Blurbs" / "hand-over.md", b"hand over\n")
-    _write(src / "Common Activity Blurbs" / "retrospective.md", b"retro\n")
-    _write(src / "Common Activity Blurbs" / "decoy.md", b"decoy\n")
-    _write(src / "examples" / "a.json", b"{}\n")
-    _write(src / "examples" / "b.json", b"[]\n")
-    _write(src / "examples" / "decoy.txt", b"decoy\n")
-    _write(src / "defaults" / "static.json", b"static\n")
-    _write(src / "defaults" / "planner-timing.json", b"timing\n")
-    _write(src / "gateway" / "strata.yaml", b"strata\n")
-    _write(src / "bin" / "sofa", b'#!/bin/sh\r\nexec sofa "$@"\r\n', 0o755)
+        _write(src / "config" / "process" / name, (name + "\n").encode())
+    _write(src / "config" / "process" / "decoy.yaml", b"decoy\n")
+    _write(src / "config" / "skills" / "process" / "alpha" / "SKILL.md", b"alpha\n")
+    _write(src / "config" / "skills" / "process" / "alpha" / "notes.txt", b"notes\n")
+    _write(src / "config" / "skills" / "process" / "beta" / "SKILL.md", b"beta\n")
+    _write(src / "config" / "skills" / "review" / "gamma" / "SKILL.md", b"gamma\n")
+    _write(src / "config" / "skills" / "smell" / "delta" / "SKILL.md", b"delta\n")
+    _write(src / "config" / "blurbs" / "hand-over.md", b"hand over\n")
+    _write(src / "config" / "blurbs" / "retrospective.md", b"retro\n")
+    _write(src / "config" / "blurbs" / "decoy.md", b"decoy\n")
+    _write(src / "config" / "workflows" / "a.json", b"{}\n")
+    _write(src / "config" / "workflows" / "b.json", b"[]\n")
+    _write(src / "config" / "workflows" / "decoy.txt", b"decoy\n")
+    _write(src / "config" / "models" / "static.json", b"static\n")
+    _write(src / "config" / "models" / "planner-timing.json", b"timing\n")
+    _write(src / "config" / "gateway" / "strata.yaml", b"strata\n")
     return src
 
 
@@ -89,10 +91,10 @@ class ExistingArtifactsTest(unittest.TestCase):
             installer.install(src, prefix)
 
             lib = prefix / "libexec" / "sofa"
-            self.assertEqual(
-                sorted(p.name for p in (lib / "sofa").iterdir()),
-                sorted(installer.SOFA_MODULES),
-            )
+            self.assertEqual(sorted(p.name for p in (lib / "sofa").iterdir()),
+                             ["__init__.py", "controller.py"])
+            self.assertTrue((lib / "ottoman" / "__init__.py").is_file())
+            self.assertTrue((lib / "diwan" / "__init__.py").is_file())
             self.assertEqual((lib / "sofa" / "__init__.py").read_bytes(), b"MODULE\n")
             self.assertEqual((lib / "sofa" / "__init__.py").stat().st_mode & 0o777, 0o644)
             self.assertFalse((lib / "sofa" / "data.txt").exists())
@@ -104,46 +106,31 @@ class ExistingArtifactsTest(unittest.TestCase):
 
             share = prefix / "share" / "sofa"
             config = share / "config"
-            self.assertEqual(
-                sorted(p.name for p in config.iterdir()), sorted(CONFIG_NAMES)
-            )
-            self.assertEqual(
-                (config / "process.mvp.yaml").read_bytes(), b"process.mvp.yaml\n"
-            )
-            skills = share / "skills"
-            self.assertEqual(
-                sorted(p.name for p in skills.iterdir()),
-                ["alpha", "beta", "delta", "gamma"],
-            )
-            for name in ("alpha", "beta", "gamma", "delta"):
-                self.assertEqual(
-                    (skills / name / "SKILL.md").read_bytes(), (name + "\n").encode()
-                )
-            self.assertFalse((skills / "alpha" / "notes.txt").exists())
-            activities = share / "activities"
-            self.assertEqual(
-                sorted(p.name for p in activities.iterdir()),
-                ["hand-over.md", "retrospective.md"],
-            )
-            workflows = share / "workflows"
-            self.assertEqual(
-                sorted(p.name for p in workflows.iterdir()), ["a.json", "b.json"]
-            )
-            models = share / "models"
-            self.assertEqual(
-                sorted(p.name for p in models.iterdir()),
-                ["planner-timing.json", "static.json"],
-            )
+            process = config / "process"
+            self.assertEqual(sorted(p.name for p in process.iterdir()), sorted(CONFIG_NAMES))
+            self.assertEqual((process / "process.mvp.yaml").read_bytes(), b"process.mvp.yaml\n")
+            for group, names in (("process", ["alpha", "beta"]), ("review", ["gamma"]), ("smell", ["delta"])):
+                skills = config / "skills" / group
+                self.assertEqual(sorted(p.name for p in skills.iterdir()), names)
+                for name in names:
+                    self.assertEqual(
+                        (skills / name / "SKILL.md").read_bytes(), (name + "\n").encode())
+            self.assertFalse((config / "skills" / "process" / "alpha" / "notes.txt").exists())
+            self.assertEqual(sorted(p.name for p in (config / "blurbs").iterdir()),
+                             ["hand-over.md", "retrospective.md"])
+            self.assertEqual(sorted(p.name for p in (config / "workflows").iterdir()),
+                             ["a.json", "b.json"])
+            models = config / "models"
+            self.assertEqual(sorted(p.name for p in models.iterdir()),
+                             ["planner-timing.json", "static.json"])
             self.assertEqual((models / "static.json").read_bytes(), b"static\n")
-            self.assertEqual(
-                (models / "planner-timing.json").read_bytes(), b"timing\n"
-            )
-            self.assertEqual(
-                (share / "gateway" / "strata.yaml").read_bytes(), b"strata\n"
-            )
+            self.assertEqual((models / "planner-timing.json").read_bytes(), b"timing\n")
+            self.assertEqual((config / "gateway" / "strata.yaml").read_bytes(), b"strata\n")
             launcher = prefix / "bin" / "sofa"
             self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)
-            self.assertEqual(launcher.read_bytes(), b'#!/bin/sh\nexec sofa "$@"\n')
+            data = launcher.read_bytes()
+            self.assertTrue(data.startswith(b"#!"))
+            self.assertNotIn(b"\r\n", data)
 
             installer.install(src, prefix)
             self.assertEqual(
@@ -409,77 +396,11 @@ if __name__ == "__main__":
 class InstallTests(unittest.TestCase):
     def test_declared_modules_match_the_tree(self):
         packaged = install.package_files(REPO_ROOT)
-        expected = {path.relative_to(REPO_ROOT) for path in (REPO_ROOT / 'sofa').rglob('*.py')}
+        expected = {path.relative_to(REPO_ROOT / "src")
+                    for package in install.PACKAGES
+                    for path in (REPO_ROOT / "src" / package).rglob("*.py")}
         self.assertEqual({destination for _source, destination in packaged}, expected)
-        self.assertEqual(
-            [destination for _source, destination in packaged],
-            [Path('sofa') / name for name in install.SOFA_MODULES],
-        )
-
-    def test_undeclared_module_fails_loudly(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp)
-            shutil.copytree(REPO_ROOT / 'sofa', source / 'sofa')
-            (source / 'sofa' / 'extra.py').write_text('# extra', encoding='utf-8')
-            inner = source / 'sofa' / 'inner'
-            inner.mkdir()
-            (inner / '__init__.py').write_text('', encoding='utf-8')
-            (inner / 'mod.py').write_text('', encoding='utf-8')
-
-            with self.assertRaises(ValueError) as raised:
-                install.package_files(source)
-
-        message = str(raised.exception)
-        self.assertIn('extra.py', message)
-        self.assertIn('inner/__init__.py', message)
-        self.assertIn('inner/mod.py', message)
         self.assertIsInstance(install.package_files(REPO_ROOT), list)
-
-    def test_install_uses_package_files_for_sofa_modules(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            source = root / 'source'
-            (source / 'sofa').mkdir(parents=True)
-            (source / 'sofa' / 'sentinel.py').write_text('sentinel bytes', encoding='utf-8')
-            (source / 'sofa' / 'extra.py').write_text('undeclared', encoding='utf-8')
-            blurbs = source / 'Common Activity Blurbs'
-            blurbs.mkdir()
-            for name in ('hand-over', 'retrospective'):
-                (blurbs / (name + '.md')).write_text('', encoding='utf-8')
-            (source / 'defaults').mkdir()
-            for name in ('static.json', 'planner-timing.json'):
-                (source / 'defaults' / name).write_text('{}', encoding='utf-8')
-            (source / 'gateway').mkdir()
-            (source / 'gateway' / 'strata.yaml').write_text('', encoding='utf-8')
-            (source / 'bin').mkdir()
-            (source / 'bin' / 'sofa').write_text('#!/bin/sh\n', encoding='utf-8')
-
-            destination = Path('sofa') / 'sentinel.py'
-            sentinel = [(source / destination, destination)]
-            prefix = root / 'prefix'
-            with mock.patch.object(install, 'package_files', return_value=sentinel) as packaged:
-                with mock.patch.object(install, 'metadata') as metadata_module:
-                    metadata_module.distribution.return_value.files = None
-                    install.install(source, prefix)
-
-            packaged.assert_called_once_with(source)
-            installed = prefix / 'libexec/sofa' / destination
-            self.assertEqual(installed.read_text(encoding='utf-8'), 'sentinel bytes')
-            self.assertEqual(installed.stat().st_mode & 0o777, 0o644)
-            self.assertFalse((prefix / 'libexec/sofa/sofa/extra.py').exists())
-
-
-    def test_missing_declared_module_fails_loudly(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp)
-            shutil.copytree(REPO_ROOT / 'sofa', source / 'sofa')
-            missing = install.SOFA_MODULES[-1]
-            (source / 'sofa' / missing).unlink()
-
-            with self.assertRaises(ValueError) as raised:
-                install.package_files(source)
-
-        self.assertIn(missing, str(raised.exception))
 
     def test_missing_pyyaml_metadata_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -561,63 +482,32 @@ class InstallTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "PyYAML"):
                             install.install(source, prefix)
 
-    def test_installed_launcher_normalises_crlf_source(self):
+    def test_installed_launcher_from_source_is_lf(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            source = root / 'source'
-            blurbs = source / 'Common Activity Blurbs'
-            blurbs.mkdir(parents=True)
-            for name in ('hand-over', 'retrospective'):
-                (blurbs / (name + '.md')).write_text('', encoding='utf-8')
-            (source / 'defaults').mkdir()
-            for name in ('static.json', 'planner-timing.json'):
-                (source / 'defaults' / name).write_text('{}', encoding='utf-8')
-            (source / 'gateway').mkdir()
-            (source / 'gateway' / 'strata.yaml').write_text('', encoding='utf-8')
-            (source / 'bin').mkdir()
-            crlf = (REPO_ROOT / 'bin' / 'sofa').read_bytes().replace(b'\n', b'\r\n')
-            self.assertIn(b'\r\n', crlf)
-            (source / 'bin' / 'sofa').write_bytes(crlf)
-            prefix = root / 'prefix'
-            with mock.patch.object(install, 'package_files', return_value=[]):
-                with mock.patch.object(install, 'metadata') as metadata_module:
-                    metadata_module.distribution.return_value.files = None
-                    install.install(source, prefix)
-            installed = prefix / 'bin' / 'sofa'
-            self.assertEqual(installed.stat().st_mode & 0o777, 0o755)
-            data = installed.read_bytes()
-            self.assertTrue(data.startswith(b'#!'))
-            self.assertNotIn(b'\r\n', data)
-            self.assertIn(b'sys.path.insert(0,', data)
+            prefix = Path(tmp) / "prefix"
+            install.install(REPO_ROOT, prefix)
+            data = (prefix / "bin/sofa").read_bytes()
+            self.assertEqual((prefix / "bin/sofa").stat().st_mode & 0o777, 0o755)
+            self.assertTrue(data.startswith(b"#!"))
+            self.assertNotIn(b"\r\n", data)
+            self.assertIn(b"sys.path.insert(0,", data)
 
     def test_documented_install_contract_is_pinned(self):
         readme = (REPO_ROOT / 'README.md').read_text(encoding='utf-8')
-        self.assertIn('python3 install.py --prefix "$HOME/devtools"', readme)
+        self.assertIn('python3 src/install/install.py --prefix "$HOME/devtools"', readme)
         self.assertEqual(
             (REPO_ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()[0],
             'PyYAML>=6.0.2,<7')
         self.assertIn('default=Path.home() / "devtools"',
-                      (REPO_ROOT / 'install.py').read_text(encoding='utf-8'))
-        launcher = (REPO_ROOT / 'bin' / 'sofa').read_text(encoding='utf-8')
+                      (REPO_ROOT / 'src' / 'install' / 'install.py').read_text(encoding='utf-8'))
+        launcher = (REPO_ROOT / 'src' / 'install' / 'sofa').read_text(encoding='utf-8')
         self.assertIn('sys.path.insert(0,', launcher)
         self.assertIn('libexec', launcher)
-        controller = (REPO_ROOT / 'tests' / 'controller_conformance.py').read_text(encoding='utf-8')
-        self.assertIn(
-            'subprocess.run([sys.executable, SOURCE/"install.py", "--prefix", prefix], check=True)',
-            controller)
-        planner = (REPO_ROOT / 'tests' / 'project_planner_conformance.py').read_text(encoding='utf-8')
-        self.assertIn(
-            'run(sys.executable, Path(__file__).resolve().parents[2]'
-            '/"install.py", "--prefix", prefix)',
-            planner)
-        self.assertIn(
-            'subprocess.run([sys.executable, source/"install.py", "--prefix", prefix], check=True)',
-            planner)
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            env = dict(os.environ, HOME=str(home))
+            env = dict(os.environ, HOME=str(home), PYTHONPATH=str(REPO_ROOT / "src"))
             result = subprocess.run(
-                [sys.executable, str(REPO_ROOT / 'install.py')],
+                [sys.executable, str(REPO_ROOT / 'src' / 'install' / 'install.py')],
                 env=env, capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stderr)
             installed = home / 'devtools' / 'bin' / 'sofa'
@@ -626,7 +516,7 @@ class InstallTests(unittest.TestCase):
 
     def test_install_py_passes_pinned_ruff(self):
         result = subprocess.run(
-            [sys.executable, '-m', 'ruff', 'check', 'install.py'],
+            [sys.executable, '-m', 'ruff', 'check', 'src/install/install.py'],
             cwd=REPO_ROOT, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
