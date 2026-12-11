@@ -24,6 +24,15 @@ DISCOVERY_ENV = frozenset({
 })
 
 
+def probe_environment(environ):
+    """The environment the read-only work-tree probe runs under: the caller's, minus the variables that
+    redirect discovery to another repository (those would make the probe answer about a repository the
+    caller's shell names). Variables that only shape discovery of --checkout's own repository
+    (GIT_CEILING_DIRECTORIES, GIT_DISCOVERY_ACROSS_FILESYSTEM) are kept, exactly as the rev-parse/show
+    calls below inherit them, so the probe and the calls that follow cannot disagree about this path."""
+    return {name: value for name, value in environ.items() if name not in DISCOVERY_ENV}
+
+
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -72,6 +81,33 @@ def import_records(store, records):
         yield {"id": saved["id"], "outcome": outcome}
 
 
+def checkout_stat(checkout):
+    """Refuse a --checkout that is absent, unreadable or not a directory, and return its stat() result.
+
+    This runs before any subprocess, so a bad path fails here, naming ``--checkout`` and the path, instead
+    of surfacing later as a CalledProcessError from ``rev-parse --verify``.
+    """
+    try:
+        info = checkout.stat()
+    except FileNotFoundError as exc:
+        # stat() follows symlinks, so a dangling symlink reports
+        # FileNotFoundError for a path that is present. Name that cause
+        # instead of sending the operator after a path that is there.
+        if checkout.is_symlink():
+            raise ValueError(f"--checkout {checkout} is a broken symlink; "
+                             "name the Chufu checkout that holds TODO.md") from exc
+        raise ValueError(f"--checkout {checkout} does not exist; name the "
+                         "Chufu checkout that holds TODO.md") from exc
+    except OSError as exc:
+        raise ValueError(f"--checkout {checkout} cannot be accessed: {exc}") from exc
+    # One stat decides both questions: is_dir() would look the path up a second
+    # time and could answer about a different inode than the existence check saw.
+    if not S_ISDIR(info.st_mode):
+        raise ValueError(f"--checkout {checkout} is not a directory; name the "
+                         "Chufu checkout that holds TODO.md")
+    return info
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkout", type=Path, default=None,
@@ -96,26 +132,9 @@ def main():
     # stat(), not exists(): exists() answers False for a path that is present
     # but unreadable (unreadable parent directory, dangling symlink), and the
     # "does not exist" wording would send the operator after a path that is
-    # there. FileNotFoundError keeps that wording; any other OSError names the
-    # real cause and still names --checkout and the path.
-    try:
-        checkout_info = args.checkout.stat()
-    except FileNotFoundError as exc:
-        # stat() follows symlinks, so a dangling symlink reports
-        # FileNotFoundError for a path that is present. Name that cause
-        # instead of sending the operator after a path that is there.
-        if args.checkout.is_symlink():
-            raise ValueError(f"--checkout {args.checkout} is a broken symlink; "
-                             "name the Chufu checkout that holds TODO.md") from exc
-        raise ValueError(f"--checkout {args.checkout} does not exist; name the "
-                         "Chufu checkout that holds TODO.md") from exc
-    except OSError as exc:
-        raise ValueError(f"--checkout {args.checkout} cannot be accessed: {exc}") from exc
-    # One stat decides both questions: is_dir() would look the path up a second
-    # time and could answer about a different inode than the existence check saw.
-    if not S_ISDIR(checkout_info.st_mode):
-        raise ValueError(f"--checkout {args.checkout} is not a directory; name the "
-                         "Chufu checkout that holds TODO.md")
+    # there. checkout_stat() keeps that split and names --checkout and the path
+    # for every cause, before the workspace guard and before any git call.
+    checkout_stat(args.checkout)
     if args.workspace.resolve().is_relative_to(args.checkout.resolve()):
         # Blocked intake keeps this ValueError: the entry point at the bottom of
         # this module turns it into `intake blocked: {exc}` with a non-zero
@@ -140,23 +159,36 @@ def main():
     # this path.
     probe_argv = ["git", "-C", str(args.checkout), "rev-parse",
                   "--is-inside-work-tree"]
-    probe_env = {name: value for name, value in os.environ.items()
-                 if name not in DISCOVERY_ENV}
+    probe_env = probe_environment(os.environ)
+    # Decode the probe's output here with errors="replace" instead of passing
+    # text=True: a repository path or a git diagnostic in a non-UTF-8 locale
+    # would otherwise raise UnicodeDecodeError out of subprocess and escape the
+    # `intake blocked:` channel, naming neither --checkout nor the path. The
+    # verdict reads only the ASCII token "true", so a replacement character in
+    # a diagnostic string cannot flip it.
     try:
-        probe = subprocess.run(probe_argv, capture_output=True, text=True,
-                               env=probe_env)
+        probe = subprocess.run(probe_argv, capture_output=True, env=probe_env)
     except OSError as exc:
-        raise ValueError(f"--checkout {args.checkout}: the git work-tree probe "
-                         f"could not be launched: {exc}") from exc
-    probed = (probe.stdout or "").strip()
+        # git itself could not be launched (not on PATH, not executable): name
+        # --checkout, the path and that cause, so the operator is not sent
+        # looking for a missing .git directory when the fault is the probe.
+        raise ValueError(f"--checkout {args.checkout} could not be probed: git could not be "
+                         f"launched ({exc}); name the Chufu checkout that holds TODO.md and "
+                         "sits inside a git work tree") from exc
+    probed = (probe.stdout or b"").decode("utf-8", "replace").strip()
     if probe.returncode != 0:
-        detail = (probe.stderr or "").strip() or f"git exited {probe.returncode}"
+        detail = (probe.stderr or b"").decode("utf-8", "replace").strip() or f"git exited {probe.returncode}"
     elif probed != "true":
         detail = f"rev-parse --is-inside-work-tree said {probed!r}"
     else:
         detail = None
     if detail is not None:
-        raise ValueError(f"--checkout {args.checkout} is not inside a git work tree: {detail}")
+        # One refusal channel for every probe outcome, always naming the flag and
+        # the offending path; the git detail says which of the two it was (a
+        # non-zero exit, or a well-formed `false`), so the operator is not left
+        # with a late CalledProcessError from `rev-parse --verify`.
+        raise ValueError(f"--checkout {args.checkout} is not inside a git work tree: {detail}; "
+                         "name a path inside a git working tree that holds TODO.md")
     git = ["git", "-C", str(args.checkout)]
     revision = subprocess.check_output([*git, "rev-parse", "--verify", "--end-of-options",
                                         args.base + "^{commit}"], text=True).strip()
