@@ -407,6 +407,9 @@ class IntegrityTests(unittest.TestCase):
             run("commit", "-qm", "implement")
             implement = head()
             self.assertEqual(worker().test_integrity(tree, protection, implement), "sensors-intact")
+            # The implement commit's own parent is an equivalent boundary when the protection head is unrecorded,
+            # so a mid-flight merge of main cannot masquerade as an edited sensor.
+            self.assertEqual(worker().test_integrity(tree, implement + "^", implement), "sensors-intact")
             (tree / "tests" / "test_a.py").write_text("x = 3\n", encoding="utf-8")    # edit an existing sensor
             run("add", "-A")
             run("commit", "-qm", "rework")

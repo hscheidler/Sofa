@@ -231,9 +231,8 @@ def assessment(policy, cls, data):
     floor = {"coordinated": "high", "one-way": "extreme"}.get(a["reversibility"])
     if floor and ranks["change_risk"][floor] < ranks["change_risk"][risk]:
         a["change_risk"] = floor
-    pf = policy["severity"].get(a["severity"], {}).get("priority_floor")
-    if pf is not None and a["priority"] != "unknown" and pf < ranks["priority"][a["priority"]]:
-        a["priority"] = next(k for k, n in ranks["priority"].items() if n == pf)
+    # Priority is a judgement the classify model makes from impact, effort and risk, not a rule: a severity
+    # floor would replace that judgement with an expression and pin every nit at the same band as a feature.
     if cls == "enhancement" and a["performance_only"] and not a["measurement"]:
         a["priority"] = "backlog"
     if a["scope_changes_cost"]:
@@ -308,18 +307,9 @@ def checked_output(pin, item, output, ctx):
             overlapping wording and bind the task to the recorded text, instead of rejecting a real proposal on
             spelling. A proposal that quotes the recorded gap and adds its own words still covers it, even when
             the extra wording would drop the symmetric overlap below the threshold."""
-            words = lambda x: set(re.findall(r"[a-z0-9_]{3,}", str(x).lower()))
-            g = " ".join(str(gap).split()).lower()
             best = None
             for x in gaps:
-                r = " ".join(str(x).split()).lower()
-                if g == r or g in r or r in g:
-                    return x
-                gw, rw = words(g), words(r)
-                union = gw | rw
-                jaccard = len(gw & rw) / len(union) if union else 0.0
-                coverage = len(gw & rw) / len(rw) if rw else 0.0
-                score = max(jaccard, coverage)
+                score = _similar(gap, x)
                 if score >= 0.6 and (best is None or score > best[0]):
                     best = (score, x)
             return best[1] if best else None
@@ -380,6 +370,27 @@ def checked_output(pin, item, output, ctx):
 def plannable(a):
     return (a["disposition"] == "assessed" and all(a[k] not in ("unknown", "not-applicable")
             for k in ("cost_band", "change_risk", "priority")) and a["severity"] != "unknown")
+
+
+def _similar(a, b):
+    """0..1 similarity of two short texts: containment counts as 1, otherwise the greater of the token-set
+    Jaccard and the coverage of `b` by `a`. 3+-char tokens, so short words do not dominate."""
+    x, y = " ".join(str(a).split()).lower(), " ".join(str(b).split()).lower()
+    if not x or not y:
+        return 0.0
+    if x in y or y in x:
+        return 1.0
+    xw = set(re.findall(r"[a-z0-9_]{3,}", x))
+    yw = set(re.findall(r"[a-z0-9_]{3,}", y))
+    union = xw | yw
+    jaccard = len(xw & yw) / len(union) if union else 0.0
+    coverage = len(xw & yw) / len(yw) if yw else 0.0
+    return max(jaccard, coverage)
+
+
+def restates(text, recorded, threshold=0.6):
+    """True when `text` repeats any of `recorded`: the same deciding question asked again."""
+    return any(_similar(text, r) >= threshold for r in recorded)
 
 
 def derived(parent, kind, key):
@@ -506,7 +517,7 @@ def project(store, iid, run, actor, trace, pin, out):
                  hashlib.sha256(encode(planning_input(m)).encode()).hexdigest(),
                  "planning input changed before publishing; reconcile the settled run")
             step, q, nxt, policy = pin["step"], pin["queue"], pin["next"], pin["policy"]
-            question, resume, reason = None, step, None
+            question, resume, reason, park = None, step, None, None
             if step == "separate-defects":
                 m.update(work_class=out["work_class"], disposition=out["disposition"], evidence=out["evidence"])
                 if out["disposition"] == "clarification-needed":
@@ -584,6 +595,13 @@ def project(store, iid, run, actor, trace, pin, out):
                     m["classification_observation"] = out["observation"]
                 if not plannable(a):
                     question = a.get("question") or "Supply the missing classification evidence: " + a["basis"]
+                    answered = [d.get("question") for d in m.get("decisions", [])
+                                if d.get("state") == "approved" and d.get("question")]
+                    if answered and restates(question, answered):
+                        # The operator already answered this; re-asking it means the answer was not applied, not
+                        # that a new ambiguity exists. Never repeat a question: fail visibly for the operator.
+                        park = "classification repeated an answered question without applying the answer: " + question
+                        question = None
             elif step == "define-done":
                 m.update(design=out["design"], done_criteria=out["criteria"])
             elif step == "understand-problem":
@@ -605,12 +623,17 @@ def project(store, iid, run, actor, trace, pin, out):
                 nxt = "human-gate"
             if reason:
                 m["closure_reason"], nxt = reason, "closed"
+            if park:
+                m["park_reason"], nxt = park, "parked"
             m["next_step"] = nxt
-            labels = ["sofa:step-pending"]
-            if nxt == "human-gate":
-                labels += ["sofa:waiting"]
-            elif nxt not in ("closed", "planned"):
-                labels += ["sofa:q-" + q, "sofa:next-" + nxt]
+            if nxt == "parked":
+                labels = ["sofa:q-failed-work"]
+            else:
+                labels = ["sofa:step-pending"]
+                if nxt == "human-gate":
+                    labels += ["sofa:waiting"]
+                elif nxt not in ("closed", "planned"):
+                    labels += ["sofa:q-" + q, "sofa:next-" + nxt]
             flags = {}
             if (a := m.get("assessment")) and a["priority"] != "unknown":
                 flags["priority"] = policy["ranks"]["priority"][a["priority"]]

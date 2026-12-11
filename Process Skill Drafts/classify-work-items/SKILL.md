@@ -75,12 +75,15 @@ and report a configuration error instead of choosing.
    tasks share the change. The estimate is a scope reading, not a guess of
    your own effort.
 
-6. Derive priority from customer impact, cost, and risk, in that order of
-   weight. State one line of rationale per factor. If a factor is unknown,
-   lower confidence instead of assuming a value. Apply the project's backlog
-   rule for performance enhancements without supporting measurements. Every
-   priority is one of the block's levels; `unknown` is the value when it cannot
-   be assigned. Structured values use stable keys; rank prefixes
+6. Derive priority by judgement, not a formula, from customer impact, effort, and
+   risk, in that order of weight: high customer impact raises it; higher effort
+   lowers it; higher risk lowers it. Weigh the factors against each other and
+   choose the level the balance of evidence supports — there is no threshold or
+   score that decides it. State one line of rationale per factor. If a factor is
+   unknown, lower confidence instead of assuming a value. Apply the project's
+   backlog rule for performance enhancements without supporting measurements.
+   Every priority is one of the block's levels; `unknown` is the value when it
+   cannot be assigned. Structured values use stable keys; rank prefixes
    belong only to localized report displays.
 
 7. Record relationships you can support with evidence: dependency on or

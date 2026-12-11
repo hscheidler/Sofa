@@ -38,6 +38,8 @@ TRANSIENT_SIGNALS = (
     "timed out",
     "settings reload",
     "settings_reload",
+    # A concurrent writer briefly holding the SQLite ledger must be retried, not parked as fatal.
+    "database is locked",
 )
 
 # Bare status numbers are matched on token boundaries, so an incidental 4290 is not a rate limit.

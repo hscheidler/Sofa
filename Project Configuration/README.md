@@ -69,7 +69,6 @@ Law).
 | `acceptance_tests_pre_implementation` | `true|false` | the `define-done` step |
 | `plan_reviewed_before_implementation` | `true|false` | the plan is reviewed before `implement` runs |
 | `human_gate` | `none` or `required` | the profile's human-gate channel: the task is marked for the gate and waits there; the MVP has no inbox yet, so marking it is the whole effect |
-| `priority_floor` | integer 0–4, the Beads scale | Beads *priority* directly. The priority vocabulary's display names are localization only: a floor never names a level, because a project may rename or add levels while Beads' integer scale is fixed |
 
 Combining two vocabularies on one task: caps take the **minimum**, lists take
 the **union**, `human_gate` is `required` if either says so, booleans are **or**.
