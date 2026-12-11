@@ -11,6 +11,7 @@ import json
 import re
 import sqlite3
 import subprocess
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -97,7 +98,7 @@ def _ledger(path):
     path = Path(path)
     if not path.is_file():
         return {}
-    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
         cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
                 for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"

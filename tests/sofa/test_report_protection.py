@@ -67,10 +67,13 @@ def _ledger_db(rows, runs=()):
 
 
 class _FakeStore:
-    '''A store whose native() reports no issues and no ready tasks.'''
+    '''A store whose list()/ready() report no issues and no ready tasks.'''
 
-    def native(self, *args):
-        return '[]'
+    def list(self, **kw):
+        return []
+
+    def ready(self, **kw):
+        return []
 
 
 class UpstreamProviderTests(unittest.TestCase):

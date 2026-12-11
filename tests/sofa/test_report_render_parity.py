@@ -20,8 +20,11 @@ from sofa import report
 class _EmptyStore:
     """Minimal store: empty list and ready answers, so build() only shapes queues."""
 
-    def native(self, *args):
-        return "[]"
+    def list(self, **kw):
+        return []
+
+    def ready(self, **kw):
+        return []
 
 
 class RenderParityGuardTests(unittest.TestCase):

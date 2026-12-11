@@ -43,8 +43,11 @@ class ReportTests(unittest.TestCase):
             "next_step": "parked", "park_reason": "Correction limit 2 reached"}}}]
 
         class Store:
-            def native(self, *args):
-                return json.dumps(issues) if args and args[0] == "list" else "[]"
+            def list(self, **kw):
+                return issues
+
+            def ready(self, **kw):
+                return []
         with tempfile.TemporaryDirectory() as tmp:
             data = report.build(Store(), Path(tmp) / "ledger.db", tmp, "sofa")
         self.assertEqual(data["internal"]["failed_work"], 1)
