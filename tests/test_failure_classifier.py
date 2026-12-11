@@ -174,7 +174,8 @@ class FailureContractTest(unittest.TestCase):
         for text in ("model unavailable", "deployment unavailable", "interrupted turn",
                      "request timeout", "timed out waiting for the worker",
                      "429 too many requests", "provider rate_limit exceeded",
-                     "MODEL_UNAVAILABLE: node pool", "settings reload in progress"):
+                     "MODEL_UNAVAILABLE: node pool", "settings reload in progress",
+                     "sqlite3.OperationalError: database is locked"):
             with self.subTest(text):
                 self.assertEqual(classify(text), "transient")
 
@@ -182,7 +183,7 @@ class FailureContractTest(unittest.TestCase):
         for text in ("model unavailable", "model_unavailable", "deployment unavailable",
                      "deployment_unavailable", "rate limit", "rate_limit", "interrupted turn",
                      "interrupted_turn", "timeout", "timed out", "settings reload",
-                     "settings_reload"):
+                     "settings_reload", "database is locked"):
             with self.subTest(text):
                 self.assertEqual(classify("worker reported " + text), "transient")
 

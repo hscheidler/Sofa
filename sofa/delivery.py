@@ -34,8 +34,10 @@ DELIVERY_CONTRACTS = {
                      "already holds a case for the criterion, return protected and reference that case instead of "
                      "adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
     "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
-    "verify-done": "Return integrity sensors-intact, sensors-touched or out-of-scope and criteria: one "
-                   "{id,verdict:pass|fail|unverifiable,evidence} per supplied criterion.",
+    "verify-done": "Return integrity sensors-intact or sensors-touched and criteria: one "
+                   "{id,verdict:pass|fail|unverifiable,evidence} per supplied criterion. The runner computes the "
+                   "integrity verdict from the implement diff, so report sensors-intact unless an existing "
+                   "acceptance test was edited or deleted; scope is judged by the review, not here.",
     "verify-quality": "Return probability (0 to 1 or null), and checklist mapping each assigned item to evidence. "
                       "Prediction only; do not issue LGTM.",
     "adversarial-review": "Review only your assigned perspective. Return verdict LGTM, reject or blocked, "
