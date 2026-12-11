@@ -17,12 +17,17 @@ class FakeStore:
         self.calls = []
         self.issues = issues or {}
 
-    def native(self, *args):
-        self.calls.append(args)
-        return "{}"
-
     def issue(self, iid):
         return self.issues[iid]
+
+    def update(self, item, *, add=(), remove=(), guard=None, set=None, metadata=None, priority=None):
+        self.calls.append({"op": "update", "item": item, "add": sorted(add), "remove": sorted(remove),
+                           "set": set or {}, "priority": priority})
+        return self.issues.get(item, {"id": item})
+
+    def close(self, item, reason=None):
+        self.calls.append({"op": "close", "item": item, "reason": reason})
+        return {"id": item, "status": "closed"}
 
 
 def promoter(store=None):
@@ -81,36 +86,35 @@ class ProjectionTests(unittest.TestCase):
         t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
         self.assertEqual(promoter(store).project_validate(t, t["metadata"]["sofa"], "merge"), "merge")
         args = store.calls[-1]
-        self.assertIn("sofa:next-merge", args)
-        self.assertIn("sofa:next-adversarial-review", args)  # the stale cursor is removed
-        self.assertIn("--remove-label", args)
+        self.assertIn("sofa:next-merge", args["add"])
+        self.assertIn("sofa:next-adversarial-review", args["remove"])  # the stale cursor is removed
 
     def test_reject_sends_the_task_back_to_implement(self):
         store = FakeStore()
         t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
         self.assertEqual(promoter(store).project_validate(t, t["metadata"]["sofa"], "implement"), "implement")
         args = store.calls[-1]
-        self.assertIn("sofa:q-ready-for-implementation", args)
-        self.assertIn("sofa:next-implement", args)
-        self.assertIn("--priority", args)                   # urgent rework
+        self.assertIn("sofa:q-ready-for-implementation", args["add"])
+        self.assertIn("sofa:next-implement", args["add"])
+        self.assertEqual(args["priority"], 0)               # urgent rework
 
     def test_close_item_removes_only_present_labels(self):
         store = FakeStore()
         t = item("merge", ["sofa:task-sofa-1", "sofa:q-pull-request", "sofa:next-merge"])
         promoter(store).close_item(t, t["metadata"]["sofa"], "Merged pull request #9")
         args = store.calls[0]
-        self.assertIn("sofa:next-merge", args)
-        self.assertNotIn("sofa:waiting", args)           # absent, so bd is not asked to remove it
-        self.assertEqual(store.calls[1][0:2], ("close", "sofa-1"))
+        self.assertIn("sofa:next-merge", args["remove"])
+        self.assertNotIn("sofa:waiting", args["remove"])   # absent, so it is not asked to remove it
+        self.assertEqual((store.calls[1]["op"], store.calls[1]["item"]), ("close", "sofa-1"))
 
     def test_blocked_gates_and_parked_parks(self):
         store = FakeStore()
         t = item("adversarial-review", ["sofa:q-pull-request"])
         self.assertEqual(promoter(store).project_validate(t, t["metadata"]["sofa"], None, gated=True), "human-gate")
-        self.assertIn("sofa:waiting", store.calls[-1])
+        self.assertIn("sofa:waiting", store.calls[-1]["add"])
         t2 = item("adversarial-review", ["sofa:q-pull-request"])
         self.assertEqual(promoter(store).project_validate(t2, t2["metadata"]["sofa"], None, parked=True), "parked")
-        self.assertIn("sofa:q-failed-work", store.calls[-1])
+        self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
 
 
 def finding(severity, attribution="introduced"):
@@ -248,7 +252,7 @@ class WorkItemTests(unittest.TestCase):
         store = FakeStore({**self.entry("t1", "t2"),
                            "t1": {"id": "t1", "status": "closed"}, "t2": {"id": "t2", "status": "closed"}})
         self.assertEqual(promoter(store).complete_parent({"id": "t2"}, {"parent": "sofa-1"}), "sofa-1")
-        self.assertEqual(store.calls[-1][:2], ("close", "sofa-1"))
+        self.assertEqual((store.calls[-1]["op"], store.calls[-1]["item"]), ("close", "sofa-1"))
 
     def test_an_open_task_keeps_the_work_item_open(self):
         store = FakeStore({**self.entry("t1", "t2"),
