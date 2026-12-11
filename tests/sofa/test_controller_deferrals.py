@@ -4,7 +4,6 @@ The test drives MAX_DEFERRALS transient refusals for one task and asserts that t
 one holds the task for inspection instead of charging a retry; it pins the label strings,
 the notes wording and that no sofa:step: attempt label is written."""
 
-import json
 import tempfile
 import unittest
 from contextlib import ExitStack
@@ -43,7 +42,7 @@ def _pin():
     }
 
 
-class FakeBd:
+class FakeStore:
     def __init__(self):
         self.row = {
             'id': ITEM,
@@ -53,35 +52,21 @@ class FakeBd:
             'notes': '',
         }
 
-    def __call__(self, repo, env, cmd, iid, *args):
-        if cmd == 'show':
-            assert iid == ITEM
-            return json.dumps([dict(self.row)])
-        assert cmd == 'update' and iid == ITEM
-        i = 0
-        while i < len(args):
-            flag = args[i]
-            value = args[i + 1] if i + 1 < len(args) else None
-            if flag == '--add-label':
-                if value not in self.row['labels']:
-                    self.row['labels'].append(value)
-                i += 2
-            elif flag == '--remove-label':
-                if value in self.row['labels']:
-                    self.row['labels'].remove(value)
-                i += 2
-            elif flag == '--append-notes':
-                self.row['notes'] += (chr(10) if self.row['notes'] else '') + value
-                i += 2
-            elif flag in ('--assignee', '--status'):
-                key = 'assignee' if flag == '--assignee' else 'status'
-                self.row[key] = value
-                i += 2
-            elif flag in ('--if-assignee', '--if-status'):
-                i += 2
-            else:
-                raise AssertionError(f'unexpected bd flag {flag}')
-        return None
+    def issue(self, iid):
+        assert iid == ITEM
+        return dict(self.row)
+
+    def update(self, iid, *, add=(), remove=(), guard=None, set=None, metadata=None, priority=None):
+        assert iid == ITEM
+        for value in add:
+            if value not in self.row['labels']:
+                self.row['labels'].append(value)
+        for value in remove:
+            if value in self.row['labels']:
+                self.row['labels'].remove(value)
+        for key, value in (set or {}).items():
+            self.row[key] = value
+        return dict(self.row)
 
 
 class DeferralCapTests(unittest.TestCase):
@@ -90,12 +75,12 @@ class DeferralCapTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         repo = Path(tmp.name)
         ledger = Ledger.create(repo / 'ledger.db', 1, 1)
-        fake = FakeBd()
+        fake = FakeStore()
         steps = {NAME: {'queue': 'fixture'}}
         with ExitStack() as stack:
             stack.enter_context(patch('sofa.controller.state_dir', return_value=repo))
             stack.enter_context(patch('sofa.controller.activity'))
-            stack.enter_context(patch('sofa.controller.bd', fake))
+            stack.enter_context(patch('sofa.controller._store', lambda r: fake))
             for k in range(1, 7):
                 with self.subTest(pass_number=k):
                     fake.row.update(status='in_progress', assignee=PROJECT_ACTOR)

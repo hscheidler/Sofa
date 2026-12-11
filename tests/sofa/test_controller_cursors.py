@@ -2,7 +2,6 @@
 makes the controller claim the wrong step, and the worker refuses it as a lost claim and holds the item after
 burning retries."""
 
-import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -18,20 +17,25 @@ STEPS["internal-intake.dedupe"] = {"queue": "internal-issues", "cursor": "dedupe
 
 
 def reconcile(rows, steps=STEPS):
-    """Call reconcile_cursors with a stubbed bd: ``list`` returns the rows, ``update`` is recorded."""
+    """Call reconcile_cursors with a stubbed store: ``list`` returns the rows, ``update`` is recorded."""
     updated = []
     events = []
     listed = []
 
-    def fake_bd(_repo, _env, *args):
-        if args and args[0] == "list":
-            listed.append(args)
-            return json.dumps(rows)
-        updated.append(args)
-        return "[]"
+    class FakeStore:
+        def __init__(self, _repo):
+            pass
 
-    with patch.object(controller, "bd", fake_bd), \
-            patch.object(controller, "activity", lambda event, **fields: events.append(dict(event=event, **fields))):
+        def list(self, **kw):
+            listed.append(kw)
+            return rows
+
+        def update(self, item, *, remove=(), add=(), **kw):
+            updated.append({"item": item, "remove": list(remove), "add": list(add)})
+
+    with patch.object(controller, "_store", lambda r: FakeStore(r)), \
+            patch.object(controller, "activity",
+                         lambda event, **fields: events.append(dict(event=event, **fields))):
         fixed = controller.reconcile_cursors(Path("/nonexistent"), {}, steps)
     return fixed, updated, events, listed
 
@@ -48,23 +52,20 @@ class CursorReconcileTest(unittest.TestCase):
         fixed, updated, events, _ = reconcile(
             [row([READY, "sofa:next-check-build", "sofa:next-protect-tests"], "protect-tests")])
         self.assertEqual(fixed, 1)
-        argv = updated[0]
-        self.assertIn("sofa:next-check-build", argv)               # stale cursor dropped
-        self.assertNotIn("sofa:next-protect-tests", argv)         # recorded cursor kept
+        self.assertIn("sofa:next-check-build", updated[0]["remove"])        # stale cursor dropped
+        self.assertNotIn("sofa:next-protect-tests", updated[0]["remove"])  # recorded cursor kept
         self.assertEqual([e["event"] for e in events], ["cursor.reconciled"])
 
     def test_a_cursor_that_mismatches_the_record_is_replaced(self):
         fixed, updated, _events, _ = reconcile([row([READY, "sofa:next-verify-done"], "check-build")])
         self.assertEqual(fixed, 1)
-        argv = updated[0]
-        self.assertIn("sofa:next-verify-done", argv)               # dropped
-        self.assertIn("sofa:next-check-build", argv)               # added
+        self.assertIn("sofa:next-verify-done", updated[0]["remove"])   # dropped
+        self.assertIn("sofa:next-check-build", updated[0]["add"])       # added
 
     def test_a_missing_cursor_for_a_later_step_is_added(self):
         fixed, updated, _events, _ = reconcile([row([READY], "protect-tests")])
         self.assertEqual(fixed, 1)
-        self.assertIn("--add-label", updated[0])
-        self.assertIn("sofa:next-protect-tests", updated[0])
+        self.assertIn("sofa:next-protect-tests", updated[0]["add"])
 
     def test_a_fresh_task_at_the_first_step_is_left_alone(self):
         fixed, updated, _events, _ = reconcile([row([READY], "worktree")])
@@ -73,7 +74,7 @@ class CursorReconcileTest(unittest.TestCase):
     def test_a_stale_cursor_on_a_first_step_task_is_dropped(self):
         fixed, updated, _events, _ = reconcile([row([READY, "sofa:next-worktree"], "worktree")])
         self.assertEqual(fixed, 1)
-        self.assertIn("sofa:next-worktree", updated[0])
+        self.assertIn("sofa:next-worktree", updated[0]["remove"])
 
     def test_a_consistent_cursor_is_left_alone(self):
         fixed, updated, _events, _ = reconcile([row([READY, "sofa:next-protect-tests"], "protect-tests")])
@@ -82,7 +83,7 @@ class CursorReconcileTest(unittest.TestCase):
     def test_a_parked_item_loses_its_delivery_cursor(self):
         fixed, updated, _events, _ = reconcile([row(["sofa:next-check-build"], "parked")])
         self.assertEqual(fixed, 1)
-        self.assertIn("sofa:next-check-build", updated[0])
+        self.assertIn("sofa:next-check-build", updated[0]["remove"])
 
     def test_a_planning_cursor_is_not_a_delivery_cursor(self):
         fixed, updated, _events, _ = reconcile([row(["sofa:next-dedupe"], "dedupe")])
