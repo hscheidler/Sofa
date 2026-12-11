@@ -24,7 +24,7 @@ def checkpoint():
 
 class ExperimentReports(unittest.TestCase):
     def test_models_explains_missing_or_empty_operator_file_before_discovery(self):
-        with tempfile.TemporaryDirectory() as tmp, patch("sofa.chufu.InsideChufu"), patch("sofa.chufu.check_models") as discover, \
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, patch("sofa.chufu.InsideChufu"), patch("sofa.chufu.check_models") as discover, \
                 patch("sofa.chufu.os.umask"):
             root = Path(tmp)
             (root/"state").mkdir()
@@ -69,7 +69,7 @@ class ExperimentReports(unittest.TestCase):
 
     def test_live_backup_deadline_uses_acknowledged_point_not_attempt_or_receipt_time(self):
         manifest = dict(kind="live-chufu", limits={"recovery_limits": {"backup_interval": "1m"}})
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             ledger = Ledger.create(Path(tmp)/"ledger.db", 1, 2)
             archive = Path(tmp)/"sample"
             archive.write_bytes(b"fixture")

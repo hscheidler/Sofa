@@ -171,7 +171,7 @@ def answer():
 
 class AccountingTests(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "ledger.sqlite"
         self.ledger = Ledger.create(self.path, .11, .22)
@@ -293,6 +293,8 @@ class AccountingTests(unittest.TestCase):
             ledger.cancel(run, "unknown response after crash")
         with self.assertRaisesRegex(Refused, "unreconciled"):
             Ledger(self.path).admit([pin(ceiling=.1)])
+        self.ledger.close()   # the reused connection holds the file; release it before deleting it
+        ledger.close()
         self.path.unlink()
         with self.assertRaises(sqlite3.OperationalError):
             Ledger(self.path).admit([pin()])
@@ -1136,7 +1138,7 @@ class PlanningMeteringTests(unittest.TestCase):
     that ceiling, and settlement charges the actual tokens."""
 
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "ledger.sqlite"
         self.ledger = Ledger.create(self.path, 1, 2)
