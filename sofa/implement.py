@@ -856,9 +856,13 @@ class Worker:
             # commit (or the branch base when the protection boundary predates this code): the model's label is
             # advisory, so a mislabelled new-test-only change cannot deadlock the verifier into a correction the
             # implementer can never satisfy.
-            boundary = impl.get("protection_head") or impl.get("base")
+            # Judge the implement commit itself, not base..head: a task that merged main mid-flight would
+            # otherwise show main's own test edits as "touched". The protection commit (recorded going forward)
+            # is exact; the implement commit's parent is the fallback for a task that predates that record.
+            head = impl.get("implement_head")
+            boundary = impl.get("protection_head") or (head + "^" if head else None)
             declared = {touchpoint_path(t) for t in m.get("touchpoints", [])}
-            computed = self.test_integrity(tree, boundary, impl.get("implement_head"), declared)
+            computed = self.test_integrity(tree, boundary, head, declared)
             if computed and computed != out.get("integrity"):
                 self.log("implement.integrity_reconciled", issue=task["id"],
                          reported=out.get("integrity"), computed=computed)
