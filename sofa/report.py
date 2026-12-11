@@ -255,11 +255,19 @@ def render(data):
     for row in failed["fatal_causes"]:
         lines.append(f"      {row['count']:>3}× {row['cause']}")
     if ledger.get("cost"):
+        # Normalize the cost rows through the same helper build() uses, so a caller that
+        # renders data directly sees the provider the catalog names: `sofa report --json`
+        # and this table cannot disagree, and render keeps no mapping table of its own.
+        # Rows are copied first (render never mutates its input) and the pass is
+        # idempotent: a relabelled row maps to itself, and an alias the catalog does not
+        # know keeps the provider the ledger recorded.
+        cost = _relabel_cost({"cost": [dict(row) for row in ledger["cost"]]},
+                             _upstream_providers())["cost"]
         lines += ["", "COST BY PROVIDER / MODEL"]
         rows = [[c["provider"], c["model"], str(c["requests"]), str(c["tokens"]),
-                 "$%.4f" % (c["pico_usd"] / 1e12)] for c in ledger["cost"]]
+                 "$%.4f" % (c["pico_usd"] / 1e12)] for c in cost]
         rows.append(["Total", "", str(ledger.get("requests", 0)),
-                     str(sum(c["tokens"] for c in ledger["cost"])),
+                     str(sum(c["tokens"] for c in cost)),
                      "$%.4f" % (ledger.get("spent_pico_usd", 0) / 1e12)])
         lines += ["  " + row for row in
                   _table(["Provider", "Model", "Requests", "Tokens", "Cost"], rows, right=(2, 3, 4))]
