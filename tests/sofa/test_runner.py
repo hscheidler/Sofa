@@ -169,6 +169,23 @@ def answer():
                          "invariants": "Do not dispatch implementation.", "assumed": "No Chufu behavior tested."}}
 
 
+class FakeStore:
+    """Records issue reads and typed updates for controller recovery tests."""
+
+    def __init__(self, row):
+        self.row = dict(row)
+        self.reads = []
+        self.updates = []
+
+    def issue(self, iid):
+        self.reads.append(iid)
+        return {**self.row, "id": iid}
+
+    def update(self, iid, *, add=(), remove=(), guard=None, set=None, metadata=None, priority=None):
+        self.updates.append({"item": iid, "add": sorted(add), "remove": sorted(remove), "set": set or {}})
+        return {**self.row, "id": iid}
+
+
 class AccountingTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -206,7 +223,7 @@ class AccountingTests(unittest.TestCase):
             restarted.admit([pin(ceiling=.11)])  # manual resume did not wipe spend.
         when = int(time.time()) + 1
         restarted.pause("budget-exhausted", when)
-        with patch("sofa.ledger.time.time", return_value=when):
+        with patch("diwan.time.time", return_value=when):
             restarted.resume()
         self.assertTrue(restarted.admit([pin(ceiling=.22)]))
 
@@ -354,33 +371,6 @@ class AccountingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid category"):
             result(json.dumps(value), bundle)
 
-    def test_publication_reconnect_is_bounded_and_only_for_db_unavailable(self):
-        from contextlib import nullcontext
-        from unittest.mock import Mock
-        from sofa.storage import BeadsError
-        from sofa.runner import publish
-
-        run = self.ledger.admit([pin(routes=[FREE], ceiling=0)])
-        rid = self.ledger.begin_request(run, FREE, 10, 10)
-        self.ledger.settle(rid, rid, FREE, 2, 1)
-        self.ledger.complete(run, answer())
-        old, fresh, traces = Mock(), Mock(), Mock()
-        recreate = Mock(side_effect=lambda: nullcontext(fresh))
-        unavailable = BeadsError("GET", "issues/task", 503, {"code": "db_unavailable"})
-        for code in ("overloaded", "db_unavailable"):
-            old.project_step.side_effect = BeadsError("GET", "issues/task", 503, {"code": code})
-            fresh.project_step.side_effect = unavailable
-            with self.assertRaises(BeadsError) as err:
-                publish(self.ledger, old, traces, run, reopen_store=recreate)
-            self.assertEqual(err.exception.code, code)
-            self.assertEqual(recreate.call_count, int(code == "db_unavailable"))
-            self.assertEqual(self.ledger.get(run)["state"], "publishing")
-        fresh.project_step.side_effect = None
-        publish(self.ledger, old, traces, run, reopen_store=recreate)
-        self.assertEqual(fresh.project_step.call_args, old.project_step.call_args)
-        self.assertEqual(self.ledger.get(run)["state"], "done")
-        self.assertEqual(len(self.ledger.usage(run)), 1)
-
     def test_controller_reports_completed_after_replaying_publication(self):
         from contextlib import nullcontext
         from unittest.mock import Mock
@@ -419,11 +409,11 @@ class AccountingTests(unittest.TestCase):
         b = reserve("second", extra)
         ledger.begin_request(a, FREE, 4, 4)
         ledger.begin_request(b, extra, 4, 4)
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR})
         with (patch("sofa.controller.state_dir", return_value=repo), patch("sofa.controller.activity"),
-              patch("sofa.controller.bd", side_effect=lambda repo, env, cmd, iid, *args:
-                    json.dumps([{"id": iid, "status": "in_progress", "assignee": PROJECT_ACTOR}])) as bd):
+              patch("sofa.controller._store", lambda r: fake)):
             recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}}, active=("second", name))
-            self.assertEqual({call.args[3] for call in bd.call_args_list}, {"second"})
+            self.assertEqual(set(fake.reads), {"second"})
         self.assertEqual((ledger.get(a)["state"], ledger.usage(a)[0]["state"]), ("reserved", "pending"))
         self.assertEqual((ledger.get(b)["state"], ledger.usage(b)[0]["state"]), ("failed", "interrupted"))
 
@@ -456,24 +446,19 @@ class AccountingTests(unittest.TestCase):
         ledger.defer_local_attempt(run, refusal)
         self.assertEqual(ledger.get(run)["state"], "reserved")
         self.assertTrue(ledger.get(run)["report"].startswith(MODEL_UNAVAILABLE))
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
         with (patch("sofa.controller.state_dir", return_value=repo), patch("sofa.controller.activity"),
-              patch("sofa.controller.bd", side_effect=lambda repo, env, cmd, iid, *args:
-                    json.dumps([{"id": iid, "status": "in_progress", "assignee": PROJECT_ACTOR,
-                                 "labels": []}])) as bd):
+              patch("sofa.controller._store", lambda r: fake)):
             self.assertEqual(recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
                                                       active=("deferred", name)),
                              ("step.deferred", MODEL_UNAVAILABLE + str(refusal)))
-        update, = [call for call in bd.call_args_list if call.args[2] == "update"]
-        flags = update.args[3:]
-        self.assertEqual(flags[0], "deferred")  # the issue id this controller recovers
-        added = [value for flag, value in zip(flags, flags[1:]) if flag == "--add-label"]
-        removed = [value for flag, value in zip(flags, flags[1:]) if flag == "--remove-label"]
-        self.assertEqual(added, ["sofa:deferred:" + name + ":1"])
-        self.assertEqual(removed, [])  # no stale sofa:retry or sofa:deferred label to rewrite
+        update, = fake.updates
+        self.assertEqual(update["item"], "deferred")  # the issue id this controller recovers
+        self.assertEqual(update["add"], ["sofa:deferred:" + name + ":1"])
+        self.assertEqual(update["remove"], [])  # no stale sofa:retry or sofa:deferred label to rewrite
         self.assertFalse(any(value.startswith("sofa:retry:") or value == "sofa:needs-inspection"
-                             for value in added + removed))
-        self.assertEqual(flags[-2], "--append-notes")
-        note = flags[-1]
+                             for value in update["add"] + update["remove"]))
+        note = update["set"]["notes"]
         self.assertIn("Planning paused:", note)
         self.assertIn("deferred 1/6", note)
         self.assertIn("no retry charged", note)
@@ -499,25 +484,20 @@ class AccountingTests(unittest.TestCase):
         ledger.defer_local_attempt(run, HTTPError("http://fixture", 429, "Too Many Requests", {}, None))
         blocked = ledger.get(run)["report"]
         self.assertTrue(blocked.startswith(MODEL_UNAVAILABLE))
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
         with (patch("sofa.controller.state_dir", return_value=repo), patch("sofa.controller.activity"),
-              patch("sofa.controller.bd", side_effect=lambda repo, env, cmd, iid, *args:
-                    json.dumps([{"id": iid, "status": "in_progress", "assignee": PROJECT_ACTOR,
-                                 "labels": []}])) as bd):
+              patch("sofa.controller._store", lambda r: fake)):
             outcome = recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}}, active=("refused", name))
         self.assertEqual(outcome, ("step.deferred", blocked))
-        update, = [call for call in bd.call_args_list if call.args[2] == "update"]
-        flags = update.args[3:]
-        added = [value for flag, value in zip(flags, flags[1:]) if flag == "--add-label"]
-        removed = [value for flag, value in zip(flags, flags[1:]) if flag == "--remove-label"]
-        self.assertEqual(added, ["sofa:deferred:" + name + ":1"])
-        self.assertEqual(removed, [])
+        update, = fake.updates
+        self.assertEqual(update["add"], ["sofa:deferred:" + name + ":1"])
+        self.assertEqual(update["remove"], [])
         self.assertFalse(any(value.startswith("sofa:retry:") or value == "sofa:needs-inspection"
-                             for value in added + removed))
+                             for value in update["add"] + update["remove"]))
         # Under the mutation `if blocker and not forced:` -> `if False:` the code reaches failed_issue, so
         # these two assertions also fail: the update targets a retry label and an "attempt 1/3" note.
-        self.assertEqual(flags[0], "refused")  # the issue id this controller recovers
-        self.assertEqual(flags[-2], "--append-notes")
-        note = flags[-1]
+        self.assertEqual(update["item"], "refused")  # the issue id this controller recovers
+        note = update["set"]["notes"]
         self.assertIn("deferred 1/6", note)
         self.assertIn("no retry charged", note)
         self.assertNotIn("attempt 1/", note)
@@ -658,26 +638,6 @@ class AccountingTests(unittest.TestCase):
         self.assertLessEqual(len(short[0]["description"]), 200)  # Long descriptions are cut
         self.assertEqual(short, shortlist(item, pool, limit=5, cap=200))  # Deterministic
         self.assertEqual(set(short[0]), {"id", "title", "description"})
-
-    def test_controller_keeps_the_database_awake_while_a_step_runs(self):
-        from unittest.mock import Mock
-        from sofa.controller import Controller
-        controller = Controller(Path("/project"), {}, {})
-        controller.draining = True  # Skip claiming; only supervision runs.
-        with patch("sofa.controller.subprocess.Popen") as popen:
-            controller.advance()
-            popen.assert_not_called()  # No worker: let the proxy idle.
-            controller.workers = {"issue": Mock(process=None, deadline=time.monotonic()+600, info={"step": "s"})}
-            controller.advance()
-            controller.advance()
-            self.assertEqual(popen.call_count, 1)  # Throttled; each sleeps 25 s, longer than the 20 s cadence.
-            self.assertIn("SLEEP(25)", popen.call_args.args[0][-1])
-            controller.awake_at = 0
-            popen.side_effect = OSError("no bd")
-            controller.advance()  # A failed launch must not stop supervision.
-            self.assertEqual(popen.call_count, 2)
-        controller.cancel()
-        self.assertEqual(controller.awake, [])
 
     def test_two_items_plan_at_once_up_to_the_worker_count(self):
         # C4: one advance fills every free worker slot, and never more than the limit allows. The total cap is

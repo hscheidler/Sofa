@@ -325,16 +325,7 @@ def publish(ledger, store, traces, run, *, reopen_store=None, record=None):
     pin = json.loads(row["pin"])
     traces.publish(row, ledger.usage(run))
     args = (row["item"], run, pin.get("claim_actor", "sofa-" + run), row["trace"], pin, json.loads(row["output"]))
-    try:
-        store.project_step(*args)
-    except BeadsError as exc:
-        if reopen_store is None or (exc.status, exc.code) != (503, "db_unavailable"):
-            raise
-        if record:
-            record("beads.publication_retry", run=run, reason=str(exc))
-        # A long turn can outlive the managed Dolt proxy. The old bd serve still targets its port.
-        with reopen_store() as fresh:
-            fresh.project_step(*args)
+    store.project_step(*args)
     ledger.published(run)
 
 
