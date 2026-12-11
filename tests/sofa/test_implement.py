@@ -18,9 +18,13 @@ class FakeStore:
     def __init__(self):
         self.calls = []
 
-    def native(self, *args):
-        self.calls.append(args)
-        return "{}"
+    def update(self, item, *, add=(), remove=(), guard=None, set=None, metadata=None, priority=None):
+        self.calls.append({"item": item, "add": sorted(add), "remove": sorted(remove), "set": set or {}})
+        return {"id": item}
+
+    def close(self, item, reason=None):
+        self.calls.append({"op": "close", "item": item, "reason": reason})
+        return {"id": item, "status": "closed"}
 
 
 def worker(store=None):
@@ -234,13 +238,13 @@ class StepTests(unittest.TestCase):
         self.assertEqual(w.project(task(), m, "related-tasks"), "related-tasks")
         self.assertEqual(m["next_step"], "related-tasks")
         args = store.calls[-1]
-        self.assertIn("sofa:next-related-tasks", args)
-        self.assertNotIn("sofa:q-pull-request", args)
+        self.assertIn("sofa:next-related-tasks", args["add"])
+        self.assertNotIn("sofa:q-pull-request", args["add"])
         out = task("review-prepare", ["sofa:q-" + QUEUE, "sofa:next-review-prepare"])
         self.assertEqual(w.project(out, out["metadata"]["sofa"], "pull-request"), "adversarial-review")
         args = store.calls[-1]
-        self.assertIn("sofa:q-pull-request", args)
-        self.assertIn("--remove-label", args)
+        self.assertIn("sofa:q-pull-request", args["add"])
+        self.assertTrue(args["remove"])
 
     def test_project_parks_on_a_failed_correction(self):
         w = worker()
@@ -344,20 +348,20 @@ class ReproduceProjectionTests(unittest.TestCase):
     def test_reproduced_hands_back_to_the_defect_graph(self):
         state, argv = self.project("internal-defects")
         self.assertEqual(state, "bisect-blame")
-        self.assertIn("sofa:next-bisect-blame", argv)
-        self.assertIn("sofa:next-reproduce", argv)          # the reproduce cursor is removed
+        self.assertIn("sofa:next-bisect-blame", argv["add"])
+        self.assertIn("sofa:next-reproduce", argv["remove"])  # the reproduce cursor is removed
 
     def test_unreproduced_goes_to_the_unreproducible_queue(self):
         state, argv = self.project("unreproducible-defects")
         self.assertEqual(state, "diagnostic-coverage")
-        self.assertIn("sofa:q-unreproducible-defects", argv)
-        self.assertIn("sofa:q-internal-defects", argv)      # the defect queue is left
-        self.assertNotIn("sofa:next-bisect-blame", argv)
+        self.assertIn("sofa:q-unreproducible-defects", argv["add"])
+        self.assertIn("sofa:q-internal-defects", argv["remove"])  # the defect queue is left
+        self.assertNotIn("sofa:next-bisect-blame", argv["add"])
 
     def test_a_park_frees_the_cursor(self):
         state, argv = self.project(None)
         self.assertEqual(state, "parked")
-        self.assertIn("sofa:q-failed-work", argv)
+        self.assertIn("sofa:q-failed-work", argv["add"])
 
 
 class ProtectFreshnessTests(unittest.TestCase):
