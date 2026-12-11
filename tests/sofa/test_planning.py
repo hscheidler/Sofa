@@ -115,7 +115,7 @@ class PlanningRules(unittest.TestCase):
     def test_an_unreproducible_item_closes_with_a_fallback_diagnostic(self):
         from sofa import planning
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / ".beads").mkdir()
+            (Path(tmp) / ".sofa").mkdir()
             item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
                     "metadata": {"sofa": {"next_step": "diagnostic-coverage",
                                           "reproduction": {"diagnostic_gaps": ["no provider field"],
@@ -146,7 +146,7 @@ class PlanningRules(unittest.TestCase):
     def test_a_repeated_classification_question_parks_instead_of_regating(self):
         from sofa import planning
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / ".beads").mkdir()
+            (Path(tmp) / ".sofa").mkdir()
             answered = "Does the added test pin the current message, or the destination wording?"
             item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
                     "priority": 2, "title": "t", "description": "d",

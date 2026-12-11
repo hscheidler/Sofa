@@ -22,7 +22,7 @@ class ProjectInit(unittest.TestCase):
             def sofa(action, check=True):
                 return run(cli, action, repo, cwd=root, check=check)
             self.assertNotEqual(sofa("init", check=False).returncode, 0)
-            self.assertFalse((repo/".beads").exists())
+            self.assertFalse((repo/".sofa").exists())
             run("git", "init", "-q")
             run("git", "config", "user.name", "Test")
             run("git", "config", "user.email", "test@invalid")
@@ -46,7 +46,7 @@ class ProjectInit(unittest.TestCase):
                 self.assertEqual(json.loads(sofa("import-chufu-todo").stdout), {"entries": 2, "created": 0, "reused": 2})
                 self.assertEqual(len(json.loads(run("bd", "--sandbox", "list", "--all", "--json").stdout)), 2)
             finally:
-                if (repo/".beads"/"metadata.json").is_file():
+                if (repo/".sofa"/"issues").is_file():
                     run("bd", "--sandbox", "dolt", "stop")
 
 

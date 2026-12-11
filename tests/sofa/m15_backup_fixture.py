@@ -249,5 +249,5 @@ if __name__ == "__main__":
             T.assertFalse(hold["target_met"])
             print(json.dumps(hold))
     finally:
-        if (REPO / ".beads" / "metadata.json").is_file():
+        if (REPO / ".sofa" / "issues").is_file():
             subprocess.run(["bd", "--sandbox", "dolt", "stop"], cwd=REPO, stdout=subprocess.DEVNULL, check=True)

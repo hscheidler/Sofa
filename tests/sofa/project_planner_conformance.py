@@ -139,7 +139,7 @@ class ProjectPlanner(unittest.TestCase):
                 release.set()
                 if cli.is_file():
                     run(cli, "shutdown", ".", "--force", check=False)
-                if (repo/".beads").exists():
+                if (repo/".sofa").exists():
                     run("bd", "--sandbox", "dolt", "stop", check=False)
                 server.shutdown()
                 thread.join()

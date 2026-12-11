@@ -138,7 +138,7 @@ class ConfigTests(unittest.TestCase):
         from sofa.profile import validate_profile
         voc = {}
         for name in ("estimate-bands", "severity", "priority", "risk"):
-            v = load_yaml((ROOT / "Project Configuration" / (name + ".yaml")).read_bytes())
+            v = load_yaml((ROOT / "config" / "process" / (name + ".yaml")).read_bytes())
             voc[name] = v.get("levels", v.get("bands"))
         profile, _ = load_profile()
         profile["queues"].append({"name": "unused"})
@@ -165,7 +165,7 @@ class ConfigTests(unittest.TestCase):
         def loaded():
             voc = {}
             for name in ("estimate-bands", "severity", "priority", "risk"):
-                v = load_yaml((ROOT / "Project Configuration" / (name + ".yaml")).read_bytes())
+                v = load_yaml((ROOT / "config" / "process" / (name + ".yaml")).read_bytes())
                 voc[name] = v.get("levels", v.get("bands"))
             profile, _ = load_profile()
             intake, = [p for p in profile["processes"] if p["name"] == "internal-intake"]

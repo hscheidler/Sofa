@@ -111,7 +111,7 @@ def utcnow():
 def writer(store):
     # One writer per Linux Beads workspace, including gate decisions and deadline recovery.
     import fcntl
-    with (store.workspace / ".beads" / "sofa-planning.lock").open("a") as lock:
+    with (store.workspace / ".sofa" / "sofa-planning.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
 

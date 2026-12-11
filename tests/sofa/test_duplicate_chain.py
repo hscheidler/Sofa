@@ -61,7 +61,7 @@ class Store:
 
     def __init__(self, workspace: Path) -> None:
         self.workspace = workspace
-        (workspace / ".beads").mkdir(parents=True, exist_ok=True)
+        (workspace / ".sofa").mkdir(parents=True, exist_ok=True)
         self.items: dict[str, dict] = {}
         self.links: list[tuple[str, str, str]] = []
 
