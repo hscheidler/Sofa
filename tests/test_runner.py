@@ -18,7 +18,8 @@ class OperatorAnswerNoteTests(unittest.TestCase):
             with self.subTest(step=step):
                 note = operator_answer_note(step, "Owned by sofa-6y76; do not widen.")
                 self.assertIn("Owned by sofa-6y76; do not widen.", note)
-                self.assertIn("do not choose disposition=clarification-needed", note)
+                self.assertIn("the answer is binding", note)
+                self.assertIn("never repeat a question already answered", note)
 
     def test_other_steps_and_missing_answers_get_no_note(self):
         self.assertEqual(operator_answer_note("classify", None), "")
