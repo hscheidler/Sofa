@@ -84,7 +84,7 @@ def seed():
                             metadata={"sofa": {"workspace": str(TREE), "version": version}})["id"]
         waiting = store.create(title="Open task after a failed step", issue_type="task")["id"]
         gate = store.manual_gate(item, "Accept this revision?")["id"]
-        store.native("close", closed, "--reason", "Verified offline")
+        store.close(closed, "Verified offline")
         store.remember("recovery-fixture", "Preserve context", item, "fixture-1")
     ledger = Ledger.create(DB, .5, 1)
     old = ledger.admit([pin(closed, version)])
@@ -128,7 +128,7 @@ def seed():
     T.assertEqual(set(ledger.holds()), {"fixture-maintenance"})
     ledger.settle(pending, "receipt-after-point", MODEL, 3, 2)
     with serving(REPO, auth) as store:
-        store.native("update", item, "--notes", "Observed only after backup")
+        store.update(item, set={"notes": "Observed only after backup"})
     (TREE / "unit").write_text("after point\n")
     observed = observe(I)
     delta = changes(point["before"], observed)
