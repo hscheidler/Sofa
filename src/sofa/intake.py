@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from stat import S_ISDIR
 
-from ottoman import Beads, BeadsError
+from .storage import Beads, BeadsError
 from .preview import proposed_issue, select_entries, source_entries
 
 

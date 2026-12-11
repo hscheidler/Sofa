@@ -4,7 +4,7 @@ import argparse
 import json
 from datetime import datetime, timedelta
 
-from ottoman import Beads
+from .storage import Beads
 from diwan import Refused, encode
 from .planning import criteria, derived, edges, need, persist, plannable, rows, text, utcnow, writer
 

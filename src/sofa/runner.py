@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 
-from ottoman import BeadsError
+from .storage import BeadsError
 from .gateway import BudgetExceeded, NotDispatched, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
 from .planning import planning_input

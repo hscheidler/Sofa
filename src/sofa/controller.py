@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
-from ottoman import BeadsError
+from .storage import BeadsError
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
 from .project_config import WORKFLOWS, load_workflow, local_file, project_models, read_json, selection, state_dir, write_json
@@ -81,7 +81,8 @@ def workflow(path, repo):
 
 
 def bd(repo, env, *args):
-    return command(repo, env, "bd", "--sandbox", "--actor", ACTOR, *args)
+    from .storage import Beads
+    return Beads(repo).native(*args)
 
 
 def ready(repo, env, steps, name, claim=False):
@@ -639,24 +640,8 @@ class Controller:
     KEEPALIVE = ("bd", "--sandbox", "--actor", ACTOR, "sql", "SELECT SLEEP(25)")
 
     def keep_alive(self):
-        """Keep the project's managed Dolt proxy warm while a worker holds the store.
-
-        sofa-78w.12 C8 chose this controller-local mechanism over route A (an init flag), and C9 needs it to cover
-        every supervised store: controller.diagnostics and controller.launch open the store with
-        initialize=False, project_store never re-runs init on an existing store, and nothing rewrites
-        .beads/metadata.json, so an init flag would reach only stores created after the change. The managed proxy
-        exits after 30 idle seconds and a model turn can run for minutes, while a worker in its own PID namespace
-        cannot restart it to publish. The proxy samples its connections only every 7.5 s, so a quick query is
-        invisible: hold one open with overlapping sleeps.
-        """
+        """The file store has no managed proxy to keep warm; nothing to do."""
         self.awake_at = time.monotonic() + 20
-        self.awake = [p for p in self.awake if p.poll() is None]
-        try:
-            self.awake.append(subprocess.Popen(
-                list(self.KEEPALIVE), cwd=self.repo, env=self.env,
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-        except OSError as exc:
-            activity("beads.keepalive_failed", error=str(exc))
 
     def advance(self, force=False):
         for worker in list(self.workers.values()):

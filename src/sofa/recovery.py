@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 from .candidate_checks import REF, _run_checks, checks_pass, clean, file_hash, git
-from ottoman import BeadsError
+from .storage import BeadsError
 from .gateway import BudgetExceeded, CredentialsExpired, NotDispatched
 from diwan import Ledger, Refused, encode
 from .planning import cursor_labels, edges, need, persist, rows, text

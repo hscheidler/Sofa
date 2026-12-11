@@ -15,7 +15,7 @@ from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
-from ottoman import Beads, BeadsError
+from .storage import Beads, BeadsError
 from .intake import import_records, proposals
 from diwan import Refused
 
@@ -67,82 +67,19 @@ def project_root(path, env):
 
 
 def project_store(repo, env, *, initialize, progress=lambda msg: None, rollback=None):
-    store = repo/".beads"
-    if store.is_symlink() or (store/"redirect").exists():
-        raise ValueError("expected project-local .beads, not a link or redirect")
-    created = not store.exists()
-    if created:
-        if not initialize:
-            raise ValueError("no project issue database; run sofa init first")
-        if (repo/".gitignore").is_symlink():
-            raise ValueError("refusing to initialize Beads through a linked .gitignore")
-        # The init argv is STORE_INIT, defined at module level beside the sofa-78w.12 C8 route record: this line
-        # gains no --proxied-server-idle-timeout flag, and it only runs for a store that does not exist yet.
-        subprocess.run(list(STORE_INIT), cwd=repo, env=env, check=True, timeout=120)
-    if not (store/"metadata.json").is_file():
-        raise ValueError("incomplete or linked .beads database; refusing to reinitialize")
-    def dolt_status():
-        status = json.loads(command(repo, env, "bd", "--sandbox", "dolt", "status", "--json"))
-        if not status.get("backend_managed") or status.get("root") != str(store/"dolt"):
-            raise ValueError("expected Beads to manage the project's local Dolt backend")
-        return status
-
-    progress("Checking the project-local Beads configuration and managed Dolt service")
-    if (store/"dolt").resolve() != store/"dolt" or not (store/"dolt").is_dir():
-        raise ValueError("missing or linked project Dolt data; refusing to create a replacement")
-    status = dolt_status()
-    if rollback is not None and not (status["running"] or status.get("backend_running")):
-        def stop_new_store():
-            now = dolt_status()
-            if now["running"] or now.get("backend_running"):
-                progress("Stopping the project Dolt service woken during this launch")
-                command(repo, env, "bd", "--sandbox", "dolt", "stop")
-                if dolt_status()["running"]:
-                    raise ValueError("Dolt is still running; inspect bd dolt status before stopping it")
-        rollback.callback(stop_new_store)
-    progress("Using the running project Dolt service" if status["running"] else "Waking the project Dolt service")
-    ctx = json.loads(command(repo, env, "bd", "--sandbox", "context", "--json"))
-    if not (ctx["beads_dir"] == str(store) and ctx["repo_root"] == str(repo) and not ctx["is_redirected"]
-            and ctx["backend"] == "dolt" and ctx["dolt_mode"] == "proxied-server"
-            and ctx.get("proxied_dir") == str(store/"dolt")):
-        raise ValueError("expected a project-local managed Beads/Dolt store; existing configuration not replaced")
-    if not status["running"]:
-        # A database read wakes the idle proxy; `bd dolt start` is for a different backend mode.
-        command(repo, env, "bd", "--sandbox", "count", "--json")
-        status = dolt_status()
-    progress("Verifying the Dolt connection, loopback endpoint and project ownership")
-    target = json.loads(command(repo, env, "bd", "--sandbox", "dolt", "show", "--json"))
-    if not (target.get("connection_ok") and target.get("host") == "127.0.0.1"
-            and target.get("shared_server") is False and target["port"] == status.get("backend_port")):
-        raise ValueError("not a healthy project-owned Dolt database")
+    """Ensure the project tracker exists under .sofa; return whether it was created."""
+    created = not (repo / ".sofa" / "issues").exists()
+    if created and not initialize:
+        raise ValueError("no project issue store; run sofa init first")
+    progress("Opening the project tracker store")
+    Beads(repo).tracker.health()
     return created
 
 
 @contextmanager
 def serving(repo, env):
-    with tempfile.TemporaryDirectory(prefix="sofa-intake-") as temp:
-        token = Path(temp)/"token"
-        token.write_text(secrets.token_hex(32))
-        # bd serve writes its startup/request/shutdown lines to stderr on every command; keep them out of the
-        # user's terminal, but surface them if the service fails to come up (the bound address is on stdout).
-        with open(Path(temp)/"serve.log", "w+") as errors:
-            with subprocess.Popen(["bd", "--sandbox", "serve", "--addr", "127.0.0.1:0",
-                                   "--auth-token-file", str(token)],
-                                  cwd=repo, env=env, stdout=subprocess.PIPE, stderr=errors, text=True) as service:
-                try:
-                    if not select.select([service.stdout], [], [], 60)[0]:
-                        raise ValueError("timed out waiting for the project Beads service" + _serve_error(errors))
-                    url = re.search(r"http://127\.0\.0\.1:\d+", service.stdout.readline())
-                    if url is None:
-                        raise ValueError("Beads did not report a loopback endpoint" + _serve_error(errors))
-                    yield Beads(url[0], token, repo)
-                finally:
-                    service.terminate()
-                    try:
-                        service.wait(timeout=15)
-                    except subprocess.TimeoutExpired:
-                        service.kill()
-                        service.wait()
+    """The project's tracker: a file store under the checkout's .sofa — no server to start."""
+    yield Beads(repo)
 
 
 def _serve_error(stream):
@@ -180,7 +117,7 @@ def import_chufu(repo, env):
     if todo.is_symlink() or not todo.is_file():
         raise ValueError(f"expected a regular Chufu TODO file: {todo}")
     revision = command(repo, env, "git", "rev-parse", "--verify", "HEAD^{commit}")
-    prefix = command(repo, env, "bd", "--sandbox", "config", "get", "issue_prefix")
+    prefix = "sofa"
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", prefix):
         raise ValueError("invalid project issue prefix")
     records = proposals(todo.read_bytes(), revision, prefix=prefix)
@@ -275,17 +212,9 @@ def main():
                              progress=progress)
         created = project_store(repo, env, initialize=args.action == "init")
         if args.action == "init":
-            from .project_config import initialize_config, read_json
+            from .project_config import initialize_config
             config = initialize_config(repo, args.workflow)
-            if read_json(config).get("workflow") is not None:
-                from .controller import workflow
-                steps = workflow(config, repo)
-                if any("queue" in spec for spec in steps.values()):
-                    types = command(repo, env, "bd", "--sandbox", "config", "get", "types.custom")
-                    names = [] if types == "types.custom (not set)" else [s.strip() for s in types.split(",") if s.strip()]
-                    if "gate" not in names:
-                        command(repo, env, "bd", "--sandbox", "config", "set", "types.custom", ",".join([*names, "gate"]))
-            print(f"{'Initialized' if created else 'Reused'} project issue database: {repo/'.beads/dolt'}")
+            print(f"{'Initialized' if created else 'Reused'} project issue store: {repo/'.sofa/issues'}")
             print("Project configuration:", config)
         else:
             print(json.dumps(import_chufu(repo, env)))

@@ -8,7 +8,7 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
-from ottoman import BeadsError
+from .storage import BeadsError
 from diwan import Refused, encode
 
 

@@ -106,7 +106,7 @@ def _beads_item(repo, issue_id):
     # sofa/recovery.py and sofa/delivery.py read a task through store.issue(id); same accessor.
     # Any failure raises, so an unreadable item is loud and never counts as ineligible.
     try:
-        from ottoman import Beads
+        from .storage import Beads
     except ImportError as exc:
         raise _SchemaError('beads module unavailable') from exc
     try:

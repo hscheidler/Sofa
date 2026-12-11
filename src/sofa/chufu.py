@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 from .backup import init_store
-from ottoman import Beads
+from .storage import Beads
 from .candidate_checks import REF, git, initialize, offline_catch, run_checks, workspace
 from .decisions import freeze_planner
 from .delivery import Delivery, digest, freeze_delivery
