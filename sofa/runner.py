@@ -22,6 +22,17 @@ FIELDS = {
     "retrospective": ("fit", "missing", "wanted", "cost", "friction", "cheaper", "notes"),
 }
 
+
+def operator_answer_note(step, answer):
+    """Guidance appended to a classification prompt once the operator has answered the deciding question: the
+    answer is authoritative, so the model must not re-gate on the same question. Empty for other steps."""
+    from .research import CLASSIFIERS
+    if not answer or step not in CLASSIFIERS:
+        return ""
+    return ("\nThe operator has answered this item's deciding question: " + str(answer) +
+            "\nTreat that as settled and return a final classification now; do not choose "
+            "disposition=clarification-needed unless the answer is silent on the deciding question.")
+
 REPORT_ENUM = {"retrospective.cheaper": ("yes", "no", "unsure")}
 REPORT_CONTRACT = {
     name: {key: REPORT_ENUM.get(f"{name}.{key}") for key in keys}
@@ -459,6 +470,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                        f"{encode(bundle['dispositions'])}. Return only one JSON object with those values, "
                        "nonempty evidence, and the complete retrospective and handover objects. "
                        "Do not answer the work item directly or use Markdown.")
+        prompt += operator_answer_note(bundle["step"], (item["metadata"]["sofa"] or {}).get("operator_answer"))
         deadline = time.monotonic() + bundle["timeout"]
         for index, route in enumerate(routes):
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]

@@ -23,6 +23,16 @@ class PlanningRules(unittest.TestCase):
                         value="Requested export", basis="One private entry point", rollback="Remove opt-in option",
                         scope_changes_cost=False, performance_only=False, measurement=None)
 
+    def test_a_keyword_may_carry_a_rationale_after_it(self):
+        a = assessment(self.policy, "enhancement", {**self.base,
+                                                    "severity": "not-applicable - no deviation to rate",
+                                                    "change_risk": "low - one private file",
+                                                    "impact": "prospective-benefit: enables scheduling"})
+        self.assertEqual((a["severity"], a["change_risk"], a["impact"]),
+                         ("not-applicable", "low", "prospective-benefit"))
+        with self.assertRaisesRegex(Refused, "invalid classification: severity"):
+            assessment(self.policy, "enhancement", {**self.base, "severity": "severe"})
+
     def test_rollback_can_only_raise_risk(self):
         for ordinary, rollback, expected in (("low", "readily-reversible", "low"), ("low", "coordinated", "high"),
                                              ("low", "one-way", "extreme"), ("extreme", "readily-reversible", "extreme")):
