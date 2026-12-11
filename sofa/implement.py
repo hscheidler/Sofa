@@ -289,6 +289,13 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
+        if step in ("related-tasks", "protect-tests", "implement"):
+            # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
+            # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
+            # edits are exact-diff; short reasoning is the right trade.
+            bundle["prompt"] += ("\nReason concisely. The answer is a small JSON object and every edit is a "
+                                 "minimal {path,old,new} diff that must match the file exactly once; keep your "
+                                 "reasoning short and spend the budget on the answer, not on a long trace.")
         if perspective:
             bundle["prompt"] += "\n" + bundle["perspectives"][perspective]
         if step == "verify-done":
