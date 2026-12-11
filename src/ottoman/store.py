@@ -1,0 +1,389 @@
+"""The git-plain-files adapter.
+
+Issues are text: stable master data in ``issues/<id>.md`` (YAML front matter plus a Markdown
+body) and operational state in ``issues/<id>.state.json``. Memory notes are ``memory/<key>.md``
+and attachments are content-addressed under ``attachments/``. Everything lives under the
+project's ``.sofa/`` directory and is meant to be committed; the service owns the git
+operations, not the files' authors.
+
+The store is the source of truth here; an SQLite working set and the file/SQLite
+reconciliation described in the design are a later optimisation. A single writer is assumed
+(one service process), so mutations are serialized with an in-process lock.
+"""
+
+import hashlib
+import json
+import threading
+import time
+from pathlib import Path
+
+import yaml
+
+from .ids import new_id
+from .model import IssueError, merge_metadata
+from .schema import Schema
+
+FRONT = "---"
+MASTER_KEYS = ("title", "type", "source", "external_ref", "author", "body")
+OPEN, IN_PROGRESS, CLOSED = "open", "in_progress", "closed"
+
+
+def _now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _epoch():
+    return time.time()
+
+
+def _split_master(text):
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != FRONT:
+        raise IssueError("missing front matter")
+    try:
+        end = next(i for i in range(1, len(lines)) if lines[i].strip() == FRONT)
+    except StopIteration:
+        raise IssueError("unterminated front matter") from None
+    front = yaml.safe_load("\n".join(lines[1:end])) or {}
+    body = "\n".join(lines[end + 1:]).strip("\n")
+    return front, body
+
+
+def _dump_master(front, body):
+    head = yaml.safe_dump(front, sort_keys=False, allow_unicode=True).strip("\n")
+    return f"{FRONT}\n{head}\n{FRONT}\n\n{body.strip()}\n"
+
+
+class Tracker:
+    def __init__(self, root, prefix=None):
+        self.root = Path(root)
+        self.issues = self.root / "issues"
+        self.memory_dir = self.root / "memory"
+        self.attachments = self.root / "attachments"
+        self.history_dir = self.root / "history"
+        for directory in (self.root, self.issues, self.memory_dir, self.attachments, self.history_dir):
+            directory.mkdir(parents=True, exist_ok=True)
+        self.config_path = self.root / "tracker.json"
+        self.schema = self._load_schema(prefix)
+        self._lock = threading.RLock()
+
+    # --- configuration -------------------------------------------------------------------
+    def _load_schema(self, prefix):
+        if self.config_path.is_file():
+            data = json.loads(self.config_path.read_text(encoding="utf-8"))
+        else:
+            data = {"schema": 1, "id_prefix": prefix or "sofa", "attributes": {}, "link_types": []}
+            self.config_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        if prefix:
+            data["id_prefix"] = prefix
+            self.config_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        return Schema(data)
+
+    def health(self):
+        return {"tracker": self.schema.data.get("id_prefix"), "root": str(self.root),
+                "issues": len(list(self.issues.glob("*.md"))), "schema": self.schema.data.get("schema", 1)}
+
+    # --- ids -----------------------------------------------------------------------------
+    def new_id(self):
+        while True:
+            candidate = new_id(self.schema.id_prefix)
+            if not self._master_path(candidate).exists():
+                return candidate
+
+    # --- raw files -----------------------------------------------------------------------
+    def _master_path(self, iid):
+        return self.issues / f"{iid}.md"
+
+    def _state_path(self, iid):
+        return self.issues / f"{iid}.state.json"
+
+    def _read(self, iid):
+        master_path, state_path = self._master_path(iid), self._state_path(iid)
+        if not master_path.is_file() or not state_path.is_file():
+            raise IssueError(f"no such issue: {iid}")
+        front, body = _split_master(master_path.read_text(encoding="utf-8"))
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        return front, state, body
+
+    def _write(self, iid, front, state, body, *, event=None):
+        self._master_path(iid).write_text(_dump_master(front, body), encoding="utf-8")
+        self._state_path(iid).write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        if event:
+            with (self.history_dir / f"{iid}.jsonl").open("a", encoding="utf-8") as log:
+                log.write(json.dumps({"at": _now(), "rev": state.get("rev"), **event}) + "\n")
+
+    def _record(self, front, state, body):
+        return {**front, **state, "body": body}
+
+    # --- issues --------------------------------------------------------------------------
+    def create(self, *, title, body="", type="chore", labels=(), metadata=None, links=(),
+               source=None, external_ref=None, author="sofa", priority=2, **attributes):
+        title = (title or "").strip()
+        if not title:
+            raise IssueError("an issue needs a title")
+        with self._lock:
+            iid = self.new_id()
+            now = _now()
+            front = {"schema": 1, "id": iid, "title": title, "type": type, "created": now,
+                     "author": author, "source": source, "external_ref": external_ref,
+                     "links": list(links), "attachments": []}
+            state = {"schema": 1, "id": iid, "rev": 1, "status": OPEN, "assignee": None, "lease": None,
+                     "priority": priority, "labels": list(labels), "updated": now, "closed": None,
+                     "metadata": json.loads(json.dumps(metadata)) if metadata else {},
+                     **attributes}
+            self._write(iid, front, state, body, event={"event": "created"})
+            return self.get(iid)
+
+    def get(self, iid):
+        front, state, body = self._read(iid)
+        return self._record(front, state, body)
+
+    def update(self, iid, *, set=None, add_labels=(), remove_labels=(), metadata=None,
+               guard=None, actor=None):
+        with self._lock:
+            front, state, body = self._read(iid)
+            if guard and not _guard(state, guard):
+                raise IssueError(f"guard failed for {iid}: {guard}")
+            for key, value in (set or {}).items():
+                if key in MASTER_KEYS:
+                    if key == "body":
+                        body = value
+                    else:
+                        front[key] = value
+                else:
+                    state[key] = value
+            labels = state.setdefault("labels", [])
+            for label in add_labels:
+                if label not in labels:
+                    labels.append(label)
+            for label in remove_labels:
+                if label in labels:
+                    labels.remove(label)
+            if metadata is not None:
+                state["metadata"] = merge_metadata(state.get("metadata") or {}, metadata)
+            state["rev"] = int(state.get("rev", 1)) + 1
+            state["updated"] = _now()
+            self._write(iid, front, state, body,
+                        event={"event": "updated", "actor": actor, "set": sorted((set or {}))})
+            return self._record(front, state, body)
+
+    def close(self, iid, reason=None, actor=None):
+        return self._terminal(iid, CLOSED, reason, actor)
+
+    def reopen(self, iid, actor=None):
+        return self._terminal(iid, OPEN, None, actor)
+
+    def _terminal(self, iid, status, reason, actor):
+        with self._lock:
+            front, state, body = self._read(iid)
+            state["status"] = status
+            state["assignee"] = None
+            state["lease"] = None
+            state["closed"] = {"at": _now(), "reason": reason} if status == CLOSED else None
+            state["rev"] = int(state.get("rev", 1)) + 1
+            state["updated"] = _now()
+            self._write(iid, front, state, body,
+                        event={"event": status, "actor": actor, "reason": reason})
+            return self._record(front, state, body)
+
+    def history(self, iid):
+        path = self.history_dir / f"{iid}.jsonl"
+        if not path.is_file():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+    def _records(self):
+        for path in sorted(self.issues.glob("*.md")):
+            front, body = _split_master(path.read_text(encoding="utf-8"))
+            state = json.loads(self._state_path(front["id"]).read_text(encoding="utf-8"))
+            yield self._record(front, state, body)
+
+    def list(self, *, labels=(), label_any=(), exclude_labels=(), status=None, type=None,
+             assignee=None, unassigned=False, attribute=None):
+        wanted, any_of = set(labels), set(label_any)
+        excluded = set(exclude_labels)
+        found = []
+        for record in self._records():
+            row = set(record.get("labels") or [])
+            if wanted and not wanted <= row:
+                continue
+            if any_of and not (any_of & row):
+                continue
+            if excluded & row:
+                continue
+            if status is not None and record.get("status") != status:
+                continue
+            if type is not None and record.get("type") != type:
+                continue
+            if assignee is not None and record.get("assignee") != assignee:
+                continue
+            if unassigned and record.get("assignee"):
+                continue
+            if attribute and any(record.get(k) != v for k, v in attribute.items()):
+                continue
+            found.append(record)
+        return found
+
+    def count(self, **filter_args):
+        return len(self.list(**filter_args))
+
+    # --- claims (leases) -----------------------------------------------------------------
+    def claim(self, actor, *, ttl, **filter_args):
+        if not actor or not str(actor).strip():
+            raise IssueError("a claim needs a named actor")
+        with self._lock:
+            self.reap()
+            for record in self.list(status=OPEN, unassigned=True, **filter_args):
+                front, state, body = self._read(record["id"])
+                token = hashlib.sha256(f"{actor}:{_epoch()}".encode()).hexdigest()[:24]
+                state["assignee"] = actor
+                state["status"] = IN_PROGRESS
+                state["lease"] = {"actor": actor, "token": token, "expires": _epoch() + ttl}
+                state["rev"] = int(state.get("rev", 1)) + 1
+                state["updated"] = _now()
+                self._write(record["id"], front, state, body, event={"event": "claimed", "actor": actor})
+                return self._record(front, state, body)
+        return None
+
+    def heartbeat(self, token, *, ttl):
+        with self._lock:
+            for record in self._records():
+                lease = record.get("lease")
+                if lease and lease.get("token") == token:
+                    front, state, body = self._read(record["id"])
+                    state["lease"]["expires"] = _epoch() + ttl
+                    state["rev"] = int(state.get("rev", 1)) + 1
+                    state["updated"] = _now()
+                    self._write(record["id"], front, state, body, event={"event": "heartbeat"})
+                    return self._record(front, state, body)
+        raise IssueError("no active lease for that token")
+
+    def release(self, token, *, status=None):
+        with self._lock:
+            for record in self._records():
+                lease = record.get("lease")
+                if lease and lease.get("token") == token:
+                    front, state, body = self._read(record["id"])
+                    state["lease"] = None
+                    state["assignee"] = None
+                    if status:
+                        state["status"] = status
+                    state["rev"] = int(state.get("rev", 1)) + 1
+                    state["updated"] = _now()
+                    self._write(record["id"], front, state, body, event={"event": "released"})
+                    return self._record(front, state, body)
+        raise IssueError("no active lease for that token")
+
+    def reap(self, *, now=None):
+        """Release every expired lease; an issue that is never released cannot be stranded."""
+        now = _epoch() if now is None else now
+        reclaimed = []
+        with self._lock:
+            for record in self._records():
+                lease = record.get("lease")
+                if lease and lease.get("expires", 0) < now:
+                    front, state, body = self._read(record["id"])
+                    state["lease"] = None
+                    state["assignee"] = None
+                    state["status"] = OPEN
+                    state["rev"] = int(state.get("rev", 1)) + 1
+                    state["updated"] = _now()
+                    self._write(record["id"], front, state, body, event={"event": "lease_expired"})
+                    reclaimed.append(record["id"])
+        return reclaimed
+
+    # --- links ---------------------------------------------------------------------------
+    def link(self, source, target, type):
+        return self._edge(source, target, type, add=True)
+
+    def unlink(self, source, target, type):
+        return self._edge(source, target, type, add=False)
+
+    def links(self, iid):
+        return list(self.get(iid).get("links") or [])
+
+    def _edge(self, source, target, type, *, add):
+        with self._lock:
+            front, state, body = self._read(source)
+            edges = [e for e in front.get("links") or []
+                     if not (e.get("target") == target and e.get("type") == type)]
+            if add:
+                edges.append({"type": type, "target": target})
+            front["links"] = edges
+            state["rev"] = int(state.get("rev", 1)) + 1
+            state["updated"] = _now()
+            self._write(source, front, state, body,
+                        event={"event": "linked" if add else "unlinked", "target": target, "type": type})
+            return self._record(front, state, body)
+
+    # --- memory --------------------------------------------------------------------------
+    def memory_put(self, key, text, *, source=(), links=(), expires=None, actor=None):
+        if not key or not str(key).strip():
+            raise IssueError("a memory needs a key")
+        path = self.memory_dir / f"{key}.md"
+        front = {"schema": 1, "key": key, "created": _now(), "expires": expires, "status": "active",
+                 "source": list(source), "links": list(links), "supersedes": []}
+        if path.is_file():
+            old, _ = _split_master(path.read_text(encoding="utf-8"))
+            front["created"] = old.get("created", front["created"])
+            front["supersedes"] = old.get("supersedes", [])
+        path.write_text(_dump_master(front, text), encoding="utf-8")
+        return {"key": key, "text": text, **front}
+
+    def memory_get(self, key):
+        path = self.memory_dir / f"{key}.md"
+        if not path.is_file():
+            raise IssueError(f"no such memory: {key}")
+        front, text = _split_master(path.read_text(encoding="utf-8"))
+        return {"key": key, "text": text, **front}
+
+    def memory_search(self, *, link=None, include_expired=False):
+        found = []
+        for path in sorted(self.memory_dir.glob("*.md")):
+            front, text = _split_master(path.read_text(encoding="utf-8"))
+            if not include_expired and front.get("expires") and front["expires"] < _now():
+                continue
+            if link and link not in (front.get("links") or []):
+                continue
+            found.append({"key": front.get("key", path.stem), "text": text, **front})
+        return found
+
+    # --- attachments ---------------------------------------------------------------------
+    def attach(self, data, name):
+        digest = hashlib.sha256(data).hexdigest()
+        suffix = Path(name).suffix
+        (self.attachments / f"{digest}{suffix}").write_bytes(data)
+        return {"name": name, "sha256": digest, "size": len(data)}
+
+    def attachment(self, digest):
+        for path in self.attachments.glob(f"{digest}.*"):
+            return path.read_bytes()
+        raise IssueError(f"no such attachment: {digest}")
+
+    # --- maintenance ---------------------------------------------------------------------
+    def snapshot(self):
+        """Operational state already lives in the files; committing them is the snapshot."""
+        return [str(self._state_path(record["id"])) for record in self._records()]
+
+    def reconcile(self):
+        """Report drift between the master and state files (a foreign edit or a partial write)."""
+        problems = []
+        for path in sorted(self.issues.glob("*.md")):
+            front, _ = _split_master(path.read_text(encoding="utf-8"))
+            iid = front.get("id")
+            if not iid or self._state_path(iid) != self.issues / f"{iid}.state.json":
+                problems.append(f"master id mismatch: {path.name}")
+            elif not self._state_path(iid).is_file():
+                problems.append(f"missing state for {iid}")
+            else:
+                state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
+                if state.get("id") != iid:
+                    problems.append(f"state id mismatch for {iid}")
+        return problems
+
+
+def _guard(state, guard):
+    for key, expected in guard.items():
+        if state.get(key) != expected:
+            return False
+    return True

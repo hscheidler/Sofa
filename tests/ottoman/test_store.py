@@ -1,0 +1,134 @@
+"""Ottoman: the git-plain-files tracker."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from ottoman import IssueError, Tracker, merge_metadata
+
+
+class MergeTests(unittest.TestCase):
+    def test_arrays_union_and_scalars_overwrite(self):
+        old = {"sofa": {"step_runs": ["a"], "next_step": "classify"}}
+        patch = {"sofa": {"step_runs": ["a", "b"], "next_step": "plan"}}
+        merged = merge_metadata(old, patch)
+        self.assertEqual(merged["sofa"]["step_runs"], ["a", "b"])
+        self.assertEqual(merged["sofa"]["next_step"], "plan")
+
+    def test_null_removes_a_key(self):
+        self.assertEqual(merge_metadata({"a": 1, "b": 2}, {"a": None}), {"b": 2})
+
+
+class TrackerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.tracker = Tracker(Path(self.tmp.name) / ".sofa", prefix="sofa")
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_create_and_get_round_trip(self):
+        issue = self.tracker.create(title="Fix the thing", body="Details.", type="defect",
+                                    labels=["sofa:q-internal-issues"], priority=3)
+        self.assertTrue(issue["id"].startswith("sofa-"))
+        self.assertEqual(issue["status"], "open")
+        self.assertEqual(issue["rev"], 1)
+        self.assertEqual(issue["body"], "Details.")
+        self.assertEqual(self.tracker.get(issue["id"])["title"], "Fix the thing")
+
+    def test_ids_are_unique_and_opaque(self):
+        ids = {self.tracker.create(title=f"t{i}")["id"] for i in range(20)}
+        self.assertEqual(len(ids), 20)
+        self.assertNotIn("1", ids.pop().split("-", 1)[1][:1] or "x")  # opaque suffix, not a counter
+
+    def test_master_and_state_split(self):
+        issue = self.tracker.create(title="t", type="chore")
+        updated = self.tracker.update(issue["id"], set={"priority": 1, "work_class": "defect"})
+        self.assertEqual(updated["rev"], 2)
+        master = (self.tracker.issues / f"{issue['id']}.md").read_text(encoding="utf-8")
+        state = json.loads((self.tracker.issues / f"{issue['id']}.state.json").read_text(encoding="utf-8"))
+        self.assertIn("type: chore", master)
+        self.assertNotIn("work_class", master)
+        self.assertEqual(state["work_class"], "defect")
+
+    def test_metadata_appends(self):
+        issue = self.tracker.create(title="t", metadata={"sofa": {"step_runs": ["a"]}})
+        self.tracker.update(issue["id"], metadata={"sofa": {"step_runs": ["b"], "next": "plan"}})
+        meta = self.tracker.get(issue["id"])["metadata"]["sofa"]
+        self.assertEqual(meta["step_runs"], ["a", "b"])
+        self.assertEqual(meta["next"], "plan")
+
+    def test_guard_refuses_a_stale_write(self):
+        issue = self.tracker.create(title="t")
+        self.tracker.claim("worker", ttl=60, type="chore")
+        with self.assertRaises(IssueError):
+            self.tracker.update(issue["id"], set={"priority": 4}, guard={"assignee": None})
+
+    def test_labels_add_and_remove(self):
+        issue = self.tracker.create(title="t", labels=["a"])
+        updated = self.tracker.update(issue["id"], add_labels=["b"], remove_labels=["a"])
+        self.assertEqual(sorted(updated["labels"]), ["b"])
+
+    def test_links(self):
+        parent = self.tracker.create(title="parent")
+        child = self.tracker.create(title="child")
+        self.tracker.link(child["id"], parent["id"], "depends-on")
+        self.assertEqual(self.tracker.links(child["id"]), [{"type": "depends-on", "target": parent["id"]}])
+        self.tracker.unlink(child["id"], parent["id"], "depends-on")
+        self.assertEqual(self.tracker.links(child["id"]), [])
+
+    def test_close_and_reopen(self):
+        issue = self.tracker.create(title="t")
+        self.assertEqual(self.tracker.close(issue["id"], "done")["status"], "closed")
+        self.assertEqual(self.tracker.reopen(issue["id"])["status"], "open")
+
+    def test_list_filters(self):
+        self.tracker.create(title="a", type="defect", labels=["q1"])
+        self.tracker.create(title="b", type="chore", labels=["q1", "q2"])
+        self.assertEqual({r["title"] for r in self.tracker.list(labels=["q1"])}, {"a", "b"})
+        self.assertEqual({r["title"] for r in self.tracker.list(labels=["q2"])}, {"b"})
+        self.assertEqual({r["title"] for r in self.tracker.list(label_any=["q2"], type="chore")}, {"b"})
+        self.assertEqual(self.tracker.count(type="defect"), 1)
+
+    def test_claim_is_a_lease_and_expires(self):
+        issue = self.tracker.create(title="t", type="chore")
+        claimed = self.tracker.claim("worker", ttl=100, type="chore")
+        self.assertEqual(claimed["id"], issue["id"])
+        self.assertEqual(claimed["assignee"], "worker")
+        self.assertEqual(claimed["status"], "in_progress")
+        token = claimed["lease"]["token"]
+        self.assertEqual(self.tracker.claim("other", ttl=100, type="chore"), None)  # none left
+        self.assertEqual(self.tracker.reap(now=claimed["lease"]["expires"] + 1), [issue["id"]])
+        self.assertIsNone(self.tracker.get(issue["id"])["lease"])
+        self.assertEqual(self.tracker.get(issue["id"])["status"], "open")
+
+    def test_release_requires_the_token(self):
+        self.tracker.create(title="t", type="chore")
+        token = self.tracker.claim("worker", ttl=100, type="chore")["lease"]["token"]
+        with self.assertRaises(IssueError):
+            self.tracker.release("bogus")
+        self.assertIsNone(self.tracker.release(token)["lease"])
+
+    def test_memory(self):
+        self.tracker.memory_put("ledger-theory", "The ledger is append-only.", source=["sofa-1"])
+        self.assertEqual(self.tracker.memory_get("ledger-theory")["text"], "The ledger is append-only.")
+        self.assertEqual([m["key"] for m in self.tracker.memory_search()], ["ledger-theory"])
+
+    def test_attachments_are_content_addressed(self):
+        handle = self.tracker.attach(b"crash", "crash.log")
+        self.assertEqual(self.tracker.attachment(handle["sha256"]), b"crash")
+        self.assertEqual(self.tracker.attach(b"crash", "crash.log")["sha256"], handle["sha256"])
+
+    def test_history_records_events(self):
+        issue = self.tracker.create(title="t")
+        self.tracker.update(issue["id"], set={"priority": 1})
+        events = [row["event"] for row in self.tracker.history(issue["id"])]
+        self.assertEqual(events, ["created", "updated"])
+
+    def test_reconcile_reports_a_missing_state(self):
+        issue = self.tracker.create(title="t")
+        (self.tracker.issues / f"{issue['id']}.state.json").unlink()
+        self.assertTrue(any(issue["id"] in problem for problem in self.tracker.reconcile()))
+
+
+if __name__ == "__main__":
+    unittest.main()
