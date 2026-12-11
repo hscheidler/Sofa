@@ -80,75 +80,9 @@ def workflow(path, repo):
     return steps
 
 
-def bd(repo, env, *args):
-    """The controller's typed store access.
-
-    Last remnant of the Beads argv interface — it maps the argv shapes this module still uses
-    onto typed Tracker calls. The call sites should be rewritten to typed calls and this
-    helper removed.
-    """
+def _store(repo):
     from .storage import Beads
-    store = Beads(repo)
-    command, rest = args[0], list(args[1:])
-    if command == "show":
-        return json.dumps([store.issue(rest[0])])
-    flags = _flags(rest if command != "update" else rest[1:])
-    if command == "list":
-        return json.dumps(store.list(labels=_vals(flags, "label"), status=_val(flags, "status"),
-                                     assignee=_val(flags, "assignee")))
-    if command == "ready":
-        labels = _vals(flags, "label")
-        exclude = _vals(flags, "exclude-label")
-        if "claim" in flags:
-            return json.dumps(store.claim_ready(ACTOR, labels=labels, exclude=exclude,
-                                                type=_val(flags, "type")))
-        return json.dumps(store.ready(labels=labels, exclude=exclude, type=_val(flags, "type"),
-                                      limit=int(_val(flags, "limit") or 0)))
-    if command == "update":
-        iid = rest[0]
-        guard, setting = {}, {}
-        if "if-status" in flags:
-            guard["status"] = _val(flags, "if-status")
-        if "if-assignee" in flags:
-            guard["assignee"] = _val(flags, "if-assignee") or None
-        if "status" in flags:
-            setting["status"] = _val(flags, "status")
-        if "assignee" in flags:
-            setting["assignee"] = _val(flags, "assignee") or None
-        notes = _val(flags, "append-notes")
-        if notes is not None:
-            current = store.issue(iid).get("notes") or ""
-            setting["notes"] = (current + "\n" + notes).strip("\n") if current else notes
-        return json.dumps(store.update(iid, add=flags.get("add-label", []),
-                                       remove=flags.get("remove-label", []),
-                                       guard=guard or None, set=setting or None))
-    raise ValueError(f"unsupported store command: {command}")
-
-
-def _flags(argv):
-    flags = {}
-    index = 0
-    while index < len(argv):
-        token = argv[index]
-        if token.startswith("--") and len(token) > 2:
-            if index + 1 < len(argv) and not argv[index + 1].startswith("--"):
-                flags.setdefault(token[2:], []).append(argv[index + 1])
-                index += 2
-            else:
-                flags.setdefault(token[2:], []).append(True)
-                index += 1
-        else:
-            index += 1
-    return flags
-
-
-def _val(flags, key, default=None):
-    values = flags.get(key)
-    return values[0] if values else default
-
-
-def _vals(flags, key):
-    return [part for value in flags.get(key, []) for part in value.split(",") if part]
+    return Beads(repo)
 
 
 def ready(repo, env, steps, name, claim=False):
@@ -166,10 +100,12 @@ def ready(repo, env, steps, name, claim=False):
     else:
         labels = ["--label", PREFIX+name]
         excluded += [PREFIX+n for n in steps if n != name]
-    result = json.loads(bd(repo, env, "ready", "--type", spec["type"], *labels,
-                           "--exclude-label", ",".join(excluded), "--unassigned", "--sort", "priority",
-                           "--limit", "1" if claim else "0", "--json", *(["--claim"] if claim else [])))
-    return [result] if isinstance(result, dict) else result or []
+    store = _store(repo)
+    wanted = labels[1::2]
+    if claim:
+        row = store.claim_ready(ACTOR, labels=wanted, exclude=excluded, type=spec["type"])
+        return [row] if row else []
+    return store.ready(labels=wanted, exclude=excluded, type=spec["type"])
 
 
 def address(repo):
@@ -303,27 +239,32 @@ def _retry_attempt(label, prefix, *, issue, step):
 
 def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False):
     iid = row["id"]
-    args = ["update", iid]
+    guard, setting, remove, add = {}, {}, [], []
     if legacy:
-        args += ["--if-assignee", "", "--if-status", "open", "--remove-label", HOLD]
+        guard = {"assignee": None, "status": "open"}
+        remove.append(HOLD)
     else:
         if row["status"] != "in_progress" or row.get("assignee") != ACTOR:
             raise ValueError("cannot release a step not owned by this controller: " + iid)
-        args += ["--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", "", "--status", "open"]
+        guard = {"assignee": ACTOR, "status": "in_progress"}
+        setting = {"assignee": None, "status": "open"}
     prefix = f"sofa:retry:{name}:"
     previous = [l for l in row.get("labels", []) if l.startswith(prefix)]
     count = 1
     if previous:
         label, = previous
         count += _retry_attempt(label, prefix, issue=iid, step=name)
-        args += ["--remove-label", label]
+        remove.append(label)
     if forced or count >= MAX_ATTEMPTS:
-        args += ["--add-label", HOLD]
+        add.append(HOLD)
         outcome = "held for inspection"
     else:
-        args += ["--add-label", prefix+str(count)]
+        add.append(prefix+str(count))
         outcome = "queued for retry"
-    bd(repo, env, *args, "--append-notes", f"{reason}; attempt {count}/{MAX_ATTEMPTS}, {outcome}")
+    note = f"{reason}; attempt {count}/{MAX_ATTEMPTS}, {outcome}"
+    current = row.get("notes") or ""
+    setting["notes"] = (current + "\n" + note).strip("\n") if current else note
+    _store(repo).update(iid, guard=guard, set=setting, remove=remove, add=add)
     activity("issue.disposition", issue=iid, step=name, attempt=count, outcome=outcome, reason=reason)
 
 
@@ -342,7 +283,7 @@ def reconcile_cursors(repo, env, steps):
     queues = {"sofa:q-" + s["queue"] for s in specs}
     known = set(labels.values())
     fixed = 0
-    for row in json.loads(bd(repo, env, "list", "--status", "open", "--limit", "0", "--json")) or []:
+    for row in _store(repo).list(status="open"):
         row_labels = set(row.get("labels", []))
         present = row_labels & known
         if not present and not (row_labels & queues):
@@ -352,12 +293,8 @@ def reconcile_cursors(repo, env, steps):
         keep = {want} if want else set()
         if present == keep:
             continue
-        args = ["update", row["id"]]
-        for label in sorted(present - keep):
-            args += ["--remove-label", label]
-        if want and want not in present:
-            args += ["--add-label", want]
-        bd(repo, env, *args)
+        want_labels = [want] if (want and want not in present) else []
+        _store(repo).update(row["id"], remove=sorted(present - keep), add=want_labels)
         activity("cursor.reconciled", issue=row["id"], kept=sorted(keep), removed=sorted(present - keep))
         fixed += 1
     return fixed
@@ -399,11 +336,11 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     blocker = blocker or unavailable
     # Beads first: if the controller dies before retirement, boot sees an already released issue.
     try:
-        row, = json.loads(bd(repo, env, "show", iid, "--json"))
+        row = _store(repo).issue(iid)
     except ERRORS as exc:
         # The work item was deleted or purged: its reservation is meaningless, so retire it and move on
         # instead of blocking every later launch on a record that no longer exists.
-        if "not found" not in str(exc):
+        if "not found" not in str(exc) and "no such issue" not in str(exc):
             raise
         if run:
             ledger.retire_local_attempt(run["id"], "work item no longer exists: " + iid)
@@ -418,16 +355,15 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
             previous = [l for l in row.get("labels", []) if l.startswith(prefix)]
             match = re.search(r"(\d+)$", previous[0]) if previous else None
             count = (int(match[1]) if match else 0) + 1
-            args = ["update", iid, "--if-assignee", ACTOR, "--if-status", "in_progress",
-                    "--assignee", "", "--status", "open"]
-            args += [flag for label in previous for flag in ("--remove-label", label)]
-            if count >= MAX_DEFERRALS:
-                args += ["--add-label", HOLD]
-                outcome = f"held after {count} deferrals"
-            else:
-                args += ["--add-label", prefix + str(count)]
-                outcome = f"deferred {count}/{MAX_DEFERRALS}"
-            bd(repo, env, *args, "--append-notes", f"Planning paused: {blocker}; {outcome}; no retry charged")
+            add = [HOLD] if count >= MAX_DEFERRALS else [prefix + str(count)]
+            outcome = (f"held after {count} deferrals" if count >= MAX_DEFERRALS
+                       else f"deferred {count}/{MAX_DEFERRALS}")
+            note = f"Planning paused: {blocker}; {outcome}; no retry charged"
+            current = row.get("notes") or ""
+            _store(repo).update(iid, guard={"assignee": ACTOR, "status": "in_progress"},
+                                set={"assignee": None, "status": "open",
+                                     "notes": (current + "\n" + note).strip("\n") if current else note},
+                                remove=previous, add=add)
         else:
             failed_issue(repo, env, row, name, reason, forced=forced)
     elif (not active and row["status"] == "open" and not row.get("assignee") and HOLD in row.get("labels", [])
@@ -500,9 +436,8 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         try:
             progress("Checking eligible Beads issues, controller claims and inspection holds")
             count = sum(len(ready(repo, env, steps, n)) for n in steps)
-            claims = json.loads(bd(repo, env, "list", "--status", "in_progress", "--assignee", ACTOR,
-                                   "--limit", "0", "--json")) or []
-            held = json.loads(bd(repo, env, "list", "--label", HOLD, "--limit", "0", "--json")) or []
+            claims = _store(repo).list(status="in_progress", assignee=ACTOR)
+            held = _store(repo).list(labels=[HOLD])
             health["queue"] = {"ok": True}
             if not current and claims:
                 health["queue"] = {"ok": False, "orphaned_claims": [r["id"] for r in claims]}
@@ -525,11 +460,9 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         # `ready` counts every step's eligible issues; the report counts the implementation queue's label.
         # Expose the queue-wide breakdown so the two numbers cannot be read as a contradiction.
         try:
-            queued = json.loads(bd(repo, env, "list", "--label", "sofa:q-ready-for-implementation",
-                                   "--limit", "0", "--json")) or []
+            queued = _store(repo).list(labels=["sofa:q-ready-for-implementation"])
             claimed = sum(1 for r in queued if r["status"] == "in_progress")
-            offered = json.loads(bd(repo, env, "ready", "--type", "task", "--label",
-                                    "sofa:q-ready-for-implementation", "--unassigned", "--limit", "0", "--json")) or []
+            offered = _store(repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
             claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
             result["ready_detail"] = {"eligible_across_steps": count,
                                       "ready_for_implementation": {
@@ -617,17 +550,14 @@ class Controller:
                 outcome, failure = recover_planning_attempt(self.repo, self.env, self.steps, active=(iid, name),
                                                             reason=failure, forced=forced)
             else:
-                row, = json.loads(bd(self.repo, self.env, "show", iid, "--json"))
+                row = _store(self.repo).issue(iid)
                 failed_issue(self.repo, self.env, row, name, failure, forced=forced)
         elif not planner:
-            args = ["update", iid, "--if-assignee", ACTOR, "--if-status", "in_progress", "--assignee", ""]
             nxt = self.steps[name]["next"]
-            args += ["--remove-label", PREFIX+name, "--status", "open" if nxt else "closed"]
-            for label in worker.retries:
-                args += ["--remove-label", label]
-            if nxt:
-                args += ["--add-label", PREFIX+nxt]
-            bd(self.repo, self.env, *args)
+            _store(self.repo).update(iid, guard={"assignee": ACTOR, "status": "in_progress"},
+                                     set={"assignee": None, "status": "open" if nxt else "closed"},
+                                     remove=[PREFIX+name, *worker.retries],
+                                     add=[PREFIX+nxt] if nxt else [])
         if outcome == "step.deferred":
             # A transient refusal (provider rate limit, model unavailable) defers the model briefly and leaves
             # the item queued; it does not fail the item or pause the whole controller.
@@ -1025,11 +955,13 @@ def launch(repo, env, profile, step_logs, log, progress):
                         # A forced stop can leave an unreconciled-request pause with nothing to reconcile.
                         if Ledger(state_dir(repo)/"ledger.db").clear_unreconciled_pause():
                             progress("Cleared a stale unreconciled-request pause from a previous stop")
-                        for row in json.loads(bd(repo, env, "list", "--status", "in_progress", "--assignee", ACTOR,
-                                                 "--limit", "0", "--json")) or []:
-                            bd(repo, env, "update", row["id"], "--if-assignee", ACTOR, "--if-status", "in_progress",
-                               "--assignee", "", "--status", "open", "--add-label", HOLD,
-                               "--append-notes", "Orphaned controller step; inspect partial effects before retrying")
+                        for row in _store(repo).list(status="in_progress", assignee=ACTOR):
+                            note = "Orphaned controller step; inspect partial effects before retrying"
+                            current = row.get("notes") or ""
+                            _store(repo).update(row["id"], guard={"assignee": ACTOR, "status": "in_progress"},
+                                                set={"assignee": None, "status": "open",
+                                                     "notes": (current + "\n" + note).strip("\n") if current else note},
+                                                add=[HOLD])
                         fixed = reconcile_cursors(repo, env, steps)
                         if fixed:
                             progress(f"Reconciled a stale step cursor on {fixed} work item(s)")

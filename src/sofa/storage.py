@@ -58,6 +58,11 @@ class Beads:
     def close(self, item, reason=None):
         return self.tracker.close(item, reason)
 
+    def append_notes(self, item, text):
+        current = self.tracker.get(item).get("notes") or ""
+        notes = (current + "\n" + text).strip("\n") if current else text
+        return self.tracker.update(item, set={"notes": notes})
+
     def list(self, *, labels=(), label_any=(), exclude=(), status=None, type=None, assignee=None):
         return self.tracker.list(labels=labels, label_any=label_any, exclude_labels=exclude,
                                  status=status, type=type, assignee=assignee)
