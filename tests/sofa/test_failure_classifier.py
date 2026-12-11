@@ -1,0 +1,245 @@
+"""The failure contract the ledger's retirement derives from: transcript reader and classifier."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from sofa.failure import MAX_ERROR_CHARS, MAX_LINE_CHARS, classify, read_worker_error
+from diwan import PROJECT_ACTOR, Ledger
+
+ROUTE = {
+    "provider": "strata",
+    "model": "local-glm",
+    "version": "1",
+    "options": {"deployment": "local"},
+    "input_usd_per_token": 0,
+    "output_usd_per_token": 0,
+    "max_output_tokens": 4096,
+}
+
+
+def planner_pin(step_log):
+    return {
+        "item": "sofa-failure-contract",
+        "family": "failure-contract",
+        "step": "implement",
+        "claim_actor": PROJECT_ACTOR,
+        "reserve_usd": 0.5,
+        "tokens": 4096,
+        "iterations": 4,
+        "routes": [dict(ROUTE)],
+        "step_log": str(step_log),
+    }
+
+
+class FailureContractTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "ledger.db"
+        self.ledger = Ledger.create(str(self.path), 1_000_000, 4_000_000)
+        self.addCleanup(self.ledger.close)  # the reused connection holds the file until it is closed
+        self.count = 0
+
+    def reopen(self):
+        # Ledger opens and closes one connection per transaction, so no handle outlives a call.
+        return Ledger(str(self.path))
+
+    def transcript(self, *lines):
+        self.count += 1
+        path = Path(self.tmp.name) / ("transcript-%d.jsonl" % self.count)
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
+
+    def reserve(self, step_log):
+        run = self.ledger.admit([planner_pin(step_log)])
+        self.assertIsNotNone(run)
+        return run
+
+    def test_worker_error_transcript_is_classified_transient_and_fails_run(self):
+        run = self.reserve(self.transcript(
+            json.dumps({"event": "issue.claimed", "issue": "sofa-failure-contract"}),
+            json.dumps({"event": "worker.error", "error": "429 rate limit from provider"}),
+        ))
+        self.ledger.retire_local_attempt(run, "worker exited")
+        row = self.reopen().get(run)
+        self.assertEqual(row["state"], "failed")
+        self.assertEqual(row["error"], "429 rate limit from provider")
+        self.assertEqual(row["error_class"], "transient")
+
+    def test_retirement_without_worker_error_records_interrupted(self):
+        cases = {
+            "no worker.error line": self.transcript(
+                json.dumps({"event": "issue.claimed"}),
+                json.dumps({"event": "step.started"}),
+            ),
+            "missing transcript": Path(self.tmp.name) / "absent.jsonl",
+        }
+        for name, step_log in cases.items():
+            with self.subTest(name):
+                run = self.reserve(step_log)
+                self.ledger.retire_local_attempt(run, "interrupted")
+                row = self.reopen().get(run)
+                self.assertEqual(row["state"], "failed")
+                self.assertEqual(row["error_class"], "interrupted")
+                self.assertTrue(row["error"])
+
+    def test_explicit_error_is_classified_on_the_text_that_is_recorded(self):
+        run = self.reserve(Path(self.tmp.name) / "absent.jsonl")
+        self.ledger.retire_local_attempt(run, "worker exited", error="disk full writing output")
+        row = self.reopen().get(run)
+        self.assertEqual(row["error"], "disk full writing output")
+        self.assertEqual(row["error_class"], "fatal")
+
+    def test_explicit_error_is_classified_even_when_the_transcript_disagrees(self):
+        run = self.reserve(self.transcript(
+            json.dumps({"event": "worker.error", "error": "429 rate limit from provider"}),
+        ))
+        self.ledger.retire_local_attempt(run, "worker exited", error="disk full writing output")
+        row = self.reopen().get(run)
+        self.assertEqual(row["error"], "disk full writing output")
+        self.assertEqual(row["error_class"], "fatal")
+
+    def test_explicit_error_with_unreadable_transcript_is_classified_on_its_own_text(self):
+        run = self.reserve(self.tmp.name)
+        self.ledger.retire_local_attempt(run, "worker exited", error="disk full writing output")
+        row = self.reopen().get(run)
+        self.assertEqual(row["error"], "disk full writing output")
+        self.assertEqual(row["error_class"], "fatal")
+
+    def test_explicit_transient_error_without_a_transcript_is_transient(self):
+        run = self.reserve(Path(self.tmp.name) / "absent.jsonl")
+        self.ledger.retire_local_attempt(run, "worker exited", error="429 rate limit from provider")
+        row = self.reopen().get(run)
+        self.assertEqual(row["error"], "429 rate limit from provider")
+        self.assertEqual(row["error_class"], "transient")
+
+    def test_reason_only_retirement_records_interrupted_with_a_nonblank_error(self):
+        run = self.reserve(self.transcript(
+            json.dumps({"event": "step.started"}),
+        ))
+        self.ledger.retire_local_attempt(run, "worker exited without a transcript")
+        row = self.reopen().get(run)
+        self.assertEqual(row["state"], "failed")
+        self.assertEqual(row["error_class"], "interrupted")
+        self.assertTrue(row["error"])
+
+    def test_explicit_values_win_over_the_transcript(self):
+        run = self.reserve(self.transcript(
+            json.dumps({"event": "worker.error", "error": "429 rate limit from provider"}),
+        ))
+        self.ledger.retire_local_attempt(run, "worker exited", error="watchdog stop",
+                                        error_class="interrupted")
+        row = self.reopen().get(run)
+        self.assertEqual(row["error"], "watchdog stop")
+        self.assertEqual(row["error_class"], "interrupted")
+
+    def test_worker_error_is_truncated_to_the_durable_bound(self):
+        run = self.reserve(self.transcript(
+            json.dumps({"event": "worker.error", "error": "x" * 5000}),
+        ))
+        self.ledger.retire_local_attempt(run, "worker exited")
+        row = self.reopen().get(run)
+        self.assertEqual(len(row["error"]), MAX_ERROR_CHARS)
+        self.assertEqual(row["error_class"], "fatal")
+
+    def test_worker_written_content_cannot_abort_retirement(self):
+        run = self.reserve(self.transcript('{"event":"worker.error","error":"bad \\ud800 byte"}'))
+        self.ledger.retire_local_attempt(run, "worker exited")
+        row = self.reopen().get(run)
+        self.assertEqual(row["state"], "failed")
+        self.assertTrue(row["error"])
+        self.assertIsNone(read_worker_error(str(Path(self.tmp.name) / "x") + "\x00y"))
+        deep = '{"event":"worker.error","error":' + "[" * 2000 + "]" * 2000 + "}"
+        self.assertIsNone(read_worker_error(self.transcript(deep)))
+
+    def test_module_contract_is_pinned_directly(self):
+        transcript = self.transcript(
+            json.dumps({"event": "worker.error", "error": "first failure"}),
+            json.dumps({"event": "worker.error", "error": "last failure"}),
+        )
+        self.assertEqual(read_worker_error(transcript), "last failure")
+        self.assertIsNone(read_worker_error(None))
+        self.assertIsNone(read_worker_error(""))
+        self.assertIsNone(read_worker_error(str(Path(self.tmp.name) / "missing.jsonl")))
+        self.assertIsNone(read_worker_error(self.tmp.name))
+        self.assertEqual(classify(None), "interrupted")
+        self.assertEqual(classify("   "), "interrupted")
+        self.assertEqual(classify("Model unavailable before inference: node pool"), "transient")
+        self.assertEqual(classify("settings_reload required"), "transient")
+        self.assertEqual(classify("segmentation fault"), "fatal")
+
+    def test_documented_signals_are_transient(self):
+        for text in ("model unavailable", "deployment unavailable", "interrupted turn",
+                     "request timeout", "timed out waiting for the worker",
+                     "429 too many requests", "provider rate_limit exceeded",
+                     "MODEL_UNAVAILABLE: node pool", "settings reload in progress",
+                     "sqlite3.OperationalError: database is locked"):
+            with self.subTest(text):
+                self.assertEqual(classify(text), "transient")
+
+    def test_every_documented_signal_is_transient_on_its_own(self):
+        for text in ("model unavailable", "model_unavailable", "deployment unavailable",
+                     "deployment_unavailable", "rate limit", "rate_limit", "interrupted turn",
+                     "interrupted_turn", "timeout", "timed out", "settings reload",
+                     "settings_reload", "database is locked"):
+            with self.subTest(text):
+                self.assertEqual(classify("worker reported " + text), "transient")
+
+    def test_incidental_429_in_fatal_text_is_not_transient(self):
+        for text in ("worker crashed at offset 4290 in the buffer",
+                     "read 14290 tokens before the crash",
+                     "segmentation fault"):
+            with self.subTest(text):
+                self.assertEqual(classify(text), "fatal")
+
+    def test_explicit_error_is_truncated_to_the_durable_bound(self):
+        run = self.reserve(Path(self.tmp.name) / "absent.jsonl")
+        self.ledger.retire_local_attempt(run, "worker exited", error="x" * 5000)
+        row = self.reopen().get(run)
+        self.assertEqual(len(row["error"]), MAX_ERROR_CHARS)
+        self.assertEqual(row["error_class"], "fatal")
+
+    def test_explicit_error_does_not_open_the_transcript(self):
+        calls = []
+        real = read_worker_error
+
+        def counting(step_log):
+            calls.append(step_log)
+            return real(step_log)
+
+        run = self.reserve(self.transcript(
+            json.dumps({"event": "worker.error", "error": "429 rate limit from provider"}),
+        ))
+        with mock.patch("sofa.failure.read_worker_error", counting):
+            self.ledger.retire_local_attempt(run, "worker exited", error="disk full writing output")
+        self.assertEqual(calls, [])
+        row = self.reopen().get(run)
+        self.assertEqual(row["error"], "disk full writing output")
+        self.assertEqual(row["error_class"], "fatal")
+        # Control: the same stubbed reader is reached on the no-explicit-error path, so the empty
+        # call list above is a real short-circuit and not a detached patch.
+        sibling = self.reserve(self.transcript(
+            json.dumps({"event": "worker.error", "error": "429 rate limit from provider"}),
+        ))
+        with mock.patch("sofa.failure.read_worker_error", counting):
+            self.ledger.retire_local_attempt(sibling, "worker exited")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.reopen().get(sibling)["error_class"], "transient")
+
+    def test_oversized_unterminated_line_is_skipped_without_aborting_retirement(self):
+        path = Path(self.tmp.name) / "huge.jsonl"
+        with path.open("w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"event": "worker.error", "error": "earlier failure"}) + "\n")
+            handle.write('{"event":"worker.error","error":"')
+            chunk = "x" * (1 << 16)
+            for _ in range((MAX_LINE_CHARS // len(chunk)) + 2):
+                handle.write(chunk)
+        self.assertEqual(read_worker_error(path), "earlier failure")
+        run = self.reserve(path)
+        self.ledger.retire_local_attempt(run, "worker exited")
+        row = self.reopen().get(run)
+        self.assertEqual(row["state"], "failed")
+        self.assertEqual(row["error"], "earlier failure")

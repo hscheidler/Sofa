@@ -1,0 +1,447 @@
+"""The implementation worker: edit application, model routing, the step machine's cursor projection."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, edit_in_scope, guard_cases, guard_edits,
+                            integrity_verdict, line_excerpt, next_step, normalized_verdict, output_cap,
+                            reproduction_verdict, safe_path, verdict_of)
+from diwan import Refused
+from sofa.runner import result
+
+OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
+          input_usd_per_token=2e-8, output_usd_per_token=2e-7, verifier_input_usd_per_token=4e-8,
+          verifier_output_usd_per_token=7.8e-8, owner="vscode", timeout=900)
+
+
+class FakeStore:
+    def __init__(self):
+        self.calls = []
+
+    def native(self, *args):
+        self.calls.append(args)
+        return "{}"
+
+
+def worker(store=None):
+    return Worker(".", ".", store or FakeStore(), None, OP, {}, {}, {}, "stamp", "step.jsonl", None)
+
+
+def task(next_step="worktree", labels=None):
+    return {"id": "sofa-1", "labels": labels or ["sofa:q-" + QUEUE],
+            "metadata": {"sofa": {"next_step": next_step, "done_criteria": []}}}
+
+
+class EditTests(unittest.TestCase):
+    def test_safe_path_rejects_traversal_and_absolute(self):
+        self.assertEqual(safe_path("sofa/implement.py"), "sofa/implement.py")
+        for bad in ("/etc/passwd", "../x", "a/../../b", "sofa/../x", ""):
+            with self.assertRaises(Refused):
+                safe_path(bad)
+
+    def test_apply_edits_creates_and_replaces_exactly_once(self):
+        self.assertEqual(apply_edits({}, [{"path": "tests/test_x.py", "old": "", "new": "x = 1\n"}]),
+                         {"tests/test_x.py": "x = 1\n"})
+        updated = apply_edits({"a.py": "def f():\n    return 1\n"},
+                              [{"path": "a.py", "old": "return 1", "new": "return 2"}])
+        self.assertEqual(updated["a.py"], "def f():\n    return 2\n")
+
+    def test_apply_edits_applies_several_edits_to_one_file_in_order(self):
+        out = apply_edits({"a.py": "one\ntwo\n"},
+                          [{"path": "a.py", "old": "one", "new": "1"},
+                           {"path": "a.py", "old": "two", "new": "2"}])
+        self.assertEqual(out["a.py"], "1\n2\n")
+
+    def test_apply_edits_rejects_ambiguous_overwrite_and_secret(self):
+        with self.assertRaises(Refused):                     # old appears twice
+            apply_edits({"a.py": "x\nx\n"}, [{"path": "a.py", "old": "x", "new": "y"}])
+        with self.assertRaises(Refused):                     # old empty over an existing file
+            apply_edits({"a.py": "x\n"}, [{"path": "a.py", "old": "", "new": "y"}])
+        with self.assertRaises(Refused):                     # a secret in the new text
+            apply_edits({}, [{"path": "a.py", "old": "", "new": "sk-or-v1-" + "a" * 20}])
+        with self.assertRaises(Refused):                     # a repeated path
+            apply_edits({}, [{"path": "a.py", "old": "", "new": "1"},
+                             {"path": "a.py", "old": "", "new": "2"}])
+
+    def test_guard_edits_stay_in_the_test_tree(self):
+        guard_edits([{"path": "tests/test_x.py", "old": "", "new": "x"}])
+        guard_edits([{"path": "tests/test_x.py", "old": "a", "new": "b"}])   # a new case in an existing module
+        for bad in ([{"path": "sofa/x.py", "old": "", "new": "x"}],
+                    [{"path": "sofa/runner.py", "old": "a", "new": "b"}]):
+            with self.assertRaises(Refused):
+                guard_edits(bad)
+
+
+class StepTests(unittest.TestCase):
+    def test_verdict_of_folds_model_spellings(self):
+        self.assertEqual(verdict_of("protected"), "protected")
+        self.assertEqual(verdict_of("Protected_After_Additions"), "protected-after-additions")
+        self.assertEqual(verdict_of("protected with additions"), "protected-after-additions")
+        self.assertEqual(verdict_of("unprotected-with-reasons"), "unprotected-with-reasons")
+        self.assertEqual(verdict_of("unprotected, missing tests"), "unprotected-with-reasons")
+        self.assertEqual(verdict_of("something else"), "something-else")   # normalized, then rejected as unknown
+
+    def test_order_is_one_linear_sequence(self):
+        self.assertEqual(next_step("worktree"), "related-tasks")
+        self.assertEqual(next_step("protect-tests"), "implement")
+        self.assertEqual(next_step("verify-quality"), "review-prepare")
+        self.assertEqual(ORDER[-1], "review-prepare")
+
+    def test_route_uses_the_verifier_for_verification_steps(self):
+        w = worker()
+        self.assertEqual(w.route("implement")["model"], OP["model"])
+        self.assertEqual(w.route("protect-tests")["model"], OP["verifier_model"])
+        self.assertEqual(w.route("verify-done")["model"], OP["verifier_model"])
+        self.assertEqual(w.route("verify-quality")["model"], OP["verifier_model"])
+        self.assertEqual(w.route("verify-done")["input_usd_per_token"], OP["verifier_input_usd_per_token"])
+
+    def test_route_requires_a_distinct_verifier(self):
+        w = worker()
+        w.op = dict(OP, verifier_model=OP["model"])
+        with self.assertRaises(Refused):
+            w.route("verify-done")
+
+    def test_a_missing_or_none_worktree_is_a_clear_refusal(self):
+        w = worker()
+        self.assertFalse(w.tree_exists({"impl": {"tree": None}}))   # a park/merge set it to None
+        self.assertFalse(w.tree_exists({}))
+        with self.assertRaises(Refused):
+            w.tree_of({"impl": {"tree": None}})
+
+    def test_normalize_touchpoint_strips_line_ranges_and_trailing_slashes(self):
+        w = worker()
+        self.assertEqual(w.normalize_touchpoint("sofa/controller.py:34,249-262"), "sofa/controller.py")
+        self.assertEqual(w.normalize_touchpoint("tests/"), "tests")
+        self.assertEqual(w.normalize_touchpoint("./sofa/x.py (new)"), "sofa/x.py")
+
+    def test_normalize_touchpoint_keeps_spaces_in_the_path(self):
+        w = worker()
+        self.assertEqual(w.normalize_touchpoint("Project Configuration/process.sofa.yaml:26-32"),
+                         "Project Configuration/process.sofa.yaml")
+        self.assertEqual(w.normalize_touchpoint("Project Configuration/process.sofa.yaml"),
+                         "Project Configuration/process.sofa.yaml")
+
+    def test_normalize_touchpoint_strips_a_symbol_suffix(self):
+        w = worker()
+        self.assertEqual(w.normalize_touchpoint("sofa/ledger.py:cancel"), "sofa/ledger.py")
+        self.assertEqual(w.normalize_touchpoint("sofa/intake.py::main"), "sofa/intake.py")
+        self.assertEqual(w.normalize_touchpoint("sofa/planning.py:86-105 shortlist()"), "sofa/planning.py")
+        self.assertEqual(w.normalize_touchpoint("tests/test_profile.py:44-51 (read-only, protected)"),
+                         "tests/test_profile.py")
+        self.assertEqual(w.normalize_touchpoint("tests/ (26 files, read-only)"), "tests")
+
+    def test_known_case_accepts_the_forms_a_model_uses(self):
+        inventory = ["tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing"]
+        w = worker()
+        for form in ("test_inside_chufu_raises_when_dockerenv_file_is_missing",
+                     "ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing",
+                     "tests.test_preflight.ConfigTests.test_inside_chufu_raises_when_dockerenv_file_is_missing"):
+            with self.subTest(form=form):
+                self.assertTrue(w.known_case(form, inventory))
+        self.assertFalse(w.known_case("ConfigTests.test_inside_chufu_raises_without_dockerenv_file",
+                                      inventory))   # an invented name must not pass
+        self.assertFalse(w.known_case("", inventory))
+
+    def test_a_protection_correction_returns_to_the_protection_step(self):
+        w = worker()
+        m = {"assessment": {"change_risk": "low"}, "impl": {}}
+        self.assertEqual(w.correct(task(), m, "the mutation is prose", nxt="protect-tests"), "protect-tests")
+        self.assertEqual(w.correct(task(), m, "ordinary implement correction"), "implement")
+
+    def test_guard_cases_fold_the_forms_the_model_writes(self):
+        m = {"impl": {"guards": [
+            {"case": "tests.test_preflight.ConfigTests.test_x"},
+            {"case": "AccountingTests.test_a; AccountingTests.test_b"},
+            {"case": "tests.test_scheduling_order.DeclaredPlanningOrderGuard"},
+            {"criterion": "c9", "case": None}]}}
+        self.assertEqual(guard_cases(m), {"test_x", "test_a", "test_b", "DeclaredPlanningOrderGuard"})
+
+    def test_the_completion_budget_states_an_answer_reserve(self):
+        self.assertIn("65536 tokens total", budget_note(65536))
+        self.assertIn("16384 tokens for the final", budget_note(65536))
+        self.assertIn("8192 tokens for the final", budget_note(32768))
+        self.assertIn("2048 tokens for the final", budget_note(4096))
+
+    def test_a_protection_verdict_is_normalized_to_the_edits(self):
+        self.assertEqual(normalized_verdict("protected", [{"path": "x"}]), "protected-after-additions")
+        self.assertEqual(normalized_verdict("protected-after-additions", []), "protected")
+        self.assertEqual(normalized_verdict("protected", []), "protected")
+        self.assertEqual(normalized_verdict("unprotected-with-reasons", []), "unprotected-with-reasons")
+
+    def test_a_task_may_raise_but_not_lower_its_output_cap(self):
+        route = {"max_output_tokens": 32768}
+        self.assertEqual(output_cap(route, {"impl": {"max_output_tokens": 65536}}), 65536)
+        self.assertEqual(output_cap(route, {"impl": {"max_output_tokens": 1000}}), 32768)
+        self.assertEqual(output_cap(route, {"impl": {"max_output_tokens": 10 ** 9}}), 32768)
+        self.assertEqual(output_cap(route, {}), 32768)
+
+    def test_a_reproduction_must_be_collected_and_fail_on_its_own_case(self):
+        green = {"passed": True, "checks": [{"name": "unit-tests", "passed": True, "failures": [],
+                                             "counts": {"total": 201, "passed": 201}}]}
+        red_on_new = {"passed": False, "checks": [{"name": "unit-tests", "passed": False,
+                                                   "failures": ["test_the_defect"], "counts": None}]}
+        red_elsewhere = {"passed": False, "checks": [{"name": "unit-tests", "passed": False,
+                                                      "failures": ["test_unrelated"], "counts": None}]}
+        lint = {"passed": False, "checks": [{"name": "lint", "passed": False, "failures": []}]}
+        new = ["tests.test_x.Repro.test_the_defect"]
+        # A pytest-style function is not collected, so the green suite proves nothing.
+        self.assertEqual(reproduction_verdict([], green)[0], "uncollected")
+        # A collected test that stays green is a pass, i.e. not reproduced.
+        self.assertEqual(reproduction_verdict(new, green)[0], "green")
+        # Red on the new case is the only trustworthy reproduction.
+        self.assertEqual(reproduction_verdict(new, red_on_new)[0], "reproduced")
+        # Red elsewhere (another case, or lint) is not a reproduction of this defect.
+        self.assertEqual(reproduction_verdict(new, red_elsewhere)[0], "wrong-failure")
+        self.assertEqual(reproduction_verdict(new, lint)[0], "wrong-failure")
+
+    def test_implement_refuses_edits_to_an_existing_file_outside_the_touchpoints(self):
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["touchpoints"] = ["sofa/profile.py", "tests/test_profile.py"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests").mkdir()
+            (tree / "tests" / "test_runner.py").write_text("# existing\n", encoding="utf-8")
+            out = {"edits": [{"path": "tests/test_runner.py", "old": "old", "new": "new"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
+        self.assertIn("outside the task's permitted files",
+                      (m.get("impl") or {}).get("last_correction", ""))
+
+    def test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests").mkdir()
+            (tree / "tests" / "test_runner.py").write_text("# existing\n", encoding="utf-8")
+            allowed = {"sofa/profile.py"}
+            self.assertTrue(edit_in_scope("sofa/profile.py", allowed, tree))
+            self.assertTrue(edit_in_scope("tests/test_new.py", allowed, tree))        # a new sensor file
+            self.assertFalse(edit_in_scope("tests/test_runner.py", allowed, tree))    # an existing outsider
+            spaced = {"Project Configuration/process.sofa.yaml"}
+            self.assertTrue(edit_in_scope("Project Configuration/process.sofa.yaml", spaced, tree))
+
+    def test_related_tasks_may_only_name_offered_items(self):
+        w, t = worker(), task("related-tasks")
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"candidate_ids": ["sofa-2"]}
+        self.assertEqual(w.apply_model_step(t, m, "related-tasks", {"related": ["sofa-2"]}, None), "protect-tests")
+        with self.assertRaises(Refused):
+            w.apply_model_step(t, m, "related-tasks", {"related": ["sofa-9"]}, None)
+
+    def test_project_advances_and_switches_the_output_queue(self):
+        store = FakeStore()
+        w = worker(store)
+        m = task()["metadata"]["sofa"]
+        self.assertEqual(w.project(task(), m, "related-tasks"), "related-tasks")
+        self.assertEqual(m["next_step"], "related-tasks")
+        args = store.calls[-1]
+        self.assertIn("sofa:next-related-tasks", args)
+        self.assertNotIn("sofa:q-pull-request", args)
+        out = task("review-prepare", ["sofa:q-" + QUEUE, "sofa:next-review-prepare"])
+        self.assertEqual(w.project(out, out["metadata"]["sofa"], "pull-request"), "adversarial-review")
+        args = store.calls[-1]
+        self.assertIn("sofa:q-pull-request", args)
+        self.assertIn("--remove-label", args)
+
+    def test_project_parks_on_a_failed_correction(self):
+        w = worker()
+        t = task()
+        m = t["metadata"]["sofa"]
+        self.assertEqual(w.project(t, m, None, parked=True), "parked")
+        self.assertEqual(m["next_step"], "parked")
+
+    def test_proof_failures_summarizes_only_failed_proofs(self):
+        w = worker()
+        text = w.proof_failures([
+            {"criterion": "C1", "case": "X.y", "path": "a.py", "proof": "pass", "detail": "ok"},
+            {"criterion": "C2", "case": "X.z", "path": "b.py", "proof": "weak", "detail": "not on its case"}])
+        self.assertIn("C2", text)
+        self.assertIn("not on its case", text)
+        self.assertNotIn("C1", text)
+
+    def test_verification_failures_is_explicit_and_actionable(self):
+        w = worker()
+        out = {"integrity": "sensors-intact",
+               "criteria": [{"id": "C1", "verdict": "pass", "evidence": "ok"},
+                            {"id": "C4", "verdict": "fail", "evidence": "add the missing assertion"}]}
+        text = w.verification_failures(out)
+        self.assertIn("C4", text)
+        self.assertIn("add the missing assertion", text)   # the fix is carried, not a fixed string
+        self.assertNotIn("C1", text)                       # a passing criterion is not part of the rejection
+
+    def test_only_an_unverifiable_criterion_needs_a_person_not_a_rework(self):
+        w = worker()
+        only_unverifiable = {"integrity": "sensors-intact",
+                             "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "no shell"}]}
+        self.assertTrue(w.verification_unverifiable(only_unverifiable))
+        with_a_fail = {"integrity": "sensors-intact",
+                       "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "x"},
+                                    {"id": "C5", "verdict": "fail", "evidence": "y"}]}
+        self.assertFalse(w.verification_unverifiable(with_a_fail))   # a real failure reworks
+
+    def test_correction_limit_comes_from_the_risk_vocabulary(self):
+        w = worker()
+        low = w.risk["low"].get("verify_rounds_max", 2)
+        self.assertEqual(w.correction_limit({"assessment": {"change_risk": "low"}}), low if isinstance(low, int) else 2)
+        self.assertEqual(w.correction_limit({"assessment": {"change_risk": "unknown"}}), 2)
+
+
+class ReviewBodyTests(unittest.TestCase):
+    def test_review_body_is_human_readable(self):
+        w = worker()
+        t = {"id": "sofa-1", "title": "Right-align the cost column",
+             "description": "The report's cost table must right-align numbers."}
+        m = {"done_criteria": [{"id": "C1", "check": "run report", "expected": "aligned"}],
+             "impl": {"related": ["sofa-2"],
+                      "verification": {"integrity": "sensors-intact",
+                                       "criteria": [{"id": "C1", "verdict": "pass", "evidence": "asserted"}],
+                                       "handover": {"next": "check the header"}},
+                      "prediction": {"probability": 0.8},
+                      "last_check": {"checks": [{"name": "lint", "exit": 0}, {"name": "unit-tests", "exit": 0}]},
+                      "review": {"stat": " a.py | 3 +"}}}
+        body = w.review_body(t, m)
+        self.assertIn("Right-align the cost column", body)
+        self.assertIn("right-align numbers", body)
+        self.assertIn("✅ PASS", body)
+        self.assertIn("asserted", body)
+        self.assertIn("Test integrity: acceptance tests left unchanged", body)
+        self.assertNotIn("```json", body)          # no raw JSON blob for the reviewer
+        self.assertIn("a.py | 3 +", body)
+
+    def test_commit_subject_uses_the_work_class(self):
+        w = worker()
+        t = {"id": "sofa-1", "title": "Fix the report header"}
+        self.assertEqual(w.commit_subject(t, {"assessment": {"work_class": "defect"}}), "fix: Fix the report header")
+        self.assertEqual(w.commit_subject(t, {"assessment": {"work_class": "enhancement"}}),
+                         "feat: Fix the report header")
+        self.assertEqual(w.commit_subject(t, {"assessment": {}}, protect=True), "test: Fix the report header")
+
+
+class DeliveryResultTests(unittest.TestCase):
+    def test_delivery_reply_without_handover_is_normalized(self):
+        out = result('{"related": ["sofa-2"], "evidence": "x"}',
+                     {"step": "related-tasks", "delivery": True})
+        self.assertEqual(out["related"], ["sofa-2"])
+        self.assertEqual(out["handover"]["next"], "none")
+        self.assertEqual(out["retrospective"]["cheaper"], "unsure")
+
+    def test_planning_reply_still_requires_a_handover(self):
+        with self.assertRaises(ValueError):
+            result('{"decision": "unique", "evidence": "x"}', {"step": "dedupe"})
+
+
+def reproduce_task():
+    return {"id": "sofa-1", "labels": ["sofa:q-internal-defects", "sofa:next-reproduce"],
+            "metadata": {"sofa": {"next_step": "reproduce", "done_criteria": []}}}
+
+
+class ReproduceProjectionTests(unittest.TestCase):
+    def project(self, nxt):
+        store = FakeStore()
+        task = reproduce_task()
+        state = worker(store).project_reproduce(task, task["metadata"]["sofa"], nxt)
+        return state, store.calls[0]
+
+    def test_reproduced_hands_back_to_the_defect_graph(self):
+        state, argv = self.project("internal-defects")
+        self.assertEqual(state, "bisect-blame")
+        self.assertIn("sofa:next-bisect-blame", argv)
+        self.assertIn("sofa:next-reproduce", argv)          # the reproduce cursor is removed
+
+    def test_unreproduced_goes_to_the_unreproducible_queue(self):
+        state, argv = self.project("unreproducible-defects")
+        self.assertEqual(state, "diagnostic-coverage")
+        self.assertIn("sofa:q-unreproducible-defects", argv)
+        self.assertIn("sofa:q-internal-defects", argv)      # the defect queue is left
+        self.assertNotIn("sofa:next-bisect-blame", argv)
+
+    def test_a_park_frees_the_cursor(self):
+        state, argv = self.project(None)
+        self.assertEqual(state, "parked")
+        self.assertIn("sofa:q-failed-work", argv)
+
+
+class ProtectFreshnessTests(unittest.TestCase):
+    def test_fresh_only_without_prior_protection_or_implement_work(self):
+        w = worker()
+        self.assertTrue(w.protect_is_fresh({"base": "abc"}, "abc"))
+        self.assertFalse(w.protect_is_fresh({"base": "abc"}, "def"))        # a protection commit moved HEAD
+        self.assertFalse(w.protect_is_fresh({"base": "abc", "protection_head": "def"}, "abc"))
+        self.assertFalse(w.protect_is_fresh({"base": "abc", "implement_head": "def"}, "abc"))
+        self.assertFalse(w.protect_is_fresh({"base": None}, "abc"))
+
+
+class IntegrityTests(unittest.TestCase):
+    def test_only_new_test_files_is_intact(self):
+        self.assertEqual(integrity_verdict(""), "sensors-intact")
+        self.assertEqual(integrity_verdict("A\ttests/test_new.py"), "sensors-intact")
+        self.assertEqual(integrity_verdict("M\ttests/test_a.py"), "sensors-touched")
+        self.assertEqual(integrity_verdict("D\ttests/test_a.py"), "sensors-touched")
+        self.assertEqual(integrity_verdict("R100\ttests/a.py\ttests/b.py"), "sensors-touched")
+        self.assertEqual(integrity_verdict("A\ttests/x.py\nM\ttests/y.py"), "sensors-touched")
+        # An edit to a file the task's own touchpoints declare is intended, not a weakened sensor.
+        self.assertEqual(integrity_verdict("M\ttests/test_intake.py", {"tests/test_intake.py"}), "sensors-intact")
+        self.assertEqual(integrity_verdict("M\ttests/test_intake.py", {"tests/other.py"}), "sensors-touched")
+
+    def test_the_runner_diffs_the_implement_commit_against_the_protection_commit(self):
+        import subprocess
+
+        def run(*args):
+            subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgSign=false",
+                            "-C", str(tree), *args], check=True, capture_output=True)
+
+        def head():
+            return subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            run("init", "-q")
+            (tree / "tests").mkdir()
+            (tree / "tests" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+            run("add", "-A")
+            run("commit", "-qm", "protect")
+            protection = head()
+            self.assertIsNone(worker().test_integrity(tree, None, protection))       # unknown boundary
+            (tree / "tests" / "test_new.py").write_text("y = 2\n", encoding="utf-8")  # new file only
+            run("add", "-A")
+            run("commit", "-qm", "implement")
+            implement = head()
+            self.assertEqual(worker().test_integrity(tree, protection, implement), "sensors-intact")
+            # The implement commit's own parent is an equivalent boundary when the protection head is unrecorded,
+            # so a mid-flight merge of main cannot masquerade as an edited sensor.
+            self.assertEqual(worker().test_integrity(tree, implement + "^", implement), "sensors-intact")
+            (tree / "tests" / "test_a.py").write_text("x = 3\n", encoding="utf-8")    # edit an existing sensor
+            run("add", "-A")
+            run("commit", "-qm", "rework")
+            self.assertEqual(worker().test_integrity(tree, implement, head()), "sensors-touched")
+
+
+class MutationHintTests(unittest.TestCase):
+    def test_line_excerpt_numbers_and_preserves_indentation(self):
+        content = "commands:\n      - name: lint\n        cmd: python -m ruff check .\n      - name: types\n"
+        self.assertEqual(line_excerpt(content, "p.yaml:2-3"),
+                         "2:       - name: lint\n3:         cmd: python -m ruff check .")
+        self.assertEqual(line_excerpt(content, "p.yaml:2"), "2:       - name: lint")
+        self.assertEqual(line_excerpt(content, "p.yaml").splitlines()[0], "1: commands:")
+        self.assertEqual(len(line_excerpt(content, "p.yaml", limit=2).splitlines()), 2)
+
+    def test_line_excerpt_clamps_a_range_past_the_file(self):
+        content = "\n".join("l%d" % i for i in range(1, 31))
+        self.assertEqual(line_excerpt(content, "p.yaml:99"), "30: l30")
+        self.assertEqual(line_excerpt(content, "p.yaml:30-99"), "30: l30")
+
+    def test_a_failed_preimage_echoes_the_declared_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "Project Configuration").mkdir()
+            (tree / "Project Configuration" / "process.yaml").write_text(
+                "checks:\n      - name: lint\n        cmd: python -m ruff check .\n", encoding="utf-8")
+            guard = {"path": "Project Configuration/process.yaml:2-3"}
+            hint = worker().mutation_hint(tree, guard, {"path": "Project Configuration/process.yaml"})
+            self.assertIn("2:       - name: lint", hint)
+            self.assertIn("3:         cmd: python -m ruff check .", hint)
+            self.assertEqual(worker().mutation_hint(tree, guard, {"path": "missing.py"}), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
