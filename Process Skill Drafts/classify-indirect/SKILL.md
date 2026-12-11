@@ -35,10 +35,23 @@ configuration error: classify only by matching evidence to the block's criteria.
    duplicated or cyclic structure the component holds.
 
 4. Value, in one paragraph per factor, each with its number or the reason it is
-   unknown: how much the change makes later work cheaper — fewer touchpoints a
-   later fix must find, lower risk of a later change to this component, fewer
-   build-and-verify rounds and review rounds per later change — and how much of
-   the project's development that component carries.
+   unknown. Judge the development health the change returns on these factors;
+   do not collapse them into a single score, and do not apply a threshold:
+   - local reasoning: how far a future reader can understand the component's
+     behaviour without reading all of the code it calls or that calls it. A
+     smaller surface to hold in mind is worth more.
+   - how much the change makes later work cheaper: fewer touchpoints a later fix
+     must find, lower risk of a later change to this component, fewer
+     build-and-verify rounds and review rounds per later change.
+   - how much of the project's development that component carries: its callers
+     and included-by edges, and how often other open items name it.
+   - confusion cost: the probability that this structure misleads a future edit
+     in the area and so lets a defect in. The lower that probability, the more
+     this is worth.
+   - spread: the probability that the smell is copied into further code. The
+     lower that probability, the more this is worth.
+   - fix risk: the probability that the fix itself introduces new defects. The
+     lower that probability, the more this is worth.
 
 5. Severity from that value, not from customer impact: use `indirect_criteria`
    and `indirect_boundary` from the severity vocabulary. Select the level whose criteria
@@ -60,10 +73,13 @@ configuration error: classify only by matching evidence to the block's criteria.
 7. Estimate the cost band from the scope: touchpoints, components, tests that
    must change. Count from code or an existing plan rather than the report alone.
 
-8. Derive priority from indirect value, cost and risk, in that order of weight,
-   against the block's priority scale and its overrides, on the scales alone; M1
-   has one shared pool, and later profiles can reserve class shares. Report
-   `unknown` when priority cannot be assigned.
+8. Derive priority by judgement, not a formula, from the factors of step 4,
+   against the block's priority scale and its overrides. High indirect value
+   ranks higher; higher effort and a higher fix risk rank lower. Weigh the
+   factors against each other and choose the level the balance of evidence
+   supports — there is no threshold or score that decides it. State one line of
+   rationale per factor. M1 has one shared pool; later profiles can reserve class
+   shares. Report `unknown` when priority cannot be assigned.
 
 9. Record the boundary: if the change adds, removes or changes a public API, a
    file format, or caller-visible behaviour, this is not indirect work. State

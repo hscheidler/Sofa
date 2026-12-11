@@ -3,9 +3,10 @@
 import argparse
 import json
 import sqlite3
+import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -107,6 +108,16 @@ class Ledger:
     def __init__(self, path):
         # mode=rw: losing the DB never creates an empty pool and fresh spending authority.
         self.uri = Path(path).resolve().as_uri() + "?mode=rw"
+        # A connection is reused per thread for the life of this Ledger (see _connection/transaction).
+        self.local = threading.local()
+        with closing(sqlite3.connect(self.uri, uri=True, isolation_level=None, timeout=30)) as db:
+            # WAL lets a reader proceed while a writer holds the lock, so many workers polling the ledger at once
+            # (a launch, or a burst of retries) do not collide into 'database is locked'. Best effort: a file on
+            # a read-only mount stays usable in its current mode.
+            try:
+                db.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.OperationalError:
+                pass
         with self.transaction() as db:
             db.execute("CREATE TABLE IF NOT EXISTS holds(key TEXT PRIMARY KEY,detail TEXT NOT NULL)")
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
@@ -155,17 +166,44 @@ class Ledger:
             return db.execute("SELECT id,item,state FROM recovery_ops WHERE state IN "
                               "('submitted','running','backoff')").fetchone()
 
+    def connection(self):
+        """One connection per thread, reused for the Ledger's life. SQLite's own BEGIN/COMMIT delimit the
+        transaction and a commit is durable, so opening and closing a connection per transaction bought nothing
+        and, on a container volume where fsync costs ~0.3s, paid that latency twice (commit + close/checkpoint).
+        WAL plus synchronous=NORMAL fsyncs at a checkpoint rather than every commit: crash-consistent, losing
+        only the last commits on a power cut, which a metering ledger tolerates."""
+        db = getattr(self.local, "db", None)
+        if db is None:
+            db = sqlite3.connect(self.uri, uri=True, isolation_level=None, timeout=30)
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA synchronous=NORMAL")
+            self.local.db = db
+        return db
+
     @contextmanager
     def transaction(self):
-        db = sqlite3.connect(self.uri, uri=True, isolation_level=None, timeout=5)
-        db.row_factory = sqlite3.Row
+        db = self.connection()
+        db.execute("BEGIN IMMEDIATE")
         try:
-            db.execute("PRAGMA foreign_keys=ON")
-            db.execute("BEGIN IMMEDIATE")
             yield db
             db.commit()
-        finally:
+        except BaseException:
+            db.rollback()
+            raise
+
+    def close(self):
+        """Release this thread's connection (the WAL checkpoints on the last close)."""
+        db = getattr(self.local, "db", None)
+        if db is not None:
             db.close()
+            self.local.db = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
 
     @staticmethod
     def event(db, kind, detail):

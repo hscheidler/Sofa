@@ -307,8 +307,6 @@ def validate_profile(p, voc):
                 valid = value in sensors
             elif key == "human_gate":
                 valid = value in ("none", "required")
-            elif key == "priority_floor":
-                valid = type(value) is int and 0 <= value <= 4
             elif key in {"acceptance_tests_pre_implementation", "plan_reviewed_before_implementation"}:
                 valid = type(value) is bool
             else:

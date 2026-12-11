@@ -8,6 +8,11 @@ from .beads import Beads
 from .ledger import Refused, encode
 from .planning import criteria, derived, edges, need, persist, plannable, rows, text, utcnow, writer
 
+# The entry step of each scheduled process: claimed by its queue label alone, never by a cursor, so an approved
+# re-entry must not add `sofa:next-<step>` or the item becomes unclaimable (`ready` excludes cursors for a first
+# step). Keep in step with the profiles' `first` flags (implement.worktree, internal-intake.separate-defects).
+FIRST_STEPS = frozenset({"worktree", "separate-defects"})
+
 
 def open_decision(store, item, run, question, policy, queue, resume):
     owner = text(policy["owner"], "decision owner")
@@ -72,7 +77,9 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
                 # blind and asks the same question again. The step prompt carries metadata.sofa.operator_answer.
                 m["operator_answer"] = d["answer"]
                 labels += ["sofa:q-" + d["queue"]]
-                if d["resume"] != "worktree":
+                # A first step (worktree, separate-defects) is claimed by its queue alone and must carry no
+                # cursor: adding one would make it unclaimable.
+                if d["resume"] not in FIRST_STEPS:
                     labels.append("sofa:next-" + d["resume"])
             else:
                 m.update(next_step="parked", park_reason=answer)

@@ -25,7 +25,7 @@ class RecoveryEvidence(unittest.TestCase):
                 gateway.infer("request", FREE, [], 1)
 
     def test_settled_turn_without_usable_output_cannot_be_dispatched_again(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             ledger = Ledger.create(Path(tmp)/"ledger.db", 1, 2)
             gateway = StepResults()
             gateway.output = {"incomplete": True}
@@ -48,7 +48,7 @@ class RecoveryEvidence(unittest.TestCase):
                     "SELECT r.state,q.state FROM runs r JOIN requests q ON r.id=q.run")], [("reserved", "settled")])
 
     def test_coordinator_replay_fences_other_admission(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             ledger = Ledger.create(Path(tmp)/"ledger.db", 1, 2)
             store = Mock()
             store.issue.return_value = {"assignee": "worker", "status": "in_progress", "metadata": {"sofa": {"next_step": "check-build",
@@ -68,7 +68,7 @@ class RecoveryEvidence(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT count(*) FROM runs").fetchone()[0], 0)
 
     def test_recovery_holds_fence_both_new_and_existing_authority(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             path = Path(tmp) / "ledger.db"
             ledger = Ledger.create(path, .12, .21)
             run = ledger.admit([pin()])
@@ -91,7 +91,7 @@ class RecoveryEvidence(unittest.TestCase):
                 reopened.admit([pin(ceiling=.1)])
 
     def test_reject_check_with_changed_or_missing_raw_evidence(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             log = Path(tmp) / "configure.log"
             log.write_bytes(b"failed\n")
             check = dict(phase="merge", directory=tmp, revision="a"*40, complete=True, passed=False,
