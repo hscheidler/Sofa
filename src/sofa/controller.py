@@ -387,7 +387,6 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         health["ottoman"] = {"ok": True}
     except ERRORS as exc:
         health["ottoman"] = {"ok": False, "error": str(exc)}
-    health["store"] = health["ottoman"]  # backward-compatible alias
     count = None
     try:
         steps = prepared if prepared is not None else workflow(path, repo)
