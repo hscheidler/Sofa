@@ -97,7 +97,7 @@ class TestInventoryTests(unittest.TestCase):
         # package becomes a _FailedTest placeholder and protect-tests rejects every guard as unknown.
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
-            for d in ("src/sofa", "tests/sofa"):
+            for d in ("src/sofa", "tests", "tests/sofa"):
                 (tree / d).mkdir(parents=True)
                 (tree / d / "__init__.py").write_text("", encoding="utf-8")
             (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
