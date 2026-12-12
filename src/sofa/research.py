@@ -22,8 +22,9 @@ RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understa
                                 "design", "bisect-blame", "diagnostic-coverage", "assess-finding"}
 CAP = 16384
 # A task branch an item names, e.g. "Orphaned branch `sofa/task-sofa-9321de6d…`". A reconciliation item must diff
-# that branch against the revision, so the snapshot carries it when the item names one that still exists.
-TASK_BRANCH = re.compile(r"sofa/task-[0-9a-f]{32}")
+# that branch against the revision, so the snapshot carries it when the item names one that still exists. The
+# branch is `sofa/task-` + the task id (which itself starts with `sofa-`), so it is `sofa/task-sofa-<32 hex>`.
+TASK_BRANCH = re.compile(r"sofa/task-(?:sofa-)?[0-9a-f]{32}")
 INSPECT = {"type": "function", "function": {
     "name": "inspect_source",
     "description": "Run a read-only shell command in /source at the item's Git revision. "
