@@ -636,8 +636,8 @@ class AccountingTests(unittest.TestCase):
     def test_planning_steps_that_write_code_facing_output_can_read_the_source(self):
         from sofa.research import RESEARCH_STEPS
         self.assertGreaterEqual(RESEARCH_STEPS, {"separate-defects", "classify", "classify-indirect", "dedupe",
-                                                 "define-done", "plan-tasks", "understand-problem", "design",
-                                                 "bisect-blame", "diagnostic-coverage", "assess-finding"})
+                                                 "define-done", "plan-tasks", "understand-problem", "scope-check",
+                                                 "design", "bisect-blame", "diagnostic-coverage", "assess-finding"})
         self.assertNotIn("reproduce", RESEARCH_STEPS)
 
     def test_dedupe_shows_the_model_only_the_closest_candidates(self):

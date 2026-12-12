@@ -17,8 +17,8 @@ CLASSIFIERS = {"separate-defects", "classify", "classify-indirect"}
 # alone names the wrong files and checks, closing a duplicate on wording alone is unverifiable, and a problem
 # statement, a design, a blame, a diagnostic or a finding that names paths and checks must have read the code it
 # claims to describe.
-RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understand-problem", "design",
-                                "bisect-blame", "diagnostic-coverage", "assess-finding"}
+RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understand-problem", "scope-check",
+                                "design", "bisect-blame", "diagnostic-coverage", "assess-finding"}
 CAP = 16384
 INSPECT = {"type": "function", "function": {
     "name": "inspect_source",
