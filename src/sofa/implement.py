@@ -683,18 +683,39 @@ class Worker:
             return ""
         return line_excerpt(content, (guard or {}).get("path") or path)
 
+    def merged_upstream(self, tree, base, head):
+        """The tip of the upstream a mid-flight merge brought in, or None.
+
+        A task that reaches merge, integrates main and then reworks carries main's commits on its branch; the
+        newest merge's second parent is the most recent upstream tip, and excluding it keeps main's own test
+        edits out of the integrity verdict. The second parent is read from the graph, so no branch name is
+        assumed."""
+        merges = self.git(tree, "rev-list", "--merges", base + ".." + head).split()
+        return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
-        are unknown so the model's label is left alone. The implement commit is diffed against the protection
-        commit: only new test files (and the task's own declared test touchpoints) is intact; an edit to any
-        other existing test is touched."""
+        are unknown so the model's label is left alone.
+
+        Only the implementation's own commits are judged: a task that merges main mid-flight would otherwise
+        show main's own test edits as "touched" and could never satisfy the verifier. New test files (and the
+        task's own declared test touchpoints) are intact; editing or deleting any other existing test is
+        touched. The final status per file is taken newest first."""
         if not base or not head:
             return None
         try:
-            statuses = self.git(tree, "diff", "--name-status", base, head, "--", "tests")
+            args = ["log", "--no-merges", "--name-status", "--pretty=format:", base + ".." + head]
+            if upstream := self.merged_upstream(tree, base, head):
+                args += ["--not", upstream]
+            log = self.git(tree, *args, "--", "tests")
         except Refused:
             return None
-        return integrity_verdict(statuses, declared)
+        statuses = {}
+        for line in log.splitlines():
+            parts = line.split("\t")
+            if len(parts) >= 2 and parts[0].strip():
+                statuses.setdefault(parts[-1].strip(), parts[0].strip())   # newest commit wins
+        return integrity_verdict("\n".join(f"{status}\t{path}" for path, status in statuses.items()), declared)
 
     def repo_files(self, tree):
         try:

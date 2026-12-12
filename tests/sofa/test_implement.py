@@ -539,15 +539,19 @@ class IntegrityTests(unittest.TestCase):
             subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgSign=false",
                             "-C", str(tree), *args], check=True, capture_output=True)
 
-        def head():
-            return subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+        def capture(*args):
+            return subprocess.run(["git", "-C", str(tree), *args], check=True,
                                   capture_output=True, text=True).stdout.strip()
+
+        def head():
+            return capture("rev-parse", "HEAD")
 
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
             run("init", "-q")
             (tree / "tests").mkdir()
             (tree / "tests" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+            (tree / "tests" / "test_b.py").write_text("b = 1\n", encoding="utf-8")
             run("add", "-A")
             run("commit", "-qm", "protect")
             protection = head()
@@ -557,13 +561,22 @@ class IntegrityTests(unittest.TestCase):
             run("commit", "-qm", "implement")
             implement = head()
             self.assertEqual(worker().test_integrity(tree, protection, implement), "sensors-intact")
-            # The implement commit's own parent is an equivalent boundary when the protection head is unrecorded,
-            # so a mid-flight merge of main cannot masquerade as an edited sensor.
+            # The implement commit's own parent is an equivalent boundary when the protection head is unrecorded.
             self.assertEqual(worker().test_integrity(tree, implement + "^", implement), "sensors-intact")
+            # A mid-flight merge of an upstream that edited its own test file is not the implementation's edit:
+            # only the implementation's own commits are judged.
+            branch = capture("rev-parse", "--abbrev-ref", "HEAD")
+            run("checkout", "-q", "-b", "upstream")
+            (tree / "tests" / "test_b.py").write_text("b = 2\n", encoding="utf-8")
+            run("add", "-A")
+            run("commit", "-qm", "upstream edit")
+            run("checkout", "-q", branch)
+            run("merge", "--no-edit", "upstream")
+            self.assertEqual(worker().test_integrity(tree, protection, head()), "sensors-intact")
             (tree / "tests" / "test_a.py").write_text("x = 3\n", encoding="utf-8")    # edit an existing sensor
             run("add", "-A")
             run("commit", "-qm", "rework")
-            self.assertEqual(worker().test_integrity(tree, implement, head()), "sensors-touched")
+            self.assertEqual(worker().test_integrity(tree, protection, head()), "sensors-touched")
 
 
 class MutationHintTests(unittest.TestCase):
