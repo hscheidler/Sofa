@@ -8,6 +8,8 @@ when an ignore/exclude override is added to `[tool.ruff]`/`[tool.ruff.lint]`,
 or when a shadow ruff config file appears next to `pyproject.toml`.
 """
 
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -72,6 +74,14 @@ class TestPinnedLintRuleSet(unittest.TestCase):
         self.assertEqual(_narrowing_lines(text), [], "an ignore/exclude override narrows the pinned check")
         for name in SHADOW_CONFIG_NAMES:
             self.assertFalse((REPO_ROOT / name).exists(), f"{name} would shadow pyproject.toml")
+
+    def test_the_repository_passes_the_pinned_ruff_check(self):
+        # The profile baseline runs `ruff check .` over the whole tree, so one unused import anywhere turns every
+        # task red before it starts. Run the same command here so a stray import fails the unit suite instead of
+        # only the sandbox check. The rule set is pinned by the test above.
+        result = subprocess.run([sys.executable, "-m", "ruff", "check", "."],
+                                cwd=REPO_ROOT, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":
