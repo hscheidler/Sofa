@@ -27,7 +27,7 @@ WORKFLOW_CHOICES = {"chufu": (CHUFU, "mvp"), "sofa": (SOFA, "sofa")}
 DEFAULT_IMPLEMENTER = "deepseek/deepseek-v4.1-flash-1017"
 DEFAULT_VERIFIER = "z-ai/glm-5.3-flash"
 DEFAULT_CLASSIFIER = "strata"
-DEFAULT_OUTPUT_TOKENS = 16384
+DEFAULT_OUTPUT_TOKENS = 32768
 
 
 def state_dir(repo):
