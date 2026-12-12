@@ -206,6 +206,18 @@ class StepTests(unittest.TestCase):
         self.assertEqual(w.route("verify-quality")["model"], OP["verifier_model"])
         self.assertEqual(w.route("verify-done")["input_usd_per_token"], OP["verifier_input_usd_per_token"])
 
+    def test_the_verifier_route_defaults_to_more_output_head_room_than_the_implementer(self):
+        # A reasoning verifier spends most of its completion budget before the answer, so the default verifier
+        # cap must exceed the implementer's or a long deliberation truncates the JSON the step returns.
+        w = worker()
+        self.assertEqual(w.route("implement")["max_output_tokens"], OP["output"])
+        self.assertGreater(w.route("protect-tests")["max_output_tokens"], OP["output"])
+
+    def test_an_explicit_verifier_output_wins_over_the_default(self):
+        w = worker()
+        w.op = dict(OP, verifier_output=200000)
+        self.assertEqual(w.route("verify-done")["max_output_tokens"], 200000)
+
     def test_route_requires_a_distinct_verifier(self):
         w = worker()
         w.op = dict(OP, verifier_model=OP["model"])
