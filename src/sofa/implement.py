@@ -174,6 +174,20 @@ def integrity_verdict(statuses, declared=()):
     return "sensors-intact"
 
 
+def collected_cases(raw):
+    """The real collected unittest case ids in ``raw`` discovery output, dropping ``unittest.loader._FailedTest``
+    placeholders. A collection that could not import a module reports one ``_FailedTest`` row for it; feeding
+    those to a guard step makes a live case look unregistered. They are not cases, so they are never part of the
+    inventory."""
+    return [line.strip() for line in raw.splitlines() if line.strip() and "_FailedTest" not in line]
+
+
+def usable_inventory(cached):
+    """A cached inventory the collector produced before the import-path fix carries ``_FailedTest`` rows and must
+    not be fed to a guard step; treat it as absent so the step recollects a clean inventory."""
+    return cached if cached and not any("_FailedTest" in c for c in cached) else None
+
+
 def edit_in_scope(path, allowed, tree):
     """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
     existing file is not, so an implementer cannot revert a main fix to make a check pass."""
@@ -633,7 +647,7 @@ class Worker:
         try:
             p = subprocess.run([sys.executable, "-c", snippet], cwd=tree, capture_output=True, text=True,
                                errors="replace", timeout=120, env=env)
-            return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
+            return collected_cases(p.stdout) if p.returncode == 0 else []
         except (OSError, subprocess.SubprocessError):
             return []
 
@@ -764,7 +778,7 @@ class Worker:
         if step == "protect-tests":
             # The registered case names, so a guard references one that exists (or one the step itself adds)
             # instead of inventing a name the proof run cannot execute.
-            ctx["test_inventory"] = impl.get("test_inventory") or self.test_inventory(tree)
+            ctx["test_inventory"] = usable_inventory(impl.get("test_inventory")) or self.test_inventory(tree)
             if impl.get("review_findings_to_address"):
                 # A review finding the implementer may not resolve (it needs a protected guard strengthened)
                 # is routed here; pass the findings so the guard is extended against the actual complaint.
