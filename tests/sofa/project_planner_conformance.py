@@ -24,6 +24,13 @@ def read_issues(repo):
     return [json.loads(p.read_text()) for p in sorted((repo/".sofa"/"issues").glob("*.state.json"))]
 
 
+# A complete, vocabulary-valid classification the classify steps accept; extra keys are ignored by other steps.
+ASSESSMENT = {"disposition": "assessed", "impact": "prospective-benefit", "likelihood": "regular",
+              "severity": "minor", "change_risk": "low", "reversibility": "readily-reversible", "cost_band": "s",
+              "priority": "normal", "source_trust": "confirmed-in-code", "evidence_strength": "static-reasoning",
+              "value": "fixture value", "basis": "fixture basis"}
+
+
 class ProjectPlanner(unittest.TestCase):
     def test_pool_drains_distinct_claims_and_keeps_malformed_reply(self):
         from sofa.controller import request
@@ -65,7 +72,7 @@ class ProjectPlanner(unittest.TestCase):
                     evidence[model] = [json.loads(m["content"])["output"].strip() for m in body["messages"]
                                        if m["role"] == "tool"]
                     content = ("malformed fixture" if model == hosted
-                               else json.dumps(dict(answer(), decision="unique")))
+                               else json.dumps(dict(answer(), decision="unique", assessment=ASSESSMENT)))
                     msg = dict(role="assistant", content=content)
                     finish = "stop"
                 self.reply(dict(model=model, id="fixture-"+rid, usage=dict(prompt_tokens=40, completion_tokens=20),
@@ -199,7 +206,7 @@ class ProjectPlanner(unittest.TestCase):
                         usage=dict(prompt_tokens=42, completion_tokens=73),
                         choices=[dict(finish_reason="tool_calls", message=msg)]))
                 value = dict(answer(), work_class="other", evidence="fixture-evidence-"+str(len(calls)),
-                             decision="unique")
+                             decision="unique", assessment=ASSESSMENT)
                 if "response_format" in body:
                     value["retrospective"]["notes"] = ""
                     value["handover"]["invariants_note"] = "extra context"
