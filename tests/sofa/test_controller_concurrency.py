@@ -2,9 +2,9 @@
 or they contend and each runs to its deadline instead of finishing. The classifier has its own worker slot, so a
 classification turn does not consume a delivery slot."""
 
-import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from sofa import controller
@@ -39,18 +39,24 @@ class OncePerPollProbeTests(unittest.TestCase):
 
         def probe(repo, env, steps, name, claim=False):
             calls.append((name, claim))
-            if claim:
-                return [dict(id="item-" + name, title=name, labels=[])]
-            return [dict(id="next", title=name, labels=[])]
-        steps = {"first": dict(command=["true"]), "second": dict(command=["true"])}
+            # The same item for the probe and the claim: a controller that cross-checks its probe result
+            # against the claimed item still sees one eligible step, so C1 measures probe count only.
+            return [dict(id="item-" + name, title=name, labels=[])]
+        # timeout_seconds is the per-step deadline the previous fixture omitted; command steps are launched
+        # by the controller, so its absence raised before any claim and made C1-C3 unreachable.
+        steps = {"first": dict(command=["true"], timeout_seconds=60),
+                 "second": dict(command=["true"], timeout_seconds=60)}
         with tempfile.TemporaryDirectory() as tmp:
+            # Path, not str: the controller joins its repo root with path segments, so a str tmp was a
+            # TypeError (the pre-82c97b1 form of this fixture) rather than a measurement.
+            root = Path(tmp).resolve()
             with (mock.patch("sofa.controller.ready", side_effect=probe),
-                  mock.patch("sofa.controller.new_step_log",
-                             return_value=os.path.join(tmp, "planner.jsonl")),
+                  mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
                   mock.patch("sofa.controller.activity"),
                   mock.patch("sofa.project_planner.health", return_value=("local", None, [], None)),
                   mock.patch("sofa.controller.subprocess.Popen")):
-                c = controller.Controller(tmp, {"SOFA_MAX_WORKERS": "3", "SOFA_STEP_LOG_DIR": tmp}, steps)
+                c = controller.Controller(root, {"SOFA_MAX_WORKERS": "3", "SOFA_STEP_LOG_DIR": str(root)},
+                                          steps)
                 c.advance()
         self.assertEqual(
             calls, [("first", False), ("first", True), ("second", False), ("second", True)])
