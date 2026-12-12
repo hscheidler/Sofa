@@ -451,7 +451,8 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     health["controller"] = {"ok": not result.get("error"),
                             "running": None if result["state"] == "unresponsive" else bool(current)}
     private = state_dir(repo)
-    logs = {"log": str(private/"controller.log"), "step_logs": str(private/"steps")}
+    logdir = repo/".sofa"/"logs"
+    logs = {"log": str(logdir/"controller.log"), "step_logs": str(logdir/"steps")}
     if not current and (private/"last-logs.json").exists():
         logs = read_json(local_file(private, "last-logs.json"))
     if steps and count is not None:
@@ -898,7 +899,8 @@ def launch(repo, env, profile, step_logs, log, progress):
     progress(f"Validating workflow, steps and approved bindings: {profile}")
     steps = workflow(profile, repo)
     config = state_dir(repo)
-    defaults = {"log": str(config/"controller.log"), "step_logs": str(config/"steps")}
+    logdir = repo/".sofa"/"logs"
+    defaults = {"log": str(logdir/"controller.log"), "step_logs": str(logdir/"steps")}
     progress("Acquiring the launch lock and checking for an existing project controller")
     with (config/"launch.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -910,10 +912,10 @@ def launch(repo, env, profile, step_logs, log, progress):
         folder = log_path(defaults["step_logs"] if step_logs is None else step_logs, "--step-logs")
         if folder.is_relative_to(logfile):
             raise ValueError("--controller-log cannot also be the --step-logs directory or its parent")
-        for dest, default in ((logfile, defaults["log"]), (folder, defaults["step_logs"])):
-            if (dest.is_relative_to(config) and str(dest) != default or
-                    any(dest.is_relative_to(repo/name) for name in (".git", ".sofa"))):
-                raise ValueError(f"use a log destination outside Sofa, Git and issue-store managed data: {dest}")
+        for dest in (logfile, folder):
+            if (dest.is_relative_to(repo/".git")
+                    or (dest.is_relative_to(repo/".sofa") and not dest.is_relative_to(logdir))):
+                raise ValueError(f"use a log destination outside Git and the issue store: {dest}")
         if current and current["state"] == "running" and current["workflow_version"] == version(steps):
             if ((log is not None and str(logfile) != current.get("log", defaults["log"])) or
                     (step_logs is not None and str(folder) != current.get("step_logs", defaults["step_logs"]))):

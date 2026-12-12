@@ -59,12 +59,25 @@ def sandbox_command(source=None):
     # The controller worker shares its parent's proc mount (needed by Beads). Bubblewrap must see its own PIDs.
     argv = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--mount-proc", "--",
             str(binary), "--unshare-all", "--unshare-user", "--disable-userns", "--cap-drop", "ALL",
-            "--die-with-parent", "--new-session", "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
-            "--setenv", "LC_ALL", "C", "--setenv", "HOME", "/nonexistent",
+            "--die-with-parent", "--new-session", "--clearenv",
             "--dir", "/dev", "--dev-bind", "/dev/null", "/dev/null"]
+    path = "/usr/bin:/bin"
+    libraries = []
     for name in ("bin", "lib", "lib64"):
         if (Path("/usr")/name).is_dir():
             argv += ["--ro-bind", "/usr/"+name, "/usr/"+name, "--symlink", "usr/"+name, "/"+name]
+    # The operator toolchain (git, the compilers and profilers Chufu needs) is mounted read-only, but only its
+    # program directories -- never the operator state, which holds the gateway key and the ledger.
+    tools = Path(os.environ.get("SOFA_TOOLS", "/home/vscode/devtools"))
+    if tools.is_dir():
+        for name in ("bin", "lib", "lib64", "libexec", "include", "share", "x86_64-pc-linux-gnu", "nvptx-none"):
+            if (tools/name).exists():
+                argv += ["--ro-bind", str(tools/name), str(tools/name)]
+        path = str(tools/"bin")+":"+path
+        libraries = [str(tools/"lib"), str(tools/"lib64")]
+    argv += ["--setenv", "PATH", path, "--setenv", "LC_ALL", "C", "--setenv", "HOME", "/nonexistent"]
+    if libraries:
+        argv += ["--setenv", "LD_LIBRARY_PATH", ":".join(libraries)]
     # Debian's /usr/bin/awk points outside /usr. Recreate just its selector, not the host's /etc.
     awk = Path("/etc/alternatives/awk")
     if awk.is_symlink():
