@@ -135,7 +135,7 @@ def _duplicate_sources(item: dict) -> dict:
 
 
 def _edges(store: Store) -> list[tuple[str, str, str]]:
-    return sorted(link for link in store.links if link[1] == "duplicates")
+    return sorted(link for link in store._links if link[1] == "duplicates")
 
 
 def _dedupe_pin() -> dict:

@@ -61,23 +61,28 @@ def proposals(snapshot, revision, lines=None, *, prefix="sofa"):
     return [by_line[e["line"]] for e in select_entries(entries, lines)]
 
 
+def _existing(store, record):
+    """The stored issue with this record's external ref, if any (the file store has no 409)."""
+    ref = record.get("external_ref")
+    for item in store.list():
+        if ref is not None and item.get("external_ref") == ref:
+            return item
+    return None
+
+
 def import_records(store, records):
     for record in records:
-        try:
+        saved = _existing(store, record)
+        if saved is None:
             saved = store.create(**record)
             outcome = "created"
-        except BeadsError as exc:
-            if (exc.status, exc.code) != (409, "already_exists"):
-                raise
-            saved = store.issue(record["id"])
+        else:
             old = saved.get("metadata", {}).get("sofa", {}).get("source", {})
             new = record["metadata"]["sofa"]["source"]
             if (saved.get("external_ref") != record["external_ref"] or
                     any(old.get(k) != new[k] for k in ("heading", "context", "entry_sha256"))):
-                raise ValueError(f"{record['id']}: source identity or context changed; reconcile before import")
+                raise ValueError(f"{saved['id']}: source identity or context changed; reconcile before import")
             outcome = "reused"
-        if saved["id"] != record["id"]:
-            raise ValueError("Beads returned a different issue ID")
         yield {"id": saved["id"], "outcome": outcome}
 
 
