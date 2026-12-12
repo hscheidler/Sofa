@@ -77,6 +77,16 @@ def _chosen(inventory, value):
     return value
 
 
+def gateway_bearer():
+    """The bearer for the machine gateway, when its binding carries a master key (sofa gateway up ran first)."""
+    try:
+        from . import gateway_admin
+        key = gateway_admin.load_binding().get("master_key")
+    except Exception:
+        return {}
+    return {"Authorization": "Bearer " + key} if key else {}
+
+
 def write_json(path, value):
     if path.is_symlink():
         raise ValueError(f"refusing linked configuration: {path}")
@@ -317,6 +327,8 @@ def initialize_config(repo, choice=None):
                        verifier_input_usd_per_token=rates[verifier][0],
                        verifier_output_usd_per_token=rates[verifier][1],
                        classifier_input_usd_per_token=0, classifier_output_usd_per_token=0)
+        if bearer := gateway_bearer():
+            binding["gateway_headers"] = bearer
         announced = (f"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications "
                      f"to {classifier}")
     else:

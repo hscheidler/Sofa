@@ -11,6 +11,7 @@ a host-shared path when more than one container must reach the same gateway.
 
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import time
@@ -59,6 +60,9 @@ def build_config(binding):
             row["litellm_params"]["api_base"] = local_base
         model_list.append(row)
     return {"model_list": model_list,
+            # A master key is mandatory: LiteLLM refuses to start without one (every request would be
+            # unauthenticated). It is read from the environment so the key never lands in the config file.
+            "general_settings": {"master_key": "os.environ/SOFA_GATEWAY_KEY"},
             "router_settings": catalog.get("router_settings", {"num_retries": 0, "fallbacks": []}),
             "litellm_settings": catalog.get("litellm_settings", {"num_retries": 0, "cache": False})}
 
@@ -139,10 +143,15 @@ def resolve_litellm():
     return shutil.which("litellm") or "litellm"
 
 
-def probe(endpoint, *, timeout=5):
+def auth_headers(binding):
+    key = binding.get("master_key")
+    return {"Authorization": "Bearer " + key} if key else {}
+
+
+def probe(endpoint, *, headers=None, timeout=5):
     """The served model ids when a gateway answers at `endpoint`, else None."""
     try:
-        data, _ = local_json(endpoint.rstrip("/") + "/models", {}, None, timeout)
+        data, _ = local_json(endpoint.rstrip("/") + "/models", headers or {}, None, timeout)
     except OSError:
         return None
     rows = data.get("data") if isinstance(data, dict) else None
@@ -150,7 +159,7 @@ def probe(endpoint, *, timeout=5):
 
 
 def status(binding):
-    models = probe(binding["endpoint"])
+    models = probe(binding["endpoint"], headers=auth_headers(binding))
     return {"endpoint": binding["endpoint"], "state": "running" if models is not None else "stopped", "models": models}
 
 
@@ -159,10 +168,15 @@ def _pid_path():
 
 
 def up(binding, *, force=False, wait=60):
-    env = read_env_file(binding["env_file"])
+    binding = dict(binding)
+    if not binding.get("master_key"):
+        binding["master_key"] = "sk-" + secrets.token_hex(32)
+        save_binding(binding)
+    headers = auth_headers(binding)
+    env = {**read_env_file(binding["env_file"]), "SOFA_GATEWAY_KEY": binding["master_key"]}
     config_path = gateway_home()/"litellm.yaml"
     changed = write_config(config_path, build_config(binding), force=force)
-    if probe(binding["endpoint"]) is not None:
+    if probe(binding["endpoint"], headers=headers) is not None:
         return {"endpoint": binding["endpoint"], "state": "running", "reused": True,
                 "config": str(config_path), "config_changed": changed}
     host, port = endpoint_parts(binding["endpoint"])
@@ -174,7 +188,7 @@ def up(binding, *, force=False, wait=60):
     _pid_path().write_text(str(proc.pid))
     until = time.monotonic() + wait
     while time.monotonic() < until:
-        if probe(binding["endpoint"]) is not None:
+        if probe(binding["endpoint"], headers=headers) is not None:
             return {"endpoint": binding["endpoint"], "state": "running", "reused": False, "pid": proc.pid,
                     "config": str(config_path), "config_changed": changed}
         if proc.poll() is not None:
