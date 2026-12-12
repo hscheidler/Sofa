@@ -449,8 +449,12 @@ class AccountingTests(unittest.TestCase):
         nested = answer()
         nested["handover"]["decided"] = ["chose A", "not B"]
         self.assertEqual(result(json.dumps(nested), bundle)["handover"]["decided"], "chose A\nnot B")
-        for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7),
-                                    ("retrospective", "cheaper", "")):
+        # An off-vocabulary enum is coerced to the unknown-safe sentinel, matching the delivery path, rather
+        # than failing the planning step on a field it does not route on.
+        odd = answer()
+        odd["retrospective"]["cheaper"] = "maybe"
+        self.assertEqual(result(json.dumps(odd), bundle)["retrospective"]["cheaper"], "unsure")
+        for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7)):
             with self.subTest(key=key), patch.dict(value[block], {key: invalid}):
                 with self.assertRaisesRegex(ValueError, rf"{block}\.{key}"):
                     result(json.dumps(value), bundle)
