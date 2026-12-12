@@ -74,7 +74,7 @@ CONTRACTS = {
 # in-flight step, so these are excluded from the planning-input digest.
 RUNNER_OWNED = frozenset({
     "step_runs", "last_step_run", "process_version", "next_step", "dedupe", "duplicate_of",
-    "duplicate_sources", "closure_reason", "released_by", "approval_required", "notification",
+    "duplicate_sources", "released_by", "approval_required", "notification",
     "decision", "decisions", "park_reason", "failed_run", "plan", "planned_tasks", "diagnostics",
     "done_criteria", "design", "assessment", "classification_observation", "reproduction",
     "work_class", "disposition", "evidence", "scope_check", "problem",
@@ -667,7 +667,7 @@ def project(store, iid, run, actor, trace, pin, out):
                 open_decision(store, item, run, question, policy, q, resume)
                 nxt = "human-gate"
             if reason:
-                m["closure_reason"], nxt = reason, "closed"
+                nxt = "closed"
             if park:
                 m["park_reason"], nxt = park, "parked"
             m["next_step"] = nxt
@@ -684,9 +684,11 @@ def project(store, iid, run, actor, trace, pin, out):
                 flags["priority"] = policy["ranks"]["priority"][a["priority"]]
             retries = {l for l in item.get("labels", []) if l.startswith(f"sofa:retry:{pin['process']}.{step}:")}
             persist(store, item, actor=actor, add=labels, remove=(set(cursor_labels(item)) | retries)-set(labels), **flags)
-        # Finish interrupted projections before acknowledging the ledger's publishing state.
-        if m.get("closure_reason") and item["status"] != "closed":
-            store.close(iid, m["closure_reason"])
+        # Finish interrupted projections before acknowledging the ledger's publishing state. The close reason
+        # lives only on the close event (the schema's close_reason); the persisted `next_step == "closed"` is the
+        # marker, so the reason is never stored twice.
+        if m.get("next_step") == "closed" and item["status"] != "closed":
+            store.close(iid, reason or "closed by the planning pipeline")
         if pin["step"] in ("plan-tasks", "diagnostic-coverage"):
             from .decisions import release_task
             diag = pin["step"] == "diagnostic-coverage"

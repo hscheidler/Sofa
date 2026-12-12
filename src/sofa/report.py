@@ -51,18 +51,10 @@ def _reason(error):
     return re.sub(r"\d+", "N", (error or "").strip())[:72]
 
 
-def _closure_reason(issue):
-    """The text that took the entry out of the backlog.
-
-    The pipeline records its closure reason in metadata; every other close records one on the tracker's close
-    event, so read both. A bare ``closed`` therefore means the report looked in the wrong place, not that the
-    closure had no reason."""
-    meta = _meta(issue)
-    reason = meta.get("closure_reason")
-    if not reason:
-        closed = issue.get("closed")
-        reason = closed.get("reason") if isinstance(closed, dict) else None
-    return " ".join(str(reason or "").split())
+def _close_reason(issue):
+    """The text that took the entry out of the backlog, from its one home: the tracker close event, presented as
+    ``close_reason`` (the field the work-item schema names). No caller keeps a second copy in metadata."""
+    return " ".join(str(issue.get("close_reason") or "").split())
 
 
 # A closed entry is reported by what it became, not by the fact that it closed. First match wins; a reason that
@@ -82,7 +74,7 @@ def outcome(issue):
     meta = _meta(issue)
     if meta.get("duplicate_of"):
         return "duplicate"
-    reason = _closure_reason(issue)
+    reason = _close_reason(issue)
     if not reason:
         return "closed-without-reason"
     low = reason.lower()
@@ -271,7 +263,7 @@ def build(store, ledger_path, log_dir, project):
             failed_work=len(parked),
             in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
         parked=[{"id": r["id"], "title": " ".join((r.get("title") or "").split())[:64],
-                 "reason": " ".join((_meta(r).get("park_reason") or _meta(r).get("closure_reason")
+                 "reason": " ".join((_meta(r).get("park_reason")
                                      or "parked without a recorded reason").split())[:110]}
                 for r in parked],
         outputs=dict(collections.Counter(outcome(r) for r in closed)),
