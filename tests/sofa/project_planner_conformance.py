@@ -16,6 +16,14 @@ from pathlib import Path
 from test_runner import answer
 
 
+def read_issue(repo, iid):
+    return json.loads((repo/".sofa"/"issues"/(iid+".state.json")).read_text())
+
+
+def read_issues(repo):
+    return [json.loads(p.read_text()) for p in sorted((repo/".sofa"/"issues").glob("*.state.json"))]
+
+
 class ProjectPlanner(unittest.TestCase):
     def test_pool_drains_distinct_claims_and_keeps_malformed_reply(self):
         from sofa.controller import request
@@ -129,7 +137,7 @@ class ProjectPlanner(unittest.TestCase):
                     self.assertEqual(events[-1]["event"], "step.failed" if bad else "step.completed")
                     self.assertEqual(path.with_suffix(".retro.jsonl").exists(), not bad)
                     self.assertEqual(sum(r["event"] == "provider.response" for r in events), 2)
-                    issue, = json.loads(run("bd", "--sandbox", "show", s["issue"], "--json").stdout)
+                    issue = read_issue(repo, s["issue"])
                     if bad:
                         self.assertIn("malformed fixture", path.read_text())
                         self.assertIn("sofa:retry:internal-intake.separate-defects:1", issue["labels"])
@@ -139,8 +147,6 @@ class ProjectPlanner(unittest.TestCase):
                 release.set()
                 if cli.is_file():
                     run(cli, "shutdown", ".", "--force", check=False)
-                if (repo/".sofa").exists():
-                    run("bd", "--sandbox", "dolt", "stop", check=False)
                 server.shutdown()
                 thread.join()
 
@@ -192,8 +198,6 @@ class ProjectPlanner(unittest.TestCase):
                         choices=[dict(finish_reason="tool_calls", message=msg)]))
                 value = dict(answer(), work_class="other", evidence="fixture-evidence-"+str(len(calls)))
                 if "response_format" in body:
-                    # Leave the worker's bd serve pointing at the old proxy, as after an idle shutdown.
-                    run("bd", "--sandbox", "dolt", "stop")
                     value["retrospective"]["notes"] = ""
                     value["handover"]["invariants_note"] = "extra context"
                 else:
@@ -245,7 +249,7 @@ class ProjectPlanner(unittest.TestCase):
                 self.assertNotIn("output tokens", setup.stdout)
                 config = repo/".sofa/project.json"
                 registered = {"openrouter": ["deepseek/deepseek-v4.1-flash-1017",
-                              "nvidia/nemotron-3-ultra-550b-a55b:free", "baidu/ernie-5.5-flash-preview:free"]}
+                              "nvidia/nemotron-3-ultra-550b-a55b:free"]}
                 cfg = json.loads(config.read_text())
                 cfg["models"]["providers"] = registered
                 config.write_text(json.dumps(cfg))
@@ -267,27 +271,17 @@ class ProjectPlanner(unittest.TestCase):
                 self.assertNotIn("BD_JSON_ENVELOPE", p.stderr)
                 self.assertFalse(unavailable["health"]["planner"]["ok"])
                 self.assertEqual((unavailable["health"]["queue"]["ok"], unavailable["ready"]), (True, 1))
-                for cold in (False, True):
-                    if cold:
-                        run("bd", "--sandbox", "dolt", "stop")
-                    before_dolt = json.loads(run("bd", "--sandbox", "dolt", "status", "--json").stdout)
-                    denied = run(cli, "launch", ".", "--verbose", check=False)
-                    self.assertNotEqual(denied.returncode, 0)
-                    self.assertIn("empty inventory", denied.stderr)
-                    self.assertIn("Checking OpenCode", denied.stderr)
-                    self.assertIn("load the configured model", denied.stderr)
-                    after_dolt = json.loads(run("bd", "--sandbox", "dolt", "status", "--json").stdout)
-                    self.assertEqual(after_dolt["running"], not cold)
-                    if not cold:
-                        self.assertEqual(before_dolt["proxy_pid"], after_dolt["proxy_pid"])
-                    else:
-                        self.assertIn("Stopping the project Dolt", denied.stderr)
+                denied = run(cli, "launch", ".", "--verbose", check=False)
+                self.assertNotEqual(denied.returncode, 0)
+                self.assertIn("empty inventory", denied.stderr)
+                self.assertIn("Checking OpenCode", denied.stderr)
+                self.assertIn("load the configured model", denied.stderr)
                 models.append({"id": "b", "owned_by": "strata"})
-                self.assertTrue(status["workflow"].endswith("/share/sofa/workflows/chufu-intake.json"))
+                self.assertTrue(status["workflow"].endswith("/.sofa/chufu-intake.json"))
                 # Recreate the old stopped-controller timeout using a real reservation, but no provider call.
                 from diwan import Ledger, Refused
                 from test_runner import FREE, pin
-                issue, = json.loads(run("bd", "--sandbox", "list", "--json").stdout)
+                issue, = read_issues(repo)
                 iid = issue["id"]
                 ledger = Ledger(Path(status["log"]).parents[1]/"ledger.db")
                 from sofa.controller import request
@@ -300,7 +294,7 @@ class ProjectPlanner(unittest.TestCase):
                         time.sleep(.15)
                     self.assertEqual((live["state"], live["active_steps"]), ("unhealthy", []))
                     self.assertIn("empty inventory", live["error"])
-                    after, = json.loads(run("bd", "--sandbox", "show", iid, "--json").stdout)
+                    after = read_issue(repo, iid)
                     self.assertEqual(after["status"], "open")
                     self.assertFalse(after.get("assignee"))
                     self.assertEqual(after["labels"], issue["labels"])
@@ -317,18 +311,23 @@ class ProjectPlanner(unittest.TestCase):
                 qid = ledger.begin_request(rid, FREE, 10, 10)
                 with self.assertRaisesRegex(Refused, "unreconciled"):
                     ledger.cancel(rid, "TimeoutError: timed out")
-                run("bd", "--sandbox", "update", iid, "--add-label", "sofa:needs-inspection", "--append-notes",
-                    "Sofa step internal-intake.separate-defects exited 1; inspect before retrying")
+                state_path = repo/".sofa"/"issues"/(iid+".state.json")
+                state = json.loads(state_path.read_text())
+                if "sofa:needs-inspection" not in state["labels"]:
+                    state["labels"].append("sofa:needs-inspection")
+                state["notes"] = ((state.get("notes") or "") + "\nSofa step internal-intake.separate-defects "
+                                  "exited 1; inspect before retrying").strip("\n")
+                state_path.write_text(json.dumps(state, indent=2))
                 transcript_dir = root/"custom transcripts"
                 run(cli, "launch", ".", "--step-logs", transcript_dir)
                 deadline = time.monotonic()+90
-                # Poll the ledger, not bd: a CLI read can wake Dolt during the deliberate proxy stop.
+                # Poll the ledger for the completed dedupe run.
                 with sqlite3.connect(ledger.uri, uri=True) as db:
                     while time.monotonic() < deadline:
                         if db.execute("SELECT 1 FROM runs WHERE item=? AND step='dedupe' AND state='done'", (iid,)).fetchone():
                             break
                         time.sleep(.5)
-                rows = json.loads(run("bd", "--sandbox", "list", "--all", "--json").stdout)
+                rows = read_issues(repo)
                 self.assertEqual(rows[0]["status"], "closed", Path(status["log"]).read_text()[-3000:])
                 self.assertEqual(calls, ["b"]*5)
                 self.assertIn("SOURCE_MARKER = 748", bodies[3]["messages"][-2]["content"])
@@ -365,7 +364,6 @@ class ProjectPlanner(unittest.TestCase):
                         self.assertEqual(header["skill"], "route-work-item")
                         self.assertEqual(first["body"]["tools"][0]["function"]["name"], "inspect_source")
                         if i == 1:
-                            self.assertIn("db_unavailable", get("beads.publication_retry")["reason"])
                             requests = [e for e in events if e["event"] == "provider.request"]
                             self.assertEqual(len(requests), 3)
                             self.assertIn("Stop research when 45 seconds remain", requests[0]["body"]["messages"][-1]["content"])
@@ -419,5 +417,4 @@ class ProjectPlanner(unittest.TestCase):
                 self.assertEqual(calls, ["b"]*5)
             finally:
                 run(cli, "shutdown", ".", "--force", check=False)
-                run("bd", "--sandbox", "dolt", "stop")
                 server.shutdown()
