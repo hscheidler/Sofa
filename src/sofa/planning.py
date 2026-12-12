@@ -180,6 +180,8 @@ def shortlist(item, pool, *, limit=12, cap=1500):
     weight = lambda w, k: (1 + math.log(k)) * (math.log((len(docs) + 1) / (frequency[w] + 1)) + 1)
     vector = lambda c: {w: weight(w, k) for w, k in c.items()}
     norm = lambda v: math.sqrt(sum(x * x for x in v.values())) or 1.0
+    # Per-call memo only: each pool row's counts, vector and norm is built once in this call. A
+    # module-level or functools cache would answer a later pool from an earlier one.
     row_vectors = {i: vector(c) for i, c in docs.items()}
     row_norms = {i: norm(v) for i, v in row_vectors.items()}
     target = vector(counts(item))
