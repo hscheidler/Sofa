@@ -15,6 +15,7 @@ import hashlib
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
@@ -596,7 +597,7 @@ class Worker:
         src = str(Path(tree) / "src")
         env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         try:
-            p = subprocess.run(["python", "-c", snippet], cwd=tree, capture_output=True, text=True,
+            p = subprocess.run([sys.executable, "-c", snippet], cwd=tree, capture_output=True, text=True,
                                errors="replace", timeout=120, env=env)
             return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
         except (OSError, subprocess.SubprocessError):
