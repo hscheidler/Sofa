@@ -102,10 +102,36 @@ def import_chufu(repo, env):
     return {"entries": len(records), "created": counts["created"], "reused": counts["reused"]}
 
 
+def gateway_command(args):
+    """The machine-level gateway: read or (re)write its binding, then start, stop or report it."""
+    from . import gateway_admin
+    if args.endpoint or args.env_file or args.local_base:
+        try:
+            current = gateway_admin.load_binding()
+        except Refused:
+            current = {}
+        binding = {"endpoint": args.endpoint or current.get("endpoint") or gateway_admin.DEFAULT_ENDPOINT,
+                   "env_file": args.env_file or current.get("env_file"),
+                   "local_base": args.local_base or current.get("local_base") or gateway_admin.DEFAULT_LOCAL_BASE}
+        if not binding["env_file"]:
+            raise ValueError("--env-file is required for the first gateway binding")
+        gateway_admin.endpoint_parts(binding["endpoint"])
+        gateway_admin.save_binding(binding)
+    else:
+        binding = gateway_admin.load_binding()
+    if args.gate_action == "up":
+        print(json.dumps(gateway_admin.up(binding, force=args.force)))
+    elif args.gate_action == "status":
+        print(json.dumps(gateway_admin.status(binding)))
+    else:
+        print(json.dumps(gateway_admin.down(binding)))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(prog="sofa", description="Manage a project's issue store and workflow.")
     actions = parser.add_subparsers(dest="action", required=True,
-                                    metavar="{init,import-chufu-todo,file,report,launch,shutdown,status}")
+                                    metavar="{init,import-chufu-todo,file,report,launch,shutdown,status,gateway}")
     init = actions.add_parser("init", help="initialize project configuration and the local issue store")
     init.add_argument("project", type=Path)
     init.add_argument("--workflow", choices=["sofa", "chufu", "none"],
@@ -123,6 +149,14 @@ def main():
     reporting.add_argument("project", type=Path, nargs="?", default=Path("."),
                            help="the project root (default: the current directory)")
     reporting.add_argument("--json", action="store_true", help="print the report as JSON")
+    gateway = actions.add_parser("gateway",
+                                 help="run the machine-level LiteLLM gateway shared by every Sofa instance")
+    gateway.add_argument("gate_action", choices=["up", "status", "down"])
+    gateway.add_argument("--endpoint", metavar="URL", help="gateway URL, http://host:port/v1")
+    gateway.add_argument("--env-file", metavar="FILE",
+                         help="operator secret file (mode 600) with OPENROUTER_API_KEY")
+    gateway.add_argument("--local-base", metavar="URL", help="how the gateway reaches the local model server")
+    gateway.add_argument("--force", action="store_true", help="rewrite a changed gateway config")
     for name, summary in (("launch", "start the configured project controller"),
                           ("shutdown", "drain and stop the controller"),
                           ("status", "show controller, ready work and health"), ("_controller", None), ("_plan", None)):
@@ -144,6 +178,8 @@ def main():
         def progress(msg):
             if getattr(args, "verbose", False):
                 print(f"sofa launch: {msg}", file=sys.stderr, flush=True)
+        if args.action == "gateway":
+            return gateway_command(args)
         progress(f"Checking Git project root: {args.project}")
         repo = project_root(args.project, env)
         if args.action == "_plan":

@@ -2,7 +2,9 @@
 
 import argparse
 import os
+import subprocess
 import sys
+import venv
 from importlib import metadata
 from pathlib import Path
 
@@ -41,12 +43,15 @@ def package_files(source=SOURCE):
     return files
 
 
-def install(source, prefix, home=None):
+def install(source, prefix, home=None, gateway=False):
     """Write the CLI and its data under prefix, then link bd and dolt.
 
     home is the directory whose .sofa/tools tree supplies bd and dolt, so a
     caller can keep the run independent of host state; it defaults to the
     invoking user's home directory.
+
+    gateway also creates the shared machine-level LiteLLM gateway venv; it
+    needs network access, so it is opt-in and the default install stays offline.
     """
     source = Path(source)
     lib = prefix / "libexec/sofa"
@@ -112,6 +117,8 @@ def install(source, prefix, home=None):
     put(source / "config" / "gateway" / "strata.yaml", share / "config" / "gateway/strata.yaml")
     put(Path(__file__).resolve().parent / "sofa", prefix / "bin/sofa", 0o755, lf=True)
     link_tools(prefix, home)
+    if gateway:
+        install_gateway(prefix)
 
 
 def _note(message):
@@ -171,7 +178,36 @@ def link_tools(prefix, home=None):
             _note(f"skipping {link}: link could not be written ({exc})")
 
 
+GATEWAY_REQUIREMENT = "litellm>=1.113,<2"
+
+
+def install_gateway(prefix):
+    """Create the shared machine-level LiteLLM gateway venv under <prefix>/lib/sofa/venvs/gateway."""
+    target = prefix / "lib/sofa/venvs/gateway"
+    binary = target / "bin/litellm"
+    if binary.is_file():
+        _note(f"gateway present: {binary}")
+        return target
+    _note(f"creating the LiteLLM gateway venv: {target} (needs network)")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        venv.EnvBuilder(with_pip=True).create(target)
+        subprocess.run([str(target / "bin/python"), "-m", "pip", "install", "--quiet", GATEWAY_REQUIREMENT],
+                       check=True, timeout=1800)
+    except OSError as exc:
+        _note(f"gateway install failed ({exc}); install litellm in {target} manually or rerun with network access")
+        return None
+    except subprocess.SubprocessError as exc:
+        _note(f"gateway install failed ({exc}); install litellm in {target} manually or rerun with network access")
+        return None
+    _note(f"installed the LiteLLM gateway: {binary}")
+    return target
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefix", type=Path, default=Path.home() / "devtools")
-    install(SOURCE, parser.parse_args().prefix.resolve())
+    parser.add_argument("--gateway", action="store_true",
+                        help="also create the shared machine-level LiteLLM gateway venv (needs network)")
+    args = parser.parse_args()
+    install(SOURCE, args.prefix.resolve(), gateway=args.gateway)
