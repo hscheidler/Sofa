@@ -8,9 +8,7 @@ The bd/dolt link checks (C1-C7) were removed with link_tools() when the store
 moved to ottoman; install() no longer links external tools.
 """
 
-import io
 import os
-import shutil
 import subprocess
 import sys
 import tempfile

@@ -124,7 +124,6 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(claimed["id"], issue["id"])
         self.assertEqual(claimed["assignee"], "worker")
         self.assertEqual(claimed["status"], "in_progress")
-        token = claimed["lease"]["token"]
         self.assertEqual(self.tracker.claim("other", ttl=100, type="chore"), None)  # none left
         self.assertEqual(self.tracker.reap(now=claimed["lease"]["expires"] + 1), [issue["id"]])
         self.assertIsNone(self.tracker.get(issue["id"])["lease"])

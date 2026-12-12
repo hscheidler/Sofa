@@ -297,7 +297,6 @@ class ProjectPlanner(unittest.TestCase):
                 issue, = read_issues(repo)
                 iid = issue["id"]
                 ledger = Ledger(Path(status["log"]).parents[1]/"ledger.db")
-                from sofa.controller import request
                 inventories_before_outage = 0
                 denied_launch = run(cli, "launch", ".", check=False)
                 self.assertNotEqual(denied_launch.returncode, 0)
