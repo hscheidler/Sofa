@@ -558,6 +558,29 @@ class Ledger:
                 return detail["reset_at"], detail["reason"]
         return None
 
+    def hold_model(self, model, until, reason):
+        """Make one model unavailable until `until` (epoch seconds), across restarts.
+
+        A step killed mid-request can leave that request occupying the model's single slot at the gateway; the
+        next claim must wait rather than send into the busy slot and take a rate-limit refusal. Unlike
+        ``exhaust_model`` this is a short, event-driven window, not a spent daily budget.
+        """
+        with self.transaction() as db:
+            self.event(db, "model-held", encode({"model": model, "until": until, "reason": reason}))
+
+    def held_models(self, now=None):
+        """{model: (until, reason)} of the newest unexpired hold for each model."""
+        now = time.time() if now is None else now
+        with self.transaction() as db:
+            rows = db.execute("SELECT detail FROM events WHERE kind='model-held' AND "
+                              "at >= datetime(?, 'unixepoch', '-2 days') ORDER BY rowid DESC", (now,)).fetchall()
+        held = {}
+        for row in rows:
+            detail = json.loads(row["detail"])
+            if detail["model"] not in held and detail["until"] > now:
+                held[detail["model"]] = (detail["until"], detail["reason"])
+        return held
+
     def requests_since(self, model, start):
         """Requests sent to the model by runs created at or after start (epoch seconds, UTC).
 

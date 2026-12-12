@@ -565,6 +565,17 @@ class Controller:
         self.lock = threading.Lock()
         self.waiters = []
         self.listener = None
+        # A previous controller may have been stopped with a step's request still in flight at the gateway.
+        # Honour the recorded per-model hold so this one waits instead of claiming into the busy slot.
+        try:
+            held = Ledger(ledger_path(repo)).held_models()
+        except (OSError, sqlite3.Error):
+            held = {}
+        now = time.time()
+        models = {spec.get("model") for spec in steps.values()}
+        for model, (until, reason) in held.items():
+            if model in models:
+                self.unavailable[model] = (time.monotonic() + until - now, reason)
 
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
@@ -589,7 +600,7 @@ class Controller:
             keepalive.wait()
         self.awake = []
 
-    def finish(self, worker, failure=None, *, forced=False):
+    def finish(self, worker, failure=None, *, forced=False, killed=False):
         info = worker.info
         name, iid = info["step"], info["issue"]
         planner = "queue" in self.steps[name]
@@ -619,6 +630,10 @@ class Controller:
             else:
                 self.error = failure
                 activity("controller.paused", error=failure, active=info)
+        elif killed and info.get("model"):
+            # The process was killed with a request possibly still in flight at the gateway; defer the model
+            # (and persist the window) so the next claim waits for the single slot instead of colliding with it.
+            self.defer_model(info["model"], failure, hold=True)
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)
@@ -632,12 +647,17 @@ class Controller:
         steps = list(self.steps.items())
         return steps[::-1] if any("queue" in spec for _, spec in steps) else steps
 
-    def defer_model(self, model, reason):
+    def defer_model(self, model, reason, *, hold=False):
         seconds = 60
+        ledger = Ledger(ledger_path(self.repo))
         if reset := reset_in_reason(reason):
             # The provider reported its daily budget as spent: treat the remaining budget as zero until the reset.
-            Ledger(ledger_path(self.repo)).exhaust_model(model, reset, reason)
+            ledger.exhaust_model(model, reset, reason)
             seconds = max(seconds, reset - time.time())
+        if hold:
+            # A killed step's request may still occupy the model's single slot at the gateway. Persist the window
+            # so a relaunched controller also waits instead of claiming into the busy slot.
+            ledger.hold_model(model, int(time.time() + seconds), reason)
         with self.lock:
             self.unavailable[model] = (time.monotonic()+seconds, reason)
         activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))
@@ -695,6 +715,7 @@ class Controller:
     def advance(self, force=False):
         for worker in list(self.workers.values()):
             name = worker.info["step"]
+            killed = False
             if worker.process is not None and (rc := worker.process.poll()) is not None:
                 failure = f"Sofa step {name} exited {rc}" if rc else None
                 interrupted = False
@@ -702,10 +723,11 @@ class Controller:
                 worker.cancel()
                 failure = "Sofa step interrupted: " + ("forced shutdown" if force else "deadline exceeded")
                 interrupted = force
+                killed = True
             else:
                 continue
             try:
-                self.finish(worker, failure, forced=interrupted)
+                self.finish(worker, failure, forced=interrupted, killed=killed)
             except Exception as exc:
                 # This child has exited; retain durable state for relaunch and keep supervising its peers.
                 # A bug here must not kill the controller and orphan every in-flight claim and reservation.
