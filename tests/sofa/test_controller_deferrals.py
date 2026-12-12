@@ -79,6 +79,7 @@ class DeferralCapTests(unittest.TestCase):
         steps = {NAME: {'queue': 'fixture'}}
         with ExitStack() as stack:
             stack.enter_context(patch('sofa.controller.state_dir', return_value=repo))
+            stack.enter_context(patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'))
             stack.enter_context(patch('sofa.controller.activity'))
             stack.enter_context(patch('sofa.controller._store', lambda r: fake))
             for k in range(1, 7):

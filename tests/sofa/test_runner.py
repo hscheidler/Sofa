@@ -387,6 +387,7 @@ class AccountingTests(unittest.TestCase):
         worker = Worker(dict(step=name, issue="task", step_log=str(path)), 0, [])
         controller.workers["task"] = worker
         with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
               patch("sofa.project.serving", return_value=nullcontext(Mock())),
               patch("sofa.project_planner.LocalTraces"), patch("sofa.controller.activity") as activity):
             controller.finish(worker, "worker exited before publication was acknowledged")
@@ -410,8 +411,9 @@ class AccountingTests(unittest.TestCase):
         ledger.begin_request(a, FREE, 4, 4)
         ledger.begin_request(b, extra, 4, 4)
         fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR})
-        with (patch("sofa.controller.state_dir", return_value=repo), patch("sofa.controller.activity"),
-              patch("sofa.controller._store", lambda r: fake)):
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake)):
             recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}}, active=("second", name))
             self.assertEqual(set(fake.reads), {"second"})
         self.assertEqual((ledger.get(a)["state"], ledger.usage(a)[0]["state"]), ("reserved", "pending"))
@@ -447,8 +449,9 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(ledger.get(run)["state"], "reserved")
         self.assertTrue(ledger.get(run)["report"].startswith(MODEL_UNAVAILABLE))
         fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
-        with (patch("sofa.controller.state_dir", return_value=repo), patch("sofa.controller.activity"),
-              patch("sofa.controller._store", lambda r: fake)):
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake)):
             self.assertEqual(recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
                                                       active=("deferred", name)),
                              ("step.deferred", MODEL_UNAVAILABLE + str(refusal)))
@@ -485,8 +488,9 @@ class AccountingTests(unittest.TestCase):
         blocked = ledger.get(run)["report"]
         self.assertTrue(blocked.startswith(MODEL_UNAVAILABLE))
         fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
-        with (patch("sofa.controller.state_dir", return_value=repo), patch("sofa.controller.activity"),
-              patch("sofa.controller._store", lambda r: fake)):
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake)):
             outcome = recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}}, active=("refused", name))
         self.assertEqual(outcome, ("step.deferred", blocked))
         update, = fake.updates
@@ -594,7 +598,9 @@ class AccountingTests(unittest.TestCase):
             with ledger.transaction() as db:
                 db.execute("UPDATE requests SET state='settled' WHERE id=?", (rid,))
         steps = {"s": dict(slots=["local", "fixture:free"], daily_requests={"fixture:free": 2})}
-        with patch("sofa.controller.state_dir", return_value=folder), patch("sofa.controller.activity") as log:
+        with patch("sofa.controller.state_dir", return_value=folder), \
+                patch("sofa.controller.ledger_path", return_value=folder/"ledger.db"), \
+                patch("sofa.controller.activity") as log:
             controller = Controller(Path("/project"), {}, steps)
             controller.enforce_daily_budgets()
             self.assertEqual(set(controller.unavailable), {"fixture:free"})
