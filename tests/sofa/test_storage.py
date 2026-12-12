@@ -23,6 +23,16 @@ class ShapeTests(unittest.TestCase):
             self.assertEqual(rows[made["id"]]["description"], "the body text")
             self.assertEqual(store.update(made["id"], set={"status": "open"})["description"], "the body text")
 
+    def test_links_returns_typed_edges(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Beads(repo)
+            a = store.create(title="A", description="a")
+            b = store.create(title="B", description="b")
+            store.link(a["id"], b["id"], "blocks")
+            self.assertIn({"target": b["id"], "type": "blocks"}, store.links(a["id"]))
+
 
 if __name__ == "__main__":
     unittest.main()

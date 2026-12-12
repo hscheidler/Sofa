@@ -86,6 +86,9 @@ class Beads:
     def unlink(self, dependent, prerequisite, kind):
         return self.tracker.unlink(dependent, prerequisite, kind)
 
+    def links(self, item):
+        return self.tracker.links(item)
+
     def removal_available(self):
         return True
 
