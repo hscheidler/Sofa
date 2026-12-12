@@ -10,6 +10,8 @@ set the implementing agent may not edit.
 '''
 
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -125,6 +127,14 @@ class MypyConfigGuard(unittest.TestCase):
                 source.splitlines()[number - 1], 'import yaml',
                 f'{relative}:{number} is a read-only touchpoint; the fix must '
                 'stay inside the pyproject.toml mypy tables')
+
+    def test_the_repository_passes_the_pinned_mypy_check(self):
+        # The profile baseline runs mypy over the three source packages, so a stale path or a new type error
+        # anywhere turns every task red before it starts. Run the same command here so it fails the unit suite.
+        result = subprocess.run(
+            [sys.executable, '-m', 'mypy', 'src/sofa', 'src/ottoman', 'src/diwan'],
+            cwd=ROOT, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':
