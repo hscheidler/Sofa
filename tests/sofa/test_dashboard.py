@@ -10,16 +10,15 @@ Pins the documented contract of the new ``sofa.dashboard`` module:
   ``sofa.next_step`` metadata key; an issue is counted once.
 - the module must not use the network and must never write.
 
-Until ``src/sofa/dashboard.py`` exists this module fails to import. That is
-the documented red/absent state before the change (criterion
-C-backlog-grouping), not a defect.
+Until ``src/sofa/dashboard.py`` exists each guard below fails on its own
+case, not the whole module at import time. The import lives in the ``_build``
+helper so the runner can attribute the red state to the guard it names
+(criterion C-backlog-grouping); that red state is not a defect.
 """
 
 import re
 import unittest
 from pathlib import Path
-
-from sofa.dashboard import build
 
 _DASHBOARD = Path(__file__).resolve().parents[2] / "src" / "sofa" / "dashboard.py"
 
@@ -52,6 +51,11 @@ class _FakeStore:
 
 
 def _build(store):
+    # Imported here, not at module scope: with ``sofa.dashboard`` absent each
+    # guard fails on its own case (C-backlog-grouping red-before proof) instead
+    # of the loader reporting a single import failure for the module.
+    from sofa.dashboard import build
+
     return build(store, Path("ledger.jsonl"), Path("logs"), {"name": "chufu"})
 
 
@@ -121,3 +125,46 @@ class BacklogTests(unittest.TestCase):
         source = _DASHBOARD.read_text(encoding="utf-8")
         match = _WRITES.search(source)
         self.assertIsNone(match, "dashboard.py must stay read-only")
+
+    def test_next_step_label_wins_over_step_pending_and_metadata(self):
+        # Finding 9101ff48: sofa:next- beats sofa:step-pending and the
+        # metadata fallback; the issue is counted once, under the next- step.
+        store = _FakeStore(
+            [
+                _Issue(
+                    ["sofa:q-backlog", "sofa:next-implement", "sofa:step-pending"],
+                    {"sofa.next_step": "verify"},
+                )
+            ]
+        )
+        data = _build(store)
+        self.assertEqual(data["steps"], {"implement": 1})
+        self.assertEqual(data["issues"], 1)
+
+    def test_render_prints_populated_tables(self):
+        # Finding 7535a87a: render() text output for a populated mapping.
+        from sofa.dashboard import render
+
+        data = {
+            "project": "chufu",
+            "queues": {"backlog": 2},
+            "steps": {"implement": 1},
+        }
+        text = render(data)
+        self.assertEqual(text.splitlines()[0], "Sofa dashboard: chufu")
+        self.assertIn("backlog", text)
+        self.assertIn("implement", text)
+        self.assertTrue(text.endswith("\n"), "render ends with a newline")
+        self.assertFalse(text.endswith("\n\n"), "render has no trailing blank line")
+        self.assertEqual(text, text.rstrip("\n") + "\n")
+
+    def test_render_reports_empty_counts_and_unknown_project(self):
+        # Finding 7535a87a: empty queues/steps branch and project fallback.
+        from sofa.dashboard import render
+
+        text = render({"project": None, "queues": {}, "steps": {}})
+        self.assertIn("Sofa dashboard: unknown", text)
+        self.assertIn("No queue counts.", text)
+        self.assertIn("No step counts.", text)
+        self.assertTrue(text.endswith("\n"))
+        self.assertFalse(text.endswith("\n\n"))
