@@ -205,6 +205,8 @@ class StepTests(unittest.TestCase):
                      "tests.sofa.test_storage.ShapeTests.test_records"]
         w = worker()
         self.assertTrue(w.pending_guard({"path": "tests/sofa/test_dashboard.py"}, inventory))
+        self.assertTrue(w.pending_guard({"path": "src/sofa/dashboard.py",
+                                         "case": "tests.sofa.test_dashboard.BacklogTests.test_x"}, inventory))
         self.assertFalse(w.pending_guard({"path": "tests/sofa/test_other.py"}, inventory))
         self.assertFalse(w.pending_guard({"path": ""}, inventory))
         self.assertFalse(w.pending_guard({"path": "tests/sofa/test_dashboard.py"}, []))

@@ -995,11 +995,19 @@ class Worker:
     def pending_guard(guard, inventory):
         """A guard that names a case in a module which does not collect yet — its own new test imports production
         code the implement step has not written. The case cannot be in the inventory until implement lands, so
-        the unknown-case check must not refuse it (unittest reports the module as a ``_FailedTest`` placeholder)."""
+        the unknown-case check must not refuse it (unittest reports the module as a ``_FailedTest`` placeholder).
+        Match by the case's module or the guard's own test path, so a guard naming the production path is still
+        recognised."""
+        case = str((guard or {}).get("case") or "")
+        module = case.rsplit(".", 2)[0] if case.count(".") >= 2 else ""
         path = str((guard or {}).get("path") or "")
         stem = PurePosixPath(path).stem if path.endswith(".py") else ""
-        return bool(stem) and any(entry.startswith("unittest.loader._FailedTest.")
-                                  and entry.rsplit(".", 1)[-1] == stem for entry in inventory or [])
+        for entry in inventory or []:
+            if not entry.startswith("unittest.loader._FailedTest."):
+                continue
+            if (module and entry.endswith("." + module)) or (stem and entry.rsplit(".", 1)[-1] == stem):
+                return True
+        return False
 
     def correction_limit(self, m):
         risk = (m.get("assessment") or {}).get("change_risk")
