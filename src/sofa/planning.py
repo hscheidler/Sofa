@@ -98,6 +98,17 @@ def text(value, field):
     return value
 
 
+def evidence_text(value):
+    """Dedupe compares wording, and a reasoning model often returns its comparison as a list of evidence strings
+    even though the contract asks for one. Accept either and join, so a real comparison is not refused on the
+    shape of a field the model naturally pluralizes."""
+    if isinstance(value, list):
+        parts = [part.strip() for part in value if isinstance(part, str) and part.strip()]
+        need(parts, "missing text: comparison evidence")
+        return "\n".join(parts)
+    return text(value, "comparison evidence")
+
+
 def seq(value, field, *, empty=False):
     need(isinstance(value, list) and (value or empty), "expected list: " + field)
     return value
@@ -290,7 +301,7 @@ def checked_output(pin, item, output, ctx):
     step, policy = pin["step"], pin["policy"]
     m = item["metadata"]["sofa"]
     if step == "dedupe":
-        text(output.get("evidence"), "comparison evidence")
+        output["evidence"] = evidence_text(output.get("evidence"))
         decision = output.get("decision")
         need(decision in ("unique", "duplicate", "unresolved"), "invalid dedupe decision")
         output["compared"] = sorted(ctx.get("_shown") or {c["id"] for c in ctx["candidates"]})

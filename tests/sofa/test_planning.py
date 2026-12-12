@@ -41,6 +41,16 @@ class PlanningRules(unittest.TestCase):
                                                            "reversibility": rollback})
                 self.assertEqual(a["change_risk"], expected)
 
+    def test_dedupe_evidence_may_arrive_as_a_list_of_strings(self):
+        # A reasoning model often pluralizes evidence; a real comparison must not be refused on its shape.
+        ctx = {"candidates": [{"id": "twin"}], "_shown": {"twin"}}
+        out = checked_output({"step": "dedupe", "policy": {}}, {"metadata": {"sofa": {}}},
+                             {"decision": "unique", "evidence": ["not the same work", "  ", "different deliverable"]}, ctx)
+        self.assertEqual(out["evidence"], "not the same work\ndifferent deliverable")
+        with self.assertRaisesRegex(Refused, "comparison evidence"):
+            checked_output({"step": "dedupe", "policy": {}}, {"metadata": {"sofa": {}}},
+                           {"decision": "unique", "evidence": ["  ", ""]}, ctx)
+
     def test_a_paraphrased_diagnostic_gap_binds_to_the_recorded_text(self):
         gap = "sofa status does not surface the model route per step"
         m = {"reproduction": {"diagnostic_gaps": [gap]}, "diagnostics": []}
