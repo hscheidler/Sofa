@@ -476,8 +476,11 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 tree = worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
         else:
             tree = worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
-        from .research import CLASSIFIERS
+        from .research import CLASSIFIERS, referenced_branches
         data = {k: item[k] for k in ("id", "title", "description", "metadata")}
+        # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
+        # diff it against the revision.
+        refs = referenced_branches(checkout, data["title"] + "\n" + data["description"]) if research else []
         if bundle["step"] in CLASSIFIERS:
             # The operator_answer is the only decision history a classifier needs; the accumulated `decisions`
             # list just repeats settled questions and buries the premise it must apply.
@@ -502,7 +505,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     raise Refused("step deadline reached")
                 cap = None if output_cap is None else min(output_cap, route["max_output_tokens"])
                 from .research import snapshot
-                with (snapshot(tree, pin["base"]) if research else nullcontext()) as source, \
+                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as source, \
                         bridge(ledger, run, route, alias, gateway, cap, record=record,
                                source=source, deadline=deadline, tracker=tracker_for(context),
                                final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):

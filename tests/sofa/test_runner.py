@@ -110,6 +110,53 @@ class WorktreeTests(unittest.TestCase):
                 worktree(state, repo, revision, "c" * 32, source_file="TODO.md")
 
 
+class SnapshotBranchTests(unittest.TestCase):
+    def test_a_named_task_branch_is_carried_into_the_snapshot(self):
+        from sofa.research import referenced_branches, snapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "main")
+            revision = git("rev-parse", "HEAD")
+            branch = "sofa/task-" + "a" * 32
+            git("checkout", "-q", "-b", branch)
+            (repo / "README.md").write_text("branch change\n")
+            git("commit", "-am", "branch change")
+            branch_sha = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/" + branch, branch_sha)
+            git("checkout", "-q", revision)
+
+            text = f"Orphaned branch `{branch}` (commits ahead of main, no tracker record)."
+            self.assertEqual(referenced_branches(repo, text), [branch])
+            self.assertEqual(referenced_branches(repo, "sofa/task-" + "b" * 32), [])  # no such ref
+
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, "d" * 32))
+            with snapshot(tree, revision, [branch], repo) as source:
+                history = Path(source).parent / "git"
+                head = subprocess.run(["git", "--git-dir", str(history), "rev-parse",
+                                       "refs/remotes/origin/" + branch],
+                                      capture_output=True, text=True).stdout
+                self.assertEqual(head.strip(), branch_sha)
+                diff = subprocess.run(["git", "--git-dir", str(history), "--work-tree", str(source),
+                                       "diff", "refs/remotes/origin/" + branch],
+                                      capture_output=True, text=True).stdout
+                self.assertIn("branch change", diff)
+
+
 class LedgerMigrationReportTests(unittest.TestCase):
     def test_report_reads_old_ledger_and_ledger_migrates_error_columns(self):
         from diwan import report

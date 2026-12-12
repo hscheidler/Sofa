@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -20,6 +21,9 @@ CLASSIFIERS = {"separate-defects", "classify", "classify-indirect"}
 RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understand-problem", "scope-check",
                                 "design", "bisect-blame", "diagnostic-coverage", "assess-finding"}
 CAP = 16384
+# A task branch an item names, e.g. "Orphaned branch `sofa/task-sofa-9321de6d…`". A reconciliation item must diff
+# that branch against the revision, so the snapshot carries it when the item names one that still exists.
+TASK_BRANCH = re.compile(r"sofa/task-[0-9a-f]{32}")
 INSPECT = {"type": "function", "function": {
     "name": "inspect_source",
     "description": "Run a read-only shell command in /source at the item's Git revision. "
@@ -108,8 +112,21 @@ def check_sandbox():
                       f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")
 
 
+def referenced_branches(checkout, text):
+    """The `sofa/task-*` branches an item names that exist in the checkout.
+
+    Read-only, and scoped to exactly the branch(es) the item names: a reconciliation item must diff its branch
+    against the revision, but unrelated branches stay out of the sandbox (determinism, least privilege)."""
+    names = sorted(set(TASK_BRANCH.findall(text or "")))
+    return [name for name in names if subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + name],
+        capture_output=True).returncode == 0]
+
+
 @contextmanager
-def snapshot(tree, revision):
+def snapshot(tree, revision, refs=(), upstream=None):
+    if refs and upstream is None:
+        raise ValueError("a snapshot with extra refs needs the checkout to fetch them from")
     # Use the runner's bare object store, not live files, user Git filters/hooks or a mutable Git index.
     gitdir = subprocess.check_output(["git", "-C", tree, "rev-parse", "--path-format=absolute",
                                       "--git-common-dir"], text=True).strip()
@@ -133,6 +150,12 @@ def snapshot(tree, revision):
         subprocess.run([*git, "update-ref", "--no-deref", "HEAD", commit], env=env, check=True)
         subprocess.run([*git, "read-tree", commit], env=env, check=True)
         subprocess.run([*git, "checkout-index", "--all", "--index"], cwd=source, env=env, check=True)
+        for name in refs:
+            # The item names this branch: fetch it into the private repo so `git diff`/`log` can reach it. Only
+            # the named branch is added, and only its objects: the default snapshot stays revision-only.
+            ref = "refs/remotes/origin/" + name
+            subprocess.run(["git", "--git-dir", str(history), "fetch", "--no-tags", "--quiet", str(upstream),
+                            f"{ref}:{ref}"], env=env, check=True)
         yield source
 
 
