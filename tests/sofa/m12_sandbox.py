@@ -50,8 +50,6 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
     fcntl.ioctl(sock, 0x8914, struct.pack('16sh', b'lo', 0x49))
 with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
     zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())).extractall(src)
-    os.environ['PATH'] = os.path.expanduser(
-        '~/.local/share/sofa/tools/beads-1.3.4-dolt-2.8.0/bin:') + os.environ['PATH']
     rc = subprocess.call([sys.executable,'-m','unittest','discover','-s','tests','-p',sys.argv[1],'-v'], cwd=src)
     if not rc and sys.argv[1] in ('delivery_conformance.py', 'recovery_conformance.py', 'experiment_conformance.py'):
         with open(os.path.join(src, sys.argv[1].split('_')[0] + '-evidence.json')) as f:

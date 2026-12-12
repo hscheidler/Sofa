@@ -40,7 +40,7 @@ def pin(item, version):
 
 
 def token():
-    path = Path.home() / "beads-token"
+    path = Path.home() / "issues-token"
     path.touch(mode=0o600, exist_ok=False)
     path.write_text(secrets.token_hex(32))
     return path

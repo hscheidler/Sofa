@@ -28,8 +28,6 @@ mount --make-rprivate /
 mount -t tmpfs -o size=384m,mode=0700 m15 /mnt
 cd /mnt
 mkdir tools home scratch
-mount --bind /home/vscode/.local/share/sofa/tools/beads-1.3.4-dolt-2.8.0/bin tools
-mount -o remount,bind,ro tools
 mount -t tmpfs hide-home /home/vscode
 mount -t tmpfs hide-checkout /workspaces
 exec python3 -c "$1" "$2"

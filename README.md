@@ -1,6 +1,6 @@
 # Sofa
 
-Sofa runs a project's workflow on eligible Beads issues. Each Git project owns
+Sofa runs a project's workflow on eligible project issues. Each Git project owns
 its configuration and its issue database; one controller runs per project.
 
 ## Use it in Chufu
@@ -21,7 +21,7 @@ Confirm the local OpenAI-compatible API base (default
 `http://host.docker.internal:8080/v1`), pick a model from its `/models`
 inventory, and confirm the decision owner and step timeout. Discovery sends neither an API key
 nor issue text. `launch`, not `init`, authorizes processing with the saved
-binding. No separate `bd serve`, gateway virtualenv or manual ledger setup is
+binding. No separate gateway virtualenv or manual ledger setup is
 needed. To select this workflow in another project or change a model, use
 `sofa init . --workflow chufu`. For a database without model work, use
 `sofa init . --workflow none`.
@@ -43,12 +43,12 @@ moves it on by label (`sofa:next-<step>`):
 | Step | Result on the bead |
 | --- | --- |
 | `separate-defects` | `work_class` and `disposition`; a needed clarification opens a decision gate |
-| `dedupe` | `unique` continues; a duplicate is closed with a `duplicates` link and the original's ID (`bd reopen` undoes it); `unresolved` opens a gate |
+| `dedupe` | `unique` continues; a duplicate is closed with a `duplicates` link and the original's ID; `unresolved` opens a gate |
 | `classify` / `classify-indirect` | severity, risk, cost band and priority; `other` items close with their reason |
 | `define-done` | `design` and `done_criteria` (executable checks preferred) |
-| `plan-tasks` | child task beads with criteria, touchpoints and blocking links; ready tasks get `sofa:q-ready-for-implementation`, tasks needing approval get a gate |
+| `plan-tasks` | child task issues with criteria, touchpoints and blocking links; ready tasks get `sofa:q-ready-for-implementation`, tasks needing approval get a gate |
 
-Find the output with `bd list --label sofa:q-ready-for-implementation`. Defects stop at
+Find the output with `sofa report` (label `sofa:q-ready-for-implementation`). Defects stop at
 `reproduce`, which needs operator-supplied reproduction evidence and is not scheduled yet.
 
 The controller serves the step nearest to "ready for implementation" first, so
@@ -65,7 +65,7 @@ does not cancel the drain. Once a shutdown has begun, every other call — `shut
 `launch` or `status` — reports `shutdown in progress` instead of re-driving the
 drain or describing a half-shut-down system; a `status` while a launch is starting
 reports `launch in progress`. The controller answers `status` from a separate
-thread, so a step busy in a `bd` call or an inventory probe no longer looks
+thread, so a step busy in a store call or an inventory probe no longer looks
 unresponsive. `launch` reuses a matching running controller; an unhealthy
 controller or one using a different workflow is drained and replaced before a
 replacement starts.
@@ -77,13 +77,6 @@ slot. It never invents token counts or retries already-published work. This
 also recovers the old `unreconciled provider request` timeout on the next
 launch for a controller-owned, zero-cost local attempt; paid requests and
 unrelated ledger holds are not cleared.
-
-If Beads reports `503 db_unavailable` when publishing a saved result, the
-worker opens a fresh Beads service and retries publication once. A long model
-turn can outlive the managed Dolt proxy; retrying the old connection would
-keep targeting its retired port. The step transcript records
-`beads.publication_retry`. Neither this retry nor controller recovery calls
-the model again. A successful replay is reported as `step.completed`.
 
 An unavailable model is a **controller** problem, not an issue failure. Sofa
 checks the configured model before claiming planner work. If it disappears
@@ -147,7 +140,7 @@ On a fresh launch, Sofa renames the previous controller log to
 `<logfilename>.YYYY-MM-DD` (UTC), adding `.1`, `.2`, etc. if needed. The new
 log starts with a `controller.startup` banner: the installed Sofa code's SHA-256
 build ID, Linux kernel/distribution and architecture, Python, SQLite, PyYAML,
-Git, Beads, Dolt, OpenCode, and `unshare` versions. Unavailable diagnostic
+Git, OpenCode, and `unshare` versions. Unavailable diagnostic
 versions are reported as such. Symlinked paths and managed data locations are
 refused. A plain launch reuses a matching running controller without rotating its log;
 shut it down first to redirect them. A new launch without overrides uses the
@@ -155,7 +148,7 @@ defaults. Status remembers the most recent log destinations after shutdown.
 
 `-v`/`--verbose` sends startup progress to stderr; successful launch JSON
 stays on stdout. Failed startup reports the blocking check on stderr and
-cleans up its own controller and any project Dolt service it woke, not a
+cleans up its own controller, not a
 pre-existing service or the external model server.
 
 `sofa status .` reports `log` (controller activity), `step_logs` (attempt files),
@@ -205,7 +198,7 @@ controller archives, transcripts or retrospectives.
 | `~/devtools/libexec/sofa/` | CLI implementation and private Python dependencies |
 | `~/devtools/share/sofa/` | Workflow templates, skills, model defaults and vocabularies |
 | `<project>/.sofa/project.json` | Project settings; can be committed. `init` never stages or commits files. |
-| `<project>/.beads/dolt/` | Project-owned Beads issue database |
+| `<project>/.sofa/issues/` | Project-owned ottoman issue store |
 | `$XDG_STATE_HOME/sofa/projects/<id>/` | Operator-approved endpoint, ledger, worktrees, traces and log; defaults under `~/.local/state` |
 
 In the project config, `workflow` can be `shared:chufu-intake.json` or a JSON
@@ -296,7 +289,7 @@ and relaunch to apply it.
 
 On Linux, run `python3 src/install/install.py --prefix "$HOME/devtools"` from the Sofa
 source tree using Python 3.10+ with [PyYAML](requirements.txt). Put the
-prefix's `bin` on `PATH`. The controller requires Git, Beads/Dolt, `unshare`
+prefix's `bin` on `PATH`. The controller requires Git, `unshare`
 with user/PID namespaces, and OpenCode for model workflows. Offline source
 inspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),
 `prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer
