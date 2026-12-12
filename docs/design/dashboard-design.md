@@ -38,9 +38,10 @@ Three routes, all `GET`, all read-only.
 | `/api/snapshot` | JSON: report summary, controller status, item counts | `report.build`, `status` |
 | `/transcript` | JSON: one step transcript by id | ledger step records |
 
-`/` is the only HTML route and it holds no data of its own. `/api/snapshot`
-is the whole state in one response so the page needs a single poll. Any other
-path answers `404`; there is no catch-all and no route that accepts a body.
+The root route is the only HTML route and it holds no data of its own. The
+snapshot route is the whole state in one response so the page needs a single
+poll. Any other path answers `404`; there is no catch-all and no route that
+accepts a body.
 
 ## Serving
 
@@ -60,24 +61,25 @@ use is a startup error, not a reason to bind elsewhere.
   sandbox paths are excluded at the projection step, and a field is only
   rendered if it is on that allow-list. Logs carry route and status code, not
   payloads.
-- **transcript confinement.** `/transcript` resolves an id against the ledger
-  and serves only the record the ledger returns for it. It never accepts a
-  path, and it never joins a caller-supplied string onto a directory. An id
-  that the ledger does not hold — including `../` and absolute paths — is
-  `404`. Transcript output is confined to the workspace root; anything that
-  resolves outside it is refused.
+- **transcript confinement.** The transcript route resolves an id against the
+  ledger and serves only the record the ledger returns for it. It never
+  accepts a path, and it never joins a caller-supplied string onto a
+  directory. An id that the ledger does not hold — including `../` and
+  absolute paths — is `404`. Transcript output is confined to the workspace
+  root; anything that resolves outside it is refused.
 - **no execution.** The dashboard runs no command and starts no process from
   request data. It reads state and renders it.
 
 ## Contract checklist
 
 The elements below are one contract. Dropping any of them is a new design,
-not an edit.
+not an edit. Each element is stated once, in its own section above, so one
+edit cannot leave a stale duplicate behind.
 
-- reused read paths: `src/sofa/report.py`, `src/sofa/controller.py`, `src/diwan/__init__.py`
-- routes: `/`, `/api/snapshot`, `/transcript`
-- serving: loopback-only `127.0.0.1`
-- threat limits: no writes, no secrets, transcript confinement, no execution
+- reused read paths: the three modules listed under "Reused read paths"
+- routes: the three rows of the route table above
+- serving: the loopback-only binding stated under "Serving"
+- threat limits: the four bullets under "Threat limits"
 
 ## Non-goals
 
@@ -90,3 +92,21 @@ that would need a write path is a separate design.
 The dashboard is additive: a new module plus a static asset. Removing the
 module restores the prior state, because no persisted format and no existing
 read path changes.
+
+## Contract tests
+
+Two guard files pin the checklist above, so a later edit that drops a promised
+element fails a test instead of passing silently. The registered guard is
+protected: this task does not edit it, and widening its pins belongs to the
+protect-tests step. The second guard pins the root route table row verbatim, because a bare
+`/` needle would also match `/api/snapshot` and so pin nothing; that row
+needle fails the moment the root route is dropped.
+
+- `tests/sofa/test_dashboard_design_guard.py` pins the three module paths, the
+  two JSON routes, the loopback binding, and two of the threat limits.
+- `tests/sofa/test_dashboard_design_needles_guard.py` pins the remaining route
+  table row and the remaining threat-limit bullets.
+
+Each pin is a literal substring of this document; rewording a pinned element
+means updating its guard in the same change. Design still precedes
+implementation: both guards read this document and nothing else.
