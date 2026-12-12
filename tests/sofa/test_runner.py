@@ -1433,3 +1433,77 @@ class ContextTokensGuard(unittest.TestCase):
         self.assertIn("refused", readme)
 
 
+class PlannerContextTokenRefusalTests(unittest.TestCase):
+    # The two failure branches C4 promises: an unusable timing file and a bad route setting both fail closed
+    # with a Refused naming what is wrong, before ledger.admit, so no run row and no reservation exist.
+    def test_unreadable_timing_file_is_a_refusal_naming_the_model(self):
+        # Guard for the file branch: a missing or unparsable planner-timing.json becomes a Refused naming the
+        # model, not a raw OSError/ValueError, and a bool entry is not a positive integer window.
+        from sofa import project_config
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            with patch.object(project_config, "MODELS", folder):
+                with self.assertRaisesRegex(Refused, "alias-a"):
+                    project_config.context_tokens("alias-a")
+            (folder / "planner-timing.json").write_text("{not json", encoding="utf-8")
+            with patch.object(project_config, "MODELS", folder):
+                with self.assertRaisesRegex(Refused, "alias-a"):
+                    project_config.context_tokens("alias-a")
+            (folder / "planner-timing.json").write_text(
+                json.dumps({"alias-a": {"timeout": 600, "context_tokens": True}}), encoding="utf-8")
+            with patch.object(project_config, "MODELS", folder):
+                with self.assertRaisesRegex(Refused, "alias-a"):
+                    project_config.context_tokens("alias-a")
+
+    def test_a_non_positive_settings_window_is_refused_by_the_route_builder(self):
+        # Guard for the runner branch: settings carrying a bad context_tokens are a Refused naming the value,
+        # so a caller outside plan() cannot put a bogus window on the strata route.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile()
+        for bad in (0, -5, True, "131072", 1.5):
+            with self.subTest(context_tokens=bad), self.assertRaisesRegex(Refused, "positive integer"):
+                bundle_for_step(_planning_settings(bad), p, versions, "fixture",
+                                lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+
+
+class PlannerSettingsContextTokensTests(unittest.TestCase):
+    # C4 end to end: the settings plan() builds for the strata route take context_tokens from
+    # planner-timing.json's entry for op["model"], so dropping that hop leaves the route without one.
+    def test_planner_settings_carry_the_alias_window_onto_the_strata_route(self):
+        from sofa import project_config
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.project_planner import planner_settings
+        from sofa.runner import bundle_for_step
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            (folder / "planner-timing.json").write_text(json.dumps({
+                "alias-a": {"timeout": 600, "context_tokens": 131072},
+                "alias-b": {"timeout": 600, "context_tokens": 65536}}), encoding="utf-8")
+            with patch.object(project_config, "MODELS", folder):
+                self.assertEqual(planner_settings({"model": "alias-a", "timeout": 600})["context_tokens"], 131072)
+                self.assertEqual(planner_settings({"model": "alias-b", "timeout": 600})["context_tokens"], 65536)
+                with self.assertRaisesRegex(Refused, "alias-missing"):
+                    planner_settings({"model": "alias-missing", "timeout": 600})
+                settings = planner_settings({"model": "alias-a", "timeout": 600})
+                p, versions = load_profile()
+                bundle = bundle_for_step(settings, p, versions, "fixture",
+                                         lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                         process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+        route, = bundle["routes"]
+        self.assertEqual(route["context_tokens"], 131072)
+
+
+def _planning_settings(context_tokens):
+    return dict(strata_model="alias-a", context_tokens=context_tokens, planner_rates={"input": 0, "output": 0},
+                copilot_variants={},
+                budget_classes={name: dict(tokens=1024, usd=0) for name in ("minimal", "standard", "generous")},
+                host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
+                                 min_free_disk_bytes=0),
+                step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
+
+

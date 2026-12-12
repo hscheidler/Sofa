@@ -327,6 +327,28 @@ def main():
         raise
 
 
+def planner_settings(op):
+    """The frozen settings the strata route is built from, resolved before any ledger admission.
+
+    `context_tokens` comes from planner-timing.json's entry for the route's own model, so an alias with no
+    positive integer window is refused by name here — before dispatch reaches ledger.admit, so no run row and
+    no reservation is created — and two variants of one provider keep their own window. A separate function so
+    the file-to-route hop can be driven by a test without a live planning run.
+    """
+    return dict(strata_model=op["model"], context_tokens=context_tokens(op["model"]), copilot_variants={},
+                step_timeout=str(op["timeout"])+"s", gate_timeout="7d", recent_closed_window="30d",
+                diagnostic_task_limit=3,
+                # The planner route the operator approved. The ledger reserves its declared per-token rates
+                # and settles the actual cost: 0 for a free local route, real USD for a metered hosted one.
+                planner_rates=dict(input=op.get("input_usd_per_token", 0), output=op.get("output_usd_per_token", 0)),
+                # Every research round resends the whole conversation, so size each class to its iteration
+                # cap (8/16/24) at the 128K context; a metered step's USD reserve must cover its worst case.
+                budget_classes=reserve_classes(op, (op.get("input_usd_per_token", 0),
+                                                    op.get("output_usd_per_token", 0))),
+                host_limits=dict(cpu=1, memory_bytes=64<<20, workspace_bytes=64<<20,
+                                 min_free_memory_bytes=128<<20, min_free_disk_bytes=256<<20))
+
+
 def plan(repo, private, log, path):
     process, step = os.environ["SOFA_STEP"].split(".", 1)
     if process in ("implement", "validate-and-merge") or (process, step) == ("internal-defect", "reproduce"):
@@ -352,18 +374,7 @@ def plan(repo, private, log, path):
             raise Refused("skill or vocabulary changed during dispatch")
         return data.decode("utf-8-sig")
 
-    settings = dict(strata_model=op["model"], context_tokens=context_tokens(op["model"]), copilot_variants={},
-                    step_timeout=str(op["timeout"])+"s", gate_timeout="7d", recent_closed_window="30d",
-                    diagnostic_task_limit=3,
-                    # The planner route the operator approved. The ledger reserves its declared per-token rates
-                    # and settles the actual cost: 0 for a free local route, real USD for a metered hosted one.
-                    planner_rates=dict(input=op.get("input_usd_per_token", 0), output=op.get("output_usd_per_token", 0)),
-                    # Every research round resends the whole conversation, so size each class to its iteration
-                    # cap (8/16/24) at the 128K context; a metered step's USD reserve must cover its worst case.
-                    budget_classes=reserve_classes(op, (op.get("input_usd_per_token", 0),
-                                                        op.get("output_usd_per_token", 0))),
-                    host_limits=dict(cpu=1, memory_bytes=64<<20, workspace_bytes=64<<20,
-                                     min_free_memory_bytes=128<<20, min_free_disk_bytes=256<<20))
+    settings = planner_settings(op)
     bundle = bundle_for_step(settings, p, versions, stamp, pinned, process, step, op["owner"])
     if deployment := op.get("deployment"):
         route, = bundle["routes"]

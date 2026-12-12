@@ -159,8 +159,14 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     rates = settings.get("planner_rates", {})
     strata = dict(provider="strata", model=settings["strata_model"], version=settings["strata_model"],
                   options={}, input_usd_per_token=rates.get("input", 0), output_usd_per_token=rates.get("output", 0),
-                  max_output_tokens=budget["tokens"],
-                  **({"context_tokens": settings["context_tokens"]} if "context_tokens" in settings else {}))
+                  max_output_tokens=budget["tokens"])
+    # The alias's declared context window, resolved from planner-timing.json by the caller: a route attribute
+    # only, never the step token budget and not part of identity(provider/model/version/options).
+    window = settings.get("context_tokens")
+    if window is not None:
+        if type(window) is not int or window <= 0:
+            raise Refused(f"context_tokens must be a positive integer, got {window!r}")
+        strata["context_tokens"] = window
     src = p.get("source") or {}
     return {"step": step, "next": next_step, "queue": proc["in"], "process": proc["name"],
             "source_path": src.get("path") or (p.get("import") or {}).get("source") or "internal",

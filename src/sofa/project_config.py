@@ -314,14 +314,18 @@ def context_tokens(model):
     caller builds the route from it, so no run row and no reservation is created for an undeclared model.
     """
     from diwan import Refused
-    path = local_file(MODELS, "planner-timing.json")
-    rows = read_json(path)
+    try:
+        path = local_file(MODELS, "planner-timing.json")
+        rows = read_json(path)
+    except (OSError, ValueError) as exc:
+        # A missing, linked or unparsable timing file is the same refusal as a missing alias: no route exists for
+        # an undeclared model, so nothing may reach ledger.admit and no budget may be reserved.
+        raise Refused(f"planner-timing.json is unreadable for {model}: {exc}") from exc
     entry = rows.get(model) if isinstance(rows, dict) else None
     value = entry.get("context_tokens") if isinstance(entry, dict) else None
     if type(value) is not int or value <= 0:
         raise Refused(f"planner-timing.json needs a positive integer context_tokens for {model}: {path}")
     return value
-
 
 
 def initialize_config(repo, choice=None):
