@@ -15,6 +15,10 @@ from diwan import Refused
 
 KEY_URL = "https://openrouter.ai/api/v1/key"
 TIMEOUT = 10
+# Poll cadence by predicted time-to-exhaustion: a day or more left reads hourly, an hour or less every minute.
+MAX_INTERVAL = 3600
+MID_INTERVAL = 300
+MIN_INTERVAL = 60
 
 
 def credential(binding):
@@ -49,6 +53,26 @@ def from_gateway(binding=None):
     if not binding.get("env_file"):
         raise Refused("the gateway binding carries no env file for the provider key")
     return remaining(credential(binding))
+
+
+def interval(remaining_usd, previous, *, now):
+    """Seconds until the next provider read, from the depletion rate since `previous`.
+
+    Closer to empty means read more often. `previous` is (remaining_usd, read_at) of the last read; a day or
+    more left polls hourly, an hour or less every minute, in between every five minutes. With no usable rate
+    (first read, no change) poll at the slow end: the local cap and the 402 signal cover the fast end."""
+    if previous is None or remaining_usd is None or previous[0] is None:
+        return MAX_INTERVAL
+    elapsed = now - previous[1]
+    spent = previous[0] - remaining_usd
+    if elapsed <= 0 or spent <= 0:
+        return MAX_INTERVAL
+    left = remaining_usd / (spent / elapsed)
+    if left > 86400:
+        return MAX_INTERVAL
+    if left > 3600:
+        return MID_INTERVAL
+    return MIN_INTERVAL
 
 
 def cache_path(repo):

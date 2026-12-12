@@ -46,5 +46,24 @@ class RemainingTests(unittest.TestCase):
                 provider_budget.remaining("sk-or-test")
 
 
+class IntervalTests(unittest.TestCase):
+    """The read cadence follows the predicted time left: closer to empty, read more often."""
+
+    def test_the_interval_follows_the_predicted_time_left(self):
+        # A rate of 0.01 USD/s, so time left = remaining / 0.01.
+        self.assertEqual(provider_budget.interval(2000.0, (2001.0, 0.0), now=100.0),
+                         provider_budget.MAX_INTERVAL)   # ~55 h left
+        self.assertEqual(provider_budget.interval(500.0, (501.0, 0.0), now=100.0),
+                         provider_budget.MID_INTERVAL)   # ~14 h left
+        self.assertEqual(provider_budget.interval(30.0, (31.0, 0.0), now=100.0),
+                         provider_budget.MIN_INTERVAL)   # ~50 min left
+
+    def test_no_usable_rate_polls_at_the_slow_end(self):
+        self.assertEqual(provider_budget.interval(30.0, None, now=1.0), provider_budget.MAX_INTERVAL)
+        self.assertEqual(provider_budget.interval(30.0, (30.0, 0.0), now=100.0),  # no change yet
+                         provider_budget.MAX_INTERVAL)
+        self.assertEqual(provider_budget.interval(None, (30.0, 0.0), now=100.0), provider_budget.MAX_INTERVAL)
+
+
 if __name__ == "__main__":
     unittest.main()

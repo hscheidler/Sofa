@@ -595,6 +595,14 @@ class Ledger:
         with self.transaction() as db:
             return [dict(row) for row in db.execute("SELECT * FROM requests WHERE run=? ORDER BY rowid", (run,))]
 
+    def remaining(self):
+        """(soft_usd, hard_usd) left in the period after settled spend."""
+        with self.transaction() as db:
+            soft, hard, period = db.execute("SELECT soft,hard,period FROM pool").fetchone()
+            spent, = db.execute("SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run "
+                                "WHERE period=?", (period,)).fetchone()
+        return (soft - spent) / 10**12, (hard - spent) / 10**12
+
 
 def report(path, run=None):
     from contextlib import closing

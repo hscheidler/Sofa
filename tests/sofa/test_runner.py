@@ -1198,3 +1198,23 @@ class PlanningMeteringTests(unittest.TestCase):
         # The dearest worst case (the whole token budget billed at the output rate) fits the reserve.
         self.assertTrue(self.ledger.begin_request(run, route, 1, bundle["tokens"] - 1))
 
+
+class LedgerRemainingTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.ledger = Ledger.create(Path(tmp.name) / "ledger.sqlite", 1, 2)
+        self.addCleanup(self.ledger.close)
+        self.route = {"provider": "strata", "model": "m", "version": "m", "options": {},
+                      "input_usd_per_token": 1e-6, "output_usd_per_token": 2e-6, "max_output_tokens": 100}
+
+    def test_remaining_is_the_pool_cap_less_settled_spend(self):
+        self.assertEqual(self.ledger.remaining(), (1.0, 2.0))
+        run = self.ledger.admit([{"item": "i", "family": "i", "step": "s", "routes": [self.route],
+                                  "reserve_usd": 0.5, "tokens": 1000, "iterations": 1}])
+        request = self.ledger.begin_request(run, self.route, 10, 5)
+        self.ledger.settle(request, "receipt-remaining", self.route, 10, 5)
+        soft, hard = self.ledger.remaining()
+        self.assertAlmostEqual(soft, 1.0 - 2e-5)   # 10*1e-6 + 5*2e-6 settled
+        self.assertAlmostEqual(hard, 2.0 - 2e-5)
+

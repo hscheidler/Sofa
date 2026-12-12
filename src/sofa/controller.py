@@ -582,9 +582,11 @@ class Controller:
         self.lock = threading.Lock()
         self.waiters = []
         self.listener = None
-        self.budget_at = 0.0          # when the cached provider budget was read
+        self.budget_at = 0.0          # when the cached provider budget must be read again
         self.budget_remaining = None  # OpenRouter remaining USD, or None when unreadable
+        self.budget_previous = None   # (remaining_usd, monotonic_read_at) for the depletion rate
         self.budget_blocked = False
+        self.budget_diverged = False
         # A previous controller may have been stopped with a step's request still in flight at the gateway.
         # Honour the recorded per-model hold so this one waits instead of claiming into the busy slot.
         try:
@@ -683,23 +685,47 @@ class Controller:
         activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))
 
     def provider_budget(self):
-        """The OpenRouter remaining credit, cached briefly. The provider is the budget authority: a local
-        dollar cap would drift from the key's real limit, which every OpenRouter model shares."""
+        """The OpenRouter remaining credit, cached on a cadence predicted from the depletion rate.
+
+        The provider is the hard ceiling on a key shared with other consumers; Sofa's own cap is the diwan
+        pool. Closer to empty reads more often, so the ceiling is fresh when it is about to bind."""
         now = time.monotonic()
         if now < self.budget_at:
             return self.budget_remaining
-        self.budget_at = now + 60
         try:
-            from .provider_budget import from_gateway, remember
+            from .provider_budget import from_gateway, interval, remember
             budget = from_gateway()
             self.budget_remaining = budget["remaining_usd"]
             remember(self.repo, budget)
+            seconds = interval(self.budget_remaining, self.budget_previous, now=now)
         except ERRORS as exc:
             # An unreadable budget must not stop the factory; the next step still fails loudly if the
             # provider really is out of credit.
             self.budget_remaining = None
+            seconds = 60
             activity("budget.unavailable", error=str(exc))
+        self.budget_previous = (self.budget_remaining, now)
+        self.budget_at = now + seconds
         return self.budget_remaining
+
+    def sofa_remaining(self):
+        """USD Sofa's own cap still allows, or None when the ledger is unreadable."""
+        try:
+            return Ledger(ledger_path(self.repo)).remaining()[1]
+        except (OSError, sqlite3.Error):
+            return None
+
+    def reconcile_budget(self, provider_remaining):
+        """Name it when the shared provider credit, not Sofa's own cap, is the binding constraint. The two
+        disagree by design — the key is shared and its usage counts other consumers — so the operator should
+        see which ceiling is in force instead of a silent behaviour change."""
+        sofa_remaining = self.sofa_remaining()
+        diverged = (provider_remaining is not None and sofa_remaining is not None
+                    and provider_remaining < sofa_remaining - 0.01)
+        if diverged and not self.budget_diverged:
+            activity("budget.diverged", provider_remaining_usd=provider_remaining,
+                     sofa_remaining_usd=sofa_remaining)
+        self.budget_diverged = diverged
 
     def enforce_daily_budgets(self):
         """Keep models with a spent daily free budget out of rotation until the UTC day rolls over."""
@@ -794,6 +820,7 @@ class Controller:
                 activity("budget.exhausted", provider="openrouter", remaining_usd=remaining)
             return
         self.budget_blocked = False
+        self.reconcile_budget(remaining)
         from .research import CLASSIFIERS as CLASSIFIERS_SET
         delivery_cap = self.max_workers
         for name, spec in self.ordered_steps():
