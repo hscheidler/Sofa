@@ -62,8 +62,9 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual([r["id"] for r in rows], ["r3", "r2"])   # newest first, limit honored
             self.assertEqual(set(rows[0]), {"id", "item", "step", "state",
                                             "timestamp", "error", "error_class"})
-            self.assertEqual(rows[0]["error_class"], "fatal")
+            self.assertEqual(rows[0]["error"], "")   # a done run carries no error
             self.assertEqual(rows[1]["error"], "Refused: claim changed")
+            self.assertEqual(rows[1]["error_class"], "fatal")
             with sqlite3.connect(str(path)) as check:    # the ledger is unchanged
                 self.assertEqual(check.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 3)
         # The report module keeps the read-only opener idiom (src/sofa/report.py:101);
