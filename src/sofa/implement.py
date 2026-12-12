@@ -25,7 +25,7 @@ from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
 from .project import serving
-from .project_config import ledger_path, load_workflow
+from .project_config import DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow
 from .runner import bundle_for_step, reserve_classes, result
 
 
@@ -305,9 +305,9 @@ class Worker:
             model = text(op.get("verifier_model"), "verifier model")
             need(model != op["model"], "the verifier must differ from the implementer")
             rates = (op.get("verifier_input_usd_per_token", 0), op.get("verifier_output_usd_per_token", 0))
-            # A reasoning verifier spends most of its budget before the answer; give it more head-room than the
-            # implementer so a long deliberation cannot truncate the JSON the step must return.
-            output = op.get("verifier_output", op["output"])
+            # A reasoning verifier spends most of its budget before the answer; default it above the
+            # implementer's cap so a long deliberation cannot truncate the JSON the step must return.
+            output = op.get("verifier_output") or max(op["output"], DEFAULT_VERIFIER_OUTPUT_TOKENS)
         else:
             model, rates = op["model"], (op.get("input_usd_per_token", 0), op.get("output_usd_per_token", 0))
             output = op["output"]

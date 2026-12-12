@@ -1,11 +1,11 @@
-"""Guards for the dashboard helpers: queue grouping, recent step-runs and the build() contract.
+"""Dashboard guards: the read-only report helpers and the dashboard core.
 
-Red-first: report.queue_groups and report.recent_runs do not exist yet (task
-sofa-b22abe8d1ad4b68500bf9a1d268425f6); the two cases that call them fail until the
-implementation lands. test_build_key_set_is_unchanged is green now and pins the
-promise that build()'s caller-visible key set does not change.
+The branch task sofa-b22abe8d ("Add read-only report helpers") guards report.queue_groups, report.recent_runs
+and the build() key set. The dashboard core (sofa-0647d04d) guards the sofa.dashboard module's contract. Both
+sides added a file named tests/sofa/test_dashboard.py, so the two test sets are merged here (add/add conflict).
 """
 import inspect
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -13,6 +13,15 @@ from pathlib import Path
 from unittest import mock
 
 from sofa import report
+
+_DASHBOARD = Path(__file__).resolve().parents[2] / "src" / "sofa" / "dashboard.py"
+
+_NETWORK = re.compile(r"socket|http\.server|bind\(|urlopen|requests\.")
+_WRITES = re.compile(
+    r"store\.(create|update|close)"
+    r"|sqlite3\.connect\((?![^)]*mode=ro)"
+    r"|\.write_text\(|\.write_bytes\("
+)
 
 
 class DashboardTests(unittest.TestCase):
@@ -106,6 +115,146 @@ class DashboardTests(unittest.TestCase):
                                      "completed", "tasks", "tasks_completed", "input_queues",
                                      "internal", "parked", "outputs", "failed", "ledger",
                                      "budget"})
+
+
+class _Issue:
+    """Issue protocol build consumes: a labels list and a metadata dict."""
+
+    def __init__(self, labels, metadata):
+        self.labels = labels
+        self.metadata = metadata
+
+
+class _FakeStore:
+    """Fake store: replays the given issues and counts list() calls."""
+
+    def __init__(self, issues):
+        self._issues = issues
+        self.list_calls = 0
+
+    def list(self):
+        self.list_calls += 1
+        return list(self._issues)
+
+
+def _build(store):
+    # Imported here, not at module scope: with ``sofa.dashboard`` absent each
+    # guard fails on its own case (C-backlog-grouping red-before proof) instead
+    # of the loader reporting a single import failure for the module.
+    from sofa.dashboard import build
+
+    return build(store, Path("ledger.jsonl"), Path("logs"), {"name": "chufu"})
+
+
+class BacklogTests(unittest.TestCase):
+    """Guards for the dashboard core; each comment names its criterion."""
+
+    def test_queue_count_comes_from_the_sofa_q_label(self):
+        # C-backlog-grouping: queue counted from the sofa:q- label.
+        store = _FakeStore(
+            [
+                _Issue(["sofa:q-backlog", "sofa:next-implement"], {}),
+                _Issue(["sofa:q-backlog"], {}),
+                _Issue(["sofa:q-ops"], {}),
+            ]
+        )
+        data = _build(store)
+        self.assertEqual(data["queues"], {"backlog": 2, "ops": 1})
+
+    def test_step_count_comes_from_the_sofa_next_label(self):
+        # C-backlog-grouping: step counted from the sofa:next- label.
+        store = _FakeStore(
+            [
+                _Issue(["sofa:q-backlog", "sofa:next-implement"], {}),
+                _Issue(["sofa:q-backlog", "sofa:next-review"], {}),
+            ]
+        )
+        data = _build(store)
+        self.assertEqual(data["steps"], {"implement": 1, "review": 1})
+
+    def test_step_pending_label_and_metadata_fallback_count_once(self):
+        # C-backlog-grouping: step-pending label wins and the metadata
+        # fallback must not count the same issue a second time.
+        store = _FakeStore(
+            [
+                _Issue(
+                    ["sofa:q-backlog", "sofa:step-pending"],
+                    {"sofa.next_step": "verify"},
+                )
+            ]
+        )
+        data = _build(store)
+        self.assertEqual(data["steps"], {"step-pending": 1})
+
+    def test_metadata_next_step_is_the_fallback_without_step_labels(self):
+        # C-backlog-grouping: metadata sofa.next_step is the last fallback.
+        store = _FakeStore(
+            [_Issue(["sofa:q-backlog"], {"sofa.next_step": "verify"})]
+        )
+        data = _build(store)
+        self.assertEqual(data["steps"], {"verify": 1})
+
+    def test_issues_are_read_once_via_store_list(self):
+        # C-backlog-grouping / C-readonly-diff: read issues exactly once.
+        store = _FakeStore([_Issue(["sofa:q-backlog"], {})])
+        _build(store)
+        self.assertEqual(store.list_calls, 1)
+
+    def test_dashboard_module_has_no_network_code(self):
+        # C-no-network: no socket, http.server, bind(, urlopen, requests.
+        source = _DASHBOARD.read_text(encoding="utf-8")
+        match = _NETWORK.search(source)
+        self.assertIsNone(match, "dashboard.py must not touch the network")
+
+    def test_dashboard_module_never_writes(self):
+        # C-readonly-diff: no store.create/update/close, no sqlite open
+        # without mode=ro, no Path.write_text/write_bytes.
+        source = _DASHBOARD.read_text(encoding="utf-8")
+        match = _WRITES.search(source)
+        self.assertIsNone(match, "dashboard.py must stay read-only")
+
+    def test_next_step_label_wins_over_step_pending_and_metadata(self):
+        # Finding 9101ff48: sofa:next- beats sofa:step-pending and the
+        # metadata fallback; the issue is counted once, under the next- step.
+        store = _FakeStore(
+            [
+                _Issue(
+                    ["sofa:q-backlog", "sofa:next-implement", "sofa:step-pending"],
+                    {"sofa.next_step": "verify"},
+                )
+            ]
+        )
+        data = _build(store)
+        self.assertEqual(data["steps"], {"implement": 1})
+        self.assertEqual(data["issues"], 1)
+
+    def test_render_prints_populated_tables(self):
+        # Finding 7535a87a: render() text output for a populated mapping.
+        from sofa.dashboard import render
+
+        data = {
+            "project": "chufu",
+            "queues": {"backlog": 2},
+            "steps": {"implement": 1},
+        }
+        text = render(data)
+        self.assertEqual(text.splitlines()[0], "Sofa dashboard: chufu")
+        self.assertIn("backlog", text)
+        self.assertIn("implement", text)
+        self.assertTrue(text.endswith("\n"), "render ends with a newline")
+        self.assertFalse(text.endswith("\n\n"), "render has no trailing blank line")
+        self.assertEqual(text, text.rstrip("\n") + "\n")
+
+    def test_render_reports_empty_counts_and_unknown_project(self):
+        # Finding 7535a87a: empty queues/steps branch and project fallback.
+        from sofa.dashboard import render
+
+        text = render({"project": None, "queues": {}, "steps": {}})
+        self.assertIn("Sofa dashboard: unknown", text)
+        self.assertIn("No queue counts.", text)
+        self.assertIn("No step counts.", text)
+        self.assertTrue(text.endswith("\n"))
+        self.assertFalse(text.endswith("\n\n"))
 
 
 if __name__ == "__main__":

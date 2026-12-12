@@ -159,13 +159,16 @@ class Store:
 
     # --- gates ---------------------------------------------------------------------------
     def manual_gate(self, waiter, question):
+        # A gate is a prerequisite of its waiter: the waiter carries the `blocks` link to the gate, so the ready
+        # query and every reader of an item's blocks edges sees the gate block the waiter until it resolves. The
+        # reverse direction (gate -> waiter) leaves the graph silently unblocked and no reader can find the gate.
         gate = self.tracker.create(title=question, type="gate")
-        self.tracker.link(gate["id"], waiter, "blocks")
+        self.tracker.link(waiter, gate["id"], "blocks")
         return _shape(gate)
 
     def gates_for(self, target):
-        return [_shape(gate) for gate in self.tracker.list(type="gate")
-                if {"type": "blocks", "target": target} in (gate.get("links") or [])]
+        wanted = {edge["target"] for edge in self.tracker.links(target) if edge.get("type") == "blocks"}
+        return [_shape(gate) for gate in self.tracker.list(type="gate") if gate["id"] in wanted]
 
     def resolve_gate(self, gate_id, reason=None):
         return _shape(self.tracker.close(gate_id, reason))
