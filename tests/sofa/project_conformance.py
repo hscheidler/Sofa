@@ -18,7 +18,8 @@ class ProjectInit(unittest.TestCase):
             home, repo = root/"home", root/"project with spaces"
             home.mkdir()
             repo.mkdir()
-            env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(home/".config"), "DO_NOT_TRACK": "1"}
+            env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(home/".config"),
+                   "XDG_STATE_HOME": str(home/"state"), "DO_NOT_TRACK": "1"}
             def run(*args, cwd=repo, check=True):
                 return subprocess.run(args, cwd=cwd, env=env, check=check, capture_output=True, text=True, timeout=120)
             def sofa(action, check=True):

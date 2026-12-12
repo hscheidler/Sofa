@@ -32,8 +32,11 @@ DEFAULT_OUTPUT_TOKENS = 32768
 
 def state_dir(repo):
     base = Path(os.environ.get("XDG_STATE_HOME", Path.home()/".local/state")).expanduser()
-    path = base / "sofa/projects" / hashlib.sha256(os.fsencode(repo)).hexdigest()
-    if not path.is_absolute() or path.resolve().is_relative_to(repo):
+    # Key by the canonical absolute path so "." or a trailing slash does not mint a second state directory for
+    # the same project; a project must have exactly one.
+    key = Path(repo).resolve()
+    path = base / "sofa/projects" / hashlib.sha256(os.fsencode(key)).hexdigest()
+    if not path.is_absolute() or path.resolve().is_relative_to(key):
         raise ValueError("operator state must be outside the project at an absolute path")
     return path
 
@@ -328,6 +331,23 @@ def context_tokens(model):
     return value
 
 
+def limit(label, default):
+    """A typed positive USD amount: a fresh binding has no default to accept.
+
+    Reuses `operator.positive`, the rule preflight applies to the written
+    bindings, so init cannot store a value preflight would reject.
+    """
+    answer = prompt(label, default)
+    from .operator import positive
+    try:
+        value = float(answer)
+    except ValueError:
+        value = 0.0
+    if not positive(value):
+        raise ValueError(f"{label}: expected a positive USD amount, got {answer!r}")
+    return value
+
+
 def initialize_config(repo, choice=None):
     folder = repo/".sofa"
     if folder.is_symlink():
@@ -418,14 +438,18 @@ def initialize_config(repo, choice=None):
     base, model = binding["base"], binding["model"]
     owner = prompt("Human decision owner", getpass.getuser())
     timing = read_json(local_file(MODELS, "planner-timing.json")).get(model, {})
-    if (private/"operator.json").exists():
-        previous = read_json(local_file(private, "operator.json"))
-        if (previous.get("base"), previous.get("model")) == (base, model):
-            timing = {**timing, **previous}
+    previous = read_json(local_file(private, "operator.json")) if (private/"operator.json").exists() else {}
+    carried = previous if (previous.get("base"), previous.get("model")) == (base, model) else {}
+    if carried:
+        timing = {**timing, **carried}
     timeout = int(prompt("Step timeout in seconds", timing.get("timeout", 300)))
     reserve = int(prompt("Seconds to keep for the final answer instead of research (0 disables reserve)",
                          min(timing.get("final_answer_reserve_seconds", 0), max(0, timeout-1))))
     validate_timing(timeout, reserve)
+    soft = limit("Soft budget limit in USD (warn when exceeded)", carried.get("soft_limit_usd", ""))
+    hard = limit("Hard budget limit in USD (stop before spend)", carried.get("hard_limit_usd", ""))
+    if soft > hard:
+        raise ValueError(f"soft budget limit {soft} exceeds hard budget limit {hard}")
     extra = classifier_deployments(declaration)
     pool = {}
     if extra:
@@ -454,6 +478,7 @@ def initialize_config(repo, choice=None):
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",
-                                             final_answer_reserve_seconds=reserve, **binding, **pool))
+                                             final_answer_reserve_seconds=reserve, soft_limit_usd=soft,
+                                             hard_limit_usd=hard, **binding, **pool))
     write_json(path, cfg)
     return path
