@@ -45,15 +45,26 @@ REPORT_CONTRACT = {
 
 
 def validate_report(value):
-    """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT."""
+    """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT.
+
+    A free-text field the model filled with a list or object is flattened to text (a small local classifier
+    often nests a free-text answer); an enum field and a missing field stay strict."""
     for name, fields in REPORT_CONTRACT.items():
         block = value.get(name)
         if not isinstance(block, dict):
             raise ValueError(f"incomplete {name}: expected an object")
         for key, allowed in fields.items():
-            if not isinstance(block.get(key), str):
+            field = block.get(key)
+            if not isinstance(field, str) and allowed is None and isinstance(field, (list, dict)):
+                try:
+                    # A nested list/object for a free-text field is flattened, not refused; the enum fields and
+                    # a missing or non-container value stay strict.
+                    block[key] = field = structured_text(field, f"{name}.{key}")
+                except Refused:
+                    field = None
+            if not isinstance(field, str):
                 raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
-            if allowed is not None and block[key] not in allowed:
+            if allowed is not None and field not in allowed:
                 raise ValueError(f"invalid {name}.{key}: expected one of {', '.join(allowed)}")
 
 

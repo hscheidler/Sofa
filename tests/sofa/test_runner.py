@@ -441,6 +441,9 @@ class AccountingTests(unittest.TestCase):
         value["retrospective"].update(notes="", extra="context")
         bundle = {"classes": ["enhancement"], "dispositions": ["assessed", "clarification-needed"]}
         self.assertEqual(result(json.dumps(value), bundle), answer())
+        nested = answer()
+        nested["handover"]["decided"] = ["chose A", "not B"]
+        self.assertEqual(result(json.dumps(nested), bundle)["handover"]["decided"], "chose A\nnot B")
         for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7),
                                     ("retrospective", "cheaper", "")):
             with self.subTest(key=key), patch.dict(value[block], {key: invalid}):
