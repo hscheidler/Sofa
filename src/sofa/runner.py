@@ -396,24 +396,28 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
     candidates = []
     for item in ready:
         meta = item["metadata"]["sofa"]
+        source = meta.get("source") if isinstance(meta.get("source"), dict) else {}
         if owned and (item["status"] != "in_progress" or item.get("assignee") != owned[1]
                       or "sofa:q-" + queue not in item["labels"]):
             raise Refused("lost controller claim")
-        if (meta["schema_version"] != 1 or meta.get("untrusted")
+        # A malformed or unauthored record must be refused by name, never crash the step: an operator-filed
+        # item without schema_version/source raised KeyError and burned its retries instead of being rejected.
+        if (meta.get("schema_version") != 1 or meta.get("untrusted")
                 or (meta.get("next_step") != bundle["step"] if planning else
                     meta.get("next_step") not in (None, "separate-defects"))
-                or meta["source"]["path"] != bundle["source_path"] or not item["title"] or not item["description"]):
+                or source.get("path") != bundle["source_path"] or not source.get("revision")
+                or not source.get("entry_sha256") or not item["title"] or not item["description"]):
             raise Refused("invalid trusted intake record: " + item["id"])
         candidates.append({**{k: bundle[k] for k in ("queue", "step", "process", "next", "version", "skill",
                                                       "skill_version", "tokens", "iterations", "source_path")},
                            "reserve_usd": bundle["reserve_usd"] if any(not zero_rate(r) for r in routes) else 0,
                            "priority": item["priority"], "item": item["id"], "family": item["id"],
                            "workspace": hashlib.sha256(item["id"].encode()).hexdigest()[:32],
-                           "base": meta["source"]["revision"], "routes": routes,
+                           "base": source["revision"], "routes": routes,
                            **({"classifier_slot": classifier_slot} if pooled else {}),
                            **({"claim_actor": owned[1]} if owned else {}),
                            **({"step_log": str(step_log)} if step_log is not None else {}),
-                           "source_version": meta["source"]["entry_sha256"],
+                           "source_version": source["entry_sha256"],
                            **({"input_version": hashlib.sha256(
                                encode(planning_input(meta)).encode()).hexdigest()} if planning else {}),
                            **({"policy": bundle["policy"]} if bundle.get("policy", {}).get("owner") else {})})
