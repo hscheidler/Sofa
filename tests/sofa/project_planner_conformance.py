@@ -299,12 +299,9 @@ class ProjectPlanner(unittest.TestCase):
                 ledger = Ledger(Path(status["log"]).parents[1]/"ledger.db")
                 from sofa.controller import request
                 inventories_before_outage = 0
-                run(cli, "launch", ".")
-                deadline = time.monotonic()+30
-                while (live := request(repo, "status"))["state"] == "running" and time.monotonic() < deadline:
-                    time.sleep(.15)
-                self.assertEqual((live["state"], live["active_steps"]), ("unhealthy", []))
-                self.assertIn("empty inventory", live["error"])
+                denied_launch = run(cli, "launch", ".", check=False)
+                self.assertNotEqual(denied_launch.returncode, 0)
+                self.assertIn("empty inventory", denied_launch.stderr)
                 after = read_issue(repo, iid)
                 self.assertEqual(after["status"], "open")
                 self.assertFalse(after.get("assignee"))
@@ -313,7 +310,6 @@ class ProjectPlanner(unittest.TestCase):
                     self.assertEqual(db.execute("SELECT count(*) FROM runs").fetchone()[0], 0)
                     self.assertEqual(db.execute("SELECT count(*) FROM requests").fetchone()[0], 0)
                 self.assertEqual(calls, [])
-                run(cli, "shutdown", ".", check=False)
                 inventories_before_outage = None
                 rid = ledger.admit([{**pin("separate-defects", item=iid, routes=[FREE], ceiling=0),
                                      "claim_actor": "sofa-project-controller", "process": "internal-intake"}])
