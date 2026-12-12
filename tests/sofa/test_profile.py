@@ -35,6 +35,28 @@ class ProfileTests(unittest.TestCase):
                      "imported-ktlo", "implement", "validate-and-merge"):
             self.assertIn(proc, resolved["processes"])
 
+    def test_sofa_workflow_is_selectable_by_init(self):
+        """`sofa init --workflow sofa` binds the Sofa-native selection (and its profile loads)."""
+        import tempfile
+        from unittest import mock
+
+        from sofa.project_config import initialize_config, load_workflow
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo, home = root / "repo", root / "home"
+            repo.mkdir()
+            home.mkdir()
+            answers = ["http://127.0.0.1:8080/v1", "1", "owner", "120", "15", "yes"]
+            with mock.patch.dict("os.environ", {"HOME": str(home), "XDG_STATE_HOME": str(home / "state")}), \
+                    mock.patch("sofa.project_config.shutil.which", return_value="/usr/bin/opencode"), \
+                    mock.patch("sofa.project_config.model_inventory", return_value={"local-model": {}}), \
+                    mock.patch("sofa.project_config.prompt", side_effect=answers):
+                initialize_config(repo, "sofa")
+            cfg, template, _shared = load_workflow(repo)
+            self.assertEqual(cfg["workflow"], "shared:sofa-native.json")
+            self.assertEqual(template["profile"], "sofa")
+
     def test_chufu_workflow_customizes_the_default_by_reference(self):
         resolved = resolve_workflow(EXAMPLES / "chufu-intake.json")
         self.assertEqual(resolved["profile"], "mvp")

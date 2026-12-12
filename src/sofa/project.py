@@ -103,11 +103,13 @@ def import_chufu(repo, env):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="sofa", description="Manage a project-owned Beads database and workflow.")
-    actions = parser.add_subparsers(dest="action", required=True, metavar="{init,import-chufu-todo,launch,shutdown,status}")
-    init = actions.add_parser("init", help="initialize project configuration and the local issue database")
+    parser = argparse.ArgumentParser(prog="sofa", description="Manage a project's issue store and workflow.")
+    actions = parser.add_subparsers(dest="action", required=True,
+                                    metavar="{init,import-chufu-todo,file,report,launch,shutdown,status}")
+    init = actions.add_parser("init", help="initialize project configuration and the local issue store")
     init.add_argument("project", type=Path)
-    init.add_argument("--workflow", choices=["chufu", "none"], help="select or reconfigure the project workflow")
+    init.add_argument("--workflow", choices=["sofa", "chufu", "none"],
+                      help="select or reconfigure the project workflow")
     actions.add_parser("import-chufu-todo", help="explicitly import Chufu's working TODO.md").add_argument(
         "project", type=Path)
     filing = actions.add_parser("file", help="file one trusted internal issue for intake")

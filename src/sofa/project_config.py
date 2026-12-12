@@ -19,6 +19,9 @@ SHARED = LIB.parents[1] / "share/sofa" if INSTALLED else LIB.parent
 WORKFLOWS = SHARED / "config" / "workflows"
 MODELS = SHARED / "config" / "models"
 CHUFU = "shared:chufu-intake.json"
+SOFA = "shared:sofa-native.json"
+# `sofa init` choices that bind a workflow: choice -> (shared workflow reference, process profile name).
+WORKFLOW_CHOICES = {"chufu": (CHUFU, "mvp"), "sofa": (SOFA, "sofa")}
 
 
 def state_dir(repo):
@@ -229,19 +232,21 @@ def initialize_config(repo, choice=None):
     default = "chufu" if repo == Path("/workspaces/b-tree") else "none"
     if choice is None:
         import sys
-        choice = prompt("Project workflow (chufu for local intake/planning, none to configure later)", default
+        choice = prompt("Project workflow (sofa to run Sofa on its own backlog, chufu for local "
+                        "intake/planning, none to configure later)", default
                         ) if sys.stdin.isatty() else default
-    if choice not in ("none", "chufu"):
-        raise ValueError("workflow must be chufu or none")
+    if choice not in ("none", *WORKFLOW_CHOICES):
+        raise ValueError("workflow must be sofa, chufu or none")
     if choice == "none":
         write_json(path, dict(workflow=None, skills={}, models={}))
         return path
+    workflow_ref, profile_name = WORKFLOW_CHOICES[choice]
 
     if not shutil.which("opencode"):
-        raise ValueError("Chufu planning requires opencode on PATH")
+        raise ValueError("Sofa planning requires opencode on PATH")
     from .profile import load_profile
-    load_profile()
-    local_file(WORKFLOWS, CHUFU.removeprefix("shared:"))
+    load_profile(name=profile_name)
+    local_file(WORKFLOWS, workflow_ref.removeprefix("shared:"))
     base = prompt("Local static model API base (no key)", "http://host.docker.internal:8080/v1").rstrip("/")
     models = sorted(model_inventory(base))
     if not models:
@@ -288,7 +293,7 @@ def initialize_config(repo, choice=None):
         if (private/"operator.json").exists():
             raise ValueError("operator binding exists but ledger is missing; restore it before running")
         Ledger.create(db, 1, 1)  # Positive pool required by the ledger; only zero-cost static routes are admitted.
-    cfg = dict(workflow=existing["workflow"] if reuse_workflow else CHUFU,
+    cfg = dict(workflow=existing["workflow"] if reuse_workflow else workflow_ref,
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(base=base, model=model, owner=owner, timeout=timeout,
                                              source_research="offline-read-only-history", final_answer_reserve_seconds=reserve,
