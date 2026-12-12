@@ -410,6 +410,12 @@ class AccountingTests(unittest.TestCase):
         bundle = {"classes": ["enhancement"], "dispositions": ["assessed"]}
         self.assertEqual(result(json.dumps(value), bundle), value)
         self.assertEqual(result("```json\n" + json.dumps(value, indent=2) + "\n```\n", bundle), value)
+        # A raw control character inside a string (a model writing a multi-line file body) must not fail the
+        # step: parse with strict=False rather than refusing a reply whose structure is otherwise valid.
+        multiline = answer()
+        multiline["evidence"] = "first line\nsecond line"
+        raw = json.dumps(multiline).replace("first line\\nsecond line", "first line\nsecond line")
+        self.assertEqual(result(raw, bundle)["evidence"], "first line\nsecond line")
         for text in ("private prose instead of a classification", "[]", "Here it is:\n```json\n{}\n```",
                      "```json\n{}\n``` and more"):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, "separate-defects: .*JSON object") as err:

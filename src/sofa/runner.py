@@ -287,7 +287,9 @@ def result(text, bundle):
     # A reply that is exactly one Markdown-fenced block is still one JSON object; any text around it is not.
     fenced = re.fullmatch(r"\s*```(?:json)?[ \t]*\n(.*?)\n[ \t]*```\s*", text, re.DOTALL)
     try:
-        value = json.loads(fenced[1] if fenced else text)
+        # strict=False lets a raw control character (an unescaped newline) inside a string through: a model
+        # writing a multi-line file body in an edit otherwise fails the step on a trivial encoding slip.
+        value = json.loads(fenced[1] if fenced else text, strict=False)
     except json.JSONDecodeError as exc:
         if "<tool_call" in text:
             raise ValueError(f"{step}: provider returned tool-call markup as final text, not a structured "
