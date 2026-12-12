@@ -1,6 +1,6 @@
 """Guard the configured unit-test discovery itself.
 
-The gate runs ``python -m unittest discover -s tests -p 'test_*.py'``. Two wrong
+The gate runs ``PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'``. Two wrong
 changes stay green under that command: a test module whose file name escapes the
 pattern silently drops out of the suite, and a collected module whose tests only
 a pytest-style runner would pick up collects zero cases. Sandbox helper scripts

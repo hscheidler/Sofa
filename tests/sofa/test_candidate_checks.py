@@ -16,7 +16,7 @@ class CheckPlanTests(unittest.TestCase):
                          [("lint", "python -m ruff check ."),
                           ("types", "python -m mypy src/sofa src/ottoman src/diwan"),
                           ("unit-tests",
-                           "python -m unittest discover -s tests -p 'test_*.py'")])
+                           "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'")])
         p, _ = load_profile(name="mvp")
         self.assertEqual(p["project"], "chufu")
         self.assertEqual(resolve_check_plan(p), [CHECKS[0], APPLICATION, CHECKS[1]])

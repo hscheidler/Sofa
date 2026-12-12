@@ -322,7 +322,7 @@ class Worker:
                                  "drop one.")
         if step == "reproduce":
             bundle["prompt"] += ("\nThe runner runs the project checks exactly as configured; the unit suite is "
-                                 "`python -m unittest discover -s tests -p 'test_*.py'`, so the test must be a "
+                                 "`PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`, so the test must be a "
                                  "unittest.TestCase in tests/test_*.py — a pytest-style free function is not "
                                  "collected. A test that is not collected, or that fails for a reason other than "
                                  "the reported symptom, is not a reproduction.")
