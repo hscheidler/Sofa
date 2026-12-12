@@ -55,10 +55,10 @@ class TrackerSearchGuards(unittest.TestCase):
         # cap=800); a changed limit or cap at the call site shifts these sizes.
         # Shape and _shown stay pinned by the existing test_dedupe_can_search
         # case in tests/sofa/test_runner.py.
-        pool = [row(f"row-{i}", "Flush WAL durability", "durable " * 900) for i in range(12)]
+        pool = [row(f"row-{i:02d}", "Flush WAL durability", "durable " * 900) for i in range(12)]
         context = {"_pool": pool, "_shown": set()}
         found = tracker_for(context)("durable")
-        self.assertEqual([r["id"] for r in found], [f"row-{i}" for i in range(8)])
+        self.assertEqual([r["id"] for r in found], [f"row-{i:02d}" for i in range(8)])
         self.assertTrue(all(len(r["description"]) <= 800 for r in found))
         self.assertEqual(set(found[0]), {"id", "title", "description"})
         self.assertEqual(context["_shown"], {r["id"] for r in found})
