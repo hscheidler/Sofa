@@ -62,8 +62,10 @@ class PlanningRules(unittest.TestCase):
 
     def test_design_may_arrive_as_an_object(self):
         out = checked_output({"step": "design", "policy": {}}, {"metadata": {"sofa": {}}},
-                             {"design": {"approach": "serve the existing read paths", "rejected": "a second store"}}, {})
-        self.assertEqual(out["design"], "approach: serve the existing read paths\nrejected: a second store")
+                             {"design": {"chosen": ["serve the existing read paths", "no new store"],
+                                         "rejected": "a daemon"}}, {})
+        self.assertEqual(out["design"],
+                         "chosen: serve the existing read paths\nchosen: no new store\nrejected: a daemon")
 
     def test_a_paraphrased_diagnostic_gap_binds_to_the_recorded_text(self):
         gap = "sofa status does not surface the model route per step"

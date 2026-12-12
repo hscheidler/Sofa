@@ -99,16 +99,19 @@ def text(value, field):
 
 
 def structured_text(value, field):
-    """A reasoning model often fills a field the contract asks to be one string as a list of evidence strings or
-    a small object of facets (a problem statement's observed/expected/gap, say). Accept str, list or one-level
-    object and join, so a real answer is not refused on the shape of the field it naturally fills."""
-    if isinstance(value, dict):
-        parts = [f"{key}: {part.strip()}" for key, part in value.items()
-                 if isinstance(part, str) and part.strip()]
-    elif isinstance(value, list):
-        parts = [part.strip() for part in value if isinstance(part, str) and part.strip()]
-    else:
-        return text(value, field)
+    """A reasoning model often fills a field the contract asks to be one string with nested structure: a list of
+    evidence strings, or an object of facets whose values are themselves lists (a design's chosen/rejected
+    lists, a problem statement's observed/expected/gap). Flatten the strings with their keys and join, so a real
+    answer is not refused on the shape of the field it naturally fills."""
+    def lines(node, prefix=""):
+        if isinstance(node, str):
+            return [prefix + node.strip()] if node.strip() else []
+        if isinstance(node, dict):
+            return [line for key, part in node.items() for line in lines(part, prefix + f"{key}: ")]
+        if isinstance(node, list):
+            return [line for part in node for line in lines(part, prefix)]
+        return []
+    parts = lines(value)
     need(parts, "missing text: " + field)
     return "\n".join(parts)
 
