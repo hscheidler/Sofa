@@ -527,6 +527,7 @@ class Worker:
     deadline: float
     retries: list
     process: subprocess.Popen | None = None
+    token: str | None = None
 
     def cancel(self):
         if self.process is not None and self.process.poll() is None:
@@ -687,7 +688,15 @@ class Controller:
                    if self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS)
 
     def keep_alive(self):
-        """The file store has no managed proxy to keep warm; nothing to do."""
+        """Extend each running step's lease, so a live owner is never reaped. The file store has no managed
+        proxy to keep warm; a crashed owner stops heartbeating and its claim expires and is recovered."""
+        store = _store(self.repo)
+        for worker in self.workers.values():
+            if worker.token:
+                try:
+                    store.heartbeat(worker.token)
+                except BeadsError:
+                    pass  # already reclaimed; the worker will report the lost claim
         self.awake_at = time.monotonic() + 20
 
     def advance(self, force=False):
@@ -784,7 +793,8 @@ class Controller:
             info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model,
                         mechanism="model" if model else "compute")
             worker = Worker(info, time.monotonic() + spec["timeout_seconds"],
-                            [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")])
+                            [l for l in issue.get("labels", []) if l.startswith(f"sofa:retry:{name}:")],
+                            token=(issue.get("lease") or {}).get("token"))
             with self.lock:
                 self.workers[issue["id"]] = worker
             activity("issue.claimed", **info, title=issue["title"])

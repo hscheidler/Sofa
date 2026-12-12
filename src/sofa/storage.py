@@ -12,6 +12,8 @@ from ottoman import IssueError, Tracker
 
 BeadsError = IssueError
 ACTOR = "sofa"
+# A claim is a lease: the owner heartbeats it while it works, and a reaper reclaims only an expired one.
+CLAIM_TTL = 3600
 
 
 def _shape(record):
@@ -129,10 +131,14 @@ class Beads:
     def _claim_first(self, actor, rows, priority):
         for row in rows:
             try:
-                return _shape(self.tracker.claim(actor, ttl=3600, labels=row.get("labels") or []))
+                return _shape(self.tracker.claim(actor, ttl=CLAIM_TTL, labels=row.get("labels") or []))
             except IssueError:
                 continue
         return None
+
+    def heartbeat(self, token, *, ttl=CLAIM_TTL):
+        """Extend a running step's lease, so a live owner is never reaped for being slow."""
+        return self.tracker.heartbeat(token, ttl=ttl)
 
     # --- gates ---------------------------------------------------------------------------
     def manual_gate(self, waiter, question):
