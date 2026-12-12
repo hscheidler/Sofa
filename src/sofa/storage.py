@@ -12,7 +12,8 @@ from ottoman import IssueError, Tracker
 
 BeadsError = IssueError
 ACTOR = "sofa"
-# A claim is a lease: the owner heartbeats it while it works, and a reaper reclaims only an expired one.
+# A claim is a lease owned by an actor. Reclaim is event-driven (launch releases every orphaned claim; a
+# killed step releases its own), so the lease expiry is only a backstop for a crash that never relaunches.
 CLAIM_TTL = 3600
 
 
