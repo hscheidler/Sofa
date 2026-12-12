@@ -175,8 +175,10 @@ def up(binding, *, force=False, wait=60):
     headers = auth_headers(binding)
     env = {**read_env_file(binding["env_file"]), "SOFA_GATEWAY_KEY": binding["master_key"]}
     config_path = gateway_home()/"litellm.yaml"
-    changed = write_config(config_path, build_config(binding), force=force)
-    if probe(binding["endpoint"], headers=headers) is not None:
+    running = probe(binding["endpoint"], headers=headers) is not None
+    # Rewriting a stopped gateway's config is safe; changing a running one is not (it keeps the old config).
+    changed = write_config(config_path, build_config(binding), force=force or not running)
+    if running:
         return {"endpoint": binding["endpoint"], "state": "running", "reused": True,
                 "config": str(config_path), "config_changed": changed}
     host, port = endpoint_parts(binding["endpoint"])
