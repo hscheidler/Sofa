@@ -151,9 +151,9 @@ class Experiment:
         self.control, self.worker, self.ledger = control, control.worker, control.ledger
         self.store, self.planner, self.checkout = self.worker.store, planner, Path(checkout).resolve(strict=True)
         instance = self.worker.state.parent
-        need(self.worker.state == instance/"state" and self.store.workspace == instance/"beads" and
+        need(self.worker.state == instance/"state" and self.store.workspace == instance/"issues" and
              not instance.is_relative_to(self.checkout) and not self.checkout.is_relative_to(instance),
-             "use a dedicated instance with sibling state and beads outside the checkout")
+             "use a dedicated instance with sibling state and issues outside the checkout")
         self.config = self.worker.state/"config"
         self.config.mkdir(mode=0o700, exist_ok=True)
         self.lock = self.config/"experiment.lock"

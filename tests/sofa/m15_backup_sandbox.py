@@ -51,9 +51,9 @@ with tempfile.TemporaryDirectory(prefix='fixture-', dir='.') as code:
 def instance(box, phase, media):
     packet = io.BytesIO()
     with zipfile.ZipFile(packet, "w") as z:
-        for name in ("backup", "ledger", "beads", "preview", "intake"):
+        for name in ("backup", "ledger", "issues", "preview", "intake"):
             z.write(ROOT / "sofa" / (name + ".py"), f"sofa/{name}.py")
-        for name in ("beads_conformance", "m15_backup_fixture"):
+        for name in ("store_conformance", "m15_backup_fixture"):
             z.write(ROOT / "tests" / (name + ".py"), f"tests/{name}.py")
         z.write(ROOT / "Project Configuration" / "process.mvp.yaml", "profile.yaml")
         z.writestr("policy.json", json.dumps(LIMITS))

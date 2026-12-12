@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from beads_conformance import CHECKOUT, REVISION, serving
+from store_conformance import CHECKOUT, REVISION, serving
 from sofa.gateway import Langfuse, LiteLLM
 from sofa.intake import import_records, proposals
 from diwan import Ledger, Refused, report

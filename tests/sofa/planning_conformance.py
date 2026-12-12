@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from beads_conformance import CHECKOUT, REVISION, serving
+from store_conformance import CHECKOUT, REVISION, serving
 from sofa.decisions import decide, offers, recover_projections, refill, tick
 from sofa.gateway import local_json
 from sofa.intake import proposals, import_records
@@ -56,7 +56,7 @@ class PlanningCase(unittest.TestCase):
         records = {r["metadata"]["sofa"]["source"]["line"]: r for r in proposals(snapshot, REVISION)}
         with tempfile.TemporaryDirectory(prefix="sofa-m13-") as tmp:
             root = Path(tmp)
-            repo, state, token, home = (root/n for n in ("beads", "state", "token", "home"))
+            repo, state, token, home = (root/n for n in ("issues", "state", "token", "home"))
             for d in (repo, state, home):
                 d.mkdir()
             token.touch(mode=0o600)

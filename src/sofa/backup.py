@@ -1,6 +1,6 @@
 """Cold Chufu recovery points. Call only with private, quiesced experiment state.
 
-The native store lives in instance/beads; instance/state contains the ledger and
+The native store lives in instance/issues; instance/state contains the ledger and
 credential-free experiment payload. HOME, tokens and client configuration are
 provisioned separately. Neither this module nor restore starts a dispatcher.
 """
@@ -162,7 +162,7 @@ def observe(instance):
     """Stable entity evidence for a quiesced point or a separately witnessed high-water mark."""
     instance = _root(instance)
     state = _root(instance / "state")
-    repo = _root(instance / "beads")
+    repo = _root(instance / "issues")
     records = {}
     for path in sorted((repo / ".sofa").rglob("*")):
         if path.is_file():
@@ -191,7 +191,7 @@ def snapshot(instance, stage, *, prefix):
     """Take a point in new private staging. Caller stops all writers, including human clients."""
     instance = _root(instance)
     stage = _fresh_stage(stage, instance)
-    state, repo = instance / "state", instance / "beads"
+    state, repo = instance / "state", instance / "issues"
     _managed(repo, prefix)
     before = observe(instance)
     native = stage / "native"
@@ -277,7 +277,7 @@ def restore(archive, expected_sha256, instance, stage, policy, *, later=None):
     if key not in sealed.holds() or _ledger_info(stage / "state" / "ledger.db")["db"] != point["sealed_db"]:
         raise Refused("invalid sealed ledger")
     instance.mkdir(mode=0o700)
-    repo = instance / "beads"
+    repo = instance / "issues"
     init_store(repo, point["prefix"])
     subprocess.run(["git", "-C", str(repo), "fetch", str(stage / "native" / "tracker.bundle"),
                     "+refs/*:refs/*"], stdout=subprocess.DEVNULL, check=True, timeout=120)
@@ -371,7 +371,7 @@ def _sweep(instance, policy, backup_sizes, last_backup, now, ledger):
                 kind = "logs" if top.name in ("logs", "traces") or path.suffix == ".log" else "artifacts"
                 protected[kind] += path.stat().st_size
     with ledger.transaction() as db:
-        repo = instance / "beads"
+        repo = instance / "issues"
         _managed(repo, None)
         for kind, key in (("logs", "log"), ("artifacts", "artifact")):
             cap, age = caps[key], seconds(policy, key + "_retention")

@@ -135,7 +135,7 @@ if sys.argv[1] == "_controller":
                 header = json.loads(out.read_text().splitlines()[0])
                 self.assertEqual(header["event"], "controller.startup")
                 self.assertRegex(header["versions"]["sofa"], r"^sha256:[a-f0-9]{64}$")
-                for name, cmd in (("dolt", ["dolt", "version"]), ("beads", ["bd", "--version"]),
+                for name, cmd in (("dolt", ["dolt", "version"]), ("issues", ["bd", "--version"]),
                                   ("opencode", ["opencode", "--version"]), ("git", ["git", "--version"])):
                     self.assertEqual(header["versions"][name], run(*cmd).stdout.strip())
                 self.assertEqual(header["versions"]["linux"], os.uname().release)

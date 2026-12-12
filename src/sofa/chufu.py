@@ -88,7 +88,7 @@ def main():
     init = sub.add_parser("init", help="create once; never use to resume")
     for limit in ("soft", "hard"):
         init.add_argument("--" + limit, required=True, help="operator-approved budget in USD")
-    sub.add_parser("import-todo").add_argument("--beads", required=True)
+    sub.add_parser("import-todo").add_argument("--issues", required=True)
     check = sub.add_parser("check-base", help="compile and run the unchanged-base application and suite checks")
     check.add_argument("--timeout", required=True, type=int)
     check.add_argument("--allow-crc-skip", action="store_true")
@@ -101,7 +101,7 @@ def main():
     models.add_argument("--allow-crc-skip", action="store_true")
     for action in ("start", "run"):
         cmd = sub.add_parser(action)
-        cmd.add_argument("--beads", required=True)
+        cmd.add_argument("--issues", required=True)
         cmd.add_argument("--proxy", required=True, help="private numeric loopback origin")
         cmd.add_argument("--langfuse", required=True, help="trusted local Langfuse origin (keys in environment)")
         if action == "start":
@@ -114,7 +114,7 @@ def main():
     instance = a.instance.resolve()
     need(not instance.is_relative_to(CHECKOUT) and not CHECKOUT.is_relative_to(instance),
          "instance must be separate from the developer checkout")
-    state, beads = instance/"state", instance/"beads"
+    state, issues = instance/"state", instance/"issues"
     config, db = state/"config", state/"ledger.db"
     if a.action == "init":
         need(0 < units(a.soft) <= units(a.hard), "expected 0 < soft <= hard in USD")
@@ -124,7 +124,7 @@ def main():
         offline_catch(state, CHECKOUT/"build/_deps/catch2-src")
         Ledger.create(db, a.soft, a.hard)
         config.mkdir(mode=0o700)
-        init_store(beads, "sofa")
+        init_store(issues, "sofa")
         pin(instance/"client-token", secrets.token_hex(32).encode())
         pin(instance/"proxy-key", ("sk-" + secrets.token_hex(32)).encode())
         print(f"Created {instance} at {base}; no work imported or dispatched.")
@@ -145,7 +145,7 @@ def main():
         snapshot = (CHECKOUT/"TODO.md").read_bytes()
         records = proposals(snapshot, base)
         need(records, "no TODO entries to import")
-        store = Store(a.beads, instance/"client-token", beads)
+        store = Store(a.issues, instance/"client-token", issues)
         pin(config/"experiment-TODO.md", snapshot)
         counts = Counter(r["outcome"] for r in import_records(store, records))
         print(encode(dict(base=base, sha256=sha256(snapshot), entries=len(records), **counts)))
@@ -184,7 +184,7 @@ def main():
     check_models(bindings["backends"])
     rows, proxy = deployments(bindings)
     need(load_yaml((config/"litellm.yaml").read_bytes()) == proxy, "gateway configuration changed")
-    store = Store(a.beads, instance/"client-token", beads)
+    store = Store(a.issues, instance/"client-token", issues)
     gateway = LiteLLM(a.proxy, (instance/"proxy-key").read_text().strip(), None, rows,
                       bindings["delivery"]["implement"]["timeout"])
     served, _ = local_json(gateway.origin + "/v1/model/info", gateway.auth, None, 10)

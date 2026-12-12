@@ -62,7 +62,7 @@ class IntakeTests(unittest.TestCase):
         self.assertIn("--checkout", module)
 
         stderr = io.StringIO()
-        argv = ["intake", "--workspace", "store", "--endpoint", "http://beads",
+        argv = ["intake", "--workspace", "store", "--endpoint", "http://issues",
                 "--token-file", "token", "--all"]
         with patch.object(sys, "argv", argv), contextlib.redirect_stderr(stderr):
             with self.assertRaises(SystemExit) as raised:
@@ -125,7 +125,7 @@ class CheckoutValidationGuards(unittest.TestCase):
         missing = self.scratch / "no-such-checkout"
         code, text, run_calls = self.run_main(
             "--checkout", str(missing), "--workspace", "store",
-            "--endpoint", "http://beads", "--token-file", "token", "--all")
+            "--endpoint", "http://issues", "--token-file", "token", "--all")
         self.assertNotEqual(code, 0, text)
         self.assertIn("--checkout", text)
         self.assertIn(str(missing), text)
@@ -136,7 +136,7 @@ class CheckoutValidationGuards(unittest.TestCase):
         plain.write_text("not a directory")
         code, text, run_calls = self.run_main(
             "--checkout", str(plain), "--workspace", "store",
-            "--endpoint", "http://beads", "--token-file", "token", "--all")
+            "--endpoint", "http://issues", "--token-file", "token", "--all")
         self.assertNotEqual(code, 0, text)
         self.assertIn("--checkout", text)
         self.assertIn(str(plain), text)
@@ -145,7 +145,7 @@ class CheckoutValidationGuards(unittest.TestCase):
     def test_c3_non_git_directory_is_probed_then_refused_naming_flag(self):
         code, text, run_calls = self.run_main(
             "--checkout", str(self.scratch), "--workspace", "store",
-            "--endpoint", "http://beads", "--token-file", "token", "--all")
+            "--endpoint", "http://issues", "--token-file", "token", "--all")
         self.assertNotEqual(code, 0, text)
         self.assertIn("--checkout", text)
         self.assertIn(str(self.scratch), text)
@@ -161,7 +161,7 @@ class CheckoutValidationGuards(unittest.TestCase):
         missing = self.scratch / "nonexistent-checkout-xyz"
         code, text, run_calls = self.run_main(
             "--checkout", str(missing), "--workspace", "store",
-            "--endpoint", "http://beads", "--token-file", "token", "--all")
+            "--endpoint", "http://issues", "--token-file", "token", "--all")
         self.assertNotEqual(code, 0, text)
         self.assertIn("--checkout", text)
         self.assertIn(str(missing), text)
@@ -181,7 +181,7 @@ class CheckoutCauseAndProbeEnvironmentTests(unittest.TestCase):
         """Run the real entry point for one --checkout and return the delivered refusal text."""
         stderr = io.StringIO()
         argv = ["intake", "--checkout", str(checkout), "--workspace", "store",
-                "--endpoint", "http://beads", "--token-file", "token", "--all"]
+                "--endpoint", "http://issues", "--token-file", "token", "--all"]
         with patch.object(sys, "argv", argv), \
                 contextlib.redirect_stderr(stderr), \
                 patch.object(subprocess, "check_output", Mock(side_effect=AssertionError(
@@ -231,7 +231,7 @@ class CheckoutCauseAndProbeEnvironmentTests(unittest.TestCase):
 
             stderr = io.StringIO()
             argv = ["intake", "--checkout", str(blocked), "--workspace", "store",
-                    "--endpoint", "http://beads", "--token-file", "token", "--all"]
+                    "--endpoint", "http://issues", "--token-file", "token", "--all"]
             with patch.object(sys, "argv", argv), contextlib.redirect_stderr(stderr), \
                     patch.object(Path, "stat", denied), \
                     patch.object(subprocess, "check_output", Mock(side_effect=AssertionError(
@@ -257,7 +257,7 @@ class CheckoutCauseAndProbeEnvironmentTests(unittest.TestCase):
             checkout.mkdir()
             stderr = io.StringIO()
             argv = ["intake", "--checkout", str(checkout), "--workspace", "store",
-                    "--endpoint", "http://beads", "--token-file", "token", "--all"]
+                    "--endpoint", "http://issues", "--token-file", "token", "--all"]
             with patch.object(sys, "argv", argv), contextlib.redirect_stderr(stderr), \
                     patch.object(subprocess, "check_output", Mock(side_effect=AssertionError(
                         "subprocess.check_output ran before --checkout was validated"))), \

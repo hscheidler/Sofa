@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import delivery_conformance as fixture
-from beads_conformance import serving
+from store_conformance import serving
 from tests.sofa.planning_conformance import StepResults
 from sofa import candidate_checks
 from sofa.candidate_checks import REF, git, initialize
@@ -57,15 +57,15 @@ class InterruptedDelivery(unittest.TestCase):
         bundles = json.loads(Path("fixture.json").read_text())
         with tempfile.TemporaryDirectory(prefix="sofa-m15-runtime-", dir="/var/tmp") as temp:
             root = Path(temp)
-            src, beads, state, home = [root / v for v in ("source", "beads", "state", "home")]
-            for p in (src, beads, home):
+            src, issues, state, home = [root / v for v in ("source", "issues", "state", "home")]
+            for p in (src, issues, home):
                 p.mkdir()
             token = root / "token"
             token.touch(mode=0o600)
             token.write_text(secrets.token_hex(32))
             with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
                             BD_NON_INTERACTIVE="1", DO_NOT_TRACK="1"):
-                for p in (beads, src):
+                for p in (issues, src):
                     git(p, "init", "-q")
                     git(p, "config", "user.name", "Sofa fixture")
                     git(p, "config", "user.email", "fixture@localhost")
@@ -80,11 +80,11 @@ class InterruptedDelivery(unittest.TestCase):
                 base = git(src, "rev-parse", "HEAD")
                 repo = initialize(state, src, base)
                 def bd(*args):
-                    subprocess.run(["bd", "--sandbox", *args], cwd=beads, check=True, stdout=subprocess.DEVNULL)
+                    subprocess.run(["bd", "--sandbox", *args], cwd=issues, check=True, stdout=subprocess.DEVNULL)
                 bd("init", "--proxied-server", "--proxied-server-idle-timeout", "0", "--non-interactive",
                    "--skip-hooks", "--skip-agents", "-p", "sofa")
                 try:
-                    with serving(beads, token) as store:
+                    with serving(issues, token) as store:
                         db = state / "ledger.db"
                         ledger = Ledger.create(db, 1, 2)
                         charged = ledger.admit([pin(step="classify", item="synthetic-meter")])

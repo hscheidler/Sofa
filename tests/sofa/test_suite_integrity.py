@@ -104,7 +104,7 @@ def module_shape(path):
 # Scripts the sandbox runners execute directly. The configured discovery does
 # not collect them and they define no unittest cases.
 HELPERS = frozenset({
-    "beads_conformance.py",
+    "store_conformance.py",
     "controller_conformance.py",
     "delivery_conformance.py",
     "experiment_conformance.py",

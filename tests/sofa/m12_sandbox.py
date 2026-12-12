@@ -38,7 +38,7 @@ def sandbox_case(pattern, *, planning=False, delivery=False):
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as z:
         for file in [*(ROOT / "sofa").glob("*.py"),
-                     *(ROOT / "tests" / name for name in {"beads_conformance.py", "test_runner.py", pattern}
+                     *(ROOT / "tests" / name for name in {"store_conformance.py", "test_runner.py", pattern}
                        | ({"planning_conformance.py", "delivery_conformance.py"} if delivery else set()))]:
             z.write(file, file.relative_to(ROOT).as_posix())
         z.writestr("fixture.json", json.dumps(bundle))

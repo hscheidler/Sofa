@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from beads_conformance import serving
+from store_conformance import serving
 from delivery_conformance import PROJECT, edit
 from tests.sofa.planning_conformance import StepResults, rating
 from sofa.backup import init_store
@@ -29,7 +29,7 @@ class ExperimentCase(unittest.TestCase):
         bundles = bindings["delivery"]
         with tempfile.TemporaryDirectory(prefix="sofa-m16-", dir="/var/tmp") as tmp:
             root = Path(tmp)
-            home, beads, src, prepared, state = [root/n for n in ("home", "beads", "source", "prepared", "state")]
+            home, issues, src, prepared, state = [root/n for n in ("home", "issues", "source", "prepared", "state")]
             for p in (home, src, prepared):
                 p.mkdir()
             token = root/"client-token"
@@ -59,11 +59,11 @@ class ExperimentCase(unittest.TestCase):
                 # Operator layout: instance is separate from its source checkout.
                 instance = root/"instance"
                 instance.mkdir()
-                state, beads = instance/"state", instance/"beads"
+                state, issues = instance/"state", instance/"issues"
                 initialize(state, src, base)
-                init_store(beads, "sofa")
+                init_store(issues, "sofa")
                 try:
-                    with serving(beads, token) as store:
+                    with serving(issues, token) as store:
                         db = state/"ledger.db"
                         ledger = Ledger.create(db, 1, 2)
                         model = StepResults()
@@ -136,4 +136,4 @@ class ExperimentCase(unittest.TestCase):
                         with self.assertRaisesRegex(Refused, "candidate checks"):
                             summarize(point)
                 finally:
-                    subprocess.run(["bd", "--sandbox", "dolt", "stop"], cwd=beads, check=True)
+                    subprocess.run(["bd", "--sandbox", "dolt", "stop"], cwd=issues, check=True)

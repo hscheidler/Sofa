@@ -14,13 +14,13 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from beads_conformance import serving
+from store_conformance import serving
 from sofa.backup import changes, digest, init_store, observe, publish, raw_copy, restore, retain, snapshot
 from diwan import Ledger, Refused, report
 
 
 I = Path("/mnt/experiment")
-STATE, REPO = I / "state", I / "beads"
+STATE, REPO = I / "state", I / "issues"
 TREE = STATE / "task-fixture"
 DB = STATE / "ledger.db"
 CHECK = STATE / ("check-build-" + "a" * 32) / "report.json"
@@ -132,7 +132,7 @@ def seed():
     (TREE / "unit").write_text("after point\n")
     observed = observe(I)
     delta = changes(point["before"], observed)
-    T.assertEqual(delta["beads"], [item])
+    T.assertEqual(delta["issues"], [item])
     T.assertEqual(delta["requests"], [pending])
     T.assertIn("task-fixture/unit", delta["files"])
     later = dict(point=point["id"], observed=observed)
@@ -164,7 +164,7 @@ def run_restore():
     with T.assertRaisesRegex(Refused, "absent"):
         restore(archive, sha, I, "occupied-stage", LIMITS)
     T.assertEqual(result["later_changes"]["requests"], [src["pending"]])
-    T.assertEqual(result["later_changes"]["beads"], [src["item"]])
+    T.assertEqual(result["later_changes"]["issues"], [src["item"]])
     T.assertIn("task-fixture/unit", result["later_changes"]["files"])
     git = lambda *args: cmd(TREE, "git", *args)
     T.assertEqual(git("status", "--short"), "MM unit\n?? probe")

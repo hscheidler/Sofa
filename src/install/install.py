@@ -43,12 +43,8 @@ def package_files(source=SOURCE):
     return files
 
 
-def install(source, prefix, home=None, gateway=False):
-    """Write the CLI and its data under prefix, then link bd and dolt.
-
-    home is the directory whose .sofa/tools tree supplies bd and dolt, so a
-    caller can keep the run independent of host state; it defaults to the
-    invoking user's home directory.
+def install(source, prefix, gateway=False):
+    """Write the CLI and its data under prefix.
 
     gateway also creates the shared machine-level LiteLLM gateway venv; it
     needs network access, so it is opt-in and the default install stays offline.
@@ -116,7 +112,6 @@ def install(source, prefix, home=None, gateway=False):
         share / "config" / "models/planner-timing.json")
     put(source / "config" / "gateway" / "strata.yaml", share / "config" / "gateway/strata.yaml")
     put(Path(__file__).resolve().parent / "sofa", prefix / "bin/sofa", 0o755, lf=True)
-    link_tools(prefix, home)
     if gateway:
         install_gateway(prefix)
 
@@ -124,58 +119,6 @@ def install(source, prefix, home=None, gateway=False):
 def _note(message):
     """Write one diagnostic line to stderr; a skip never aborts the install."""
     print(f"install: {message}", file=sys.stderr)
-
-
-def _version_key(version):
-    """Return a sortable key for a version directory name such as 1.10.0."""
-    key = []
-    for part in version.split("."):
-        digits = "".join(ch for ch in part if ch.isdigit())
-        key.append(int(digits) if digits else -1)
-    return key
-
-
-def link_tools(prefix, home=None):
-    """Link the newest bd and dolt from <home>/.sofa/tools into <prefix>/bin."""
-    try:
-        base = Path(home).expanduser() if home is not None else Path.home()
-        root = (base.resolve() if home is not None else base) / ".sofa" / "tools"
-    except (OSError, RuntimeError) as exc:
-        _note(f"skipping bd/dolt links: no usable tool root ({exc})")
-        return
-    bin_dir = prefix / "bin"
-    for name in ("bd", "dolt"):
-        installed = root / name
-        try:
-            if not installed.is_dir():
-                continue
-            candidates = [d for d in installed.iterdir() if (d / name).is_file()]
-        except OSError as exc:
-            _note(f"skipping {name}: tool tree unreadable ({exc})")
-            continue
-        if not candidates:
-            continue
-        newest = max(candidates, key=lambda d: (_version_key(d.name), d.name))
-        target = newest / name
-        link = bin_dir / name
-        if link.is_symlink():
-            try:
-                if link.resolve() == target.resolve():
-                    continue
-            except (OSError, RuntimeError):
-                pass
-        elif link.exists():
-            _note(f"skipping {link}: exists and is not a symlink")
-            continue
-        try:
-            bin_dir.mkdir(parents=True, exist_ok=True)
-            staged = link.with_name(f".{link.name}.new")
-            if staged.is_symlink() or staged.exists():
-                staged.unlink()
-            staged.symlink_to(target)
-            os.replace(staged, link)
-        except OSError as exc:
-            _note(f"skipping {link}: link could not be written ({exc})")
 
 
 GATEWAY_REQUIREMENT = "litellm[proxy]>=1.113,<2"
