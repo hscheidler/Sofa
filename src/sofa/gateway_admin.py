@@ -130,6 +130,8 @@ def save_binding(binding):
     tmp = path.with_name("." + path.name + ".new")
     tmp.write_text(json.dumps(binding, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, path)
+    if os.name != "nt":
+        os.chmod(path, 0o600)  # the binding carries the gateway master key
     return path
 
 

@@ -45,6 +45,8 @@ class BindingTests(unittest.TestCase):
             gw.save_binding(binding)
             self.assertEqual(gw.load_binding(), binding)
             self.assertEqual(gw.binding_path(), Path(tmp) / "binding.json")
+            if os.name != "nt":
+                self.assertEqual(gw.binding_path().stat().st_mode & 0o777, 0o600)
 
     def test_missing_binding_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {"SOFA_GATEWAY_HOME": tmp}):
