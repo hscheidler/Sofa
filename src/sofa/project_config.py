@@ -38,6 +38,11 @@ def state_dir(repo):
     return path
 
 
+def ledger_path(repo):
+    """The project's accounting ledger, beside the issue store so project runtime state is project-local."""
+    return Path(repo) / ".sofa" / "ledger.db"
+
+
 def local_file(folder, name):
     if not isinstance(name, str) or not name or Path(name).is_absolute() or ".." in Path(name).parts:
         raise ValueError(f"invalid configuration resource: {name!r}")
@@ -384,7 +389,7 @@ def initialize_config(repo, choice=None):
         if missing := extra.keys() - inventory.keys():
             raise ValueError("classification gateway does not advertise: " + ", ".join(sorted(missing)))
     from diwan import Ledger
-    db = private/"ledger.db"
+    db = ledger_path(repo)
     if not db.exists():
         if (private/"operator.json").exists():
             raise ValueError("operator binding exists but ledger is missing; restore it before running")

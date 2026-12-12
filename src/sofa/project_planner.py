@@ -14,8 +14,8 @@ from diwan import Ledger, Refused, encode
 from .opencode import run_turn
 from .profile import ROOT, digest, load_profile, resource
 from .project import serving
-from .project_config import (classifier_deployments, classifier_headers, load_workflow, local_file, model_inventory,
-                             project_models, read_json, state_dir, validate_timing, write_json)
+from .project_config import (classifier_deployments, classifier_headers, ledger_path, load_workflow, local_file,
+                             model_inventory, project_models, read_json, state_dir, validate_timing, write_json)
 from .runner import answer_schema, bundle_for_step, dispatch
 from .research import RESEARCH_STEPS, check_sandbox
 
@@ -31,7 +31,7 @@ def bindings(repo, cfg, template):
         raise ValueError("project verifier differs from the approved binding; rerun init --workflow sofa")
     if classifier_deployments(models) != op.get("classifier_deployments", {}):
         raise ValueError("classification pool differs from approved binding; rerun init --workflow chufu")
-    if not (private/"ledger.db").is_file():
+    if not ledger_path(repo).is_file():
         raise ValueError("missing project ledger; restore it before launch")
     profile = template.get("profile") or template.get("planner")
     if not isinstance(profile, str) or not profile:
@@ -180,7 +180,7 @@ def check_model(op):
 
 
 def ledger_status(repo):
-    with closing(sqlite3.connect((state_dir(repo)/"ledger.db").as_uri()+"?mode=ro", uri=True)) as db:
+    with closing(sqlite3.connect((ledger_path(repo)).as_uri()+"?mode=ro", uri=True)) as db:
         paused, = db.execute("SELECT paused FROM pool").fetchone()
         active = [r[0] for r in db.execute("SELECT item FROM runs WHERE state NOT IN ('done','failed','cancelled')")]
         held = db.execute("SELECT key FROM holds LIMIT 1").fetchone()
@@ -365,7 +365,7 @@ def plan(repo, private, log, path):
     model = StaticModel(op, log, schema=answer_schema(bundle), research=research)
     serve_store = partial(serving, repo, os.environ)
     with serve_store() as store:
-        dispatch(Ledger(private/"ledger.db"), store, LocalTraces(private), model, bundle,
+        dispatch(Ledger(ledger_path(repo)), store, LocalTraces(private), model, bundle,
                  routes=bundle["routes"], output_cap=op.get("output"), checkout=repo, state=private,
                  transport=partial(run_turn, record=log), owned=(os.environ["SOFA_ISSUE_ID"], ACTOR), record=log,
                  step_log=path, research=research, reopen_store=serve_store, classifier_slot=slot)

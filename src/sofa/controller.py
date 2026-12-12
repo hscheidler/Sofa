@@ -25,7 +25,7 @@ from .activity import activity, controller_log, log_path, new_step_log, prepare_
 from .storage import BeadsError
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import WORKFLOWS, load_workflow, local_file, project_models, read_json, selection, state_dir, write_json
+from .project_config import WORKFLOWS, ledger_path, load_workflow, local_file, project_models, read_json, selection, state_dir, write_json
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -303,7 +303,7 @@ def reconcile_cursors(repo, env, steps):
 def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion", forced=False):
     if not any("queue" in s for s in steps.values()):
         return
-    ledger = Ledger(state_dir(repo)/"ledger.db")
+    ledger = Ledger(ledger_path(repo))
     with ledger.transaction() as db:
         query = "SELECT id,item,pin,state,report FROM runs WHERE state NOT IN ('done','failed','cancelled')"
         run = db.execute(query+" AND item=?", (active[0],)).fetchone() if active else db.execute(query).fetchone()
@@ -582,7 +582,7 @@ class Controller:
         seconds = 60
         if reset := reset_in_reason(reason):
             # The provider reported its daily budget as spent: treat the remaining budget as zero until the reset.
-            Ledger(state_dir(self.repo)/"ledger.db").exhaust_model(model, reset, reason)
+            Ledger(ledger_path(self.repo)).exhaust_model(model, reset, reason)
             seconds = max(seconds, reset - time.time())
         with self.lock:
             self.unavailable[model] = (time.monotonic()+seconds, reason)
@@ -590,7 +590,7 @@ class Controller:
 
     def enforce_daily_budgets(self):
         """Keep models with a spent daily free budget out of rotation until the UTC day rolls over."""
-        ledger = Ledger(state_dir(self.repo)/"ledger.db")
+        ledger = Ledger(ledger_path(self.repo))
         now = time.time()
         for model in self.pool_models:
             spent = ledger.exhausted_until(model, now)
@@ -613,7 +613,7 @@ class Controller:
         clear a reconciled unreconciled-request pause, and otherwise skip claiming, so the controller resumes on
         its own when the pause lifts instead of latching until a relaunch."""
         try:
-            ledger = Ledger(state_dir(self.repo) / "ledger.db")
+            ledger = Ledger(ledger_path(self.repo))
             if ledger.clear_reconciled_pause():
                 activity("ledger.recovered", reason="reconciled unreconciled-request pause cleared")
             paused = ledger.paused_reason()
@@ -951,7 +951,7 @@ def launch(repo, env, profile, step_logs, log, progress):
                         while recover_planning_attempt(repo, env, steps):
                             pass
                         # A forced stop can leave an unreconciled-request pause with nothing to reconcile.
-                        if Ledger(state_dir(repo)/"ledger.db").clear_unreconciled_pause():
+                        if Ledger(ledger_path(repo)).clear_unreconciled_pause():
                             progress("Cleared a stale unreconciled-request pause from a previous stop")
                         for row in _store(repo).list(status="in_progress", assignee=ACTOR):
                             note = "Orphaned controller step; inspect partial effects before retrying"

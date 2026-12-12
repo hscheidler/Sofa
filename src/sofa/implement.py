@@ -25,7 +25,7 @@ from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
 from .project import serving
-from .project_config import load_workflow
+from .project_config import ledger_path, load_workflow
 from .runner import bundle_for_step, result
 
 
@@ -1196,7 +1196,7 @@ def plan(repo, private, log, path, process, step):
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     iid = os.environ["SOFA_ISSUE_ID"]
-    ledger = Ledger(private / "ledger.db")
+    ledger = Ledger(ledger_path(repo))
     with serving(repo, os.environ) as store:
         task = store.issue(iid)
         m = task["metadata"]["sofa"]
