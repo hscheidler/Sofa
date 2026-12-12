@@ -37,6 +37,8 @@ class ProfileTests(unittest.TestCase):
 
     def test_sofa_workflow_is_selectable_by_init(self):
         """`sofa init --workflow sofa` binds the Sofa-native selection (and its profile loads)."""
+        import contextlib
+        import io
         import tempfile
         from unittest import mock
 
@@ -52,7 +54,8 @@ class ProfileTests(unittest.TestCase):
                     mock.patch("sofa.project_config.shutil.which", return_value="/usr/bin/opencode"), \
                     mock.patch("sofa.project_config.model_inventory", return_value={"local-model": {}}), \
                     mock.patch("sofa.project_config.prompt", side_effect=answers):
-                initialize_config(repo, "sofa")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    initialize_config(repo, "sofa")
             cfg, template, _shared = load_workflow(repo)
             self.assertEqual(cfg["workflow"], "shared:sofa-native.json")
             self.assertEqual(template["profile"], "sofa")
