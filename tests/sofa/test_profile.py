@@ -78,11 +78,12 @@ class ProfileTests(unittest.TestCase):
 
     def test_init_rejects_invalid_budget_limits_and_writes_nothing(self):
         """c2-invalid-limits: init prompts soft then hard USD limits and raises
-        `ValueError` for a non-numeric, non-positive or soft>hard answer before
+        `ValueError` for a non-numeric, non-finite, non-positive or soft>hard answer before
         any state is written: no `.sofa/project.json` and no operator.json.
         Guards the wrong change of accepting limit answers without the
-        numeric/positive/soft<=hard validation, or validating only after the
-        writes. Red until the limit prompts exist."""
+        numeric/positive/soft<=hard validation, validating only after the
+        writes, or rejecting every answer. Red until the limit prompts
+        exist."""
         import contextlib
         import io
         import tempfile
@@ -91,7 +92,9 @@ class ProfileTests(unittest.TestCase):
         from sofa.project_config import (DEFAULT_CLASSIFIER, DEFAULT_IMPLEMENTER,
                                          DEFAULT_VERIFIER, initialize_config)
 
-        for soft, hard in (("30", "20"), ("abc", "20"), ("0", "20")):
+        for soft, hard, accepted in (("30", "20", False), ("abc", "20", False),
+                                     ("0", "20", False), ("inf", "20", False),
+                                     ("20", "20", True)):
             with self.subTest(soft=soft, hard=hard):
                 with tempfile.TemporaryDirectory() as tmp:
                     root = Path(tmp)
@@ -131,10 +134,22 @@ class ProfileTests(unittest.TestCase):
                             mock.patch("sofa.project_config.model_inventory", return_value=inventory), \
                             mock.patch("sofa.project_config.prompt", side_effect=reply):
                         with contextlib.redirect_stdout(io.StringIO()):
-                            with self.assertRaises(ValueError):
+                            if accepted:
                                 initialize_config(repo, "sofa")
-                    self.assertFalse((repo / ".sofa" / "project.json").exists())
-                    self.assertEqual(list((home / "state").glob("sofa/projects/*/operator.json")), [])
+                            else:
+                                with self.assertRaises(ValueError):
+                                    initialize_config(repo, "sofa")
+                    if accepted:
+                        # An accepted pair pins the reuse of operator.positive: a rule
+                        # that rejects every amount would make the cases above pass.
+                        operator, = (home / "state").glob("sofa/projects/*/operator.json")
+                        written = json.loads(operator.read_text())
+                        self.assertEqual((written["soft_limit_usd"], written["hard_limit_usd"]),
+                                         (float(soft), float(hard)))
+                        self.assertTrue((repo / ".sofa" / "project.json").is_file())
+                    else:
+                        self.assertFalse((repo / ".sofa" / "project.json").exists())
+                        self.assertEqual(list((home / "state").glob("sofa/projects/*/operator.json")), [])
 
     def test_init_defaults_limit_prompts_from_a_matching_prior_binding(self):
         """Prior operator.json limits are offered as soft/hard prompt defaults
