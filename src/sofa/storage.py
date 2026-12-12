@@ -27,6 +27,11 @@ def _shape(record):
         shaped = {**shaped, "description": shaped["body"]}
     if "created_at" not in shaped and "created" in shaped:
         shaped = {**shaped, "created_at": shaped["created"]}
+    # The tracker keeps the close timestamp under `closed.at`; the workflow reads a flat `closed_at`. A
+    # closed item without it (or a closed_at that is None) makes the dedupe pool projection raise KeyError.
+    if "closed_at" not in shaped:
+        closed = shaped.get("closed")
+        shaped = {**shaped, "closed_at": closed.get("at") if isinstance(closed, dict) else None}
     return shaped
 
 

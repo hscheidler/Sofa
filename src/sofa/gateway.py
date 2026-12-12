@@ -292,12 +292,17 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
                 raise Refused("invalid or repeated classification tool call")
             seen.add(cid)
             name = call["function"].get("name")
-            if memory is not None and name == "read_memory":
-                value, last = memory_call(memory, call["function"])
-            elif tracker and name == "search_issues":
-                value, last = search(tracker, call["function"])
-            else:
-                value, last = inspect(source, call["function"], deadline - final_reserve)
+            try:
+                if memory is not None and name == "read_memory":
+                    value, last = memory_call(memory, call["function"])
+                elif tracker and name == "search_issues":
+                    value, last = search(tracker, call["function"])
+                else:
+                    value, last = inspect(source, call["function"], deadline - final_reserve)
+            except Refused as exc:
+                # A malformed tool call is a turn the model can correct, not a reason to fail the whole step.
+                # Nothing was executed; hand the refusal back as the tool result so the next round can comply.
+                value, last = {"error": str(exc)}, False
             if record:
                 record("tool.result", request=request, tool_call_id=cid, body=value)
             messages.append({"role": "tool", "tool_call_id": cid, "content": json.dumps(value)})

@@ -189,6 +189,28 @@ def guard_cases(m):
     return names
 
 
+def guard_only_failures(report, guards):
+    """Whether a red protection run failed only on the guards this step itself added.
+
+    A guard whose artifact the change creates (a new module, a new document) is a red-until-implement
+    acceptance test: it cannot be green before the change exists. When the only failing cases are the
+    guards' own cases or the modules that carry them, keep the addition instead of discarding it;
+    check-build still has to make the whole suite green after implementation, so a kept guard is never a
+    way to leave a broken sensor."""
+    failed = {name.split(".")[-1] for check in report.get("checks", []) for name in (check.get("failures") or [])}
+    if not failed:
+        return False
+    declared = set()
+    for g in guards or []:
+        for part in str((g or {}).get("case") or "").split(";"):
+            if part.strip():
+                declared.add(part.strip().split(".")[-1])
+        path = str((g or {}).get("path") or "")
+        if path.endswith(".py"):
+            declared.add(PurePosixPath(path).stem)
+    return bool(declared) and failed <= declared
+
+
 def budget_note(cap):
     """Tell a reasoning model how to split a completion budget it cannot count: the hard cap covers reasoning
     plus answer, so state a reserve for the answer instead of equating the cap with the thinking allowance."""
@@ -806,9 +828,15 @@ class Worker:
                     return self.correct(task, m, "the guard edit did not apply: " + str(exc), nxt="protect-tests")
                 self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True))
                 report = self.run_checks(tree)
-                if report["passed"]:
+                if report["passed"] or guard_only_failures(report, guards):
                     impl["last_check"] = report
                     impl["head"] = self.git(tree, "rev-parse", "HEAD")
+                    if not report["passed"]:
+                        # The guard asserts an artifact this change creates, so it is red until implement
+                        # (a regression sensor in the TDD sense). Keep it; the post-implement full-suite
+                        # check must make it green, so this is never a way to leave a broken sensor.
+                        impl["guard_pending"] = self.diagnostics(report)
+                        self.log("implement.guard_pending", issue=task["id"], reason=impl["guard_pending"])
                 else:
                     # The verifier's added test is wrong; discard it rather than leave a red sensor, and record
                     # the diagnostic so verify-done and the operator see what the verifier proposed.

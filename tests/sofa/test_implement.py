@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 
 from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, edit_in_scope, guard_cases, guard_edits,
-                            integrity_verdict, line_excerpt, next_step, normalized_verdict, output_cap,
-                            reproduction_verdict, safe_path, verdict_of)
+                            guard_only_failures, integrity_verdict, line_excerpt, next_step, normalized_verdict,
+                            output_cap, reproduction_verdict, safe_path, verdict_of)
 from diwan import Refused
 from sofa.runner import result
 
@@ -74,6 +74,21 @@ class EditTests(unittest.TestCase):
                     [{"path": "sofa/runner.py", "old": "a", "new": "b"}]):
             with self.assertRaises(Refused):
                 guard_edits(bad)
+
+
+class GuardPendingTests(unittest.TestCase):
+    def test_only_the_added_guards_own_failures_are_a_pending_guard(self):
+        # A guard for an artifact the change creates (a new module, a new document) is red until implement.
+        # Its own cases failing is that pending sensor; any other failure is a genuinely wrong edit.
+        report = {"checks": [{"name": "unit-tests",
+                              "failures": ["test_c1_pins_contract", "tests.sofa.test_dashboard_design_doc"]}]}
+        guards = [{"case": "sofa.test_dashboard_design_doc.DashboardGuard.test_c1_pins_contract",
+                   "path": "tests/sofa/test_dashboard_design_doc.py"}]
+        self.assertTrue(guard_only_failures(report, guards))
+        self.assertFalse(guard_only_failures(
+            {"checks": [{"name": "unit-tests", "failures": ["test_unrelated"]}]}, guards))
+        self.assertFalse(guard_only_failures({"checks": [{"name": "unit-tests", "failures": []}]}, guards))
+        self.assertFalse(guard_only_failures(report, []))   # no declared guard, nothing to keep
 
 
 class StepTests(unittest.TestCase):

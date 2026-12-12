@@ -1112,6 +1112,35 @@ class AccountingTests(unittest.TestCase):
                     self.assertEqual([r["state"] for r in self.ledger.usage(run)], ["settled"])
             self.ledger.cancel(run, "end fixture")
 
+    def test_a_refused_tool_call_is_handed_back_instead_of_failing_the_step(self):
+        # A malformed read_memory call (here: neither key nor link) is a correctable turn, not a reason to abort
+        # the classification: the refusal becomes the tool result and the model gets its next round.
+        from unittest.mock import Mock
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        bad = {"id": "call-1", "type": "function",
+               "function": {"name": "read_memory", "arguments": json.dumps({"then_answer": False})}}
+        good = {"id": "call-2", "type": "function",
+                "function": {"name": "read_memory", "arguments": json.dumps({"key": "architecture", "then_answer": True})}}
+        replies = [("tool_calls", {"tool_calls": [bad]}), ("tool_calls", {"tool_calls": [good]}),
+                   ("stop", {"content": json.dumps(answer())})]
+        sent = []
+        def infer(request, route, messages, cap, **kwargs):
+            sent.append(messages)
+            reason, msg = replies.pop(0)
+            return request, route, 5, 5, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+        run = self.ledger.admit([{**pin("separate-defects", routes=[route], iterations=4), "tokens": 20000}])
+        reader = Mock(return_value={"note": {"key": "architecture"}})
+        _, _, _, reply = _completion(self.ledger, run, route, Mock(infer=infer),
+                                     [{"role": "user", "content": "Classify."}], None, Path("fixture"), None, {},
+                                     time.monotonic()+30, 0, None, reader)
+        self.assertEqual(json.loads(reply["content"]), answer())
+        tool_results = [m for m in sent[1] if m.get("role") == "tool"]
+        self.assertEqual(len(tool_results), 1)
+        self.assertIn("invalid read_memory arguments", tool_results[0]["content"])
+        reader.assert_called_once()
+        self.ledger.cancel(run, "end fixture")
+
     def test_truncated_output_ends_on_a_line_and_says_where_to_resume(self):
         from unittest.mock import Mock
         from sofa.research import CAP, inspect

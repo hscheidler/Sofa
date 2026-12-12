@@ -33,6 +33,20 @@ class ShapeTests(unittest.TestCase):
             store.link(a["id"], b["id"], "blocks")
             self.assertIn({"target": b["id"], "type": "blocks"}, store.links(a["id"]))
 
+    def test_a_closed_record_exposes_a_flat_closed_at(self):
+        # ottoman keeps the close time under `closed.at`; the dedupe pool projection reads a flat `closed_at`
+        # and raised KeyError once any issue closed, failing the step before the model ran.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Store(repo)
+            made = store.create(title="Done", description="d", issue_type="chore")
+            self.assertIsNone(store.issue(made["id"])["closed_at"])
+            closed = store.close(made["id"], "done")
+            self.assertTrue(closed["closed_at"])
+            self.assertEqual(store.issue(made["id"])["closed_at"], closed["closed_at"])
+            self.assertEqual({r["id"]: r for r in store.list()}[made["id"]]["closed_at"], closed["closed_at"])
+
 
 class ClaimTests(unittest.TestCase):
     def test_claim_ready_claims_the_filtered_row_not_an_excluded_one(self):
