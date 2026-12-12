@@ -500,6 +500,9 @@ class Controller:
             _delivery, self.classifier_max = concurrency_limits(repo)
         except Exception:
             self.classifier_max = 1
+        if self.pool_models:
+            # A classification pool runs its allowed slots in parallel; a single slot stays serialized.
+            self.classifier_max = max(self.classifier_max, len(self.pool_models))
         self.last_slot = None
         self.error = None
         self.draining = False
@@ -670,13 +673,13 @@ class Controller:
         if not self.ledger_gate():
             return
         from .research import CLASSIFIERS as CLASSIFIERS_SET
-        delivery_cap = max(1, self.max_workers - self.classifier_max)
+        delivery_cap = self.max_workers
         for name, spec in self.ordered_steps():
-            if len(self.workers) >= self.max_workers:
+            if len(self.workers) >= self.max_workers + self.classifier_max:
                 break
             classifiers = self.classifiers_running()
             if spec.get("cursor") in CLASSIFIERS_SET:
-                # One classification turn at a time, in its own slot; it never consumes a delivery slot.
+                # Classification runs its own slots in parallel and never consumes a delivery slot.
                 if classifiers >= self.classifier_max:
                     continue
             elif len(self.workers) - classifiers >= delivery_cap:
