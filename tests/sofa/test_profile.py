@@ -136,6 +136,61 @@ class ProfileTests(unittest.TestCase):
                     self.assertFalse((repo / ".sofa" / "project.json").exists())
                     self.assertEqual(list((home / "state").glob("sofa/projects/*/operator.json")), [])
 
+    def test_init_defaults_limit_prompts_from_a_matching_prior_binding(self):
+        """Prior operator.json limits are offered as soft/hard prompt defaults
+        only when (base, model) match the new binding; a fresh binding has no
+        default to accept and a mismatched prior binding must not lend its
+        limits. Pins the carry-over touchpoint project_config.py:399-402 and
+        the written soft/hard values in operator.json."""
+        import contextlib
+        import io
+        import tempfile
+        from unittest import mock
+
+        from sofa.project_config import (DEFAULT_CLASSIFIER, DEFAULT_IMPLEMENTER,
+                                         DEFAULT_VERIFIER, initialize_config)
+
+        gateway = "http://127.0.0.1:4123/v1"
+        inventory = {DEFAULT_IMPLEMENTER: {}, DEFAULT_VERIFIER: {}, DEFAULT_CLASSIFIER: {}}
+        soft_label = "Soft budget limit in USD (warn when exceeded)"
+        hard_label = "Hard budget limit in USD (stop before spend)"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo, home = root / "repo", root / "home"
+            repo.mkdir()
+            home.mkdir()
+
+            def init(answers):
+                with mock.patch.dict("os.environ",
+                                     {"HOME": str(home),
+                                      "XDG_STATE_HOME": str(home / "state")}), \
+                        mock.patch("sofa.project_config.shutil.which",
+                                   return_value="/usr/bin/opencode"), \
+                        mock.patch("sofa.project_config.model_inventory",
+                                   return_value=inventory), \
+                        mock.patch("sofa.project_config.prompt",
+                                   side_effect=answers) as asked:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        initialize_config(repo, "sofa")
+                return {call.args[0]: call.args[1] for call in asked.call_args_list}
+
+            init([gateway, DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER, DEFAULT_CLASSIFIER,
+                  "owner", "120", "15", "20", "25", "yes"])
+            operator, = (home / "state").glob("sofa/projects/*/operator.json")
+            written = json.loads(operator.read_text())
+            self.assertEqual((written["soft_limit_usd"], written["hard_limit_usd"]), (20, 25))
+
+            defaults = init([gateway, DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER, DEFAULT_CLASSIFIER,
+                             "owner", "120", "15", "20", "25", "yes"])
+            self.assertEqual(defaults[soft_label], 20)
+            self.assertEqual(defaults[hard_label], 25)
+
+            defaults = init([gateway, DEFAULT_VERIFIER, DEFAULT_IMPLEMENTER, DEFAULT_CLASSIFIER,
+                             "owner", "120", "15", "20", "25", "yes"])
+            self.assertEqual(defaults[soft_label], "")
+            self.assertEqual(defaults[hard_label], "")
+
     def test_chufu_workflow_customizes_the_default_by_reference(self):
         resolved = resolve_workflow(EXAMPLES / "chufu-intake.json")
         self.assertEqual(resolved["profile"], "mvp")
