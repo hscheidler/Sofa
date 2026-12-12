@@ -108,6 +108,41 @@ def _ledger(path):
                 spent_pico_usd=sum(c["pico_usd"] for c in cost))
 
 
+def queue_groups(issues):
+    """Group issue ids by their `sofa:q-*` queue label; unlabeled ones land in `default`.
+
+    Members are sorted, so the grouping does not depend on the caller's input order.
+    An issue carrying several queue labels appears in each of those groups. The report
+    never writes: this only reads the issue records it is given.
+    """
+    groups = collections.defaultdict(list)
+    for issue in issues:
+        labels = [label for label in _labels(issue)
+                  if isinstance(label, str) and label.startswith("sofa:q-")]
+        if not labels:
+            groups["default"].append(issue["id"])
+        for label in labels:
+            groups[label].append(issue["id"])
+    return {name: sorted(groups[name]) for name in sorted(groups)}
+
+
+def recent_runs(ledger_path, limit):
+    """The newest `limit` step runs, read from the ledger without writing to it.
+
+    Each row carries id, item, step, state, timestamp, error and error_class, newest
+    first. A missing ledger yields no rows, the same way `_ledger` does.
+    """
+    path = Path(ledger_path)
+    if not path.is_file():
+        return []
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute(
+            "SELECT id, item, step, state, timestamp, error, error_class FROM runs"
+            " ORDER BY timestamp DESC, id DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(row) for row in rows]
+
+
 def _upstream_providers():
     """Map each installed gateway model alias to the upstream provider serving it.
 
