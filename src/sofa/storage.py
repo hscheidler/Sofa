@@ -136,10 +136,6 @@ class Beads:
                 continue
         return None
 
-    def heartbeat(self, token, *, ttl=CLAIM_TTL):
-        """Extend a running step's lease, so a live owner is never reaped for being slow."""
-        return self.tracker.heartbeat(token, ttl=ttl)
-
     # --- gates ---------------------------------------------------------------------------
     def manual_gate(self, waiter, question):
         gate = self.tracker.create(title=question, type="gate")

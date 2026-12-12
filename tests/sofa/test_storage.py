@@ -34,20 +34,5 @@ class ShapeTests(unittest.TestCase):
             self.assertIn({"target": b["id"], "type": "blocks"}, store.links(a["id"]))
 
 
-class LeaseTests(unittest.TestCase):
-    def test_heartbeat_extends_a_claim_lease(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
-            (repo / ".sofa").mkdir()
-            store = Beads(repo)
-            made = store.create(title="T", description="d", issue_type="chore",
-                                labels=["sofa:q-internal-issues"])
-            claimed = store.claim_ready("sofa", labels=["sofa:q-internal-issues"])
-            token = claimed["lease"]["token"]
-            before = store.issue(made["id"])["lease"]["expires"]
-            store.heartbeat(token, ttl=9999)
-            self.assertGreater(store.issue(made["id"])["lease"]["expires"], before)
-
-
 if __name__ == "__main__":
     unittest.main()
