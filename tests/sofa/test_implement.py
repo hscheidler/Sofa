@@ -3,9 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
-                            guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt,
-                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, collected_cases, dedupe_guards,
+                            edit_in_scope, guard_cases, guard_edits, guard_only_failures, integrity_verdict,
+                            line_excerpt, next_step, normalized_verdict, output_cap, reproduction_verdict,
+                            safe_path, usable_inventory, verdict_of)
 from diwan import Refused
 from sofa.runner import result
 
@@ -205,6 +206,18 @@ class StepTests(unittest.TestCase):
         self.assertEqual(w.route("verify-done")["model"], OP["verifier_model"])
         self.assertEqual(w.route("verify-quality")["model"], OP["verifier_model"])
         self.assertEqual(w.route("verify-done")["input_usd_per_token"], OP["verifier_input_usd_per_token"])
+
+    def test_the_verifier_route_defaults_to_more_output_head_room_than_the_implementer(self):
+        # A reasoning verifier spends most of its completion budget before the answer, so the default verifier
+        # cap must exceed the implementer's or a long deliberation truncates the JSON the step returns.
+        w = worker()
+        self.assertEqual(w.route("implement")["max_output_tokens"], OP["output"])
+        self.assertGreater(w.route("protect-tests")["max_output_tokens"], OP["output"])
+
+    def test_an_explicit_verifier_output_wins_over_the_default(self):
+        w = worker()
+        w.op = dict(OP, verifier_output=200000)
+        self.assertEqual(w.route("verify-done")["max_output_tokens"], 200000)
 
     def test_route_requires_a_distinct_verifier(self):
         w = worker()
@@ -527,15 +540,19 @@ class IntegrityTests(unittest.TestCase):
             subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgSign=false",
                             "-C", str(tree), *args], check=True, capture_output=True)
 
-        def head():
-            return subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+        def capture(*args):
+            return subprocess.run(["git", "-C", str(tree), *args], check=True,
                                   capture_output=True, text=True).stdout.strip()
+
+        def head():
+            return capture("rev-parse", "HEAD")
 
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
             run("init", "-q")
             (tree / "tests").mkdir()
             (tree / "tests" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+            (tree / "tests" / "test_b.py").write_text("b = 1\n", encoding="utf-8")
             run("add", "-A")
             run("commit", "-qm", "protect")
             protection = head()
@@ -545,13 +562,31 @@ class IntegrityTests(unittest.TestCase):
             run("commit", "-qm", "implement")
             implement = head()
             self.assertEqual(worker().test_integrity(tree, protection, implement), "sensors-intact")
-            # The implement commit's own parent is an equivalent boundary when the protection head is unrecorded,
-            # so a mid-flight merge of main cannot masquerade as an edited sensor.
+            # The implement commit's own parent is an equivalent boundary when the protection head is unrecorded.
             self.assertEqual(worker().test_integrity(tree, implement + "^", implement), "sensors-intact")
+            # A mid-flight merge of an upstream that edited its own test file is not the implementation's edit:
+            # only the implementation's own commits are judged.
+            branch = capture("rev-parse", "--abbrev-ref", "HEAD")
+            run("checkout", "-q", "-b", "upstream", protection)   # diverge so the merge is a real merge commit
+            (tree / "tests" / "test_b.py").write_text("b = 2\n", encoding="utf-8")
+            run("add", "-A")
+            run("commit", "-qm", "upstream edit")
+            run("checkout", "-q", branch)
+            run("merge", "--no-edit", "upstream")
+            self.assertEqual(worker().test_integrity(tree, protection, head()), "sensors-intact")
             (tree / "tests" / "test_a.py").write_text("x = 3\n", encoding="utf-8")    # edit an existing sensor
             run("add", "-A")
             run("commit", "-qm", "rework")
-            self.assertEqual(worker().test_integrity(tree, implement, head()), "sensors-touched")
+            self.assertEqual(worker().test_integrity(tree, protection, head()), "sensors-touched")
+
+    def test_the_inventory_drops_loader_placeholders_and_a_polluted_cache(self):
+        raw = ("tests.a.T.test_x\n"
+               "unittest.loader._FailedTest.tests.sofa.test_profile\n"
+               "tests.b.T.test_y\n")
+        self.assertEqual(collected_cases(raw), ["tests.a.T.test_x", "tests.b.T.test_y"])
+        self.assertIsNone(usable_inventory(["_FailedTest.tests.sofa.test_profile"]))
+        self.assertIsNone(usable_inventory([]))
+        self.assertEqual(usable_inventory(["tests.a.T.test_x"]), ["tests.a.T.test_x"])
 
 
 class MutationHintTests(unittest.TestCase):

@@ -130,7 +130,7 @@ class SnapshotBranchTests(unittest.TestCase):
             git("add", "README.md")
             git("commit", "-m", "main")
             revision = git("rev-parse", "HEAD")
-            branch = "sofa/task-" + "a" * 32
+            branch = "sofa/task-sofa-" + "a" * 32
             git("checkout", "-q", "-b", branch)
             (repo / "README.md").write_text("branch change\n")
             git("commit", "-am", "branch change")
@@ -140,7 +140,7 @@ class SnapshotBranchTests(unittest.TestCase):
 
             text = f"Orphaned branch `{branch}` (commits ahead of main, no tracker record)."
             self.assertEqual(referenced_branches(repo, text), [branch])
-            self.assertEqual(referenced_branches(repo, "sofa/task-" + "b" * 32), [])  # no such ref
+            self.assertEqual(referenced_branches(repo, "sofa/task-sofa-" + "b" * 32), [])  # no such ref
 
             state = root / "state"
             state.mkdir()

@@ -25,7 +25,7 @@ from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
 from .project import serving
-from .project_config import ledger_path, load_workflow
+from .project_config import DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow
 from .runner import bundle_for_step, reserve_classes, result
 
 
@@ -174,6 +174,20 @@ def integrity_verdict(statuses, declared=()):
     return "sensors-intact"
 
 
+def collected_cases(raw):
+    """The real collected unittest case ids in ``raw`` discovery output, dropping ``unittest.loader._FailedTest``
+    placeholders. A collection that could not import a module reports one ``_FailedTest`` row for it; feeding
+    those to a guard step makes a live case look unregistered. They are not cases, so they are never part of the
+    inventory."""
+    return [line.strip() for line in raw.splitlines() if line.strip() and "_FailedTest" not in line]
+
+
+def usable_inventory(cached):
+    """A cached inventory the collector produced before the import-path fix carries ``_FailedTest`` rows and must
+    not be fed to a guard step; treat it as absent so the step recollects a clean inventory."""
+    return cached if cached and not any("_FailedTest" in c for c in cached) else None
+
+
 def edit_in_scope(path, allowed, tree):
     """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
     existing file is not, so an implementer cannot revert a main fix to make a check pass."""
@@ -305,9 +319,9 @@ class Worker:
             model = text(op.get("verifier_model"), "verifier model")
             need(model != op["model"], "the verifier must differ from the implementer")
             rates = (op.get("verifier_input_usd_per_token", 0), op.get("verifier_output_usd_per_token", 0))
-            # A reasoning verifier spends most of its budget before the answer; give it more head-room than the
-            # implementer so a long deliberation cannot truncate the JSON the step must return.
-            output = op.get("verifier_output", op["output"])
+            # A reasoning verifier spends most of its budget before the answer; default it above the
+            # implementer's cap so a long deliberation cannot truncate the JSON the step must return.
+            output = op.get("verifier_output") or max(op["output"], DEFAULT_VERIFIER_OUTPUT_TOKENS)
         else:
             model, rates = op["model"], (op.get("input_usd_per_token", 0), op.get("output_usd_per_token", 0))
             output = op["output"]
@@ -633,7 +647,7 @@ class Worker:
         try:
             p = subprocess.run([sys.executable, "-c", snippet], cwd=tree, capture_output=True, text=True,
                                errors="replace", timeout=120, env=env)
-            return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
+            return collected_cases(p.stdout) if p.returncode == 0 else []
         except (OSError, subprocess.SubprocessError):
             return []
 
@@ -683,18 +697,39 @@ class Worker:
             return ""
         return line_excerpt(content, (guard or {}).get("path") or path)
 
+    def merged_upstream(self, tree, base, head):
+        """The tip of the upstream a mid-flight merge brought in, or None.
+
+        A task that reaches merge, integrates main and then reworks carries main's commits on its branch; the
+        newest merge's second parent is the most recent upstream tip, and excluding it keeps main's own test
+        edits out of the integrity verdict. The second parent is read from the graph, so no branch name is
+        assumed."""
+        merges = self.git(tree, "rev-list", "--merges", base + ".." + head).split()
+        return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
-        are unknown so the model's label is left alone. The implement commit is diffed against the protection
-        commit: only new test files (and the task's own declared test touchpoints) is intact; an edit to any
-        other existing test is touched."""
+        are unknown so the model's label is left alone.
+
+        Only the implementation's own commits are judged: a task that merges main mid-flight would otherwise
+        show main's own test edits as "touched" and could never satisfy the verifier. New test files (and the
+        task's own declared test touchpoints) are intact; editing or deleting any other existing test is
+        touched. The final status per file is taken newest first."""
         if not base or not head:
             return None
         try:
-            statuses = self.git(tree, "diff", "--name-status", base, head, "--", "tests")
+            args = ["log", "--no-merges", "--name-status", "--pretty=format:", base + ".." + head]
+            if upstream := self.merged_upstream(tree, base, head):
+                args += ["--not", upstream]
+            log = self.git(tree, *args, "--", "tests")
         except Refused:
             return None
-        return integrity_verdict(statuses, declared)
+        statuses = {}
+        for line in log.splitlines():
+            parts = line.split("\t")
+            if len(parts) >= 2 and parts[0].strip():
+                statuses.setdefault(parts[-1].strip(), parts[0].strip())   # newest commit wins
+        return integrity_verdict("\n".join(f"{status}\t{path}" for path, status in statuses.items()), declared)
 
     def repo_files(self, tree):
         try:
@@ -743,7 +778,7 @@ class Worker:
         if step == "protect-tests":
             # The registered case names, so a guard references one that exists (or one the step itself adds)
             # instead of inventing a name the proof run cannot execute.
-            ctx["test_inventory"] = impl.get("test_inventory") or self.test_inventory(tree)
+            ctx["test_inventory"] = usable_inventory(impl.get("test_inventory")) or self.test_inventory(tree)
             if impl.get("review_findings_to_address"):
                 # A review finding the implementer may not resolve (it needs a protected guard strengthened)
                 # is routed here; pass the findings so the guard is extended against the actual complaint.
