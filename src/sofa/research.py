@@ -14,8 +14,11 @@ from diwan import Refused
 
 CLASSIFIERS = {"separate-defects", "classify", "classify-indirect"}
 # Planning steps that must read the code, not just the report: a plan or a done criterion built from the item text
-# alone names the wrong files and checks, and closing a duplicate on wording alone is unverifiable.
-RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks"}
+# alone names the wrong files and checks, closing a duplicate on wording alone is unverifiable, and a problem
+# statement, a design, a blame, a diagnostic or a finding that names paths and checks must have read the code it
+# claims to describe.
+RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understand-problem", "design",
+                                "bisect-blame", "diagnostic-coverage", "assess-finding"}
 CAP = 16384
 INSPECT = {"type": "function", "function": {
     "name": "inspect_source",
