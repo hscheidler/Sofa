@@ -349,7 +349,9 @@ class Worker:
         bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
                              "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
         band = self.band(step)
-        budget = self.op["budget_classes"][band["budget_class"]]
+        classes = self.op.get("budget_classes") or {k: dict(tokens=n << 20, usd=0)
+                                                    for k, n in (("minimal", 1), ("standard", 2), ("generous", 3))}
+        budget = classes[band["budget_class"]]
         pin = dict(item=task["id"], family=task["id"], step=step, process=process, routes=[route],
                    tokens=budget["tokens"], iterations=band["max_iterations"], reserve_usd=budget["usd"],
                    claim_actor=ACTOR, base=context.get("base"), priority=task["priority"],
