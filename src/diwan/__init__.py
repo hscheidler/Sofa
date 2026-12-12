@@ -340,6 +340,23 @@ class Ledger:
         if uncertain:
             raise Refused("unreconciled provider request; reservation retained")
 
+    def abandon(self, run, reason, *, error=None, error_class=None):
+        """Discard a publishing attempt whose projection was never stored, so the item can be re-run.
+
+        A publishing run normally carries a stored projection for the recovery path to replay; one whose
+        worker died before projecting has nothing to publish, so it is failed here rather than left
+        outstanding and blocking the planner health.
+        """
+        with self.transaction() as db:
+            row = db.execute("SELECT state FROM runs WHERE id=?", (run,)).fetchone()
+            if row is None:
+                return
+            if row["state"] != "publishing":
+                raise Refused("cannot abandon: run is not publishing")
+            db.execute("UPDATE runs SET state='failed', report=?, error=COALESCE(?,error), "
+                       "error_class=COALESCE(?,error_class) WHERE id=?", (reason, error, error_class, run))
+            self.event(db, "failed", reason)
+
     def defer_local_attempt(self, run, error):
         """Keep the slot until the controller can return the claim without charging an issue retry."""
         with self.transaction() as db:

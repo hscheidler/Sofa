@@ -327,8 +327,8 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
                     row = store.issue(iid)
                     if row["status"] != "in_progress" or row.get("assignee") != ACTOR:
                         # The worker died before it claimed and projected, so there is no projection to
-                        # replay: retire the reservation and let the item be claimed and run again.
-                        ledger.retire_local_attempt(run["id"], reason)
+                        # replay: discard the attempt and let the item be claimed and run again.
+                        ledger.abandon(run["id"], reason)
                         activity("step.reservation_retired", issue=iid, step=name, run=run["id"], reason=reason)
                         return None
                     publish(ledger, store, LocalTraces(state_dir(repo)), run["id"])
