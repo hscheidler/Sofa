@@ -412,7 +412,7 @@ def ensure(store, *, id, **fields):
     try:
         store.create(id=id, **fields)
     except BeadsError as exc:
-        if (exc.status, exc.code) != (409, "already_exists"):
+        if "already exists" not in str(exc):
             raise
         old = store.issue(id)
         need(old.get("external_ref") == fields["external_ref"] and old["description"] == fields["description"]

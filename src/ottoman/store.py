@@ -117,12 +117,14 @@ class Tracker:
 
     # --- issues --------------------------------------------------------------------------
     def create(self, *, title, body="", type="chore", labels=(), metadata=None, links=(),
-               source=None, external_ref=None, author="sofa", priority=2, **attributes):
+               source=None, external_ref=None, author="sofa", priority=2, id=None, **attributes):
         title = (title or "").strip()
         if not title:
             raise IssueError("an issue needs a title")
         with self._lock:
-            iid = self.new_id()
+            iid = id or self.new_id()
+            if id is not None and self._master_path(id).exists():
+                raise IssueError("issue already exists: " + id)
             now = _now()
             front = {"schema": 1, "id": iid, "title": title, "type": type, "created": now,
                      "author": author, "source": source, "external_ref": external_ref,

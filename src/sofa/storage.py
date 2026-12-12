@@ -56,8 +56,10 @@ class Beads:
         priority = fields.pop("priority", 2)
         external_ref = fields.pop("external_ref", None)
         parent = fields.pop("parent", None)
-        record = self.tracker.create(title=title, body=body, type=type_, labels=labels,
-                                     metadata=metadata, priority=priority, external_ref=external_ref)
+        id_ = fields.pop("id", None)
+        links = [{"type": d["type"], "target": d["target_id"]} for d in fields.pop("dependencies", []) or []]
+        record = self.tracker.create(title=title, body=body, type=type_, labels=labels, metadata=metadata,
+                                     priority=priority, external_ref=external_ref, id=id_, links=links, **fields)
         if parent:
             self.tracker.link(record["id"], parent, "child-of")
         return _shape(record)
