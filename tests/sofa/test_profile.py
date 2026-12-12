@@ -63,8 +63,9 @@ class ProfileTests(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     initialize_config(repo, "sofa")
             cfg, template, _shared = load_workflow(repo)
-            self.assertEqual(cfg["workflow"], "shared:sofa-native.json")
+            self.assertEqual(cfg["workflow"], "sofa-native.json")
             self.assertEqual(template["profile"], "sofa")
+            self.assertTrue((repo/".sofa"/"sofa-native.json").is_file())
             self.assertEqual(cfg["models"]["planner"], DEFAULT_IMPLEMENTER)
             self.assertEqual(cfg["models"]["verifier"], DEFAULT_VERIFIER)
             operator, = (home / "state").glob("sofa/projects/*/operator.json")

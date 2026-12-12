@@ -18,11 +18,9 @@ from sofa import project_config, report
 # Every `openrouter/` route of the installed gateway catalog (gateway/strata.yaml),
 # keyed by model_name. `strata` is served by an `openai/` route and stays out.
 EXPECTED_PROVIDERS = {
-    'gemma-4-31b-free': 'openrouter',
     'deepseek/deepseek-v4.1-flash-1017': 'openrouter',
     'z-ai/glm-5.3-flash': 'openrouter',
     'nvidia/nemotron-3-ultra-550b-a55b:free': 'openrouter',
-    'baidu/ernie-5.5-flash-preview:free': 'openrouter',
 }
 
 # Unreadable catalog: the duplicate top-level key makes profile.load_yaml raise,
@@ -105,7 +103,7 @@ class UpstreamProviderTests(unittest.TestCase):
 
 class ProviderRewriteTests(unittest.TestCase):
     ROWS = [
-        ('{"provider":"recorded-gw","model":"gemma-4-31b-free"}', 1, 2, 4.0),
+        ('{"provider":"recorded-gw","model":"deepseek/deepseek-v4.1-flash-1017"}', 1, 2, 4.0),
         ('{"provider":"recorded-gw","model":"strata"}', 1, 1, 2.0),
         ('{"provider":"recorded-gw","model":"totally/unknown-model"}', 0, 0, 1.0),
     ]
@@ -117,7 +115,7 @@ class ProviderRewriteTests(unittest.TestCase):
 
     def test_build_rewrites_known_alias_provider_to_openrouter(self):
         cost = self._build()['ledger']['cost']
-        self.assertEqual(cost[0], {'provider': 'openrouter', 'model': 'gemma-4-31b-free',
+        self.assertEqual(cost[0], {'provider': 'openrouter', 'model': 'deepseek/deepseek-v4.1-flash-1017',
                                    'requests': 1, 'tokens': 3, 'pico_usd': 4.0})
 
     def test_build_keeps_recorded_provider_for_unknown_alias(self):

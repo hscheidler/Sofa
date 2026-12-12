@@ -15,11 +15,16 @@ ACTOR = "sofa"
 
 
 def _shape(record):
-    """Present a tracker record in the shape the workflow code reads: ottoman stores the body as `body`,
-    while the workflow reads `description`."""
-    if isinstance(record, dict) and "description" not in record and "body" in record:
-        return {**record, "description": record["body"]}
-    return record
+    """Present a tracker record in the shape the workflow code reads: ottoman stores the body as `body`
+    and the timestamp as `created`, while the workflow reads `description` and `created_at`."""
+    if not isinstance(record, dict):
+        return record
+    shaped = record
+    if "description" not in shaped and "body" in shaped:
+        shaped = {**shaped, "description": shaped["body"]}
+    if "created_at" not in shaped and "created" in shaped:
+        shaped = {**shaped, "created_at": shaped["created"]}
+    return shaped
 
 
 class Beads:

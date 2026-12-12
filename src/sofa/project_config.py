@@ -76,6 +76,18 @@ def _preferred(inventory, wanted, exclude=None):
     return next((name for name in inventory if name != exclude), "")
 
 
+def materialize_workflow(repo, ref):
+    """Copy a selected shared workflow into .sofa so the selection lives with the project, and return the
+    project-local filename. A ref that is already project-local is returned unchanged."""
+    if not ref.startswith("shared:"):
+        return ref
+    name = Path(ref.removeprefix("shared:")).name
+    target = Path(repo) / ".sofa" / name
+    if not target.exists():
+        target.write_bytes(local_file(WORKFLOWS, name).read_bytes())
+    return name
+
+
 def _chosen(inventory, value):
     if value not in inventory:
         raise ValueError(f"choose a model from the advertised inventory: {value}")
@@ -394,7 +406,7 @@ def initialize_config(repo, choice=None):
         if (private/"operator.json").exists():
             raise ValueError("operator binding exists but ledger is missing; restore it before running")
         Ledger.create(db, 1, 1)  # Positive pool required by the ledger; only zero-cost static routes are admitted.
-    cfg = dict(workflow=existing["workflow"] if reuse_workflow else workflow_ref,
+    cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",
                                              final_answer_reserve_seconds=reserve, **binding, **pool))

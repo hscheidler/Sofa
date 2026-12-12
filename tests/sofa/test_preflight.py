@@ -35,7 +35,7 @@ def bindings():
 class ConfigTests(unittest.TestCase):
     def test_registered_models_must_be_distinct_installed_openrouter_aliases(self):
         from sofa.project_config import project_models
-        free = "baidu/ernie-5.5-flash-preview:free"
+        free = "nvidia/nemotron-3-ultra-550b-a55b:free"
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             (repo/".sofa").mkdir()
