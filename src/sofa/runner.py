@@ -290,7 +290,7 @@ def result(text, bundle):
     try:
         value = json.loads(fenced[1] if fenced else text)
     except json.JSONDecodeError as exc:
-        if "<tool_call>" in text:
+        if "<tool_call" in text:
             raise ValueError(f"{step}: provider returned tool-call markup as final text, not a structured "
                              "tool call or JSON result; nothing in that text was executed") from None
         raise ValueError(f"{step}: assistant reply is not a single JSON object "

@@ -348,6 +348,10 @@ class AccountingTests(unittest.TestCase):
             self.assertNotIn(text, str(err.exception))
         with self.assertRaisesRegex(ValueError, "tool-call markup as final text"):
             result("<tool_call><function=read>some path</function></tool_call>", bundle)
+        # The provider sometimes emits the plural wrapper with a hallucinated tool; match the marker prefix.
+        with self.assertRaisesRegex(ValueError, "tool-call markup as final text"):
+            result("<tool_calls>\n<invoke name=\"bash\">\n<parameter name=\"command\">ls</parameter>\n</invoke>",
+                   bundle)
         value["handover"].pop("verified")
         with self.assertRaisesRegex(ValueError, "incomplete handover"):
             result(json.dumps(value), bundle)
