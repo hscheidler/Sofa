@@ -3,9 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
-                            guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt,
-                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, collected_cases, dedupe_guards,
+                            edit_in_scope, guard_cases, guard_edits, guard_only_failures, integrity_verdict,
+                            line_excerpt, next_step, normalized_verdict, output_cap, reproduction_verdict,
+                            safe_path, usable_inventory, verdict_of)
 from diwan import Refused
 from sofa.runner import result
 
@@ -577,6 +578,15 @@ class IntegrityTests(unittest.TestCase):
             run("add", "-A")
             run("commit", "-qm", "rework")
             self.assertEqual(worker().test_integrity(tree, protection, head()), "sensors-touched")
+
+    def test_the_inventory_drops_loader_placeholders_and_a_polluted_cache(self):
+        raw = ("tests.a.T.test_x\n"
+               "unittest.loader._FailedTest.tests.sofa.test_profile\n"
+               "tests.b.T.test_y\n")
+        self.assertEqual(collected_cases(raw), ["tests.a.T.test_x", "tests.b.T.test_y"])
+        self.assertIsNone(usable_inventory(["_FailedTest.tests.sofa.test_profile"]))
+        self.assertIsNone(usable_inventory([]))
+        self.assertEqual(usable_inventory(["tests.a.T.test_x"]), ["tests.a.T.test_x"])
 
 
 class MutationHintTests(unittest.TestCase):

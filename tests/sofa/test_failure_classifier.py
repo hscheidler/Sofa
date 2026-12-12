@@ -243,3 +243,16 @@ class FailureContractTest(unittest.TestCase):
         row = self.reopen().get(run)
         self.assertEqual(row["state"], "failed")
         self.assertEqual(row["error"], "earlier failure")
+
+
+class TransientForgeSignalTests(unittest.TestCase):
+    def test_a_busy_forge_message_is_classified_transient(self):
+        # The transient wording must survive into failure.classify so the merge step is retried, not held.
+        self.assertEqual(classify("forge merge is temporarily unavailable and will be retried: HTTP 405 "
+                                  "Please try again later"), "transient")
+        self.assertEqual(classify("Please try again later"), "transient")
+        self.assertEqual(classify("Merge conflict"), "fatal")
+
+
+if __name__ == "__main__":
+    unittest.main()
