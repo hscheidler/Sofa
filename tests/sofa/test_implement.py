@@ -198,6 +198,17 @@ class StepTests(unittest.TestCase):
                                       inventory))   # an invented name must not pass
         self.assertFalse(w.known_case("", inventory))
 
+    def test_pending_guard_tolerates_a_module_that_does_not_collect_yet(self):
+        # A TDD guard for a module the change creates imports production code that is not there yet; its module
+        # reports a _FailedTest placeholder, so its cases cannot be in the inventory and must not be refused.
+        inventory = ["unittest.loader._FailedTest.tests.sofa.test_dashboard",
+                     "tests.sofa.test_storage.ShapeTests.test_records"]
+        w = worker()
+        self.assertTrue(w.pending_guard({"path": "tests/sofa/test_dashboard.py"}, inventory))
+        self.assertFalse(w.pending_guard({"path": "tests/sofa/test_other.py"}, inventory))
+        self.assertFalse(w.pending_guard({"path": ""}, inventory))
+        self.assertFalse(w.pending_guard({"path": "tests/sofa/test_dashboard.py"}, []))
+
     def test_a_protection_correction_returns_to_the_protection_step(self):
         w = worker()
         m = {"assessment": {"change_risk": "low"}, "impl": {}}

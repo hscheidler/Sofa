@@ -886,7 +886,8 @@ class Worker:
                                              "code that makes the guard case fail (a description cannot be executed)"
                                     % ", ".join(map(str, prose)), nxt="protect-tests")
             unknown = [g.get("case") for g in guards
-                       if impl["test_inventory"] and not self.known_case(g.get("case"), impl["test_inventory"])]
+                       if impl["test_inventory"] and not self.known_case(g.get("case"), impl["test_inventory"])
+                       and not self.pending_guard(g, impl["test_inventory"])]
             if unknown:
                 return self.correct(task, m, "the guard case(s) %s are not registered tests in the inventory; use a "
                                              "supplied case name or add the test in edits"
@@ -989,6 +990,16 @@ class Worker:
         any form whose trailing components match a registered case."""
         tail = str(case or "").split(".")[-2:]
         return bool(tail and any(entry.split(".")[-len(tail):] == tail for entry in inventory))
+
+    @staticmethod
+    def pending_guard(guard, inventory):
+        """A guard that names a case in a module which does not collect yet — its own new test imports production
+        code the implement step has not written. The case cannot be in the inventory until implement lands, so
+        the unknown-case check must not refuse it (unittest reports the module as a ``_FailedTest`` placeholder)."""
+        path = str((guard or {}).get("path") or "")
+        stem = PurePosixPath(path).stem if path.endswith(".py") else ""
+        return bool(stem) and any(entry.startswith("unittest.loader._FailedTest.")
+                                  and entry.rsplit(".", 1)[-1] == stem for entry in inventory or [])
 
     def correction_limit(self, m):
         risk = (m.get("assessment") or {}).get("change_risk")
