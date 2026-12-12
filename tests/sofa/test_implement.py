@@ -3,10 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, collected_cases, dedupe_guards,
-                            edit_in_scope, guard_cases, guard_edits, guard_only_failures, integrity_verdict,
-                            line_excerpt, next_step, normalized_verdict, output_cap, reproduction_verdict,
-                            safe_path, usable_inventory, verdict_of)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
+                            guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt,
+                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
 from diwan import Refused
 from sofa.runner import result
 
@@ -579,14 +578,16 @@ class IntegrityTests(unittest.TestCase):
             run("commit", "-qm", "rework")
             self.assertEqual(worker().test_integrity(tree, protection, head()), "sensors-touched")
 
-    def test_the_inventory_drops_loader_placeholders_and_a_polluted_cache(self):
-        raw = ("tests.a.T.test_x\n"
-               "unittest.loader._FailedTest.tests.sofa.test_profile\n"
-               "tests.b.T.test_y\n")
-        self.assertEqual(collected_cases(raw), ["tests.a.T.test_x", "tests.b.T.test_y"])
-        self.assertIsNone(usable_inventory(["_FailedTest.tests.sofa.test_profile"]))
-        self.assertIsNone(usable_inventory([]))
-        self.assertEqual(usable_inventory(["tests.a.T.test_x"]), ["tests.a.T.test_x"])
+    def test_a_loader_placeholder_is_the_signal_a_pending_guard_needs(self):
+        # A module the change will create cannot import yet, so its case is absent from the inventory and the
+        # module shows as a _FailedTest placeholder. That placeholder is what pending_guard matches; dropping it
+        # (as an over-eager "clean the inventory" pass once did) refuses every guard for a not-yet-written module.
+        inventory = ["unittest.loader._FailedTest.tests.sofa.test_dashboard",
+                     "tests.sofa.test_storage.ShapeTests.test_records"]
+        w = worker()
+        self.assertFalse(w.known_case("tests.sofa.test_dashboard.BacklogTests.test_x", inventory))
+        self.assertTrue(w.pending_guard({"path": "tests/sofa/test_dashboard.py",
+                                         "case": "tests.sofa.test_dashboard.BacklogTests.test_x"}, inventory))
 
 
 class MutationHintTests(unittest.TestCase):

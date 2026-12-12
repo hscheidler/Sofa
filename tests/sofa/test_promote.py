@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from sofa.promote import FINDING_KEYS, Promoter, refusal_body
+from sofa.promote import FINDING_KEYS, Promoter, merge_refusal_transient, refusal_body
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
           input_usd_per_token=2e-8, output_usd_per_token=2e-7, verifier_input_usd_per_token=4e-8,
@@ -274,6 +274,23 @@ class WorkItemTests(unittest.TestCase):
         store = FakeStore({"sofa-1": {"id": "sofa-1", "status": "open", "metadata": {"sofa": {}}}})
         self.assertIsNone(promoter(store).complete_parent({"id": "t1"}, {"parent": "sofa-1"}))
         self.assertEqual(store.calls, [])
+
+
+class MergeRefusalTests(unittest.TestCase):
+    def test_a_busy_forge_refusal_is_transient_not_a_conflict(self):
+        # Codeberg answered HTTP 405 with "Please try again later" while a pull request was momentarily
+        # unavailable; treating that as a conflict reworked the implementation for no reason.
+        busy = '{"message":"Please try again later","url":"https://codeberg.org/api/swagger"}'
+        self.assertTrue(merge_refusal_transient(405, busy))
+        self.assertTrue(merge_refusal_transient(502, ""))
+        self.assertTrue(merge_refusal_transient(503, "Service Unavailable"))
+        self.assertTrue(merge_refusal_transient(429, ""))
+
+    def test_a_genuine_non_mergeable_refusal_is_not_transient(self):
+        # A real conflict or a red required check must still route to rework.
+        self.assertFalse(merge_refusal_transient(405, '{"message":"Merge conflict"}'))
+        self.assertFalse(merge_refusal_transient(423, '{"message":"Not mergeable"}'))
+        self.assertFalse(merge_refusal_transient(404, "Not Found"))
 
 
 if __name__ == "__main__":

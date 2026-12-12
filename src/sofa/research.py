@@ -65,8 +65,10 @@ MEMORY = {"type": "function", "function": {
     "description": "Read the project memory graph: notes that record durable facts this project keeps (its "
                    "architecture, the schemas of its components, conventions, past decisions). Read one note with "
                    "key=; list the notes that link to a key with link=. Each note lists its own `links` (peer "
-                   "keys), so start from a key you know and follow the links. Prefer a fact from memory over "
-                   "re-deriving it. Set then_answer when you have what you need; otherwise read again.",
+                   "keys). Start from an entry node and follow the links: architecture (how the system is shaped), "
+                   "project (guidelines and conventions), process (steps and queues), inventory (where files "
+                   "live). Prefer a fact from memory over re-deriving it. Set then_answer when you have what you "
+                   "need; otherwise read again.",
     "parameters": {"type": "object", "properties": {"key": {"type": "string"}, "link": {"type": "string"},
                    "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
                    "additionalProperties": False}}}
