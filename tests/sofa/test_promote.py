@@ -116,6 +116,16 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(promoter(store).project_validate(t2, t2["metadata"]["sofa"], None, parked=True), "parked")
         self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
 
+    def test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop(self):
+        store = FakeStore()
+        t = item("merge", ["sofa:q-pull-request", "sofa:next-merge"])
+        t["metadata"]["sofa"]["impl"] = {"pull_request": {
+            "branch": "sofa/task-sofa-1", "opened": False,
+            "note": "no forge token (operator.json forge_token_file or SOFA_FORGE_TOKEN)"}}
+        self.assertEqual(promoter(store).merge(t, t["metadata"]["sofa"]), "parked")
+        self.assertIn("cannot open a pull request", t["metadata"]["sofa"]["park_reason"])
+        self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
+
 
 def finding(severity, attribution="introduced"):
     return {"attribution": attribution, "location": "l", "scenario": "s", "expected": "e", "observed": "o",

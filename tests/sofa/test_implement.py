@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, edit_in_scope, guard_cases, guard_edits,
-                            guard_only_failures, integrity_verdict, line_excerpt, next_step, normalized_verdict,
-                            output_cap, reproduction_verdict, safe_path, verdict_of)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
+                            guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt,
+                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
 from diwan import Refused
 from sofa.runner import result
 
@@ -67,6 +67,13 @@ class EditTests(unittest.TestCase):
             apply_edits({}, [{"path": "a.py", "old": "", "new": "1"},
                              {"path": "a.py", "old": "", "new": "2"}])
 
+    def test_apply_edits_treats_a_re_declared_identical_file_as_a_noop(self):
+        # A rework that echoes the same new guard file must not be refused; a different body still is.
+        files = {"tests/a.py": "same\n"}
+        self.assertEqual(apply_edits(files, [{"path": "tests/a.py", "old": "", "new": "same\n"}]), files)
+        with self.assertRaises(Refused):
+            apply_edits(files, [{"path": "tests/a.py", "old": "", "new": "other\n"}])
+
     def test_guard_edits_stay_in_the_test_tree(self):
         guard_edits([{"path": "tests/test_x.py", "old": "", "new": "x"}])
         guard_edits([{"path": "tests/test_x.py", "old": "a", "new": "b"}])   # a new case in an existing module
@@ -90,6 +97,17 @@ class GuardPendingTests(unittest.TestCase):
         self.assertFalse(guard_only_failures({"checks": [{"name": "unit-tests", "failures": []}]}, guards))
         self.assertFalse(guard_only_failures(report, []))   # no declared guard, nothing to keep
 
+    def test_guards_are_deduped_by_case_keeping_the_first(self):
+        # A model shown the existing guards echoes them back with the new ones; a duplicate whose mutation is
+        # stale would fail its proof and loop the step, so one declaration per case is kept.
+        guards = [{"case": "tests.a.Guard.test_x", "mutation": {"path": "p", "old": "a", "new": "b"}},
+                  {"case": "tests.a.Guard.test_y"},
+                  {"case": "tests.a.Guard.test_x", "mutation": {"path": "p", "old": "stale", "new": "z"}},
+                  {"case": "tests.a.Guard.test_y"}]
+        kept = dedupe_guards(guards)
+        self.assertEqual([g["case"] for g in kept], ["tests.a.Guard.test_x", "tests.a.Guard.test_y"])
+        self.assertEqual(kept[0]["mutation"]["old"], "a")   # the first declaration wins
+
 
 class TestInventoryTests(unittest.TestCase):
     def test_inventory_lists_real_cases_not_failed_placeholders(self):
@@ -108,6 +126,61 @@ class TestInventoryTests(unittest.TestCase):
             inventory = worker().test_inventory(tree)
             self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
             self.assertFalse([i for i in inventory if "FailedTest" in i])
+
+
+class CancelTests(unittest.TestCase):
+    def test_cancel_swallows_the_ledger_pause_and_keeps_the_original_failure(self):
+        # When the request was sent but unreconciled the ledger pauses and raises; that must not replace the
+        # step's real failure (a timeout classifies transient, the pause wording classified fatal).
+        class Ledger:
+            def __init__(self):
+                self.cancelled = []
+
+            def get(self, run):
+                return {"state": "reserved"}
+
+            def cancel(self, run, reason):
+                self.cancelled.append((run, reason))
+                raise Refused("unreconciled provider request; reservation retained")
+
+        led = Ledger()
+        w = Worker(".", ".", FakeStore(), led, OP, {}, {}, {}, "stamp", "x", None)
+        w.log = lambda *a, **k: None
+        w._cancel("run-1", "TimeoutError: timed out")   # must not raise
+        self.assertEqual(led.cancelled, [("run-1", "TimeoutError: timed out")])
+
+    def test_cancel_does_not_touch_a_run_that_is_not_reserved(self):
+        class Ledger:
+            def __init__(self):
+                self.cancelled = []
+
+            def get(self, run):
+                return {"state": "done"}
+
+            def cancel(self, run, reason):
+                self.cancelled.append(run)
+
+        led = Ledger()
+        w = Worker(".", ".", FakeStore(), led, OP, {}, {}, {}, "stamp", "x", None)
+        w._cancel("run-1", "x")
+        self.assertEqual(led.cancelled, [])
+
+
+class ProveGuardsTests(unittest.TestCase):
+    def test_pending_guard_cases_are_not_mutation_proved(self):
+        # A guard that was red before implementation is proven by the feature passing it, not by a mutation
+        # declared against the code implement rewrites; proving it later only reports a stale preimage.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        proved = []
+        w.prove_guard = lambda tree, g, unit: proved.append(g["case"]) or {"case": g["case"], "proof": "pass"}
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_pending"},
+                                 {"case": "tests.t.Guard.test_green"}],
+                      "pending_guard_cases": ["test_pending"]}}
+        out = w.prove_guards(".", m)
+        self.assertEqual(proved, ["tests.t.Guard.test_green"])
+        self.assertEqual(out, [{"case": "tests.t.Guard.test_green", "proof": "pass"}])
 
 
 class StepTests(unittest.TestCase):
@@ -179,6 +252,19 @@ class StepTests(unittest.TestCase):
         self.assertFalse(w.known_case("ConfigTests.test_inside_chufu_raises_without_dockerenv_file",
                                       inventory))   # an invented name must not pass
         self.assertFalse(w.known_case("", inventory))
+
+    def test_pending_guard_tolerates_a_module_that_does_not_collect_yet(self):
+        # A TDD guard for a module the change creates imports production code that is not there yet; its module
+        # reports a _FailedTest placeholder, so its cases cannot be in the inventory and must not be refused.
+        inventory = ["unittest.loader._FailedTest.tests.sofa.test_dashboard",
+                     "tests.sofa.test_storage.ShapeTests.test_records"]
+        w = worker()
+        self.assertTrue(w.pending_guard({"path": "tests/sofa/test_dashboard.py"}, inventory))
+        self.assertTrue(w.pending_guard({"path": "src/sofa/dashboard.py",
+                                         "case": "tests.sofa.test_dashboard.BacklogTests.test_x"}, inventory))
+        self.assertFalse(w.pending_guard({"path": "tests/sofa/test_other.py"}, inventory))
+        self.assertFalse(w.pending_guard({"path": ""}, inventory))
+        self.assertFalse(w.pending_guard({"path": "tests/sofa/test_dashboard.py"}, []))
 
     def test_a_protection_correction_returns_to_the_protection_step(self):
         w = worker()

@@ -427,6 +427,11 @@ class AccountingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "tool-call markup as final text"):
             result("<tool_calls>\n<invoke name=\"bash\">\n<parameter name=\"command\">ls</parameter>\n</invoke>",
                    bundle)
+        # DeepSeek leaks its native <|DSML| ... | ... |> markers as final text, bars sometimes fullwidth.
+        with self.assertRaisesRegex(ValueError, "tool-call markup as final text"):
+            result("<\uff5cDSML\uff5c calls>\n<\uff5cDSML\uff5c invoke name=\"inspect_source\">", bundle)
+        with self.assertRaisesRegex(ValueError, "tool-call markup as final text"):
+            result("<|DSML| invoke name=\"inspect_source\">", bundle)
         # A classifier that pluralizes its evidence must not be refused on the field's shape.
         listed = {**answer(), "evidence": ["branch intent landed on main", "  ", "not the same work"]}
         self.assertEqual(result(json.dumps(listed), bundle)["evidence"],
@@ -441,6 +446,9 @@ class AccountingTests(unittest.TestCase):
         value["retrospective"].update(notes="", extra="context")
         bundle = {"classes": ["enhancement"], "dispositions": ["assessed", "clarification-needed"]}
         self.assertEqual(result(json.dumps(value), bundle), answer())
+        nested = answer()
+        nested["handover"]["decided"] = ["chose A", "not B"]
+        self.assertEqual(result(json.dumps(nested), bundle)["handover"]["decided"], "chose A\nnot B")
         for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7),
                                     ("retrospective", "cheaper", "")):
             with self.subTest(key=key), patch.dict(value[block], {key: invalid}):

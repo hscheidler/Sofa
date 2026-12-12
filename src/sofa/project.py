@@ -79,6 +79,13 @@ def file_issue(repo, env, title, description):
     with serving(repo, env) as store:
         saved = store.create(title=title, description=description, issue_type="chore",
                              labels=["sofa:q-internal-issues"], metadata=metadata)
+        # The store persists the body with its surrounding whitespace stripped, so the digest must be of the
+        # stored body, not the raw input, or dispatch refuses the record as "claim or source changed".
+        stored = store.issue(saved["id"]).get("description") or ""
+        digest = hashlib.sha256(stored.encode()).hexdigest()
+        if digest != metadata["sofa"]["source"]["entry_sha256"]:
+            store.update(saved["id"], metadata={"sofa": {"source": {**metadata["sofa"]["source"],
+                                                                 "entry_sha256": digest}}})
     return {"id": saved["id"], "title": title, "source": source, "revision": revision}
 
 

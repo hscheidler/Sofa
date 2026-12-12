@@ -113,7 +113,12 @@ def apply_edits(files, edits, *, allow_new=True):
         old, new = edit.get("old"), edit.get("new")
         need(isinstance(old, str) and isinstance(new, str) and old != new, "invalid edit: " + path)
         if old == "":
-            need(allow_new and path not in out, "edit would overwrite an existing file: " + path)
+            need(allow_new, "edit would create a file where creation is not allowed: " + path)
+            if path in out:
+                # A re-declared new file whose content is unchanged is already there: a rework that echoes the
+                # same guard must not be refused (it also must not clobber a different file).
+                need(out[path] == new, "edit would overwrite an existing file: " + path)
+                continue
             out[path] = new
         else:
             need(out.get(path) is not None and out[path].count(old) == 1,
@@ -210,6 +215,21 @@ def guard_only_failures(report, guards):
         if path.endswith(".py"):
             declared.add(PurePosixPath(path).stem)
     return bool(declared) and failed <= declared
+
+
+def dedupe_guards(guards):
+    """Keep one guard per case. A reasoning model shown the existing guards echoes them back alongside the new
+    ones, so the list grows; a duplicate whose mutation no longer matches the tree fails its proof and loops
+    the step. The case is the sensor's identity, so the first declaration of each wins."""
+    seen, out = set(), []
+    for g in guards or []:
+        case = str((g or {}).get("case") or "").strip()
+        if case and case in seen:
+            continue
+        if case:
+            seen.add(case)
+        out.append(g)
+    return out
 
 
 def budget_note(cap):
@@ -429,7 +449,14 @@ class Worker:
 
     def _cancel(self, run, reason):
         if self.ledger.get(run)["state"] == "reserved":
-            self.ledger.cancel(run, reason)
+            try:
+                self.ledger.cancel(run, reason)
+            except Refused as exc:
+                # The request was sent but never reconciled: the ledger paused and retained the reservation.
+                # Record that here, but let the caller re-raise the original failure (a timeout, a malformed
+                # reply) so the step reports and classifies the real cause — "timed out" is a transient signal,
+                # while "unreconciled provider request" was graded fatal and held the item.
+                self.log("implement.cancel_unreconciled", run=run, error=str(exc))
 
     def finalize(self, run, output):
         """Complete the metered run only after the projection is durable, so a crash re-runs the step."""
@@ -530,13 +557,20 @@ class Worker:
     def prove_guards(self, tree, m):
         """Execute each declared guard's mutation in a disposable worktree and confirm the guard's own case
         fails. A guard that stays green under the wrong change is not a sensor, so this runs deterministically
-        here rather than being asserted by a model. Returns one record per guard."""
-        guards = (m.get("impl") or {}).get("guards") or []
+        here rather than being asserted by a model. Returns one record per guard.
+
+        A guard whose case was red before implementation (a to-be-implemented acceptance test) is skipped: it
+        is proven by the feature passing it, not by a mutation, and its mutation was declared against the
+        pre-implementation code that implement rewrites — so re-proving it here only reports a stale preimage."""
+        impl = m.get("impl") or {}
+        guards = impl.get("guards") or []
         if not guards:
             return []
+        pending = {str(case).split(".")[-1] for case in impl.get("pending_guard_cases") or []}
         commands = self.p["project_checks"][self.p["project"]]["commands"]
         unit = [c for c in commands if c.get("expect") == "full-unfiltered-suite-passed"] or commands[-1:]
-        return [self.prove_guard(tree, g, unit) for g in guards]
+        return [self.prove_guard(tree, g, unit) for g in guards
+                if str(g.get("case") or "").split(".")[-1] not in pending]
 
     def prove_guard(self, tree, guard, unit):
         import uuid
@@ -849,6 +883,11 @@ class Worker:
                         # (a regression sensor in the TDD sense). Keep it; the post-implement full-suite
                         # check must make it green, so this is never a way to leave a broken sensor.
                         impl["guard_pending"] = self.diagnostics(report)
+                        failed = {name.split(".")[-1] for check in report.get("checks", [])
+                                  for name in (check.get("failures") or [])}
+                        # Record which cases were red so prove_guards can skip their mutation proof later:
+                        # the mutation was declared against the pre-implementation code implement rewrites.
+                        impl["pending_guard_cases"] = sorted(set(impl.get("pending_guard_cases") or []) | failed)
                         self.log("implement.guard_pending", issue=task["id"], reason=impl["guard_pending"])
                 else:
                     # The verifier's added test is wrong; discard it rather than leave a red sensor, and record
@@ -866,12 +905,13 @@ class Worker:
                                              "code that makes the guard case fail (a description cannot be executed)"
                                     % ", ".join(map(str, prose)), nxt="protect-tests")
             unknown = [g.get("case") for g in guards
-                       if impl["test_inventory"] and not self.known_case(g.get("case"), impl["test_inventory"])]
+                       if impl["test_inventory"] and not self.known_case(g.get("case"), impl["test_inventory"])
+                       and not self.pending_guard(g, impl["test_inventory"])]
             if unknown:
                 return self.correct(task, m, "the guard case(s) %s are not registered tests in the inventory; use a "
                                              "supplied case name or add the test in edits"
                                     % ", ".join(map(str, unknown)), nxt="protect-tests")
-            impl["guards"] = guards
+            impl["guards"] = dedupe_guards(guards)
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
@@ -969,6 +1009,24 @@ class Worker:
         any form whose trailing components match a registered case."""
         tail = str(case or "").split(".")[-2:]
         return bool(tail and any(entry.split(".")[-len(tail):] == tail for entry in inventory))
+
+    @staticmethod
+    def pending_guard(guard, inventory):
+        """A guard that names a case in a module which does not collect yet — its own new test imports production
+        code the implement step has not written. The case cannot be in the inventory until implement lands, so
+        the unknown-case check must not refuse it (unittest reports the module as a ``_FailedTest`` placeholder).
+        Match by the case's module or the guard's own test path, so a guard naming the production path is still
+        recognised."""
+        case = str((guard or {}).get("case") or "")
+        module = case.rsplit(".", 2)[0] if case.count(".") >= 2 else ""
+        path = str((guard or {}).get("path") or "")
+        stem = PurePosixPath(path).stem if path.endswith(".py") else ""
+        for entry in inventory or []:
+            if not entry.startswith("unittest.loader._FailedTest."):
+                continue
+            if (module and entry.endswith("." + module)) or (stem and entry.rsplit(".", 1)[-1] == stem):
+                return True
+        return False
 
     def correction_limit(self, m):
         risk = (m.get("assessment") or {}).get("change_risk")
