@@ -582,14 +582,22 @@ class Worker:
     def test_inventory(self, tree):
         """The collected unittest case ids, so a criterion that names a case can be confirmed as present and
         green instead of being called unverifiable. Best effort: enumeration failure yields []."""
+        # Discover from the top level with ``src`` on the path, exactly as the profile's unit command runs, so
+        # the ids are the real collected cases and not ``unittest.loader._FailedTest`` placeholders. A wrong
+        # root (start dir as its own top level) imports ``tests/sofa`` as ``sofa`` and every module that
+        # imports the package fails, which made ``protect-tests`` reject every guard as an unknown case.
         snippet = ("import unittest\n"
                    "def ids(s):\n"
                    "    for t in s:\n"
                    "        yield from (ids(t) if isinstance(t, unittest.TestSuite) else [t.id()])\n"
-                   "print('\\n'.join(ids(unittest.defaultTestLoader.discover('tests', 'test_*.py'))))")
+                   "print('\\n'.join(ids(unittest.defaultTestLoader.discover('tests', 'test_*.py', "
+                   "top_level_dir='.'))))")
+        env = dict(os.environ)
+        src = str(Path(tree) / "src")
+        env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         try:
             p = subprocess.run(["python", "-c", snippet], cwd=tree, capture_output=True, text=True,
-                               errors="replace", timeout=120)
+                               errors="replace", timeout=120, env=env)
             return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
         except (OSError, subprocess.SubprocessError):
             return []

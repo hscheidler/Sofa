@@ -91,6 +91,25 @@ class GuardPendingTests(unittest.TestCase):
         self.assertFalse(guard_only_failures(report, []))   # no declared guard, nothing to keep
 
 
+class TestInventoryTests(unittest.TestCase):
+    def test_inventory_lists_real_cases_not_failed_placeholders(self):
+        # A wrong discovery root imports tests/<pkg> as the package itself, so every module that imports the
+        # package becomes a _FailedTest placeholder and protect-tests rejects every guard as unknown.
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            for d in ("src/sofa", "tests/sofa"):
+                (tree / d).mkdir(parents=True)
+                (tree / d / "__init__.py").write_text("", encoding="utf-8")
+            (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            (tree / "tests" / "sofa" / "test_sample.py").write_text(
+                "import unittest\nfrom sofa.util import f\n\n"
+                "class SampleTests(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 1)\n", encoding="utf-8")
+            inventory = worker().test_inventory(tree)
+            self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
+            self.assertFalse([i for i in inventory if "FailedTest" in i])
+
+
 class StepTests(unittest.TestCase):
     def test_verdict_of_folds_model_spellings(self):
         self.assertEqual(verdict_of("protected"), "protected")
