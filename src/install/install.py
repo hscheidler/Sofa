@@ -1,7 +1,6 @@
 """Install the project CLI (Linux). No project data or services are created."""
 
 import argparse
-import os
 import subprocess
 import sys
 import venv
