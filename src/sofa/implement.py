@@ -113,7 +113,12 @@ def apply_edits(files, edits, *, allow_new=True):
         old, new = edit.get("old"), edit.get("new")
         need(isinstance(old, str) and isinstance(new, str) and old != new, "invalid edit: " + path)
         if old == "":
-            need(allow_new and path not in out, "edit would overwrite an existing file: " + path)
+            need(allow_new, "edit would create a file where creation is not allowed: " + path)
+            if path in out:
+                # A re-declared new file whose content is unchanged is already there: a rework that echoes the
+                # same guard must not be refused (it also must not clobber a different file).
+                need(out[path] == new, "edit would overwrite an existing file: " + path)
+                continue
             out[path] = new
         else:
             need(out.get(path) is not None and out[path].count(old) == 1,

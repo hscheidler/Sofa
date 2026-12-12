@@ -67,6 +67,13 @@ class EditTests(unittest.TestCase):
             apply_edits({}, [{"path": "a.py", "old": "", "new": "1"},
                              {"path": "a.py", "old": "", "new": "2"}])
 
+    def test_apply_edits_treats_a_re_declared_identical_file_as_a_noop(self):
+        # A rework that echoes the same new guard file must not be refused; a different body still is.
+        files = {"tests/a.py": "same\n"}
+        self.assertEqual(apply_edits(files, [{"path": "tests/a.py", "old": "", "new": "same\n"}]), files)
+        with self.assertRaises(Refused):
+            apply_edits(files, [{"path": "tests/a.py", "old": "", "new": "other\n"}])
+
     def test_guard_edits_stay_in_the_test_tree(self):
         guard_edits([{"path": "tests/test_x.py", "old": "", "new": "x"}])
         guard_edits([{"path": "tests/test_x.py", "old": "a", "new": "b"}])   # a new case in an existing module
