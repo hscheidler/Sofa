@@ -134,7 +134,8 @@ def gateway_command(args):
 def main():
     parser = argparse.ArgumentParser(prog="sofa", description="Manage a project's issue store and workflow.")
     actions = parser.add_subparsers(dest="action", required=True,
-                                    metavar="{init,import-chufu-todo,file,report,launch,shutdown,status,gateway}")
+                                    metavar="{init,import-chufu-todo,file,report,dashboard,"
+                                            "launch,shutdown,status,gateway}")
     init = actions.add_parser("init", help="initialize project configuration and the local issue store")
     init.add_argument("project", type=Path)
     init.add_argument("--workflow", choices=["sofa", "chufu", "none"],
@@ -152,6 +153,12 @@ def main():
     reporting.add_argument("project", type=Path, nargs="?", default=Path("."),
                            help="the project root (default: the current directory)")
     reporting.add_argument("--json", action="store_true", help="print the report as JSON")
+    # The dashboard is a read-only view of the same tracker and ledger the report reads, so its
+    # project argument, --json flag and default match report's: an operator learns one shape.
+    dashboard = actions.add_parser("dashboard", help="print the read-only operator dashboard")
+    dashboard.add_argument("project", type=Path, nargs="?", default=Path("."),
+                           help="the project root (default: the current directory)")
+    dashboard.add_argument("--json", action="store_true", help="print the dashboard as JSON")
     gateway = actions.add_parser("gateway",
                                  help="run the machine-level LiteLLM gateway shared by every Sofa instance")
     gateway.add_argument("gate_action", choices=["up", "status", "down"])
@@ -215,6 +222,23 @@ def main():
                 data = report_module.build(store, ledger_path(repo), state_dir(repo), project)
             print(json.dumps(data, indent=2) if args.json else report_module.render(data))
             return 0
+        if args.action == "dashboard":
+            from . import dashboard as dashboard_module
+            from .project_config import ledger_path, load_workflow, state_dir
+            try:
+                _cfg, template, _shared = load_workflow(repo)
+                from .profile import load_profile
+                name = template.get("profile") or template.get("planner") or "mvp"
+                project = load_profile(name=name)[0]["project"]
+            except Exception:
+                project = {"name": repo.name}
+            with serving(repo, env) as store:
+                data = dashboard_module.build(store, ledger_path(repo), state_dir(repo),
+                                              project, repo=repo)
+            # default=str: the view may carry a Path an operator can still read; a non-JSON leaf must not
+            # turn a read-only status command into a traceback.
+            print(json.dumps(data, indent=2, default=str) if args.json else dashboard_module.render(data))
+            return 0
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle
             return lifecycle(args.action, repo, env, force=getattr(args, "force", False),
@@ -240,3 +264,9 @@ def main():
         if args.action == "launch":
             print("Correct the reported check, then rerun sofa launch with -v for startup details.", file=sys.stderr)
         return 1
+
+
+if __name__ == "__main__":
+    # `python -m sofa.project` is the entry point the CLI criterion runs; without this guard the module
+    # imported and exited 0 with no help text, so `dashboard --help` looked green while printing nothing.
+    sys.exit(main())
