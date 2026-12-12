@@ -76,6 +76,66 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual((op["classifier_input_usd_per_token"], op["classifier_output_usd_per_token"]), (0, 0))
             self.assertTrue(op["verifier_input_usd_per_token"] > 0)
 
+    def test_init_rejects_invalid_budget_limits_and_writes_nothing(self):
+        """c2-invalid-limits: init prompts soft then hard USD limits and raises
+        `ValueError` for a non-numeric, non-positive or soft>hard answer before
+        any state is written: no `.sofa/project.json` and no operator.json.
+        Guards the wrong change of accepting limit answers without the
+        numeric/positive/soft<=hard validation, or validating only after the
+        writes. Red until the limit prompts exist."""
+        import contextlib
+        import io
+        import tempfile
+        from unittest import mock
+
+        from sofa.project_config import (DEFAULT_CLASSIFIER, DEFAULT_IMPLEMENTER,
+                                         DEFAULT_VERIFIER, initialize_config)
+
+        for soft, hard in (("30", "20"), ("abc", "20"), ("0", "20")):
+            with self.subTest(soft=soft, hard=hard):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    repo, home = root / "repo", root / "home"
+                    repo.mkdir()
+                    home.mkdir()
+                    inventory = {DEFAULT_IMPLEMENTER: {}, DEFAULT_VERIFIER: {},
+                                 DEFAULT_CLASSIFIER: {}}
+
+                    def reply(label, default, soft=soft, hard=hard):
+                        text = label.lower()
+                        if "soft" in text:
+                            return soft
+                        if "hard" in text:
+                            return hard
+                        if "save these settings" in text:
+                            return "yes"
+                        if "implementer model" in text:
+                            return DEFAULT_IMPLEMENTER
+                        if "verifier model" in text:
+                            return DEFAULT_VERIFIER
+                        if "gateway" in text:
+                            return "http://127.0.0.1:4123/v1"
+                        if "classifier" in text:
+                            return DEFAULT_CLASSIFIER
+                        if "owner" in text:
+                            return "owner"
+                        if "reserve" in text:
+                            return "15"
+                        if "timeout" in text:
+                            return "120"
+                        return str(default)
+
+                    with mock.patch.dict("os.environ", {"HOME": str(home),
+                                                        "XDG_STATE_HOME": str(home / "state")}), \
+                            mock.patch("sofa.project_config.shutil.which", return_value="/usr/bin/opencode"), \
+                            mock.patch("sofa.project_config.model_inventory", return_value=inventory), \
+                            mock.patch("sofa.project_config.prompt", side_effect=reply):
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            with self.assertRaises(ValueError):
+                                initialize_config(repo, "sofa")
+                    self.assertFalse((repo / ".sofa" / "project.json").exists())
+                    self.assertEqual(list((home / "state").glob("sofa/projects/*/operator.json")), [])
+
     def test_chufu_workflow_customizes_the_default_by_reference(self):
         resolved = resolve_workflow(EXAMPLES / "chufu-intake.json")
         self.assertEqual(resolved["profile"], "mvp")
