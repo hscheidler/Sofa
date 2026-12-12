@@ -472,9 +472,13 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
             held = _store(repo).list(labels=[HOLD])
             health["queue"] = {"ok": True}
             if not current and claims:
-                health["queue"] = {"ok": False, "orphaned_claims": [r["id"] for r in claims]}
+                ids = [r["id"] for r in claims]
+                health["queue"] = {"ok": False, "orphaned_claims": ids,
+                                   "error": "orphaned claims from a stopped controller: " + ", ".join(ids)}
             if held:
-                health["interrupted_or_failed"] = {"ok": False, "issues": [r["id"] for r in held]}
+                ids = [r["id"] for r in held]
+                health["interrupted_or_failed"] = {"ok": False, "issues": ids,
+                                                   "error": "issues held for inspection: " + ", ".join(ids)}
         except ERRORS as exc:
             health["queue"] = {"ok": False, "error": str(exc)}
             count = None
@@ -482,8 +486,13 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     result.setdefault("state", "stopped")
     result.setdefault("active_steps", [])
     result.setdefault("uptime_seconds", 0)
-    health["controller"] = {"ok": not result.get("error"),
+    controller_error = result.get("error")
+    if not controller_error and result["state"] == "unresponsive":
+        controller_error = "controller did not answer"
+    health["controller"] = {"ok": not controller_error,
                             "running": None if result["state"] == "unresponsive" else bool(current)}
+    if controller_error:
+        health["controller"]["error"] = controller_error
     private = state_dir(repo)
     logdir = repo/".sofa"/"logs"
     logs = {"log": str(logdir/"controller.log"), "step_logs": str(logdir/"steps")}
@@ -504,6 +513,10 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                                           "blocked": max(0, len(queued) - claimed - claimable)}}
         except ERRORS:
             pass
+    for name, block in health.items():
+        # Every unhealthy entry names what is wrong, so a reader never sees ok:false without a reason.
+        if isinstance(block, dict) and block.get("ok") is False and not block.get("error"):
+            block["error"] = "unhealthy: " + name
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
                 ready=count, health=health)
 
@@ -583,8 +596,12 @@ class Controller:
         outcome = "step.failed" if failure else "step.completed"
         if failure:
             if planner:
-                outcome, failure = recover_planning_attempt(self.repo, self.env, self.steps, active=(iid, name),
-                                                            reason=failure, forced=forced)
+                recovered = recover_planning_attempt(self.repo, self.env, self.steps, active=(iid, name),
+                                                     reason=failure, forced=forced)
+                # Recovery returns None when there is nothing to project (the run is gone, or the item was
+                # left unchanged); keep the worker's own failure outcome in that case instead of unpacking.
+                if recovered is not None:
+                    outcome, failure = recovered
             else:
                 row = _store(self.repo).issue(iid)
                 failed_issue(self.repo, self.env, row, name, failure, forced=forced)
