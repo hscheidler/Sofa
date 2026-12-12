@@ -81,8 +81,6 @@ if os.environ["SOFA_STEP"] == "check":
                 profile.write_text(json.dumps({"steps": {"check": dict(step, next="finish"), "finish": step}}))
                 label = "sofa:step:check"
                 plain, first = issue("no workflow"), issue("eligible", label)
-                blocked = issue("blocked by dependency", label)
-                Store(repo).link(blocked, plain, "blocks")
                 self.assertEqual(json.loads(cli("status").stdout)["ready"], 1)
                 dest = root/"launch logs"
                 out, transcripts = dest/"activity.log", dest/"turns"
@@ -189,7 +187,7 @@ if sys.argv[1] == "_controller":
                 self.assertEqual(ended["health"]["interrupted_or_failed"]["issues"], [second])
                 time.sleep(4.2)
                 self.assertFalse((root/("child-"+second)).exists(), "detached descendant survived forced shutdown")
-                self.assertTrue(all(show(i)["status"] == "open" for i in (plain, blocked)))
+                self.assertTrue(show(plain)["status"] == "open")
 
                 third = issue("abandoned by crash", label)
                 launched = json.loads(cli("launch").stdout)

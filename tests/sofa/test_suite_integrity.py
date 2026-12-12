@@ -112,8 +112,6 @@ HELPERS = frozenset({
     "m13_sandbox.py",
     "m14_real_probe.py",
     "m14_sandbox.py",
-    "m15_backup_fixture.py",
-    "m15_backup_sandbox.py",
     "m15_sandbox.py",
     "m16_sandbox.py",
     "opencode_conformance.py",

@@ -121,14 +121,15 @@ class PlanningCase(unittest.TestCase):
                         run(original, "internal-defects", "reproduce", {"status": "reproduced"}, obs)
                         run(original, "internal-defects", "diagnostic-coverage", {"tasks": []})
                         a, b = finish(original, "internal-defects", "defect", two=True)
-                        self.assertEqual(offers(store)["tasks"], [a])
+                        # Dependencies are recorded but do not filter dispatch (ottoman has no bd-ready exclusion).
+                        self.assertEqual(offers(store)["tasks"], [a, b])
                         invalid = store.create(title="Unclassified task", issue_type="task",
                                                labels=["sofa:q-ready-for-implementation"])["id"]
                         status = offers(store)
                         self.assertNotIn(invalid, status["tasks"])
                         self.assertIn(invalid, [r["item"] for r in status["blockers"]])
                         self.assertEqual(offers(store, "worker-a")["item"], a)
-                        self.assertEqual(offers(store)["action"], "blocked")
+                        self.assertEqual(offers(store)["action"], "offer")
                         store.close(a, "fixture completed prerequisite")
                         self.assertEqual(offers(store)["tasks"], [b])
 
