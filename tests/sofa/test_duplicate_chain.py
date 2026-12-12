@@ -63,7 +63,7 @@ class Store:
         self.workspace = workspace
         (workspace / ".sofa").mkdir(parents=True, exist_ok=True)
         self.items: dict[str, dict] = {}
-        self.links: list[tuple[str, str, str]] = []
+        self._links: list[tuple[str, str, str]] = []
 
     def add_item(self, item_id: str, *, description: str = "", status: str = "open",
                  assignee: str = "") -> None:
@@ -78,18 +78,18 @@ class Store:
         return copy.deepcopy(self.items[item_id])
 
     def add_link(self, src: str, kind: str, dst: str) -> None:
-        self.links.append((src, kind, dst))
+        self._links.append((src, kind, dst))
 
     def remove_link(self, src: str, kind: str, dst: str) -> None:
         link = (src, kind, dst)
-        if link in self.links:
-            self.links.remove(link)
+        if link in self._links:
+            self._links.remove(link)
 
     def link(self, src: str, dst: str, kind: str = "duplicates") -> None:
         self.add_link(src, kind, dst)
 
     def links(self, item_id: str) -> list[dict]:
-        return [{"type": kind, "target": dst} for src, kind, dst in self.links if src == item_id]
+        return [{"type": kind, "target": dst} for src, kind, dst in self._links if src == item_id]
 
     def unlink(self, src: str, dst: str, kind: str = "duplicates") -> None:
         self.remove_link(src, kind, dst)

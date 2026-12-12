@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-REAPER = Path(__file__).resolve().parents[2] / "sofa" / "reaper.py"
+REAPER = Path(__file__).resolve().parents[2] / "src" / "sofa" / "reaper.py"
 
 
 @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "POSIX fork only")
