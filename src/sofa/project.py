@@ -155,7 +155,12 @@ def main():
     reporting.add_argument("--json", action="store_true", help="print the report as JSON")
     # The dashboard is a read-only view of the same tracker and ledger the report reads, so its
     # project argument, --json flag and default match report's: an operator learns one shape.
-    dashboard = actions.add_parser("dashboard", help="print the read-only operator dashboard")
+    # help= is only printed in the parent `sofa --help` listing; the subparser's own
+    # `sofa dashboard --help` prints description=, so the read-only promise must sit in both
+    # or the C-cli criterion reads green in the listing and empty in the command itself.
+    dashboard = actions.add_parser("dashboard", help="print the read-only operator dashboard",
+                                   description="print a read-only operator dashboard: queue, step, "
+                                               "controller and ledger status")
     dashboard.add_argument("project", type=Path, nargs="?", default=Path("."),
                            help="the project root (default: the current directory)")
     dashboard.add_argument("--json", action="store_true", help="print the dashboard as JSON")
@@ -232,9 +237,16 @@ def main():
                 project = load_profile(name=name)[0]["project"]
             except Exception:
                 project = {"name": repo.name}
+            # A project the operator has not configured yet still gets a readable view: the tracker opens
+            # without a workflow file, and the state-dir paths fall back to the tracker's own directory so
+            # an absent ledger renders as the dashboard's unreadable marker instead of a failed command.
+            try:
+                ledger, state = ledger_path(repo), state_dir(repo)
+            except Exception:
+                state = repo/".sofa"
+                ledger = state/"ledger.db"
             with serving(repo, env) as store:
-                data = dashboard_module.build(store, ledger_path(repo), state_dir(repo),
-                                              project, repo=repo)
+                data = dashboard_module.build(store, ledger, state, project, repo=repo)
             # default=str: the view may carry a Path an operator can still read; a non-JSON leaf must not
             # turn a read-only status command into a traceback.
             print(json.dumps(data, indent=2, default=str) if args.json else dashboard_module.render(data))
