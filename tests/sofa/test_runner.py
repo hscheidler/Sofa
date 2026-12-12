@@ -386,9 +386,11 @@ class AccountingTests(unittest.TestCase):
         controller = Controller(repo, {}, {name: {"queue": "fixture"}})
         worker = Worker(dict(step=name, issue="task", step_log=str(path)), 0, [])
         controller.workers["task"] = worker
+        store = Mock()
+        store.issue.return_value = {"status": "in_progress", "assignee": PROJECT_ACTOR}
         with (patch("sofa.controller.state_dir", return_value=repo),
               patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
-              patch("sofa.project.serving", return_value=nullcontext(Mock())),
+              patch("sofa.project.serving", return_value=nullcontext(store)),
               patch("sofa.project_planner.LocalTraces"), patch("sofa.controller.activity") as activity):
             controller.finish(worker, "worker exited before publication was acknowledged")
         self.assertEqual(ledger.get(run)["state"], "done")
