@@ -267,3 +267,75 @@ class GatewayContextContractTests(unittest.TestCase):
         instructions = [m for m in second if m.get("role") == "user"
                         and m["content"].startswith("Before answering")]
         self.assertEqual(1, len(instructions))
+
+    def test_compacted_run_records_one_compacted_event_and_stays_one_settled_run(self):
+        # C5: one context.compacted event per compaction, through the same
+        # record callback, with before>after and a dropped count; the run
+        # stays one ledger run: every request settled, run completes.
+        huge = {"command": "echo sofa-guard-probe", "exit_status": 0,
+                "output": "sofa-guard-probe\n" + "x" * 20000}
+        small = {"command": "echo sofa-guard-probe", "exit_status": 0,
+                 "output": "sofa-guard-probe\n"}
+        with mock.patch("sofa.research.inspect",
+                        side_effect=[(huge, False), (small, False), (small, False)]):
+            original, ledger, gateway, events, route = self.prepare(
+                4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            self.start_step(original, ledger, gateway, events, route)
+            context = ledger.requests[1]["bound"] + 256 + 100
+        with mock.patch("sofa.research.inspect",
+                        side_effect=[(huge, False), (small, False), (small, False)]):
+            original, ledger, gateway, events, route = self.prepare(
+                4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            result = self.start_step(original, ledger, gateway, events, route)
+        compacted = [e for e in events if e["event"] == "context.compacted"]
+        self.assertEqual(1, len(compacted))
+        self.assertGreater(compacted[0]["before"], compacted[0]["after"])
+        self.assertGreaterEqual(compacted[0]["dropped"], 1)
+        self.assertEqual("run-1", compacted[0]["run"])
+        self.assertEqual("final answer", result[3]["content"])
+        self.assertEqual(4, len(ledger.requests))
+        self.assertEqual([r["id"] for r in ledger.requests], ledger.settled)
+        self.assertEqual([], ledger.not_sent)
+        self.assertEqual([], ledger.paused)
+
+    def test_a_settled_run_is_never_listed_as_repeated_waste(self):
+        # C5: repeated waste keys on state=failed plus a reused repeat_key
+        # (experiment_report.py), so a settled compacted run with the same
+        # repeat_key is never listed as repeated waste, while a failed run
+        # retried by a later settled run still is.
+        from sofa.experiment_report import summarize
+
+        def point(states):
+            return {
+                "manifest": {"kind": "m16", "base": "b0", "todo_sha256": "t",
+                             "offered": ["i1"], "limits": {}},
+                "items": {"i1": {"children": [], "step": "planned",
+                                 "reason": None, "status": "open",
+                                 "head": None}},
+                "started_at": "2025-01-01T00:00:00+00:00",
+                "observed_at": "2025-01-02T00:00:00+00:00",
+                "ref": "b0", "deliveries": [], "prepared_deliveries": [],
+                "runs": [
+                    {"id": "r1", "item": "i1", "step": "classify",
+                     "state": states[0], "tokens": 100, "iterations": 1,
+                     "ceiling": 0, "period": "p1", "repeat_key": "k1"},
+                    {"id": "r2", "item": "i1", "step": "classify",
+                     "state": states[1], "tokens": 100, "iterations": 1,
+                     "ceiling": 0, "period": "p1", "repeat_key": "k1"}],
+                "requests": [
+                    {"run": "r1", "state": "settled", "input": 10,
+                     "output": 5, "cost": 3},
+                    {"run": "r2", "state": "settled", "input": 10,
+                     "output": 5, "cost": 3}],
+                "pool": {"period": "p1", "spent": 6, "hard": 100,
+                         "paused": False},
+                "holds": [], "problems": [], "active_event": None,
+                "peak_wip": 1, "peak_open_deliveries": 0,
+                "supervised_seconds": 0, "corrections": [],
+                "repeated_checks": 0}
+
+        settled = summarize(point(["settled", "settled"]))
+        self.assertEqual([], settled["waste"]["repeated_model_runs"])
+        failed = summarize(point(["failed", "settled"]))
+        self.assertEqual(["r1"], [r["run"] for r in
+                                  failed["waste"]["repeated_model_runs"]])
