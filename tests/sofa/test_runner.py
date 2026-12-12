@@ -410,6 +410,12 @@ class AccountingTests(unittest.TestCase):
         bundle = {"classes": ["enhancement"], "dispositions": ["assessed"]}
         self.assertEqual(result(json.dumps(value), bundle), value)
         self.assertEqual(result("```json\n" + json.dumps(value, indent=2) + "\n```\n", bundle), value)
+        # A raw control character inside a string (a model writing a multi-line file body) must not fail the
+        # step: parse with strict=False rather than refusing a reply whose structure is otherwise valid.
+        multiline = answer()
+        multiline["evidence"] = "first line\nsecond line"
+        raw = json.dumps(multiline).replace("first line\\nsecond line", "first line\nsecond line")
+        self.assertEqual(result(raw, bundle)["evidence"], "first line\nsecond line")
         for text in ("private prose instead of a classification", "[]", "Here it is:\n```json\n{}\n```",
                      "```json\n{}\n``` and more"):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, "separate-defects: .*JSON object") as err:
@@ -421,6 +427,11 @@ class AccountingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "tool-call markup as final text"):
             result("<tool_calls>\n<invoke name=\"bash\">\n<parameter name=\"command\">ls</parameter>\n</invoke>",
                    bundle)
+        # DeepSeek leaks its native <|DSML| ... | ... |> markers as final text, bars sometimes fullwidth.
+        with self.assertRaisesRegex(ValueError, "tool-call markup as final text"):
+            result("<\uff5cDSML\uff5c calls>\n<\uff5cDSML\uff5c invoke name=\"inspect_source\">", bundle)
+        with self.assertRaisesRegex(ValueError, "tool-call markup as final text"):
+            result("<|DSML| invoke name=\"inspect_source\">", bundle)
         # A classifier that pluralizes its evidence must not be refused on the field's shape.
         listed = {**answer(), "evidence": ["branch intent landed on main", "  ", "not the same work"]}
         self.assertEqual(result(json.dumps(listed), bundle)["evidence"],
@@ -435,6 +446,9 @@ class AccountingTests(unittest.TestCase):
         value["retrospective"].update(notes="", extra="context")
         bundle = {"classes": ["enhancement"], "dispositions": ["assessed", "clarification-needed"]}
         self.assertEqual(result(json.dumps(value), bundle), answer())
+        nested = answer()
+        nested["handover"]["decided"] = ["chose A", "not B"]
+        self.assertEqual(result(json.dumps(nested), bundle)["handover"]["decided"], "chose A\nnot B")
         for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7),
                                     ("retrospective", "cheaper", "")):
             with self.subTest(key=key), patch.dict(value[block], {key: invalid}):

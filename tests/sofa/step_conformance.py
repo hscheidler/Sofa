@@ -122,6 +122,7 @@ class StepConformance(unittest.TestCase):
             token.touch(mode=0o600)
             token.write_text(secrets.token_hex(32))
             with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+                            XDG_STATE_HOME=str(home / "state"),
                             DO_NOT_TRACK="1", BD_NON_INTERACTIVE="1"), fixture_server(root/"gateway") as url:
                 subprocess.run(["git", "init", "-q", str(repo)], check=True)
                 for key, value in (("user.name", "M1.2 conformance"), ("user.email", "fixture@localhost")):

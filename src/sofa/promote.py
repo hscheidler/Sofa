@@ -304,6 +304,11 @@ class Promoter(Worker):
                 pull = impl["pull_request"] = {**pull, "number": existing["number"],
                                                "url": existing.get("html_url")}
         number = pull.get("number")
+        if pull and not pull.get("opened") and pull.get("note"):
+            # A missing forge credential is a configuration fault, not a transient one: park with the reason
+            # so the operator configures it instead of retrying until the item is held for inspection.
+            m["park_reason"] = "cannot open a pull request: " + str(pull["note"])
+            return self.project_validate(task, m, None, parked=True)
         need(pull.get("opened") and number, "no pull request to merge")
         # Read the forge first: a retry after a merge whose close failed must not need the worktree again.
         state = self.pull_request_state(number)

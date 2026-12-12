@@ -241,7 +241,10 @@ def assessment(policy, cls, data):
         a[field] = enum_key(a.get(field), ranks[field])
         need(a[field] in ranks[field], "invalid classification: " + field)
     for field in ("value", "basis"):
-        text(a.get(field), field)
+        # The model naturally writes the value and its evidence as a list of strings; flatten it like the other
+        # free-text fields instead of refusing the classification on its shape. A genuinely missing field is
+        # still refused.
+        a[field] = structured_text(a.get(field), field)
     # The rollback action and the two booleans are evidence, not switches the classification rests on: a model
     # that omits them must not hold the item, so default them (the required ratings above are still checked).
     a["rollback"] = " ".join(str(a.get("rollback") or "").split()) or "none"
@@ -356,8 +359,18 @@ def checked_output(pin, item, output, ctx):
             need(plannable(t["assessment"]), "diagnostic lacks an assessed classification")
         need(len(set(matched)) == len(matched), "duplicate diagnostic gap")
     elif step.startswith("classify"):
-        need(isinstance(output.get("assessment"), dict), "assessment must be an object")
-        raw = dict(output["assessment"])
+        raw = output.get("assessment")
+        if not isinstance(raw, dict):
+            # The local classifier sometimes returns the assessment fields at the top level of the object
+            # instead of nested under `assessment`; wrap them rather than refusing the whole classification.
+            keys = (set(policy.get("ranks") or {}) | {"value", "basis", "rollback", "performance_only",
+                    "measurement", "scope_changes_cost", "question"}) - {"work_class"}
+            flat = {k: output[k] for k in keys if k in output}
+            need(flat, "assessment must be an object")
+            output["assessment"] = raw = flat
+            for k in flat:
+                output.pop(k, None)
+        raw = dict(raw)
         if raw.get("performance_only") is True:
             measured = ctx.get("observation", {}).get("measurement")
             if measured is None:

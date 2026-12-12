@@ -45,15 +45,26 @@ REPORT_CONTRACT = {
 
 
 def validate_report(value):
-    """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT."""
+    """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT.
+
+    A free-text field the model filled with a list or object is flattened to text (a small local classifier
+    often nests a free-text answer); an enum field and a missing field stay strict."""
     for name, fields in REPORT_CONTRACT.items():
         block = value.get(name)
         if not isinstance(block, dict):
             raise ValueError(f"incomplete {name}: expected an object")
         for key, allowed in fields.items():
-            if not isinstance(block.get(key), str):
+            field = block.get(key)
+            if not isinstance(field, str) and allowed is None and isinstance(field, (list, dict)):
+                try:
+                    # A nested list/object for a free-text field is flattened, not refused; the enum fields and
+                    # a missing or non-container value stay strict.
+                    block[key] = field = structured_text(field, f"{name}.{key}")
+                except Refused:
+                    field = None
+            if not isinstance(field, str):
                 raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
-            if allowed is not None and block[key] not in allowed:
+            if allowed is not None and field not in allowed:
                 raise ValueError(f"invalid {name}.{key}: expected one of {', '.join(allowed)}")
 
 
@@ -282,14 +293,22 @@ def classification_schema(bundle):  # backwards-compatible name
     return answer_schema(bundle)
 
 
+# Tool-call markup a model may leak into its final text instead of using the structured tool_calls field: the
+# Claude-style <tool_call>/<invoke> wrappers and DeepSeek's native <|DSML|...|...|> markers (whose bars are
+# sometimes the fullwidth U+FF5C). Detected so the step reports "tool-call markup" rather than a JSON error.
+TOOL_MARKUP = re.compile(r"<[|\uff5c]\s*DSML|<tool_call|<tool_invoke|<invoke\b|<function=")
+
+
 def result(text, bundle):
     step = bundle.get("step", "separate-defects")
     # A reply that is exactly one Markdown-fenced block is still one JSON object; any text around it is not.
     fenced = re.fullmatch(r"\s*```(?:json)?[ \t]*\n(.*?)\n[ \t]*```\s*", text, re.DOTALL)
     try:
-        value = json.loads(fenced[1] if fenced else text)
+        # strict=False lets a raw control character (an unescaped newline) inside a string through: a model
+        # writing a multi-line file body in an edit otherwise fails the step on a trivial encoding slip.
+        value = json.loads(fenced[1] if fenced else text, strict=False)
     except json.JSONDecodeError as exc:
-        if "<tool_call" in text:
+        if TOOL_MARKUP.search(text):
             raise ValueError(f"{step}: provider returned tool-call markup as final text, not a structured "
                              "tool call or JSON result; nothing in that text was executed") from None
         raise ValueError(f"{step}: assistant reply is not a single JSON object "
@@ -394,24 +413,28 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
     candidates = []
     for item in ready:
         meta = item["metadata"]["sofa"]
+        source = meta.get("source") if isinstance(meta.get("source"), dict) else {}
         if owned and (item["status"] != "in_progress" or item.get("assignee") != owned[1]
                       or "sofa:q-" + queue not in item["labels"]):
             raise Refused("lost controller claim")
-        if (meta["schema_version"] != 1 or meta.get("untrusted")
+        # A malformed or unauthored record must be refused by name, never crash the step: an operator-filed
+        # item without schema_version/source raised KeyError and burned its retries instead of being rejected.
+        if (meta.get("schema_version") != 1 or meta.get("untrusted")
                 or (meta.get("next_step") != bundle["step"] if planning else
                     meta.get("next_step") not in (None, "separate-defects"))
-                or meta["source"]["path"] != bundle["source_path"] or not item["title"] or not item["description"]):
+                or source.get("path") != bundle["source_path"] or not source.get("revision")
+                or not source.get("entry_sha256") or not item["title"] or not item["description"]):
             raise Refused("invalid trusted intake record: " + item["id"])
         candidates.append({**{k: bundle[k] for k in ("queue", "step", "process", "next", "version", "skill",
                                                       "skill_version", "tokens", "iterations", "source_path")},
                            "reserve_usd": bundle["reserve_usd"] if any(not zero_rate(r) for r in routes) else 0,
                            "priority": item["priority"], "item": item["id"], "family": item["id"],
                            "workspace": hashlib.sha256(item["id"].encode()).hexdigest()[:32],
-                           "base": meta["source"]["revision"], "routes": routes,
+                           "base": source["revision"], "routes": routes,
                            **({"classifier_slot": classifier_slot} if pooled else {}),
                            **({"claim_actor": owned[1]} if owned else {}),
                            **({"step_log": str(step_log)} if step_log is not None else {}),
-                           "source_version": meta["source"]["entry_sha256"],
+                           "source_version": source["entry_sha256"],
                            **({"input_version": hashlib.sha256(
                                encode(planning_input(meta)).encode()).hexdigest()} if planning else {}),
                            **({"policy": bundle["policy"]} if bundle.get("policy", {}).get("owner") else {})})

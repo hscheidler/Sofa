@@ -27,13 +27,16 @@ WORKFLOW_CHOICES = {"chufu": (CHUFU, "mvp"), "sofa": (SOFA, "sofa")}
 DEFAULT_IMPLEMENTER = "deepseek/deepseek-v4.1-flash-1017"
 DEFAULT_VERIFIER = "z-ai/glm-5.3-flash"
 DEFAULT_CLASSIFIER = "strata"
-DEFAULT_OUTPUT_TOKENS = 16384
+DEFAULT_OUTPUT_TOKENS = 32768
 
 
 def state_dir(repo):
     base = Path(os.environ.get("XDG_STATE_HOME", Path.home()/".local/state")).expanduser()
-    path = base / "sofa/projects" / hashlib.sha256(os.fsencode(repo)).hexdigest()
-    if not path.is_absolute() or path.resolve().is_relative_to(repo):
+    # Key by the canonical absolute path so "." or a trailing slash does not mint a second state directory for
+    # the same project; a project must have exactly one.
+    key = Path(repo).resolve()
+    path = base / "sofa/projects" / hashlib.sha256(os.fsencode(key)).hexdigest()
+    if not path.is_absolute() or path.resolve().is_relative_to(key):
         raise ValueError("operator state must be outside the project at an absolute path")
     return path
 

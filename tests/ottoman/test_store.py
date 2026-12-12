@@ -10,12 +10,17 @@ from ottoman import IssueError, Tracker, merge_metadata
 
 
 class MergeTests(unittest.TestCase):
-    def test_arrays_union_and_scalars_overwrite(self):
-        old = {"sofa": {"step_runs": ["a"], "next_step": "classify"}}
-        patch = {"sofa": {"step_runs": ["a", "b"], "next_step": "plan"}}
+    def test_arrays_replace_and_scalars_overwrite(self):
+        old = {"sofa": {"step_runs": ["a", "b"], "next_step": "classify"}}
+        patch = {"sofa": {"step_runs": ["b"], "next_step": "plan"}}
         merged = merge_metadata(old, patch)
-        self.assertEqual(merged["sofa"]["step_runs"], ["a", "b"])
+        self.assertEqual(merged["sofa"]["step_runs"], ["b"])   # a shrinking array must take effect
         self.assertEqual(merged["sofa"]["next_step"], "plan")
+
+    def test_a_writer_appends_by_handing_back_the_whole_array(self):
+        old = {"sofa": {"step_runs": ["a"]}}
+        merged = merge_metadata(old, {"sofa": {"step_runs": [*old["sofa"]["step_runs"], "b"]}})
+        self.assertEqual(merged["sofa"]["step_runs"], ["a", "b"])
 
     def test_null_removes_a_key(self):
         self.assertEqual(merge_metadata({"a": 1, "b": 2}, {"a": None}), {"b": 2})
@@ -51,11 +56,11 @@ class TrackerTests(unittest.TestCase):
         self.assertNotIn("work_class", master)
         self.assertEqual(state["work_class"], "defect")
 
-    def test_metadata_appends(self):
+    def test_metadata_replaces_arrays_and_merges_objects(self):
         issue = self.tracker.create(title="t", metadata={"sofa": {"step_runs": ["a"]}})
         self.tracker.update(issue["id"], metadata={"sofa": {"step_runs": ["b"], "next": "plan"}})
         meta = self.tracker.get(issue["id"])["metadata"]["sofa"]
-        self.assertEqual(meta["step_runs"], ["a", "b"])
+        self.assertEqual(meta["step_runs"], ["b"])   # arrays replace, so a deduped list can shrink
         self.assertEqual(meta["next"], "plan")
 
     def test_guard_refuses_a_stale_write(self):

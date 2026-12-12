@@ -215,6 +215,16 @@ class PlanningRules(unittest.TestCase):
         self.assertFalse(a["scope_changes_cost"])
         self.assertEqual(assessment(self.policy, "enhancement", self.base | {"rollback": None})["rollback"], "none")
 
+    def test_an_assessment_accepts_a_list_value_and_basis(self):
+        # The classifier naturally writes the value and its evidence as a list; flatten it like the other
+        # free-text fields, but still refuse a genuinely empty one.
+        a = assessment(self.policy, "enhancement",
+                       self.base | {"value": ["the value"], "basis": ["first reason", "second reason"]})
+        self.assertEqual(a["value"], "the value")
+        self.assertEqual(a["basis"], "first reason\nsecond reason")
+        with self.assertRaises(Refused):
+            assessment(self.policy, "enhancement", self.base | {"basis": []})
+
     def test_report_sorts_localized_labels_without_persisting_display_values(self):
         raw = [dict(scope_changes_cost=True, question="Export local or shared records?"),
                dict(performance_only=True), dict(priority="unknown")]
@@ -242,6 +252,16 @@ class PlanningRules(unittest.TestCase):
                     "reference": "bench-7"}
         self.assertEqual(checked_output(pin, item, {"assessment": claim},
                          {"observation": {"measurement": measured}})["assessment"]["priority"], "high")
+
+    def test_a_classification_returned_flat_is_wrapped_under_assessment(self):
+        # The local classifier sometimes writes the assessment fields at the top level; lift them under
+        # `assessment` rather than refusing the whole classification.
+        pin = {"step": "classify", "policy": self.policy}
+        item = {"metadata": {"sofa": {"work_class": "enhancement"}}}
+        out = checked_output(pin, item, dict(self.base), {})
+        self.assertEqual(out["assessment"]["priority"], "high")
+        self.assertNotIn("priority", out)          # the flattened keys are lifted off the root
+        self.assertNotIn("impact", out)
 
     def test_refuse_unsupported_reproduction_unbounded_diagnostics_and_incomplete_plan(self):
         item = {"metadata": {"sofa": {}}}
