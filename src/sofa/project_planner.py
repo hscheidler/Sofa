@@ -203,8 +203,11 @@ class StaticModel:
     def health(self, route):
         if route["model"] != self.op["model"] or route["options"].get("deployment") != self.op.get("deployment"):
             raise Refused("route differs from the approved static model")
-        self.strata = (check_model(self.op).get("owned_by") == "strata"
-                       or self.op["model"] in local_models())
+        # Ignore the served `owned_by`: LiteLLM's /v1/models hardcodes owned_by="openai" for every deployment
+        # regardless of its real provider (BerriAI/litellm#5275), so it cannot identify the local Strata route.
+        # The catalog's own `openai/` route is authoritative; check_model still verifies the model is advertised.
+        check_model(self.op)
+        self.strata = self.op["model"] in local_models()
         # A JSON-grammar server (strata) or an operator-declared JSON-mode model constrains the final answer to
         # one JSON object, so a model that would otherwise emit tool-call markup as text cannot.
         self.json_mode = self.strata or bool(self.op.get("json_mode"))

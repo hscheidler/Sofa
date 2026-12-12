@@ -86,8 +86,8 @@ def gateway_providers():
 def local_models():
     """Catalog aliases served by the local Strata engine (an `openai/` route), a JSON-grammar server.
 
-    The gateway reports `owned_by: openai` for every alias, so the local route is identified from the
-    catalog instead of the served metadata.
+    The gateway's /v1/models reports `owned_by: openai` for every alias regardless of the real provider
+    (BerriAI/litellm#5275), so the local route is identified from the catalog, which is authoritative.
     """
     return {row["model_name"] for row in gateway_rows() if row["litellm_params"]["model"].startswith("openai/")}
 
