@@ -292,6 +292,22 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertGreater(compacted[0]["before"], compacted[0]["after"])
         self.assertGreaterEqual(compacted[0]["dropped"], 1)
         self.assertEqual("run-1", compacted[0]["run"])
+        # Every post-compaction request carries exactly one cumulative blurb that
+        # summarises the dropped round. A no-op replacement of compact_research
+        # (the declared guard mutation) leaves no blurb line to trim, so the trim
+        # loop returns None and the over-threshold request refuses before the
+        # record call: this case goes red. A size-only trim that drops messages
+        # without summarising them has no blurb and also goes red.
+        self.assertEqual(4, len(gateway.calls))
+        for call in gateway.calls[2:]:
+            blurb = [m for m in call["messages"] if m.get("role") == "user"
+                     and m["content"].startswith("Compacted earlier research:")]
+            self.assertEqual(1, len(blurb))
+            self.assertIn("inspect_source", blurb[0]["content"])
+            self.assertIn("echo sofa-guard-probe", blurb[0]["content"])
+            self.assertIn("exit_status=0", blurb[0]["content"])
+        self.assertFalse(any("x" * 20000 in (m.get("content") or "")
+                             for call in gateway.calls[2:] for m in call["messages"]))
         self.assertEqual("final answer", result[3]["content"])
         self.assertEqual(4, len(ledger.requests))
         self.assertEqual([r["id"] for r in ledger.requests], ledger.settled)
