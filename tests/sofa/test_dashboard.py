@@ -59,6 +59,10 @@ class DashboardTests(unittest.TestCase):
                 rows = report.recent_runs(path, 2)
             self.assertTrue(opens, "recent_runs must open the ledger through sqlite3")
             self.assertIn("mode=ro", str(opens[0][0]))   # read-only, never a read-write handle
+            # The open recent_runs performs is the ledger's own read-only URI, so the
+            # mutation that proves this pin is dropping mode=ro from _read_only's connect
+            # (src/sofa/report.py), the one connect both _ledger and recent_runs use.
+            self.assertIn(Path(path).as_uri(), str(opens[0][0]))
             self.assertEqual([r["id"] for r in rows], ["r3", "r2"])   # newest first, limit honored
             self.assertEqual(set(rows[0]), {"id", "item", "step", "state",
                                             "timestamp", "error", "error_class"})
@@ -70,6 +74,21 @@ class DashboardTests(unittest.TestCase):
         # The report module keeps the read-only opener idiom (src/sofa/report.py:101);
         # dropping mode=ro anywhere in it is a caller-visible write risk.
         self.assertGreaterEqual(inspect.getsource(report).count("?mode=ro"), 1)
+
+    def test_recent_runs_never_exceeds_the_requested_limit(self):
+        # SQLite reads a negative LIMIT as "no upper bound"; recent_runs clamps it, so a
+        # caller that asks for no rows gets an empty slice, never the whole history.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            conn = sqlite3.connect(str(path))
+            with conn:
+                conn.execute("CREATE TABLE runs (id TEXT, item TEXT, step TEXT, state TEXT,"
+                             " timestamp TEXT, error TEXT, error_class TEXT)")
+                conn.execute("INSERT INTO runs VALUES"
+                             " ('r1','sofa-1','plan','done','2026-12-09T01:00:00','','')")
+            conn.close()
+            self.assertEqual(report.recent_runs(path, 0), [])
+            self.assertEqual(report.recent_runs(path, -1), [])
 
     def test_build_key_set_is_unchanged(self):
         # Done criterion C2: build()'s caller-visible key set stays exactly as it is; the

@@ -94,11 +94,21 @@ def _failures(log_dir):
     return causes
 
 
+def _read_only(path):
+    """Open a SQLite ledger read-only: the report reads state, it never writes it.
+
+    Every ledger read (`_ledger` and `recent_runs`) goes through this one connect, so this
+    line is the single place a write handle could appear; the dashboard guard mutates it to
+    prove the read-only pin would catch that.
+    """
+    return sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True)
+
+
 def _ledger(path):
     path = Path(path)
     if not path.is_file():
         return {}
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+    with closing(_read_only(path)) as db:
         runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
         cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
                 for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
@@ -130,12 +140,15 @@ def recent_runs(ledger_path, limit):
     """The newest `limit` step runs, read from the ledger without writing to it.
 
     Each row carries id, item, step, state, timestamp, error and error_class, newest
-    first. A missing ledger yields no rows, the same way `_ledger` does.
+    first. A missing ledger yields no rows, the same way `_ledger` does. SQLite reads a
+    negative LIMIT as "no upper bound", so the limit is clamped to zero: a caller asking
+    for no rows gets none, never the whole history.
     """
     path = Path(ledger_path)
-    if not path.is_file():
+    limit = max(0, int(limit))
+    if not path.is_file() or not limit:
         return []
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+    with closing(_read_only(path)) as db:
         db.row_factory = sqlite3.Row
         rows = db.execute(
             "SELECT id, item, step, state, timestamp, error, error_class FROM runs"
