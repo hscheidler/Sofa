@@ -206,6 +206,99 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(defaults[soft_label], "")
             self.assertEqual(defaults[hard_label], "")
 
+    def test_init_sizes_ledger_from_budget_binding(self):
+        """c1-fresh-init-pool: a fresh `sofa init` sizes the ledger pool from the
+        operator's answered budget limits, not from the ledger bootstrap
+        constant: for answers soft=20, hard=20 the pool is soft==hard==20*10**12
+        and operator.json records soft_limit_usd==hard_limit_usd==20. Red until
+        `Ledger.create` receives the resolved limits (project_config.py:431);
+        green after."""
+        import contextlib
+        import io
+        import tempfile
+        from unittest import mock
+
+        from diwan import report
+
+        from sofa.project_config import (DEFAULT_CLASSIFIER, DEFAULT_IMPLEMENTER,
+                                         DEFAULT_VERIFIER, initialize_config,
+                                         ledger_path)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo, home = root / "repo", root / "home"
+            repo.mkdir()
+            home.mkdir()
+            answers = ["http://127.0.0.1:4123/v1", DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER,
+                       DEFAULT_CLASSIFIER, "owner", "120", "15", "20", "20", "yes"]
+            inventory = {DEFAULT_IMPLEMENTER: {}, DEFAULT_VERIFIER: {}, DEFAULT_CLASSIFIER: {}}
+            with mock.patch.dict("os.environ", {"HOME": str(home), "XDG_STATE_HOME": str(home / "state")}), \
+                    mock.patch("sofa.project_config.shutil.which", return_value="/usr/bin/opencode"), \
+                    mock.patch("sofa.project_config.model_inventory", return_value=inventory), \
+                    mock.patch("sofa.project_config.prompt", side_effect=answers):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    initialize_config(repo, "sofa")
+            pool = report(ledger_path(repo))["pool"]
+            self.assertEqual((pool["soft"], pool["hard"]), (20 * 10**12, 20 * 10**12))
+            operator, = (home / "state").glob("sofa/projects/*/operator.json")
+            written = json.loads(operator.read_text())
+            self.assertEqual((written["soft_limit_usd"], written["hard_limit_usd"]), (20, 20))
+
+    def test_init_rerun_accepts_carried_limit_defaults(self):
+        """c3-rerun-carries-limits: rerunning init with the same base and model,
+        answering the soft/hard prompts empty (the operator accepts the carried
+        default), reuses the previous operator.json limits: 20/25 stay 20/25.
+        Pins the carry-over at project_config.py:399-402; dropping it leaves the
+        empty answers without a default and the rerun raises."""
+        import contextlib
+        import io
+        import tempfile
+        from unittest import mock
+
+        from sofa.project_config import (DEFAULT_CLASSIFIER, DEFAULT_IMPLEMENTER,
+                                         DEFAULT_VERIFIER, initialize_config)
+
+        gateway = "http://127.0.0.1:4123/v1"
+        inventory = {DEFAULT_IMPLEMENTER: {}, DEFAULT_VERIFIER: {}, DEFAULT_CLASSIFIER: {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo, home = root / "repo", root / "home"
+            repo.mkdir()
+            home.mkdir()
+
+            def init(prompt_answers):
+                with mock.patch.dict("os.environ", {"HOME": str(home),
+                                                    "XDG_STATE_HOME": str(home / "state")}), \
+                        mock.patch("sofa.project_config.shutil.which",
+                                   return_value="/usr/bin/opencode"), \
+                        mock.patch("sofa.project_config.model_inventory",
+                                   return_value=inventory), \
+                        mock.patch("sofa.project_config.prompt",
+                                   side_effect=prompt_answers):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        initialize_config(repo, "sofa")
+
+            init([gateway, DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER, DEFAULT_CLASSIFIER,
+                  "owner", "120", "15", "20", "25", "yes"])
+            operator, = (home / "state").glob("sofa/projects/*/operator.json")
+            written = json.loads(operator.read_text())
+            self.assertEqual((written["soft_limit_usd"], written["hard_limit_usd"]), (20, 25))
+
+            def accept_defaults(label, default):
+                text = label.lower()
+                if "gateway" in text:
+                    return gateway
+                if "soft" in text or "hard" in text:
+                    return str(default)  # an empty answer accepts the prompt's default
+                if "save these settings" in text:
+                    return "yes"
+                return str(default)
+
+            init(accept_defaults)
+            operator, = (home / "state").glob("sofa/projects/*/operator.json")
+            written = json.loads(operator.read_text())
+            self.assertEqual((written["soft_limit_usd"], written["hard_limit_usd"]), (20, 25))
+
     def test_chufu_workflow_customizes_the_default_by_reference(self):
         resolved = resolve_workflow(EXAMPLES / "chufu-intake.json")
         self.assertEqual(resolved["profile"], "mvp")
