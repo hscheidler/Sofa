@@ -84,7 +84,7 @@ class CompiledDelivery(unittest.TestCase):
             token.touch(mode=0o600)
             token.write_text(secrets.token_hex(32))
             with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
-                            BD_NON_INTERACTIVE="1", DO_NOT_TRACK="1"):
+                            XDG_STATE_HOME=str(home / "state"), BD_NON_INTERACTIVE="1", DO_NOT_TRACK="1"):
                 for path in (issues, src):
                     git(path, "init", "-q")
                     git(path, "config", "user.name", "Sofa conformance")

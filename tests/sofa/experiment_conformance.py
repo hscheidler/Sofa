@@ -35,7 +35,7 @@ class ExperimentCase(unittest.TestCase):
             token.touch(mode=0o600)
             token.write_text(secrets.token_hex(32))
             with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home/".config"),
-                            BD_NON_INTERACTIVE="1", DO_NOT_TRACK="1"):
+                            XDG_STATE_HOME=str(home/"state"), BD_NON_INTERACTIVE="1", DO_NOT_TRACK="1"):
                 git(src, "init", "-q")
                 for path, content in {**PROJECT, "TODO.md": "# Fixture\n- Keep value nonnegative\n"}.items():
                     f = src/path
