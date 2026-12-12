@@ -32,7 +32,7 @@ class ClassifierSlotTests(unittest.TestCase):
 
 
 class OncePerPollProbeTests(unittest.TestCase):
-    """C1-C3 guard: advance() probes each eligible step once without claiming, then claims it."""
+    """C1-C3 guard: one non-claim ready() probe per eligible step, then that step's own claim."""
 
     def test_one_non_claim_probe_per_step_per_advance(self):
         calls = []
