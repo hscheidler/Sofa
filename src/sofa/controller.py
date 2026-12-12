@@ -16,7 +16,7 @@ import subprocess
 import sys
 import threading
 import time
-from contextlib import ExitStack, closing, nullcontext, redirect_stderr
+from contextlib import ExitStack, closing, redirect_stderr
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -900,7 +900,9 @@ class Controller:
                 # The step is PID 1 of its namespace; run it under the reaper so orphaned grandchildren do not
                 # accumulate as zombies for the step's whole life.
                 argv = [sys.executable, "-I", str(Path(__file__).with_name("reaper.py")), "--", *argv]
-                with nullcontext() if planner else path.open("ab") as output:
+                # A step's stdout/stderr (a planner worker's traceback included) belongs in its own step log,
+                # not the controller's: the controller log stays a stream of JSON events.
+                with path.open("ab") as output:
                     worker.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
                         env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
                              "SOFA_CLASSIFIER_SLOT": model if slots else "",
