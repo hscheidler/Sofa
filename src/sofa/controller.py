@@ -382,13 +382,11 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     health = {}
     try:
         if prepared is None:
-            # sofa-78w.12 C9: initialize=False keeps this health check read-only - it opens the existing store
-            # as-is (never bd init, never a metadata rewrite), so a store created before the keepalive route is
-            # still the store this check reports on, and a missing store is refused instead of created here.
+            # Read-only: open the existing store and refuse a missing one instead of creating it.
             project_store(repo, env, initialize=False)
-        health["beads_dolt"] = {"ok": True}
+        health["store"] = {"ok": True}
     except ERRORS as exc:
-        health["beads_dolt"] = {"ok": False, "error": str(exc)}
+        health["store"] = {"ok": False, "error": str(exc)}
     count = None
     try:
         steps = prepared if prepared is not None else workflow(path, repo)
@@ -432,7 +430,7 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                 health["planner"]["registered_providers"] = providers
         except ERRORS as exc:
             health["planner"] = {"ok": False, "error": str(exc)}
-    if steps and health["beads_dolt"]["ok"]:
+    if steps and health["store"]["ok"]:
         try:
             progress("Checking eligible Beads issues, controller claims and inspection holds")
             count = sum(len(ready(repo, env, steps, n)) for n in steps)
@@ -632,8 +630,6 @@ class Controller:
         from .research import CLASSIFIERS
         return sum(1 for w in self.workers.values()
                    if self.steps.get(w.info["step"], {}).get("cursor") in CLASSIFIERS)
-
-    KEEPALIVE = ("bd", "--sandbox", "--actor", ACTOR, "sql", "SELECT SLEEP(25)")
 
     def keep_alive(self):
         """The file store has no managed proxy to keep warm; nothing to do."""
@@ -916,8 +912,8 @@ def launch(repo, env, profile, step_logs, log, progress):
             raise ValueError("--controller-log cannot also be the --step-logs directory or its parent")
         for dest, default in ((logfile, defaults["log"]), (folder, defaults["step_logs"])):
             if (dest.is_relative_to(config) and str(dest) != default or
-                    any(dest.is_relative_to(repo/name) for name in (".git", ".sofa", ".beads"))):
-                raise ValueError(f"use a log destination outside Sofa, Git and Beads managed data: {dest}")
+                    any(dest.is_relative_to(repo/name) for name in (".git", ".sofa"))):
+                raise ValueError(f"use a log destination outside Sofa, Git and issue-store managed data: {dest}")
         if current and current["state"] == "running" and current["workflow_version"] == version(steps):
             if ((log is not None and str(logfile) != current.get("log", defaults["log"])) or
                     (step_logs is not None and str(folder) != current.get("step_logs", defaults["step_logs"]))):

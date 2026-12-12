@@ -144,14 +144,13 @@ def main():
                 print(f"sofa launch: {msg}", file=sys.stderr, flush=True)
         progress(f"Checking Git project root: {args.project}")
         repo = project_root(args.project, env)
-        env["BEADS_DIR"] = str(repo/".beads")
         if args.action == "_plan":
             from .project_planner import main as plan
             plan()
             return 0
         if args.action == "file":
-            if not (repo/".beads").is_dir():
-                raise ValueError("no project issue database; run sofa init first")
+            if not (repo/".sofa"/"issues").is_dir():
+                raise ValueError("no project issue store; run sofa init first")
             if args.description is not None:
                 description = args.description
             elif args.body_file not in (None, "-"):
