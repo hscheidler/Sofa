@@ -35,7 +35,8 @@ class DashboardDesignDocGuardTest(unittest.TestCase):
     and no-secrets threat limits.
     """
 
-    def test_design_doc_matches_c1_contract(self) -> None:
+    def test_c1_design_doc_contract(self) -> None:
         text = DESIGN_DOC.read_text(encoding="utf-8")
         for needle in REQUIRED_NEEDLES:
-            self.assertIn(needle, text)
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
