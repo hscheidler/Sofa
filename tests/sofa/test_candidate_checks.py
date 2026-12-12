@@ -14,7 +14,7 @@ class CheckPlanTests(unittest.TestCase):
         p, _ = load_profile(name="sofa")
         self.assertEqual([(name, cmd) for name, cmd, _ in resolve_check_plan(p)],
                          [("lint", "python -m ruff check ."),
-                          ("types", "python -m mypy sofa"),
+                          ("types", "python -m mypy src/sofa src/ottoman src/diwan"),
                           ("unit-tests",
                            "python -m unittest discover -s tests -p 'test_*.py'")])
         p, _ = load_profile(name="mvp")

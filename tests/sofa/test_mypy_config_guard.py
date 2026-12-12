@@ -1,8 +1,8 @@
 '''Regression guards for the declared mypy configuration (criterion C3).
 
-Task sofa-dae8585f6f400eb8b5884520c83cc56e makes `python -m mypy sofa` (the
-profile's declared types command) exit 0 with zero diagnostics while editing
-only the [tool.mypy] tables in pyproject.toml. The done criterion forbids
+Task sofa-dae8585f6f400eb8b5884520c83cc56e makes `python -m mypy src/sofa
+src/ottoman src/diwan` (the profile's declared types command) exit 0 with zero
+diagnostics while editing only the [tool.mypy] tables in pyproject.toml. The done criterion forbids
 reaching exit 0 through suppression and forbids editing sofa/ sources. Each
 test below fails for one named wrong change; every one was proven against its
 mutation before this file was kept, and all of them belong to the protected
@@ -61,8 +61,8 @@ class MypyConfigGuard(unittest.TestCase):
 
     def test_main_table_pins_the_sofa_scan(self):
         # Criterion C3, promise: the profile's declared types command is
-        # unchanged, so `python -m mypy sofa` keeps its [tool.mypy] table and
-        # files still names the sofa package.
+        # unchanged, so `python -m mypy src/sofa src/ottoman src/diwan` keeps
+        # its [tool.mypy] table and files still names the sofa package.
         # Wrong change caught: deleting the [tool.mypy] table or repointing
         # `files` away from sofa, silently changing what the declared command
         # examines.
