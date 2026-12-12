@@ -324,6 +324,13 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
                 from .project_planner import LocalTraces
                 from .runner import publish
                 with serving(repo, env) as store:
+                    row = store.issue(iid)
+                    if row["status"] != "in_progress" or row.get("assignee") != ACTOR:
+                        # The worker died before it claimed and projected, so there is no projection to
+                        # replay: retire the reservation and let the item be claimed and run again.
+                        ledger.retire_local_attempt(run["id"], reason)
+                        activity("step.reservation_retired", issue=iid, step=name, run=run["id"], reason=reason)
+                        return None
                     publish(ledger, store, LocalTraces(state_dir(repo)), run["id"])
             activity("step.publication_replayed", issue=iid, step=name, run=run["id"])
             return "step.completed", None
@@ -414,10 +421,10 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                 "SELECT soft, hard, period, paused, reset_at FROM pool").fetchone()
             runs = dict(conn.execute("SELECT state, count(*) FROM runs GROUP BY state").fetchall())
             holds = [row[0] for row in conn.execute("SELECT key FROM holds")]
-        health["ledger"] = {"ok": True, "path": str(db), "soft": soft, "hard": hard, "period": period,
-                            "paused": paused, "reset_at": reset_at, "runs": runs, "holds": holds}
+        health["diwan"] = {"ok": True, "path": str(db), "soft": soft, "hard": hard, "period": period,
+                           "paused": paused, "reset_at": reset_at, "runs": runs, "holds": holds}
     except ERRORS as exc:
-        health["ledger"] = {"ok": False, "error": str(exc)}
+        health["diwan"] = {"ok": False, "error": str(exc)}
     if steps and any("queue" in spec for spec in steps.values()):
         try:
             from .project_planner import InventoryUnavailable, health as planner_health
