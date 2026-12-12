@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 from .delivery import review_result
 from .decisions import open_decision
 from .gateway import local_json
-from diwan import PROJECT_ACTOR as ACTOR, Refused, encode
+from diwan import PROJECT_ACTOR as ACTOR, Refused
 from .planning import cursor_labels, need
 from .implement import Worker
 

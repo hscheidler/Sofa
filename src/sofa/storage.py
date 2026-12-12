@@ -136,7 +136,7 @@ class Store:
             try:
                 if self.tracker.get(iid).get("status") == "closed":
                     closed.add(iid)
-            except BeadsError:
+            except StoreError:
                 closed.add(iid)  # a removed prerequisite no longer blocks
         ready = [row for row in rows
                  if all(edge.get("type") != "blocks" or edge["target"] in closed for edge in (row.get("links") or []))]

@@ -5,12 +5,8 @@ import hashlib
 import json
 import os
 import re
-import secrets
-import select
-import shutil
 import subprocess
 import sys
-import tempfile
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path

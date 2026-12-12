@@ -11,7 +11,6 @@ from datetime import datetime
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
-from .storage import StoreError
 from .gateway import BudgetExceeded, NotDispatched, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
 from .planning import planning_input, structured_text

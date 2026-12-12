@@ -1,7 +1,6 @@
 """M1.3 evidence contracts and replayable Store projections for metered runner steps."""
 
 import hashlib
-import json
 import math
 import re
 from collections import Counter

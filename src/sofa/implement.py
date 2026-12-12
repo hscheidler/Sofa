@@ -12,7 +12,6 @@ Nothing here runs a command named by a work item or a model.
 """
 
 import hashlib
-import json
 import os
 import re
 import subprocess
