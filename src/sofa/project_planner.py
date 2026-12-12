@@ -15,7 +15,8 @@ from .opencode import run_turn
 from .profile import ROOT, digest, load_profile, resource
 from .project import serving
 from .project_config import (classifier_deployments, classifier_headers, ledger_path, load_workflow, local_file,
-                             model_inventory, project_models, read_json, state_dir, validate_timing, write_json)
+                             local_models, model_inventory, project_models, read_json, state_dir, validate_timing,
+                             write_json)
 from .runner import answer_schema, bundle_for_step, dispatch
 from .research import RESEARCH_STEPS, check_sandbox
 
@@ -202,7 +203,8 @@ class StaticModel:
     def health(self, route):
         if route["model"] != self.op["model"] or route["options"].get("deployment") != self.op.get("deployment"):
             raise Refused("route differs from the approved static model")
-        self.strata = check_model(self.op).get("owned_by") == "strata"
+        self.strata = (check_model(self.op).get("owned_by") == "strata"
+                       or self.op["model"] in local_models())
         # A JSON-grammar server (strata) or an operator-declared JSON-mode model constrains the final answer to
         # one JSON object, so a model that would otherwise emit tool-call markup as text cannot.
         self.json_mode = self.strata or bool(self.op.get("json_mode"))

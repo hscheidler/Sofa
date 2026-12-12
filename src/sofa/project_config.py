@@ -83,6 +83,15 @@ def gateway_providers():
     return providers
 
 
+def local_models():
+    """Catalog aliases served by the local Strata engine (an `openai/` route), a JSON-grammar server.
+
+    The gateway reports `owned_by: openai` for every alias, so the local route is identified from the
+    catalog instead of the served metadata.
+    """
+    return {row["model_name"] for row in gateway_rows() if row["litellm_params"]["model"].startswith("openai/")}
+
+
 def _preferred(inventory, wanted, exclude=None):
     """`wanted` when the gateway advertises it, otherwise the first advertised name that is not excluded."""
     if wanted in inventory and wanted != exclude:
