@@ -103,3 +103,40 @@ class ChannelTruthTest(AlarmSensorCase):
             self.assertIn(name, profile, "each undelivered channel is configured")
         self.assertIn("channels",
                       self.store.issue(saved["id"])["metadata"]["sofa"]["alarm"])
+
+
+class RecurringAlarmTest(AlarmSensorCase):
+    """Sensors for the dedupe path: a re-raise must leave one issue whose record agrees with the
+    alarm.raised event the same call emits (the recurring path, not only the create path)."""
+
+    def test_re_raise_keeps_one_issue_and_refreshes_severity(self):
+        first, _ = self.raise_one(severity="minor")
+        first_meta = self.store.issue(first["id"])["metadata"]["sofa"]["alarm"]
+        again, text = self.raise_one(severity="critical")
+        self.assertEqual(again["id"], first["id"], "one trusted issue per dedupe key")
+        self.assertEqual(len(self.store.list(labels=["sofa:alarm"])), 1, "one open issue")
+        event = self.one_alarm_raised_event(text)
+        self.assertEqual(event["id"], first["id"])
+        self.assertEqual(event["severity"], "critical")
+        meta = self.store.issue(first["id"])["metadata"]["sofa"]["alarm"]
+        self.assertEqual(meta["severity"], "critical", "record agrees with the event")
+        self.assertEqual(meta["occurrences"], 2)
+        self.assertEqual(meta["first_seen"], first_meta["first_seen"], "first_seen preserved")
+
+    def test_missing_profile_claims_no_undelivered_channel(self):
+        from sofa.alarm import configured_undelivered
+        self.assertEqual(configured_undelivered(Path(self.tmp.name) / "absent.yaml"), [])
+
+
+class TrustedSourceHealingTest(AlarmSensorCase):
+    def test_re_raise_heals_a_torn_source_digest(self):
+        first, _ = self.raise_one()
+        issue_id = first["id"]
+        sofa = dict(self.store.issue(issue_id)["metadata"]["sofa"])
+        sofa["source"] = {**sofa["source"], "entry_sha256": "0" * 64}
+        self.store.update(issue_id, metadata={"sofa": sofa})
+        self.raise_one()
+        row = self.store.issue(issue_id)
+        source = row["metadata"]["sofa"]["source"]
+        self.assertEqual(source["entry_sha256"],
+                         hashlib.sha256((row.get("description") or "").encode()).hexdigest())
