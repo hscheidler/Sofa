@@ -264,6 +264,9 @@ class StaticModel:
                 if reset := daily_budget_reset(exc):
                     raise NotDispatched(daily_budget_reason(reset)) from exc
                 raise NotDispatched("gateway rate-limited the request (HTTP 429); no inference") from exc
+            if exc.code == 402:
+                # The provider is out of credit: trust it over the local ledger and re-read the budget.
+                raise NotDispatched("provider credit exhausted (HTTP 402); no inference") from exc
             if self.op.get("deployment") and exc.code in (401, 403, 404):
                 raise NotDispatched(f"classification gateway refused request: HTTP {exc.code}") from exc
             if exc.code >= 500 or exc.code == 408:

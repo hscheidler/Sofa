@@ -158,6 +158,9 @@ class LiteLLM:
             error = body.get("error") if isinstance(body, dict) else None
             if isinstance(error, dict) and error.get("type") == "budget_exceeded":
                 raise BudgetExceeded("gateway budget-exhausted") from exc
+            if exc.code == 402:
+                # The provider is out of credit: trust it over the local ledger, pause and re-read the budget.
+                raise BudgetExceeded("provider credit exhausted") from exc
             if exc.code in (401, 403):
                 raise CredentialsExpired("deployment authorization refused") from exc
             if exc.code == 404 and isinstance(error, dict) and error.get("code") == "model_not_found":
