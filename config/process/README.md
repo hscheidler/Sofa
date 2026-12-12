@@ -149,10 +149,13 @@ does not probe paid providers or start workers.
 
 ### Planner timing and context window
 
-`config/models/planner-timing.json` maps each planner or classifier alias to its
+`config/models/planner-timing.json` maps each gateway model alias to its
 `timeout`, `final_answer_reserve_seconds` and `context_tokens`. `context_tokens`
 is that alias's context window as a positive integer; it is keyed by alias, so
 two variants of one provider carry their own value (a per-variant threshold).
+Anything the catalog can route may serve a planner or classifier step, so every
+alias in `config/gateway/` must appear here (pinned by
+`tests/sofa/test_model_timing.py`).
 Planning reads it for the route's model and puts it on the strata route
 (`route.context_tokens`). A missing alias, or an entry without a positive
 integer `context_tokens`, is refused with the model named before the ledger
