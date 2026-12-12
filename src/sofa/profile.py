@@ -378,8 +378,6 @@ def load_profile(root=ROOT, name="mvp"):
     for name in sorted(bound):
         require(re.fullmatch(r"[a-z0-9-]+", name), f"invalid skill id: {name}")
         paths = [root / area / name / "SKILL.md" for area in ("Review Skill Drafts", "Process Skill Drafts")]
-        if INSTALLED and root == ROOT:
-            paths = [paths[0] if name in p["review_skills"] else paths[1]]
         matches = [path for path in paths if resource(root, path.relative_to(root).as_posix()).is_file()]
         require(len(matches) == 1, f"unresolved or ambiguous skill: {name}")
         parts = read(matches[0]).decode("utf-8-sig").splitlines()
