@@ -566,7 +566,7 @@ class IntegrityTests(unittest.TestCase):
             # A mid-flight merge of an upstream that edited its own test file is not the implementation's edit:
             # only the implementation's own commits are judged.
             branch = capture("rev-parse", "--abbrev-ref", "HEAD")
-            run("checkout", "-q", "-b", "upstream")
+            run("checkout", "-q", "-b", "upstream", protection)   # diverge so the merge is a real merge commit
             (tree / "tests" / "test_b.py").write_text("b = 2\n", encoding="utf-8")
             run("add", "-A")
             run("commit", "-qm", "upstream edit")
