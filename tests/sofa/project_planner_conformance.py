@@ -32,7 +32,7 @@ ASSESSMENT = {"disposition": "assessed", "impact": "prospective-benefit", "likel
 CRITERIA = [{"id": "c1", "kind": "checklist", "check": "fixture check", "expected": "the fixture holds",
              "artifact": "fixture artifact"}]
 TASKS = [{"key": "t1", "title": "Fixture task", "description": "Do the fixture work.", "criteria": ["c1"],
-          "depends_on": [], "touchpoints": []}]
+          "depends_on": [], "touchpoints": ["fixture_file.py"]}]
 # One reply that satisfies every planning step's contract; a step ignores the keys it does not read.
 ANSWER = dict(answer(), decision="unique", assessment=ASSESSMENT, design="Fixture design.", criteria=CRITERIA,
               tasks=TASKS, problem="Fixture problem.", in_scope=True, reason="fixture scope reason")
