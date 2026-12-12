@@ -66,5 +66,22 @@ class MemoryTests(unittest.TestCase):
             self.assertEqual([n["key"] for n in store.memory_linked("diwan")], ["architecture"])
 
 
+class DependencyReadyTests(unittest.TestCase):
+    def test_a_blocked_item_waits_for_its_prerequisite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Store(repo)
+            first = store.create(title="first", description="d", issue_type="task", labels=["sofa:q-x"])
+            second = store.create(title="second", description="d", issue_type="task", labels=["sofa:q-x"])
+            store.link(second["id"], first["id"], "blocks")
+            self.assertEqual([r["id"] for r in store.ready(labels=["sofa:q-x"])], [first["id"]])
+            self.assertEqual(store.claim_ready("sofa", labels=["sofa:q-x"])["id"], first["id"])
+            store.release(first["id"], "sofa")
+            self.assertEqual([r["id"] for r in store.ready(labels=["sofa:q-x"])], [first["id"]])
+            store.close(first["id"], "done")
+            self.assertEqual([r["id"] for r in store.ready(labels=["sofa:q-x"])], [second["id"]])
+
+
 if __name__ == "__main__":
     unittest.main()

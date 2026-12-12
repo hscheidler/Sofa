@@ -125,9 +125,22 @@ class Store:
                                    guard={"assignee": actor, "status": "in_progress"})
 
     def _ready(self, *, labels=(), exclude=(), type=None):
-        rows = [_shape(r) for r in self.tracker.list(labels=labels, exclude_labels=exclude, status="open",
-                                                     unassigned=True, type=type)]
-        return sorted(rows, key=lambda r: (r.get("priority", 2), r.get("created", "")))
+        rows = list(self.tracker.list(labels=labels, exclude_labels=exclude, status="open",
+                                      unassigned=True, type=type))
+        # A `blocks` link names a prerequisite: the item waits until every one is closed, so a task breakdown
+        # only has to omit the dependency between siblings whose order does not matter. This is the ready-query
+        # ottoman does not carry itself.
+        needed = {edge["target"] for row in rows for edge in (row.get("links") or []) if edge.get("type") == "blocks"}
+        closed = set()
+        for iid in needed:
+            try:
+                if self.tracker.get(iid).get("status") == "closed":
+                    closed.add(iid)
+            except BeadsError:
+                closed.add(iid)  # a removed prerequisite no longer blocks
+        ready = [row for row in rows
+                 if all(edge.get("type") != "blocks" or edge["target"] in closed for edge in (row.get("links") or []))]
+        return sorted((_shape(r) for r in ready), key=lambda r: (r.get("priority", 2), r.get("created", "")))
 
     def _claim_first(self, actor, rows, priority):
         # Claim the specific row the caller selected. Filtering the claim by the row's labels alone would let the
