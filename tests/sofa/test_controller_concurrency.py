@@ -2,7 +2,10 @@
 or they contend and each runs to its deadline instead of finishing. The classifier has its own worker slot, so a
 classification turn does not consume a delivery slot."""
 
+import os
+import tempfile
 import unittest
+from unittest import mock
 
 from sofa import controller
 
@@ -26,6 +29,32 @@ class ClassifierSlotTests(unittest.TestCase):
 
     def test_delivery_steps_do_not_count_against_the_classifier(self):
         self.assertEqual(self.controller_with("p.design", "p.implement").classifiers_running(), 0)
+
+
+class OncePerPollProbeTests(unittest.TestCase):
+    """C1-C3 guard: advance() probes each eligible step once without claiming, then claims it."""
+
+    def test_one_non_claim_probe_per_step_per_advance(self):
+        calls = []
+
+        def probe(claim, name):
+            calls.append((name, claim))
+            return ["item-" + name]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"SOFA_MAX_WORKERS": "3", "SOFA_STEP_LOG_DIR": tmp}), \
+                    mock.patch("sofa.controller.ready", side_effect=probe), \
+                    mock.patch("sofa.controller.new_step_log",
+                               return_value=os.path.join(tmp, "planner.jsonl")), \
+                    mock.patch("sofa.controller.activity"), \
+                    mock.patch("sofa.controller.subprocess.Popen"):
+                c = controller.Controller({"first": "true", "second": "true"})
+                c.advance()
+        self.assertEqual(
+            calls, [("first", False), ("first", True), ("second", False), ("second", True)])
+        self.assertEqual(
+            {issue: worker["step"] for issue, worker in c.workers.items()},
+            {"item-first": "first", "item-second": "second"})
 
 
 if __name__ == "__main__":
