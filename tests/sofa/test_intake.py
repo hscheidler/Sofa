@@ -38,7 +38,7 @@ class IntakeTests(unittest.TestCase):
         new, = proposals(b"# Tasks\n- Same title\n  - new context\n", "new")
         store.list.return_value = [old]
         with self.assertRaisesRegex(ValueError, "reconcile"):
-            list(import_records(store, new))
+            list(import_records(store, [new]))
 
     def test_a_fresh_external_ref_is_created(self):
         from unittest.mock import Mock
@@ -46,7 +46,7 @@ class IntakeTests(unittest.TestCase):
         store.list.return_value = []
         store.create.side_effect = lambda **kw: {**kw, "id": "sofa-new"}
         new, = proposals(b"# Tasks\n- Fresh title\n", "rev")
-        self.assertEqual([row["outcome"] for row in import_records(store, new)], ["created"])
+        self.assertEqual([row["outcome"] for row in import_records(store, [new])], ["created"])
 
     def test_checkout_is_explicit_and_never_a_hardcoded_default(self):
         import contextlib

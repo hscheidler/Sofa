@@ -275,7 +275,7 @@ class DuplicateChainTest(unittest.TestCase):
             )
         else:
             self.fail("projection accepted the duplicate_of cycle instead of raising Refused")
-        self.assertEqual(store.links, before_links)
+        self.assertEqual(store._links, before_links)
         self.assertEqual(json.dumps(store.items, sort_keys=True), before_items)
 
     def test_no_duplicate_of_duplicate_invariant(self) -> None:
