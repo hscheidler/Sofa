@@ -214,7 +214,7 @@ class ProjectPlanner(unittest.TestCase):
             home.mkdir()
             repo.mkdir()
             prefix = home/"devtools"
-            subprocess.run([sys.executable, source/"install.py", "--prefix", prefix], check=True)
+            subprocess.run([sys.executable, source/"src"/"install"/"install.py", "--prefix", prefix], check=True)
             cli = prefix/"bin/sofa"
             env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home/".config"),
                        XDG_STATE_HOME=str(home/"state"), DO_NOT_TRACK="1")
@@ -289,7 +289,7 @@ class ProjectPlanner(unittest.TestCase):
                 from test_runner import FREE, pin
                 issue, = json.loads(run("bd", "--sandbox", "list", "--json").stdout)
                 iid = issue["id"]
-                ledger = Ledger(Path(status["log"]).parent/"ledger.db")
+                ledger = Ledger(Path(status["log"]).parents[1]/"ledger.db")
                 from sofa.controller import request
                 for healthy_probes, expected_claims in ((1, 0), (2, 1)):
                     # Outage either before claim or between claim and worker preflight.
@@ -403,7 +403,7 @@ class ProjectPlanner(unittest.TestCase):
                         self.assertEqual(text.count("fixture-evidence-"+str(3+i)), 1)
                         self.assertTrue(any(e["event"] == "opencode.event" and e["body"]["type"] == "text" for e in events))
                         self.assertEqual(events[-1]["event"], "step.completed")
-                with sqlite3.connect(Path(status["log"]).parent/"ledger.db") as db:
+                with sqlite3.connect(Path(status["log"]).parents[1]/"ledger.db") as db:
                     self.assertEqual(db.execute("SELECT count(*) FROM requests WHERE state='settled'").fetchone()[0], 4)
                     self.assertEqual(db.execute("SELECT state,input,output,receipt,cost FROM requests WHERE id=?",
                                                 (qid,)).fetchone(), ("interrupted", None, None, None, 0))
@@ -415,7 +415,7 @@ class ProjectPlanner(unittest.TestCase):
                 run(cli, "launch", ".")
                 self.assertEqual(ledger.get(last)["state"], "done")
                 self.assertEqual(json.loads(retro_path.read_text()), answer()["retrospective"])
-                self.assertFalse((Path(status["log"]).parent/"traces").exists())
+                self.assertFalse((Path(status["log"]).parents[1]/"traces").exists())
                 self.assertEqual(calls, ["b"]*5)
             finally:
                 run(cli, "shutdown", ".", "--force", check=False)

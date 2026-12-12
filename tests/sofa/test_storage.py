@@ -1,0 +1,28 @@
+"""The sofa->tracker seam presents the record shape the workflow reads.
+
+ottoman stores an issue body as ``body``; the workflow reads ``description``, so the adapter must
+normalize every record it hands out (issue, list, create, update).
+"""
+import tempfile
+import unittest
+from pathlib import Path
+
+from sofa.storage import Beads
+
+
+class ShapeTests(unittest.TestCase):
+    def test_records_present_description_from_the_body(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Beads(repo)
+            made = store.create(title="Fix it", description="the body text", issue_type="chore")
+            self.assertEqual(made["description"], "the body text")
+            self.assertEqual(store.issue(made["id"])["description"], "the body text")
+            rows = {r["id"]: r for r in store.list()}
+            self.assertEqual(rows[made["id"]]["description"], "the body text")
+            self.assertEqual(store.update(made["id"], set={"status": "open"})["description"], "the body text")
+
+
+if __name__ == "__main__":
+    unittest.main()

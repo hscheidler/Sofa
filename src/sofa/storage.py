@@ -14,6 +14,14 @@ BeadsError = IssueError
 ACTOR = "sofa"
 
 
+def _shape(record):
+    """Present a tracker record in the shape the workflow code reads: ottoman stores the body as `body`,
+    while the workflow reads `description`."""
+    if isinstance(record, dict) and "description" not in record and "body" in record:
+        return {**record, "description": record["body"]}
+    return record
+
+
 class Beads:
     """A ``Tracker`` presented in the shape the sofa workflow code expects."""
 
@@ -32,7 +40,7 @@ class Beads:
 
     # --- issues --------------------------------------------------------------------------
     def issue(self, issue_id):
-        return self.tracker.get(issue_id)
+        return _shape(self.tracker.get(issue_id))
 
     def create(self, **fields):
         labels = fields.pop("labels", []) or []
@@ -47,25 +55,25 @@ class Beads:
                                      metadata=metadata, priority=priority, external_ref=external_ref)
         if parent:
             self.tracker.link(record["id"], parent, "child-of")
-        return record
+        return _shape(record)
 
     def update(self, item, *, metadata=None, add=(), remove=(), guard=None, set=None, priority=None):
         if priority is not None:
             set = {**(set or {}), "priority": priority}
-        return self.tracker.update(item, set=set, add_labels=list(add), remove_labels=list(remove),
-                                   metadata=metadata, guard=guard)
+        return _shape(self.tracker.update(item, set=set, add_labels=list(add), remove_labels=list(remove),
+                                          metadata=metadata, guard=guard))
 
     def close(self, item, reason=None):
-        return self.tracker.close(item, reason)
+        return _shape(self.tracker.close(item, reason))
 
     def append_notes(self, item, text):
         current = self.tracker.get(item).get("notes") or ""
         notes = (current + "\n" + text).strip("\n") if current else text
-        return self.tracker.update(item, set={"notes": notes})
+        return _shape(self.tracker.update(item, set={"notes": notes}))
 
     def list(self, *, labels=(), label_any=(), exclude=(), status=None, type=None, assignee=None):
-        return self.tracker.list(labels=labels, label_any=label_any, exclude_labels=exclude,
-                                 status=status, type=type, assignee=assignee)
+        return [_shape(r) for r in self.tracker.list(labels=labels, label_any=label_any, exclude_labels=exclude,
+                                                     status=status, type=type, assignee=assignee)]
 
     def link(self, dependent, prerequisite, kind):
         return self.tracker.link(dependent, prerequisite, kind)
@@ -104,14 +112,14 @@ class Beads:
                                    guard={"assignee": actor, "status": "in_progress"})
 
     def _ready(self, *, labels=(), exclude=(), type=None):
-        rows = self.tracker.list(labels=labels, exclude_labels=exclude, status="open",
-                                 unassigned=True, type=type)
+        rows = [_shape(r) for r in self.tracker.list(labels=labels, exclude_labels=exclude, status="open",
+                                                     unassigned=True, type=type)]
         return sorted(rows, key=lambda r: (r.get("priority", 2), r.get("created", "")))
 
     def _claim_first(self, actor, rows, priority):
         for row in rows:
             try:
-                return self.tracker.claim(actor, ttl=3600, labels=row.get("labels") or [])
+                return _shape(self.tracker.claim(actor, ttl=3600, labels=row.get("labels") or []))
             except IssueError:
                 continue
         return None
@@ -120,14 +128,14 @@ class Beads:
     def manual_gate(self, waiter, question):
         gate = self.tracker.create(title=question, type="gate")
         self.tracker.link(gate["id"], waiter, "blocks")
-        return gate
+        return _shape(gate)
 
     def gates_for(self, target):
-        return [gate for gate in self.tracker.list(type="gate")
+        return [_shape(gate) for gate in self.tracker.list(type="gate")
                 if {"type": "blocks", "target": target} in (gate.get("links") or [])]
 
     def resolve_gate(self, gate_id, reason=None):
-        return self.tracker.close(gate_id, reason)
+        return _shape(self.tracker.close(gate_id, reason))
 
     # --- memory --------------------------------------------------------------------------
     def remember(self, key, text, task, step_run):
@@ -153,6 +161,6 @@ class Beads:
                     next_step=("human-gate" if output["disposition"] == "clarification-needed"
                                else pin["next"]),
                     work_class=output["work_class"], disposition=output["disposition"])
-        return self.tracker.update(item, set={"status": "open", "assignee": None, "lease": None},
-                                   add_labels=["sofa:step-pending", "sofa:next-" + meta["next_step"]],
-                                   metadata={"sofa": meta}, guard={"assignee": actor})
+        return _shape(self.tracker.update(item, set={"status": "open", "assignee": None, "lease": None},
+                                          add_labels=["sofa:step-pending", "sofa:next-" + meta["next_step"]],
+                                          metadata={"sofa": meta}, guard={"assignee": actor}))
