@@ -29,6 +29,13 @@ ASSESSMENT = {"disposition": "assessed", "impact": "prospective-benefit", "likel
               "severity": "minor", "change_risk": "low", "reversibility": "readily-reversible", "cost_band": "s",
               "priority": "normal", "source_trust": "confirmed-in-code", "evidence_strength": "static-reasoning",
               "value": "fixture value", "basis": "fixture basis"}
+CRITERIA = [{"id": "c1", "kind": "checklist", "check": "fixture check", "expected": "the fixture holds",
+             "artifact": "fixture artifact"}]
+TASKS = [{"key": "t1", "title": "Fixture task", "description": "Do the fixture work.", "criteria": ["c1"],
+          "depends_on": [], "touchpoints": []}]
+# One reply that satisfies every planning step's contract; a step ignores the keys it does not read.
+ANSWER = dict(answer(), decision="unique", assessment=ASSESSMENT, design="Fixture design.", criteria=CRITERIA,
+              tasks=TASKS, problem="Fixture problem.", in_scope=True, reason="fixture scope reason")
 
 
 class ProjectPlanner(unittest.TestCase):
@@ -71,8 +78,7 @@ class ProjectPlanner(unittest.TestCase):
                 else:
                     evidence[model] = [json.loads(m["content"])["output"].strip() for m in body["messages"]
                                        if m["role"] == "tool"]
-                    content = ("malformed fixture" if model == hosted
-                               else json.dumps(dict(answer(), decision="unique", assessment=ASSESSMENT)))
+                    content = "malformed fixture" if model == hosted else json.dumps(ANSWER)
                     msg = dict(role="assistant", content=content)
                     finish = "stop"
                 self.reply(dict(model=model, id="fixture-"+rid, usage=dict(prompt_tokens=40, completion_tokens=20),
@@ -205,8 +211,7 @@ class ProjectPlanner(unittest.TestCase):
                     return self.reply(dict(id="completion-"+str(len(calls)), model=body["model"],
                         usage=dict(prompt_tokens=42, completion_tokens=73),
                         choices=[dict(finish_reason="tool_calls", message=msg)]))
-                value = dict(answer(), work_class="other", evidence="fixture-evidence-"+str(len(calls)),
-                             decision="unique", assessment=ASSESSMENT)
+                value = dict(ANSWER, work_class="other", evidence="fixture-evidence-"+str(len(calls)))
                 if "response_format" in body:
                     value["retrospective"]["notes"] = ""
                     value["handover"]["invariants_note"] = "extra context"
