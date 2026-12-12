@@ -66,9 +66,6 @@ class PlanningCase(unittest.TestCase):
                 subprocess.run(["git", "init", "-q", str(repo)], check=True)
                 for k, v in (("user.name", "Sofa conformance"), ("user.email", "fixture@localhost")):
                     subprocess.run(["git", "-C", repo, "config", k, v], check=True)
-                def bd(*args):
-                    subprocess.run(["bd", "--sandbox", *args], cwd=repo, check=True, stdout=subprocess.DEVNULL)
-                bd("init", "--proxied-server", "--non-interactive", "--skip-hooks", "--skip-agents", "-p", "sofa")
                 try:
                     ledger = Ledger.create(state/"ledger.db", 2, 4)
                     model = StepResults()
@@ -132,7 +129,7 @@ class PlanningCase(unittest.TestCase):
                         self.assertIn(invalid, [r["item"] for r in status["blockers"]])
                         self.assertEqual(offers(store, "worker-a")["item"], a)
                         self.assertEqual(offers(store)["action"], "blocked")
-                        bd("--actor", "worker-a", "close", a, "--reason", "fixture completed prerequisite")
+                        store.close(a, "fixture completed prerequisite")
                         self.assertEqual(offers(store)["tasks"], [b])
 
                         failed = intake(38, "defect")
@@ -178,7 +175,6 @@ class PlanningCase(unittest.TestCase):
                             **rating("enhancement"), "scope_changes_cost": True, "question": "Local or shared?"}})
                         self.assertEqual(m["assessment"]["cost_band"], "unknown")
                         deadline = datetime.fromisoformat(m["decision"]["deadline"])
-                    bd("dolt", "stop")
                     with serving(repo, token) as store:
                         expired, = tick(store, deadline + timedelta(seconds=1))
                         self.assertEqual(expired["state"], "expired")
@@ -200,4 +196,4 @@ class PlanningCase(unittest.TestCase):
                         receipt, = ledger.usage(rid)
                         self.assertEqual(receipt["state"], "settled")
                 finally:
-                    bd("dolt", "stop")
+                    pass

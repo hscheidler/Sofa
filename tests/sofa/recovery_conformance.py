@@ -79,10 +79,6 @@ class InterruptedDelivery(unittest.TestCase):
                 git(src, "commit", "-qm", "bounded recovery fixture")
                 base = git(src, "rev-parse", "HEAD")
                 repo = initialize(state, src, base)
-                def bd(*args):
-                    subprocess.run(["bd", "--sandbox", *args], cwd=issues, check=True, stdout=subprocess.DEVNULL)
-                bd("init", "--proxied-server", "--proxied-server-idle-timeout", "0", "--non-interactive",
-                   "--skip-hooks", "--skip-agents", "-p", "sofa")
                 try:
                     with serving(issues, token) as store:
                         db = state / "ledger.db"
@@ -214,4 +210,4 @@ class InterruptedDelivery(unittest.TestCase):
                             attempts=attempts, capacity=cap, health=health(ledger), ledger=report(db),
                             watchdog=["stalled", "runner-lost"], stale_receipt=store.issue(iid)["metadata"]["sofa"]["park_reason"])))
                 finally:
-                    bd("dolt", "stop")
+                    pass

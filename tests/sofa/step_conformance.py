@@ -123,19 +123,15 @@ class StepConformance(unittest.TestCase):
             token.write_text(secrets.token_hex(32))
             with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
                             DO_NOT_TRACK="1", BD_NON_INTERACTIVE="1"), fixture_server(root/"gateway") as url:
-                def bd(*args):
-                    subprocess.run(["bd", "--sandbox", *args], cwd=repo, check=True, stdout=subprocess.DEVNULL)
-
                 subprocess.run(["git", "init", "-q", str(repo)], check=True)
                 for key, value in (("user.name", "M1.2 conformance"), ("user.email", "fixture@localhost")):
                     subprocess.run(["git", "-C", str(repo), "config", key, value], check=True)
-                bd("init", "--proxied-server", "--non-interactive", "--skip-hooks", "--skip-agents", "-p", "sofa")
                 try:
                     with serving(repo, token) as store:
                         list(import_records(store, records))
                         ids = [r["id"] for r in records]
                         for i, priority in zip(ids, [0, 2, 1, 1]):
-                            bd("update", i, "-p", str(priority))
+                            store.update(i, priority=priority)
                         store.link(ids[0], ids[1], "blocks")
                         expected = min((store.issue(i) for i in ids[2:]), key=lambda i: (i["created_at"], i["id"]))
                         ledger = Ledger.create(state/"ledger.db", .1, 1)
@@ -238,4 +234,4 @@ class StepConformance(unittest.TestCase):
                         with closing(sqlite3.connect(root/"gateway")) as db:
                             self.assertEqual(db.execute("SELECT count(*) FROM strata_calls").fetchone()[0], 1)
                 finally:
-                    bd("dolt", "stop")
+                    pass

@@ -12,6 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+from sofa.storage import Store
+
 
 SOURCE = Path(__file__).resolve().parents[2]
 
@@ -35,10 +37,9 @@ class Lifecycle(unittest.TestCase):
             def cli(action, *args, **opts):
                 return run(CLI, action, repo, *args, **opts)
             def issue(title, *labels):
-                return run("bd", "--sandbox", "create", title, "--type", "task", "--silent",
-                           *(["--labels", ",".join(labels)] if labels else [])).stdout.strip()
+                return Store(repo).create(title=title, issue_type="task", labels=list(labels))["id"]
             def show(iid):
-                return json.loads(run("bd", "--sandbox", "show", iid, "--json").stdout)[0]
+                return Store(repo).issue(iid)
             def wait_for(test):
                 deadline = time.monotonic()+45
                 while time.monotonic() < deadline:
@@ -81,7 +82,7 @@ if os.environ["SOFA_STEP"] == "check":
                 label = "sofa:step:check"
                 plain, first = issue("no workflow"), issue("eligible", label)
                 blocked = issue("blocked by dependency", label)
-                run("bd", "--sandbox", "dep", "add", blocked, plain)
+                Store(repo).link(blocked, plain, "blocks")
                 self.assertEqual(json.loads(cli("status").stdout)["ready"], 1)
                 dest = root/"launch logs"
                 out, transcripts = dest/"activity.log", dest/"turns"
@@ -121,7 +122,7 @@ if sys.argv[1] == "_controller":
                     results = list(clients.map(launch, range(2)))
                 launches = [r for r, _ in results]
                 verbose = next(stderr for r, stderr in results if not r.get("reused"))
-                for phase in ("Git project root", "Validating workflow", "Dolt connection", "Store issues",
+                for phase in ("Git project root", "Validating workflow",
                               "user/PID namespaces", "Waiting for controller"):
                     self.assertIn(phase, verbose)
                 self.assertIn("different log paths", cli("launch", "--controller-log", dest/"other.log",
@@ -135,8 +136,7 @@ if sys.argv[1] == "_controller":
                 header = json.loads(out.read_text().splitlines()[0])
                 self.assertEqual(header["event"], "controller.startup")
                 self.assertRegex(header["versions"]["sofa"], r"^sha256:[a-f0-9]{64}$")
-                for name, cmd in (("dolt", ["dolt", "version"]), ("issues", ["bd", "--version"]),
-                                  ("opencode", ["opencode", "--version"]), ("git", ["git", "--version"])):
+                for name, cmd in (("opencode", ["opencode", "--version"]), ("git", ["git", "--version"])):
                     self.assertEqual(header["versions"][name], run(*cmd).stdout.strip())
                 self.assertEqual(header["versions"]["linux"], os.uname().release)
                 wait_for(lambda: (root/("began-"+first)).exists())
@@ -217,14 +217,13 @@ if sys.argv[1] == "_controller":
 
                 bad = issue("repeated failure")
                 (root/("fail-"+bad)).touch()
-                run("bd", "--sandbox", "update", bad, "--add-label", label)
+                Store(repo).update(bad, add=[label])
                 wait_for(lambda: "sofa:needs-inspection" in show(bad).get("labels", []))
                 self.assertIn("attempt 3/3", show(bad)["notes"])
                 good = issue("unrelated healthy issue", "sofa:step:finish")
                 wait_for(lambda: show(good)["status"] == "closed")
             finally:
                 cli("shutdown", "--force", check=False)
-                run("bd", "--sandbox", "dolt", "stop")
 
 
 if __name__ == "__main__":

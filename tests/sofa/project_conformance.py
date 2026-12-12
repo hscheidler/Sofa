@@ -1,4 +1,4 @@
-"""Run in Linux with Store 1.3.4 and Dolt on PATH. Does not touch the Chufu checkout."""
+"""Run in Linux against the ottoman file store. Does not touch the Chufu checkout."""
 
 import json
 import os
@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+from sofa.storage import Store
 
 
 class ProjectInit(unittest.TestCase):
@@ -37,17 +39,15 @@ class ProjectInit(unittest.TestCase):
                 self.assertIn("Reused", sofa("init").stdout)
                 self.assertEqual(run("git", "rev-parse", "HEAD").stdout, head)
                 self.assertEqual(run("git", "write-tree").stdout, index)
-                self.assertFalse(json.loads(run("bd", "--sandbox", "list", "--all", "--json").stdout))
+                self.assertFalse(Store(repo).list())
                 (repo/"TODO.md").write_text("# Backlog\n- First\n- Second\n")
                 first = sofa("import-chufu-todo")
                 self.assertEqual(json.loads(first.stdout), {"entries": 2, "created": 2, "reused": 0})
-                run("bd", "--sandbox", "dolt", "stop")
                 sofa("init")
                 self.assertEqual(json.loads(sofa("import-chufu-todo").stdout), {"entries": 2, "created": 0, "reused": 2})
-                self.assertEqual(len(json.loads(run("bd", "--sandbox", "list", "--all", "--json").stdout)), 2)
+                self.assertEqual(len(Store(repo).list()), 2)
             finally:
-                if (repo/".sofa"/"issues").is_file():
-                    run("bd", "--sandbox", "dolt", "stop")
+                pass
 
 
 if __name__ == "__main__":

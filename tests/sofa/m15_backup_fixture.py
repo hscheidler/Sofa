@@ -47,7 +47,7 @@ def token():
 
 
 def history():
-    return set(cmd(REPO, "bd", "--sandbox", "sql", "--csv", "SELECT commit_hash FROM dolt_log").splitlines()[1:])
+    return set(cmd(REPO, "git", "log", "--format=%H").splitlines())
 
 
 def seed():
@@ -249,5 +249,4 @@ if __name__ == "__main__":
             T.assertFalse(hold["target_met"])
             print(json.dumps(hold))
     finally:
-        if (REPO / ".sofa" / "issues").is_file():
-            subprocess.run(["bd", "--sandbox", "dolt", "stop"], cwd=REPO, stdout=subprocess.DEVNULL, check=True)
+        pass

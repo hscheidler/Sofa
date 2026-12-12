@@ -100,10 +100,6 @@ class CompiledDelivery(unittest.TestCase):
                 git(src, "commit", "-qm", "compiled contract")
                 base = git(src, "rev-parse", "HEAD")
                 repo = initialize(state, src, base)
-                def bd(*args):
-                    subprocess.run(["bd", "--sandbox", *args], cwd=issues, check=True, stdout=subprocess.DEVNULL)
-                bd("init", "--proxied-server", "--proxied-server-idle-timeout", "0", "--non-interactive",
-                   "--skip-hooks", "--skip-agents", "-p", "sofa")
                 try:
                     with serving(issues, token) as store:
                         db = state / "ledger.db"
@@ -233,4 +229,4 @@ class CompiledDelivery(unittest.TestCase):
                             ledger=report(db), tasks=records, source_head=git(src, "rev-parse", "HEAD"),
                             experiment_head=git(repo, "rev-parse", REF))))
                 finally:
-                    bd("dolt", "stop")
+                    pass

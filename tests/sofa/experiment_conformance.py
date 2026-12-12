@@ -136,4 +136,4 @@ class ExperimentCase(unittest.TestCase):
                         with self.assertRaisesRegex(Refused, "candidate checks"):
                             summarize(point)
                 finally:
-                    subprocess.run(["bd", "--sandbox", "dolt", "stop"], cwd=issues, check=True)
+                    pass
