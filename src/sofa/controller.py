@@ -25,7 +25,8 @@ from .activity import activity, controller_log, log_path, new_step_log, prepare_
 from .storage import BeadsError
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import WORKFLOWS, ledger_path, load_workflow, local_file, project_models, read_json, selection, state_dir, write_json
+from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, project_models,
+                             read_json, selection, state_dir, write_json)
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -406,9 +407,10 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     try:
         from . import gateway_admin
         binding = gateway_admin.load_binding()
-        models = gateway_admin.probe(binding["endpoint"], headers=gateway_admin.auth_headers(binding))
-        health["gateway"] = {"ok": models is not None, "endpoint": binding["endpoint"], "models": models or []}
-        if models is None:
+        served = gateway_admin.probe(binding["endpoint"], headers=gateway_admin.auth_headers(binding))
+        health["gateway"] = {"ok": served is not None, "endpoint": binding["endpoint"],
+                             "providers": gateway_providers()}
+        if served is None:
             health["gateway"]["error"] = "not reachable"
     except ERRORS as exc:
         health["gateway"] = {"ok": False, "error": str(exc)}
@@ -454,7 +456,10 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
             health["planner"] = {"ok": True, "model": pool[0] if pool else model}
             if pool:
                 health["planner"]["classification_pool"] = availability
-            providers = project_models(repo, read_json(path)["models"]).get("providers")
+            providers = dict(project_models(repo, read_json(path)["models"]).get("providers") or {})
+            if local := gateway_providers().get("strata"):
+                # The local classifier is a provider too; it is not an OpenRouter registration.
+                providers["strata"] = local
             if providers:
                 health["planner"]["registered_providers"] = providers
         except ERRORS as exc:

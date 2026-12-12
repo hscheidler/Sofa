@@ -69,6 +69,20 @@ def openrouter_rates():
     return rates
 
 
+def gateway_providers():
+    """{provider: [model, ...]} from the installed catalog.
+
+    LiteLLM's `model_name` is an alias; the real provider and model are its `litellm_params.model`.
+    The local route (`openai/…`) is the `strata` provider, an `openrouter/…` route the `openrouter` one.
+    """
+    providers = {}
+    for row in gateway_rows():
+        prefix, _, model = row["litellm_params"]["model"].partition("/")
+        if prefix in ("openai", "openrouter"):
+            providers.setdefault("strata" if prefix == "openai" else "openrouter", []).append(model)
+    return providers
+
+
 def _preferred(inventory, wanted, exclude=None):
     """`wanted` when the gateway advertises it, otherwise the first advertised name that is not excluded."""
     if wanted in inventory and wanted != exclude:
