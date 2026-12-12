@@ -845,7 +845,10 @@ class Worker:
                 # A failing case that the protection step added belongs to that step: the implementer may not
                 # edit a sensor, so send the correction there instead of burning its turns on a test it cannot fix.
                 failures = {name for check in report["checks"] for name in (check.get("failures") or [])}
-                routed = bool(failures & guard_cases(m))
+                # A guard that errors on its own definition (a NameError/SyntaxError in the guard code) is the
+                # protection step's bug; a guard that fails its assertion — or errors on missing production code
+                # — is a contract the implementer must satisfy by changing production, not a sensor to rewrite.
+                routed = bool(failures & guard_cases(m)) and self.broken_guard(report)
                 if not routed:
                     changed = self.changed_test_modules(tree, impl.get("base"))
                     routed = any(c.split(".")[0] in changed and c.split(".")[-1] in failures
@@ -1058,11 +1061,22 @@ class Worker:
         return limit if isinstance(limit, int) and limit > 0 else CORRECTION_DEFAULT
 
     def diagnostics(self, report):
+        """The actionable lines of the first failing check: the failing case and its assertion or diagnostic, so
+        a correction round can act on it instead of reading a bare traceback header."""
         for check in report.get("checks", []):
             if not check.get("passed"):
-                first = (check.get("diagnostics") or ["no diagnostic"])[0]
-                return f"{check['name']}: {first}"[:300]
+                lines = check.get("diagnostics") or ["no diagnostic"]
+                return (check["name"] + ": " + " | ".join(lines[:3]))[:400]
         return "no diagnostic"
+
+    @staticmethod
+    def broken_guard(report):
+        """Whether a failing check shows a guard whose own code is broken — a definition error — rather than a
+        contract the change must meet. A definition error is the protection step's to fix; an assertion the
+        implementer satisfies by changing production."""
+        joined = " ".join(line for check in report.get("checks", [])
+                          for line in (check.get("diagnostics") or []))
+        return bool(re.search(r"\b(NameError|SyntaxError|IndentationError|ImportError)\b", joined))
 
     def verification_failures(self, out):
         """An explicit, actionable summary of what verify-done did not pass — each non-pass criterion with its
