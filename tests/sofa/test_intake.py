@@ -34,15 +34,19 @@ class IntakeTests(unittest.TestCase):
     def test_conflicting_replay_never_adopts_unrelated_or_changed_content(self):
         from unittest.mock import Mock
         store = Mock()
-        store.create.side_effect = BeadsError("POST", "issues", 409, {"code": "already_exists"})
         old, = proposals(b"# Tasks\n- Same title\n  - old context\n", "old")
-        new = proposals(b"# Tasks\n- Same title\n  - new context\n", "new")
-        store.issue.return_value = old
+        new, = proposals(b"# Tasks\n- Same title\n  - new context\n", "new")
+        store.list.return_value = [old]
         with self.assertRaisesRegex(ValueError, "reconcile"):
             list(import_records(store, new))
-        store.create.side_effect = BeadsError("POST", "issues", 503, {"code": "unavailable"})
-        with self.assertRaises(BeadsError):
-            list(import_records(store, new))
+
+    def test_a_fresh_external_ref_is_created(self):
+        from unittest.mock import Mock
+        store = Mock()
+        store.list.return_value = []
+        store.create.side_effect = lambda **kw: {**kw, "id": "sofa-new"}
+        new, = proposals(b"# Tasks\n- Fresh title\n", "rev")
+        self.assertEqual([row["outcome"] for row in import_records(store, new)], ["created"])
 
     def test_checkout_is_explicit_and_never_a_hardcoded_default(self):
         import contextlib

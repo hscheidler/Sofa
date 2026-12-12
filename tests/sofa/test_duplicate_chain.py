@@ -257,7 +257,7 @@ class DuplicateChainTest(unittest.TestCase):
         self.assertEqual(_duplicate_of(store.item("B")), "A")
         store.add_link("A", "duplicates", "B")
         store.add_link("B", "duplicates", "A")
-        before_links = list(store.links)
+        before_links = list(store._links)
         before_items = json.dumps(store.items, sort_keys=True)
         # Sensor hygiene: the contract under test is "projection raises Refused".
         # An unexpected exception thrown by the projection (for example a
