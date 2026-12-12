@@ -58,7 +58,7 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
         d = m["decision"]
         need(d["id"] == gate_id and action in ("approved", "denied", "expired"), "wrong gate or action")
         gate = store.issue(gate_id)
-        need(gate["await_type"] == "manual" and (gate_id, "blocks") in edges(store, waiter),
+        need(gate["type"] == "gate" and (gate_id, "blocks") in edges(store, waiter),
              "missing native manual gate")
         if d["state"] == "waiting":
             need(gate["status"] == "open", "native gate closed outside the decision protocol; reconcile")

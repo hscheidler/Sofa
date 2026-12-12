@@ -285,7 +285,7 @@ class Recovery:
             d, decision = m.get("delivery"), m.get("decision")
             if decision:
                 gate = lookup(decision["id"])
-                if gate.get("await_type") != "manual" or gate["status"] != ("open" if decision["state"] == "waiting" else "closed") or (
+                if gate.get("type") != "gate" or gate["status"] != ("open" if decision["state"] == "waiting" else "closed") or (
                         decision["id"], "blocks") not in edges(store, iid):
                     issues.append([iid, "decision and native gate disagree"])
             if not d:
