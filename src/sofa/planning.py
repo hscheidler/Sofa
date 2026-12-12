@@ -180,11 +180,14 @@ def shortlist(item, pool, *, limit=12, cap=1500):
     weight = lambda w, k: (1 + math.log(k)) * (math.log((len(docs) + 1) / (frequency[w] + 1)) + 1)
     vector = lambda c: {w: weight(w, k) for w, k in c.items()}
     norm = lambda v: math.sqrt(sum(x * x for x in v.values())) or 1.0
+    row_vectors = {i: vector(c) for i, c in docs.items()}
+    row_norms = {i: norm(v) for i, v in row_vectors.items()}
     target = vector(counts(item))
+    target_norm = norm(target)
     scores = {}
     for r in pool:
-        v = vector(docs[r["id"]])
-        scores[r["id"]] = sum(x * v.get(w, 0.0) for w, x in target.items()) / (norm(target) * norm(v))
+        v = row_vectors[r["id"]]
+        scores[r["id"]] = sum(x * v.get(w, 0.0) for w, x in target.items()) / (target_norm * row_norms[r["id"]])
     best = [r for r in sorted(pool, key=lambda r: (-scores[r["id"]], r["id"]))[:limit] if scores[r["id"]] > 0]
     return [{"id": r["id"], "title": r["title"], "description": r["description"][:cap]} for r in best]
 
