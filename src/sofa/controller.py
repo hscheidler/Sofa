@@ -384,10 +384,10 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         if prepared is None:
             # Read-only: open the existing store and refuse a missing one instead of creating it.
             project_store(repo, env, initialize=False)
-        health["tracker"] = {"ok": True}
+        health["ottoman"] = {"ok": True}
     except ERRORS as exc:
-        health["tracker"] = {"ok": False, "error": str(exc)}
-    health["store"] = health["tracker"]  # backward-compatible alias
+        health["ottoman"] = {"ok": False, "error": str(exc)}
+    health["store"] = health["ottoman"]  # backward-compatible alias
     count = None
     try:
         steps = prepared if prepared is not None else workflow(path, repo)
@@ -453,7 +453,7 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                 health["planner"]["registered_providers"] = providers
         except ERRORS as exc:
             health["planner"] = {"ok": False, "error": str(exc)}
-    if steps and health["tracker"]["ok"]:
+    if steps and health["ottoman"]["ok"]:
         try:
             progress("Checking eligible Beads issues, controller claims and inspection holds")
             count = sum(len(ready(repo, env, steps, n)) for n in steps)
