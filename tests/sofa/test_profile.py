@@ -54,7 +54,7 @@ class ProfileTests(unittest.TestCase):
             home.mkdir()
             gateway = "http://127.0.0.1:4123/v1"
             answers = [gateway, DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER, DEFAULT_CLASSIFIER,
-                       "owner", "120", "15", "yes"]
+                       "owner", "120", "15", "20", "20", "yes"]
             inventory = {DEFAULT_IMPLEMENTER: {}, DEFAULT_VERIFIER: {}, DEFAULT_CLASSIFIER: {}}
             with mock.patch.dict("os.environ", {"HOME": str(home), "XDG_STATE_HOME": str(home / "state")}), \
                     mock.patch("sofa.project_config.shutil.which", return_value="/usr/bin/opencode"), \
