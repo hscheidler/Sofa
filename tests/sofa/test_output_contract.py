@@ -14,18 +14,13 @@ def report():
 
 
 class OutputContractTests(unittest.TestCase):
-    def test_retrospective_cheaper_normalizes_within_the_contract_enum(self):
+    def test_retrospective_cheaper_must_be_in_the_contract_enum(self):
         self.assertIn("retrospective", REPORT_CONTRACT)
         validate_report(report())
-        for invalid in ("maybe", "YES", ""):
+        for invalid in ("", "maybe", "YES", None):
             value = report()
             value["retrospective"]["cheaper"] = invalid
-            validate_report(value)
-            self.assertEqual(value["retrospective"]["cheaper"], "unsure", invalid)
-        for nonstring in (None, 5):
-            value = report()
-            value["retrospective"]["cheaper"] = nonstring
-            with self.subTest(nonstring=nonstring), self.assertRaisesRegex(ValueError, "retrospective[.]cheaper"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "retrospective[.]cheaper"):
                 validate_report(value)
 
     def test_extra_fields_are_accepted(self):

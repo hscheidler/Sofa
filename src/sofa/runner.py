@@ -44,30 +44,17 @@ REPORT_CONTRACT = {
 }
 
 
-def _normalize_cheaper(value):
-    """Anchor `retrospective.cheaper` to an allowed value when the model wrote another one."""
-    allowed = REPORT_ENUM["retrospective.cheaper"]
-    if value["retrospective"]["cheaper"] not in allowed:
-        # Anchor the fallback to the unknown-safe sentinel by meaning, not by position: reordering the
-        # enum in REPORT_ENUM must not turn an unanswered certainty into a fabricated 'yes' or 'no'.
-        value["retrospective"]["cheaper"] = "unsure" if "unsure" in allowed else allowed[0]
-
-
 def validate_report(value):
-    """Enforce the common blocks' presence and string shape, and normalize the cheaper enum.
-
-    Presence and string shape are the contract. An out-of-vocabulary `retrospective.cheaper` is normalized
-    to the unknown-safe sentinel rather than rejected: the retrospective is not load-bearing for the step's
-    decision, so a bad certainty must not fail the step and waste a metered turn.
-    """
+    """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT."""
     for name, fields in REPORT_CONTRACT.items():
         block = value.get(name)
         if not isinstance(block, dict):
             raise ValueError(f"incomplete {name}: expected an object")
-        for key in fields:
+        for key, allowed in fields.items():
             if not isinstance(block.get(key), str):
                 raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
-    _normalize_cheaper(value)
+            if allowed is not None and block[key] not in allowed:
+                raise ValueError(f"invalid {name}.{key}: expected one of {', '.join(allowed)}")
 
 
 def _report_note():
@@ -321,7 +308,11 @@ def _delivery_result(value):
     """Normalize a delivery step's common blocks without rejecting the reply."""
     for name, fields in REPORT_CONTRACT.items():
         value[name] = _report_block(value.get(name), fields)
-    _normalize_cheaper(value)
+    allowed = REPORT_ENUM["retrospective.cheaper"]
+    if value["retrospective"]["cheaper"] not in allowed:
+        # Anchor the fallback to the unknown-safe sentinel by meaning, not by position: reordering the
+        # enum in REPORT_ENUM must not turn an unanswered certainty into a fabricated 'yes' or 'no'.
+        value["retrospective"]["cheaper"] = "unsure" if "unsure" in allowed else allowed[0]
     return value
 
 
