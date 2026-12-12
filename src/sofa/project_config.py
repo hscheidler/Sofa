@@ -452,7 +452,7 @@ def initialize_config(repo, choice=None):
     if not db.exists():
         if (private/"operator.json").exists():
             raise ValueError("operator binding exists but ledger is missing; restore it before running")
-        Ledger.create(db, 1, 1)  # Positive pool required by the ledger; only zero-cost static routes are admitted.
+        Ledger.create(db, soft, hard)  # The pool is the operator's answered budget, not a bootstrap placeholder.
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",
