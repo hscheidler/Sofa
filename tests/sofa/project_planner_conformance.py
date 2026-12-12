@@ -64,7 +64,9 @@ class ProjectPlanner(unittest.TestCase):
                 else:
                     evidence[model] = [json.loads(m["content"])["output"].strip() for m in body["messages"]
                                        if m["role"] == "tool"]
-                    msg = dict(role="assistant", content="malformed fixture" if model == hosted else json.dumps(answer()))
+                    content = ("malformed fixture" if model == hosted
+                               else json.dumps(dict(answer(), decision="unique")))
+                    msg = dict(role="assistant", content=content)
                     finish = "stop"
                 self.reply(dict(model=model, id="fixture-"+rid, usage=dict(prompt_tokens=40, completion_tokens=20),
                                 choices=[dict(finish_reason=finish, message=msg)]))
@@ -196,12 +198,11 @@ class ProjectPlanner(unittest.TestCase):
                     return self.reply(dict(id="completion-"+str(len(calls)), model=body["model"],
                         usage=dict(prompt_tokens=42, completion_tokens=73),
                         choices=[dict(finish_reason="tool_calls", message=msg)]))
-                value = dict(answer(), work_class="other", evidence="fixture-evidence-"+str(len(calls)))
+                value = dict(answer(), work_class="other", evidence="fixture-evidence-"+str(len(calls)),
+                             decision="unique")
                 if "response_format" in body:
                     value["retrospective"]["notes"] = ""
                     value["handover"]["invariants_note"] = "extra context"
-                else:
-                    value["decision"] = "unique"
                 self.reply(dict(id="completion-"+str(len(calls)), model=body["model"],
                     usage=dict(prompt_tokens=42, completion_tokens=73),
                     choices=[dict(finish_reason="stop", message=dict(role="assistant", content=json.dumps(value),
