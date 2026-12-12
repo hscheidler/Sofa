@@ -166,6 +166,23 @@ class CancelTests(unittest.TestCase):
         self.assertEqual(led.cancelled, [])
 
 
+class ProveGuardsTests(unittest.TestCase):
+    def test_pending_guard_cases_are_not_mutation_proved(self):
+        # A guard that was red before implementation is proven by the feature passing it, not by a mutation
+        # declared against the code implement rewrites; proving it later only reports a stale preimage.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        proved = []
+        w.prove_guard = lambda tree, g, unit: proved.append(g["case"]) or {"case": g["case"], "proof": "pass"}
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_pending"},
+                                 {"case": "tests.t.Guard.test_green"}],
+                      "pending_guard_cases": ["test_pending"]}}
+        out = w.prove_guards(".", m)
+        self.assertEqual(proved, ["tests.t.Guard.test_green"])
+        self.assertEqual(out, [{"case": "tests.t.Guard.test_green", "proof": "pass"}])
+
+
 class StepTests(unittest.TestCase):
     def test_verdict_of_folds_model_spellings(self):
         self.assertEqual(verdict_of("protected"), "protected")
