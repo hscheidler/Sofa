@@ -110,9 +110,12 @@ def snapshot(tree, revision):
     # Use the runner's bare object store, not live files, user Git filters/hooks or a mutable Git index.
     gitdir = subprocess.check_output(["git", "-C", tree, "rev-parse", "--path-format=absolute",
                                       "--git-common-dir"], text=True).strip()
+    git_binary = shutil.which("git")
+    if not git_binary:
+        raise Refused("git is required to build the read-only snapshot")
     with tempfile.TemporaryDirectory(prefix="sofa-read-", dir=Path(gitdir).parent) as directory:
-        env = {"PATH": os.defpath, "HOME": directory, "GIT_CONFIG_NOSYSTEM": "1",
-               "GIT_CONFIG_GLOBAL": os.devnull}
+        env = {"PATH": str(Path(git_binary).parent)+os.pathsep+os.defpath, "HOME": directory,
+               "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
         source, history = Path(directory)/"source", Path(directory)/"git"
         source.mkdir()
         commit = subprocess.check_output(["git", "--git-dir", gitdir, "rev-parse", "--verify", "--end-of-options",
