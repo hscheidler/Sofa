@@ -20,37 +20,11 @@ from .intake import import_records, proposals
 from diwan import Refused
 
 
-# sofa-78w.12 C8 route record - chosen route: keep the controller-local keepalive (sofa/controller.py,
-# Controller.keep_alive) and do NOT add `--proxied-server-idle-timeout 0` to this init argv. Route A is not
-# complete for this task: controller.diagnostics and controller.launch open the store with initialize=False, an
-# existing store is never re-initialized or rewritten here, and nothing rewrites .beads/metadata.json, so a flag
-# added below would reach only stores initialized after the change and would leave C9 (the proxy stays warm for
-# every supervised store) unmet without a metadata migration: at least high risk. The persistence check this rests
-# on needs bd and could not be run in this step, so it is a failed check, never an assumed fact: in a scratch repo
-# run this exact STORE_INIT argv, then read .beads/metadata.json for the key carrying --proxied-server-idle-timeout
-# (key name UNVERIFIED: read from the bd CLI, not from a recorded init or metadata read). Escalated, not narrowed.
-# Operator decision, 2026-12-10 (vscode): route A rejected; the controller-local keepalive is kept. sofa-78w.12 C3
-# ("Disable proxy idle exit in project_store init") therefore does not apply to this init argv, and STORE_INIT
-# below stays exactly as recorded: no --proxied-server-idle-timeout pair, no other change.
-# Pinned as a regression guard by tests/test_route_record_guard.py (RouteRecordTests): STORE_INIT must equal the
-# recorded tuple and must stay free of the idle-timeout flag. project_store runs subprocess.run(list(STORE_INIT)),
-# so any injected flag has to change this constant and turns that guard red. sofa/backup.py:99 init_store keeps
-# the flag at 0 for restoration, unrelated to this init argv (pinned by BackupInitStoreGuardTests).
-STORE_INIT = ("bd", "--sandbox", "init", "--stealth", "--non-interactive", "--skip-hooks", "--skip-agents",
-              "--proxied-server", "-p", "sofa")
+# The project store is a plain-file tracker under .sofa, initialised by Beads(repo); there is
+# no database daemon and no init argv to pin.
 
 
 def command(repo, env, *args):
-    if args[0] == "bd":
-        p = subprocess.run(args, cwd=repo, env=env, text=True, timeout=120, capture_output=True)
-        notice = ("NOTE: bd --json output format will change in v2.0. Set BD_JSON_ENVELOPE=1 "
-                  "to opt in early. See docs/reference/json-schema.md for migration details.")
-        detail = "\n".join(s for s in p.stderr.splitlines() if s != notice)
-        if p.returncode:
-            raise ValueError(f"bd {args[1:]} exited {p.returncode}: {detail or p.stdout.strip() or '(no diagnostic)'}")
-        if detail:
-            print(detail, file=sys.stderr)
-        return p.stdout.strip()
     return subprocess.check_output(args, cwd=repo, env=env, text=True, timeout=120).strip()
 
 
@@ -164,9 +138,6 @@ def main():
     args = parser.parse_args()
     os.umask(0o077)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "BD_", "BEADS_"))}
-    env["BD_NON_INTERACTIVE"] = "1"
-    if not shutil.which("bd", path=env["PATH"]):
-        env["PATH"] += os.pathsep + str(Path.home()/".local/share/sofa/tools/beads-1.3.4-dolt-2.8.0/bin")
     try:
         def progress(msg):
             if getattr(args, "verbose", False):
