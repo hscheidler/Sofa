@@ -48,8 +48,7 @@ def validate_report(value):
     """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT.
 
     A free-text field the model filled with a list or object is flattened to text (a small local classifier
-    often nests a free-text answer); an off-vocabulary enum is coerced to its unknown-safe sentinel; a missing
-    field or a wrong-typed value stays strict."""
+    often nests a free-text answer); an enum field and a missing field stay strict."""
     for name, fields in REPORT_CONTRACT.items():
         block = value.get(name)
         if not isinstance(block, dict):
@@ -66,10 +65,7 @@ def validate_report(value):
             if not isinstance(field, str):
                 raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
             if allowed is not None and field not in allowed:
-                # An off-vocabulary or blank enum (e.g. cheaper="maybe", or answered with a rationale) is
-                # coerced to the unknown-safe sentinel, matching the delivery path, instead of failing the
-                # whole planning step on a field it does not route on.
-                block[key] = "unsure" if "unsure" in allowed else allowed[0]
+                raise ValueError(f"invalid {name}.{key}: expected one of {', '.join(allowed)}")
 
 
 def _report_note():
