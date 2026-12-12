@@ -415,6 +415,23 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     except ERRORS as exc:
         health["gateway"] = {"ok": False, "error": str(exc)}
     try:
+        # The budget belongs to the provider, not the project: report the last remaining credit the controller
+        # read from OpenRouter (status never calls the network).
+        from .provider_budget import cached
+        budget = cached(repo)
+        if budget:
+            remaining_usd = budget.get("remaining_usd")
+            health["budget"] = {"ok": remaining_usd is None or remaining_usd > 0,
+                                "provider": budget.get("provider", "openrouter"),
+                                "remaining_usd": remaining_usd, "limit_usd": budget.get("limit_usd"),
+                                "spend_usd": budget.get("spend_usd"), "at": budget.get("at")}
+            if health["budget"]["ok"] is False:
+                health["budget"]["error"] = "provider credit exhausted: $%.4f remaining" % remaining_usd
+        else:
+            health["budget"] = {"ok": True, "provider": "openrouter", "note": "not read yet"}
+    except ERRORS as exc:
+        health["budget"] = {"ok": True, "provider": "openrouter", "note": "unreadable: " + str(exc)}
+    try:
         db = ledger_path(repo)
         if not db.is_file():
             raise ValueError("no ledger: " + str(db))
@@ -565,6 +582,9 @@ class Controller:
         self.lock = threading.Lock()
         self.waiters = []
         self.listener = None
+        self.budget_at = 0.0          # when the cached provider budget was read
+        self.budget_remaining = None  # OpenRouter remaining USD, or None when unreadable
+        self.budget_blocked = False
         # A previous controller may have been stopped with a step's request still in flight at the gateway.
         # Honour the recorded per-model hold so this one waits instead of claiming into the busy slot.
         try:
@@ -662,6 +682,25 @@ class Controller:
             self.unavailable[model] = (time.monotonic()+seconds, reason)
         activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))
 
+    def provider_budget(self):
+        """The OpenRouter remaining credit, cached briefly. The provider is the budget authority: a local
+        dollar cap would drift from the key's real limit, which every OpenRouter model shares."""
+        now = time.monotonic()
+        if now < self.budget_at:
+            return self.budget_remaining
+        self.budget_at = now + 60
+        try:
+            from .provider_budget import from_gateway, remember
+            budget = from_gateway()
+            self.budget_remaining = budget["remaining_usd"]
+            remember(self.repo, budget)
+        except ERRORS as exc:
+            # An unreadable budget must not stop the factory; the next step still fails loudly if the
+            # provider really is out of credit.
+            self.budget_remaining = None
+            activity("budget.unavailable", error=str(exc))
+        return self.budget_remaining
+
     def enforce_daily_budgets(self):
         """Keep models with a spent daily free budget out of rotation until the UTC day rolls over."""
         ledger = Ledger(ledger_path(self.repo))
@@ -747,6 +786,14 @@ class Controller:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         if not self.ledger_gate():
             return
+        remaining = self.provider_budget()
+        if remaining is not None and remaining <= 0:
+            # The provider is the budget authority: stop dispatching rather than send into an exhausted key.
+            if not self.budget_blocked:
+                self.budget_blocked = True
+                activity("budget.exhausted", provider="openrouter", remaining_usd=remaining)
+            return
+        self.budget_blocked = False
         from .research import CLASSIFIERS as CLASSIFIERS_SET
         delivery_cap = self.max_workers
         for name, spec in self.ordered_steps():
@@ -1043,7 +1090,7 @@ def launch(repo, env, profile, step_logs, log, progress):
                             progress(f"Reconciled a stale step cursor on {fixed} work item(s)")
                     boot = diagnostics(repo, env, profile, None, prepared=steps, progress=progress)
                     for name, check in boot["health"].items():
-                        if not check["ok"] and name != "interrupted_or_failed":
+                        if not check["ok"] and name not in ("interrupted_or_failed", "budget"):
                             raise ValueError(f"{name}: {check.get('error') or check}")
                     progress("Testing worker user/PID namespaces with unshare")
                     try:

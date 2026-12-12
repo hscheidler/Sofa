@@ -170,6 +170,13 @@ def build(store, ledger_path, log_dir, project):
         claimable = None
     ledger = _relabel_cost(_ledger(ledger_path), _upstream_providers())
     failures = _failures(log_dir)
+    try:
+        # The provider budget (OpenRouter remaining credit), as the controller last read it. A report never
+        # calls the network.
+        from .provider_budget import cached
+        budget = cached(Path(store.workspace))
+    except (AttributeError, OSError):
+        budget = None
     return dict(
         project=project, date=f"{now.month}/{now.day}/{now.year}",
         beads=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
@@ -193,7 +200,7 @@ def build(store, ledger_path, log_dir, project):
             transient=sum(n for (k, _), n in failures.items() if k == "transient"),
             fatal=sum(n for (k, _), n in failures.items() if k == "fatal"),
             fatal_causes=[{"cause": c, "count": n} for (k, c), n in failures.most_common() if k == "fatal"][:8]),
-        ledger=ledger)
+        ledger=ledger, budget=budget)
 
 
 def _pairs(mapping):
@@ -271,4 +278,12 @@ def render(data):
                      "$%.4f" % (ledger.get("spent_pico_usd", 0) / 1e12)])
         lines += ["  " + row for row in
                   _table(["Provider", "Model", "Requests", "Tokens", "Cost"], rows, right=(2, 3, 4))]
+    budget = data.get("budget")
+    if budget and budget.get("remaining_usd") is not None:
+        limit = budget.get("limit_usd")
+        lines += ["", "PROVIDER BUDGET (OpenRouter key, shared by every model)",
+                  "  remaining $%.4f%s   spent $%.4f" % (
+                      budget["remaining_usd"],
+                      (" of $%.4f" % limit) if limit is not None else "",
+                      budget.get("spend_usd") or 0)]
     return "\n".join(lines)
