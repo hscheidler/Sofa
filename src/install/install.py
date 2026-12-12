@@ -178,27 +178,33 @@ def link_tools(prefix, home=None):
             _note(f"skipping {link}: link could not be written ({exc})")
 
 
-GATEWAY_REQUIREMENT = "litellm>=1.113,<2"
+GATEWAY_REQUIREMENT = "litellm[proxy]>=1.113,<2"
 
 
 def install_gateway(prefix):
-    """Create the shared machine-level LiteLLM gateway venv under <prefix>/lib/sofa/venvs/gateway."""
+    """Ensure the shared machine-level LiteLLM gateway venv (with the proxy extras) under prefix."""
     target = prefix / "lib/sofa/venvs/gateway"
-    binary = target / "bin/litellm"
-    if binary.is_file():
+    python, binary = target / "bin/python", target / "bin/litellm"
+    if not python.is_file():
+        _note(f"creating the LiteLLM gateway venv: {target}")
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            venv.EnvBuilder(with_pip=True).create(target)
+        except OSError as exc:
+            _note(f"gateway venv could not be created ({exc})")
+            return None
+    # Bare `litellm` lacks the proxy extras (websockets, prisma, ...) the server needs. Importing
+    # the server module is the definitive check, so an existing partial venv is repaired.
+    if subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
+                      capture_output=True).returncode == 0:
         _note(f"gateway present: {binary}")
         return target
-    _note(f"creating the LiteLLM gateway venv: {target} (needs network)")
+    _note(f"installing the LiteLLM gateway (needs network): {target}")
     try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        venv.EnvBuilder(with_pip=True).create(target)
-        subprocess.run([str(target / "bin/python"), "-m", "pip", "install", "--quiet", GATEWAY_REQUIREMENT],
+        subprocess.run([str(python), "-m", "pip", "install", "--quiet", GATEWAY_REQUIREMENT],
                        check=True, timeout=1800)
-    except OSError as exc:
-        _note(f"gateway install failed ({exc}); install litellm in {target} manually or rerun with network access")
-        return None
-    except subprocess.SubprocessError as exc:
-        _note(f"gateway install failed ({exc}); install litellm in {target} manually or rerun with network access")
+    except (OSError, subprocess.SubprocessError) as exc:
+        _note(f"gateway install failed ({exc}); install '{GATEWAY_REQUIREMENT}' in {target} manually")
         return None
     _note(f"installed the LiteLLM gateway: {binary}")
     return target
