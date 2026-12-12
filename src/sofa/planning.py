@@ -180,11 +180,20 @@ def shortlist(item, pool, *, limit=12, cap=1500):
     weight = lambda w, k: (1 + math.log(k)) * (math.log((len(docs) + 1) / (frequency[w] + 1)) + 1)
     vector = lambda c: {w: weight(w, k) for w, k in c.items()}
     norm = lambda v: math.sqrt(sum(x * x for x in v.values())) or 1.0
+    # Per-call memo only: each pool row's counts, vector and norm is built once in this call. A
+    # module-level or functools cache would answer a later pool from an earlier one.
+    row_vectors: dict[str, dict[str, float]] = {}
+    row_norms: dict[str, float] = {}
+    for i, c in docs.items():
+        v = vector(c)
+        row_vectors[i] = v
+        row_norms[i] = norm(v)
     target = vector(counts(item))
+    target_norm = norm(target)
     scores = {}
     for r in pool:
-        v = vector(docs[r["id"]])
-        scores[r["id"]] = sum(x * v.get(w, 0.0) for w, x in target.items()) / (norm(target) * norm(v))
+        v = row_vectors[r["id"]]
+        scores[r["id"]] = sum(x * v.get(w, 0.0) for w, x in target.items()) / (target_norm * row_norms[r["id"]])
     best = [r for r in sorted(pool, key=lambda r: (-scores[r["id"]], r["id"]))[:limit] if scores[r["id"]] > 0]
     return [{"id": r["id"], "title": r["title"], "description": r["description"][:cap]} for r in best]
 
