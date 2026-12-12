@@ -159,7 +159,8 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     rates = settings.get("planner_rates", {})
     strata = dict(provider="strata", model=settings["strata_model"], version=settings["strata_model"],
                   options={}, input_usd_per_token=rates.get("input", 0), output_usd_per_token=rates.get("output", 0),
-                  max_output_tokens=budget["tokens"])
+                  max_output_tokens=budget["tokens"],
+                  **({"context_tokens": settings["context_tokens"]} if "context_tokens" in settings else {}))
     src = p.get("source") or {}
     return {"step": step, "next": next_step, "queue": proc["in"], "process": proc["name"],
             "source_path": src.get("path") or (p.get("import") or {}).get("source") or "internal",

@@ -14,9 +14,9 @@ from diwan import Ledger, Refused, encode
 from .opencode import run_turn
 from .profile import ROOT, digest, load_profile, resource
 from .project import serving
-from .project_config import (classifier_deployments, classifier_headers, ledger_path, load_workflow, local_file,
-                             local_models, model_inventory, project_models, read_json, state_dir, validate_timing,
-                             write_json)
+from .project_config import (classifier_deployments, classifier_headers, context_tokens, ledger_path, load_workflow,
+                             local_file, local_models, model_inventory, project_models, read_json, state_dir,
+                             validate_timing, write_json)
 from .runner import answer_schema, bundle_for_step, dispatch, reserve_classes
 from .research import RESEARCH_STEPS, check_sandbox
 
@@ -352,8 +352,9 @@ def plan(repo, private, log, path):
             raise Refused("skill or vocabulary changed during dispatch")
         return data.decode("utf-8-sig")
 
-    settings = dict(strata_model=op["model"], copilot_variants={}, step_timeout=str(op["timeout"])+"s",
-                    gate_timeout="7d", recent_closed_window="30d", diagnostic_task_limit=3,
+    settings = dict(strata_model=op["model"], context_tokens=context_tokens(op["model"]), copilot_variants={},
+                    step_timeout=str(op["timeout"])+"s", gate_timeout="7d", recent_closed_window="30d",
+                    diagnostic_task_limit=3,
                     # The planner route the operator approved. The ledger reserves its declared per-token rates
                     # and settles the actual cost: 0 for a free local route, real USD for a metered hosted one.
                     planner_rates=dict(input=op.get("input_usd_per_token", 0), output=op.get("output_usd_per_token", 0)),

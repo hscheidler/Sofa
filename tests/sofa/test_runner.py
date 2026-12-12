@@ -1330,3 +1330,44 @@ class LedgerRemainingTests(unittest.TestCase):
         self.assertAlmostEqual(soft, 1.0 - 2e-5)   # 10*1e-6 + 5*2e-6 settled
         self.assertAlmostEqual(hard, 2.0 - 2e-5)
 
+
+class PlannerContextTokenTests(unittest.TestCase):
+    # C4: per-alias context_tokens lands on the strata route; an alias without a positive entry is refused
+    # by name before admission, so no ledger row and no reservation can be created for it.
+    def test_context_tokens_land_on_the_strata_route_and_a_missing_alias_is_refused(self):
+        from diwan import identity
+        from sofa import project_config
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            (folder / "planner-timing.json").write_text(json.dumps({
+                "alias-a": {"timeout": 600, "context_tokens": 131072},
+                "alias-b": {"timeout": 600, "context_tokens": 65536},
+                "alias-no-window": {"timeout": 600}}))
+            with patch.object(project_config, "MODELS", folder):
+                self.assertEqual(project_config.context_tokens("alias-a"), 131072)
+                self.assertEqual(project_config.context_tokens("alias-b"), 65536)
+                self.assertNotEqual(project_config.context_tokens("alias-a"),
+                                    project_config.context_tokens("alias-b"))
+                with self.assertRaisesRegex(Refused, "alias-missing"):
+                    project_config.context_tokens("alias-missing")
+                with self.assertRaisesRegex(Refused, "alias-no-window"):
+                    project_config.context_tokens("alias-no-window")
+
+        p, versions = load_profile()
+        settings = dict(strata_model="alias-a", context_tokens=131072, planner_rates={"input": 0, "output": 0},
+                        copilot_variants={},
+                        budget_classes={name: dict(tokens=1024, usd=0)
+                                        for name in ("minimal", "standard", "generous")},
+                        host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
+                                         min_free_disk_bytes=0),
+                        step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
+        bundle = bundle_for_step(settings, p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+        route, = bundle["routes"]
+        self.assertEqual(route["context_tokens"], 131072)
+        self.assertEqual(identity({**route, "context_tokens": 1}), identity({**route, "context_tokens": 2}))
+
