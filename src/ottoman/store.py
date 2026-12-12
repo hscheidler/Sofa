@@ -13,6 +13,8 @@ reconciliation described in the design are a later optimisation. A single writer
 
 import hashlib
 import json
+import os
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -52,6 +54,25 @@ def _split_master(text):
 def _dump_master(front, body):
     head = yaml.safe_dump(front, sort_keys=False, allow_unicode=True).strip("\n")
     return f"{FRONT}\n{head}\n{FRONT}\n\n{body.strip()}\n"
+
+
+def _atomic_write(path, text):
+    """Write a sibling temp file and rename over the target.
+
+    The controller and the step workers are separate processes; a plain truncate-then-write lets a reader in
+    another process catch a half-written file ("missing front matter") and abort the step. os.replace is atomic
+    within a directory."""
+    handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        os.replace(temp, path)
+    except BaseException:
+        try:
+            os.unlink(temp)
+        except OSError:
+            pass
+        raise
 
 
 class Tracker:
@@ -106,8 +127,8 @@ class Tracker:
         return front, state, body
 
     def _write(self, iid, front, state, body, *, event=None):
-        self._master_path(iid).write_text(_dump_master(front, body), encoding="utf-8")
-        self._state_path(iid).write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        _atomic_write(self._master_path(iid), _dump_master(front, body))
+        _atomic_write(self._state_path(iid), json.dumps(state, indent=2) + "\n")
         if event:
             with (self.history_dir / f"{iid}.jsonl").open("a", encoding="utf-8") as log:
                 log.write(json.dumps({"at": _now(), "rev": state.get("rev"), **event}) + "\n")

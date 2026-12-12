@@ -1,6 +1,7 @@
 """Ottoman: the git-plain-files tracker."""
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -80,6 +81,34 @@ class TrackerTests(unittest.TestCase):
         issue = self.tracker.create(title="t")
         self.assertEqual(self.tracker.close(issue["id"], "done")["status"], "closed")
         self.assertEqual(self.tracker.reopen(issue["id"])["status"], "open")
+
+    @unittest.skipIf(os.name == "nt", "Windows cannot replace a file another process has open")
+    def test_a_reader_never_sees_a_partial_issue_file(self):
+        import threading
+        issue = self.tracker.create(title="T", body="x" * 20000)
+        errors, stop = [], threading.Event()
+
+        def rewrite():
+            while not stop.is_set():
+                self.tracker.update(issue["id"], set={"body": "y" * 20000})
+
+        worker = threading.Thread(target=rewrite, daemon=True)
+        worker.start()
+        try:
+            for _ in range(3000):
+                try:
+                    self.tracker.get(issue["id"])
+                except IssueError as exc:
+                    errors.append(str(exc))
+        finally:
+            stop.set()
+            worker.join()
+        self.assertEqual(errors, [])
+
+    def test_writes_leave_no_temporary_file(self):
+        issue = self.tracker.create(title="t", body="b")
+        self.tracker.update(issue["id"], set={"body": "c"})
+        self.assertEqual(list(self.tracker.issues.glob("*.tmp")), [])
 
     def test_list_filters(self):
         self.tracker.create(title="a", type="defect", labels=["q1"])

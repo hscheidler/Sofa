@@ -14,7 +14,7 @@ from pathlib import Path
 from .storage import BeadsError
 from .gateway import BudgetExceeded, NotDispatched, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
-from .planning import planning_input
+from .planning import planning_input, structured_text
 from .sandbox import CAPACITY_PROBE
 
 
@@ -302,10 +302,14 @@ def result(text, bundle):
         # and hand-over blocks are wanted but not load-bearing, so a model that omits or malforms one must not
         # fail the step and waste a whole metered turn and its baseline checks.
         return _delivery_result(value)
-    if step == "separate-defects" and (
-            value.get("work_class") not in bundle["classes"] or value.get("disposition") not in bundle["dispositions"]
-            or not isinstance(value.get("evidence"), str) or not value["evidence"].strip()):
-        raise ValueError("invalid category-only result")
+    if step == "separate-defects":
+        try:
+            value["evidence"] = structured_text(value.get("evidence"), "category evidence")
+        except Refused:
+            raise ValueError("invalid category-only result") from None
+        if (value.get("work_class") not in bundle["classes"]
+                or value.get("disposition") not in bundle["dispositions"]):
+            raise ValueError("invalid category-only result")
     validate_report(value)
     for name, fields in REPORT_CONTRACT.items():
         value[name] = _report_block(value[name], fields)

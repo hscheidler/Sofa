@@ -352,6 +352,10 @@ class AccountingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "tool-call markup as final text"):
             result("<tool_calls>\n<invoke name=\"bash\">\n<parameter name=\"command\">ls</parameter>\n</invoke>",
                    bundle)
+        # A classifier that pluralizes its evidence must not be refused on the field's shape.
+        listed = {**answer(), "evidence": ["branch intent landed on main", "  ", "not the same work"]}
+        self.assertEqual(result(json.dumps(listed), bundle)["evidence"],
+                         "branch intent landed on main\nnot the same work")
         value["handover"].pop("verified")
         with self.assertRaisesRegex(ValueError, "incomplete handover"):
             result(json.dumps(value), bundle)
