@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, edit_in_scope, guard_cases, guard_edits,
-                            guard_only_failures, integrity_verdict, line_excerpt, next_step, normalized_verdict,
-                            output_cap, reproduction_verdict, safe_path, verdict_of)
+from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope,
+                            guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt,
+                            next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
 from diwan import Refused
 from sofa.runner import result
 
@@ -89,6 +89,17 @@ class GuardPendingTests(unittest.TestCase):
             {"checks": [{"name": "unit-tests", "failures": ["test_unrelated"]}]}, guards))
         self.assertFalse(guard_only_failures({"checks": [{"name": "unit-tests", "failures": []}]}, guards))
         self.assertFalse(guard_only_failures(report, []))   # no declared guard, nothing to keep
+
+    def test_guards_are_deduped_by_case_keeping_the_first(self):
+        # A model shown the existing guards echoes them back with the new ones; a duplicate whose mutation is
+        # stale would fail its proof and loop the step, so one declaration per case is kept.
+        guards = [{"case": "tests.a.Guard.test_x", "mutation": {"path": "p", "old": "a", "new": "b"}},
+                  {"case": "tests.a.Guard.test_y"},
+                  {"case": "tests.a.Guard.test_x", "mutation": {"path": "p", "old": "stale", "new": "z"}},
+                  {"case": "tests.a.Guard.test_y"}]
+        kept = dedupe_guards(guards)
+        self.assertEqual([g["case"] for g in kept], ["tests.a.Guard.test_x", "tests.a.Guard.test_y"])
+        self.assertEqual(kept[0]["mutation"]["old"], "a")   # the first declaration wins
 
 
 class TestInventoryTests(unittest.TestCase):

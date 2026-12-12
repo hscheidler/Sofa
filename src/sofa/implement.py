@@ -212,6 +212,21 @@ def guard_only_failures(report, guards):
     return bool(declared) and failed <= declared
 
 
+def dedupe_guards(guards):
+    """Keep one guard per case. A reasoning model shown the existing guards echoes them back alongside the new
+    ones, so the list grows; a duplicate whose mutation no longer matches the tree fails its proof and loops
+    the step. The case is the sensor's identity, so the first declaration of each wins."""
+    seen, out = set(), []
+    for g in guards or []:
+        case = str((g or {}).get("case") or "").strip()
+        if case and case in seen:
+            continue
+        if case:
+            seen.add(case)
+        out.append(g)
+    return out
+
+
 def budget_note(cap):
     """Tell a reasoning model how to split a completion budget it cannot count: the hard cap covers reasoning
     plus answer, so state a reserve for the answer instead of equating the cap with the thinking allowance."""
@@ -871,7 +886,7 @@ class Worker:
                 return self.correct(task, m, "the guard case(s) %s are not registered tests in the inventory; use a "
                                              "supplied case name or add the test in edits"
                                     % ", ".join(map(str, unknown)), nxt="protect-tests")
-            impl["guards"] = guards
+            impl["guards"] = dedupe_guards(guards)
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
