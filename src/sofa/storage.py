@@ -130,9 +130,11 @@ class Beads:
         return sorted(rows, key=lambda r: (r.get("priority", 2), r.get("created", "")))
 
     def _claim_first(self, actor, rows, priority):
+        # Claim the specific row the caller selected. Filtering the claim by the row's labels alone would let the
+        # tracker re-select by label and claim a different, excluded record that happens to sort first.
         for row in rows:
             try:
-                return _shape(self.tracker.claim(actor, ttl=CLAIM_TTL, labels=row.get("labels") or []))
+                return _shape(self.tracker.claim(actor, ttl=CLAIM_TTL, attribute={"id": row["id"]}))
             except IssueError:
                 continue
         return None

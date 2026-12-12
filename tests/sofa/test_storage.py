@@ -34,5 +34,23 @@ class ShapeTests(unittest.TestCase):
             self.assertIn({"target": b["id"], "type": "blocks"}, store.links(a["id"]))
 
 
+class ClaimTests(unittest.TestCase):
+    def test_claim_ready_claims_the_filtered_row_not_an_excluded_one(self):
+        # A claim must honour the same exclusions the ready list did. Re-selecting by label alone would claim the
+        # first matching row in filename order, so an excluded item that sorts first was claimed anyway.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Beads(repo)
+            held = store.create(id="sofa-aaaa", title="held", description="d", issue_type="chore",
+                                labels=["sofa:q-x", "sofa:needs-inspection"])
+            clean = store.create(id="sofa-zzzz", title="clean", description="d", issue_type="chore",
+                                 labels=["sofa:q-x"])
+            claimed = store.claim_ready("sofa", labels=["sofa:q-x"], exclude=["sofa:needs-inspection"])
+            self.assertIsNotNone(claimed)
+            self.assertEqual(claimed["id"], clean["id"])
+            self.assertIsNone(store.issue(held["id"])["assignee"])
+
+
 if __name__ == "__main__":
     unittest.main()
