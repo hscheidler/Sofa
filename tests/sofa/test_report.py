@@ -11,9 +11,19 @@ from sofa.report import failure_class, outcome, render
 class ReportTests(unittest.TestCase):
     def test_outcome_classifies_outputs(self):
         self.assertEqual(outcome({"metadata": {"sofa": {"duplicate_of": "x"}}}), "duplicate")
-        self.assertEqual(outcome({"metadata": {"sofa": {"closure_reason": "Not reproduced: no scenario"}}}),
-                         "not reproducible")
-        self.assertEqual(outcome({"metadata": {"sofa": {"closure_reason": "context only"}}}), "closed with reason")
+        self.assertEqual(outcome({"close_reason": "Not reproduced: no scenario"}), "not-reproducible")
+        self.assertEqual(outcome({"close_reason": "All 2 planned tasks completed (last x)"}), "done")
+        self.assertEqual(outcome({"close_reason": "No candidate same work"}), "superseded")
+
+    def test_outcome_reads_the_close_event(self):
+        # The close reason has one home: the close event, presented as close_reason (the work-item schema field).
+        self.assertEqual(outcome({"close_reason": "Merged pull request #9: x"}), "done")
+        self.assertEqual(outcome({"close_reason": "All 1 planned tasks completed"}), "done")
+
+    def test_outcome_never_returns_a_bare_closed(self):
+        # A reason that matches no category is shown as itself; a missing reason is surfaced, not hidden.
+        self.assertEqual(outcome({"close_reason": "some other note"}), "some other note")
+        self.assertEqual(outcome({}), "closed-without-reason")
 
     def test_failure_class_separates_transient_from_fatal(self):
         self.assertEqual(failure_class("HTTPError: HTTP Error 429: Too Many Requests"), "transient")

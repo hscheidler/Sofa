@@ -157,7 +157,8 @@ class PlanningRules(unittest.TestCase):
             self.assertEqual(create.call_count, 1)
             m = item["metadata"]["sofa"]
             self.assertEqual(m["diagnostics"], ["diag-1"])
-            self.assertEqual(m["closure_reason"], "Not reproduced: the new test passes")
+            # The close reason lives only on the close event (schema `close_reason`), never duplicated in metadata.
+            store.close.assert_called_once_with("sofa-x", "Not reproduced: the new test passes")
 
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates

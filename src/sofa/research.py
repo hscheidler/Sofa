@@ -22,8 +22,9 @@ RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understa
                                 "design", "bisect-blame", "diagnostic-coverage", "assess-finding"}
 CAP = 16384
 # A task branch an item names, e.g. "Orphaned branch `sofa/task-sofa-9321de6d…`". A reconciliation item must diff
-# that branch against the revision, so the snapshot carries it when the item names one that still exists.
-TASK_BRANCH = re.compile(r"sofa/task-[0-9a-f]{32}")
+# that branch against the revision, so the snapshot carries it when the item names one that still exists. The
+# branch is `sofa/task-` + the task id (which itself starts with `sofa-`), so it is `sofa/task-sofa-<32 hex>`.
+TASK_BRANCH = re.compile(r"sofa/task-(?:sofa-)?[0-9a-f]{32}")
 INSPECT = {"type": "function", "function": {
     "name": "inspect_source",
     "description": "Run a read-only shell command in /source at the item's Git revision. "
@@ -64,8 +65,10 @@ MEMORY = {"type": "function", "function": {
     "description": "Read the project memory graph: notes that record durable facts this project keeps (its "
                    "architecture, the schemas of its components, conventions, past decisions). Read one note with "
                    "key=; list the notes that link to a key with link=. Each note lists its own `links` (peer "
-                   "keys), so start from a key you know and follow the links. Prefer a fact from memory over "
-                   "re-deriving it. Set then_answer when you have what you need; otherwise read again.",
+                   "keys). Start from an entry node and follow the links: architecture (how the system is shaped), "
+                   "project (guidelines and conventions), process (steps and queues), inventory (where files "
+                   "live). Prefer a fact from memory over re-deriving it. Set then_answer when you have what you "
+                   "need; otherwise read again.",
     "parameters": {"type": "object", "properties": {"key": {"type": "string"}, "link": {"type": "string"},
                    "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
                    "additionalProperties": False}}}

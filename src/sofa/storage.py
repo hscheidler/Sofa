@@ -28,10 +28,15 @@ def _shape(record):
     if "created_at" not in shaped and "created" in shaped:
         shaped = {**shaped, "created_at": shaped["created"]}
     # The tracker keeps the close timestamp under `closed.at`; the workflow reads a flat `closed_at`. A
-    # closed item without it (or a closed_at that is None) makes the dedupe pool projection raise KeyError.
-    if "closed_at" not in shaped:
+    # closed item without it (or a closed_at that is None) makes the dedupe pool projection raise KeyError. The
+    # close reason is presented the same way, as `close_reason` (the field the work-item schema names), so it has
+    # one home — the close event — and no caller keeps a second copy in metadata.
+    if "closed_at" not in shaped or "close_reason" not in shaped:
         closed = shaped.get("closed")
-        shaped = {**shaped, "closed_at": closed.get("at") if isinstance(closed, dict) else None}
+        shaped = {**shaped,
+                  "closed_at": shaped.get("closed_at", closed.get("at") if isinstance(closed, dict) else None),
+                  "close_reason": shaped.get("close_reason",
+                                            closed.get("reason") if isinstance(closed, dict) else None)}
     return shaped
 
 
@@ -159,13 +164,16 @@ class Store:
 
     # --- gates ---------------------------------------------------------------------------
     def manual_gate(self, waiter, question):
+        # A gate is a prerequisite of its waiter: the waiter carries the `blocks` link to the gate, so the ready
+        # query and every reader of an item's blocks edges sees the gate block the waiter until it resolves. The
+        # reverse direction (gate -> waiter) leaves the graph silently unblocked and no reader can find the gate.
         gate = self.tracker.create(title=question, type="gate")
-        self.tracker.link(gate["id"], waiter, "blocks")
+        self.tracker.link(waiter, gate["id"], "blocks")
         return _shape(gate)
 
     def gates_for(self, target):
-        return [_shape(gate) for gate in self.tracker.list(type="gate")
-                if {"type": "blocks", "target": target} in (gate.get("links") or [])]
+        wanted = {edge["target"] for edge in self.tracker.links(target) if edge.get("type") == "blocks"}
+        return [_shape(gate) for gate in self.tracker.list(type="gate") if gate["id"] in wanted]
 
     def resolve_gate(self, gate_id, reason=None):
         return _shape(self.tracker.close(gate_id, reason))

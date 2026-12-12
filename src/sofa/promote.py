@@ -8,6 +8,7 @@ to ``implement`` (rework) on its existing worktree; a correction limit parks it 
 """
 
 import json
+import re
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -24,6 +25,21 @@ def refusal_body(exc):
     step log crashes the merge step instead of reporting the refusal."""
     raw = exc.read()
     return raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+
+
+# Codeberg/Gitea answers 405 both for a genuinely non-mergeable pull request (a conflict or a red required check)
+# and for a repository that is momentarily busy ("Please try again later"). Only the first is the task's fault.
+TRANSIENT_MERGE = re.compile(
+    r"try again later|temporarily unavailable|momentarily|service unavailable"
+    r"|internal server error|bad gateway|gateway timeout", re.IGNORECASE)
+
+
+def merge_refusal_transient(code, body):
+    """Whether a forge merge refusal is a momentary condition to retry rather than a non-mergeable pull request.
+
+    A transient refusal must retry the merge step, not rework the implementation: treating "Please try again
+    later" as a conflict threw away a whole implement/review cycle and could never converge."""
+    return code >= 500 or code == 429 or bool(TRANSIENT_MERGE.search(body or ""))
 
 
 REVIEW = "adversarial-review"
@@ -491,6 +507,12 @@ class Promoter(Worker):
         except HTTPError as exc:
             body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
+            if merge_refusal_transient(exc.code, body):
+                # A momentarily busy forge ("Please try again later") is not a conflict: retry the merge step so
+                # the implementation is not thrown away. The phrase "temporarily unavailable" routes the step to
+                # a transient retry rather than a fatal hold.
+                raise Refused("forge merge is temporarily unavailable and will be retried: HTTP %s %s"
+                              % (exc.code, body[:160])) from exc
             if exc.code in (405, 423):  # not mergeable: a conflict or a required check is red
                 return False
             raise Refused(f"forge refused the merge: HTTP {exc.code} {body[:200]}") from exc

@@ -51,14 +51,37 @@ def _reason(error):
     return re.sub(r"\d+", "N", (error or "").strip())[:72]
 
 
+def _close_reason(issue):
+    """The text that took the entry out of the backlog, from its one home: the tracker close event, presented as
+    ``close_reason`` (the field the work-item schema names). No caller keeps a second copy in metadata."""
+    return " ".join(str(issue.get("close_reason") or "").split())
+
+
+# A closed entry is reported by what it became, not by the fact that it closed. First match wins; a reason that
+# matches nothing is shown as itself so the operator can still see why the item left.
+OUTCOMES = (
+    ("duplicate", ("duplicate",)),
+    ("not-reproducible", ("not reproduced", "not reproducible",
+                          "no trustworthy failing test", "no trustworthy failure")),
+    ("superseded", ("superseded", "already present", "already implemented", "obsolete",
+                    "no longer needed", "no candidate")),
+    ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
+)
+
+
 def outcome(issue):
-    """Why a closed entry left the backlog."""
-    if _meta(issue).get("duplicate_of"):
+    """Why a closed entry left the backlog: a short category, or the reason text itself — never a bare 'closed'."""
+    meta = _meta(issue)
+    if meta.get("duplicate_of"):
         return "duplicate"
-    reason = _meta(issue).get("closure_reason") or ""
-    if reason.startswith("Not reproduced"):
-        return "not reproducible"
-    return "closed with reason" if reason else "closed"
+    reason = _close_reason(issue)
+    if not reason:
+        return "closed-without-reason"
+    low = reason.lower()
+    for name, needles in OUTCOMES:
+        if any(n in low for n in needles):
+            return name
+    return reason.split(".")[0][:60]
 
 
 def _active_log(log_dir):
@@ -94,11 +117,21 @@ def _failures(log_dir):
     return causes
 
 
+def _read_only(path):
+    """Open a SQLite ledger read-only: the report reads state, it never writes it.
+
+    Every ledger read (`_ledger` and `recent_runs`) goes through this one connect, so this
+    line is the single place a write handle could appear; the dashboard guard mutates it to
+    prove the read-only pin would catch that.
+    """
+    return sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True)
+
+
 def _ledger(path):
     path = Path(path)
     if not path.is_file():
         return {}
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+    with closing(_read_only(path)) as db:
         runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
         cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
                 for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
@@ -106,6 +139,44 @@ def _ledger(path):
                                     " ORDER BY 5 DESC")]
     return dict(runs=runs, cost=cost, requests=sum(c["requests"] for c in cost),
                 spent_pico_usd=sum(c["pico_usd"] for c in cost))
+
+
+def queue_groups(issues):
+    """Group issue ids by their `sofa:q-*` queue label; unlabeled ones land in `default`.
+
+    Members are sorted, so the grouping does not depend on the caller's input order.
+    An issue carrying several queue labels appears in each of those groups. The report
+    never writes: this only reads the issue records it is given.
+    """
+    groups = collections.defaultdict(list)
+    for issue in issues:
+        labels = [label for label in _labels(issue)
+                  if isinstance(label, str) and label.startswith("sofa:q-")]
+        if not labels:
+            groups["default"].append(issue["id"])
+        for label in labels:
+            groups[label].append(issue["id"])
+    return {name: sorted(groups[name]) for name in sorted(groups)}
+
+
+def recent_runs(ledger_path, limit):
+    """The newest `limit` step runs, read from the ledger without writing to it.
+
+    Each row carries id, item, step, state, timestamp, error and error_class, newest
+    first. A missing ledger yields no rows, the same way `_ledger` does. SQLite reads a
+    negative LIMIT as "no upper bound", so the limit is clamped to zero: a caller asking
+    for no rows gets none, never the whole history.
+    """
+    path = Path(ledger_path)
+    limit = max(0, int(limit))
+    if not path.is_file() or not limit:
+        return []
+    with closing(_read_only(path)) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute(
+            "SELECT id, item, step, state, timestamp, error, error_class FROM runs"
+            " ORDER BY timestamp DESC, id DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(row) for row in rows]
 
 
 def _upstream_providers():
@@ -192,7 +263,7 @@ def build(store, ledger_path, log_dir, project):
             failed_work=len(parked),
             in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
         parked=[{"id": r["id"], "title": " ".join((r.get("title") or "").split())[:64],
-                 "reason": " ".join((_meta(r).get("park_reason") or _meta(r).get("closure_reason")
+                 "reason": " ".join((_meta(r).get("park_reason")
                                      or "parked without a recorded reason").split())[:110]}
                 for r in parked],
         outputs=dict(collections.Counter(outcome(r) for r in closed)),
