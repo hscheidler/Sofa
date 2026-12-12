@@ -700,17 +700,21 @@ class AccountingTests(unittest.TestCase):
         bundle = {"classes": ["enhancement"], "dispositions": ["assessed"]}
         model = StaticModel(dict(base="http://127.0.0.1:8000/v1", model=FREE["model"], timeout=5),
                             schema=classification_schema(bundle))
-        for metadata in ({"owned_by": "strata"}, {}):
+        # The schema is sent when the catalog marks the model as the local Strata route, not when the gateway's
+        # owned_by says so: LiteLLM hardcodes owned_by to openai for every deployment (BerriAI/litellm#5275).
+        for local in (True, False):
             run = self.ledger.admit([pin("separate-defects", routes=[FREE], ceiling=0)])
             reply = dict(id="receipt-"+run, model=FREE["model"], usage=dict(prompt_tokens=5, completion_tokens=3),
                          choices=[dict(finish_reason="stop", message=dict(role="assistant", content="Some prose."))])
-            with patch("sofa.project_planner.check_model", return_value=metadata):
+            served = {FREE["model"]} if local else set()
+            with patch("sofa.project_planner.check_model", return_value={"owned_by": "openai"}), \
+                    patch("sofa.project_planner.local_models", return_value=served):
                 model.health(FREE)
             with patch("sofa.project_planner.local_json", return_value=(reply, {})) as provider:
                 with bridge(self.ledger, run, FREE, "alias", model, None) as (url, turn):
                     body, _ = local_json(url+"/chat/completions", {}, dict(model="alias",
                                          messages=[dict(role="user", content="Classify the fixture.")]), 5)
-            self.assertEqual("response_format" in provider.call_args.args[2], metadata.get("owned_by") == "strata")
+            self.assertEqual("response_format" in provider.call_args.args[2], local)
             provider.assert_called_once()
             self.assertTrue(turn["charged"])
             with self.assertRaisesRegex(ValueError, "assistant reply is not a single JSON object"):
