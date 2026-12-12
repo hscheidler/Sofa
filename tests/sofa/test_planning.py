@@ -253,6 +253,16 @@ class PlanningRules(unittest.TestCase):
         self.assertEqual(checked_output(pin, item, {"assessment": claim},
                          {"observation": {"measurement": measured}})["assessment"]["priority"], "high")
 
+    def test_a_classification_returned_flat_is_wrapped_under_assessment(self):
+        # The local classifier sometimes writes the assessment fields at the top level; lift them under
+        # `assessment` rather than refusing the whole classification.
+        pin = {"step": "classify", "policy": self.policy}
+        item = {"metadata": {"sofa": {"work_class": "enhancement"}}}
+        out = checked_output(pin, item, dict(self.base), {})
+        self.assertEqual(out["assessment"]["priority"], "high")
+        self.assertNotIn("priority", out)          # the flattened keys are lifted off the root
+        self.assertNotIn("impact", out)
+
     def test_refuse_unsupported_reproduction_unbounded_diagnostics_and_incomplete_plan(self):
         item = {"metadata": {"sofa": {}}}
         with self.assertRaisesRegex(Refused, "contradicted"):

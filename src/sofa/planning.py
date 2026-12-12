@@ -359,8 +359,18 @@ def checked_output(pin, item, output, ctx):
             need(plannable(t["assessment"]), "diagnostic lacks an assessed classification")
         need(len(set(matched)) == len(matched), "duplicate diagnostic gap")
     elif step.startswith("classify"):
-        need(isinstance(output.get("assessment"), dict), "assessment must be an object")
-        raw = dict(output["assessment"])
+        raw = output.get("assessment")
+        if not isinstance(raw, dict):
+            # The local classifier sometimes returns the assessment fields at the top level of the object
+            # instead of nested under `assessment`; wrap them rather than refusing the whole classification.
+            keys = (set(policy.get("ranks") or {}) | {"value", "basis", "rollback", "performance_only",
+                    "measurement", "scope_changes_cost", "question"}) - {"work_class"}
+            flat = {k: output[k] for k in keys if k in output}
+            need(flat, "assessment must be an object")
+            output["assessment"] = raw = flat
+            for k in flat:
+                output.pop(k, None)
+        raw = dict(raw)
         if raw.get("performance_only") is True:
             measured = ctx.get("observation", {}).get("measurement")
             if measured is None:

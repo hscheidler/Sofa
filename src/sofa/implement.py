@@ -449,7 +449,14 @@ class Worker:
 
     def _cancel(self, run, reason):
         if self.ledger.get(run)["state"] == "reserved":
-            self.ledger.cancel(run, reason)
+            try:
+                self.ledger.cancel(run, reason)
+            except Refused as exc:
+                # The request was sent but never reconciled: the ledger paused and retained the reservation.
+                # Record that here, but let the caller re-raise the original failure (a timeout, a malformed
+                # reply) so the step reports and classifies the real cause — "timed out" is a transient signal,
+                # while "unreconciled provider request" was graded fatal and held the item.
+                self.log("implement.cancel_unreconciled", run=run, error=str(exc))
 
     def finalize(self, run, output):
         """Complete the metered run only after the projection is durable, so a crash re-runs the step."""
@@ -550,13 +557,20 @@ class Worker:
     def prove_guards(self, tree, m):
         """Execute each declared guard's mutation in a disposable worktree and confirm the guard's own case
         fails. A guard that stays green under the wrong change is not a sensor, so this runs deterministically
-        here rather than being asserted by a model. Returns one record per guard."""
-        guards = (m.get("impl") or {}).get("guards") or []
+        here rather than being asserted by a model. Returns one record per guard.
+
+        A guard whose case was red before implementation (a to-be-implemented acceptance test) is skipped: it
+        is proven by the feature passing it, not by a mutation, and its mutation was declared against the
+        pre-implementation code that implement rewrites — so re-proving it here only reports a stale preimage."""
+        impl = m.get("impl") or {}
+        guards = impl.get("guards") or []
         if not guards:
             return []
+        pending = {str(case).split(".")[-1] for case in impl.get("pending_guard_cases") or []}
         commands = self.p["project_checks"][self.p["project"]]["commands"]
         unit = [c for c in commands if c.get("expect") == "full-unfiltered-suite-passed"] or commands[-1:]
-        return [self.prove_guard(tree, g, unit) for g in guards]
+        return [self.prove_guard(tree, g, unit) for g in guards
+                if str(g.get("case") or "").split(".")[-1] not in pending]
 
     def prove_guard(self, tree, guard, unit):
         import uuid
@@ -869,6 +883,11 @@ class Worker:
                         # (a regression sensor in the TDD sense). Keep it; the post-implement full-suite
                         # check must make it green, so this is never a way to leave a broken sensor.
                         impl["guard_pending"] = self.diagnostics(report)
+                        failed = {name.split(".")[-1] for check in report.get("checks", [])
+                                  for name in (check.get("failures") or [])}
+                        # Record which cases were red so prove_guards can skip their mutation proof later:
+                        # the mutation was declared against the pre-implementation code implement rewrites.
+                        impl["pending_guard_cases"] = sorted(set(impl.get("pending_guard_cases") or []) | failed)
                         self.log("implement.guard_pending", issue=task["id"], reason=impl["guard_pending"])
                 else:
                     # The verifier's added test is wrong; discard it rather than leave a red sensor, and record

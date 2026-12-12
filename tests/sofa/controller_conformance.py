@@ -28,7 +28,8 @@ class Lifecycle(unittest.TestCase):
             prefix = root/"devtools"
             subprocess.run([sys.executable, SOURCE/"src"/"install"/"install.py", "--prefix", prefix], check=True)
             CLI = prefix/"bin/sofa"
-            env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(home/".config"), "DO_NOT_TRACK": "1"}
+            env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(home/".config"),
+                   "XDG_STATE_HOME": str(home/"state"), "DO_NOT_TRACK": "1"}
             def run(*args, check=True):
                 p = subprocess.run(args, env=env, cwd=repo, capture_output=True, text=True, timeout=200)
                 if check:
