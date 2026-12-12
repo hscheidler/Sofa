@@ -478,13 +478,16 @@ def initialize_config(repo, choice=None):
     # One answered pair feeds both the ledger pool and the operator binding written below, so a fresh ledger and
     # operator.json cannot disagree about the spending authority the operator approved (project_config.py:399-402
     # carries the prior pair forward on a rerun).
+    # The operator's answered pair, named once: `Ledger.create` sizes a fresh pool from these exact amounts and
+    # `operator.json` records the same two values, so the ledger and the binding cannot disagree
+    # (c1-fresh-init-pool).
     limits = dict(soft_limit_usd=soft, hard_limit_usd=hard)
     if not db.exists():
         if (private/"operator.json").exists():
             raise ValueError("operator binding exists but ledger is missing; restore it before running")
         # Only a fresh ledger is sized here; an existing pool keeps its limits, so a rerun cannot silently raise
         # the spending authority the operator already approved.
-        Ledger.create(db, limits["soft_limit_usd"], limits["hard_limit_usd"])
+        Ledger.create(db, soft, hard)
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",
