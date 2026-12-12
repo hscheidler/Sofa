@@ -42,17 +42,21 @@ DELIVERY_CONTRACTS = {
                       "Prediction only; do not issue LGTM.",
     "adversarial-review": "Review only your assigned perspective. Return verdict LGTM, reject or blocked, "
                           "change_risk (low, medium, high or extreme), evidence and findings: records with attribution,location,scenario,expected,observed,"
-                          "evidence,impact,likelihood,evidence-strength,source-trust,severity,disposition,owner,fix. "
+                          "evidence,impact,likelihood,evidence-strength,source-trust,severity,disposition,status,owner,fix. "
                           "Every finding must be one of two actionable things, never a bare observation: a "
                           "defect in THIS change (attribution introduced or newly-exposed) that must be fixed "
                           "here, so the verdict is reject; or a problem in pre-existing code this change did "
                           "not cause (attribution pre-existing-unrelated) that is filed as its own work item "
                           "and is never part of this pull request. A finding you cannot state as a fix or as a "
-                          "new item does not belong in the report. When the input carries the previous round's "
-                          "findings, match each one you still see to its original signature and report it under "
-                          "that same signature — never a rephrased new one — noting in observed/evidence that it "
-                          "is still open; use a new signature only for a problem the previous round did not "
-                          "report, and call that out as divergence.",
+                          "new item does not belong in the report. Set each finding's status: open when the "
+                          "implementer must still act on it; addressed when it is already fixed in head, no "
+                          "longer applies, or needs no further action; follow-up when it is filed as its own "
+                          "item. Only open findings force a rework, so an addressed or follow-up finding must "
+                          "not be left open. When the input carries the previous round's findings, match each "
+                          "one you still see to its original signature and report it under that same signature "
+                          "— never a rephrased new one — with its current status (open or addressed), noting in "
+                          "observed/evidence what changed; use a new signature only for a problem the previous "
+                          "round did not report, and call that out as divergence.",
 }
 
 
