@@ -51,6 +51,22 @@ class ConfigTests(unittest.TestCase):
                     project_models(repo, {**config, "providers": {"openrouter": [free, paid]},
                                           "classifiers": selection})
 
+    def test_verifier_must_be_a_registered_distinct_openrouter_alias(self):
+        from sofa.project_config import project_models
+        paid = "deepseek/deepseek-v4.1-flash-1017"
+        verifier = "z-ai/glm-5.3-flash"
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo/".sofa").mkdir()
+            base = {"planner": paid, "verifier": verifier, "providers": {"openrouter": [paid, verifier]}}
+            self.assertEqual(project_models(repo, base), base)
+            for invalid in ({**base, "verifier": paid},               # the same model as the planner
+                            {**base, "verifier": "strata"},           # a catalog alias, but not OpenRouter
+                            {**base, "verifier": "not-registered:free"},
+                            {"planner": paid, "verifier": verifier}):  # no registered providers
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    project_models(repo, invalid)
+
     def test_sortable_priority_uses_native_rank_not_translated_text(self):
         profile, _ = load_profile()
         labels = [classification_label(profile, "priority", key, text) for key, text in

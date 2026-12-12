@@ -27,6 +27,8 @@ def bindings(repo, cfg, template):
     models = project_models(repo, cfg["models"])
     if models["planner"] not in (op["model"], "operator-selected"):
         raise ValueError("project model differs from approved static binding; rerun init --workflow chufu")
+    if models.get("verifier") not in (None, op.get("verifier_model")):
+        raise ValueError("project verifier differs from the approved binding; rerun init --workflow sofa")
     if classifier_deployments(models) != op.get("classifier_deployments", {}):
         raise ValueError("classification pool differs from approved binding; rerun init --workflow chufu")
     if not (private/"ledger.db").is_file():

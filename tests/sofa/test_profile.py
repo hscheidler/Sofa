@@ -36,29 +36,44 @@ class ProfileTests(unittest.TestCase):
             self.assertIn(proc, resolved["processes"])
 
     def test_sofa_workflow_is_selectable_by_init(self):
-        """`sofa init --workflow sofa` binds the Sofa-native selection (and its profile loads)."""
+        """`sofa init --workflow sofa` binds the Sofa-native workflow and the hosted implementer/verifier
+        plus the local classifier."""
         import contextlib
         import io
+        import json
         import tempfile
         from unittest import mock
 
-        from sofa.project_config import initialize_config, load_workflow
+        from sofa.project_config import (DEFAULT_CLASSIFIER, DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER,
+                                         initialize_config, load_workflow)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             repo, home = root / "repo", root / "home"
             repo.mkdir()
             home.mkdir()
-            answers = ["http://127.0.0.1:8080/v1", "1", "owner", "120", "15", "yes"]
+            gateway = "http://127.0.0.1:4123/v1"
+            answers = [gateway, DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER, DEFAULT_CLASSIFIER,
+                       "owner", "120", "15", "yes"]
+            inventory = {DEFAULT_IMPLEMENTER: {}, DEFAULT_VERIFIER: {}, DEFAULT_CLASSIFIER: {}}
             with mock.patch.dict("os.environ", {"HOME": str(home), "XDG_STATE_HOME": str(home / "state")}), \
                     mock.patch("sofa.project_config.shutil.which", return_value="/usr/bin/opencode"), \
-                    mock.patch("sofa.project_config.model_inventory", return_value={"local-model": {}}), \
+                    mock.patch("sofa.project_config.model_inventory", return_value=inventory), \
                     mock.patch("sofa.project_config.prompt", side_effect=answers):
                 with contextlib.redirect_stdout(io.StringIO()):
                     initialize_config(repo, "sofa")
             cfg, template, _shared = load_workflow(repo)
             self.assertEqual(cfg["workflow"], "shared:sofa-native.json")
             self.assertEqual(template["profile"], "sofa")
+            self.assertEqual(cfg["models"]["planner"], DEFAULT_IMPLEMENTER)
+            self.assertEqual(cfg["models"]["verifier"], DEFAULT_VERIFIER)
+            operator, = (home / "state").glob("sofa/projects/*/operator.json")
+            op = json.loads(operator.read_text())
+            self.assertEqual((op["base"], op["model"]), (gateway, DEFAULT_IMPLEMENTER))
+            self.assertEqual(op["verifier_model"], DEFAULT_VERIFIER)
+            self.assertEqual(op["classifier_model"], DEFAULT_CLASSIFIER)
+            self.assertEqual((op["classifier_input_usd_per_token"], op["classifier_output_usd_per_token"]), (0, 0))
+            self.assertTrue(op["verifier_input_usd_per_token"] > 0)
 
     def test_chufu_workflow_customizes_the_default_by_reference(self):
         resolved = resolve_workflow(EXAMPLES / "chufu-intake.json")

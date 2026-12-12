@@ -22,6 +22,12 @@ CHUFU = "shared:chufu-intake.json"
 SOFA = "shared:sofa-native.json"
 # `sofa init` choices that bind a workflow: choice -> (shared workflow reference, process profile name).
 WORKFLOW_CHOICES = {"chufu": (CHUFU, "mvp"), "sofa": (SOFA, "sofa")}
+# The Sofa-native default binding: a hosted implementer and an independent verifier behind the operator's
+# gateway, and the local flat-rate model for the high-volume classification steps.
+DEFAULT_IMPLEMENTER = "deepseek/deepseek-v4.1-flash-1017"
+DEFAULT_VERIFIER = "z-ai/glm-5.3-flash"
+DEFAULT_CLASSIFIER = "strata"
+DEFAULT_OUTPUT_TOKENS = 16384
 
 
 def state_dir(repo):
@@ -39,6 +45,36 @@ def local_file(folder, name):
     if folder.is_symlink() or path.resolve() != path or not path.is_file():
         raise ValueError(f"missing or linked configuration resource: {path}")
     return path
+
+
+def gateway_rows():
+    """The installed LiteLLM catalog (`share/sofa/config/gateway/strata.yaml`) model entries."""
+    from .profile import load_yaml
+    return load_yaml(local_file(SHARED/"config"/"gateway", "strata.yaml").read_text())["model_list"]
+
+
+def openrouter_rates():
+    """{alias: (input_usd_per_token, output_usd_per_token)} for the installed OpenRouter deployments."""
+    rates = {}
+    for row in gateway_rows():
+        params = row["litellm_params"]
+        if params["model"].startswith("openrouter/"):
+            rates[row["model_name"]] = (float(params.get("input_cost_per_token", 0)),
+                                        float(params.get("output_cost_per_token", 0)))
+    return rates
+
+
+def _preferred(inventory, wanted, exclude=None):
+    """`wanted` when the gateway advertises it, otherwise the first advertised name that is not excluded."""
+    if wanted in inventory and wanted != exclude:
+        return wanted
+    return next((name for name in inventory if name != exclude), "")
+
+
+def _chosen(inventory, value):
+    if value not in inventory:
+        raise ValueError(f"choose a model from the advertised inventory: {value}")
+    return value
 
 
 def write_json(path, value):
@@ -157,20 +193,25 @@ def project_models(repo, value):
         folder = MODELS if value.startswith("shared:") else repo/".sofa"
         value = read_json(local_file(folder, value.removeprefix("shared:")))
     if (not isinstance(value, dict) or not isinstance(value.get("planner"), str)
-            or set(value) - {"planner", "providers", "classifiers", "daily_requests"}):
-        raise ValueError("expected a planner and optional providers, classifiers and daily_requests in project models")
+            or set(value) - {"planner", "verifier", "providers", "classifiers", "daily_requests"}):
+        raise ValueError("expected a planner and optional verifier, providers, classifiers and daily_requests "
+                         "in project models")
     providers = value.get("providers", {})
     if not isinstance(providers, dict) or set(providers) - {"openrouter"}:
         raise ValueError("expected registered provider openrouter in project models")
     if "openrouter" in providers:
-        from .profile import load_yaml
-        gateway = load_yaml(local_file(SHARED/"config"/"gateway", "strata.yaml").read_text())
-        aliases = {r["model_name"] for r in gateway["model_list"]
+        aliases = {r["model_name"] for r in gateway_rows()
                    if r["litellm_params"]["model"].startswith("openrouter/")}
         selected = providers["openrouter"]
         if (not isinstance(selected, list) or not selected or not all(isinstance(m, str) and m in aliases for m in selected)
                 or len(selected) != len(set(selected))):
             raise ValueError("openrouter models must be distinct aliases from the installed gateway catalog")
+        if (verifier := value.get("verifier")) is not None and (
+                not isinstance(verifier, str) or verifier not in selected or verifier == value["planner"]):
+            raise ValueError("the verifier must be a registered OpenRouter alias in providers.openrouter, "
+                             "distinct from the planner")
+    elif "verifier" in value:
+        raise ValueError("a verifier requires registered providers.openrouter aliases")
     classifier_deployments(value)
     daily = value.get("daily_requests", {})
     if (not isinstance(daily, dict) or not set(daily) <= set(value.get("classifiers", []))
@@ -186,8 +227,7 @@ def classifier_deployments(models):
         raise ValueError("classifiers must be a list of distinct model aliases")
     if not names:
         return {}
-    from .profile import load_yaml
-    rows = load_yaml(local_file(SHARED/"config"/"gateway", "strata.yaml").read_text())["model_list"]
+    rows = gateway_rows()
     allowed = {r["model_name"]: r["model_info"]["id"] for r in rows
                if r["litellm_params"]["model"] == "openrouter/"+r["model_name"] and r["model_name"].endswith(":free")
                and r["litellm_params"].get("extra_body", {}).get("provider") ==
@@ -247,44 +287,81 @@ def initialize_config(repo, choice=None):
     from .profile import load_profile
     load_profile(name=profile_name)
     local_file(WORKFLOWS, workflow_ref.removeprefix("shared:"))
-    base = prompt("Local static model API base (no key)", "http://host.docker.internal:8080/v1").rstrip("/")
-    models = sorted(model_inventory(base))
-    if not models:
-        raise ValueError(f"{base}/models returned an empty inventory; load a model on the server and rerun init")
-    for i, name in enumerate(models, 1):
-        print(f"  {i}. {name}")
-    number = prompt("Planner model number", 1)
-    if not number.isdecimal() or not 1 <= int(number) <= len(models):
-        raise ValueError("choose a model number from the advertised inventory")
-    model = models[int(number)-1]
+    declaration = project_models(repo, existing["models"]) if existing and existing.get("models") else {}
+    binding = {}
+    if choice == "sofa":
+        gateway = prompt("Operator gateway base (LiteLLM /v1) for the implementer, verifier and classifier",
+                         "http://host.docker.internal:4123/v1").rstrip("/")
+        inventory = sorted(model_inventory(gateway))
+        if not inventory:
+            raise ValueError(f"{gateway}/models returned an empty inventory; start the gateway and rerun init")
+        for i, name in enumerate(inventory, 1):
+            print(f"  {i}. {name}")
+        rates = openrouter_rates()
+        implementer = _chosen(inventory, prompt("Implementer model (plans and implementation)",
+                                                _preferred(inventory, DEFAULT_IMPLEMENTER)))
+        verifier = _chosen(inventory, prompt("Verifier model (independent; must differ from the implementer)",
+                                             _preferred(inventory, DEFAULT_VERIFIER, exclude=implementer)))
+        if verifier == implementer:
+            raise ValueError("the verifier must differ from the implementer")
+        classifier = _chosen(inventory, prompt("Local classifier model (flat-rate; classification steps only)",
+                                               _preferred(inventory, DEFAULT_CLASSIFIER)))
+        if implementer not in rates or verifier not in rates:
+            raise ValueError("implementer and verifier must be registered OpenRouter aliases from the installed "
+                             "gateway catalog")
+        declaration = {**declaration, "planner": implementer, "verifier": verifier,
+                       "providers": {**declaration.get("providers", {}), "openrouter": [implementer, verifier]}}
+        binding = dict(base=gateway, model=implementer, verifier_model=verifier, classifier_model=classifier,
+                       output=DEFAULT_OUTPUT_TOKENS,
+                       input_usd_per_token=rates[implementer][0], output_usd_per_token=rates[implementer][1],
+                       verifier_input_usd_per_token=rates[verifier][0],
+                       verifier_output_usd_per_token=rates[verifier][1],
+                       classifier_input_usd_per_token=0, classifier_output_usd_per_token=0)
+        announced = (f"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications "
+                     f"to {classifier}")
+    else:
+        base = prompt("Local static model API base (no key)", "http://host.docker.internal:8080/v1").rstrip("/")
+        models = sorted(model_inventory(base))
+        if not models:
+            raise ValueError(f"{base}/models returned an empty inventory; load a model on the server and rerun init")
+        for i, name in enumerate(models, 1):
+            print(f"  {i}. {name}")
+        number = prompt("Planner model number", 1)
+        if not number.isdecimal() or not 1 <= int(number) <= len(models):
+            raise ValueError("choose a model number from the advertised inventory")
+        model = models[int(number)-1]
+        declaration = {**declaration, "planner": model}
+        binding = dict(base=base, model=model, output=DEFAULT_OUTPUT_TOKENS)
+        announced = f"{model} at {base}"
+    project_models(repo, declaration)
+    base, model = binding["base"], binding["model"]
     owner = prompt("Human decision owner", getpass.getuser())
     timing = read_json(local_file(MODELS, "planner-timing.json")).get(model, {})
     if (private/"operator.json").exists():
         previous = read_json(local_file(private, "operator.json"))
-        if (previous["base"], previous["model"]) == (base, model):
+        if (previous.get("base"), previous.get("model")) == (base, model):
             timing = {**timing, **previous}
     timeout = int(prompt("Step timeout in seconds", timing.get("timeout", 300)))
     reserve = int(prompt("Seconds to keep for the final answer instead of research (0 disables reserve)",
                          min(timing.get("final_answer_reserve_seconds", 0), max(0, timeout-1))))
     validate_timing(timeout, reserve)
-    declaration = project_models(repo, existing["models"]) if existing and existing.get("models") else {}
-    declaration = {**declaration, "planner": model}
     extra = classifier_deployments(declaration)
     pool = {}
     if extra:
-        gateway = prompt("Local LiteLLM API base for classification slots", "http://127.0.0.1:4000/v1").rstrip("/")
-        pool = dict(classifier_gateway=gateway, classifier_deployments=extra)
+        poolgateway = prompt("Local LiteLLM API base for classification slots",
+                             "http://127.0.0.1:4000/v1").rstrip("/")
+        pool = dict(classifier_gateway=poolgateway, classifier_deployments=extra)
         print(f"Initial classification may also send issue text, metadata and requested committed source/test "
-              f"excerpts and Git history (commit messages, author names and emails) through {gateway} to "
+              f"excerpts and Git history (commit messages, author names and emails) through {poolgateway} to "
               f"OpenRouter: {', '.join(extra)}. One issue per model at a time.")
-    print(f"On launch, send issue text and evidence from committed source/tests and Git history to {model} at {base} "
+    print(f"On launch, send issue text and evidence from committed source/tests and Git history to {announced} "
           "for intake and planning only. Classification shell commands run offline on a read-only snapshot "
           "with the history reachable from the issue's revision. "
           "No paid routes, code edits or automatic merges.")
     if prompt("Save these settings (yes/no)", "yes").lower() not in ("yes", "y"):
         raise ValueError("setup not approved; no model binding saved")
     if extra:
-        inventory = model_inventory(gateway, headers=classifier_headers(private))
+        inventory = model_inventory(pool["classifier_gateway"], headers=classifier_headers(private))
         if missing := extra.keys() - inventory.keys():
             raise ValueError("classification gateway does not advertise: " + ", ".join(sorted(missing)))
     from diwan import Ledger
@@ -295,8 +372,7 @@ def initialize_config(repo, choice=None):
         Ledger.create(db, 1, 1)  # Positive pool required by the ledger; only zero-cost static routes are admitted.
     cfg = dict(workflow=existing["workflow"] if reuse_workflow else workflow_ref,
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
-    write_json(private/"operator.json", dict(base=base, model=model, owner=owner, timeout=timeout,
-                                             source_research="offline-read-only-history", final_answer_reserve_seconds=reserve,
-                                             **pool))
+    write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",
+                                             final_answer_reserve_seconds=reserve, **binding, **pool))
     write_json(path, cfg)
     return path
