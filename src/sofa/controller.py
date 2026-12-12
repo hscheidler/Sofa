@@ -777,6 +777,24 @@ class Controller:
         lease warm; the tracker's lease expiry is only a backstop for a crash that never relaunches."""
         self.awake_at = time.monotonic() + 20
 
+    def tick(self, force=False):
+        """One supervised advance. Returns a (event, error) transition to log, or None when the health is
+        unchanged. A raised fault latches as unhealthy but is retried on the next tick and cleared by the
+        first advance that succeeds, so a transient I/O error cannot stall the factory until a relaunch.
+        Only a change of fault is reported, so a persistent one does not flood the log."""
+        try:
+            self.advance(force)
+        except Exception as exc:  # noqa: BLE001 - any fault in a tick must be recorded, not kill the loop
+            error = f"{type(exc).__name__}: {exc}"
+            if error == self.error:
+                return None
+            self.error = error
+            return ("controller.paused", error)
+        if self.error:
+            error, self.error = self.error, None
+            return ("controller.recovered", error)
+        return None
+
     def advance(self, force=False):
         for worker in list(self.workers.values()):
             name = worker.info["step"]
@@ -802,7 +820,7 @@ class Controller:
                     del self.workers[worker.info["issue"]]
         if self.workers and time.monotonic() >= self.awake_at:
             self.keep_alive()
-        if self.draining or self.error or time.monotonic() < self.poll_at:
+        if self.draining or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
         if self.pool_models:
@@ -995,14 +1013,12 @@ def serve(repo, env, profile, notify, listener_fd):
         try:
             while True:
                 force = c.force
-                if not c.error or c.workers or force:
-                    try:
-                        c.advance(force)
-                    except Exception as exc:
-                        # A bug must pause the controller and keep its workers for recovery, not kill the
-                        # process and orphan every in-flight claim and reservation.
-                        c.error = f"{type(exc).__name__}: {exc}"
-                        activity("controller.paused", error=c.error, active=c.status()["active_steps"])
+                transition = c.tick(force)
+                if transition:
+                    event, error = transition
+                    activity(event, error=error, active=c.status()["active_steps"])
+                    if event == "controller.paused":
+                        time.sleep(1)  # a persistent fault must not spin the loop
                 if c.draining and not c.workers:
                     break
                 time.sleep(0.1)  # Pace the poll loop now that accept() no longer does.
