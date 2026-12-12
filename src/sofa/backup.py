@@ -84,31 +84,23 @@ def seconds(policy, key):
     return int(match[1]) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[match[2]]
 
 
-def _bd(repo, *args):
-    if not _root(repo / ".beads" / "metadata.json").is_file():
-        raise Refused("expected an initialized private workspace; no parent discovery")
-    return subprocess.check_output(["bd", "--sandbox", *args], cwd=repo, timeout=120)
-
-
 def init_store(repo, prefix):
+    """Initialise the private tracker store: a git repository whose .sofa tree is the backlog.
+
+    The store is plain files under git, so a cold point is a git bundle plus the ledger, not a
+    database dump.
+    """
     if not re.fullmatch("[a-z][a-z0-9]{0,31}", prefix):
         raise ValueError("invalid private workspace prefix")
     repo.mkdir(mode=0o700)
     for command in (["git", "init", "-q"], ["git", "config", "user.name", "Sofa recovery"],
-                    ["git", "config", "user.email", "recovery@localhost"],
-                    ["bd", "--sandbox", "init", "--proxied-server", "--proxied-server-idle-timeout", "0",
-                     "--non-interactive", "--skip-hooks", "--skip-agents", "-p", prefix]):
+                    ["git", "config", "user.email", "recovery@localhost"]):
         subprocess.run(command, cwd=repo, stdout=subprocess.DEVNULL, check=True, timeout=120)
 
 
 def _managed(repo, prefix):
-    status = json.loads(_bd(repo, "dolt", "status", "--json"))
-    target = json.loads(_bd(repo, "dolt", "show", "--json"))
-    if (status.get("mode") != "proxied-server" or not status.get("backend_managed")
-            or status.get("root") != str(_root(repo / ".beads" / "dolt"))
-            or target.get("host") != "127.0.0.1" or target.get("shared_server") is not False
-            or target.get("database") != prefix or target.get("port") != status.get("backend_port")):
-        raise Refused("not the expected private managed-local Dolt database")
+    if not (repo / ".sofa" / "issues").is_dir():
+        raise Refused("not the expected private tracker store")
 
 
 def _plain(path):
@@ -170,14 +162,12 @@ def observe(instance):
     """Stable entity evidence for a quiesced point or a separately witnessed high-water mark."""
     instance = _root(instance)
     state = _root(instance / "state")
+    repo = _root(instance / "beads")
     records = {}
-    for line in _bd(instance / "beads", "export", "--all").splitlines():
-        row = json.loads(line)
-        key = row["id"] if row["_type"] == "issue" else row["_type"] + ":" + row["key"]
-        if key in records:
-            raise Refused("ambiguous native export key: " + key)
-        records[key] = hashlib.sha256(encode(row).encode()).hexdigest()
-    return {"beads": records,
+    for path in sorted((repo / ".sofa").rglob("*")):
+        if path.is_file():
+            records[path.relative_to(repo).as_posix()] = digest(path)
+    return {"tracker": records,
             "files": {name: [stat.S_IMODE(mode), digest(p) if p.is_file() else None]
                       for p, name, mode in _payload(state)}, **_ledger_info(state / "ledger.db")}
 
@@ -198,23 +188,26 @@ def _fresh_stage(stage, instance):
 
 
 def snapshot(instance, stage, *, prefix):
-    """Take a point in new private staging. Caller stops all writers, including human/Beads clients."""
+    """Take a point in new private staging. Caller stops all writers, including human clients."""
     instance = _root(instance)
     stage = _fresh_stage(stage, instance)
     state, repo = instance / "state", instance / "beads"
     _managed(repo, prefix)
-    if json.loads(_bd(repo, "backup", "status", "--json"))["dolt"]["configured"] is not False:
-        raise Refused("refusing to change an existing native backup destination")
     before = observe(instance)
     native = stage / "native"
-    _bd(repo, "backup", "init", str(native))
-    try:
-        route = json.loads(_bd(repo, "backup", "status", "--json"))["dolt"]["backup_url"]
-        if route != native.as_uri():
-            raise Refused("unexpected native backup destination")
-        _bd(repo, "backup", "sync")
-    finally:
-        _bd(repo, "backup", "remove")
+    native.mkdir(mode=0o700)
+    # git is the backup: commit the tracker tree so the point's history is self-contained, then
+    # bundle every ref. Working files also ride along so a restore does not depend on git alone.
+    subprocess.run(["git", "-C", str(repo), "add", "-A", ".sofa"],
+                   stdout=subprocess.DEVNULL, check=True, timeout=120)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=Sofa recovery",
+                    "-c", "user.email=recovery@localhost", "commit", "-q", "--allow-empty",
+                    "-m", "recovery point"],
+                   stdout=subprocess.DEVNULL, check=True, timeout=120)
+    subprocess.run(["git", "bundle", "create", str(native / "tracker.bundle"), "--all"],
+                   cwd=repo, stdout=subprocess.DEVNULL, check=True, timeout=120)
+    if (repo / ".sofa").is_dir():
+        shutil.copytree(repo / ".sofa", native / "sofa")
     dbfile = stage / "ledger.db"
     dbfile.touch(mode=0o600, exist_ok=False)
     with closing(sqlite3.connect((state / "ledger.db").as_uri() + "?mode=ro", uri=True)) as src, \
@@ -226,14 +219,15 @@ def snapshot(instance, stage, *, prefix):
     # The copy is already fenced even if the restore crashes immediately after unpacking.
     Ledger(dbfile).hold("restore:" + point_id, {"point": point_id, "reason": "reconcile before dispatch"})
     point = dict(format=1, id=point_id, timestamp=time.time(), instance=str(instance), prefix=prefix,
-                 native_url=route, before=before, sealed_db=_ledger_info(dbfile)["db"])
+                 before=before, sealed_db=_ledger_info(dbfile)["db"])
     archive = stage / "point.zip"
     with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as z:
         for path, name, _ in _payload(state):
             z.write(path, "state/" + name)
         z.write(dbfile, "state/ledger.db")
-        for path, _ in _walk(native):
-            z.write(path, "native/" + path.relative_to(native).as_posix())
+        for path in sorted(native.rglob("*")):
+            if path.is_file():
+                z.write(path, "native/" + path.relative_to(native).as_posix())
         z.writestr("point.json", encode(point))
     if observe(instance) != before:
         raise Refused("state changed during cold snapshot; do not publish this staging area")
@@ -285,21 +279,12 @@ def restore(archive, expected_sha256, instance, stage, policy, *, later=None):
     instance.mkdir(mode=0o700)
     repo = instance / "beads"
     init_store(repo, point["prefix"])
+    subprocess.run(["git", "-C", str(repo), "fetch", str(stage / "native" / "tracker.bundle"),
+                    "+refs/*:refs/*"], stdout=subprocess.DEVNULL, check=True, timeout=120)
+    bundled = stage / "native" / "sofa"
+    if bundled.is_dir():
+        shutil.copytree(bundled, repo / ".sofa")
     _managed(repo, point["prefix"])
-    if _bd(repo, "export", "--all").strip():
-        raise Refused("freshly initialized restore database is not empty")
-    # v1.3.4 requires --force even for its own newly initialized empty database.
-    _bd(repo, "backup", "restore", "--force", str(stage / "native"))
-    native = json.loads(_bd(repo, "backup", "status", "--json"))["dolt"]
-    if native["configured"]:
-        # Dolt registers a local backup route on restore. Detach only a verified staging
-        # entry on the new instance; never sync to it or delete any backing files.
-        if (not point["native_url"].startswith("file:///")
-                or native["backup_url"] not in {point["native_url"], (stage / "native").as_uri()}):
-            raise Refused("restored native store has an unexpected backup destination")
-        _bd(repo, "backup", "remove")
-        if json.loads(_bd(repo, "backup", "status", "--json"))["dolt"]["configured"]:
-            raise Refused("failed to detach restored native backup destination")
     (stage / "state").rename(instance / "state")
     actual = observe(instance)
     if actual != {**point["before"], "db": point["sealed_db"]}:
@@ -387,7 +372,7 @@ def _sweep(instance, policy, backup_sizes, last_backup, now, ledger):
                 protected[kind] += path.stat().st_size
     with ledger.transaction() as db:
         repo = instance / "beads"
-        _managed(repo, json.loads(_root(repo / ".beads" / "metadata.json").read_bytes())["dolt_database"])
+        _managed(repo, None)
         for kind, key in (("logs", "log"), ("artifacts", "artifact")):
             cap, age = caps[key], seconds(policy, key + "_retention")
             spool = state / "disposable" / kind
@@ -416,7 +401,8 @@ def _sweep(instance, policy, backup_sizes, last_backup, now, ledger):
                                   "('done','failed','cancelled') OR EXISTS(SELECT 1 FROM requests q WHERE "
                                   "q.run=r.id AND q.state='pending'))", (row["item"],)).fetchone():
                         continue
-                    issue, = json.loads(_bd(repo, "show", "--json", "--", row["item"]))
+                    from .storage import Beads
+                    issue = Beads(repo).issue(row["item"])
                     path = spool / run
                     if issue["id"] != row["item"] or issue["status"] != "closed" or digest(path) != row["sha"]:
                         continue

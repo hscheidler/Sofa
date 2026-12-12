@@ -86,8 +86,7 @@ def startup_banner(env, workflow_version):
         versions["pyyaml"] = metadata.version("PyYAML")
     except metadata.PackageNotFoundError:
         versions["pyyaml"] = "unavailable: no installed distribution metadata"
-    for name, tool, flag in (("beads", "bd", "--version"), ("dolt", "dolt", "version"),
-                             ("opencode", "opencode", "--version"), ("git", "git", "--version"),
+    for name, tool, flag in (("opencode", "opencode", "--version"), ("git", "git", "--version"),
                              ("unshare", "unshare", "--version")):
         try:
             probe = subprocess.run([tool, flag], cwd="/", env={**env, "DO_NOT_TRACK": "1",

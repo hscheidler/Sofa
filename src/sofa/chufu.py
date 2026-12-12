@@ -125,7 +125,6 @@ def main():
         Ledger.create(db, a.soft, a.hard)
         config.mkdir(mode=0o700)
         init_store(beads, "sofa")
-        subprocess.run(["bd", "--sandbox", "config", "set", "types.custom", "gate"], cwd=beads, check=True)
         pin(instance/"client-token", secrets.token_hex(32).encode())
         pin(instance/"proxy-key", ("sk-" + secrets.token_hex(32)).encode())
         print(f"Created {instance} at {base}; no work imported or dispatched.")
