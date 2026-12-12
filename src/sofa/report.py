@@ -1,7 +1,7 @@
 """A read-only status report over a project's work records, step ledger and controller log.
 
 No dashboard yet: this presents the work as the queues a user thinks in — the input queues
-that accept new beads, the internal queues where work waits, and the outputs that left the
+that accept new issues, the internal queues where work waits, and the outputs that left the
 backlog — plus step-run health (fatal vs transient failures) and cost by provider and model.
 It never writes.
 """
@@ -179,7 +179,7 @@ def build(store, ledger_path, log_dir, project):
         budget = None
     return dict(
         project=project, date=f"{now.month}/{now.day}/{now.year}",
-        beads=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
+        issues=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
         completed=len(closed), tasks=len(tasks), tasks_completed=sum(1 for r in tasks if r["status"] == "closed"),
         input_queues=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
         internal=dict(
@@ -230,7 +230,7 @@ def render(data):
         f"completed {data['completed']}   generated tasks {data['tasks']} "
         f"({data.get('tasks_completed', 0)} closed)",
         "",
-        "INPUT QUEUES (accepted new beads, by work class)",
+        "INPUT QUEUES (accepted new issues, by work class)",
         "  " + _pairs(data["input_queues"]),
         "",
         "INTERNAL QUEUES (work waiting)",

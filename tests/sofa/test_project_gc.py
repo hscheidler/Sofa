@@ -20,19 +20,19 @@ class BoundedState(unittest.TestCase):
             CREATE TABLE deliveries(item TEXT PRIMARY KEY, base TEXT, head TEXT UNIQUE, repo TEXT, state TEXT, evidence TEXT);
             CREATE TABLE requests(id TEXT PRIMARY KEY, run TEXT, cost INTEGER, state TEXT);
         ''')
-        self.beads = {}
-        self.beads_patch = mock.patch('sofa.project_gc._beads_item', side_effect=self._beads_item)
-        self.beads_patch.start()
+        self.store = {}
+        self.store_patch = mock.patch('sofa.project_gc._store_item', side_effect=self._store_item)
+        self.store_patch.start()
 
     def tearDown(self):
-        self.beads_patch.stop()
+        self.store_patch.stop()
         self.conn.close()
         self.tmp.cleanup()
 
-    def _beads_item(self, repo, issue_id):
-        if issue_id not in self.beads:
-            raise project_gc._SchemaError('missing beads item ' + issue_id)
-        return self.beads[issue_id]
+    def _store_item(self, repo, issue_id):
+        if issue_id not in self.store:
+            raise project_gc._SchemaError('missing store item ' + issue_id)
+        return self.store[issue_id]
 
     def _item(self, issue_id, closed=True, next_step='closed-successful', delivery_status='accepted'):
         worktree = self.state / project_gc._worktree_name(issue_id)
@@ -43,7 +43,7 @@ class BoundedState(unittest.TestCase):
         transcript = self.state / ('step-' + run_id + '.jsonl')
         transcript.write_text(json.dumps({'event': 'issue.claimed', 'issue_id': issue_id}) + '\n')
         metadata = {'sofa': {'next_step': next_step, 'assessment': {'cost_band': 'm'}}}
-        self.beads[issue_id] = {'status': 'closed' if closed else 'open', 'metadata': metadata}
+        self.store[issue_id] = {'status': 'closed' if closed else 'open', 'metadata': metadata}
         self.conn.execute('INSERT INTO runs VALUES (?, ?, ?, ?, ?)',
                           (run_id, issue_id, 'implement', 'done', json.dumps({})))
         if delivery_status is not None:

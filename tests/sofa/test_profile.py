@@ -86,7 +86,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_sofa_profile_declares_memory_and_checks(self):
         p, _ = load_profile(name="sofa")
-        self.assertEqual(p["project_memory"]["source"], "beads-memories")
+        self.assertEqual(p["project_memory"]["source"], "memory-notes")
         self.assertIn("project_memory", p["steps"]["implement"]["requires"])
         commands = {c["name"]: c["cmd"] for c in p["project_checks"]["sofa"]["commands"]}
         self.assertIn("unit-tests", commands)

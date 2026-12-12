@@ -2,7 +2,7 @@
 
 The sofa layer talks to ``ottoman.Tracker`` through this adapter, which keeps the operation
 shapes the workflow code uses (queues as labels, ``metadata.sofa``, ready/gate helpers).
-It replaces the removed Beads client and the ``native(...)`` escape hatch; every call is a
+It replaces the removed external tracker client and the ``native(...)`` escape hatch; every call is a
 typed ``Tracker`` operation now, and this file should keep shrinking.
 """
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ottoman import IssueError, Tracker
 
-BeadsError = IssueError
+StoreError = IssueError
 ACTOR = "sofa"
 # A claim is a lease owned by an actor. Reclaim is event-driven (launch releases every orphaned claim; a
 # killed step releases its own), so the lease expiry is only a backstop for a crash that never relaunches.
@@ -30,7 +30,7 @@ def _shape(record):
     return shaped
 
 
-class Beads:
+class Store:
     """A ``Tracker`` presented in the shape the sofa workflow code expects."""
 
     def __init__(self, *args, **kwargs):
@@ -41,7 +41,7 @@ class Beads:
             elif len(args) >= 3:
                 workspace = args[2]
             else:
-                raise ValueError("Beads needs a workspace")
+                raise ValueError("Store needs a workspace")
         self.workspace = Path(workspace)
         self.repo = self.workspace
         self.tracker = Tracker(self.workspace / ".sofa")
@@ -166,7 +166,7 @@ class Beads:
         """One note as {key, text, links, source}, or None. `links` are the peer keys, so the graph is walkable."""
         try:
             note = self.tracker.memory_get(key)
-        except BeadsError:
+        except StoreError:
             return None
         return {"key": note["key"], "text": note["text"],
                 "links": list(note.get("links") or []), "source": list(note.get("source") or [])}

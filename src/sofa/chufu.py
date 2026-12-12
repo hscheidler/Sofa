@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 from .backup import init_store
-from .storage import Beads
+from .storage import Store
 from .candidate_checks import REF, git, initialize, offline_catch, run_checks, workspace
 from .decisions import freeze_planner
 from .delivery import Delivery, digest, freeze_delivery
@@ -145,7 +145,7 @@ def main():
         snapshot = (CHECKOUT/"TODO.md").read_bytes()
         records = proposals(snapshot, base)
         need(records, "no TODO entries to import")
-        store = Beads(a.beads, instance/"client-token", beads)
+        store = Store(a.beads, instance/"client-token", beads)
         pin(config/"experiment-TODO.md", snapshot)
         counts = Counter(r["outcome"] for r in import_records(store, records))
         print(encode(dict(base=base, sha256=sha256(snapshot), entries=len(records), **counts)))
@@ -184,7 +184,7 @@ def main():
     check_models(bindings["backends"])
     rows, proxy = deployments(bindings)
     need(load_yaml((config/"litellm.yaml").read_bytes()) == proxy, "gateway configuration changed")
-    store = Beads(a.beads, instance/"client-token", beads)
+    store = Store(a.beads, instance/"client-token", beads)
     gateway = LiteLLM(a.proxy, (instance/"proxy-key").read_text().strip(), None, rows,
                       bindings["delivery"]["implement"]["timeout"])
     served, _ = local_json(gateway.origin + "/v1/model/info", gateway.auth, None, 10)

@@ -1,4 +1,4 @@
-"""Import reviewed Chufu TODO entries into an explicitly selected Beads workspace."""
+"""Import reviewed Chufu TODO entries into an explicitly selected Store workspace."""
 
 import argparse
 import hashlib
@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from stat import S_ISDIR
 
-from .storage import Beads, BeadsError
+from .storage import Store, StoreError
 from .preview import proposed_issue, select_entries, source_entries
 
 
@@ -118,7 +118,7 @@ def main():
     parser.add_argument("--checkout", type=Path, default=None,
                         help="Chufu checkout holding TODO.md; required, no default")
     parser.add_argument("--base", default="HEAD")
-    parser.add_argument("--workspace", type=Path, required=True, help="private initialized Beads repository")
+    parser.add_argument("--workspace", type=Path, required=True, help="private initialized Store repository")
     parser.add_argument("--endpoint", required=True)
     parser.add_argument("--token-file", type=Path, required=True)
     group = parser.add_mutually_exclusive_group(required=True)
@@ -199,7 +199,7 @@ def main():
                                         args.base + "^{commit}"], text=True).strip()
     snapshot = subprocess.check_output([*git, "show", revision + ":TODO.md"])
     records = proposals(snapshot, revision, args.line)
-    store = Beads(args.endpoint, args.token_file, args.workspace)
+    store = Store(args.endpoint, args.token_file, args.workspace)
     for result in import_records(store, records):
         print(json.dumps(result), flush=True)
 
@@ -207,5 +207,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, BeadsError, subprocess.CalledProcessError) as exc:
+    except (ValueError, OSError, StoreError, subprocess.CalledProcessError) as exc:
         sys.exit(f"intake blocked: {exc}")

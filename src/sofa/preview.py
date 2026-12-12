@@ -64,7 +64,7 @@ def select_entries(entries, selected):
 
 
 def proposed_issue(entry, queue):
-    # Beads bounds the title. The original title and its continuation remain in the description.
+    # Store bounds the title. The original title and its continuation remain in the description.
     return {"title": entry["title"][:255], "description": entry["text"], "issue_type": "chore",
             "labels": ["sofa:q-" + queue], "metadata": {"sofa": {"schema_version": 1}}}
 

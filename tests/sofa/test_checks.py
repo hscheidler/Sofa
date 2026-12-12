@@ -34,7 +34,7 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(diagnostics("sofa/y.py:9: error: incompatible type"), ["sofa/y.py:9: error: incompatible type"])
 
     def test_a_failed_check_with_no_named_diagnostic_keeps_the_output(self):
-        execute, _ = fake([(1, "invalid-syntax: Expected `:`, found `for`\n   --> sofa/beads.py:102:40\n"
+        execute, _ = fake([(1, "invalid-syntax: Expected `:`, found `for`\n   --> sofa/storage.py:102:40\n"
                                "    |\nFound 1 error.\n")])
         report = run(".", COMMANDS[:1], execute=execute)
         self.assertFalse(report["passed"])

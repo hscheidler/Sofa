@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from sofa.storage import BeadsError
+from sofa.storage import StoreError
 from sofa.intake import import_records, proposals
 
 

@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 from .candidate_checks import REF, _run_checks, checks_pass, clean, file_hash, git
-from .storage import BeadsError
+from .storage import StoreError
 from .gateway import BudgetExceeded, CredentialsExpired, NotDispatched
 from diwan import Ledger, Refused, encode
 from .planning import cursor_labels, edges, need, persist, rows, text
@@ -247,11 +247,11 @@ class Recovery:
         items = rows(store, "--all")
         by_id = {i["id"]: i for i in items}
         def lookup(iid):
-            # Native list omits infrastructure beads (including gates), even with --all.
+            # Native list omits infrastructure issues (including gates), even with --all.
             if iid not in by_id:
                 try:
                     by_id[iid] = store.issue(iid)
-                except BeadsError as exc:
+                except StoreError as exc:
                     if exc.status != 404:
                         raise
                     by_id[iid] = {}

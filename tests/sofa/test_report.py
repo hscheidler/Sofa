@@ -56,7 +56,7 @@ class ReportTests(unittest.TestCase):
     def test_render_shows_parked_items_and_blocked_ready_work(self):
         data = dict(
             project="sofa", date="12/9/2026",
-            beads=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
+            issues=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
             internal=dict(ready_for_implementation=44, claimable=0, blocked=44, human_gate=1, reproduce=0,
                           in_progress=1, failed_work=19),
             parked=[{"id": "sofa-6d9a17aa2f05cb9a5b18517d6e3b745b", "title": "Add X",
@@ -73,7 +73,7 @@ class ReportTests(unittest.TestCase):
     def test_render_structures_queues_and_cost(self):
         data = dict(
             project="sofa", date="12/7/2026",
-            beads=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
+            issues=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
             internal=dict(ready_for_implementation=2, human_gate=1, reproduce=1, in_progress=0),
             outputs={"duplicate": 1},
             failed=dict(transient=7, fatal=3, fatal_causes=[{"cause": "claim or source changed", "count": 3}]),

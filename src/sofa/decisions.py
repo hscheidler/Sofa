@@ -4,7 +4,7 @@ import argparse
 import json
 from datetime import datetime, timedelta
 
-from .storage import Beads
+from .storage import Store
 from diwan import Refused, encode
 from .planning import criteria, derived, edges, need, persist, plannable, rows, text, utcnow, writer
 
@@ -308,7 +308,7 @@ def main():
         s.add_argument("--" + k, required=True)
     s.add_argument("action", choices=["approved", "denied"])
     a = parser.parse_args()
-    store = Beads(a.endpoint, a.token_file, a.workspace)
+    store = Store(a.endpoint, a.token_file, a.workspace)
     if a.cmd == "tick":
         result = tick(store)
     elif a.cmd == "decide":

@@ -35,7 +35,7 @@ from .project_config import state_dir
 #   sofa/candidate_checks.py workspace() and sofa/recovery.py inspect() both building
 #     'task-'+sha256(item.encode()).hexdigest()[:32].
 # Unverifiable from the supplied inputs, so every miss keeps artefacts and is reported:
-#   the beads accessor (sofa/beads.py), the 'issue.claimed' first line (sofa/activity.py),
+#   the store accessor (sofa/storage.py), the 'issue.claimed' first line (sofa/activity.py),
 #   step-*.log naming (sofa/runner.py) and write_json semantics (sofa/project_config.py).
 # A ledger missing these columns is a schema-mismatch, never a silent empty map.
 ACCEPTED = 'accepted'
@@ -102,19 +102,19 @@ def _closed(status):
     return isinstance(status, str) and status.lower() == 'closed'
 
 
-def _beads_item(repo, issue_id):
+def _store_item(repo, issue_id):
     # sofa/recovery.py and sofa/delivery.py read a task through store.issue(id); same accessor.
     # Any failure raises, so an unreadable item is loud and never counts as ineligible.
     try:
-        from .storage import Beads
+        from .storage import Store
     except ImportError as exc:
-        raise _SchemaError('beads module unavailable') from exc
+        raise _SchemaError('store module unavailable') from exc
     try:
-        item = Beads(repo).issue(issue_id)
+        item = Store(repo).issue(issue_id)
     except Exception as exc:
-        raise _SchemaError('beads read failed: %s' % exc) from exc
+        raise _SchemaError('store read failed: %s' % exc) from exc
     if not isinstance(item, dict):
-        raise _SchemaError('beads item is not an object')
+        raise _SchemaError('store item is not an object')
     return item
 
 
@@ -209,7 +209,7 @@ def _still_eligible(ledger, repo, issue_id, head):
         with _ledger_db(ledger) as conn:
             if _deliveries(conn).get(issue_id) != head:
                 return False
-        item = _beads_item(repo, issue_id)
+        item = _store_item(repo, issue_id)
         return _closed(item.get('status')) and _meta_next_step(item.get('metadata')) == 'closed-successful'
     except (_SchemaError, _LedgerUnavailable, sqlite3.Error):
         return False
@@ -348,7 +348,7 @@ def sweep(repo, settings, ledger):
     Status: disabled, no-bounds, invalid-retention, ledger-unavailable,
     schema-mismatch, summary-unavailable, ok or partial.
 
-    Eligibility requires all three: Beads item closed, metadata.sofa.next_step
+    Eligibility requires all three: Store item closed, metadata.sofa.next_step
     'closed-successful', and an accepted deliveries row with the same head.
     Run only while the controller is stopped: eligibility is re-read per issue before
     each deletion, but nothing here fences a live controller.
@@ -388,7 +388,7 @@ def sweep(repo, settings, ledger):
             eligible = {}
             skipped = 0
             for issue_id, head in deliveries.items():
-                item = _beads_item(repo, issue_id)
+                item = _store_item(repo, issue_id)
                 if not _closed(item.get('status')):
                     skipped += 1
                     continue

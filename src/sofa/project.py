@@ -1,4 +1,4 @@
-"""Initialize a project-owned Beads store. No experiment, budget or model setup."""
+"""Initialize a project-owned Store store. No experiment, budget or model setup."""
 
 import argparse
 import hashlib
@@ -15,12 +15,12 @@ from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
-from .storage import Beads, BeadsError
+from .storage import Store, StoreError
 from .intake import import_records, proposals
 from diwan import Refused
 
 
-# The project store is a plain-file tracker under .sofa, initialised by Beads(repo); there is
+# The project store is a plain-file tracker under .sofa, initialised by Store(repo); there is
 # no database daemon and no init argv to pin.
 
 
@@ -46,14 +46,14 @@ def project_store(repo, env, *, initialize, progress=lambda msg: None, rollback=
     if created and not initialize:
         raise ValueError("no project issue store; run sofa init first")
     progress("Opening the project tracker store")
-    Beads(repo).tracker.health()
+    Store(repo).tracker.health()
     return created
 
 
 @contextmanager
 def serving(repo, env):
     """The project's tracker: a file store under the checkout's .sofa — no server to start."""
-    yield Beads(repo)
+    yield Store(repo)
 
 
 def _serve_error(stream):
@@ -232,7 +232,7 @@ def main():
             raise
         print("sofa launch: interrupted; check sofa status before relaunching", file=sys.stderr)
         return 130
-    except (ValueError, OSError, ImportError, Refused, BeadsError, subprocess.SubprocessError) as exc:
+    except (ValueError, OSError, ImportError, Refused, StoreError, subprocess.SubprocessError) as exc:
         print(f"sofa {args.action}: {exc}", file=sys.stderr)
         if args.action == "launch":
             print("Correct the reported check, then rerun sofa launch with -v for startup details.", file=sys.stderr)

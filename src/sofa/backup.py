@@ -401,8 +401,8 @@ def _sweep(instance, policy, backup_sizes, last_backup, now, ledger):
                                   "('done','failed','cancelled') OR EXISTS(SELECT 1 FROM requests q WHERE "
                                   "q.run=r.id AND q.state='pending'))", (row["item"],)).fetchone():
                         continue
-                    from .storage import Beads
-                    issue = Beads(repo).issue(row["item"])
+                    from .storage import Store
+                    issue = Store(repo).issue(row["item"])
                     path = spool / run
                     if issue["id"] != row["item"] or issue["status"] != "closed" or digest(path) != row["sha"]:
                         continue

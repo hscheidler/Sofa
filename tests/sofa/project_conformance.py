@@ -1,4 +1,4 @@
-"""Run in Linux with Beads 1.3.4 and Dolt on PATH. Does not touch the Chufu checkout."""
+"""Run in Linux with Store 1.3.4 and Dolt on PATH. Does not touch the Chufu checkout."""
 
 import json
 import os

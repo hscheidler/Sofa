@@ -50,7 +50,7 @@ TRACE = "trace-dedupe"
 class Store:
     """Fixture store exposing the surface ``sofa.planning.project`` drives.
 
-    ``project`` reads an item through ``issue`` (the real Beads client re-parses
+    ``project`` reads an item through ``issue`` (the real Store client re-parses
     JSON per call, hence the deep copy), writes labels, metadata and status
     through ``native('update', ...)``, compares edges through
     ``request('GET', 'dependencies', issue_id=...)``, adds the ``duplicates``
@@ -154,7 +154,7 @@ def _dedupe_pin() -> dict:
 
 class DuplicateChainTest(unittest.TestCase):
     def setUp(self) -> None:
-        # ``planning.writer`` opens ``<workspace>/.beads/sofa-planning.lock``.
+        # ``planning.writer`` opens ``<workspace>/.sofa/sofa-planning.lock``.
         self.workspace = Path(tempfile.mkdtemp(prefix="sofa-duplicate-chain-"))
         self.addCleanup(shutil.rmtree, self.workspace, True)
 

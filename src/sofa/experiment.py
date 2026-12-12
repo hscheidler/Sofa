@@ -219,7 +219,7 @@ class Experiment:
             for r in rows(self.store, "--all"):
                 need(r["id"] in m["offered"] and r["status"] == "open" and not r.get("assignee") and
                      set(r["metadata"]["sofa"]) == {"schema_version", "source"} and
-                     r["labels"] == ["sofa:q-internal-issues"], "expected only untouched offered source beads")
+                     r["labels"] == ["sofa:q-internal-issues"], "expected only untouched offered source issues")
             frozen = self.config/"experiment-TODO.md"
             if not frozen.exists():
                 with frozen.open("xb") as f:

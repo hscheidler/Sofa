@@ -190,7 +190,7 @@ class PlanningCase(unittest.TestCase):
                         list(import_records(store, [extra]))
                         iid = extra["id"]
                         run(iid, "internal-issues", "separate-defects", dict(work_class="enhancement"))
-                        with patch("sofa.planning.park_failed", side_effect=ConnectionError("Beads unavailable")):
+                        with patch("sofa.planning.park_failed", side_effect=ConnectionError("Store unavailable")):
                             with self.assertRaisesRegex(ConnectionError, "unavailable"):
                                 run(iid, "internal-issues", "dedupe", dict(decision="invalid", evidence="fixture"))
                         rid = store.issue(iid)["assignee"].removeprefix("sofa-")

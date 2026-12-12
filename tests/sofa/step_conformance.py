@@ -168,7 +168,7 @@ class StepConformance(unittest.TestCase):
                             self.assertEqual(db.execute("SELECT count(*) FROM LiteLLM_SpendLogs").fetchone()[0], 0)
 
                         from sofa.opencode import run_turn
-                        # Simulate losing the publishing acknowledgement after Langfuse, before Beads.
+                        # Simulate losing the publishing acknowledgement after Langfuse, before Store.
                         with patch.object(store, "project_step", side_effect=ConnectionError("interrupted projection")):
                             with self.assertRaisesRegex(ConnectionError, "interrupted projection"):
                                 launch(ledger, run_turn)
@@ -179,11 +179,11 @@ class StepConformance(unittest.TestCase):
                         self.assertEqual(r["item"], expected["id"])
                         pin = json.loads(r["pin"])
                         self.assertEqual(worktree(state, CHECKOUT, REVISION, pin["workspace"]), state/pin["workspace"])
-                        # Lose the ack after BOTH projections; replay must not update Beads a second time.
+                        # Lose the ack after BOTH projections; replay must not update Store a second time.
                         with patch.object(ledger, "published", side_effect=ConnectionError("lost ack")):
                             with self.assertRaisesRegex(ConnectionError, "lost ack"):
                                 publish(ledger, store, traces, run)
-                        with patch.object(store, "native", side_effect=AssertionError("duplicate Beads write")):
+                        with patch.object(store, "native", side_effect=AssertionError("duplicate Store write")):
                             ledger.complete(run, json.loads(r["output"]))
                             publish(ledger, store, traces, run)
                         ledger.complete(run, json.loads(r["output"]))

@@ -2,7 +2,7 @@
 
 sofa/controller.py opens the project store twice - in diagnostics for the status
 check and in launch - always with initialize=False, so a repository without a
-store is refused with the documented guidance instead of having .beads created
+store is refused with the documented guidance instead of having .sofa created
 implicitly behind a health check. This guard pins the keyword argument at those
 call sites, which the store-level guard cannot see.
 """

@@ -1,4 +1,4 @@
-"""M1.3 evidence contracts and replayable Beads projections for metered runner steps."""
+"""M1.3 evidence contracts and replayable Store projections for metered runner steps."""
 
 import hashlib
 import json
@@ -8,7 +8,7 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
-from .storage import BeadsError
+from .storage import StoreError
 from diwan import Refused, encode
 
 
@@ -127,7 +127,7 @@ def utcnow():
 
 @contextmanager
 def writer(store):
-    # One writer per Linux Beads workspace, including gate decisions and deadline recovery.
+    # One writer per Linux Store workspace, including gate decisions and deadline recovery.
     import fcntl
     with (store.workspace / ".sofa" / "sofa-planning.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -163,7 +163,7 @@ def resolvable(store, item):
     """
     try:
         store.issue(item)
-    except BeadsError:
+    except StoreError:
         return False
     return True
 
@@ -429,7 +429,7 @@ def derived(parent, kind, key):
 def ensure(store, *, id, **fields):
     try:
         store.create(id=id, **fields)
-    except BeadsError as exc:
+    except StoreError as exc:
         if "already exists" not in str(exc):
             raise
         old = store.issue(id)

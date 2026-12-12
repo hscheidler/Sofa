@@ -87,7 +87,7 @@ def sandbox_command(source=None):
     binary = shutil.which("bwrap") or Path.home()/".local/share/sofa/tools/bubblewrap/bin/bwrap"
     if not os.access(binary, os.X_OK):
         raise Refused("offline classification needs bubblewrap (bwrap); install it before launching")
-    # The controller worker shares its parent's proc mount (needed by Beads). Bubblewrap must see its own PIDs.
+    # The controller worker shares its parent's proc mount (needed by Store). Bubblewrap must see its own PIDs.
     argv = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--mount-proc", "--",
             str(binary), "--unshare-all", "--unshare-user", "--disable-userns", "--cap-drop", "ALL",
             "--die-with-parent", "--new-session", "--clearenv",

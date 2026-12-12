@@ -11,7 +11,7 @@ from datetime import datetime
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
-from .storage import BeadsError
+from .storage import StoreError
 from .gateway import BudgetExceeded, NotDispatched, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
 from .planning import planning_input, structured_text
@@ -451,7 +451,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             ledger.cancel(run, "metering unavailable: " + type(exc).__name__)
             ledger.pause("metering unavailable")
         raise
-    # Recheck readiness atomically in Beads itself, not just at list time.
+    # Recheck readiness atomically in Store itself, not just at list time.
     claimed = store.issue(owned[0]) if owned else store.step_ready(queue, actor=actor, priority=pin["priority"], **selector)
     if isinstance(claimed, list):
         claimed = claimed[0] if claimed else None

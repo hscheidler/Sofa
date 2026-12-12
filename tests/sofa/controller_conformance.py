@@ -1,4 +1,4 @@
-"""Exercise project controller lifecycle with real Beads/Dolt in the Linux devcontainer."""
+"""Exercise project controller lifecycle with real Store/Dolt in the Linux devcontainer."""
 
 import json
 import os
@@ -121,7 +121,7 @@ if sys.argv[1] == "_controller":
                     results = list(clients.map(launch, range(2)))
                 launches = [r for r, _ in results]
                 verbose = next(stderr for r, stderr in results if not r.get("reused"))
-                for phase in ("Git project root", "Validating workflow", "Dolt connection", "Beads issues",
+                for phase in ("Git project root", "Validating workflow", "Dolt connection", "Store issues",
                               "user/PID namespaces", "Waiting for controller"):
                     self.assertIn(phase, verbose)
                 self.assertIn("different log paths", cli("launch", "--controller-log", dest/"other.log",

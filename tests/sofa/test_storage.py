@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sofa.storage import Beads
+from sofa.storage import Store
 
 
 class ShapeTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class ShapeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             (repo / ".sofa").mkdir()
-            store = Beads(repo)
+            store = Store(repo)
             made = store.create(title="Fix it", description="the body text", issue_type="chore")
             self.assertEqual(made["description"], "the body text")
             self.assertEqual(store.issue(made["id"])["description"], "the body text")
@@ -27,7 +27,7 @@ class ShapeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             (repo / ".sofa").mkdir()
-            store = Beads(repo)
+            store = Store(repo)
             a = store.create(title="A", description="a")
             b = store.create(title="B", description="b")
             store.link(a["id"], b["id"], "blocks")
@@ -41,7 +41,7 @@ class ClaimTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             (repo / ".sofa").mkdir()
-            store = Beads(repo)
+            store = Store(repo)
             held = store.create(id="sofa-aaaa", title="held", description="d", issue_type="chore",
                                 labels=["sofa:q-x", "sofa:needs-inspection"])
             clean = store.create(id="sofa-zzzz", title="clean", description="d", issue_type="chore",
@@ -57,7 +57,7 @@ class MemoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             (repo / ".sofa").mkdir()
-            store = Beads(repo)
+            store = Store(repo)
             store.tracker.memory_put("architecture", "the component map", links=["diwan"])
             store.tracker.memory_put("diwan", "the ledger schema")
             self.assertEqual(store.memory_keys(), ["architecture", "diwan"])

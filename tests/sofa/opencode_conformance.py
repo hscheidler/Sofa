@@ -2,7 +2,7 @@
 
     python -B tests\\opencode_conformance.py D:\\Project\\b-tree
 
-Uses only the running sandbox binary; neither its checkout nor Beads is opened.
+Uses only the running sandbox binary; neither its checkout nor Store is opened.
 Linux can also run this module with unittest in a fresh `unshare -Urn` namespace.
 """
 

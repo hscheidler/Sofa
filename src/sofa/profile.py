@@ -312,8 +312,8 @@ def validate_profile(p, voc):
             else:
                 valid = False
             require(valid, f"unknown or invalid vocabulary effect {key}: {value}")
-    require(sorted(level["beads_priority"] for level in voc["priority"]) == list(range(5)),
-            "priority levels must map to Beads 0-4")
+    require(sorted(level["priority_rank"] for level in voc["priority"]) == list(range(5)),
+            "priority levels must map to Store 0-4")
     ranks = p["classification"]["report_ranks"]
     for field, mapping in ranks.items():
         require(all(type(n) is int and 0 <= n <= 9 for n in mapping.values())
@@ -324,7 +324,7 @@ def validate_profile(p, voc):
     for field, scale in (("severity", "severity"), ("change_risk", "risk"), ("cost_band", "estimate-bands")):
         require(set(ranks[field]) == {row["name"] for row in voc[scale]} | {"unknown", "not-applicable"},
                 f"classification report ranks do not cover {scale}")
-    require(ranks["priority"] == {**{v["name"]: v["beads_priority"] for v in voc["priority"]}, "unknown": 8},
+    require(ranks["priority"] == {**{v["name"]: v["priority_rank"] for v in voc["priority"]}, "unknown": 8},
             "priority report ranks differ from native priorities")
     require(set(ranks["disposition"]) == set(p["classification"]["dispositions"]),
             "disposition report ranks differ from classification vocabulary")

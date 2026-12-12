@@ -1,4 +1,4 @@
-"""Linux lifecycle for one project-owned, explicitly configured Beads workflow."""
+"""Linux lifecycle for one project-owned, explicitly configured Store workflow."""
 
 import ctypes
 import errno
@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
-from .storage import BeadsError
+from .storage import StoreError
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
 from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, project_models,
@@ -35,7 +35,7 @@ HOLD = "sofa:needs-inspection"
 MAX_ATTEMPTS = 3
 MAX_DEFERRALS = 6
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
-ERRORS = (OSError, ValueError, ImportError, Refused, BeadsError, sqlite3.Error, subprocess.SubprocessError)
+ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
 SHUTDOWN_IN_PROGRESS = "shutdown in progress"
 
 
@@ -82,8 +82,8 @@ def workflow(path, repo):
 
 
 def _store(repo):
-    from .storage import Beads
-    return Beads(repo)
+    from .storage import Store
+    return Store(repo)
 
 
 def ready(repo, env, steps, name, claim=False):
@@ -230,7 +230,7 @@ def launching(repo):
 
 
 def _retry_attempt(label, prefix, *, issue, step):
-    """The retry counter comes from a Beads label, so a malformed suffix must not block the release."""
+    """The retry counter comes from a Store label, so a malformed suffix must not block the release."""
     suffix = label.removeprefix(prefix)
     if suffix.isdigit():
         return int(suffix)
@@ -342,7 +342,7 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     unavailable = run["report"] if run and (run["report"] or "").startswith(MODEL_UNAVAILABLE) else None
     blocker = held[0] if held else (None if run and paused == "unreconciled provider request" else paused)
     blocker = blocker or unavailable
-    # Beads first: if the controller dies before retirement, boot sees an already released issue.
+    # Store first: if the controller dies before retirement, boot sees an already released issue.
     try:
         row = _store(repo).issue(iid)
     except ERRORS as exc:
@@ -483,7 +483,7 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
             health["planner"] = {"ok": False, "error": str(exc)}
     if steps and health["ottoman"]["ok"]:
         try:
-            progress("Checking eligible Beads issues, controller claims and inspection holds")
+            progress("Checking eligible Store issues, controller claims and inspection holds")
             count = sum(len(ready(repo, env, steps, n)) for n in steps)
             claims = _store(repo).list(status="in_progress", assignee=ACTOR)
             held = _store(repo).list(labels=[HOLD])
@@ -1100,7 +1100,7 @@ def launch(repo, env, profile, step_logs, log, progress):
                     # so the keepalive in advance() covers a store created before the route; the decision record
                     # and its pending persistence check sit in sofa/project.py beside the bd init line.
                     project_store(repo, env, initialize=False, progress=progress, rollback=rollback)
-                    progress("Checking for interrupted planner reservations and orphaned Beads claims")
+                    progress("Checking for interrupted planner reservations and orphaned Store claims")
                     with redirect_stderr(output):
                         while recover_planning_attempt(repo, env, steps):
                             pass

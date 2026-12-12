@@ -57,7 +57,7 @@ class TestIntakeBlockedChannel(unittest.TestCase):
 
     def test_blocked_failure_exits_nonzero_with_intake_blocked_prefix(self):
         # Workspace inside the checkout trips the guard in main() before any
-        # git or Beads call, so the blocked channel is reached with no network.
+        # git or Store call, so the blocked channel is reached with no network.
         with tempfile.TemporaryDirectory() as tmp:
             checkout = Path(tmp) / "checkout"
             checkout.mkdir()

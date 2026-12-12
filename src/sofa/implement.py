@@ -486,7 +486,7 @@ class Worker:
         return self.git(tree, "rev-parse", "HEAD")
 
     def commit_subject(self, task, m, *, protect=False):
-        """A conventional-commit subject a reader can follow without opening Beads."""
+        """A conventional-commit subject a reader can follow without opening Store."""
         title = " ".join(task["title"].split()).rstrip(".")
         kind = "test" if protect else COMMIT_TYPE.get((m.get("assessment") or {}).get("work_class"), "chore")
         return f"{kind}: {title[:66]}" + ("..." if len(title) > 66 else "")
@@ -639,7 +639,7 @@ class Worker:
             return []
 
     def project_memory(self):
-        """The declared Beads memories (`bd recall`); a missing key is reported, not assumed."""
+        """The declared project memories (project_memory); a missing key is reported, not assumed."""
         out = {}
         for key in self.p.get("project_memory", {}).get("required") or []:
             try:
@@ -998,7 +998,7 @@ class Worker:
         return info
 
     def review_body(self, task, m):
-        """A pull-request description a person can review without opening Beads: the task, each criterion
+        """A pull-request description a person can review without opening Store: the task, each criterion
         with the independent verdict and its evidence, the checks, and the change summary."""
         impl = m.get("impl", {})
         review = impl.get("review") or {}
