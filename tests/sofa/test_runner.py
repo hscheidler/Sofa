@@ -1371,3 +1371,65 @@ class PlannerContextTokenTests(unittest.TestCase):
         self.assertEqual(route["context_tokens"], 131072)
         self.assertEqual(identity({**route, "context_tokens": 1}), identity({**route, "context_tokens": 2}))
 
+
+class ContextTokensGuard(unittest.TestCase):
+    # protect-tests guards for C4 and C10. Each case fails for the wrong change named in its guard entry.
+    def test_the_strata_route_carries_the_per_model_context_tokens(self):
+        # C4: the strata route's context_tokens comes from the alias's planner-timing.json entry via
+        # settings, never from the step token budget; the value stays outside the route identity; an alias
+        # without a positive integer entry is refused by name before the ledger admits a run.
+        from sofa import project_config
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            (folder / "planner-timing.json").write_text(json.dumps({
+                "alias-a": {"timeout": 600, "context_tokens": 131072},
+                "alias-b": {"timeout": 600, "context_tokens": 65536},
+                "alias-no-window": {"timeout": 600},
+                "alias-zero": {"timeout": 600, "context_tokens": 0}}))
+            with patch.object(project_config, "MODELS", folder):
+                self.assertEqual(project_config.context_tokens("alias-a"), 131072)
+                self.assertEqual(project_config.context_tokens("alias-b"), 65536)
+                self.assertNotEqual(project_config.context_tokens("alias-a"),
+                                    project_config.context_tokens("alias-b"))
+                for alias in ("alias-missing", "alias-no-window", "alias-zero"):
+                    with self.assertRaisesRegex(Refused, alias):
+                        project_config.context_tokens(alias)
+
+        p, versions = load_profile()
+        settings = dict(strata_model="alias-a", context_tokens=131072, planner_rates={"input": 0, "output": 0},
+                        copilot_variants={},
+                        budget_classes={name: dict(tokens=1024, usd=0)
+                                        for name in ("minimal", "standard", "generous")},
+                        host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
+                                         min_free_disk_bytes=0),
+                        step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
+        bundle = bundle_for_step(settings, p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+        route, = bundle["routes"]
+        self.assertEqual(route["context_tokens"], 131072)
+        self.assertNotEqual(route["context_tokens"], 1024)  # 1024 is this test's budget['tokens']
+        self.assertEqual(identity({**route, "context_tokens": 1}), identity({**route, "context_tokens": 2}))
+
+    def test_shipped_config_and_readme_pin_the_per_variant_context_tokens(self):
+        # C10: every shipped planner/classifier alias declares a positive integer context_tokens, and the
+        # operator README documents the key with the missing-key refusal rule beside it.
+        from sofa import project_config
+        rows = project_config.read_json(project_config.local_file(project_config.MODELS, "planner-timing.json"))
+        self.assertIsInstance(rows, dict)
+        self.assertTrue(rows)
+        for alias, entry in rows.items():
+            with self.subTest(alias=alias):
+                self.assertIsInstance(entry, dict)
+                self.assertIn("context_tokens", entry)
+                self.assertIs(type(entry["context_tokens"]), int)
+                self.assertGreater(entry["context_tokens"], 0)
+        readme = (project_config.SHARED / "config" / "process" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("context_tokens", readme)
+        self.assertIn("positive integer", readme)
+        self.assertIn("refused", readme)
+
+
