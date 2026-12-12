@@ -449,7 +449,14 @@ class Worker:
 
     def _cancel(self, run, reason):
         if self.ledger.get(run)["state"] == "reserved":
-            self.ledger.cancel(run, reason)
+            try:
+                self.ledger.cancel(run, reason)
+            except Refused as exc:
+                # The request was sent but never reconciled: the ledger paused and retained the reservation.
+                # Record that here, but let the caller re-raise the original failure (a timeout, a malformed
+                # reply) so the step reports and classifies the real cause — "timed out" is a transient signal,
+                # while "unreconciled provider request" was graded fatal and held the item.
+                self.log("implement.cancel_unreconciled", run=run, error=str(exc))
 
     def finalize(self, run, output):
         """Complete the metered run only after the projection is durable, so a crash re-runs the step."""

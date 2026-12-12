@@ -128,6 +128,44 @@ class TestInventoryTests(unittest.TestCase):
             self.assertFalse([i for i in inventory if "FailedTest" in i])
 
 
+class CancelTests(unittest.TestCase):
+    def test_cancel_swallows_the_ledger_pause_and_keeps_the_original_failure(self):
+        # When the request was sent but unreconciled the ledger pauses and raises; that must not replace the
+        # step's real failure (a timeout classifies transient, the pause wording classified fatal).
+        class Ledger:
+            def __init__(self):
+                self.cancelled = []
+
+            def get(self, run):
+                return {"state": "reserved"}
+
+            def cancel(self, run, reason):
+                self.cancelled.append((run, reason))
+                raise Refused("unreconciled provider request; reservation retained")
+
+        led = Ledger()
+        w = Worker(".", ".", FakeStore(), led, OP, {}, {}, {}, "stamp", "x", None)
+        w.log = lambda *a, **k: None
+        w._cancel("run-1", "TimeoutError: timed out")   # must not raise
+        self.assertEqual(led.cancelled, [("run-1", "TimeoutError: timed out")])
+
+    def test_cancel_does_not_touch_a_run_that_is_not_reserved(self):
+        class Ledger:
+            def __init__(self):
+                self.cancelled = []
+
+            def get(self, run):
+                return {"state": "done"}
+
+            def cancel(self, run, reason):
+                self.cancelled.append(run)
+
+        led = Ledger()
+        w = Worker(".", ".", FakeStore(), led, OP, {}, {}, {}, "stamp", "x", None)
+        w._cancel("run-1", "x")
+        self.assertEqual(led.cancelled, [])
+
+
 class StepTests(unittest.TestCase):
     def test_verdict_of_folds_model_spellings(self):
         self.assertEqual(verdict_of("protected"), "protected")
