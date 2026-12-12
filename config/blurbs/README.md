@@ -15,7 +15,7 @@ Rules:
 
 - In Chufu M1 append only retrospective and hand-over. Tell the agent that the expert-request
   instructions apply only when the expert blurb is supplied. If a necessary decision cannot
-  be made from evidence or policy, request a manual Beads decision; never wait for an expert
+  be made from evidence or policy, request a manual decision; never wait for an expert
   thread that does not exist. Ask a Human uses the same durable decision in the M2 inbox.
 - Each blurb stays under ~35 lines; focus beats completeness (§context
   constraint). Current drafts are 33/31/35 lines, 4,937 characters ≈ 1.4k
@@ -29,7 +29,7 @@ Rules:
   retrospective block, then the hand-over block. The hand-over summarises the
   step; the retrospective reports on the harness.
 - Runner-side mechanics stay in the runner, not in the blurb: posting the
-  retrospective to the step run, posting threads to the work item (Beads
+  retrospective to the step run, posting threads to the work item (ottoman
   comments), delivering answers back, deadlines and escalation.
 - Ask a Human is not a blurb: it is a gate with inbox, deadline, and
   escalation semantics the runner owns; only the trigger phrase ("post an

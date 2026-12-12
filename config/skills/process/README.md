@@ -6,7 +6,7 @@ target agent's discovery rules.
 
 These skills drive process steps in [Requirements.md](../Requirements.md):
 they classify, reproduce, plan, and route one work item at a time. They
-assume a work-item store (see Appendix B: Beads) with link types, priorities,
+assume a work-item store (see the tracker design) with link types, priorities,
 and a status vocabulary; the project's configuration supplies the vocabulary
 and bands.
 
@@ -48,7 +48,7 @@ step activates them.
 | 2a: a different model's retrospective of a completed step (sensor) | [observer-retrospective](observer-retrospective/SKILL.md) | `retrospective`/self-improvement | The runner also appends the shared
 [Common Activity Blurbs](../Common%20Activity%20Blurbs/README.md) selected for the milestone:
 retrospective and hand-over in M1, expert-request from M2. A necessary decision in M1
-goes to a manual Beads gate; it does not require the future inbox.
+goes to a manual gate; it does not require the future inbox.
 
 ## Evaluate rather than assume
 

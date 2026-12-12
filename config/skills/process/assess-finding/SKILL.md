@@ -25,7 +25,7 @@ criteria). Assess against the criteria in that block.
    `evidence-strength` (`confirmed-by-check` when you ran or read the code, `static-reasoning`
    when you only read it, `hypothesis` otherwise), and `source-trust` (`reported-only`
    for advisory text not yet confirmed in the code, `confirmed-in-code` once checked).
-   A Beads *priority* and an integer severity come only once the finding becomes
+   A tracker *priority* and an integer severity come only once the finding becomes
    a work item.
 3. State the testing that would decide it: the check that shows whether this target
    is affected — a build diagnostic, a runtime scenario, the contract comparison,

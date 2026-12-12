@@ -16,7 +16,7 @@ cost band and its iteration limit, and the project's configured checks
 
 This skill holds no project fact. The project supplies them through its
 **project memory** — the runner injects the memory entries this step declares
-(`project_memory`), which are held as Beads memories (`bd recall`), not in an
+(`project_memory`), held as project memories, not in an
 AGENTS.md file. Each memory entry records its source task and step run.
 Read them before relying on anything you think they carry. When the code
 disagrees with a memory entry, the code wins; record the conflict as a memory
@@ -81,7 +81,7 @@ built with and how it is checked.
    makes a refusal, a pause or a metered request silently succeed.
 
 9. Data discipline: where the change touches persisted state — the SQLite
-   ledger, a Beads record, a step transcript or a frozen input — existing data
+   ledger, a tracker record, a step transcript or a frozen input — existing data
    must still read and replay. Say which fixture or test you checked that
    against, and name it unresolved when you could not.
 

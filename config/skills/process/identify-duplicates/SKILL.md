@@ -30,7 +30,7 @@ changes you make are links, comments, and status.
      context, each attributed to its source
    - close the duplicate with a one-line reason naming the original
    - for external tracker input, notify the reporter through the adapter;
-     for an internal TODO import, record the disposition in Beads only
+     for an internal TODO import, record the disposition in the tracker only
 
 5. If not a duplicate, leave the item open and report the candidates checked
    with the reason each was rejected.
