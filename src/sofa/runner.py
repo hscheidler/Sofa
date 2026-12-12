@@ -293,6 +293,12 @@ def classification_schema(bundle):  # backwards-compatible name
     return answer_schema(bundle)
 
 
+# Tool-call markup a model may leak into its final text instead of using the structured tool_calls field: the
+# Claude-style <tool_call>/<invoke> wrappers and DeepSeek's native <|DSML|...|...|> markers (whose bars are
+# sometimes the fullwidth U+FF5C). Detected so the step reports "tool-call markup" rather than a JSON error.
+TOOL_MARKUP = re.compile(r"<[|\uff5c]\s*DSML|<tool_call|<tool_invoke|<invoke\b|<function=")
+
+
 def result(text, bundle):
     step = bundle.get("step", "separate-defects")
     # A reply that is exactly one Markdown-fenced block is still one JSON object; any text around it is not.
@@ -302,7 +308,7 @@ def result(text, bundle):
         # writing a multi-line file body in an edit otherwise fails the step on a trivial encoding slip.
         value = json.loads(fenced[1] if fenced else text, strict=False)
     except json.JSONDecodeError as exc:
-        if "<tool_call" in text:
+        if TOOL_MARKUP.search(text):
             raise ValueError(f"{step}: provider returned tool-call markup as final text, not a structured "
                              "tool call or JSON result; nothing in that text was executed") from None
         raise ValueError(f"{step}: assistant reply is not a single JSON object "
