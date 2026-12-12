@@ -1,6 +1,5 @@
 """Record semantics shared by every adapter."""
 
-import json
 from copy import deepcopy
 
 
@@ -8,17 +7,13 @@ class IssueError(ValueError):
     """A refused issue-store operation."""
 
 
-def _identity(value):
-    return json.dumps(value, sort_keys=True, default=str)
-
-
 def merge_metadata(old, patch):
-    """JSON-merge `patch` into `old`.
+    """JSON-merge `patch` into `old` (RFC 7386 semantics).
 
-    Objects merge recursively; arrays **union** (append semantics, de-duplicated), so a
-    running list such as ``step_runs`` accumulates instead of being clobbered; scalars
-    overwrite; ``None`` removes a key. This is the one place that decides whether an edit
-    is an append or an update.
+    Objects merge recursively; arrays **replace**; scalars overwrite; ``None`` removes a key. Every workflow
+    writer builds the whole array it wants (a rebuilt guard set, a new inventory, ``step_runs`` appended in
+    Python) and hands back the full metadata object, so a shrinking array must take effect. Unioning arrays
+    silently re-added dropped entries (a deduped guard set grew back), which is why arrays replace.
     """
     if not isinstance(patch, dict):
         return deepcopy(patch)
@@ -29,14 +24,9 @@ def merge_metadata(old, patch):
         elif isinstance(value, dict):
             base[key] = merge_metadata(base.get(key), value)
         elif isinstance(value, list):
-            current = base.get(key)
-            current = current if isinstance(current, list) else []
-            seen = {_identity(item) for item in current}
-            for item in value:
-                if _identity(item) not in seen:
-                    current.append(deepcopy(item))
-                    seen.add(_identity(item))
-            base[key] = current
+            # RFC 7386: arrays replace. The workflow appends in Python and writes the full list, so a
+            # shrinking list takes effect; unioning re-added dropped entries.
+            base[key] = deepcopy(value)
         else:
             base[key] = deepcopy(value)
     return base
