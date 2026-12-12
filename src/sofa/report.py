@@ -51,14 +51,45 @@ def _reason(error):
     return re.sub(r"\d+", "N", (error or "").strip())[:72]
 
 
+def _closure_reason(issue):
+    """The text that took the entry out of the backlog.
+
+    The pipeline records its closure reason in metadata; every other close records one on the tracker's close
+    event, so read both. A bare ``closed`` therefore means the report looked in the wrong place, not that the
+    closure had no reason."""
+    meta = _meta(issue)
+    reason = meta.get("closure_reason")
+    if not reason:
+        closed = issue.get("closed")
+        reason = closed.get("reason") if isinstance(closed, dict) else None
+    return " ".join(str(reason or "").split())
+
+
+# A closed entry is reported by what it became, not by the fact that it closed. First match wins; a reason that
+# matches nothing is shown as itself so the operator can still see why the item left.
+OUTCOMES = (
+    ("duplicate", ("duplicate",)),
+    ("not-reproducible", ("not reproduced", "not reproducible",
+                          "no trustworthy failing test", "no trustworthy failure")),
+    ("superseded", ("superseded", "already present", "already implemented", "obsolete",
+                    "no longer needed", "no candidate")),
+    ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
+)
+
+
 def outcome(issue):
-    """Why a closed entry left the backlog."""
-    if _meta(issue).get("duplicate_of"):
+    """Why a closed entry left the backlog: a short category, or the reason text itself — never a bare 'closed'."""
+    meta = _meta(issue)
+    if meta.get("duplicate_of"):
         return "duplicate"
-    reason = _meta(issue).get("closure_reason") or ""
-    if reason.startswith("Not reproduced"):
-        return "not reproducible"
-    return "closed with reason" if reason else "closed"
+    reason = _closure_reason(issue)
+    if not reason:
+        return "closed-without-reason"
+    low = reason.lower()
+    for name, needles in OUTCOMES:
+        if any(n in low for n in needles):
+            return name
+    return reason.split(".")[0][:60]
 
 
 def _active_log(log_dir):
