@@ -16,7 +16,7 @@ import subprocess
 import sys
 import threading
 import time
-from contextlib import ExitStack, nullcontext, redirect_stderr
+from contextlib import ExitStack, closing, nullcontext, redirect_stderr
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -384,9 +384,10 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         if prepared is None:
             # Read-only: open the existing store and refuse a missing one instead of creating it.
             project_store(repo, env, initialize=False)
-        health["store"] = {"ok": True}
+        health["tracker"] = {"ok": True}
     except ERRORS as exc:
-        health["store"] = {"ok": False, "error": str(exc)}
+        health["tracker"] = {"ok": False, "error": str(exc)}
+    health["store"] = health["tracker"]  # backward-compatible alias
     count = None
     try:
         steps = prepared if prepared is not None else workflow(path, repo)
@@ -396,6 +397,28 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     except ERRORS as exc:
         health["workflow"] = {"ok": False, "error": str(exc)}
         steps = None
+    try:
+        from . import gateway_admin
+        binding = gateway_admin.load_binding()
+        models = gateway_admin.probe(binding["endpoint"], headers=gateway_admin.auth_headers(binding))
+        health["gateway"] = {"ok": models is not None, "endpoint": binding["endpoint"], "models": models or []}
+        if models is None:
+            health["gateway"]["error"] = "not reachable"
+    except ERRORS as exc:
+        health["gateway"] = {"ok": False, "error": str(exc)}
+    try:
+        db = ledger_path(repo)
+        if not db.is_file():
+            raise ValueError("no ledger: " + str(db))
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as conn:
+            soft, hard, period, paused, reset_at = conn.execute(
+                "SELECT soft, hard, period, paused, reset_at FROM pool").fetchone()
+            runs = dict(conn.execute("SELECT state, count(*) FROM runs GROUP BY state").fetchall())
+            holds = [row[0] for row in conn.execute("SELECT key FROM holds")]
+        health["ledger"] = {"ok": True, "path": str(db), "soft": soft, "hard": hard, "period": period,
+                            "paused": paused, "reset_at": reset_at, "runs": runs, "holds": holds}
+    except ERRORS as exc:
+        health["ledger"] = {"ok": False, "error": str(exc)}
     if steps and any("queue" in spec for spec in steps.values()):
         try:
             from .project_planner import InventoryUnavailable, health as planner_health
@@ -430,7 +453,7 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                 health["planner"]["registered_providers"] = providers
         except ERRORS as exc:
             health["planner"] = {"ok": False, "error": str(exc)}
-    if steps and health["store"]["ok"]:
+    if steps and health["tracker"]["ok"]:
         try:
             progress("Checking eligible Beads issues, controller claims and inspection holds")
             count = sum(len(ready(repo, env, steps, n)) for n in steps)
