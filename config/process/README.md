@@ -147,6 +147,19 @@ The four scalar timeouts/windows, `diagnostic_task_limit`, `strata_model`,
 `soft_limit_usd` and `hard_limit_usd` are also required. The validation command
 does not probe paid providers or start workers.
 
+### Planner timing and context window
+
+`config/models/planner-timing.json` maps each planner or classifier alias to its
+`timeout`, `final_answer_reserve_seconds` and `context_tokens`. `context_tokens`
+is that alias's context window as a positive integer; it is keyed by alias, so
+two variants of one provider carry their own value (a per-variant threshold).
+Planning reads it for the route's model and puts it on the strata route
+(`route.context_tokens`). A missing alias, or an entry without a positive
+integer `context_tokens`, is refused with the model named before the ledger
+admits the run: no run row is written and no budget is reserved. The value is
+not part of the route identity (`provider/model/version/options`), so the same
+model keeps the same identity.
+
 ## M1.5 — cold backup, fenced restore and retention
 
 **Run the drill from Windows, not inside Docker:**

@@ -309,6 +309,28 @@ def validate_timing(timeout, reserve):
         raise ValueError("final-answer reserve must be in seconds, at least zero and less than the step timeout")
 
 
+def context_tokens(model):
+    """The alias's declared context window from planner-timing.json, or a refusal naming the alias.
+
+    The value is keyed by alias, so two variants of one provider carry their own window. An alias the file
+    does not list, or an entry without a positive integer `context_tokens`, is refused before admission: the
+    caller builds the route from it, so no run row and no reservation is created for an undeclared model.
+    """
+    from diwan import Refused
+    try:
+        path = local_file(MODELS, "planner-timing.json")
+        rows = read_json(path)
+    except (OSError, ValueError) as exc:
+        # A missing, linked or unparsable timing file is the same refusal as a missing alias: no route exists for
+        # an undeclared model, so nothing may reach ledger.admit and no budget may be reserved.
+        raise Refused(f"planner-timing.json is unreadable for {model}: {exc}") from exc
+    entry = rows.get(model) if isinstance(rows, dict) else None
+    value = entry.get("context_tokens") if isinstance(entry, dict) else None
+    if type(value) is not int or value <= 0:
+        raise Refused(f"planner-timing.json needs a positive integer context_tokens for {model}: {path}")
+    return value
+
+
 def limit(label, default):
     """A typed positive USD amount: a fresh binding has no default to accept.
 
