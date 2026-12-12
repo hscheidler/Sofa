@@ -238,12 +238,26 @@ class StepTests(unittest.TestCase):
         m["touchpoints"] = ["sofa/profile.py", "tests/test_profile.py"]
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
-            (tree / "tests").mkdir()
-            (tree / "tests" / "test_runner.py").write_text("# existing\n", encoding="utf-8")
-            out = {"edits": [{"path": "tests/test_runner.py", "old": "old", "new": "new"}]}
+            (tree / "sofa").mkdir()
+            (tree / "sofa" / "runner.py").write_text("# existing\n", encoding="utf-8")
+            out = {"edits": [{"path": "sofa/runner.py", "old": "old", "new": "new"}]}
             self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
         self.assertIn("outside the task's permitted files",
                       (m.get("impl") or {}).get("last_correction", ""))
+
+    def test_an_implementer_edit_to_a_protected_guard_routes_to_protection(self):
+        # A review finding that a guard is too weak cannot be resolved by the implementer (it may not edit a
+        # protected test); route the rework to protect-tests instead of deadlocking on a test it cannot change.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["touchpoints"] = ["docs/design/dashboard-design.md"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests").mkdir()
+            (tree / "tests" / "test_guard.py").write_text("# existing guard\n", encoding="utf-8")
+            out = {"edits": [{"path": "tests/test_guard.py", "old": "old", "new": "new"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "protect-tests")
+        self.assertIn("protect-tests must extend them", (m.get("impl") or {}).get("last_correction", ""))
 
     def test_edit_scope_allows_a_declared_file_and_a_new_test_but_not_an_existing_outsider(self):
         with tempfile.TemporaryDirectory() as tmp:

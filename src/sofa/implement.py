@@ -710,6 +710,10 @@ class Worker:
             # The registered case names, so a guard references one that exists (or one the step itself adds)
             # instead of inventing a name the proof run cannot execute.
             ctx["test_inventory"] = impl.get("test_inventory") or self.test_inventory(tree)
+            if impl.get("review_findings_to_address"):
+                # A review finding the implementer may not resolve (it needs a protected guard strengthened)
+                # is routed here; pass the findings so the guard is extended against the actual complaint.
+                ctx["review_findings_to_address"] = impl["review_findings_to_address"]
             if impl.get("last_correction"):
                 ctx["previous_attempt_failed"] = impl["last_correction"]
         if step == "reproduce":
@@ -881,7 +885,15 @@ class Worker:
             if outside:
                 # A model that "fixes" a failing test by editing an existing file outside its criteria can
                 # revert a recent main fix and loop check-build forever. Declared files and new tests are in
-                # scope; edits to other existing files are not.
+                # scope; edits to other existing files are not. An out-of-scope edit that is only an existing
+                # test is a protected sensor: only protect-tests may change it, so route the rework there with
+                # the findings instead of deadlocking the implementer on a test it can never edit.
+                outside_tests = [p for p in outside if str(p).startswith("tests/")]
+                if outside_tests and len(outside_tests) == len(outside):
+                    return self.correct(task, m, "the guard test(s) %s are protected and outside this task's "
+                                                 "permitted files (%s); protect-tests must extend them"
+                                        % (", ".join(sorted(set(map(str, outside_tests)))), ", ".join(sorted(allowed))),
+                                        nxt="protect-tests")
                 return self.correct(task, m, "the edit(s) %s are outside the task's permitted files (%s); "
                                              "implement only the linked criteria there, or add a new test file"
                                     % (", ".join(sorted(set(map(str, outside)))), ", ".join(sorted(allowed))))
