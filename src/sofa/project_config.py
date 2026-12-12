@@ -77,13 +77,17 @@ def _chosen(inventory, value):
     return value
 
 
-def gateway_bearer():
-    """The bearer for the machine gateway, when its binding carries a master key (sofa gateway up ran first)."""
+def gateway_binding():
+    """The machine gateway binding when `sofa gateway up` has run, else {}."""
     try:
         from . import gateway_admin
-        key = gateway_admin.load_binding().get("master_key")
+        return gateway_admin.load_binding()
     except Exception:
         return {}
+
+
+def gateway_bearer(machine):
+    key = machine.get("master_key")
     return {"Authorization": "Bearer " + key} if key else {}
 
 
@@ -300,9 +304,12 @@ def initialize_config(repo, choice=None):
     declaration = project_models(repo, existing["models"]) if existing and existing.get("models") else {}
     binding = {}
     if choice == "sofa":
+        from . import gateway_admin
+        machine = gateway_binding()
+        bearer = gateway_bearer(machine)
         gateway = prompt("Operator gateway base (LiteLLM /v1) for the implementer, verifier and classifier",
-                         "http://host.docker.internal:4123/v1").rstrip("/")
-        inventory = sorted(model_inventory(gateway))
+                         machine.get("endpoint") or gateway_admin.DEFAULT_ENDPOINT).rstrip("/")
+        inventory = sorted(model_inventory(gateway, headers=bearer))
         if not inventory:
             raise ValueError(f"{gateway}/models returned an empty inventory; start the gateway and rerun init")
         for i, name in enumerate(inventory, 1):
@@ -327,7 +334,7 @@ def initialize_config(repo, choice=None):
                        verifier_input_usd_per_token=rates[verifier][0],
                        verifier_output_usd_per_token=rates[verifier][1],
                        classifier_input_usd_per_token=0, classifier_output_usd_per_token=0)
-        if bearer := gateway_bearer():
+        if bearer:
             binding["gateway_headers"] = bearer
         announced = (f"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications "
                      f"to {classifier}")
