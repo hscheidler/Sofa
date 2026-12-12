@@ -98,15 +98,19 @@ def text(value, field):
     return value
 
 
-def evidence_text(value):
-    """Dedupe compares wording, and a reasoning model often returns its comparison as a list of evidence strings
-    even though the contract asks for one. Accept either and join, so a real comparison is not refused on the
-    shape of a field the model naturally pluralizes."""
-    if isinstance(value, list):
+def structured_text(value, field):
+    """A reasoning model often fills a field the contract asks to be one string as a list of evidence strings or
+    a small object of facets (a problem statement's observed/expected/gap, say). Accept str, list or one-level
+    object and join, so a real answer is not refused on the shape of the field it naturally fills."""
+    if isinstance(value, dict):
+        parts = [f"{key}: {part.strip()}" for key, part in value.items()
+                 if isinstance(part, str) and part.strip()]
+    elif isinstance(value, list):
         parts = [part.strip() for part in value if isinstance(part, str) and part.strip()]
-        need(parts, "missing text: comparison evidence")
-        return "\n".join(parts)
-    return text(value, "comparison evidence")
+    else:
+        return text(value, field)
+    need(parts, "missing text: " + field)
+    return "\n".join(parts)
 
 
 def seq(value, field, *, empty=False):
@@ -301,7 +305,7 @@ def checked_output(pin, item, output, ctx):
     step, policy = pin["step"], pin["policy"]
     m = item["metadata"]["sofa"]
     if step == "dedupe":
-        output["evidence"] = evidence_text(output.get("evidence"))
+        output["evidence"] = structured_text(output.get("evidence"), "comparison evidence")
         decision = output.get("decision")
         need(decision in ("unique", "duplicate", "unresolved"), "invalid dedupe decision")
         output["compared"] = sorted(ctx.get("_shown") or {c["id"] for c in ctx["candidates"]})
@@ -370,7 +374,7 @@ def checked_output(pin, item, output, ctx):
             output["observation"] = observed
     elif step == "define-done":
         need(plannable(m["assessment"]), "unassessed work cannot define done")
-        text(output.get("design"), "design")
+        output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
         sensor = m.get("reproduction", {}).get("test_ref")
         need(not sensor or any(c["artifact"] == sensor for c in defined.values()), "missing regression sensor")
@@ -378,12 +382,12 @@ def checked_output(pin, item, output, ctx):
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
         plan(output.get("tasks"), criteria(m["done_criteria"]))
     elif step == "understand-problem":
-        text(output.get("problem"), "problem statement")
+        output["problem"] = structured_text(output.get("problem"), "problem statement")
     elif step == "scope-check":
         need(type(output.get("in_scope")) is bool, "scope-check needs a boolean in_scope")
-        text(output.get("reason"), "scope reason")
+        output["reason"] = structured_text(output.get("reason"), "scope reason")
     elif step == "design":
-        text(output.get("design"), "design")
+        output["design"] = structured_text(output.get("design"), "design")
     else:
         raise Refused("not a planning step: " + step)
     return output

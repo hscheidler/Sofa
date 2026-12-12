@@ -51,6 +51,20 @@ class PlanningRules(unittest.TestCase):
             checked_output({"step": "dedupe", "policy": {}}, {"metadata": {"sofa": {}}},
                            {"decision": "unique", "evidence": ["  ", ""]}, ctx)
 
+    def test_understand_problem_may_state_the_problem_as_an_object(self):
+        # The skill asks for the observed-versus-expected facets; a model returns them as an object, not one string.
+        out = checked_output({"step": "understand-problem", "policy": {}}, {"metadata": {"sofa": {}}},
+                             {"problem": {"statement": "reports are hand-joined", "gap": "no single view"}}, {})
+        self.assertEqual(out["problem"], "statement: reports are hand-joined\ngap: no single view")
+        with self.assertRaisesRegex(Refused, "problem statement"):
+            checked_output({"step": "understand-problem", "policy": {}}, {"metadata": {"sofa": {}}},
+                           {"problem": {"statement": "  "}}, {})
+
+    def test_design_may_arrive_as_an_object(self):
+        out = checked_output({"step": "design", "policy": {}}, {"metadata": {"sofa": {}}},
+                             {"design": {"approach": "serve the existing read paths", "rejected": "a second store"}}, {})
+        self.assertEqual(out["design"], "approach: serve the existing read paths\nrejected: a second store")
+
     def test_a_paraphrased_diagnostic_gap_binds_to_the_recorded_text(self):
         gap = "sofa status does not surface the model route per step"
         m = {"reproduction": {"diagnostic_gaps": [gap]}, "diagnostics": []}
