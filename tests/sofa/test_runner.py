@@ -157,6 +157,28 @@ class SnapshotBranchTests(unittest.TestCase):
                 self.assertIn("branch change", diff)
 
 
+class ReadMemoryTests(unittest.TestCase):
+    def test_memory_call_reads_a_key_or_links(self):
+        from sofa.research import memory_call
+        seen = {}
+
+        def reader(key=None, link=None):
+            seen["key"], seen["link"] = key, link
+            return {"note": {"key": key}} if key is not None else {"notes": [{"key": "b"}]}
+
+        value, last = memory_call(reader, {"name": "read_memory",
+                                           "arguments": json.dumps({"key": "a", "then_answer": True})})
+        self.assertEqual((seen["key"], seen["link"], last, value["note"]["key"]), ("a", None, True, "a"))
+        value, last = memory_call(reader, {"name": "read_memory",
+                                           "arguments": json.dumps({"link": "a", "then_answer": False})})
+        self.assertEqual((seen["key"], seen["link"], last), (None, "a", False))
+        self.assertEqual(value["notes"][0]["key"], "b")
+        for bad in ({"key": "a", "link": "b", "then_answer": True}, {"then_answer": True}, {"key": "a"},
+                    {"key": "a", "then_answer": "yes"}, {"key": "  ", "then_answer": True}):
+            with self.assertRaises(Refused):
+                memory_call(reader, {"name": "read_memory", "arguments": json.dumps(bad)})
+
+
 class LedgerMigrationReportTests(unittest.TestCase):
     def test_report_reads_old_ledger_and_ledger_migrates_error_columns(self):
         from diwan import report

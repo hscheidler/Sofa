@@ -481,6 +481,14 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
         # diff it against the revision.
         refs = referenced_branches(checkout, data["title"] + "\n" + data["description"]) if research else []
+        memory = None
+        if research and store.memory_keys():
+            # Offer the memory graph only when the project keeps notes: read one by key, or the notes linking to a key.
+            def memory(key=None, link=None):
+                if key is not None:
+                    note = store.memory(key)
+                    return {"note": note} if note is not None else {"error": "no such memory: " + key}
+                return {"notes": store.memory_linked(link)}
         if bundle["step"] in CLASSIFIERS:
             # The operator_answer is the only decision history a classifier needs; the accumulated `decisions`
             # list just repeats settled questions and buries the premise it must apply.
@@ -508,7 +516,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as source, \
                         bridge(ledger, run, route, alias, gateway, cap, record=record,
                                source=source, deadline=deadline, tracker=tracker_for(context),
-                               final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                               memory=memory, final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
                     text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
                                      session=pin["session"], model=alias, base_url=url, prompt=prompt,
                                      max_output_tokens=cap, timeout=timeout)

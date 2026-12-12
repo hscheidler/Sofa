@@ -162,6 +162,23 @@ class Beads:
         return {"text": note["text"], "source_task": (note.get("source") or [None])[0],
                 "source_step_run": None}
 
+    def memory(self, key):
+        """One note as {key, text, links, source}, or None. `links` are the peer keys, so the graph is walkable."""
+        try:
+            note = self.tracker.memory_get(key)
+        except BeadsError:
+            return None
+        return {"key": note["key"], "text": note["text"],
+                "links": list(note.get("links") or []), "source": list(note.get("source") or [])}
+
+    def memory_keys(self):
+        return [note["key"] for note in self.tracker.memory_search()]
+
+    def memory_linked(self, link):
+        """The notes whose graph links name `link` (the outgoing edges' reverse)."""
+        return [{"key": note["key"], "text": note["text"], "links": list(note.get("links") or [])}
+                for note in self.tracker.memory_search(link=link)]
+
     # --- step projection -----------------------------------------------------------------
     def project_step(self, item, run, actor, trace, pin, output):
         if pin["step"] != "separate-defects" or pin.get("policy"):

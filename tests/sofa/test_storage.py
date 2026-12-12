@@ -52,5 +52,19 @@ class ClaimTests(unittest.TestCase):
             self.assertIsNone(store.issue(held["id"])["assignee"])
 
 
+class MemoryTests(unittest.TestCase):
+    def test_a_note_reports_its_links_and_the_reverse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Beads(repo)
+            store.tracker.memory_put("architecture", "the component map", links=["diwan"])
+            store.tracker.memory_put("diwan", "the ledger schema")
+            self.assertEqual(store.memory_keys(), ["architecture", "diwan"])
+            self.assertEqual(store.memory("architecture")["links"], ["diwan"])
+            self.assertIsNone(store.memory("no-such-note"))
+            self.assertEqual([n["key"] for n in store.memory_linked("diwan")], ["architecture"])
+
+
 if __name__ == "__main__":
     unittest.main()

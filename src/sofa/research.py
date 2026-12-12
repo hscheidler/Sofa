@@ -59,6 +59,30 @@ def search(tracker, function):
     return {"matches": tracker(args["query"])}, args["then_answer"]
 
 
+MEMORY = {"type": "function", "function": {
+    "name": "read_memory",
+    "description": "Read the project memory graph: notes that record durable facts this project keeps (its "
+                   "architecture, the schemas of its components, conventions, past decisions). Read one note with "
+                   "key=; list the notes that link to a key with link=. Each note lists its own `links` (peer "
+                   "keys), so start from a key you know and follow the links. Prefer a fact from memory over "
+                   "re-deriving it. Set then_answer when you have what you need; otherwise read again.",
+    "parameters": {"type": "object", "properties": {"key": {"type": "string"}, "link": {"type": "string"},
+                   "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
+                   "additionalProperties": False}}}
+
+
+def memory_call(reader, function):
+    """One read_memory tool call: exactly one of key (one note) or link (notes linking to it)."""
+    if function.get("name") != "read_memory":
+        raise Refused("unapproved classification tool")
+    args = json.loads(function["arguments"])
+    if (not isinstance(args, dict) or type(args.get("then_answer")) is not bool
+            or set(args) - {"key", "link", "then_answer"} or ("key" in args) == ("link" in args)
+            or any(not isinstance(args[k], str) or not args[k].strip() for k in ("key", "link") if k in args)):
+        raise Refused("invalid read_memory arguments")
+    return reader(key=args.get("key"), link=args.get("link")), args["then_answer"]
+
+
 def sandbox_command(source=None):
     binary = shutil.which("bwrap") or Path.home()/".local/share/sofa/tools/bubblewrap/bin/bwrap"
     if not os.access(binary, os.X_OK):
