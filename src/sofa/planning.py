@@ -241,7 +241,10 @@ def assessment(policy, cls, data):
         a[field] = enum_key(a.get(field), ranks[field])
         need(a[field] in ranks[field], "invalid classification: " + field)
     for field in ("value", "basis"):
-        text(a.get(field), field)
+        # The model naturally writes the value and its evidence as a list of strings; flatten it like the other
+        # free-text fields instead of refusing the classification on its shape. A genuinely missing field is
+        # still refused.
+        a[field] = structured_text(a.get(field), field)
     # The rollback action and the two booleans are evidence, not switches the classification rests on: a model
     # that omits them must not hold the item, so default them (the required ratings above are still checked).
     a["rollback"] = " ".join(str(a.get("rollback") or "").split()) or "none"
