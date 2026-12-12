@@ -26,7 +26,7 @@ from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
 from .project import serving
 from .project_config import ledger_path, load_workflow
-from .runner import bundle_for_step, result
+from .runner import bundle_for_step, reserve_classes, result
 
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
@@ -249,8 +249,10 @@ class Worker:
         return dict(strata_model=op["model"], copilot_variants={}, step_timeout=str(op["timeout"]) + "s",
                     gate_timeout="7d", recent_closed_window="30d", diagnostic_task_limit=3, stall_timeout="5m",
                     planner_rates=dict(input=op.get("input_usd_per_token", 0), output=op.get("output_usd_per_token", 0)),
-                    budget_classes=op.get("budget_classes") or {k: dict(tokens=n << 20, usd=0)
-                                    for k, n in (("minimal", 1), ("standard", 2), ("generous", 3))},
+                    budget_classes=reserve_classes(op, (op.get("input_usd_per_token", 0),
+                                                        op.get("output_usd_per_token", 0),
+                                                        op.get("verifier_input_usd_per_token", 0),
+                                                        op.get("verifier_output_usd_per_token", 0))),
                     host_limits=dict(cpu=1, memory_bytes=64 << 20, workspace_bytes=64 << 20,
                                      min_free_memory_bytes=128 << 20, min_free_disk_bytes=256 << 20))
 
@@ -349,8 +351,10 @@ class Worker:
         bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
                              "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
         band = self.band(step)
-        classes = self.op.get("budget_classes") or {k: dict(tokens=n << 20, usd=0)
-                                                    for k, n in (("minimal", 1), ("standard", 2), ("generous", 3))}
+        classes = reserve_classes(self.op, (self.op.get("input_usd_per_token", 0),
+                                            self.op.get("output_usd_per_token", 0),
+                                            self.op.get("verifier_input_usd_per_token", 0),
+                                            self.op.get("verifier_output_usd_per_token", 0)))
         budget = classes[band["budget_class"]]
         pin = dict(item=task["id"], family=task["id"], step=step, process=process, routes=[route],
                    tokens=budget["tokens"], iterations=band["max_iterations"], reserve_usd=budget["usd"],

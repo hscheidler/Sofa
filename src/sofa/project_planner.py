@@ -17,7 +17,7 @@ from .project import serving
 from .project_config import (classifier_deployments, classifier_headers, ledger_path, load_workflow, local_file,
                              local_models, model_inventory, project_models, read_json, state_dir, validate_timing,
                              write_json)
-from .runner import answer_schema, bundle_for_step, dispatch
+from .runner import answer_schema, bundle_for_step, dispatch, reserve_classes
 from .research import RESEARCH_STEPS, check_sandbox
 
 
@@ -356,8 +356,8 @@ def plan(repo, private, log, path):
                     planner_rates=dict(input=op.get("input_usd_per_token", 0), output=op.get("output_usd_per_token", 0)),
                     # Every research round resends the whole conversation, so size each class to its iteration
                     # cap (8/16/24) at the 128K context; a metered step's USD reserve must cover its worst case.
-                    budget_classes=op.get("budget_classes") or {k: dict(tokens=n << 20, usd=0)
-                                    for k, n in (("minimal", 1), ("standard", 2), ("generous", 3))},
+                    budget_classes=reserve_classes(op, (op.get("input_usd_per_token", 0),
+                                                        op.get("output_usd_per_token", 0))),
                     host_limits=dict(cpu=1, memory_bytes=64<<20, workspace_bytes=64<<20,
                                      min_free_memory_bytes=128<<20, min_free_disk_bytes=256<<20))
     bundle = bundle_for_step(settings, p, versions, stamp, pinned, process, step, op["owner"])

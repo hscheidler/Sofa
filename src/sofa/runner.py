@@ -8,6 +8,7 @@ import sys
 import time
 from contextlib import nullcontext
 from datetime import datetime
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
 from .storage import BeadsError
@@ -66,6 +67,22 @@ def _report_note():
 def report_prompt():
     return ("Return one raw JSON object including " + " and ".join(reversed(tuple(FIELDS))) +
             "; their fields must be nonempty strings. Required keys: " + encode(FIELDS) + _report_note())
+
+
+def reserve_classes(settings, rates):
+    """The operator's per-class token/USD step reserves, or a default that covers the worst case.
+
+    ``budget_classes`` is optional in the operator file. When it is absent the USD reserve must still cover a
+    metered route's worst case (every reserved token billed at the dearest declared rate); a zero reserve makes
+    ``begin_request`` refuse every request with "request exceeds step reservation or model cap".
+    """
+    classes = settings.get("budget_classes")
+    if classes:
+        return classes
+    dearest = max((Decimal(str(rate)) for rate in rates), default=Decimal(0))
+    return {name: {"tokens": count << 20,
+                   "usd": float((Decimal(count << 20) * dearest * 10**6).to_integral_value(ROUND_CEILING)) / 10**6}
+            for name, count in (("minimal", 1), ("standard", 2), ("generous", 3))}
 
 
 def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):

@@ -1158,3 +1158,34 @@ class PlanningMeteringTests(unittest.TestCase):
         self.assertEqual(usage["cost"], units(.0002))
         self.assertGreater(usage["cost"], 0)
 
+    def test_a_metered_route_without_operator_budget_classes_still_reserves(self):
+        # budget_classes is optional; the default must still cover a metered route's worst case, or every
+        # request is refused with "request exceeds step reservation or model cap" against a zero reserve.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step, reserve_classes
+        from diwan import zero_rate
+
+        rates = {"input": 5e-08, "output": 3e-07}
+        self.assertEqual(reserve_classes({}, (0, 0))["standard"]["usd"], 0)
+        classes = reserve_classes({}, tuple(rates.values()))
+        self.assertGreater(classes["standard"]["usd"], 0)
+        self.assertEqual([classes[n]["tokens"] for n in ("minimal", "standard", "generous")],
+                         [1 << 20, 2 << 20, 3 << 20])
+
+        p, versions = load_profile()
+        settings = dict(strata_model="openrouter/deepseek-v4.1-flash", planner_rates=rates, copilot_variants={},
+                        budget_classes=classes, host_limits=dict(cpu=2, memory_bytes=1, min_free_memory_bytes=0,
+                        workspace_bytes=1, min_free_disk_bytes=0), step_timeout=600, gate_timeout=3600,
+                        recent_closed_window=86400, diagnostic_task_limit=3)
+        bundle = bundle_for_step(settings, p, versions, "fixture",
+                                 lambda n: resource(ROOT, n).read_bytes().decode("utf-8-sig"),
+                                 process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+        route, = bundle["routes"]
+        self.assertFalse(zero_rate(route))
+        self.assertGreater(bundle["reserve_usd"], 0)
+        run = self.ledger.admit([{"item": "metered-plan", "family": "metered-plan", "step": bundle["step"],
+                                  "routes": [route], "reserve_usd": bundle["reserve_usd"],
+                                  "tokens": bundle["tokens"], "iterations": bundle["iterations"]}])
+        # The dearest worst case (the whole token budget billed at the output rate) fits the reserve.
+        self.assertTrue(self.ledger.begin_request(run, route, 1, bundle["tokens"] - 1))
+
