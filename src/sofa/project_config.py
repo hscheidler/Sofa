@@ -28,6 +28,10 @@ DEFAULT_IMPLEMENTER = "deepseek/deepseek-v4.1-flash-1017"
 DEFAULT_VERIFIER = "z-ai/glm-5.3-flash"
 DEFAULT_CLASSIFIER = "strata"
 DEFAULT_OUTPUT_TOKENS = 32768
+# The verifier reasons longer than the implementer before it writes its answer, and its answer is a JSON
+# object the step must not lose. Default it above the implementer so a long deliberation cannot truncate it;
+# an operator's explicit `verifier_output` still wins.
+DEFAULT_VERIFIER_OUTPUT_TOKENS = 65536
 
 
 def state_dir(repo):
@@ -411,7 +415,7 @@ def initialize_config(repo, choice=None):
         declaration = {**declaration, "planner": implementer, "verifier": verifier,
                        "providers": {**declaration.get("providers", {}), "openrouter": [implementer, verifier]}}
         binding = dict(base=gateway, model=implementer, verifier_model=verifier, classifier_model=classifier,
-                       output=DEFAULT_OUTPUT_TOKENS,
+                       output=DEFAULT_OUTPUT_TOKENS, verifier_output=DEFAULT_VERIFIER_OUTPUT_TOKENS,
                        input_usd_per_token=rates[implementer][0], output_usd_per_token=rates[implementer][1],
                        verifier_input_usd_per_token=rates[verifier][0],
                        verifier_output_usd_per_token=rates[verifier][1],
@@ -471,14 +475,22 @@ def initialize_config(repo, choice=None):
             raise ValueError("classification gateway does not advertise: " + ", ".join(sorted(missing)))
     from diwan import Ledger
     db = ledger_path(repo)
+    # One answered pair feeds both the ledger pool and the operator binding written below, so a fresh ledger and
+    # operator.json cannot disagree about the spending authority the operator approved (project_config.py:399-402
+    # carries the prior pair forward on a rerun).
+    # The operator's answered pair, named once: `Ledger.create` sizes a fresh pool from these exact amounts and
+    # `operator.json` records the same two values, so the ledger and the binding cannot disagree
+    # (c1-fresh-init-pool).
+    limits = dict(soft_limit_usd=soft, hard_limit_usd=hard)
     if not db.exists():
         if (private/"operator.json").exists():
             raise ValueError("operator binding exists but ledger is missing; restore it before running")
-        Ledger.create(db, 1, 1)  # Positive pool required by the ledger; only zero-cost static routes are admitted.
+        # Only a fresh ledger is sized here; an existing pool keeps its limits, so a rerun cannot silently raise
+        # the spending authority the operator already approved.
+        Ledger.create(db, soft, hard)
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",
-                                             final_answer_reserve_seconds=reserve, soft_limit_usd=soft,
-                                             hard_limit_usd=hard, **binding, **pool))
+                                             final_answer_reserve_seconds=reserve, **limits, **binding, **pool))
     write_json(path, cfg)
     return path

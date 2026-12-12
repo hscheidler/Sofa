@@ -40,6 +40,9 @@ TRANSIENT_SIGNALS = (
     "settings_reload",
     # A concurrent writer briefly holding the SQLite ledger must be retried, not parked as fatal.
     "database is locked",
+    # A forge momentarily refusing a merge ("Please try again later") must retry the step, never rework.
+    "temporarily unavailable",
+    "try again later",
 )
 
 # Bare status numbers are matched on token boundaries, so an incidental 4290 is not a rate limit.

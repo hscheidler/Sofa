@@ -1,24 +1,18 @@
-"""Pre-implementation guards for the dashboard core change (sofa-0647d04d).
+"""Dashboard guards: the read-only report helpers and the dashboard core.
 
-Pins the documented contract of the new ``sofa.dashboard`` module:
-
-- ``build(store, ledger_path, log_dir, project)`` is pure: it reads the
-  issues once via ``store.list()`` and only reads otherwise.
-- queues are counted from the ``sofa:q-<name>`` label (src/sofa/storage.py:88)
-- steps are counted from the ``sofa:next-<step>`` label, else the
-  ``sofa:step-pending`` label (src/sofa/storage.py:94-96), else the
-  ``sofa.next_step`` metadata key; an issue is counted once.
-- the module must not use the network and must never write.
-
-Until ``src/sofa/dashboard.py`` exists each guard below fails on its own
-case, not the whole module at import time. The import lives in the ``_build``
-helper so the runner can attribute the red state to the guard it names
-(criterion C-backlog-grouping); that red state is not a defect.
+The branch task sofa-b22abe8d ("Add read-only report helpers") guards report.queue_groups, report.recent_runs
+and the build() key set. The dashboard core (sofa-0647d04d) guards the sofa.dashboard module's contract. Both
+sides added a file named tests/sofa/test_dashboard.py, so the two test sets are merged here (add/add conflict).
 """
-
+import inspect
 import re
+import sqlite3
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+from sofa import report
 
 _DASHBOARD = Path(__file__).resolve().parents[2] / "src" / "sofa" / "dashboard.py"
 
@@ -28,6 +22,99 @@ _WRITES = re.compile(
     r"|sqlite3\.connect\((?![^)]*mode=ro)"
     r"|\.write_text\(|\.write_bytes\("
 )
+
+
+class DashboardTests(unittest.TestCase):
+    def test_queue_groups_by_label(self):
+        # Done criterion C3: sofa:q-* labels group under that queue; an issue without a
+        # sofa:q-* label lands in the default bucket; the grouping is stable, so members
+        # are ordered independently of the caller's input order.
+        issues = [
+            {"id": "sofa-a", "labels": ["sofa:q-ready-for-implementation"]},
+            {"id": "sofa-b", "labels": ["sofa:waiting"]},
+            {"id": "sofa-c", "labels": []},
+            {"id": "sofa-d", "labels": ["sofa:q-failed-work", "sofa:q-ready-for-implementation"]},
+        ]
+        groups = report.queue_groups(issues)
+        self.assertEqual(groups["sofa:q-ready-for-implementation"], ["sofa-a", "sofa-d"])
+        self.assertEqual(groups["sofa:q-failed-work"], ["sofa-d"])
+        self.assertEqual(groups["default"], ["sofa-b", "sofa-c"])
+        self.assertEqual(groups, report.queue_groups(list(reversed(issues))))
+
+    def test_recent_runs_reads_ledger_read_only(self):
+        # Done criterion C4: newest-first rows carrying id, item, step, state, timestamp,
+        # error and error_class; the ledger is opened mode=ro; no table changes.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            conn = sqlite3.connect(str(path))
+            with conn:
+                conn.execute("CREATE TABLE runs (id TEXT, item TEXT, step TEXT, state TEXT,"
+                             " timestamp TEXT, error TEXT, error_class TEXT)")
+                conn.execute("INSERT INTO runs VALUES"
+                             " ('r1','sofa-1','plan','done','2026-12-09T01:00:00','','')")
+                conn.execute("INSERT INTO runs VALUES ('r2','sofa-2','implement','failed',"
+                             " '2026-12-09T02:00:00','Refused: claim changed','fatal')")
+                conn.execute("INSERT INTO runs VALUES"
+                             " ('r3','sofa-3','plan','done','2026-12-09T03:00:00','','')")
+            conn.close()
+            real_connect = sqlite3.connect
+            opens = []
+
+            def spy(*args, **kwargs):
+                opens.append(args)
+                return real_connect(*args, **kwargs)
+
+            with mock.patch("sofa.report.sqlite3.connect", side_effect=spy):
+                rows = report.recent_runs(path, 2)
+            self.assertTrue(opens, "recent_runs must open the ledger through sqlite3")
+            self.assertIn("mode=ro", str(opens[0][0]))   # read-only, never a read-write handle
+            # The open recent_runs performs is the ledger's own read-only URI, so the
+            # mutation that proves this pin is dropping mode=ro from _read_only's connect
+            # (src/sofa/report.py), the one connect both _ledger and recent_runs use.
+            self.assertIn(Path(path).as_uri(), str(opens[0][0]))
+            self.assertEqual([r["id"] for r in rows], ["r3", "r2"])   # newest first, limit honored
+            self.assertEqual(set(rows[0]), {"id", "item", "step", "state",
+                                            "timestamp", "error", "error_class"})
+            self.assertEqual(rows[0]["error"], "")   # a done run carries no error
+            self.assertEqual(rows[1]["error"], "Refused: claim changed")
+            self.assertEqual(rows[1]["error_class"], "fatal")
+            with sqlite3.connect(str(path)) as check:    # the ledger is unchanged
+                self.assertEqual(check.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 3)
+        # The report module keeps the read-only opener idiom (src/sofa/report.py:101);
+        # dropping mode=ro anywhere in it is a caller-visible write risk.
+        self.assertGreaterEqual(inspect.getsource(report).count("?mode=ro"), 1)
+
+    def test_recent_runs_never_exceeds_the_requested_limit(self):
+        # SQLite reads a negative LIMIT as "no upper bound"; recent_runs clamps it, so a
+        # caller that asks for no rows gets an empty slice, never the whole history.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            conn = sqlite3.connect(str(path))
+            with conn:
+                conn.execute("CREATE TABLE runs (id TEXT, item TEXT, step TEXT, state TEXT,"
+                             " timestamp TEXT, error TEXT, error_class TEXT)")
+                conn.execute("INSERT INTO runs VALUES"
+                             " ('r1','sofa-1','plan','done','2026-12-09T01:00:00','','')")
+            conn.close()
+            self.assertEqual(report.recent_runs(path, 0), [])
+            self.assertEqual(report.recent_runs(path, -1), [])
+
+    def test_build_key_set_is_unchanged(self):
+        # Done criterion C2: build()'s caller-visible key set stays exactly as it is; the
+        # new dashboard helpers must not be wired into (nor remove keys from) this dict.
+        class Store:
+            def list(self, **kw):
+                return []
+
+            def ready(self, **kw):
+                return []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = report.build(Store(), Path(tmp) / "absent-ledger.db", tmp, "sofa")
+        self.assertEqual(set(data), {"project", "date", "issues", "incoming", "backlog",
+                                     "completed", "tasks", "tasks_completed", "input_queues",
+                                     "internal", "parked", "outputs", "failed", "ledger",
+                                     "budget"})
 
 
 class _Issue:
@@ -168,3 +255,278 @@ class BacklogTests(unittest.TestCase):
         self.assertIn("No step counts.", text)
         self.assertTrue(text.endswith("\n"))
         self.assertFalse(text.endswith("\n\n"))
+
+
+class ActiveStepTests(unittest.TestCase):
+    """Guards for the controller status view; each comment names its criterion.
+
+    Red before implementation (the criteria mark the behaviour absent today).
+    Seams pinned here: ``build`` takes the repository as the ``repo`` keyword,
+    reads the controller status through the ``sofa.controller.request`` module
+    attribute (src/sofa/controller.py:161) and the ledger through
+    ``sofa.report._ledger`` (src/sofa/report.py:101); both are patched here.
+    """
+
+    def test_a_none_status_renders_controller_stopped(self):
+        # C-active-stopped: request returns None -> "controller stopped",
+        # no crash.
+        from sofa.dashboard import build, render
+
+        ledger = {"requests": [], "runs": []}
+        with mock.patch("sofa.controller.request", return_value=None) as request:
+            with mock.patch("sofa.report._ledger", return_value=ledger):
+                data = build(
+                    _FakeStore([]),
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        request.assert_called_once()
+        self.assertEqual(data["controller"], "controller stopped")
+        self.assertIn("controller stopped", render(data))
+
+    def test_a_raising_request_renders_controller_unreachable(self):
+        # Fallback pinned: only the documented None contract means "stopped";
+        # an exception is a distinct state and the build does not crash.
+        from sofa.dashboard import build, render
+
+        ledger = {"requests": [], "runs": []}
+        with mock.patch(
+            "sofa.controller.request", side_effect=RuntimeError("timeout")
+        ):
+            with mock.patch("sofa.report._ledger", return_value=ledger):
+                data = build(
+                    _FakeStore([]),
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        self.assertEqual(data["controller"], "controller unreachable")
+        self.assertEqual(data["active_steps"], [])
+        text = render(data)
+        self.assertIn("controller unreachable", text)
+        self.assertNotIn("controller stopped", text)
+
+    def test_active_steps_render_issue_id_and_absolute_step_log(self):
+        # C-active-transcript: entry carries the issue id and the step_log
+        # path resolved to an absolute path under the repo.
+        from sofa.dashboard import build, render
+
+        status = {
+            "active_steps": [
+                {"issue": "sofa-abc123", "step_log": "logs/run-1/step.log"}
+            ]
+        }
+        ledger = {"requests": [], "runs": []}
+        with mock.patch("sofa.controller.request", return_value=status):
+            with mock.patch("sofa.report._ledger", return_value=ledger):
+                data = build(
+                    _FakeStore([]),
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        entry = data["active_steps"][0]
+        self.assertEqual(entry["issue"], "sofa-abc123")
+        step_log = Path(entry["step_log"])
+        self.assertTrue(step_log.is_absolute(), "step_log must be absolute")
+        self.assertEqual(step_log.parent.name, "run-1")
+        self.assertEqual(step_log.name, "step.log")
+        self.assertIn("sofa-abc123", render(data))
+        self.assertIn(entry["step_log"], render(data))
+
+
+class LedgerTests(unittest.TestCase):
+    """Guard for the ledger figures (C-ledger-figures).
+
+    The fake ledger mirrors ``report._ledger``: chronological ``requests``
+    with pico-USD ``cost``, ``runs`` with ``state`` and ``error_class``.
+    Figures: spend = sum(cost) / 1e12; done/failed from runs.state; failures
+    grouped by runs.error_class; retries = sofa:retry labels on issues plus
+    failed runs (src/sofa/planning.py:636-642).
+    """
+
+    def test_ledger_figures_come_from_the_read_only_ledger(self):
+        from sofa.dashboard import build, render
+
+        ledger = {
+            "requests": [
+                {"cost": 3_000_000_000_000},
+                {"cost": 1_000_000_000_000},
+            ],
+            "runs": [
+                {"state": "done"},
+                {"state": "done"},
+                {"state": "failed", "error_class": "sofa:transient"},
+            ],
+        }
+        store = _FakeStore([_Issue(["sofa:q-backlog", "sofa:retry"], {})])
+        with mock.patch("sofa.controller.request", return_value=None):
+            with mock.patch(
+                "sofa.report._ledger", return_value=ledger
+            ) as ledger_reader:
+                data = build(
+                    store,
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        ledger_reader.assert_called_once_with(Path("ledger.jsonl"))
+        figures = data["ledger"]
+        self.assertEqual(figures["spend"], 4.0)
+        self.assertEqual(figures["done"], 2)
+        self.assertEqual(figures["failed"], 1)
+        self.assertEqual(figures["failures"], {"sofa:transient": 1})
+        self.assertEqual(figures["retries"], 2)
+        text = render(data)
+        self.assertIn("Ledger", text)
+        self.assertIn("spend: 4.0", text)
+        self.assertIn("done: 2", text)
+        self.assertIn("failed: 1", text)
+        self.assertIn("retries: 2", text)
+        self.assertIn("sofa:transient", text)
+
+    def test_unreadable_ledger_renders_a_marker_not_zero_figures(self):
+        # Fallback pinned: a raising reader is a distinct state, never zero
+        # figures that look like a valid empty project.
+        from sofa.dashboard import build, render
+
+        with mock.patch("sofa.controller.request", return_value=None):
+            with mock.patch(
+                "sofa.report._ledger", side_effect=RuntimeError("ledger locked")
+            ):
+                data = build(
+                    _FakeStore([]),
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        self.assertEqual(data["ledger_error"], "ledger locked")
+        self.assertEqual(data["recent"], [])
+        text = render(data)
+        self.assertIn("ledger unreadable: ledger locked", text)
+        self.assertNotIn("spend:", text)
+        self.assertNotIn("done:", text)
+
+    def test_non_mapping_ledger_renders_the_unreadable_marker(self):
+        # Fallback pinned: a reader that returns no mapping is unreadable too.
+        from sofa.dashboard import build, render
+
+        with mock.patch("sofa.controller.request", return_value=None):
+            with mock.patch(
+                "sofa.report._ledger", return_value=["not", "a", "mapping"]
+            ):
+                data = build(
+                    _FakeStore([]),
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        self.assertEqual(data["recent"], [])
+        self.assertIn("ledger unreadable:", render(data))
+
+
+class ReadOnlyTests(unittest.TestCase):
+    """Guard for read-only ledger access (C-ledger-readonly)."""
+
+    def test_dashboard_build_leaves_the_ledger_file_untouched(self):
+        # Ledger bytes and mtime unchanged after build; the ledger is reached
+        # only through report._ledger (patched here; ?mode=ro lives inside it).
+        from sofa.dashboard import build
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_path = Path(tmp) / "ledger.sqlite3"
+            ledger_path.write_bytes(b"ledger-bytes")
+            mtime_before = ledger_path.stat().st_mtime_ns
+            with mock.patch("sofa.controller.request", return_value=None):
+                with mock.patch(
+                    "sofa.report._ledger", return_value={"requests": [], "runs": []}
+                ):
+                    build(
+                        _FakeStore([]),
+                        ledger_path,
+                        Path(tmp) / "logs",
+                        {"name": "chufu"},
+                        repo=tmp,
+                    )
+            self.assertEqual(ledger_path.read_bytes(), b"ledger-bytes")
+            self.assertEqual(ledger_path.stat().st_mtime_ns, mtime_before)
+
+
+class RecentTests(unittest.TestCase):
+    """Guard for the recent-runs view (C-recent-view).
+
+    The ledger's ``runs`` list is chronological; the dashboard renders the
+    last N runs newest-first, synthesized in memory: no file may appear
+    anywhere under the state directory.
+    """
+
+    def test_recent_runs_are_synthesized_and_nothing_is_written(self):
+        from sofa.dashboard import build, render
+
+        ledger = {
+            "requests": [],
+            "runs": [
+                {"id": "run-1", "state": "done"},
+                {"id": "run-2", "state": "failed"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            before = sorted(str(path) for path in Path(tmp).rglob("*"))
+            with mock.patch("sofa.controller.request", return_value=None):
+                with mock.patch("sofa.report._ledger", return_value=ledger):
+                    data = build(
+                        _FakeStore([]),
+                        Path(tmp) / "ledger.sqlite3",
+                        Path(tmp) / "logs",
+                        {"name": "chufu"},
+                        repo=tmp,
+                    )
+            self.assertEqual(
+                [run["id"] for run in data["recent"]], ["run-2", "run-1"]
+            )
+            self.assertEqual(data["recent"][0]["state"], "failed")
+            self.assertIn("run-2", render(data))
+            after = sorted(str(path) for path in Path(tmp).rglob("*"))
+            self.assertEqual(after, before)
+
+    def test_recent_runs_keep_only_the_newest_limit(self):
+        # C-recent-view tail boundary: more runs than RECENT_LIMIT render
+        # exactly the last RECENT_LIMIT, newest first, and still write nothing.
+        from sofa.dashboard import RECENT_LIMIT, build, render
+
+        runs = [{"id": f"run-{index}", "state": "done"} for index in range(1, 8)]
+        ledger = {"requests": [], "runs": runs}
+        with tempfile.TemporaryDirectory() as tmp:
+            before = sorted(str(path) for path in Path(tmp).rglob("*"))
+            with mock.patch("sofa.controller.request", return_value=None):
+                with mock.patch("sofa.report._ledger", return_value=ledger):
+                    data = build(
+                        _FakeStore([]),
+                        Path(tmp) / "ledger.sqlite3",
+                        Path(tmp) / "logs",
+                        {"name": "chufu"},
+                        repo=tmp,
+                    )
+            self.assertEqual(len(runs), 7)
+            self.assertEqual(RECENT_LIMIT, 5)
+            self.assertEqual(
+                [run["id"] for run in data["recent"]],
+                ["run-7", "run-6", "run-5", "run-4", "run-3"],
+            )
+            text = render(data)
+            self.assertIn("run-7", text)
+            self.assertNotIn("run-1 ", text)
+            self.assertNotIn("run-2 ", text)
+            after = sorted(str(path) for path in Path(tmp).rglob("*"))
+            self.assertEqual(after, before)
+
+
+if __name__ == "__main__":
+    unittest.main()
