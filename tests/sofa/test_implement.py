@@ -219,7 +219,10 @@ class ProveGuardsTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         tree = Path(tmp.name)
-        (tree / "src").mkdir()
+        (tree / "src" / "sofa").mkdir(parents=True)
+        (tree / "src" / "sofa" / "implement.py").write_text(
+            "def prove_guard(self, tree, guard, unit): return 1", encoding="utf-8")
+        # The hint must come from the mutation's own path, not another file in the tree.
         (tree / "src" / "implement.py").write_text("def prove_guard(self, tree, guard, unit):\n    return 1\n",
                                                    encoding="utf-8")
         touched = []
@@ -238,6 +241,35 @@ class ProveGuardsTests(unittest.TestCase):
         self.assertEqual(record["path"], "src/sofa/implement.py")
         self.assertTrue(record["head_excerpt"].startswith("1: "))
         self.assertIn("def prove_guard", record["head_excerpt"])
+
+
+    def test_a_stale_guard_stays_visible_on_the_production_two_arg_call(self):
+        # advance() calls prove_guards(tree, m) with no list. A rejected record must not vanish there: the
+        # verifier and the protection path would lose the only signal that implement rewrote a guard's preimage.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.prove_guard = lambda tree, g, unit: {"case": g["case"], "proof": "rejected", "reason": "stale-old",
+                                               "path": "src/sofa/implement.py", "head_excerpt": "1: def x"}
+        out = w.prove_guards(".", {"impl": {"guards": [{"case": "tests.t.Guard.test_stale"}]}})
+        self.assertEqual([p["case"] for p in out], ["tests.t.Guard.test_stale"])
+        self.assertEqual(out[0]["reason"], "stale-old")
+
+    def test_an_unappliable_pending_guard_is_surfaced_not_dropped(self):
+        # A pending guard whose preimage is present but whose apply failed ambiguously takes the same route as
+        # an outright stale preimage: the caller's list receives the record, with its own reason.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.prove_guard = lambda tree, g, unit: {"case": g["case"], "proof": "fail",
+                                               "detail": "the declared mutation did not apply: ambiguous"}
+        rejected = []
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_pending"}],
+                      "pending_guard_cases": ["test_pending"]}}
+        self.assertEqual(w.prove_guards(".", m, rejected), [])
+        self.assertEqual([r["case"] for r in rejected], ["tests.t.Guard.test_pending"])
+        self.assertEqual(rejected[0]["proof"], "rejected")
+        self.assertEqual(rejected[0]["reason"], "did-not-apply")
 
 
 class MutationOccursTests(unittest.TestCase):
