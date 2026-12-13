@@ -778,8 +778,11 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(outcome, "step.deferred")
         self.assertIn("unreconciled provider request", reason)
         update, = fake.updates
-        self.assertEqual(update["add"], ["sofa:deferred:" + name + ":1"])
+        # A provider-side pause is not the item's fault: it defers without adding or advancing a deferral
+        # label (so a long outage never accumulates toward a hold) and without charging a retry.
+        self.assertEqual(update["add"], [])
         self.assertNotIn("attempt 1/", update["set"]["notes"])
+        self.assertIn("not counted against the item", update["set"]["notes"])
 
     def test_a_step_refused_before_it_reserved_still_fails_on_fatal_evidence(self):
         # Control: the transcript reader must not turn every pre-reserve failure into a deferral.

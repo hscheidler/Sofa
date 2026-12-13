@@ -112,6 +112,33 @@ class DeferralCapTests(unittest.TestCase):
                     self.assertFalse(
                         any(l.startswith('sofa:step:') for l in fake.row['labels']))
 
+    def test_a_provider_outage_does_not_hold_the_item(self):
+        # A routing 404 / upstream 5xx is the provider being unavailable, not the item: however long it lasts
+        # it must keep deferring (paced by the model backoff) instead of holding healthy items for inspection
+        # and accumulating a deferral count. Only a rate-limit refusal is bounded.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        fake = FakeStore()
+        steps = {NAME: {'queue': 'fixture'}}
+        with ExitStack() as stack:
+            stack.enter_context(patch('sofa.controller.state_dir', return_value=repo))
+            stack.enter_context(patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'))
+            stack.enter_context(patch('sofa.controller.activity'))
+            stack.enter_context(patch('sofa.controller._store', lambda r: fake))
+            for _ in range(8):
+                fake.row.update(status='in_progress', assignee=PROJECT_ACTOR)
+                run = ledger.admit([_pin()])
+                ledger.defer_local_attempt(run, 'gateway refused the request before inference: HTTP 404')
+                outcome, reason = recover_planning_attempt(repo, {}, steps, active=(ITEM, NAME))
+                self.assertEqual(outcome, 'step.deferred')
+                self.assertTrue(reason.startswith(MODEL_UNAVAILABLE))
+        self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
+        self.assertFalse(any(l.startswith('sofa:deferred:') for l in fake.row['labels']))
+        self.assertTrue(fake.row['notes'].endswith(
+            'deferred (provider unavailable; not counted against the item); no retry charged'))
+
 
 class DeferBackoffTests(unittest.TestCase):
     """A refused (429) request grows its wait so a lingering request's single slot is not hammered."""
