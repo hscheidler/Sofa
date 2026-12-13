@@ -651,5 +651,53 @@ class MutationHintTests(unittest.TestCase):
             self.assertEqual(worker().mutation_hint(tree, guard, {"path": "missing.py"}), "")
 
 
+class ModelTurnTests(unittest.TestCase):
+    def test_an_empty_assistant_reply_is_reasked_once(self):
+        # An intermittent empty completion (finish_reason=stop, content=None) is a formatting slip: re-ask once
+        # in the same run instead of failing the step and parking it.
+        import json
+        from unittest import mock
+
+        import sofa.implement as impl
+        w = worker()
+        w.p["steps"] = {"protect-tests": {"cost": w.bands[0]["name"]}}
+        prompts = []
+
+        class Gateway:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def health(self, route):
+                pass
+
+            def infer(self, request, route, messages, cap, **kw):
+                prompts.append(messages)
+                reply = ({"role": "assistant", "content": None} if len(prompts) == 1
+                         else {"role": "assistant", "content": json.dumps({"verdict": "protected", "guards": []})})
+                return "receipt", route, 1, 1, [{"finish_reason": "stop", "message": reply}]
+
+        class Ledger:
+            def admit(self, pins):
+                return "run-1"
+
+            def begin_request(self, run, route, bound, cap):
+                return "req-%d" % len(prompts)
+
+            def settle(self, *args):
+                pass
+
+        w.ledger = Ledger()
+        task = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
+        with mock.patch("sofa.project_planner.StaticModel", Gateway), \
+                mock.patch.object(impl, "bundle_for_step",
+                                  lambda *a, **k: {"prompt": "do the step", "step": "protect-tests"}):
+            output, run = w.model_turn(task, "protect-tests", {})
+        self.assertEqual(2, len(prompts))
+        self.assertEqual("run-1", run)
+        self.assertEqual("assistant", prompts[1][-2]["role"])
+        self.assertTrue(prompts[1][-1]["content"].startswith("Your last reply"))
+        self.assertEqual("protected", output["verdict"])
+
+
 if __name__ == "__main__":
     unittest.main()
