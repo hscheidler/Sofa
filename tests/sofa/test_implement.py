@@ -177,20 +177,33 @@ class CancelTests(unittest.TestCase):
 
 
 class ProveGuardsTests(unittest.TestCase):
-    def test_pending_guard_cases_are_not_mutation_proved(self):
-        # A guard that was red before implementation is proven by the feature passing it, not by a mutation
-        # declared against the code implement rewrites; proving it later only reports a stale preimage.
+    def test_a_pending_guard_is_proved_when_its_mutation_still_applies(self):
+        # A guard that was red before implementation declares its mutation against code implement rewrote. A
+        # mutation that no longer applies is skipped (the feature passing the case proves it), but one that STILL
+        # applies must be proven and recorded: a reviewer needs the machine-readable proof to see it is a sensor.
         w = worker()
         w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
             {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
         proved = []
-        w.prove_guard = lambda tree, g, unit: proved.append(g["case"]) or {"case": g["case"], "proof": "pass"}
-        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_pending"},
+
+        def fake(tree, g, unit):
+            proved.append(g["case"])
+            stale = g["case"].endswith("test_stale")
+            return {"case": g["case"], "proof": "fail" if stale else "pass",
+                    "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous"
+                    if stale else "the guard case failed under the mutation"}
+        w.prove_guard = fake
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_stale"},
+                                 {"case": "tests.t.Guard.test_applies"},
                                  {"case": "tests.t.Guard.test_green"}],
-                      "pending_guard_cases": ["test_pending"]}}
+                      "pending_guard_cases": ["test_stale", "test_applies"]}}
         out = w.prove_guards(".", m)
-        self.assertEqual(proved, ["tests.t.Guard.test_green"])
-        self.assertEqual(out, [{"case": "tests.t.Guard.test_green", "proof": "pass"}])
+        # every guard is attempted, including the pending ones; the stale pending guard is dropped, the rest keep
+        # their record.
+        self.assertEqual(proved, ["tests.t.Guard.test_stale", "tests.t.Guard.test_applies",
+                                  "tests.t.Guard.test_green"])
+        self.assertEqual([p["case"] for p in out],
+                         ["tests.t.Guard.test_applies", "tests.t.Guard.test_green"])
 
 
 class StepTests(unittest.TestCase):

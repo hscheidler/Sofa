@@ -25,8 +25,8 @@ from .activity import activity, controller_log, log_path, new_step_log, prepare_
 from .storage import StoreError
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import (WORKFLOWS, gateway_linger_model, gateway_providers, ledger_path, load_workflow,
-                             local_file, project_models, read_json, selection, state_dir, write_json)
+from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, project_models,
+                             read_json, selection, state_dir, write_json)
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -34,6 +34,9 @@ PREFIX = "sofa:step:"
 HOLD = "sofa:needs-inspection"
 MAX_ATTEMPTS = 3
 MAX_DEFERRALS = 6
+# The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes before the
+# deferral cap, so a lingering request (bounded by the route's request_timeout) clears well inside it.
+DEFER_BACKOFF_CAP = 300
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
 SHUTDOWN_IN_PROGRESS = "shutdown in progress"
@@ -301,6 +304,30 @@ def reconcile_cursors(repo, env, steps):
     return fixed
 
 
+def remember_research(repo, item, run):
+    """Persist a failed or killed research attempt's inspection evidence onto its item.
+
+    The step process records this when it exits on an exception, but a deadline kill skips that path, so the
+    evidence lives only in the step log. Carry it forward either way so the next attempt of the same step is
+    seeded with it and skips the commands it already ran."""
+    from .research import research_carry
+    if run is None or item.get("status") != "in_progress":
+        return
+    try:
+        log = json.loads(run["pin"]).get("step_log")
+    except (TypeError, ValueError):
+        return
+    digest = research_carry(log) if isinstance(log, str) and log else ""
+    metadata = item.get("metadata") or {}
+    if not digest or (metadata.get("sofa") or {}).get("research_carry") == digest:
+        return
+    metadata.setdefault("sofa", {})["research_carry"] = digest
+    try:
+        _store(repo).update(item["id"], metadata=metadata)
+    except ERRORS:
+        pass
+
+
 def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion", forced=False):
     if not any("queue" in s for s in steps.values()):
         return
@@ -354,6 +381,10 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
             ledger.retire_local_attempt(run["id"], "work item no longer exists: " + iid)
             activity("step.reservation_retired", issue=iid, step=name, run=run["id"], reason="work item missing")
         return None
+    # A killed research attempt leaves its inspection evidence only in its step log: the process records it
+    # itself on an exception, but a deadline kill skips that path (the common case for the slow local
+    # classifier). Carry it forward either way so the next attempt resumes instead of re-running every command.
+    remember_research(repo, row, run)
     if row["status"] == "in_progress" and row.get("assignee") == ACTOR:
         if blocker and not forced:
             # A transient refusal does not consume a corrective attempt, but it is bounded: a request that
@@ -587,17 +618,9 @@ class Controller:
         self.budget_previous = None   # (remaining_usd, monotonic_read_at) for the depletion rate
         self.budget_blocked = False
         self.budget_diverged = False
-        # A previous controller may have been stopped with a step's request still in flight at the gateway.
-        # Honour the recorded per-model hold so this one waits instead of claiming into the busy slot.
-        try:
-            held = Ledger(ledger_path(repo)).held_models()
-        except (OSError, sqlite3.Error):
-            held = {}
-        now = time.time()
-        models = {spec.get("model") for spec in steps.values()}
-        for model, (until, reason) in held.items():
-            if model in models:
-                self.unavailable[model] = (time.monotonic() + until - now, reason)
+        # Per-model backoff for a refused (429) request: the wait doubles so a lingering request's single slot
+        # is not hammered every minute. Reset when the model answers.
+        self.defer_backoff = {}
 
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
@@ -644,18 +667,19 @@ class Controller:
                                      set={"assignee": None, "status": "open" if nxt else "closed"},
                                      remove=[PREFIX+name, *worker.retries],
                                      add=[PREFIX+nxt] if nxt else [])
+        if not failure:
+            # The model answered, so its slot is free and the next refusal starts a fresh backoff.
+            with self.lock:
+                self.defer_backoff.pop(info.get("model"), None)
         if outcome == "step.deferred":
-            # A transient refusal (provider rate limit, model unavailable) defers the model briefly and leaves
-            # the item queued; it does not fail the item or pause the whole controller.
+            # A transient refusal (rate limit, model unavailable). The gateway is the probe: LiteLLM has no
+            # per-deployment busy query and does not queue, so back off and retry instead of holding a guessed
+            # window. It does not fail the item or pause the whole controller.
             if info.get("model"):
                 self.defer_model(info["model"], failure)
             else:
                 self.error = failure
                 activity("controller.paused", error=failure, active=info)
-        elif killed and info.get("model"):
-            # The process was killed with a request possibly still in flight at the gateway; defer the model
-            # (and persist the window) so the next claim waits for the single slot instead of colliding with it.
-            self.defer_model(info["model"], failure, hold=True)
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)
@@ -669,21 +693,20 @@ class Controller:
         steps = list(self.steps.items())
         return steps[::-1] if any("queue" in spec for _, spec in steps) else steps
 
-    def defer_model(self, model, reason, *, hold=False):
-        seconds = 60
+    def defer_model(self, model, reason):
         ledger = Ledger(ledger_path(self.repo))
         if reset := reset_in_reason(reason):
             # The provider reported its daily budget as spent: treat the remaining budget as zero until the reset.
             ledger.exhaust_model(model, reset, reason)
-            seconds = max(seconds, reset - time.time())
-        if hold:
-            # A killed step's request can still be in flight at the gateway. A single-slot route stays blocked by
-            # it until that request times out, so hold the model for the route's request timeout (persisted, so a
-            # relaunched controller also waits) instead of a fixed minute — a shorter window releases the slot
-            # into a request still running and takes the 429. A multi-slot route keeps its other slots free, so a
-            # short window is enough.
-            seconds = max(seconds, gateway_linger_model(model))
-            ledger.hold_model(model, int(time.time() + seconds), reason)
+            seconds = max(60, reset - time.time())
+        else:
+            # The gateway is the busy probe: LiteLLM has no per-deployment busy query and does not queue, so a
+            # refusal (429) is the only "busy" signal. Wait, then retry — and double the wait each time so a
+            # lingering request's single slot is not hammered every minute (which burnt retries and tripped the
+            # deferral cap while a long upstream call was still running). A success resets the backoff.
+            with self.lock:
+                seconds = min(DEFER_BACKOFF_CAP, max(60, self.defer_backoff.get(model, 0) * 2))
+                self.defer_backoff[model] = seconds
         with self.lock:
             self.unavailable[model] = (time.monotonic()+seconds, reason)
         activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))

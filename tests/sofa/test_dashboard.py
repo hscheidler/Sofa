@@ -528,5 +528,96 @@ class RecentTests(unittest.TestCase):
             self.assertEqual(after, before)
 
 
+class DashboardCliTests(unittest.TestCase):
+    """Guards for the sofa dashboard CLI wiring (src/sofa/project.py).
+
+    Added by protect-tests for the wire-dashboard-CLI task; red before
+    implementation because the dashboard action does not exist in the CLI
+    yet. Each case carries its done criterion and belongs to the protected
+    set the implementing step may not edit.
+    """
+
+    def test_sofa_dashboard_cli_help_contract(self):
+        # C-cli: the subparser metavar lists dashboard; `sofa dashboard
+        # --help` exits 0, names the read-only view and offers --json and the
+        # optional project argument beside report; and the verify-done
+        # command `python -m sofa.project dashboard --help` itself runs.
+        # The metavar is pinned exactly: it is the caller-visible help
+        # contract that scripts and completions read.
+        import io
+        import os
+        import subprocess
+        import sys
+        from sofa import project
+        metavar = ("{init,import-chufu-todo,file,report,dashboard,"
+                   "launch,shutdown,status,gateway}")
+        with mock.patch.dict(os.environ, {"COLUMNS": "200"}):
+            out = io.StringIO()
+            with mock.patch("sys.argv", ["sofa", "--help"]):
+                with mock.patch("sys.stdout", out):
+                    with self.assertRaises(SystemExit) as stopped:
+                        project.main()
+            self.assertEqual(stopped.exception.code, 0)
+            self.assertIn(metavar, out.getvalue())
+            out = io.StringIO()
+            with mock.patch("sys.argv", ["sofa", "dashboard", "--help"]):
+                with mock.patch("sys.stdout", out):
+                    with self.assertRaises(SystemExit) as stopped:
+                        project.main()
+            self.assertEqual(stopped.exception.code, 0)
+            text = out.getvalue()
+            self.assertIn("read-only", text.lower())
+            self.assertRegex(text, r"(?<![\w-])--json(?![\w-])")
+            self.assertRegex(text, r"\[project\]")
+            # Mutation targets stay addressable: pin the wiring the asserts
+            # above read (the shape of the report block it is cloned from).
+            source = inspect.getsource(project)
+            self.assertIn('dashboard.add_argument("project"', source)
+            self.assertIn('dashboard.add_argument("--json"', source)
+        probe = subprocess.run(
+            [sys.executable, "-m", "sofa.project", "dashboard", "--help"],
+            capture_output=True, text=True, timeout=120,
+            env=dict(os.environ,
+                     PYTHONPATH=str(Path(__file__).resolve().parents[2] / "src")))
+        self.assertEqual(probe.returncode, 0, probe.stderr)
+        self.assertIn("read-only", probe.stdout.lower())
+        self.assertRegex(probe.stdout, r"(?<![\w-])--json(?![\w-])")
+
+    def test_sofa_dashboard_dispatch_renders_the_repo_dashboard(self):
+        # Dispatch promise (src/sofa/project.py dispatch block, carried for
+        # C-full-suite): `sofa dashboard --json <repo>` builds the dashboard
+        # from the repo tracker under serving() with the state-dir ledger and
+        # exits 0 with the JSON mapping; a path that is not a Git work tree
+        # takes the same exception path as every other action: exit 1, the
+        # message prefixed with the action name, never a traceback.
+        import io
+        import json
+        import subprocess
+        import tempfile
+        from sofa import project
+        # Needle: the dispatch compares args.action to "dashboard", so the
+        # guard's mutation proof has an addressable target.
+        self.assertIn('args.action == "dashboard"', inspect.getsource(project))
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "proj"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True,
+                           capture_output=True, timeout=60)
+            out = io.StringIO()
+            with mock.patch("sys.argv", ["sofa", "dashboard", "--json", str(repo)]):
+                with mock.patch("sys.stdout", out):
+                    self.assertEqual(project.main(), 0)
+            data = json.loads(out.getvalue())
+            self.assertIn("queues", data)
+            self.assertIn("steps", data)
+            bad = Path(tmp) / "not-a-repo"
+            bad.mkdir()
+            errors = io.StringIO()
+            with mock.patch("sys.argv", ["sofa", "dashboard", str(bad)]):
+                with mock.patch("sys.stderr", errors):
+                    self.assertEqual(project.main(), 1)
+            self.assertTrue(errors.getvalue().startswith("sofa dashboard:"))
+
+
 if __name__ == "__main__":
     unittest.main()

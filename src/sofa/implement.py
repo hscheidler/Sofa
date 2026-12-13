@@ -564,9 +564,11 @@ class Worker:
         fails. A guard that stays green under the wrong change is not a sensor, so this runs deterministically
         here rather than being asserted by a model. Returns one record per guard.
 
-        A guard whose case was red before implementation (a to-be-implemented acceptance test) is skipped: it
-        is proven by the feature passing it, not by a mutation, and its mutation was declared against the
-        pre-implementation code that implement rewrites — so re-proving it here only reports a stale preimage."""
+        A guard whose case was red before implementation (a to-be-implemented acceptance test) declares its
+        mutation against the pre-implementation code that implement rewrote, so that mutation may no longer
+        apply; a mutation that does not apply is expected and skipped (the feature passing the case proves it). A
+        mutation that still applies is proven as usual — the guard must go red — and its machine-readable record
+        is owed even for a case that was red before, or a reviewer cannot tell the guard is a real sensor."""
         impl = m.get("impl") or {}
         guards = impl.get("guards") or []
         if not guards:
@@ -574,8 +576,15 @@ class Worker:
         pending = {str(case).split(".")[-1] for case in impl.get("pending_guard_cases") or []}
         commands = self.p["project_checks"][self.p["project"]]["commands"]
         unit = [c for c in commands if c.get("expect") == "full-unfiltered-suite-passed"] or commands[-1:]
-        return [self.prove_guard(tree, g, unit) for g in guards
-                if str(g.get("case") or "").split(".")[-1] not in pending]
+        proofs = []
+        for guard in guards:
+            proof = self.prove_guard(tree, guard, unit)
+            stale = (str(guard.get("case") or "").split(".")[-1] in pending
+                     and proof.get("proof") == "fail" and "did not apply" in str(proof.get("detail")))
+            if stale:
+                continue
+            proofs.append(proof)
+        return proofs
 
     def prove_guard(self, tree, guard, unit):
         import uuid

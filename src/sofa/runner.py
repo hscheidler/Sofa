@@ -392,6 +392,26 @@ def tracker_for(context):
     return search
 
 
+def _remember_research(store, item_id, step_log):
+    """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it."""
+    from .research import research_carry
+    digest = research_carry(step_log)
+    if not digest:
+        return
+    try:
+        item = store.issue(item_id)
+    except Exception:
+        return
+    sofa = item["metadata"].setdefault("sofa", {})
+    if sofa.get("research_carry") == digest:
+        return
+    sofa["research_carry"] = digest
+    try:
+        store.update(item_id, metadata=item["metadata"])
+    except Exception:
+        return
+
+
 def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
              observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,
              classifier_slot=None):
@@ -522,9 +542,16 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         if bundle["step"] in CLASSIFIERS:
             # The operator_answer is the only decision history a classifier needs; the accumulated `decisions`
             # list just repeats settled questions and buries the premise it must apply.
-            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items() if k != "decisions"}
+            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items()
+                    if k not in ("decisions", "research_carry")}
             data["metadata"] = {**item["metadata"], "sofa": sofa}
         prompt = bundle["prompt"] + "\nWork item data:\n" + encode(data)
+        carry = (item["metadata"].get("sofa") or {}).get("research_carry")
+        if research and carry:
+            # A prior attempt was killed before it answered; hand its inspection evidence forward so the model
+            # resumes instead of re-running every command (the work is otherwise forgotten on a timeout).
+            prompt += ("\n\nEvidence gathered by an earlier attempt at this step (already executed; do not "
+                       "re-run these commands — continue from them and decide):\n" + carry)
         if planning:
             prompt += "\nRunner evidence:\n" + encode({k: v for k, v in context.items() if not k.startswith("_")})
         else:
@@ -571,6 +598,8 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                         ledger.defer_local_attempt(run, exc)
                     raise
     except Exception as exc:
+        if research and step_log is not None:
+            _remember_research(store, pin["item"], step_log)
         if not owned and ledger.get(run)["state"] == "reserved":
             ledger.cancel(run, f"{type(exc).__name__}: {exc}")
             if pin.get("policy") and ledger.get(run)["state"] == "failed":
