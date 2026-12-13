@@ -149,6 +149,42 @@ def touchpoint_path(raw):
     return value.split(":", 1)[0].removeprefix("./").rstrip("/")
 
 
+CITATION_MAX = 40
+# A cited path is a token carrying a file extension and, where the criterion names one, its :line or :start-end
+# suffix. The suffix is captured here and cut by touchpoint_path, so a citation and a touchpoint that name the
+# same file resolve to the same {path: text} key.
+CITATION = re.compile(r"[A-Za-z0-9_./-]+\.(?:py|yaml|yml|md|json|toml|ini|cfg|txt|sql|sh|html|css|js)"
+                      r"(?::\d+(?:-\d+)?)?")
+
+
+def citation_paths(m):
+    """The file paths the done criteria and the design cite, sorted and bounded to 40.
+
+    A criterion's artifact often names a file that is no touchpoint (``src/sofa/decisions.py:27-37``); the
+    verifier cannot judge that criterion without the body (implement.py:774-775). The ``:line`` or
+    ``:start-end`` suffix is stripped with ``touchpoint_path`` so it never becomes part of the ``{path: text}``
+    key, a citation that climbs out of the tree or lives under ``.git`` is dropped rather than read, and the
+    set is capped and sorted so the same task always assembles the same context.
+    """
+    texts = [c.get(key) for c in m.get("done_criteria") or [] if isinstance(c, dict)
+             for key in ("artifact", "check", "expected")]
+    design = m.get("design")
+    if isinstance(design, str):
+        texts.append(design)
+    elif isinstance(design, dict):
+        texts += [v for v in design.values() if isinstance(v, str)]
+    found = set()
+    for value in texts:
+        if not isinstance(value, str):
+            continue
+        for token in CITATION.findall(value):
+            path = touchpoint_path(token)
+            parts = PurePosixPath(path).parts
+            if path and ".." not in parts and ".git" not in parts and not PurePosixPath(path).is_absolute():
+                found.add(path)
+    return sorted(found)[:CITATION_MAX]
+
+
 def line_excerpt(content, raw, limit=20):
     """A numbered excerpt of the lines a ``path:start-end`` touchpoint names. A mutation declaration must
     reproduce its preimage byte-for-byte, so echoing the declared lines back (whitespace included) lets the
@@ -702,8 +738,11 @@ class Worker:
     def sources(self, tree, m):
         raw = set(m.get("touchpoints", [])) | set(m.get("source_paths", [])) | {
             g.get("path") for g in m.get("impl", {}).get("guards", []) if isinstance(g, dict) and g.get("path")}
+        # A cited criterion body joins the touchpoints, so a criterion naming a file outside the change's
+        # touchpoints is still judgeable; the citation set is capped at 40 and the walk is sorted, so the
+        # assembled context is deterministic.
         out = {}
-        for entry in raw:
+        for entry in sorted(raw | set(citation_paths(m)), key=str):
             path = self.normalize_touchpoint(entry)
             fp = tree / path
             if path and fp.is_file() and not fp.is_symlink():
