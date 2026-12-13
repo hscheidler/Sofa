@@ -179,8 +179,8 @@ class CancelTests(unittest.TestCase):
 class ProveGuardsTests(unittest.TestCase):
     def test_a_pending_guard_is_proved_when_its_mutation_still_applies(self):
         # A guard that was red before implementation declares its mutation against code implement rewrote. A
-        # mutation that no longer applies is skipped (the feature passing the case proves it), but one that STILL
-        # applies must be proven and recorded: a reviewer needs the machine-readable proof to see it is a sensor.
+        # stale old is rejected before any worktree and reaches the caller's rejected list instead of the
+        # proofs; a mutation that still applies is proven and keeps its record in the proofs.
         w = worker()
         w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
             {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
@@ -188,22 +188,93 @@ class ProveGuardsTests(unittest.TestCase):
 
         def fake(tree, g, unit):
             proved.append(g["case"])
-            stale = g["case"].endswith("test_stale")
-            return {"case": g["case"], "proof": "fail" if stale else "pass",
-                    "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous"
-                    if stale else "the guard case failed under the mutation"}
+            if g["case"].endswith("test_stale"):
+                return {"case": g["case"], "proof": "rejected", "reason": "stale-old",
+                        "path": "src/sofa/implement.py", "head_excerpt": "1: def prove_guard"}
+            return {"case": g["case"], "proof": "pass",
+                    "detail": "the guard case failed under the mutation"}
         w.prove_guard = fake
+        rejected = []
         m = {"impl": {"guards": [{"case": "tests.t.Guard.test_stale"},
                                  {"case": "tests.t.Guard.test_applies"},
                                  {"case": "tests.t.Guard.test_green"}],
                       "pending_guard_cases": ["test_stale", "test_applies"]}}
-        out = w.prove_guards(".", m)
-        # every guard is attempted, including the pending ones; the stale pending guard is dropped, the rest keep
-        # their record.
+        out = w.prove_guards(".", m, rejected)
+        # every guard is attempted, including the pending ones; the rejected stale old reaches the caller's
+        # rejected list, the rest keep their record in the proofs.
         self.assertEqual(proved, ["tests.t.Guard.test_stale", "tests.t.Guard.test_applies",
                                   "tests.t.Guard.test_green"])
         self.assertEqual([p["case"] for p in out],
                          ["tests.t.Guard.test_applies", "tests.t.Guard.test_green"])
+        self.assertEqual([r["case"] for r in rejected], ["tests.t.Guard.test_stale"])
+        self.assertEqual(rejected[0]["reason"], "stale-old")
+
+    def test_stale_mutation_old_is_rejected_before_worktree(self):
+        # C1: a guard whose mutation.old is absent from the tree is rejected before any worktree is created
+        # and before any check runs. The record carries proof='rejected', reason='stale-old', the mutation's
+        # path and a head_excerpt hint; it reaches the caller's rejected list and stays out of the proofs.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "src").mkdir()
+        (tree / "src" / "implement.py").write_text("def prove_guard(self, tree, guard, unit):\n    return 1\n",
+                                                   encoding="utf-8")
+        touched = []
+        w.git = lambda *a, **k: touched.append(a) or "0" * 40
+        guard = {"criterion": "C1", "case": "tests.t.Guard.test_stale",
+                 "mutation": {"path": "src/sofa/implement.py", "old": "STALE OLD PREIMAGE", "new": "x"}}
+        rejected = []
+        out = w.prove_guards(tree, {"impl": {"guards": [guard]}}, rejected)
+        self.assertEqual(touched, [])                       # no worktree add, no check run
+        self.assertEqual([p["case"] for p in out], [])      # absent from the returned proofs list
+        self.assertEqual([r["case"] for r in rejected], ["tests.t.Guard.test_stale"])
+        record = rejected[0]
+        self.assertEqual(record["proof"], "rejected")
+        self.assertEqual(record["reason"], "stale-old")
+        self.assertEqual(record["criterion"], "C1")
+        self.assertEqual(record["path"], "src/sofa/implement.py")
+        self.assertTrue(record["head_excerpt"].startswith("1: "))
+        self.assertIn("def prove_guard", record["head_excerpt"])
+
+
+class MutationOccursTests(unittest.TestCase):
+    """C3: mutation_occurs reads tree/path text; True only for the exact old substring."""
+
+    def _tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name)
+
+    def test_mutation_occurs_true_at_head(self):
+        from sofa.implement import mutation_occurs
+        tree = self._tree()
+        (tree / "src" / "sofa").mkdir(parents=True)
+        (tree / "src" / "sofa" / "implement.py").write_text("def prove_guard():\n    return 1\n",
+                                                            encoding="utf-8")
+        self.assertTrue(mutation_occurs(tree, "src/sofa/implement.py", "    return 1\n"))
+
+    def test_mutation_occurs_false_when_absent(self):
+        from sofa.implement import mutation_occurs
+        tree = self._tree()
+        (tree / "src").mkdir()
+        (tree / "src" / "implement.py").write_text("a = 1\n", encoding="utf-8")
+        self.assertFalse(mutation_occurs(tree, "src/implement.py", "return 2"))
+
+    def test_mutation_occurs_false_for_symlink(self):
+        from sofa.implement import mutation_occurs
+        tree = self._tree()
+        (tree / "src").mkdir()
+        (tree / "real.py").write_text("target = 1\n", encoding="utf-8")
+        (tree / "src" / "link.py").symlink_to(tree / "real.py")
+        # The link's target holds the old, so following the link would answer True.
+        self.assertFalse(mutation_occurs(tree, "src/link.py", "target = 1"))
+
+    def test_mutation_occurs_false_for_missing_file(self):
+        from sofa.implement import mutation_occurs
+        self.assertFalse(mutation_occurs(self._tree(), "src/absent.py", "x"))
 
 
 class StepTests(unittest.TestCase):
