@@ -1,5 +1,6 @@
 """Ottoman: the git-plain-files tracker."""
 
+import hashlib
 import json
 import os
 import tempfile
@@ -161,6 +162,34 @@ class TrackerTests(unittest.TestCase):
         issue = self.tracker.create(title="t")
         (self.tracker.issues / f"{issue['id']}.state.json").unlink()
         self.assertTrue(any(issue["id"] in problem for problem in self.tracker.reconcile()))
+
+    def test_reconcile_returns_a_list_of_strings(self):
+        self.tracker.create(title="t")
+        report = self.tracker.reconcile()
+        self.assertIsInstance(report, list)
+        self.assertTrue(all(isinstance(row, str) for row in report))
+
+    def test_writes_record_content_hashes(self):
+        issue = self.tracker.create(title="t", body="b")
+        self.tracker.update(issue["id"], set={"priority": 1})
+        master = (self.tracker.issues / f"{issue['id']}.md").read_bytes()
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        state_bytes = state_path.read_bytes()
+        updated = self.tracker.history(issue["id"])[-1]
+        self.assertEqual(updated["master_sha256"],
+                         hashlib.sha256(master).hexdigest())
+        self.assertEqual(updated["state_sha256"],
+                         hashlib.sha256(state_bytes).hexdigest())
+        self.assertEqual(json.loads(state_bytes)["master_sha256"],
+                         hashlib.sha256(master).hexdigest())
+
+    def test_a_state_without_hashes_still_reads(self):
+        issue = self.tracker.create(title="t")
+        path = self.tracker.issues / f"{issue['id']}.state.json"
+        state = json.loads(path.read_text(encoding="utf-8"))
+        state.pop("master_sha256", None)
+        path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
 
 
 if __name__ == "__main__":
