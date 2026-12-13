@@ -82,7 +82,7 @@ def local_origin(url):
     return url.rstrip("/")
 
 
-def local_json(url, headers, data, timeout, *, on_response=None):
+def local_json(url, headers, data, timeout, *, on_response=None, allow_empty=False):
     request = Request(url, headers={"Content-Type": "application/json", **headers},
                       data=json.dumps(data).encode() if data is not None else None)
     try:
@@ -91,8 +91,11 @@ def local_json(url, headers, data, timeout, *, on_response=None):
             if on_response:
                 on_response(response.status, raw)
             # An empty or non-JSON body is an upstream fault, not a parse bug to surface as a bare JSONDecodeError:
-            # name it so a retry is the obvious response and callers can classify it.
+            # name it so a retry is the obvious response and callers can classify it. A caller that expects no body
+            # on success (the forge merge API answers 200 with an empty body) opts in with allow_empty.
             if not raw:
+                if allow_empty:
+                    return {}, response.headers
                 raise Refused(f"empty response from {url} (HTTP {response.status})")
             try:
                 return json.loads(raw), response.headers

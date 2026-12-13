@@ -53,10 +53,10 @@ class Recording:
         return self.response
 
 
-def local_json_with(body, status=200):
+def local_json_with(body, status=200, **kw):
     opener = Recording(FakeResponse(status, body))
     with patch.object(gateway, "build_opener", lambda *a, **k: opener):
-        return gateway.local_json("http://127.0.0.1:1/x", {}, None, 5)
+        return gateway.local_json("http://127.0.0.1:1/x", {}, None, 5, **kw)
 
 
 class GatewayLocalJsonTests(unittest.TestCase):
@@ -64,6 +64,12 @@ class GatewayLocalJsonTests(unittest.TestCase):
         with self.assertRaises(Refused) as caught:
             local_json_with(b"")
         self.assertIn("empty response", str(caught.exception))
+
+    def test_an_empty_200_is_accepted_when_the_caller_opts_in(self):
+        # The forge merge API answers 200 with an empty body on success, so that caller opts in; every other
+        # caller still treats an empty body as a named refusal.
+        data, _headers = local_json_with(b"", allow_empty=True)
+        self.assertEqual(data, {})
 
     def test_non_json_body_is_a_named_refusal(self):
         with self.assertRaises(Refused) as caught:
