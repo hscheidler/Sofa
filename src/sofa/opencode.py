@@ -149,6 +149,10 @@ def run_turn(*, cwd: Path, home: Path, session: str, model: str, base_url: str,
                                                 if max_output_tokens is not None else {})}},
         }},
         "model": full_model, "small_model": full_model,
+        # One-prompt turn: every tool denied, compaction off. A tool round or
+        # an automatic context compaction here would consume the metered turn
+        # before the single JSON answer; these literals are pinned by
+        # tests/sofa/test_context_management_guard.py and must not change.
         "snapshot": False, "share": "disabled", "permission": {"*": "deny"},
         "compaction": {"auto": False},
         "agent": {"title": {"disable": True}, "summary": {"disable": True}},
