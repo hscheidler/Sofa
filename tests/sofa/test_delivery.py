@@ -5,8 +5,10 @@ from pathlib import Path
 
 from sofa.baseline import CRC_BLOB, CRC_CASE, CRC_PATH, CRC_REASON, allowed_crc_skip
 from sofa.candidate_checks import COMMANDS, checks_pass
-from sofa.delivery import check_verification, review_result
-from diwan import Refused
+from unittest import mock
+
+from sofa.delivery import Delivery, check_verification, review_result
+from diwan import CorrectionLimit, Refused
 
 
 class CandidateEvidence(unittest.TestCase):
@@ -58,3 +60,65 @@ class CandidateEvidence(unittest.TestCase):
         for bad in ({"integrity": "sensors-intact"}, {"criteria": []}, {}):
             with self.subTest(bad=bad), self.assertRaises(Refused):
                 check_verification(bad, {"a"})
+
+
+class RecordingStore:
+    def __init__(self):
+        self.updates = []
+
+    def update(self, *args, **kwargs):
+        self.updates.append((args, kwargs))
+
+
+class CountingLedger:
+    """The ledger's correction accounting: a round past the cap raises CorrectionLimit."""
+
+    def __init__(self, cap):
+        self.cap = cap
+        self.calls = []
+
+    def correction(self, item, round_, cap):
+        self.calls.append((item, round_, cap))
+        if round_ > cap:
+            raise CorrectionLimit()
+
+
+class DeliveryCorrectionPolicy(unittest.TestCase):
+    """c10-delivery-loop: a correction past the risk verify_rounds_max still parks at the cap, the round
+    counter never resets, and a retryable correction returns the loop to implement."""
+
+    def _delivery(self, tmp, cap):
+        instance = Delivery.__new__(Delivery)
+        instance.state = Path(tmp)
+        instance.actor = "sofa-delivery"
+        instance.store = RecordingStore()
+        instance.ledger = CountingLedger(cap)
+        return instance
+
+    @staticmethod
+    def _task(cap, round_):
+        return {"id": "sofa-test-loop", "metadata": {"sofa": {
+            "delivery": {"round": round_, "cap": cap, "head": "a" * 40, "history": []}}}}
+
+    def test_correction_cap_parks_at_risk_rounds_and_counter_never_resets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            delivery = self._delivery(tmp, 2)
+            task = self._task(2, 0)
+            with mock.patch("sofa.delivery.persist") as persist:
+                with mock.patch("sofa.delivery.cursor_labels", return_value=set()):
+                    Delivery.correct(delivery, task, "check-build", "unit failure")
+                    m = task["metadata"]["sofa"]
+                    self.assertEqual(m["next_step"], "implement")
+                    self.assertEqual(m["delivery"]["round"], 1)
+                    self.assertEqual(delivery.ledger.calls, [("sofa-test-loop", "1", 2)])
+                    Delivery.correct(delivery, task, "check-build", "unit failure")
+                    self.assertEqual(m["delivery"]["round"], 2)
+                    Delivery.correct(delivery, task, "check-build", "unit failure")
+                    self.assertEqual(m["next_step"], "parked")
+                    self.assertIn("Correction limit 2", m["park_reason"])
+                    self.assertEqual(m["delivery"]["round"], 2)
+                    self.assertEqual(delivery.ledger.calls[-1], ("sofa-test-loop", "3", 2))
+                    parked = [call for call in persist.call_args_list
+                              if "sofa:q-failed-work" in (call.kwargs.get("add") or [])]
+                    self.assertEqual(len(parked), 1)
+                    self.assertEqual(persist.call_count, 3)
