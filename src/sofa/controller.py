@@ -25,8 +25,8 @@ from .activity import activity, controller_log, log_path, new_step_log, prepare_
 from .storage import StoreError
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, project_models,
-                             read_json, selection, state_dir, write_json)
+from .project_config import (WORKFLOWS, gateway_linger_model, gateway_providers, ledger_path, load_workflow,
+                             local_file, project_models, read_json, selection, state_dir, write_json)
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -677,8 +677,12 @@ class Controller:
             ledger.exhaust_model(model, reset, reason)
             seconds = max(seconds, reset - time.time())
         if hold:
-            # A killed step's request may still occupy the model's single slot at the gateway. Persist the window
-            # so a relaunched controller also waits instead of claiming into the busy slot.
+            # A killed step's request can still be in flight at the gateway. A single-slot route stays blocked by
+            # it until that request times out, so hold the model for the route's request timeout (persisted, so a
+            # relaunched controller also waits) instead of a fixed minute — a shorter window releases the slot
+            # into a request still running and takes the 429. A multi-slot route keeps its other slots free, so a
+            # short window is enough.
+            seconds = max(seconds, gateway_linger_model(model))
             ledger.hold_model(model, int(time.time() + seconds), reason)
         with self.lock:
             self.unavailable[model] = (time.monotonic()+seconds, reason)

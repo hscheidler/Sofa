@@ -230,8 +230,9 @@ def answer_schema(bundle):
     """A strict JSON schema for a step's final answer: the step's own keys plus the common
     retrospective and hand-over blocks. Constraining the final answer to a schema stops a model that
     would otherwise emit tool-call markup or echo the response-format object as its text."""
-    def obj(properties):
-        return dict(type="object", properties=properties, required=list(properties), additionalProperties=False)
+    def obj(properties, optional=()):
+        return dict(type="object", properties=properties,
+                    required=[k for k in properties if k not in optional], additionalProperties=False)
 
     string = {"type": "string"}
     policy = bundle.get("policy") or {}
@@ -249,7 +250,7 @@ def answer_schema(bundle):
         "disposition": enum("disposition"),
         "value": string, "basis": string, "rollback": string,
         "performance_only": {"type": "boolean"}, "scope_changes_cost": {"type": "boolean"},
-        "measurement": string, "question": string})
+        "measurement": string, "question": string}, optional=("question",))
     # Maintenance (refactoring/ktlo) and diagnostic work has indirect customer value only, so its impact
     # rating is fixed rather than chosen; a constrained model cannot spend a turn on a rejected value.
     indirect = {**assessment, "properties": {**assessment["properties"],

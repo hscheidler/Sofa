@@ -101,11 +101,14 @@ def safe_path(path):
     return path
 
 
-def apply_edits(files, edits, *, allow_new=True):
+def apply_edits(files, edits, *, allow_new=True, allow_ambiguous=False):
     """Apply the model's exact-substring edits to a {path: content} map and return the result.
 
     Pure: the caller supplies the current contents of the files the edits touch. An empty ``old`` creates a new
-    file; any other ``old`` must appear exactly once in the supplied content."""
+    file; any other ``old`` must appear exactly once in the supplied content — except a mutation
+    (``allow_ambiguous``), where ``old`` may repeat and every occurrence is replaced: a deliberate wrong change
+    is well defined for a token the source uses more than once, and the mutation proof still checks the guard
+    fails under it."""
     out = dict(files)
     for edit in edits:
         need(isinstance(edit, dict), "edit must be an object")
@@ -121,9 +124,10 @@ def apply_edits(files, edits, *, allow_new=True):
                 continue
             out[path] = new
         else:
-            need(out.get(path) is not None and out[path].count(old) == 1,
+            count = out[path].count(old) if out.get(path) is not None else 0
+            need(count >= 1 and (count == 1 or allow_ambiguous),
                  "edit preimage is missing or ambiguous: " + path)
-            out[path] = out[path].replace(old, new, 1)
+            out[path] = out[path].replace(old, new, -1 if allow_ambiguous else 1)
         need(not SECRET.search(new), "possible secret in model edit: " + path)
     return out
 
@@ -510,14 +514,15 @@ class Worker:
         tree = (m.get("impl") or {}).get("tree")
         return bool(tree) and Path(tree).is_dir()
 
-    def write(self, tree, edits):
+    def write(self, tree, edits, *, allow_ambiguous=False):
         existing = {}
         for edit in edits:
             path = safe_path(edit["path"])
             fp = tree / path
             if path not in existing:
                 existing[path] = fp.read_text(encoding="utf-8") if fp.is_file() and not fp.is_symlink() else None
-        updated = apply_edits({p: c for p, c in existing.items() if c is not None}, edits)
+        updated = apply_edits({p: c for p, c in existing.items() if c is not None}, edits,
+                              allow_ambiguous=allow_ambiguous)
         for path in {safe_path(e["path"]) for e in edits}:
             fp = tree / path
             fp.parent.mkdir(parents=True, exist_ok=True)
@@ -588,7 +593,9 @@ class Worker:
             self.git(self.repo, "worktree", "add", "--quiet", "--detach", str(scratch),
                      self.git(tree, "rev-parse", "HEAD"))
             try:
-                self.write(scratch, [mutation])
+                # A mutation is a deliberate wrong change: an `old` the source uses more than once (e.g. an env
+                # var set on one line and read on another) is still well defined, so replace every occurrence.
+                self.write(scratch, [mutation], allow_ambiguous=True)
             except Refused as exc:
                 detail = "the declared mutation did not apply: " + str(exc)[:200]
                 hint = self.mutation_hint(tree, guard, mutation)
@@ -845,7 +852,10 @@ class Worker:
                 # A failing case that the protection step added belongs to that step: the implementer may not
                 # edit a sensor, so send the correction there instead of burning its turns on a test it cannot fix.
                 failures = {name for check in report["checks"] for name in (check.get("failures") or [])}
-                routed = bool(failures & guard_cases(m))
+                # A guard that errors on its own definition (a NameError/SyntaxError in the guard code) is the
+                # protection step's bug; a guard that fails its assertion — or errors on missing production code
+                # — is a contract the implementer must satisfy by changing production, not a sensor to rewrite.
+                routed = bool(failures & guard_cases(m)) and self.broken_guard(report)
                 if not routed:
                     changed = self.changed_test_modules(tree, impl.get("base"))
                     routed = any(c.split(".")[0] in changed and c.split(".")[-1] in failures
@@ -1058,11 +1068,22 @@ class Worker:
         return limit if isinstance(limit, int) and limit > 0 else CORRECTION_DEFAULT
 
     def diagnostics(self, report):
+        """The actionable lines of the first failing check: the failing case and its assertion or diagnostic, so
+        a correction round can act on it instead of reading a bare traceback header."""
         for check in report.get("checks", []):
             if not check.get("passed"):
-                first = (check.get("diagnostics") or ["no diagnostic"])[0]
-                return f"{check['name']}: {first}"[:300]
+                lines = check.get("diagnostics") or ["no diagnostic"]
+                return (check["name"] + ": " + " | ".join(lines[:3]))[:400]
         return "no diagnostic"
+
+    @staticmethod
+    def broken_guard(report):
+        """Whether a failing check shows a guard whose own code is broken — a definition error — rather than a
+        contract the change must meet. A definition error is the protection step's to fix; an assertion the
+        implementer satisfies by changing production."""
+        joined = " ".join(line for check in report.get("checks", [])
+                          for line in (check.get("diagnostics") or []))
+        return bool(re.search(r"\b(NameError|SyntaxError|IndentationError|ImportError)\b", joined))
 
     def verification_failures(self, out):
         """An explicit, actionable summary of what verify-done did not pass — each non-pass criterion with its
