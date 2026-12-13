@@ -1,8 +1,9 @@
 """Regression guards for the request contract of gateway._completion.
 
 Pinned before research-context compaction is added before
-ledger.begin_request: the caller's first message stays byte-identical in
-every request, requests that fit the route context are sent verbatim with
+ledger.begin_request: the caller's messages — including the work item —
+stay byte-identical in every request, requests that fit the route context
+are sent verbatim with
 exactly the documented per-round additions, request-admission refusals open
 no request and run no inference, and every tool result is recorded under the
 request id that produced it. Every case must stay green through the
@@ -190,21 +191,28 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertIn("sofa-guard-probe", blurb[0]["content"])
         self.assertIn(result["request"], blurb[0]["content"])
 
-    def test_post_compaction_over_threshold_refuses_before_the_next_request(self):
+    def test_post_compaction_over_threshold_shrinks_the_retained_round(self):
+        # When compaction still exceeds the route window, the oversized latest tool result is truncated so the
+        # request is admitted under the window; no request is ever sent over it, and the caller's message stays.
         small = {"command": "echo small", "exit_status": 0, "output": "small"}
         huge = {"command": "echo huge", "exit_status": 0, "output": "x" * 20000}
         with mock.patch("sofa.research.inspect", side_effect=[(small, False)] * 3):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] + 256 + 100
-        with mock.patch("sofa.research.inspect", side_effect=[(small, False), (huge, False)]):
+            context = ledger.requests[1]["bound"] + 256 + 8000
+        with mock.patch("sofa.research.inspect",
+                        side_effect=[(small, False), (huge, False), (small, True)]):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
-            with self.assertRaisesRegex(Refused, "context threshold reached"):
-                self.start_step(original, ledger, gateway, events, route)
-        self.assertEqual(2, len(gateway.calls))
-        self.assertEqual(2, len(ledger.requests))
+            self.start_step(original, ledger, gateway, events, route)
+        for request in ledger.requests:
+            self.assertLessEqual(request["bound"] + 256, context)
+        for call in gateway.calls:
+            self.assertEqual(original[0], call["messages"][0])
+        huge_round = [m for m in gateway.calls[2]["messages"] if m.get("role") == "tool"]
+        self.assertTrue(huge_round)
+        self.assertTrue(all(json.loads(m["content"])["truncated"] for m in huge_round))
 
     def test_protected_prompt_over_threshold_refuses_before_request(self):
         original, ledger, gateway, events, route = self.prepare(2, 100, [final_round()])
@@ -267,6 +275,57 @@ class GatewayContextContractTests(unittest.TestCase):
         instructions = [m for m in second if m.get("role") == "user"
                         and m["content"].startswith("Before answering")]
         self.assertEqual(1, len(instructions))
+
+    def test_compaction_keeps_the_callers_work_item_verbatim(self):
+        # The work item is the caller's second message (after the harness system prompt); a long research run
+        # must never compact it away, or the model answers about nothing and reports the item as missing.
+        item = {"role": "user", "content": "Work item data:\nAdd process triggers (requirement 5)."}
+        messages = [{"role": "system", "content": "You are a coding agent."}, item,
+                    {"role": "user", "content": "Before answering, inspect the relevant source"}]
+        for cid in ("c1", "c2"):
+            messages.append({"role": "assistant", "content": "", "tool_calls": [
+                {"id": cid, "type": "function",
+                 "function": {"name": "inspect_source", "arguments": json.dumps({"command": "echo " + cid})}}]})
+            messages.append({"role": "tool", "tool_call_id": cid,
+                             "content": json.dumps({"command": "echo " + cid, "exit_status": 0, "output": cid})})
+        messages.append({"role": "user", "content": "Time left in this step: 100 seconds. "})
+        requests = {"c1": "req-0", "c2": "req-1", "c3": "req-2"}
+        first = compact_research(messages, requests)
+        kept = [m for m in first if m.get("role") == "user"
+                and m["content"].startswith("Work item data:")]
+        self.assertEqual([item], kept)
+        # A second compaction (a later round) still keeps exactly one work item and one instruction message.
+        later = [*first,
+                 {"role": "assistant", "content": "", "tool_calls": [
+                     {"id": "c3", "type": "function",
+                      "function": {"name": "inspect_source", "arguments": json.dumps({"command": "echo c3"})}}]},
+                 {"role": "tool", "tool_call_id": "c3",
+                  "content": json.dumps({"command": "echo c3", "exit_status": 0, "output": "c3"})},
+                 {"role": "user", "content": "Time left in this step: 90 seconds. "}]
+        second = compact_research(later, requests)
+        self.assertEqual([item], [m for m in second if m.get("role") == "user"
+                                  and m["content"].startswith("Work item data:")])
+        self.assertEqual(1, len([m for m in second if m.get("role") == "user"
+                                 and m["content"].startswith("Before answering")]))
+        self.assertEqual(1, len([m for m in second if m.get("role") == "user"
+                                 and m["content"].startswith("Compacted earlier research:")]))
+
+    def test_compaction_keeps_a_corrective_reask(self):
+        messages = [{"role": "user", "content": "grade this work item"},
+                    {"role": "user", "content": "Before answering, inspect the relevant source"}]
+        for cid in ("c1", "c2"):
+            messages.append({"role": "assistant", "content": "", "tool_calls": [
+                {"id": cid, "type": "function",
+                 "function": {"name": "inspect_source", "arguments": json.dumps({"command": "echo " + cid})}}]})
+            messages.append({"role": "tool", "tool_call_id": cid,
+                             "content": json.dumps({"command": "echo " + cid, "exit_status": 0, "output": cid})})
+        messages.append({"role": "user", "content": "Time left in this step: 100 seconds. "})
+        corrective = {"role": "user", "content": "Your last reply was rejected: invalid retrospective.cheaper."}
+        messages.append(corrective)
+        messages.append({"role": "user", "content": "Time left in this step: 90 seconds. "})
+        compacted = compact_research(messages, {"c1": "req-0", "c2": "req-1"})
+        self.assertLess(len(compacted), len(messages))
+        self.assertIn(corrective, compacted)
 
     def test_compacted_run_records_one_compacted_event_and_stays_one_settled_run(self):
         # C5: one context.compacted event per compaction, through the same

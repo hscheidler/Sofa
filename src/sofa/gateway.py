@@ -289,12 +289,13 @@ def _user_text(message):
 def compact_research(messages, tool_requests, limit=400):
     """Replace completed research rounds with one cumulative user blurb.
 
-    Keeps the caller's first message, the standing research instructions, the
-    latest timing message and the latest tool-call round with its results, so the
-    model keeps the tool-usage and tool-output-is-data guidance and can continue
-    from evidence it just obtained. Lines carried by an earlier blurb are kept,
-    so repeated compactions accumulate rather than slide. Returns messages
-    unchanged when no completed round exists.
+    Every message the caller supplied — the system prompt, the skill and above all the work item — and the
+    standing research instructions are kept verbatim, followed by one cumulative blurb of the summarised
+    rounds, the latest tool-call round with its results and the latest timing message. Keeping the work item
+    matters: an earlier version kept only the caller's first message, so a long research run dropped the item
+    it was answering about and the model replied that the item was missing. Lines carried by an earlier blurb
+    are kept, so repeated compactions accumulate rather than slide. Returns messages unchanged when no
+    completed round exists.
     """
     latest_round = None
     for i in range(len(messages) - 1, 0, -1):
@@ -305,18 +306,23 @@ def compact_research(messages, tool_requests, limit=400):
     if latest_round is None:
         return messages
     latest_ids = {call.get("id") for call in messages[latest_round]["tool_calls"] if isinstance(call, dict)}
-    kept = {0, latest_round}
+    # The caller's messages end at the research instructions, which _completion appends right after them; keep
+    # that whole head so the work item survives every compaction.
+    entry = next((i for i in range(1, len(messages))
+                  if _user_text(messages[i]).startswith(RESEARCH_INSTRUCTIONS)), None)
+    head = list(range(0, entry + 1)) if entry is not None else [0]
+    trailing = {latest_round}
     for i in range(latest_round + 1, len(messages)):
         message = messages[i]
         if message.get("role") == "tool" and message.get("tool_call_id") in latest_ids:
-            kept.add(i)
+            trailing.add(i)
+        elif message.get("role") == "user" and not _user_text(message).startswith("Time left in this step"):
+            # A corrective re-ask ("your last reply was rejected …") must reach the next request too.
+            trailing.add(i)
     for i in range(len(messages) - 1, 0, -1):
         if _user_text(messages[i]).startswith("Time left in this step"):
-            kept.add(i)
+            trailing.add(i)
             break
-    for i in range(1, len(messages)):
-        if _user_text(messages[i]).startswith(RESEARCH_INSTRUCTIONS):
-            kept.add(i)
     lines = []
     for i in range(1, latest_round):
         message = messages[i]
@@ -333,8 +339,9 @@ def compact_research(messages, tool_requests, limit=400):
             lines.append(_tool_summary(call, result, tool_requests.get(cid, "unknown"), limit))
     if not lines:
         return messages
-    compacted = [messages[0], {"role": "user", "content": COMPACTED_HEADER + "\n" + "\n".join(lines)}]
-    compacted.extend(messages[i] for i in range(1, len(messages)) if i in kept)
+    compacted = [messages[i] for i in head]
+    compacted.append({"role": "user", "content": COMPACTED_HEADER + "\n" + "\n".join(lines)})
+    compacted.extend(messages[i] for i in range(1, len(messages)) if i in trailing)
     return compacted
 
 
@@ -355,6 +362,44 @@ def _drop_oldest_blurb_line(messages):
         trimmed[i] = {"role": "user", "content": "\n".join([lines[0], *lines[2:]])}
         return trimmed
     return None
+
+
+def _shrink_latest_round(messages, limit=2048):
+    """Cut the retained round's tool results down to `limit` bytes each so the request fits the route.
+
+    Keeping the work item and the latest round are both deliberate; when the round's own evidence is what
+    pushes the request past the route window, keep the round and its structure but truncate the oversized
+    result text (with a marker) rather than dropping the item or sending an over-window request. Returns a new
+    list, or None when no retained tool result was oversized.
+    """
+    latest = None
+    for i in range(len(messages) - 1, 0, -1):
+        message = messages[i]
+        if message.get("role") == "assistant" and message.get("tool_calls"):
+            latest = i
+            break
+    if latest is None:
+        return None
+    ids = {call.get("id") for call in messages[latest]["tool_calls"] if isinstance(call, dict)}
+    changed = False
+    out = list(messages)
+    for j in range(latest + 1, len(out)):
+        message = out[j]
+        content = message.get("content")
+        if (message.get("role") != "tool" or message.get("tool_call_id") not in ids
+                or not isinstance(content, str) or len(content) <= limit):
+            continue
+        try:
+            value = json.loads(content)
+        except ValueError:
+            value = None
+        if isinstance(value, dict) and isinstance(value.get("output"), str):
+            out[j] = {**message, "content": json.dumps({**value, "output": value["output"][:limit],
+                                                        "truncated": True})}
+        else:
+            out[j] = {**message, "content": content[:limit] + "\n…[result truncated to fit the route context]"}
+        changed = True
+    return out if changed else None
 
 
 def _shape(schema):
@@ -424,7 +469,7 @@ def answer_problem(content, schema):
 
 
 def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0,
-                tracker=None, memory=None, schema=None):
+                tracker=None, memory=None, schema=None, validate=None):
     from .research import INSPECT, MEMORY, SEARCH, inspect, memory_call, search
     tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else [])]
     researching = source is not None
@@ -447,6 +492,8 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             "Before answering, inspect the relevant source and tests with the inspect_source function. "
             "/source is already a checkout of the work item's revision, so files there are as the item saw them, "
             "and read-only git commands (log, blame, show, grep, ls-files) work there for history. "
+            "The checkout's HEAD is only the repository's latest commit, not the work item: never infer which "
+            "item you are doing from the commit log — it is the item described in this message. "
             "When the item names its own sofa/task-* branch, that branch is available as origin/<branch>: diff it "
             "against the revision (git diff origin/<branch>) to see exactly what the branch changed. "
             + ("The issue tracker is not in /source: use the search_issues function to look for other open issues "
@@ -497,9 +544,13 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
                 if bound + (output or 0) <= threshold:
                     break
                 trimmed = _drop_oldest_blurb_line(messages)
-                if trimmed is None:
+                if trimmed is not None:
+                    messages = trimmed
+                    continue
+                shrunk = _shrink_latest_round(messages)
+                if shrunk is None:
                     raise Refused("context threshold reached")
-                messages = trimmed
+                messages = shrunk
             if record:
                 # Compaction stays inside the run it serves: the step settles the same ledger run, and the
                 # repeated-waste report keys on failed runs only, so a compacted run is never called waste.
@@ -527,10 +578,18 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
         if not researching:
             if choice.get("finish_reason") != "stop":
                 raise Refused("provider did not return a single complete response")
-            corrective = answer_problem(choice["message"].get("content"), schema) if corrective_left else None
+            content = choice["message"].get("content")
+            # A leaked tool call, a wrong-shaped object or a rejected field is a formatting slip the model can fix
+            # from the same research context: name it and ask again rather than fail the step.
+            corrective = answer_problem(content, schema) if corrective_left else None
+            if corrective is None and corrective_left and validate is not None and isinstance(content, str):
+                # The step's own validator catches what the shape check cannot (a nested enum, a blank field):
+                # run it here, in the research context, so the re-ask does not lose the gathered evidence.
+                try:
+                    validate(content)
+                except ValueError as exc:
+                    corrective = f"Your last reply was rejected: {exc}. Return the whole answer again."
             if corrective:
-                # A leaked tool call, or a JSON object without the step's keys, is a formatting slip the model can
-                # fix from the same research context: name it and ask again rather than fail the step.
                 corrective_left -= 1
                 messages = [*messages, {"role": "user", "content": corrective}]
                 continue
@@ -571,7 +630,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
 
 @contextmanager
 def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None, deadline=None, final_reserve=0,
-           tracker=None, memory=None, schema=None):
+           tracker=None, memory=None, schema=None, validate=None):
     """Accept one OpenCode POST. Meter every upstream completion, including research and invalid outputs."""
     path = "/" + secrets.token_hex(32) + "/v1"
     state = {"used": False, "charged": False, "error": None}
@@ -643,7 +702,7 @@ def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None,
                 try:
                     request, tin, tout, reply = _completion(ledger, run, route, gateway, messages, output,
                                                            source, record, state, deadline, final_reserve, tracker,
-                                                           memory, schema)
+                                                           memory, schema, validate)
                 finally:
                     quiet.set()
                     if beat is not None:

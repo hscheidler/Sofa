@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from diwan import Ledger, PROJECT_ACTOR, Refused, identity, units
-from sofa.runner import FIELDS, internal_style, operator_answer_note, result, worktree
+from sofa.runner import (FIELDS, internal_style, operator_answer_note, result, validate_step, worktree)
 
 
 class OperatorAnswerNoteTests(unittest.TestCase):
@@ -391,6 +391,40 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(reply["content"], '{"design": "text", "criteria": []}')
         self.assertEqual(len(calls), 2)
         self.assertTrue(any("wrong value type" in text for text in calls[1]))
+        self.ledger.cancel(run, "end fixture")
+
+    def test_a_rejected_field_is_reasked_via_the_step_validator(self):
+        # The reply had the right keys and types but a nested value the step's validator rejects
+        # (retrospective.cheaper); the loop runs that validator in-context and re-asks with the reason.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        run = self.ledger.admit([{**pin("define-done", routes=[route], iterations=6), "tokens": 100000}])
+        calls = []
+        replies = [("stop", {"content": '{"design": "d", "criteria": []}'}),
+                   ("stop", {"content": '{"design": "d", "criteria": []}'})]
+
+        def infer(request, route, messages, cap, **kwargs):
+            calls.append([m["content"] for m in messages])
+            reason, msg = replies.pop(0)
+            return request, route, 1, 1, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        ran = []
+
+        def validate(text):
+            ran.append(text)
+            if len(ran) == 1:
+                raise ValueError("invalid retrospective.cheaper: expected one of yes, no, unsure")
+            return {"ok": True}
+
+        schema = {"required": ["design", "criteria"],
+                  "properties": {"design": {"type": "string"}, "criteria": {"type": "array"}}}
+        _request, _tin, _tout, reply = _completion(
+            self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Define done."}],
+            None, None, None, {}, time.monotonic() + 60, 0, None, None, schema, validate)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(any("was rejected" in text and "retrospective.cheaper" in text for text in calls[1]))
         self.ledger.cancel(run, "end fixture")
 
     def test_shared_pool_selection_warning_pause_and_reset(self):
@@ -790,14 +824,34 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(ledger.requests_since("fixture:free", started + 86400), 0)
         self.assertEqual(ledger.requests_since("other:free", started - 60), 0)
 
+    def test_a_corrective_allowance_permits_reasks_beyond_the_iterations(self):
+        # A corrective re-ask is another prompt in the same run, not a new iteration: the pin's allowance caps
+        # exactly those extra prompts, so the one-iteration run accepts three requests and refuses the fourth.
+        run = self.ledger.admit([{**pin("classify", iterations=1), "allowance": 2}])
+        for i in range(3):
+            request = self.ledger.begin_request(run, PRIMARY, 12, 8)
+            self.ledger.settle(request, f"local-{i}", PRIMARY, 1, 1)
+        with self.assertRaisesRegex(Refused, "iteration limit"):
+            self.ledger.begin_request(run, PRIMARY, 12, 8)
+
+    def test_the_planning_contract_is_surfaced_for_a_reask(self):
+        # A reply with the right JSON shape but a nested slip the step contract rejects (an empty design) must
+        # come back as a ValueError so the research loop re-asks it, not as a hard failure of the step.
+        pin_ = {"step": "design", "policy": {}}
+        item = {"metadata": {"sofa": {}}}
+        bundle = {"step": "design"}
+        with self.assertRaisesRegex(ValueError, "missing text: design"):
+            validate_step(pin_, item, bundle, {}, json.dumps({**answer(), "design": "  "}))
+        out = validate_step(pin_, item, bundle, {}, json.dumps({**answer(), "design": "Define the trigger graph"}))
+        self.assertEqual(out["design"], "Define the trigger graph")
+
     def test_project_models_validates_daily_requests(self):
         from sofa.project_config import project_models
-        models = dict(planner="local", providers={"openrouter": ["nvidia/nemotron-3-ultra-550b-a55b:free"]},
-                      classifiers=["nvidia/nemotron-3-ultra-550b-a55b:free"],
-                      daily_requests={"nvidia/nemotron-3-ultra-550b-a55b:free": 50})
+        # Extra classifiers must be a zero-price `:free` OpenRouter route, and daily_requests may only name
+        # those. The catalog ships no `:free` route now, so classifiers and daily_requests must be empty here.
+        models = dict(planner="local", providers={"openrouter": ["z-ai/glm-5.3-flash"]})
         self.assertEqual(project_models(Path("."), models), models)
-        for bad in ({"other:free": 50}, {"nvidia/nemotron-3-ultra-550b-a55b:free": 0},
-                    {"nvidia/nemotron-3-ultra-550b-a55b:free": "50"}, ["x"]):
+        for bad in ({"z-ai/glm-5.3-flash": 50}, {"other:free": 50}, ["x"]):
             with self.assertRaisesRegex(ValueError, "daily_requests"):
                 project_models(Path("."), {**models, "daily_requests": bad})
 

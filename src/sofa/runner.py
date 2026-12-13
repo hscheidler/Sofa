@@ -189,7 +189,8 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                        "recent_seconds": duration(settings["recent_closed_window"]),
                        "diagnostic_limit": settings["diagnostic_task_limit"]},
             "routes": [r for rows in settings["copilot_variants"].values() for r in rows] + [strata],
-            "tokens": budget["tokens"], "iterations": band["max_iterations"], "reserve_usd": budget["usd"],
+            "tokens": budget["tokens"], "iterations": band["max_iterations"], "allowance": 2,
+            "reserve_usd": budget["usd"],
             "host_limits": settings["host_limits"], "timeout": duration(settings["step_timeout"])}
 
 
@@ -343,6 +344,24 @@ def result(text, bundle):
     return value
 
 
+def validate_step(pin, item, bundle, context, text):
+    """The step's own contract check for the corrective loop.
+
+    The JSON shape check (`result`) is blind to a nested slip the step contract rejects (an empty task
+    description, an unassessed plan, a diagnostic unrelated to the recorded gaps); the planning contract
+    (`checked_output`) is strict about exactly those. Run both here and surface the planning refusal as a
+    ValueError so the research loop re-asks it in-context instead of failing the step.
+    """
+    value = result(text, bundle)
+    if bundle["step"] != "separate-defects":
+        from .planning import checked_output
+        try:
+            return checked_output(pin, item, value, context)
+        except Refused as exc:
+            raise ValueError(str(exc)) from exc
+    return value
+
+
 def _report_block(block, fields):
     """The single per-field shape rule for the common blocks: blank or non-string becomes 'none'."""
     block = block if isinstance(block, dict) else {}
@@ -452,7 +471,8 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 or not source.get("entry_sha256") or not item["title"] or not item["description"]):
             raise Refused("invalid trusted intake record: " + item["id"])
         candidates.append({**{k: bundle[k] for k in ("queue", "step", "process", "next", "version", "skill",
-                                                      "skill_version", "tokens", "iterations", "source_path")},
+                                                      "skill_version", "tokens", "iterations", "allowance",
+                                                      "source_path")},
                            "reserve_usd": bundle["reserve_usd"] if any(not zero_rate(r) for r in routes) else 0,
                            "priority": item["priority"], "item": item["id"], "family": item["id"],
                            "workspace": hashlib.sha256(item["id"].encode()).hexdigest()[:32],
@@ -561,6 +581,10 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         prompt += operator_answer_note(bundle["step"], (item["metadata"]["sofa"] or {}).get("operator_answer"))
         deadline = time.monotonic() + bundle["timeout"]
         schema = answer_schema(bundle)
+
+        def validate(text):
+            """The step's own contract check, run inside the loop so a slip is re-asked without losing evidence."""
+            return validate_step(pin, item, bundle, context, text)
         for index, route in enumerate(routes):
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
             try:
@@ -572,7 +596,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as source, \
                         bridge(ledger, run, route, alias, gateway, cap, record=record,
                                source=source, deadline=deadline, tracker=tracker_for(context),
-                               memory=memory, schema=schema,
+                               memory=memory, schema=schema, validate=validate,
                                final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
                     text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
                                      session=pin["session"], model=alias, base_url=url, prompt=prompt,
