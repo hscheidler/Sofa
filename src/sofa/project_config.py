@@ -108,6 +108,24 @@ def gateway_linger_model(model):
     return 0
 
 
+def gateway_probe(repo):
+    """(origin, headers) for the shared gateway's own health endpoints, from the approved binding, or None.
+
+    The binding's `base` is the OpenAI-compatible root (`.../v1`); LiteLLM's health endpoints sit at the
+    origin. Used only to read `/health/backlog`, never to spend."""
+    try:
+        op = read_json(local_file(state_dir(repo), "operator.json"))
+    except (OSError, ValueError):
+        return None
+    base = op.get("base")
+    if not isinstance(base, str) or not base:
+        return None
+    stripped = base.rstrip("/")
+    origin = stripped[:-3] if stripped.endswith("/v1") else stripped
+    headers = op.get("gateway_headers")
+    return origin, headers if isinstance(headers, dict) else {}
+
+
 def local_models():
     """Catalog aliases served by the local Strata engine (an `openai/` route), a JSON-grammar server.
 

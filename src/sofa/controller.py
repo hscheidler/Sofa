@@ -23,10 +23,10 @@ from pathlib import Path
 
 from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
 from .storage import StoreError
-from .gateway import next_utc_midnight, reset_in_reason
+from .gateway import in_flight as gateway_in_flight, next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import (WORKFLOWS, gateway_linger_model, gateway_providers, ledger_path, load_workflow,
-                             local_file, project_models, read_json, selection, state_dir, write_json)
+from .project_config import (WORKFLOWS, gateway_linger_model, gateway_probe, gateway_providers, ledger_path,
+                             load_workflow, local_file, project_models, read_json, selection, state_dir, write_json)
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -601,6 +601,10 @@ class Controller:
         self.budget_previous = None   # (remaining_usd, monotonic_read_at) for the depletion rate
         self.budget_blocked = False
         self.budget_diverged = False
+        # Models held because a killed step's request may still occupy their single gateway slot, with the
+        # deadline. A hold is released early once the gateway reports nothing in flight (release_idle_gateway).
+        self.gateway_holds = {}
+        self.gateway_probe = None
         # A previous controller may have been stopped with a step's request still in flight at the gateway.
         # Honour the recorded per-model hold so this one waits instead of claiming into the busy slot.
         try:
@@ -612,6 +616,7 @@ class Controller:
         for model, (until, reason) in held.items():
             if model in models:
                 self.unavailable[model] = (time.monotonic() + until - now, reason)
+                self.gateway_holds[model] = time.monotonic() + until - now
 
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
@@ -706,7 +711,34 @@ class Controller:
             ledger.hold_model(model, int(time.time() + seconds), reason)
         with self.lock:
             self.unavailable[model] = (time.monotonic()+seconds, reason)
+            if hold:
+                self.gateway_holds[model] = time.monotonic()+seconds
         activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))
+
+    def release_idle_gateway(self):
+        """Release a single-slot hold early once the gateway reports nothing in flight.
+
+        LiteLLM exposes no per-deployment "is strata busy" query, so a killed step's hold is set to the route's
+        request timeout — the longest its lingering request can run. ``/health/backlog`` reports the proxy-wide
+        in-flight count; zero proves the lingering request has finished, so the fixed wait is not needed. A
+        positive count says only that some route is busy, so the hold stays."""
+        if not self.gateway_holds:
+            return
+        if self.gateway_probe is None:
+            probe = gateway_probe(self.repo)
+            if probe is None:
+                return   # an unreadable binding: leave the full hold rather than release blind
+            self.gateway_probe = probe
+        origin, headers = self.gateway_probe
+        if gateway_in_flight(origin, headers) != 0:
+            return
+        with self.lock:
+            released = sorted(self.gateway_holds)
+            for model in released:
+                self.gateway_holds.pop(model, None)
+                self.unavailable.pop(model, None)
+        if released:
+            activity("gateway.idle", released=released)
 
     def provider_budget(self):
         """The OpenRouter remaining credit, cached on a cadence predicted from the depletion rate.
@@ -847,6 +879,7 @@ class Controller:
         if self.draining or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
+        self.release_idle_gateway()
         if self.pool_models:
             try:
                 self.enforce_daily_budgets()
