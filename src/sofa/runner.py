@@ -189,7 +189,8 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                        "recent_seconds": duration(settings["recent_closed_window"]),
                        "diagnostic_limit": settings["diagnostic_task_limit"]},
             "routes": [r for rows in settings["copilot_variants"].values() for r in rows] + [strata],
-            "tokens": budget["tokens"], "iterations": band["max_iterations"], "reserve_usd": budget["usd"],
+            "tokens": budget["tokens"], "iterations": band["max_iterations"], "allowance": 2,
+            "reserve_usd": budget["usd"],
             "host_limits": settings["host_limits"], "timeout": duration(settings["step_timeout"])}
 
 
@@ -452,7 +453,8 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 or not source.get("entry_sha256") or not item["title"] or not item["description"]):
             raise Refused("invalid trusted intake record: " + item["id"])
         candidates.append({**{k: bundle[k] for k in ("queue", "step", "process", "next", "version", "skill",
-                                                      "skill_version", "tokens", "iterations", "source_path")},
+                                                      "skill_version", "tokens", "iterations", "allowance",
+                                                      "source_path")},
                            "reserve_usd": bundle["reserve_usd"] if any(not zero_rate(r) for r in routes) else 0,
                            "priority": item["priority"], "item": item["id"], "family": item["id"],
                            "workspace": hashlib.sha256(item["id"].encode()).hexdigest()[:32],

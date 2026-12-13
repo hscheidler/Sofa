@@ -461,6 +461,9 @@ class Ledger:
                 raise Refused("run not admitted or project paused")
             if route not in json.loads(r["pin"])["routes"]:
                 raise Refused("route not pinned")
+            # A corrective re-ask is one more prompt in the same run, not a new iteration of the step. The pin's
+            # allowance caps those extra prompts; every ordinary request still counts against `iterations`.
+            allowance = json.loads(r["pin"]).get("allowance", 0)
             # Options/effort are not a different model for independence purposes.
             for past in db.execute("SELECT step,actual FROM requests JOIN runs ON runs.id=run "
                                    "WHERE family=? AND actual IS NOT NULL", (r["family"],)):
@@ -472,7 +475,7 @@ class Ledger:
                 "SELECT COUNT(*),COUNT(CASE WHEN state='pending' THEN 1 END),"
                 "COALESCE(SUM(input+output),0),COALESCE(SUM(cost),0) FROM requests WHERE run=?", (run,)
             ).fetchone()
-            if pending or count >= r["iterations"]:
+            if pending or count >= r["iterations"] + allowance:
                 raise Refused("pending request or step iteration limit")
             if max_output is None:
                 if not zero_rate(route) or (route["provider"] != "strata" and not classifier_pin(json.loads(r["pin"]))):

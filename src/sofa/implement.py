@@ -414,7 +414,8 @@ class Worker:
                                             self.op.get("verifier_output_usd_per_token", 0)))
         budget = classes[band["budget_class"]]
         pin = dict(item=task["id"], family=task["id"], step=step, process=process, routes=[route],
-                   tokens=budget["tokens"], iterations=band["max_iterations"], reserve_usd=budget["usd"],
+                   tokens=budget["tokens"], iterations=band["max_iterations"], allowance=1,
+                   reserve_usd=budget["usd"],
                    claim_actor=ACTOR, base=context.get("base"), priority=task["priority"],
                    perspective=perspective, step_log=str(self.path))
         run = self.ledger.admit([pin])

@@ -824,6 +824,16 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(ledger.requests_since("fixture:free", started + 86400), 0)
         self.assertEqual(ledger.requests_since("other:free", started - 60), 0)
 
+    def test_a_corrective_allowance_permits_reasks_beyond_the_iterations(self):
+        # A corrective re-ask is another prompt in the same run, not a new iteration: the pin's allowance caps
+        # exactly those extra prompts, so the one-iteration run accepts three requests and refuses the fourth.
+        run = self.ledger.admit([{**pin("classify", iterations=1), "allowance": 2}])
+        for i in range(3):
+            request = self.ledger.begin_request(run, PRIMARY, 12, 8)
+            self.ledger.settle(request, f"local-{i}", PRIMARY, 1, 1)
+        with self.assertRaisesRegex(Refused, "iteration limit"):
+            self.ledger.begin_request(run, PRIMARY, 12, 8)
+
     def test_project_models_validates_daily_requests(self):
         from sofa.project_config import project_models
         # Extra classifiers must be a zero-price `:free` OpenRouter route, and daily_requests may only name
