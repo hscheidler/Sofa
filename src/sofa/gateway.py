@@ -416,6 +416,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
         threshold = route.get("context_tokens")
         if (source is not None and isinstance(threshold, (int, float)) and not isinstance(threshold, bool)
                 and bound + (output or 0) > threshold):
+            before, before_count = bound, len(messages)
             messages = compact_research(messages, tool_requests)
             while True:
                 bound = sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64
@@ -427,6 +428,11 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
                 if trimmed is None:
                     raise Refused("context threshold reached")
                 messages = trimmed
+            if record:
+                # Compaction stays inside the run it serves: the step settles the same ledger run, and the
+                # repeated-waste report keys on failed runs only, so a compacted run is never called waste.
+                record("context.compacted", run=run, before=before, after=bound,
+                       dropped=max(0, before_count - len(messages)))
         request = ledger.begin_request(run, route, bound, output)
         try:
             receipt, actual, tin, tout, choices = gateway.infer(
