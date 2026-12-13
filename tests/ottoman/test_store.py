@@ -205,5 +205,31 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
 
 
+    def test_reconcile_imports_a_master_and_state_on_disk_only(self):
+        issue = self.tracker.create(title="t", type="chore")
+        (self.tracker.history_dir / f"{issue['id']}.jsonl").unlink()
+        self.assertEqual(self.tracker.reconcile(), [])
+        self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
+        imported = [row for row in self.tracker.history(issue["id"]) if row["event"] == "imported"]
+        self.assertEqual(len(imported), 1)
+        master = (self.tracker.issues / f"{issue['id']}.md").read_bytes()
+        self.assertEqual(imported[0]["master_sha256"], hashlib.sha256(master).hexdigest())
+
+    def test_reconcile_parks_a_duplicate_id(self):
+        issue = self.tracker.create(title="t")
+        duplicate = self.tracker.issues / "sofa-dupe.md"
+        duplicate.write_bytes((self.tracker.issues / f"{issue['id']}.md").read_bytes())
+        (self.tracker.issues / "sofa-dupe.state.json").write_text(
+            json.dumps({"schema": 1, "id": issue["id"], "rev": 1, "status": "open"}, indent=2) + "\n",
+            encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertTrue(any("sofa-dupe.md" in problem for problem in problems))
+        parked = self.tracker.get(issue["id"])
+        self.assertIn("sofa:needs-inspection", parked["labels"])
+        self.assertIn("sofa-dupe.md", parked["notes"])
+        self.assertTrue(duplicate.is_file())
+        self.assertTrue((self.tracker.issues / f"{issue['id']}.md").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()
