@@ -4,6 +4,7 @@ The test drives MAX_DEFERRALS transient refusals for one task and asserts that t
 one holds the task for inspection instead of charging a retry; it pins the label strings,
 the notes wording and that no sofa:step: attempt label is written."""
 
+import json
 import tempfile
 import threading
 import time
@@ -176,6 +177,54 @@ class FinishProbeTests(unittest.TestCase):
         ctl, controller = self._controller(deferred)
         self._finish(controller, ctl, None)
         self.assertEqual(controller.defer_backoff, {})
+
+
+class RememberResearchCarryTests(unittest.TestCase):
+    """A killed or failed research attempt's evidence is carried from its step log onto the item."""
+
+    def _log(self, *lines):
+        handle = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8")
+        self.addCleanup(Path(handle.name).unlink, missing_ok=True)
+        handle.write("\n".join(lines) + "\n")
+        handle.close()
+        return handle.name
+
+    @staticmethod
+    def _tool_log():
+        call = {"id": "a", "type": "function",
+                "function": {"name": "inspect_source", "arguments": json.dumps({"command": "git log"})}}
+        response = {"event": "provider.response",
+                    "body": {"choices": [{"message": {"tool_calls": [call]}}]}}
+        result = {"event": "tool.result", "tool_call_id": "a", "body": {"output": "HEAD"}}
+        return [json.dumps(response), json.dumps(result)]
+
+    def _call(self, item, run, log):
+        from sofa import controller as ctl
+        updates = []
+
+        def update(iid, **kwargs):
+            updates.append((iid, kwargs))
+
+        with patch.object(ctl, "_store", lambda repo: SimpleNamespace(update=update)):
+            ctl.remember_research(Path("/tmp/unused"), item, run)
+        return updates
+
+    def test_it_persists_the_step_log_digest_for_an_owned_item(self):
+        item = {"id": ITEM, "status": "in_progress", "metadata": {"sofa": {}}}
+        run = {"pin": json.dumps({"step_log": self._log(*self._tool_log())})}
+        updates = self._call(item, run, None)
+        self.assertEqual(updates[0][0], ITEM)
+        self.assertIn("`git log` -> HEAD", updates[0][1]["metadata"]["sofa"]["research_carry"])
+
+    def test_a_released_item_is_left_alone(self):
+        item = {"id": ITEM, "status": "open", "metadata": {"sofa": {}}}
+        run = {"pin": json.dumps({"step_log": self._log(*self._tool_log())})}
+        self.assertEqual(self._call(item, run, None), [])
+
+    def test_a_step_with_no_tool_results_is_a_noop(self):
+        item = {"id": ITEM, "status": "in_progress", "metadata": {"sofa": {}}}
+        run = {"pin": json.dumps({"step_log": self._log(json.dumps({"event": "provider.request"}))})}
+        self.assertEqual(self._call(item, run, None), [])
 
 
 if __name__ == '__main__':

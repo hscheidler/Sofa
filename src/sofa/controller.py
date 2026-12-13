@@ -304,6 +304,30 @@ def reconcile_cursors(repo, env, steps):
     return fixed
 
 
+def remember_research(repo, item, run):
+    """Persist a failed or killed research attempt's inspection evidence onto its item.
+
+    The step process records this when it exits on an exception, but a deadline kill skips that path, so the
+    evidence lives only in the step log. Carry it forward either way so the next attempt of the same step is
+    seeded with it and skips the commands it already ran."""
+    from .research import research_carry
+    if run is None or item.get("status") != "in_progress":
+        return
+    try:
+        log = json.loads(run["pin"]).get("step_log")
+    except (TypeError, ValueError):
+        return
+    digest = research_carry(log) if isinstance(log, str) and log else ""
+    metadata = item.get("metadata") or {}
+    if not digest or (metadata.get("sofa") or {}).get("research_carry") == digest:
+        return
+    metadata.setdefault("sofa", {})["research_carry"] = digest
+    try:
+        _store(repo).update(item["id"], metadata=metadata)
+    except ERRORS:
+        pass
+
+
 def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion", forced=False):
     if not any("queue" in s for s in steps.values()):
         return
@@ -357,6 +381,10 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
             ledger.retire_local_attempt(run["id"], "work item no longer exists: " + iid)
             activity("step.reservation_retired", issue=iid, step=name, run=run["id"], reason="work item missing")
         return None
+    # A killed research attempt leaves its inspection evidence only in its step log: the process records it
+    # itself on an exception, but a deadline kill skips that path (the common case for the slow local
+    # classifier). Carry it forward either way so the next attempt resumes instead of re-running every command.
+    remember_research(repo, row, run)
     if row["status"] == "in_progress" and row.get("assignee") == ACTOR:
         if blocker and not forced:
             # A transient refusal does not consume a corrective attempt, but it is bounded: a request that
