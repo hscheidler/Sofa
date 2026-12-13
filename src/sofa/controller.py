@@ -340,6 +340,10 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
         run = db.execute(query+" AND item=?", (active[0],)).fetchone() if active else db.execute(query).fetchone()
         paused, = db.execute("SELECT paused FROM pool").fetchone()
         held = db.execute("SELECT key FROM holds LIMIT 1").fetchone()
+        # A reserved run that settled every request is not the one holding the pool: its refusal was
+        # pre-inference, so its transcript can defer it. Only a run with a request still pending owns the pause.
+        run_pending = bool(run and db.execute("SELECT 1 FROM requests WHERE run=? AND state='pending'",
+                                              (run["id"],)).fetchone())
     if run:
         pin = json.loads(run["pin"])
         iid, name = run["item"], pin.get("process", "")+"."+pin["step"]
@@ -370,12 +374,14 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     else:
         return
     unavailable = run["report"] if run and (run["report"] or "").startswith(MODEL_UNAVAILABLE) else None
-    if unavailable is None and run is None and step_log:
-        # The worker was refused before it reserved anything (the delivery worker's `admit` refuses a paused
-        # pool), so the run a deferral would be recorded on never existed. The pause that caused it is usually
-        # already cleared by the time the controller recovers it, so read the step transcript instead: a
+    if unavailable is None and not run_pending and step_log:
+        # The worker was refused before inference: either before it reserved anything (the delivery worker's
+        # `admit` refuses a paused pool, so no run exists) or after it reserved and settled its earlier requests,
+        # when the pool was paused under it by another run's unreconciled request. The pause that caused it is
+        # usually already cleared by the time the controller recovers it, so read the step transcript instead: a
         # transient pre-inference refusal is a deferral, not a step failure, and must not charge a retry — one
-        # paused pool otherwise cascaded into holds across every other in-flight step.
+        # paused pool otherwise cascaded into holds across every other in-flight step. A run with a request still
+        # pending IS the unreconciled one, so it keeps the failure path instead.
         from .failure import classify, read_worker_error
         refusal = read_worker_error(step_log)
         if refusal and classify(refusal) == "transient":
