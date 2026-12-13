@@ -468,6 +468,14 @@ class Worker:
             "role": "user", "content": bundle["prompt"] + "\nRevision-bound inputs:\n" + encode(context)}]
         bound = sum(len(m["content"].encode()) + 64 for m in messages) + 64
         schema = answer_schema(bundle)
+        # A delivery turn's load-bearing keys are the step's own (edits, verdicts, guards, criteria) — the
+        # projection reads them — while the shared report blocks are tolerated missing (see _delivery_result).
+        # Require the step keys, so a reply that drops one is named and re-asked instead of crashing the
+        # projection with a KeyError.
+        own = list(STEP_KEYS.get(step, []))
+        if own:
+            schema = {**schema, "properties": {**schema.get("properties", {}), **{k: {} for k in own}},
+                      "required": own}
         corrective_left = 1
         request = None
         try:
@@ -488,21 +496,21 @@ class Worker:
                 # failing the step and parking.
                 if not isinstance(text, str) or reply.get("tool_calls") or reply.get("function_call"):
                     content = text if isinstance(text, str) else ""
-                    problem = ((answer_problem("", schema)
-                                or "Return the whole answer again as one JSON object.") if corrective_left else None)
-                    if problem is None:
-                        raise Refused("provider did not return plain assistant text")
+                    problem = answer_problem("", schema) or "Return the whole answer again as one JSON object."
                 else:
                     content = text
-                    problem = answer_problem(content, schema) if corrective_left else None
-                    if problem is None:
-                        try:
-                            output = result(content, bundle)
-                        except ValueError as exc:
-                            if not corrective_left:
-                                raise
-                            problem = f"Your last reply was rejected: {exc}. Return the whole answer again."
+                    problem = answer_problem(content, schema)
+                if problem is None:
+                    try:
+                        output = result(content, bundle)
+                    except ValueError as exc:
+                        problem = f"Your last reply was rejected: {exc}. Return the whole answer again."
+                # Every reply — including the one a re-ask produced — must satisfy the step's contract. A slip
+                # gets one re-ask; a slip that survives it fails cleanly here rather than crashing the projection
+                # later (which is how a dropped `criteria` used to surface as a KeyError).
                 if problem:
+                    if not corrective_left:
+                        raise Refused(problem)
                     corrective_left -= 1
                     messages = [*messages, {"role": "assistant", "content": content},
                                 {"role": "user", "content": problem}]
