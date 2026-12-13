@@ -560,7 +560,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                        "Do not answer the work item directly or use Markdown.")
         prompt += operator_answer_note(bundle["step"], (item["metadata"]["sofa"] or {}).get("operator_answer"))
         deadline = time.monotonic() + bundle["timeout"]
-        required = tuple(answer_schema(bundle).get("required", ()))
+        schema = answer_schema(bundle)
         for index, route in enumerate(routes):
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
             try:
@@ -572,7 +572,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as source, \
                         bridge(ledger, run, route, alias, gateway, cap, record=record,
                                source=source, deadline=deadline, tracker=tracker_for(context),
-                               memory=memory, required=required,
+                               memory=memory, schema=schema,
                                final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
                     text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
                                      session=pin["session"], model=alias, base_url=url, prompt=prompt,

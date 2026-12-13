@@ -355,12 +355,42 @@ class AccountingTests(unittest.TestCase):
             reason, msg = replies.pop(0)
             return request, route, 1, 1, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
 
+        schema = {"required": ["design", "criteria"],
+                  "properties": {"design": {"type": "string"}, "criteria": {"type": "array"}}}
         _request, _tin, _tout, reply = _completion(
             self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Define done."}],
-            None, None, None, {}, time.monotonic() + 60, 0, None, None, ("design", "criteria"))
+            None, None, None, {}, time.monotonic() + 60, 0, None, None, schema)
         self.assertEqual(reply["content"], '{"design": "ok", "criteria": []}')
         self.assertEqual(len(calls), 2)
         self.assertTrue(any("missing these required keys" in text and "design" in text for text in calls[1]))
+        self.ledger.cancel(run, "end fixture")
+
+    def test_a_wrong_typed_answer_is_reasked(self):
+        # The retry used `design` as an object where the step expects a string; name the wrong type and re-ask.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        run = self.ledger.admit([{**pin("define-done", routes=[route], iterations=6), "tokens": 100000}])
+        calls = []
+        replies = [
+            ("stop", {"content": '{"design": {"scope": "x"}, "criteria": []}'}),
+            ("stop", {"content": '{"design": "text", "criteria": []}'}),
+        ]
+
+        def infer(request, route, messages, cap, **kwargs):
+            calls.append([m["content"] for m in messages])
+            reason, msg = replies.pop(0)
+            return request, route, 1, 1, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        schema = {"required": ["design", "criteria"],
+                  "properties": {"design": {"type": "string"}, "criteria": {"type": "array"}}}
+        _request, _tin, _tout, reply = _completion(
+            self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Define done."}],
+            None, None, None, {}, time.monotonic() + 60, 0, None, None, schema)
+        self.assertEqual(reply["content"], '{"design": "text", "criteria": []}')
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(any("wrong value type" in text for text in calls[1]))
         self.ledger.cancel(run, "end fixture")
 
     def test_shared_pool_selection_warning_pause_and_reset(self):
