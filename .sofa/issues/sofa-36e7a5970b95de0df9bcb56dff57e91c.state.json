@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "sofa-36e7a5970b95de0df9bcb56dff57e91c",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:task-sofa-36e7a5970b95de0df9bcb56dff57e91c",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-13T06:43:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "c8bac7dbd18c4068acf24b1872813661",
+      "parent": "sofa-o4xkfuwwyu2tzogf",
+      "base": "a5095af1850f2de88a0a285f4a85729aa3915a22",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Operator binding answer: Req 474 existing contract, missing fallback defect. docs/design/requirements.md:475 promises fallback on provider error/rate limit. src/sofa/controller.py:648 defer_model only, no alternate selection. src/sofa/controller.py:672 defer_model marks one model unavailable, project waits. src/sofa/runner.py:553 NotDispatched defers on last route only. src/sofa/gateway_admin.py:65 router_settings fallbacks=[] default. src/sofa/implement.py:446-448 _defer only, no model selection. src/sofa/gateway.py:25-27 NotDispatched claims 'only this permits fallback'. src/sofa/project_config.py:350-370 inventory binding, verifier independence enforced. tests/sofa/test_runner.py:348 independence refusal test. tests/sofa/test_runner.py:510 429 test asserts deferred path only. Sensor tests/sofa/test_controller_model_fallback.py broken import: Coordinator class absent (controller.py:542 Worker, :554 Controller only); ImportError confirmed by unit-test run, exit 1, 457 tests, 1 failed. No test proves actual fallback dispatch; dispatch behavior unmeasured. Reporter HTTP 429/502 overnight stall not verified, transcribed only. Both critical criteria hold: no documented workaround exists (step stays deferred, no alternate model), condition occurs in normal use (intermittent rate limit overnight). Boundary: both criteria hold -> critical.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "high",
+        "question": "",
+        "reversibility": "unknown",
+        "rollback": "Base 829d08f missing from object store; /source read-only at a5095af; sensor file absent at /source. No verified recovery path; revert patch only, no consumer migration evidence. Recovery evidence missing -> unknown, not proof of irreversible.",
+        "scope_changes_cost": false,
+        "severity": "critical",
+        "source_trust": "confirmed-in-code",
+        "value": "Req 474 contract gap: single-model stall blocks intake when provider errors hit."
+      },
+      "pool": "chufu",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_controller_model_fallback.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_controller_model_fallback.CoordinatorModelFallbackTest.test_provider_error_dispatches_step_on_another_configured_model",
+          "expected": "red before change (currently ImportError on Coordinator); green after: step leaves ready, runs on alternate model, run records that model and its cost, routed model never retried",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:348",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner (specifically test_actual_identity_and_independence_on_fallback at tests/sofa/test_runner.py:348)",
+          "expected": "green now and after: a fallback model that is not independent of the implementer is refused",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:510",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner (429/deferral test at tests/sofa/test_runner.py:510)",
+          "expected": "green now and after: with no eligible alternate, provider error still defers the model rather than failing the step",
+          "id": "C3",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-o4xkfuwwyu2tzogf",
+          "parent-child"
+        ],
+        [
+          "sofa-f455983145815b32b483f5f7eaaffb7f",
+          "validates"
+        ],
+        [
+          "sofa-b5e5b6cc37045d20ea64e412ccea8074",
+          "validates"
+        ],
+        [
+          "sofa-8a44b602652b5e243575ef278bf1573e",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_controller_model_fallback.py",
+        "src/sofa/runner.py:552-557",
+        "src/sofa/controller.py:648",
+        "src/sofa/controller.py:672",
+        "src/sofa/implement.py:446-448",
+        "src/sofa/project_config.py:228-268"
+      ],
+      "next_step": "human-gate",
+      "released_by": "c8bac7dbd18c4068acf24b1872813661",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-hn3n2as7cxaa7npv",
+        "run": "c8bac7dbd18c4068acf24b1872813661",
+        "owner": "vscode",
+        "question": "Approve high risk for Implement alternate-model dispatch on provider refusal? Rollback: Base 829d08f missing from object store; /source read-only at a5095af; sensor file absent at /source. No verified recovery path; revert patch only, no consumer migration evidence. Recovery evidence missing -> unknown, not proof of irreversible.",
+        "deadline": "2026-12-20T06:43:22+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_controller_model_fallback.CoordinatorModelFallbackTest.test_provider_error_dispatches_step_on_another_configured_model -> red before change (currently ImportError on Coordinator); green after: step leaves ready, runs on alternate model, run records that model and its cost, routed model never retried\nPYTHONPATH=src python -m unittest tests.sofa.test_runner (specifically test_actual_identity_and_independence_on_fallback at tests/sofa/test_runner.py:348) -> green now and after: a fallback model that is not independent of the implementer is refused\nPYTHONPATH=src python -m unittest tests.sofa.test_runner (429/deferral test at tests/sofa/test_runner.py:510) -> green now and after: with no eligible alternate, provider error still defers the model rather than failing the step"
+}

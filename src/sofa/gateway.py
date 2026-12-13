@@ -277,6 +277,10 @@ def _tool_summary(call, result, request, limit):
 
 RESEARCH_INSTRUCTIONS = "Before answering, inspect the relevant source"
 COMPACTED_HEADER = "Compacted earlier research:"
+# `context_tokens` (planner-timing.json) is the model's window in tokens, and the ledger books `max_input` as
+# tokens too, so a request's size must be estimated in tokens before it is compared against either. Serialize
+# once and divide by a conservative bytes-per-token for the ASCII/JSON these prompts carry.
+BYTES_PER_TOKEN = 4
 
 
 def _user_text(message):
@@ -297,6 +301,18 @@ def _assistant_turn(message):
     if message.get("tool_calls") is not None:
         turn["tool_calls"] = message["tool_calls"]
     return turn
+
+
+def _window_size(size_bytes, output):
+    """A request's window cost in tokens: its serialized size in tokens plus the reserved output.
+
+    `context_tokens` is the model's window in tokens, so the comparison must be in tokens. Bounding the request
+    by its byte size instead undercounts the window by ~4x, which made a large work-item prompt fail `context
+    threshold reached` on the first research round. `size_bytes` stays the byte size (the ledger books
+    `max_input` in bytes), so only this comparison converts."""
+    return size_bytes // BYTES_PER_TOKEN + (output or 0)
+
+
 
 
 def compact_research(messages, tool_requests, limit=400):
@@ -547,14 +563,14 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             options["tools"] = tools
         threshold = route.get("context_tokens")
         if (source is not None and isinstance(threshold, (int, float)) and not isinstance(threshold, bool)
-                and bound + (output or 0) > threshold):
+                and _window_size(bound, output) > threshold):
             before, before_count = bound, len(messages)
             messages = compact_research(messages, tool_requests)
             while True:
                 bound = sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64
                 if researching:
                     bound += len(json.dumps(tools).encode()) + 64
-                if bound + (output or 0) <= threshold:
+                if _window_size(bound, output) <= threshold:
                     break
                 trimmed = _drop_oldest_blurb_line(messages)
                 if trimmed is not None:

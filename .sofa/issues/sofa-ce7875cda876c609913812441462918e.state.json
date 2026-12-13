@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ce7875cda876c609913812441462918e",
-  "rev": 18,
+  "rev": 95,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "05c129c3c38073cd1990a99f",
-    "expires": 1797134451.2666056
+    "token": "18c950577c09dda0aca65613",
+    "expires": 1797155887.0050576
   },
-  "priority": 2,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-ce7875cda876c609913812441462918e",
-    "sofa:q-ready-for-implementation",
-    "sofa:retry:implement.related-tasks:1",
-    "sofa:next-protect-tests"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-13T03:00:51Z",
+  "updated": "2026-12-13T08:58:06Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +72,7 @@
         "src/sofa/report.py:199-205",
         "tests/sofa/test_report.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "adversarial-review",
       "released_by": "6e94023571f04beaab2c56b96110cc36",
       "approval_required": true,
       "decision": {
@@ -109,7 +108,7 @@
         "base": "232a1bd6fd58d92842e05a5707b2bfa689377fce",
         "branch": "sofa/task-sofa-ce7875cda876c609913812441462918e",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ce7875cda876c609913812441462918e",
-        "head": "639d594ab0af093d157ff5ea41c18a22783f147d",
+        "head": "f3ec4bf39976ca97aaa3a947d0011824dac95627",
         "candidate_ids": [
           "sofa-193cbe48382f64d86911f0d8830ddf6a",
           "sofa-27e640d214af4ce56597bee237e418a0",
@@ -158,8 +157,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 526,
-                "passed": 526
+                "total": 528,
+                "passed": 528
               },
               "failures": [],
               "passed": true
@@ -168,7 +167,7 @@
           "passed": true
         },
         "guard_failure": "unit-tests: ERROR: test_a_failed_run_that_made_progress_is_not_waste (tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste) | KeyError: 'waste' | ERROR: test_failed_runs_without_progress_are_counted_as_waste (tests.sofa.test_report.WasteAccountingTests.test_failed_runs_without_progress_are_counted_as_waste)",
-        "protection_head": "232a1bd6fd58d92842e05a5707b2bfa689377fce",
+        "protection_head": "bb7c1ca454bcb868cedd4689b1a320ec3f6b4914",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -304,31 +303,465 @@
           {
             "criterion": "c8-waste-accounting",
             "path": "tests/sofa/test_report.py",
-            "case": "tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste",
-            "wrong_change": "report query itself filters runs by progress, so resumed failed runs vanish from the runs counts (misreads 'excluded from waste' as 'excluded from report'); alternate wrong changes the same cases catch: waste query drops the progress=0 filter (counts resumed turns as waste), or inverts it (counts progress=1)",
+            "case": "tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste",
+            "wrong_change": "the progress comparison inverts or the exemption drops: a failed run stopped at progress=0 stops being waste, or resumed failed runs (progress=1) are counted as waste. The drop/widen direction is caught by the existing case test_failed_run_with_progress_is_not_waste (runs.failed 1->2); the inversion direction is caught by this case",
             "mutation": {
               "path": "src/sofa/report.py",
-              "old": "SELECT state, COUNT(*) FROM runs GROUP BY state",
-              "new": "SELECT state, COUNT(*) FROM runs WHERE progress = 1 GROUP BY state"
+              "old": "                \" WHERE state != 'failed' OR COALESCE(progress, 0) = 0\"",
+              "new": "                \" WHERE state != 'failed' OR COALESCE(progress, 0) != 0\""
             },
-            "evidence": "mutation old occurs exactly once: src/sofa/report.py _ledger runs query (~:135); change must leave it byte-identical. Applied, case fails: rows failed(progress=1),failed(progress=0),done(progress=1) give runs.failed=1, case asserts 2. Companion case test_failed_runs_without_progress_are_counted_as_waste fails on filter drop/inversion (waste 0 != 2) and pins progress=0 counted, done runs never waste. Guard is red on base by design: `waste` key does not exist yet (requirement 457 unimplemented); implement turns it green, the mutation must flip it red again. Proof method: mutation rehearsal by static trace; scratch execution channel unavailable in this step, verify-done must run it against the implemented tree."
+            "evidence": "old matches exactly once: the if-branch query in _ledger; the legacy else-branch string differs, so the previous round's defect (mutation hit a branch the case never ran) cannot repeat. Static trace with fixture rows (failed,0),(done,1): mutated filter excludes the (failed,0) row, ledger['runs'] holds only 'done', assertEqual(ledger['runs']['failed'], 1) raises KeyError -> the guard case fails. Sibling case test_failed_run_with_progress_is_not_waste (rows failed/0, failed/1, done/1) still passes under the same mutation (the failed/1 row is counted), so the failure is the guard's own case. On unmutated code both cases pass (failed=1, done=1). Proof method: mutation rehearsal by static trace; no execution channel in this step, verify-done must run apply-mutation/suite/revert against the implemented tree."
           }
         ],
-        "implement_head": "639d594ab0af093d157ff5ea41c18a22783f147d",
+        "implement_head": "f3ec4bf39976ca97aaa3a947d0011824dac95627",
         "guard_proofs": [
           {
             "criterion": "c8-waste-accounting",
-            "case": "tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste",
+            "case": "tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste",
             "path": "src/sofa/report.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 1,
-        "last_correction": "guard proof failed: c8-waste-accounting (tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste, src/sofa/report.py): the suite failed, but not on the guard's own case"
+        "corrections": 2,
+        "last_correction": "review rejected: minor tests/sofa/test_report.py:146-147 (WasteAccountingTests class docstring, added by this diff): Correct the WasteAccountingTests docstring to name the bound node id tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste (or relocate that guard-bound case into WasteAccountingTests and re-record the binding) so the in-code contract names the case that f | minor tests/sofa/test_report.py, class WasteAccountingTests docstring (added by ",
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c8-waste-accounting",
+              "verdict": "pass",
+              "evidence": "Requirement 457 implemented: src/sofa/report.py:135-144 \u2014 failed runs counted only when COALESCE(progress,0)=0, failed progress=1 rows excluded, ledgers without progress column keep unfiltered GROUP BY. Executed evidence: unit-tests 528/528 passed, exit 0, unfiltered discovery; lint and types exit 0, no diagnostics. Guard proof executed: mutation src/sofa/report.py 'COALESCE(progress, 0) = 0' -> '!= 0'; guard case tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste failed under mutation, proof=pass; sibling test_failed_run_with_progress_is_not_waste still passes under same mutation, so kill is guard's own case. Both directions covered by new cases: progress=1 excluded (fixture failed/0, failed/1, done/1 -> failed=1); progress=0 counted (failed/0, done/1 -> failed=1). Legacy ledger shape pinned by WasteAccountingTests.test_a_ledger_without_a_progress_column_still_reads. Caveat: inventory lists tests.sofa.test_report only as unittest.loader._FailedTest placeholder, so case ids absent from inventory; executed guard proof ran the case on implemented tree and suite is green, so executed evidence decides over collection-env artifact."
+            }
+          ],
+          "scope": "Changed files both inside planned touchpoint files (src/sofa/report.py, tests/sofa/test_report.py). Touchpoint line ranges 75-94 / 199-205 mismatch changed hunk src/sofa/report.py:135-142. Scope owned by review step; not scored here.",
+          "reproduction": "No red-before record in inputs. Enhancement, not defect-fix; no reproduction scenario named. After state green: suite plus executed guard proof.",
+          "diagnostics": "Post: lint exit 0, 0 diagnostics; mypy exit 0, 0 diagnostics; suite 530/530, exit 0. No new diagnostic visible. Pre-change baseline block absent from inputs. Build config untouched in diff \u2014 no flag or suppression change \u2014 so empty post diagnostics cannot hide a suppressed one.",
+          "promises": "Report stays read-only: change adds only PRAGMA table_info and SELECT; _read_only untouched. _ledger return shape unchanged (runs/cost/requests/spent_pico_usd). Legacy ledger without progress column keeps old failed counts. No public API change: render/build/recent_runs untouched in diff.",
+          "could_not_verify": "None unverifiable. Gaps noted: (1) inventory lists unittest.loader._FailedTest.tests.sofa.test_report \u2014 import failure at inventory collection; executed suite and executed guard proof show module and cases ran green; collector likely lacked PYTHONPATH=src. (2) No per-case suite breakdown or pre-change suite count supplied; totals only. (3) No pre-change baseline diagnostics block supplied.",
+          "coverage": "Read: src/sofa/report.py full, tests/sofa/test_report.py full, base->head diff, guards + guard_proofs, checks block, task text. Runner executed: ruff, mypy, full discover suite, 1 mutation proof. Not reached: no shell; inventory collector environment unknown; baseline block absent.",
+          "retrospective": {
+            "fit": "Right-sized. One criterion. Diff small, evidence clean.",
+            "missing": "Pre-change baseline check outputs not supplied. Inventory collection env unexplained: tests.sofa.test_report collected as unittest.loader._FailedTest placeholder while suite ran green. No shell to re-collect inventory.",
+            "wanted": "Inventory collected in same environment as suite run, or note explaining _FailedTest entries in inventory.",
+            "cost": "Most effort went to reconciling inventory against suite result and guard proof. Diff reading quick.",
+            "friction": "Criterion artifact field says 'tests/sofa/test_report.py (absent)' while diff shows file existed at base; meaning inferable only, cost a re-read.",
+            "cheaper": "unsure",
+            "notes": "Guard evidence text demanded verify-done run apply-mutation/suite/revert; runner guard_proofs already record executed proof with detail, treated as deciding. Many other modules also _FailedTest in inventory; pattern points at collector environment, not this change."
+          },
+          "handover": {
+            "done": "c8-waste-accounting verified pass. Implement diff base 232a1bd6 -> head f3ec4bf3 read in full. src/sofa/report.py _ledger progress-aware (filter at src/sofa/report.py:141). tests/sofa/test_report.py adds 2 behavioral cases plus WasteAccountingTests legacy-shape case. Suite 528/528 green, exit 0. Guard mutation proof executed, pass. Sensors-intact.",
+            "remains": "Nothing blocking this round. Runner attention: inventory shows tests.sofa.test_report as unittest.loader._FailedTest placeholder while suite green; collection env mismatch suspected.",
+            "next": "Runner reads criteria[0] verdict pass, proceed to review. If inventory matters: re-collect inventory in suite environment and compare against f3ec4bf3.",
+            "decided": "Scored pass from executed evidence (green suite plus executed guard proof), not from inventory listing. Rejected unverifiable: runner executed the bound case under mutation, evidence exists. Rejected fail: nothing shows criterion unmet. Rejected out-of-scope: scope is review's, and both changed files are touchpoints.",
+            "invariants": "Guard case tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste stays bound to c8-waste-accounting. Legacy no-progress-column branch of _ledger keeps unfiltered GROUP BY. Report module stays read-only. No existing acceptance test line edited or deleted.",
+            "verified": "Suite: 528/528 passed, exit 0. Lint and types exit 0, no diagnostics. Guard proof: mutation '= 0' -> '!= 0' failed guard case, runner-recorded. Diff read against base commit.",
+            "assumed": "Inventory _FailedTest entries are collector-environment artifact, not suite behavior. No pre-change baseline diagnostics supplied; assumed none-new. Plan touchpoint range src/sofa/report.py:199-205 assumed stale numbering; file-level touchpoint matched, range untouched by change."
+          }
+        },
+        "prediction": {
+          "probability": 0.9,
+          "checklist": {
+            "review-behavior": "checked, static. SQL truth table traced src/sofa/report.py:135-141: failed+progress=1 dropped, failed+progress=0 kept, NULL\u2192COALESCE 0 kept as waste, non-failed states kept. Matches requirement 457. No-progress-column path = base query, counts unchanged. Sole semantic change = failed-run count. Consumers of runs['failed'] (report.py:199-205) outside diff \u2014 unreviewed, noted, not blocking.",
+            "review-test-evidence": "checked, static only. Three tests added tests/sofa/test_report.py:67-100 and 146-176: progress=1 exclusion, progress=0 counting, legacy no-column read. Guard contract maps c8-waste-accounting to tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste; recorded mutation COALESCE(progress,0)=0\u2192!=0 flips that test, first test kills no-filter regression, third kills forced-filter regression. This step ran no tests \u2014 no runner here; execution evidence is reported-only, per WasteAccountingTests docstring tests/sofa/test_report.py:147-153.",
+            "review-readability": "checked. Branching justified by inline comment citing requirement 457 src/sofa/report.py:136-139. Query string concat matches file style. Class split (guard vs behavioral cases) documented tests/sofa/test_report.py:147-153. No dead code. Minor duplication (test setup vs helper) acceptable, helper in sibling class.",
+            "review-error-handling": "checked. Missing runs table: PRAGMA returns empty set \u2192 else branch \u2192 same OperationalError as base, no new failure mode. NULL progress \u2192 COALESCE 0 \u2192 counted waste, conservative. PRAGMA table_info legal on read-only connection src/sofa/report.py:135. Test resources cleaned via finally + addCleanup tests/sofa/test_report.py:150-152,71-83. No exception paths added."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One code hunk, one test file. Single sitting enough.",
+            "missing": "No test runner access. No head tree, diff only. report.py:199-205 content unseen.",
+            "wanted": "Attached run output for tests/sofa/test_report.py. Head snippet report.py:199-205.",
+            "cost": "Reading diff. Tracing SQL row classes. Small.",
+            "friction": "Touchpoint list cites report.py:199-205, diff lacks hunk there. Cost cross-check time.",
+            "cheaper": "yes",
+            "notes": "Verdict LGTM. No findings. Round 1, converged: no previous open set, no new signatures. Gate satisfied: operator approved risk and rollback."
+          },
+          "handover": {
+            "done": "Review done, task sofa-ce7875cda876c609913812441462918e. Diff base 232a1bd\u2192head f3ec4bf read fully. Verdict: LGTM. Findings: none. Perspectives checked: behavior, test-evidence, readability, error-handling \u2014 all static.",
+            "remains": "Nothing for this review step. Residue: report.py:199-205 consumers outside diff unverified; runtime test execution not done by reviewer.",
+            "next": "Route verdict LGTM for head f3ec4bf to runner. If checks needed: run tests/sofa/test_report.py suite.",
+            "decided": "Verdict LGTM: WHERE state!='failed' OR COALESCE(progress,0)=0 matches requirement 457; NULL counts as waste, conservative and consistent. Rejected 'blocked': every assigned perspective ran statically, none unable. Rejected findings: no defect evidenced in diff. Human gate answered: operator approved, risk accepted, proceed in dependency order.",
+            "invariants": "Guard contract test tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste must keep failing mutation COALESCE(progress,0)=0\u2192!=0. Criterion id c8-waste-accounting. Legacy no-progress-column else-branch must stay.",
+            "verified": "Static: SQL truth table per row class (failed\u00d70/1/NULL, done). PRAGMA table_info row[1]=name. Full diff read. Nothing executed \u2014 no runner in this step.",
+            "assumed": "Implementer ran suite (criterion kind executable). report.py:199-205 unchanged, consumes failed count only. progress domain 0/1; values >1 treated as resumed, consistent with intent."
+          }
+        },
+        "review": {
+          "base": "232a1bd6fd58d92842e05a5707b2bfa689377fce",
+          "head": "f3ec4bf39976ca97aaa3a947d0011824dac95627",
+          "stat": "src/sofa/report.py        | 11 ++++++-\n tests/sofa/test_report.py | 73 +++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 83 insertions(+), 1 deletion(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 528,
+                  "passed": 528
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c8-waste-accounting",
+                "verdict": "pass",
+                "evidence": "Requirement 457 implemented: src/sofa/report.py:135-144 \u2014 failed runs counted only when COALESCE(progress,0)=0, failed progress=1 rows excluded, ledgers without progress column keep unfiltered GROUP BY. Executed evidence: unit-tests 528/528 passed, exit 0, unfiltered discovery; lint and types exit 0, no diagnostics. Guard proof executed: mutation src/sofa/report.py 'COALESCE(progress, 0) = 0' -> '!= 0'; guard case tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste failed under mutation, proof=pass; sibling test_failed_run_with_progress_is_not_waste still passes under same mutation, so kill is guard's own case. Both directions covered by new cases: progress=1 excluded (fixture failed/0, failed/1, done/1 -> failed=1); progress=0 counted (failed/0, done/1 -> failed=1). Legacy ledger shape pinned by WasteAccountingTests.test_a_ledger_without_a_progress_column_still_reads. Caveat: inventory lists tests.sofa.test_report only as unittest.loader._FailedTest placeholder, so case ids absent from inventory; executed guard proof ran the case on implemented tree and suite is green, so executed evidence decides over collection-env artifact."
+              }
+            ],
+            "scope": "Changed files both inside planned touchpoint files (src/sofa/report.py, tests/sofa/test_report.py). Touchpoint line ranges 75-94 / 199-205 mismatch changed hunk src/sofa/report.py:135-142. Scope owned by review step; not scored here.",
+            "reproduction": "No red-before record in inputs. Enhancement, not defect-fix; no reproduction scenario named. After state green: suite plus executed guard proof.",
+            "diagnostics": "Post: lint exit 0, 0 diagnostics; mypy exit 0, 0 diagnostics; suite 530/530, exit 0. No new diagnostic visible. Pre-change baseline block absent from inputs. Build config untouched in diff \u2014 no flag or suppression change \u2014 so empty post diagnostics cannot hide a suppressed one.",
+            "promises": "Report stays read-only: change adds only PRAGMA table_info and SELECT; _read_only untouched. _ledger return shape unchanged (runs/cost/requests/spent_pico_usd). Legacy ledger without progress column keeps old failed counts. No public API change: render/build/recent_runs untouched in diff.",
+            "could_not_verify": "None unverifiable. Gaps noted: (1) inventory lists unittest.loader._FailedTest.tests.sofa.test_report \u2014 import failure at inventory collection; executed suite and executed guard proof show module and cases ran green; collector likely lacked PYTHONPATH=src. (2) No per-case suite breakdown or pre-change suite count supplied; totals only. (3) No pre-change baseline diagnostics block supplied.",
+            "coverage": "Read: src/sofa/report.py full, tests/sofa/test_report.py full, base->head diff, guards + guard_proofs, checks block, task text. Runner executed: ruff, mypy, full discover suite, 1 mutation proof. Not reached: no shell; inventory collector environment unknown; baseline block absent.",
+            "retrospective": {
+              "fit": "Right-sized. One criterion. Diff small, evidence clean.",
+              "missing": "Pre-change baseline check outputs not supplied. Inventory collection env unexplained: tests.sofa.test_report collected as unittest.loader._FailedTest placeholder while suite ran green. No shell to re-collect inventory.",
+              "wanted": "Inventory collected in same environment as suite run, or note explaining _FailedTest entries in inventory.",
+              "cost": "Most effort went to reconciling inventory against suite result and guard proof. Diff reading quick.",
+              "friction": "Criterion artifact field says 'tests/sofa/test_report.py (absent)' while diff shows file existed at base; meaning inferable only, cost a re-read.",
+              "cheaper": "unsure",
+              "notes": "Guard evidence text demanded verify-done run apply-mutation/suite/revert; runner guard_proofs already record executed proof with detail, treated as deciding. Many other modules also _FailedTest in inventory; pattern points at collector environment, not this change."
+            },
+            "handover": {
+              "done": "c8-waste-accounting verified pass. Implement diff base 232a1bd6 -> head f3ec4bf3 read in full. src/sofa/report.py _ledger progress-aware (filter at src/sofa/report.py:141). tests/sofa/test_report.py adds 2 behavioral cases plus WasteAccountingTests legacy-shape case. Suite 528/528 green, exit 0. Guard mutation proof executed, pass. Sensors-intact.",
+              "remains": "Nothing blocking this round. Runner attention: inventory shows tests.sofa.test_report as unittest.loader._FailedTest placeholder while suite green; collection env mismatch suspected.",
+              "next": "Runner reads criteria[0] verdict pass, proceed to review. If inventory matters: re-collect inventory in suite environment and compare against f3ec4bf3.",
+              "decided": "Scored pass from executed evidence (green suite plus executed guard proof), not from inventory listing. Rejected unverifiable: runner executed the bound case under mutation, evidence exists. Rejected fail: nothing shows criterion unmet. Rejected out-of-scope: scope is review's, and both changed files are touchpoints.",
+              "invariants": "Guard case tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste stays bound to c8-waste-accounting. Legacy no-progress-column branch of _ledger keeps unfiltered GROUP BY. Report module stays read-only. No existing acceptance test line edited or deleted.",
+              "verified": "Suite: 528/528 passed, exit 0. Lint and types exit 0, no diagnostics. Guard proof: mutation '= 0' -> '!= 0' failed guard case, runner-recorded. Diff read against base commit.",
+              "assumed": "Inventory _FailedTest entries are collector-environment artifact, not suite behavior. No pre-change baseline diagnostics supplied; assumed none-new. Plan touchpoint range src/sofa/report.py:199-205 assumed stale numbering; file-level touchpoint matched, range untouched by change."
+            }
+          },
+          "prediction": {
+            "probability": 0.9,
+            "checklist": {
+              "review-behavior": "checked, static. SQL truth table traced src/sofa/report.py:135-141: failed+progress=1 dropped, failed+progress=0 kept, NULL\u2192COALESCE 0 kept as waste, non-failed states kept. Matches requirement 457. No-progress-column path = base query, counts unchanged. Sole semantic change = failed-run count. Consumers of runs['failed'] (report.py:199-205) outside diff \u2014 unreviewed, noted, not blocking.",
+              "review-test-evidence": "checked, static only. Three tests added tests/sofa/test_report.py:67-100 and 146-176: progress=1 exclusion, progress=0 counting, legacy no-column read. Guard contract maps c8-waste-accounting to tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste; recorded mutation COALESCE(progress,0)=0\u2192!=0 flips that test, first test kills no-filter regression, third kills forced-filter regression. This step ran no tests \u2014 no runner here; execution evidence is reported-only, per WasteAccountingTests docstring tests/sofa/test_report.py:147-153.",
+              "review-readability": "checked. Branching justified by inline comment citing requirement 457 src/sofa/report.py:136-139. Query string concat matches file style. Class split (guard vs behavioral cases) documented tests/sofa/test_report.py:147-153. No dead code. Minor duplication (test setup vs helper) acceptable, helper in sibling class.",
+              "review-error-handling": "checked. Missing runs table: PRAGMA returns empty set \u2192 else branch \u2192 same OperationalError as base, no new failure mode. NULL progress \u2192 COALESCE 0 \u2192 counted waste, conservative. PRAGMA table_info legal on read-only connection src/sofa/report.py:135. Test resources cleaned via finally + addCleanup tests/sofa/test_report.py:150-152,71-83. No exception paths added."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One code hunk, one test file. Single sitting enough.",
+              "missing": "No test runner access. No head tree, diff only. report.py:199-205 content unseen.",
+              "wanted": "Attached run output for tests/sofa/test_report.py. Head snippet report.py:199-205.",
+              "cost": "Reading diff. Tracing SQL row classes. Small.",
+              "friction": "Touchpoint list cites report.py:199-205, diff lacks hunk there. Cost cross-check time.",
+              "cheaper": "yes",
+              "notes": "Verdict LGTM. No findings. Round 1, converged: no previous open set, no new signatures. Gate satisfied: operator approved risk and rollback."
+            },
+            "handover": {
+              "done": "Review done, task sofa-ce7875cda876c609913812441462918e. Diff base 232a1bd\u2192head f3ec4bf read fully. Verdict: LGTM. Findings: none. Perspectives checked: behavior, test-evidence, readability, error-handling \u2014 all static.",
+              "remains": "Nothing for this review step. Residue: report.py:199-205 consumers outside diff unverified; runtime test execution not done by reviewer.",
+              "next": "Route verdict LGTM for head f3ec4bf to runner. If checks needed: run tests/sofa/test_report.py suite.",
+              "decided": "Verdict LGTM: WHERE state!='failed' OR COALESCE(progress,0)=0 matches requirement 457; NULL counts as waste, conservative and consistent. Rejected 'blocked': every assigned perspective ran statically, none unable. Rejected findings: no defect evidenced in diff. Human gate answered: operator approved, risk accepted, proceed in dependency order.",
+              "invariants": "Guard contract test tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste must keep failing mutation COALESCE(progress,0)=0\u2192!=0. Criterion id c8-waste-accounting. Legacy no-progress-column else-branch must stay.",
+              "verified": "Static: SQL truth table per row class (failed\u00d70/1/NULL, done). PRAGMA table_info row[1]=name. Full diff read. Nothing executed \u2014 no runner in this step.",
+              "assumed": "Implementer ran suite (criterion kind executable). report.py:199-205 unchanged, consumes failed count only. progress domain 0/1; values >1 treated as resumed, consistent with intent."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_report.py (absent)",
+              "check": "tests/sofa/test_report.py: failed run with progress=1 is excluded from waste; progress=0 counted (requirement 457)",
+              "expected": "rerun that resumes is not waste",
+              "id": "c8-waste-accounting",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-ce7875cda876c609913812441462918e",
+          "head": "f3ec4bf39976ca97aaa3a947d0011824dac95627",
+          "base": "232a1bd6fd58d92842e05a5707b2bfa689377fce",
+          "opened": true,
+          "number": 77,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/77",
+          "note": "pull request already open"
+        },
+        "adversarial_review": {
+          "head": "beeb1ebc12e2b652f8e35efc98d6016727ce4d42",
+          "decision": "rework",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling",
+            "review-component-design",
+            "review-state-resources",
+            "review-data-durability",
+            "review-architecture"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "reject",
+            "review-readability": "reject",
+            "review-error-handling": "LGTM",
+            "review-component-design": "LGTM",
+            "review-state-resources": "LGTM",
+            "review-data-durability": "LGTM",
+            "review-architecture": "reject"
+          },
+          "findings": {
+            "d698205f74bd4ebd721222a82b8f19a5c3255d540768b934e908478ae9fffd92": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_report.py, class WasteAccountingTests docstring (head beeb1eb); cf. guards[0].case = tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste",
+              "scenario": "A maintainer trusts the class docstring ('The guard proof runs this class by node id ... WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste') when renaming or re-binding the waste-accounting guard, or updates one of the two duplicated scenario sets and assumes the other follows.",
+              "expected": "The docstring names the node id the guard proof actually runs, and each of the three scenarios is pinned once in one authoritative place.",
+              "observed": "The docstring names tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste, but guards[0] and guard_proofs[0] bind and executed ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste (proof=pass); the two scenario cases are additionally duplicated verbatim in ReportTests and in WasteAccountingTests, both added by this change.",
+              "evidence": "guards[0].case and guard_proofs[0].case in the runner input versus the WasteAccountingTests docstring in the head diff of tests/sofa/test_report.py.",
+              "impact": "Indirect maintenance damage only: a rename or re-bind guided by the docstring breaks the guard loudly in a later round and the duplicated cases can drift; no customer-workflow damage.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "File as its own work item: align the WasteAccountingTests docstring with the node id actually bound in guards[0] (or bind the guard to the documented node id) and collapse the duplicated ReportTests copies into the single authoritative set. Not merge-gating: both halves of requirement 457 are pinned and the executed guard proof is green.",
+              "signature": "d698205f74bd4ebd721222a82b8f19a5c3255d540768b934e908478ae9fffd92"
+            },
+            "9a1fce0c784bd7d7a8014ad153b342cfe2dd28a8e961510124efcfa03d6c293b": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_report.py:146-147 (WasteAccountingTests class docstring, added by this diff)",
+              "scenario": "A maintainer re-binds the c8-waste-accounting guard, or audits guard bindings by node id, following the docstring's claim that 'the names here are the contract'.",
+              "expected": "The documented contract node id equals the node id the executed guard proof runs and that fails under the recorded inversion mutation: tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste.",
+              "observed": "The docstring names tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste. The executed proof ran the ReportTests case (guards[0].case == guard_proofs[0].case, proof=pass); under the recorded mutation ('COALESCE(progress, 0) = 0' -> '!= 0') the named WasteAccountingTests case still passes (fixture (failed,0),(failed,1),(done,1) keeps runs.failed at 1), so a binding made per the docstring would leave the inversion direction unpinned \u2014 the exact regression this guard exists to catch.",
+              "evidence": "guards[0] and guard_proofs[0] in the review input bind criterion c8-waste-accounting to tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste; static trace of the recorded mutation over the docstring-named case's fixture shows survival; verification.handover.notes records the same mismatch as a 'guard-binding hygiene nit'.",
+              "impact": "Indirect: a future guard rebinding or audit guided by the docstring attaches the criterion to a mutation-weak case, so the inversion regression (a stopped failed run stops being counted as waste, resumed runs counted) can pass the guard silently.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-ce7875cda876c609913812441462918e",
+              "fix": "Correct the WasteAccountingTests docstring to name the bound node id tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste (or relocate that guard-bound case into WasteAccountingTests and re-record the binding) so the in-code contract names the case that fails under the recorded inversion mutation; the duplicate ReportTests/WasteAccountingTests fixtures may be consolidated in the same edit.",
+              "signature": "9a1fce0c784bd7d7a8014ad153b342cfe2dd28a8e961510124efcfa03d6c293b"
+            },
+            "c6adaf871c9c46104bf3a1fa2264c699780615cade9eecf88b1117023f663459": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_report.py, class WasteAccountingTests docstring (added by this diff), contradicted by the c8-waste-accounting guard entry and executed proof binding tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste",
+              "scenario": "A maintainer renames a waste test or extends the guard and reads the WasteAccountingTests docstring to learn which node id the guard pins; trusting it, they edit tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste while the actually bound ReportTests case drifts or detaches from its named contract.",
+              "expected": "A comment asserting a guard binding names the node the guard actually runs, and the file carries one canonical home for the waste cases under one naming style.",
+              "observed": "The docstring states 'The guard proof runs this class by node id, so the names here are the contract: tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste', but guards[0].case and guard_proofs[0].case are tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste (proof=pass). The same change also places near-identical copies of the two behavioral waste cases in WasteAccountingTests alongside the new ReportTests pair, with different names for the same behavior (test_failed_run_with_progress_is_not_waste vs test_a_failed_run_that_made_progress_is_not_waste) over the same fixture rows.",
+              "evidence": "guards[0].case == guard_proofs[0].case == 'tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste' (detail: 'the guard case failed under the mutation') versus the WasteAccountingTests docstring text in the head diff; diff shows the duplicated fixture bodies in ReportTests.test_failed_run_with_progress_is_not_waste and ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste versus WasteAccountingTests._ledger_with_runs plus its two same-behavior cases; verification handover already recorded the mismatch as a guard-binding hygiene nit.",
+              "impact": "degraded \u2014 a reader or a later guard round follows the false contract claim, edits or relies on the wrong node, and the actually pinned case can silently detach; duplicated divergent names double the 'which case is canonical' lookup on every future edit of this file",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-ce7875cda876c609913812441462918e",
+              "fix": "Make docstring and guard agree and leave one canonical home: either correct the docstring to name the actually bound node (tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste) or rebind the c8-waste-accounting guard to the WasteAccountingTests node the docstring names; then fold the duplicated behavioral pair into the class that keeps the _ledger_with_runs helper (preserving its unique no-progress-column legacy case) so the file holds one set of waste cases. The docstring/binding correction is the blocking part; consolidation is the readability payoff.",
+              "signature": "c6adaf871c9c46104bf3a1fa2264c699780615cade9eecf88b1117023f663459"
+            },
+            "8633b824b007c39de7ced897390e493a5106836a6a631c0a1942d70b093ace2b": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_report.py WasteAccountingTests class docstring (added in this diff)",
+              "scenario": "A future guard edit or reviewer follows the docstring claim 'the guard proof runs this class by node id ... test_a_failed_run_that_made_progress_is_not_waste' and rebinds the c8-waste-accounting guard to that node id instead of the recorded binding tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste.",
+              "expected": "The docstring names the case that actually enforces the guard contract: a case that fails when the progress filter inverts ('= 0' -> '!= 0'), as guards[0].case and the executed guard_proofs entry show.",
+              "observed": "The docstring-named case carries fixture rows (failed,0),(failed,1),(done,1); under the inversion mutation the failed/1 row replaces the excluded failed/0 row and the case still passes (runs.failed == 1), so the node id it declares as the contract is blind to the inversion direction. The actually bound ReportTests case, rows (failed,0),(done,1), is the one that fails. Docstring contradicts guards[0].case and guard_proofs[0].case; the verification step's own retrospective flagged the same mismatch.",
+              "evidence": "guards[0].case == guard_proofs[0].case == 'tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste' with proof pass; static truth-table trace of the mutated WHERE clause over the docstring-named case's fixture rows.",
+              "impact": "Not customer-facing today; a future guard rebind per the docstring would silently lose the inversion protection requirement 457's guard exists for (degraded test protection for waste accounting).",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "repo maintainers, as a separate one-line work item; must not gate this pull request",
+              "fix": "Correct the WasteAccountingTests docstring to name the actually bound guard case tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste (or drop the binding claim); one-line change, no behavior impact.",
+              "signature": "8633b824b007c39de7ced897390e493a5106836a6a631c0a1942d70b093ace2b"
+            },
+            "642c2058c1cd566fe1339f4cbceff9a817d5b92c24fdcaff2725b8c04c5d1c24": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_report.py, class WasteAccountingTests docstring (new in hunk @@ -102,6 +140,52 @@)",
+              "scenario": "A future guard or verification round re-derives the mutation binding from the test prose instead of the machine guards record (this round's verification handover already had to reconcile docstring against proof) and binds the inversion-direction mutation to the node id the docstring names.",
+              "expected": "Guard-adjacent documentation states the node id the executed guard proof actually binds \u2014 tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste \u2014 so prose, guards[] and guard_proofs[] agree.",
+              "observed": "The docstring claims 'The guard proof runs this class by node id ... WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste', but the executed proof (guard_proofs[0], proof=pass) ran ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste. The named case is the sibling that, per guards[0]'s own wrong_change analysis, still passes under the inversion mutation \u2014 the docstring points future binders at the case blind to the direction this guard exists to catch.",
+              "evidence": "tests/sofa/test_report.py WasteAccountingTests docstring in the head diff vs guards[0].case and guard_proofs[0].case strings; guards[0].evidence: 'Sibling case test_failed_run_with_progress_is_not_waste ... still passes under the same mutation'; verification handover notes already record the mismatch as a guard-binding hygiene nit.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "Rewrite the WasteAccountingTests docstring to name the bound node id tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste and drop the claim that the proof runs this class; while touching the file, optionally fold the three near-identical run-fixture builders (two inline in ReportTests, one helper in WasteAccountingTests) into one helper. Comment-only, no behavior change: filed as its own hygiene item, not a merge blocker \u2014 the machine guards record is correct and proven.",
+              "signature": "642c2058c1cd566fe1339f4cbceff9a817d5b92c24fdcaff2725b8c04c5d1c24"
+            },
+            "78e386231d826d7cd04f96ec778a5364ed60edf481713cc74d763c3897e21894": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_report.py, class WasteAccountingTests docstring (new in this diff, between ReportTests and step_error)",
+              "scenario": "A maintainer edits or revalidates the waste-accounting guard for criterion c8-waste-accounting and trusts the docstring's claim that the guard contract is tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste.",
+              "expected": "The documented contract names the case the guard actually binds and runs: tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste, which fails under the recorded mutation COALESCE(progress, 0) = 0 -> != 0 with fixture rows (failed,0),(done,1).",
+              "observed": "The docstring claims 'The guard proof runs this class by node id, so the names here are the contract' and names WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste, while the executed guard proof and guards record bind ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste. The named node cannot catch the recorded inversion mutation: with its fixture rows (failed,0),(failed,1),(done,1), the mutated filter still counts the failed/1 row and excludes failed/0, so failed==1 and done==1 hold and the case passes \u2014 a vacuous guard, the same shape as the previous round's recorded defect (mutation hit a branch the case never ran).",
+              "evidence": "guards[0].case and guard_proofs[0].case in the review input bind tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste; guards[0].evidence itself records that the sibling with rows failed/0, failed/1, done/1 still passes under the same mutation; the diff shows the docstring text; WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste duplicates exactly those fixture rows.",
+              "impact": "A future guard rebound to the documented node passes while the waste filter is inverted (failed runs stopped at progress=0 excluded from waste, resumed failed runs counted); the regression reaches the operator's waste report undetected, repeating the failure mode the previous round just closed.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "One line in this change: correct the WasteAccountingTests docstring to state the actual binding \u2014 the guard contract for c8-waste-accounting is tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste, the only case that fails under the recorded inversion mutation \u2014 or, if WasteAccountingTests is to be the single contract, rebind the guard to WasteAccountingTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste and drop the duplicated ReportTests waste cases so docstring and binding name the same node. Do not bind to the made-progress node: it passes vacuously under the mutation.",
+              "signature": "78e386231d826d7cd04f96ec778a5364ed60edf481713cc74d763c3897e21894"
+            }
+          },
+          "open": {
+            "9a1fce0c784bd7d7a8014ad153b342cfe2dd28a8e961510124efcfa03d6c293b": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_report.py:146-147 (WasteAccountingTests class docstring, added by this diff)",
+              "scenario": "A maintainer re-binds the c8-waste-accounting guard, or audits guard bindings by node id, following the docstring's claim that 'the names here are the contract'.",
+              "expected": "The documented contract node id equals the node id the executed guard proof runs and that fails under the recorded inversion mutation: tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste.",
+              "observed": "The docstring names tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste. The executed proof ran the ReportTests case (guards[0].case == guard_proofs[0].case, proof=pass); under the recorded mutation ('COALESCE(progress, 0) = 0' -> '!= 0') the named WasteAccountingTests case still passes (fixture (failed,0),(failed,1),(done,1) keeps runs.failed at 1), so a binding made per the docstring would leave the inversion direction unpinned \u2014 the exact regression this guard exists to catch.",
+              "evidence": "guards[0] and guard_proofs[0] in the review input bind criterion c8-waste-accounting to tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste; static trace of the recorded mutation over the docstring-named case's fixture shows survival; verification.handover.notes records the same mismatch as a 'guard-binding hygiene nit'.",
+              "impact": "Indirect: a future guard rebinding or audit guided by the docstring attaches the criterion to a mutation-weak case, so the inversion regression (a stopped failed run stops being counted as waste, resumed runs counted) can pass the guard silently.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-ce7875cda876c609913812441462918e",
+              "fix": "Correct the WasteAccountingTests docstring to name the bound node id tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste (or relocate that guard-bound case into WasteAccountingTests and re-record the binding) so the in-code contract names the case that fails under the recorded inversion mutation; the duplicate ReportTests/WasteAccountingTests fixtures may be consolidated in the same edit.",
+              "signature": "9a1fce0c784bd7d7a8014ad153b342cfe2dd28a8e961510124efcfa03d6c293b"
+            },
+            "c6adaf871c9c46104bf3a1fa2264c699780615cade9eecf88b1117023f663459": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_report.py, class WasteAccountingTests docstring (added by this diff), contradicted by the c8-waste-accounting guard entry and executed proof binding tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste",
+              "scenario": "A maintainer renames a waste test or extends the guard and reads the WasteAccountingTests docstring to learn which node id the guard pins; trusting it, they edit tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste while the actually bound ReportTests case drifts or detaches from its named contract.",
+              "expected": "A comment asserting a guard binding names the node the guard actually runs, and the file carries one canonical home for the waste cases under one naming style.",
+              "observed": "The docstring states 'The guard proof runs this class by node id, so the names here are the contract: tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste', but guards[0].case and guard_proofs[0].case are tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste (proof=pass). The same change also places near-identical copies of the two behavioral waste cases in WasteAccountingTests alongside the new ReportTests pair, with different names for the same behavior (test_failed_run_with_progress_is_not_waste vs test_a_failed_run_that_made_progress_is_not_waste) over the same fixture rows.",
+              "evidence": "guards[0].case == guard_proofs[0].case == 'tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste' (detail: 'the guard case failed under the mutation') versus the WasteAccountingTests docstring text in the head diff; diff shows the duplicated fixture bodies in ReportTests.test_failed_run_with_progress_is_not_waste and ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste versus WasteAccountingTests._ledger_with_runs plus its two same-behavior cases; verification handover already recorded the mismatch as a guard-binding hygiene nit.",
+              "impact": "degraded \u2014 a reader or a later guard round follows the false contract claim, edits or relies on the wrong node, and the actually pinned case can silently detach; duplicated divergent names double the 'which case is canonical' lookup on every future edit of this file",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-ce7875cda876c609913812441462918e",
+              "fix": "Make docstring and guard agree and leave one canonical home: either correct the docstring to name the actually bound node (tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste) or rebind the c8-waste-accounting guard to the WasteAccountingTests node the docstring names; then fold the duplicated behavioral pair into the class that keeps the _ledger_with_runs helper (preserving its unique no-progress-column legacy case) so the file holds one set of waste cases. The docstring/binding correction is the blocking part; consolidation is the readability payoff.",
+              "signature": "c6adaf871c9c46104bf3a1fa2264c699780615cade9eecf88b1117023f663459"
+            },
+            "78e386231d826d7cd04f96ec778a5364ed60edf481713cc74d763c3897e21894": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_report.py, class WasteAccountingTests docstring (new in this diff, between ReportTests and step_error)",
+              "scenario": "A maintainer edits or revalidates the waste-accounting guard for criterion c8-waste-accounting and trusts the docstring's claim that the guard contract is tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste.",
+              "expected": "The documented contract names the case the guard actually binds and runs: tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste, which fails under the recorded mutation COALESCE(progress, 0) = 0 -> != 0 with fixture rows (failed,0),(done,1).",
+              "observed": "The docstring claims 'The guard proof runs this class by node id, so the names here are the contract' and names WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste, while the executed guard proof and guards record bind ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste. The named node cannot catch the recorded inversion mutation: with its fixture rows (failed,0),(failed,1),(done,1), the mutated filter still counts the failed/1 row and excludes failed/0, so failed==1 and done==1 hold and the case passes \u2014 a vacuous guard, the same shape as the previous round's recorded defect (mutation hit a branch the case never ran).",
+              "evidence": "guards[0].case and guard_proofs[0].case in the review input bind tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste; guards[0].evidence itself records that the sibling with rows failed/0, failed/1, done/1 still passes under the same mutation; the diff shows the docstring text; WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste duplicates exactly those fixture rows.",
+              "impact": "A future guard rebound to the documented node passes while the waste filter is inverted (failed runs stopped at progress=0 excluded from waste, resumed failed runs counted); the regression reaches the operator's waste report undetected, repeating the failure mode the previous round just closed.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "One line in this change: correct the WasteAccountingTests docstring to state the actual binding \u2014 the guard contract for c8-waste-accounting is tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste, the only case that fails under the recorded inversion mutation \u2014 or, if WasteAccountingTests is to be the single contract, rebind the guard to WasteAccountingTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste and drop the duplicated ReportTests waste cases so docstring and binding name the same node. Do not bind to the made-progress node: it passes vacuously under the mutation.",
+              "signature": "78e386231d826d7cd04f96ec778a5364ed60edf481713cc74d763c3897e21894"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "survived": {}
+        },
+        "review_findings_to_address": {
+          "9a1fce0c784bd7d7a8014ad153b342cfe2dd28a8e961510124efcfa03d6c293b": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_report.py:146-147 (WasteAccountingTests class docstring, added by this diff)",
+            "scenario": "A maintainer re-binds the c8-waste-accounting guard, or audits guard bindings by node id, following the docstring's claim that 'the names here are the contract'.",
+            "expected": "The documented contract node id equals the node id the executed guard proof runs and that fails under the recorded inversion mutation: tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste.",
+            "observed": "The docstring names tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste. The executed proof ran the ReportTests case (guards[0].case == guard_proofs[0].case, proof=pass); under the recorded mutation ('COALESCE(progress, 0) = 0' -> '!= 0') the named WasteAccountingTests case still passes (fixture (failed,0),(failed,1),(done,1) keeps runs.failed at 1), so a binding made per the docstring would leave the inversion direction unpinned \u2014 the exact regression this guard exists to catch.",
+            "evidence": "guards[0] and guard_proofs[0] in the review input bind criterion c8-waste-accounting to tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste; static trace of the recorded mutation over the docstring-named case's fixture shows survival; verification.handover.notes records the same mismatch as a 'guard-binding hygiene nit'.",
+            "impact": "Indirect: a future guard rebinding or audit guided by the docstring attaches the criterion to a mutation-weak case, so the inversion regression (a stopped failed run stops being counted as waste, resumed runs counted) can pass the guard silently.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of task sofa-ce7875cda876c609913812441462918e",
+            "fix": "Correct the WasteAccountingTests docstring to name the bound node id tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste (or relocate that guard-bound case into WasteAccountingTests and re-record the binding) so the in-code contract names the case that fails under the recorded inversion mutation; the duplicate ReportTests/WasteAccountingTests fixtures may be consolidated in the same edit.",
+            "signature": "9a1fce0c784bd7d7a8014ad153b342cfe2dd28a8e961510124efcfa03d6c293b"
+          },
+          "c6adaf871c9c46104bf3a1fa2264c699780615cade9eecf88b1117023f663459": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_report.py, class WasteAccountingTests docstring (added by this diff), contradicted by the c8-waste-accounting guard entry and executed proof binding tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste",
+            "scenario": "A maintainer renames a waste test or extends the guard and reads the WasteAccountingTests docstring to learn which node id the guard pins; trusting it, they edit tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste while the actually bound ReportTests case drifts or detaches from its named contract.",
+            "expected": "A comment asserting a guard binding names the node the guard actually runs, and the file carries one canonical home for the waste cases under one naming style.",
+            "observed": "The docstring states 'The guard proof runs this class by node id, so the names here are the contract: tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste', but guards[0].case and guard_proofs[0].case are tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste (proof=pass). The same change also places near-identical copies of the two behavioral waste cases in WasteAccountingTests alongside the new ReportTests pair, with different names for the same behavior (test_failed_run_with_progress_is_not_waste vs test_a_failed_run_that_made_progress_is_not_waste) over the same fixture rows.",
+            "evidence": "guards[0].case == guard_proofs[0].case == 'tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste' (detail: 'the guard case failed under the mutation') versus the WasteAccountingTests docstring text in the head diff; diff shows the duplicated fixture bodies in ReportTests.test_failed_run_with_progress_is_not_waste and ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste versus WasteAccountingTests._ledger_with_runs plus its two same-behavior cases; verification handover already recorded the mismatch as a guard-binding hygiene nit.",
+            "impact": "degraded \u2014 a reader or a later guard round follows the false contract claim, edits or relies on the wrong node, and the actually pinned case can silently detach; duplicated divergent names double the 'which case is canonical' lookup on every future edit of this file",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of task sofa-ce7875cda876c609913812441462918e",
+            "fix": "Make docstring and guard agree and leave one canonical home: either correct the docstring to name the actually bound node (tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste) or rebind the c8-waste-accounting guard to the WasteAccountingTests node the docstring names; then fold the duplicated behavioral pair into the class that keeps the _ledger_with_runs helper (preserving its unique no-progress-column legacy case) so the file holds one set of waste cases. The docstring/binding correction is the blocking part; consolidation is the readability payoff.",
+            "signature": "c6adaf871c9c46104bf3a1fa2264c699780615cade9eecf88b1117023f663459"
+          },
+          "78e386231d826d7cd04f96ec778a5364ed60edf481713cc74d763c3897e21894": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_report.py, class WasteAccountingTests docstring (new in this diff, between ReportTests and step_error)",
+            "scenario": "A maintainer edits or revalidates the waste-accounting guard for criterion c8-waste-accounting and trusts the docstring's claim that the guard contract is tests.sofa.test_report.WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste.",
+            "expected": "The documented contract names the case the guard actually binds and runs: tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste, which fails under the recorded mutation COALESCE(progress, 0) = 0 -> != 0 with fixture rows (failed,0),(done,1).",
+            "observed": "The docstring claims 'The guard proof runs this class by node id, so the names here are the contract' and names WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste, while the executed guard proof and guards record bind ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste. The named node cannot catch the recorded inversion mutation: with its fixture rows (failed,0),(failed,1),(done,1), the mutated filter still counts the failed/1 row and excludes failed/0, so failed==1 and done==1 hold and the case passes \u2014 a vacuous guard, the same shape as the previous round's recorded defect (mutation hit a branch the case never ran).",
+            "evidence": "guards[0].case and guard_proofs[0].case in the review input bind tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste; guards[0].evidence itself records that the sibling with rows failed/0, failed/1, done/1 still passes under the same mutation; the diff shows the docstring text; WasteAccountingTests.test_a_failed_run_that_made_progress_is_not_waste duplicates exactly those fixture rows.",
+            "impact": "A future guard rebound to the documented node passes while the waste filter is inverted (failed runs stopped at progress=0 excluded from waste, resumed failed runs counted); the regression reaches the operator's waste report undetected, repeating the failure mode the previous round just closed.",
+            "likelihood": "rare",
+            "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "One line in this change: correct the WasteAccountingTests docstring to state the actual binding \u2014 the guard contract for c8-waste-accounting is tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste, the only case that fails under the recorded inversion mutation \u2014 or, if WasteAccountingTests is to be the single contract, rebind the guard to WasteAccountingTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste and drop the duplicated ReportTests waste cases so docstring and binding name the same node. Do not bind to the made-progress node: it passes vacuously under the mutation.",
+            "signature": "78e386231d826d7cd04f96ec778a5364ed60edf481713cc74d763c3897e21894"
+          }
+        },
+        "review_responses": {
+          "78e386231d826d7cd04f96ec778a5364ed60edf481713cc74d763c3897e21894": "WasteAccountingTests docstring now names the bound node tests.sofa.test_report.ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste, the mutation-killed case; vacuous made-progress node no longer claimed as contract.",
+          "9a1fce0c784bd7d7a8014ad153b342cfe2dd28a8e961510124efcfa03d6c293b": "Docstring at tests/sofa/test_report.py corrected to the bound node id and states the mutation it fails under; duplicate behavioral cases removed from WasteAccountingTests so one home remains (ReportTests).",
+          "c6adaf871c9c46104bf3a1fa2264c699780615cade9eecf88b1117023f663459": "Docstring and guard binding now name the same node; consolidated to one canonical home - ReportTests keeps both behavioral waste cases, WasteAccountingTests keeps only _ledger_with_runs plus the unique legacy no-progress-column case."
+        }
       }
     }
   },
   "acceptance_criteria": "tests/sofa/test_report.py: failed run with progress=1 is excluded from waste; progress=0 counted (requirement 457) -> rerun that resumes is not waste",
-  "notes": "Sofa step implement.related-tasks exited 1; attempt 1/3, queued for retry"
+  "notes": "Sofa step implement.related-tasks exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nPlanning paused: unreconciled provider request; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nPlanning paused: unreconciled provider request; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nPlanning paused: unreconciled provider request; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nPlanning paused: unreconciled provider request; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection"
 }
