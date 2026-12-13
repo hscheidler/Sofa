@@ -12,7 +12,8 @@ ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 # Lines that fail a check even when the process exits zero: a compiler/linter/type diagnostic, a unittest
 # failure line, a traceback, or a sanitizer report.
 DIAGNOSTIC = re.compile(
-    r"(?i)(?:^|\s)(?:error|warning):|^\S+\.py:\d+:\d+:|^FAILED |^ERROR |^Traceback \(most recent call last\):"
+    r"(?i)(?:^|\s)(?:error|warning):|^\S+\.py:\d+:\d+:|^FAIL: |^FAILED |^ERROR |"
+    r"^[A-Za-z_][\w.]*(?:Error|Exception):|^Traceback \(most recent call last\):"
     r"|(?:ERROR|SUMMARY): (?:Address|Leak|UndefinedBehavior|Thread)Sanitizer")
 
 
@@ -41,7 +42,12 @@ def counts(text):
 
 
 def diagnostics(text):
-    return [line.strip() for line in _clean(text).splitlines() if DIAGNOSTIC.search(line)]
+    lines = [line.strip() for line in _clean(text).splitlines() if DIAGNOSTIC.search(line)]
+    # A bare traceback header tells a corrector nothing; put it after the line that names the failure — the
+    # `FAIL: <case>` line, the assertion (`AssertionError: ...`), or the linter/type diagnostic. The sort is
+    # stable, so the rest keep their report order.
+    lines.sort(key=lambda line: bool(re.match(r"(?i)^Traceback \(most recent call last\):", line)))
+    return lines
 
 
 def failures(text):

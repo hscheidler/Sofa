@@ -277,8 +277,12 @@ def assessment(policy, cls, data):
         a["priority"] = "backlog"
     if a["scope_changes_cost"]:
         a.update(disposition="clarification-needed", cost_band="unknown")
-    if a["disposition"] == "clarification-needed":
-        text(a.get("question"), "deciding question")
+    # A missing deciding question and a literal "none" are the same thing: the report blocks normalize a blank to
+    # "none", and a model that has no question writes the placeholder because the schema requires the field. Both
+    # normalize to an empty string, so the projection supplies its evidence question instead of opening a gate on
+    # "none", and an answer that omits the field is accepted rather than refused.
+    question = a.get("question")
+    a["question"] = (question.strip() if isinstance(question, str) and question.strip().lower() != "none" else "")
     return a
 
 

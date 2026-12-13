@@ -90,6 +90,24 @@ def gateway_providers():
     return providers
 
 
+def gateway_linger_model(model):
+    """How long a killed step's request can still occupy `model`'s slot at the gateway.
+
+    LiteLLM refuses a request with 429 when a route's `max_parallel_requests` is already in flight, and it does
+    not queue. A single-slot route (the local classifier, `max_parallel_requests: 1`) stays blocked by a
+    lingering request until that request times out (`request_timeout`), so the next claim must wait the whole
+    window or collide and take the refusal. A multi-slot route keeps its other slots free, so a kill there needs
+    only a short window."""
+    for row in gateway_rows():
+        if row.get("model_name") != model:
+            continue
+        params = row.get("litellm_params") or {}
+        if int(params.get("max_parallel_requests") or 0) == 1:
+            return int(params.get("request_timeout") or 0)
+        return 0
+    return 0
+
+
 def local_models():
     """Catalog aliases served by the local Strata engine (an `openai/` route), a JSON-grammar server.
 
@@ -146,6 +164,25 @@ def write_json(path, value):
         try:
             json.dump(value, f, indent=None if path.suffix == ".jsonl" else 2)
             f.write("\n")
+            f.close()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def write_jsonl(path, records):
+    """Write one JSON object per line, atomically.
+
+    The append-safe form for a step's per-run records: a step can make several metered runs (the adversarial
+    review runs one per perspective), and each run's record is its own line, so a second run extends the file
+    instead of colliding with the first."""
+    if path.is_symlink():
+        raise ValueError(f"refusing linked configuration: {path}")
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            for record in records:
+                f.write(json.dumps(record) + "\n")
             f.close()
             tmp.replace(path)
         finally:
