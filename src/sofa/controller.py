@@ -36,6 +36,9 @@ MAX_ATTEMPTS = 3
 # The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
 # lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
+# How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
+# launch path reconciles once; a runtime requeue or crash can drift them again).
+CURSOR_RECONCILE_SECONDS = 120
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
 SHUTDOWN_IN_PROGRESS = "shutdown in progress"
@@ -617,6 +620,9 @@ class Controller:
         self.poll_at = 0
         self.last_blocker = None
         self.awake_at = 0
+        # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
+        # step with the recorded next_step again, so also reconcile on a slow timer during the run.
+        self.cursor_at = 0
         self.awake = []
         self.force = False
         # The listener is served from a second thread (see serve()): a long advance() must not make a
@@ -786,6 +792,20 @@ class Controller:
                 with self.lock:
                     self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
 
+    def maybe_reconcile_cursors(self):
+        """Self-heal delivery cursor drift on a slow timer.
+
+        Launch reconciles once, but a runtime operator requeue or a crash can leave a label missing or
+        disagreeing with the recorded next_step again; the controller then claims the wrong step and the worker
+        refuses it as a lost claim until the item is held. The scan reads every open item, so pace it rather than
+        run on the 2 s tick."""
+        now = time.monotonic()
+        if now < self.cursor_at:
+            return
+        self.cursor_at = now + CURSOR_RECONCILE_SECONDS
+        if reconcile_cursors(self.repo, self.env, self.steps):
+            activity("cursors.reconciled", reason="cursor labels realigned with recorded next_step")
+
     def ledger_gate(self):
         """A paused (or otherwise blocked) ledger is a normal "stop dispatching" state, not a controller fault:
         clear a reconciled unreconciled-request pause, and otherwise skip claiming, so the controller resumes on
@@ -902,6 +922,7 @@ class Controller:
             return
         self.budget_blocked = False
         self.reconcile_budget(remaining)
+        self.maybe_reconcile_cursors()
         from .research import CLASSIFIERS as CLASSIFIERS_SET
         delivery_cap = self.max_workers
         for name, spec in self.ordered_steps():
