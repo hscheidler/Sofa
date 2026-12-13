@@ -336,6 +336,33 @@ class AccountingTests(unittest.TestCase):
         self.assertTrue(any("NOT executed" in text for text in calls[1]))
         self.ledger.cancel(run, "end fixture")
 
+    def test_a_wrong_shaped_answer_is_reasked_with_the_required_keys(self):
+        # The planner answered define-done with a review-shaped object ({summary, findings}); the step needs
+        # {design, criteria}. Ask again naming the missing keys instead of failing the step and parking it.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        run = self.ledger.admit([{**pin("define-done", routes=[route], iterations=6), "tokens": 100000}])
+        calls = []
+        replies = [
+            ("stop", {"content": '{"summary": "wrong shape", "findings": []}'}),
+            ("stop", {"content": '{"design": "ok", "criteria": []}'}),
+        ]
+
+        def infer(request, route, messages, cap, **kwargs):
+            calls.append([m["content"] for m in messages])
+            reason, msg = replies.pop(0)
+            return request, route, 1, 1, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        _request, _tin, _tout, reply = _completion(
+            self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Define done."}],
+            None, None, None, {}, time.monotonic() + 60, 0, None, None, ("design", "criteria"))
+        self.assertEqual(reply["content"], '{"design": "ok", "criteria": []}')
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(any("missing these required keys" in text and "design" in text for text in calls[1]))
+        self.ledger.cancel(run, "end fixture")
+
     def test_shared_pool_selection_warning_pause_and_reset(self):
         self.spend("diagnostic-coverage", 60, 30)  # .12, leaves .10
         self.assertEqual(self.ledger.get(self.ledger.admit([

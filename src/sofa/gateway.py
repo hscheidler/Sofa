@@ -357,8 +357,39 @@ def _drop_oldest_blurb_line(messages):
     return None
 
 
+def answer_problem(content, required):
+    """A corrective message when a step's final answer is a leaked tool call or lacks the step's shape.
+
+    On the final-answer turn the reply must be one JSON object with the step's keys (and the common retrospective
+    and hand-over blocks). A leaked tool call, or a differently-shaped object, is a formatting slip the model can
+    fix from the same research context, so name it and ask again instead of failing the step."""
+    if not isinstance(content, str):
+        return None
+    if TOOL_MARKUP.search(content):
+        return ("Your last reply put a tool call in plain text; it was NOT executed and is not the answer. Do not "
+                "write tool-call markup. Return the final result now as one JSON object, or call inspect_source "
+                "through the structured tool interface.")
+    if not required:
+        return None
+    fenced = re.fullmatch(r"\s*```(?:json)?[ \t]*\n(.*?)\n[ \t]*```\s*", content, re.DOTALL)
+    try:
+        value = json.loads(fenced[1] if fenced else content, strict=False)
+    except ValueError:
+        return ("Your last reply was not one JSON object. Return the final result again as a single JSON object "
+                "with exactly these keys: " + ", ".join(required) + ".")
+    if not isinstance(value, dict):
+        return ("Your last reply was not a JSON object. Return the final result again as a single JSON object with "
+                "exactly these keys: " + ", ".join(required) + ".")
+    missing = [key for key in required if key not in value]
+    if missing:
+        return ("Your last reply is missing these required keys: " + ", ".join(missing)
+                + ". Return the whole final result again as one JSON object with exactly these keys: "
+                + ", ".join(required) + ".")
+    return None
+
+
 def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0,
-                tracker=None, memory=None):
+                tracker=None, memory=None, required=()):
     from .research import INSPECT, MEMORY, SEARCH, inspect, memory_call, search
     tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else [])]
     researching = source is not None
@@ -461,16 +492,12 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
         if not researching:
             if choice.get("finish_reason") != "stop":
                 raise Refused("provider did not return a single complete response")
-            content = choice["message"].get("content")
-            if corrective_left and isinstance(content, str) and TOOL_MARKUP.search(content):
-                # The model wrote a tool call in plain text instead of the structured interface or the required
-                # JSON; nothing in that text was executed. A leaked call is a correctable formatting slip, not a
-                # wrong answer, so ask once more with the refusal named before failing the step.
+            corrective = answer_problem(choice["message"].get("content"), required) if corrective_left else None
+            if corrective:
+                # A leaked tool call, or a JSON object without the step's keys, is a formatting slip the model can
+                # fix from the same research context: name it and ask again rather than fail the step.
                 corrective_left -= 1
-                messages = [*messages, {"role": "user", "content":
-                    "Your last reply put a tool call in plain text; it was NOT executed and is not the answer. "
-                    "Do not write tool-call markup. Return the final result now as one JSON object, or call "
-                    "inspect_source through the structured tool interface."}]
+                messages = [*messages, {"role": "user", "content": corrective}]
                 continue
             return request, tin, tout, choice["message"]
         research_left -= 1
@@ -509,7 +536,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
 
 @contextmanager
 def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None, deadline=None, final_reserve=0,
-           tracker=None, memory=None):
+           tracker=None, memory=None, required=()):
     """Accept one OpenCode POST. Meter every upstream completion, including research and invalid outputs."""
     path = "/" + secrets.token_hex(32) + "/v1"
     state = {"used": False, "charged": False, "error": None}
@@ -580,7 +607,8 @@ def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None,
                     beat.start()
                 try:
                     request, tin, tout, reply = _completion(ledger, run, route, gateway, messages, output,
-                                                           source, record, state, deadline, final_reserve, tracker, memory)
+                                                           source, record, state, deadline, final_reserve, tracker,
+                                                           memory, required)
                 finally:
                     quiet.set()
                     if beat is not None:
