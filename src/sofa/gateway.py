@@ -101,21 +101,6 @@ def local_json(url, headers, data, timeout, *, on_response=None):
         raise
 
 
-def in_flight(origin, headers, timeout=5):
-    """The shared gateway's in-flight HTTP request count, or None when unreadable.
-
-    LiteLLM exposes no per-deployment slot query: ``/health/backlog`` counts every request in flight on the
-    proxy worker, not one deployment's. Zero therefore proves *nothing* is running — a safe signal that a killed
-    step's lingering request has finished and its single slot is free — while a positive count says only that
-    some route is busy, so the caller keeps waiting."""
-    try:
-        body, _ = local_json(local_origin(origin) + "/health/backlog", headers, None, timeout)
-    except (OSError, Refused, ValueError):
-        return None
-    value = body.get("in_flight_requests") if isinstance(body, dict) else None
-    return value if type(value) is int else None
-
-
 class LiteLLM:
     """Operator-owned, single-deployment aliases with retries, caching and proxy fallback disabled.
 

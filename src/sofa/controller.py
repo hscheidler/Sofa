@@ -23,10 +23,10 @@ from pathlib import Path
 
 from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
 from .storage import StoreError
-from .gateway import in_flight as gateway_in_flight, next_utc_midnight, reset_in_reason
+from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import (WORKFLOWS, gateway_linger_model, gateway_probe, gateway_providers, ledger_path,
-                             load_workflow, local_file, project_models, read_json, selection, state_dir, write_json)
+from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, project_models,
+                             read_json, selection, state_dir, write_json)
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -34,6 +34,9 @@ PREFIX = "sofa:step:"
 HOLD = "sofa:needs-inspection"
 MAX_ATTEMPTS = 3
 MAX_DEFERRALS = 6
+# The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes before the
+# deferral cap, so a lingering request (bounded by the route's request_timeout) clears well inside it.
+DEFER_BACKOFF_CAP = 300
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
 SHUTDOWN_IN_PROGRESS = "shutdown in progress"
@@ -299,20 +302,6 @@ def reconcile_cursors(repo, env, steps):
         activity("cursor.reconciled", issue=row["id"], kept=sorted(keep), removed=sorted(present - keep))
         fixed += 1
     return fixed
-
-
-def request_in_flight(repo, iid):
-    """True when a metered request for this item is begun but unresolved.
-
-    A client read timeout leaves the request unsettled while the gateway's upstream call keeps running, so a
-    single-slot route (the local classifier) stays busy after the step exits. The next claim must wait for the
-    route's timeout instead of sending into the busy slot and taking a 429."""
-    try:
-        with Ledger(ledger_path(repo)).transaction() as db:
-            return db.execute("SELECT 1 FROM requests q JOIN runs u ON u.id=q.run "
-                              "WHERE u.item=? AND q.state='pending' LIMIT 1", (iid,)).fetchone() is not None
-    except (OSError, sqlite3.Error):
-        return False
 
 
 def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion", forced=False):
@@ -601,22 +590,9 @@ class Controller:
         self.budget_previous = None   # (remaining_usd, monotonic_read_at) for the depletion rate
         self.budget_blocked = False
         self.budget_diverged = False
-        # Models held because a killed step's request may still occupy their single gateway slot, with the
-        # deadline. A hold is released early once the gateway reports nothing in flight (release_idle_gateway).
-        self.gateway_holds = {}
-        self.gateway_probe = None
-        # A previous controller may have been stopped with a step's request still in flight at the gateway.
-        # Honour the recorded per-model hold so this one waits instead of claiming into the busy slot.
-        try:
-            held = Ledger(ledger_path(repo)).held_models()
-        except (OSError, sqlite3.Error):
-            held = {}
-        now = time.time()
-        models = {spec.get("model") for spec in steps.values()}
-        for model, (until, reason) in held.items():
-            if model in models:
-                self.unavailable[model] = (time.monotonic() + until - now, reason)
-                self.gateway_holds[model] = time.monotonic() + until - now
+        # Per-model backoff for a refused (429) request: the wait doubles so a lingering request's single slot
+        # is not hammered every minute. Reset when the model answers.
+        self.defer_backoff = {}
 
     def status(self):
         # Only models currently deferred, with the seconds left before the controller retries them: an expired
@@ -645,12 +621,6 @@ class Controller:
         info = worker.info
         name, iid = info["step"], info["issue"]
         planner = "queue" in self.steps[name]
-        # A request the step began but never settled (the client read timed out) can still be running at the
-        # gateway after the step exits. Read it before recovery retires the run and marks the request
-        # interrupted, so the retry waits out the lingering request instead of claiming the busy single slot
-        # and taking a 429. A killed process is the same case — its request may be in flight.
-        in_flight = (bool(failure) and bool(info.get("model"))
-                     and (killed or request_in_flight(self.repo, iid)))
         outcome = "step.failed" if failure else "step.completed"
         if failure:
             if planner:
@@ -669,18 +639,19 @@ class Controller:
                                      set={"assignee": None, "status": "open" if nxt else "closed"},
                                      remove=[PREFIX+name, *worker.retries],
                                      add=[PREFIX+nxt] if nxt else [])
+        if not failure:
+            # The model answered, so its slot is free and the next refusal starts a fresh backoff.
+            with self.lock:
+                self.defer_backoff.pop(info.get("model"), None)
         if outcome == "step.deferred":
-            # A transient refusal (provider rate limit, model unavailable) defers the model briefly and leaves
-            # the item queued; it does not fail the item or pause the whole controller.
+            # A transient refusal (rate limit, model unavailable). The gateway is the probe: LiteLLM has no
+            # per-deployment busy query and does not queue, so back off and retry instead of holding a guessed
+            # window. It does not fail the item or pause the whole controller.
             if info.get("model"):
                 self.defer_model(info["model"], failure)
             else:
                 self.error = failure
                 activity("controller.paused", error=failure, active=info)
-        elif in_flight:
-            # The process died with a request possibly still in flight at the gateway; defer the model (and
-            # persist the window) so the next claim waits out the route's timeout instead of colliding.
-            self.defer_model(info["model"], failure, hold=True)
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)
@@ -694,51 +665,23 @@ class Controller:
         steps = list(self.steps.items())
         return steps[::-1] if any("queue" in spec for _, spec in steps) else steps
 
-    def defer_model(self, model, reason, *, hold=False):
-        seconds = 60
+    def defer_model(self, model, reason):
         ledger = Ledger(ledger_path(self.repo))
         if reset := reset_in_reason(reason):
             # The provider reported its daily budget as spent: treat the remaining budget as zero until the reset.
             ledger.exhaust_model(model, reset, reason)
-            seconds = max(seconds, reset - time.time())
-        if hold:
-            # A killed step's request can still be in flight at the gateway. A single-slot route stays blocked by
-            # it until that request times out, so hold the model for the route's request timeout (persisted, so a
-            # relaunched controller also waits) instead of a fixed minute — a shorter window releases the slot
-            # into a request still running and takes the 429. A multi-slot route keeps its other slots free, so a
-            # short window is enough.
-            seconds = max(seconds, gateway_linger_model(model))
-            ledger.hold_model(model, int(time.time() + seconds), reason)
+            seconds = max(60, reset - time.time())
+        else:
+            # The gateway is the busy probe: LiteLLM has no per-deployment busy query and does not queue, so a
+            # refusal (429) is the only "busy" signal. Wait, then retry — and double the wait each time so a
+            # lingering request's single slot is not hammered every minute (which burnt retries and tripped the
+            # deferral cap while a long upstream call was still running). A success resets the backoff.
+            with self.lock:
+                seconds = min(DEFER_BACKOFF_CAP, max(60, self.defer_backoff.get(model, 0) * 2))
+                self.defer_backoff[model] = seconds
         with self.lock:
             self.unavailable[model] = (time.monotonic()+seconds, reason)
-            if hold:
-                self.gateway_holds[model] = time.monotonic()+seconds
         activity("model.deferred", model=model, reason=reason, retry_seconds=int(seconds))
-
-    def release_idle_gateway(self):
-        """Release a single-slot hold early once the gateway reports nothing in flight.
-
-        LiteLLM exposes no per-deployment "is strata busy" query, so a killed step's hold is set to the route's
-        request timeout — the longest its lingering request can run. ``/health/backlog`` reports the proxy-wide
-        in-flight count; zero proves the lingering request has finished, so the fixed wait is not needed. A
-        positive count says only that some route is busy, so the hold stays."""
-        if not self.gateway_holds:
-            return
-        if self.gateway_probe is None:
-            probe = gateway_probe(self.repo)
-            if probe is None:
-                return   # an unreadable binding: leave the full hold rather than release blind
-            self.gateway_probe = probe
-        origin, headers = self.gateway_probe
-        if gateway_in_flight(origin, headers) != 0:
-            return
-        with self.lock:
-            released = sorted(self.gateway_holds)
-            for model in released:
-                self.gateway_holds.pop(model, None)
-                self.unavailable.pop(model, None)
-        if released:
-            activity("gateway.idle", released=released)
 
     def provider_budget(self):
         """The OpenRouter remaining credit, cached on a cadence predicted from the depletion rate.
@@ -879,7 +822,6 @@ class Controller:
         if self.draining or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
-        self.release_idle_gateway()
         if self.pool_models:
             try:
                 self.enforce_daily_budgets()

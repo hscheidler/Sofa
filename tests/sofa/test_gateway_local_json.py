@@ -59,48 +59,6 @@ def local_json_with(body, status=200):
         return gateway.local_json("http://127.0.0.1:1/x", {}, None, 5)
 
 
-class GatewayInFlightTests(unittest.TestCase):
-    """in_flight asks the shared gateway how many requests are running; zero proves the slot is free."""
-
-    def test_it_reads_the_backlog_count(self):
-        with patch.object(gateway, "local_json", return_value=({"in_flight_requests": 0}, {})):
-            self.assertEqual(gateway.in_flight("http://127.0.0.1:1", {}), 0)
-        with patch.object(gateway, "local_json", return_value=({"in_flight_requests": 4}, {})):
-            self.assertEqual(gateway.in_flight("http://127.0.0.1:1", {}), 4)
-
-    def test_an_unreadable_or_malformed_gateway_is_none_not_zero(self):
-        # None (unknown) must never be mistaken for 0 (idle), which would release a hold into a busy slot.
-        with patch.object(gateway, "local_json", side_effect=OSError("refused")):
-            self.assertIsNone(gateway.in_flight("http://127.0.0.1:1", {}))
-        with patch.object(gateway, "local_json", return_value=({"in_flight_requests": "4"}, {})):
-            self.assertIsNone(gateway.in_flight("http://127.0.0.1:1", {}))
-
-
-class GatewayProbeTests(unittest.TestCase):
-    def test_origin_strips_the_openai_root_and_keeps_headers(self):
-        import json
-        import tempfile
-        from pathlib import Path
-
-        from sofa import project_config
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
-            (repo / "operator.json").write_text(json.dumps(
-                {"base": "http://127.0.0.1:4123/v1", "gateway_headers": {"Authorization": "Bearer x"}}))
-            with patch.object(project_config, "state_dir", return_value=repo):
-                self.assertEqual(project_config.gateway_probe(repo),
-                                 ("http://127.0.0.1:4123", {"Authorization": "Bearer x"}))
-
-    def test_a_missing_binding_is_none(self):
-        import tempfile
-        from pathlib import Path
-
-        from sofa import project_config
-        with tempfile.TemporaryDirectory() as tmp:
-            with patch.object(project_config, "state_dir", return_value=Path(tmp)):
-                self.assertIsNone(project_config.gateway_probe(Path(tmp)))
-
-
 class GatewayLocalJsonTests(unittest.TestCase):
     def test_empty_body_is_a_named_refusal(self):
         with self.assertRaises(Refused) as caught:

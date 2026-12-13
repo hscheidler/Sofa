@@ -6,13 +6,14 @@ the notes wording and that no sofa:step: attempt label is written."""
 
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from sofa.controller import recover_planning_attempt, request_in_flight
+from sofa.controller import recover_planning_attempt
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR
 
 PROCESS = 'fixture'
@@ -111,39 +112,36 @@ class DeferralCapTests(unittest.TestCase):
                         any(l.startswith('sofa:step:') for l in fake.row['labels']))
 
 
-class RequestInFlightTests(unittest.TestCase):
-    """A begun-but-unresolved request means the step abandoned it and the gateway may still be running it."""
+class DeferBackoffTests(unittest.TestCase):
+    """A refused (429) request grows its wait so a lingering request's single slot is not hammered."""
 
-    def _repo_ledger(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        repo = Path(tmp.name)
-        return repo, Ledger.create(repo / "ledger.db", 1, 1)
+    def _controller(self):
+        from sofa import controller as ctl
+        controller = ctl.Controller.__new__(ctl.Controller)
+        controller.repo = Path("/tmp/unused")
+        controller.lock = threading.Lock()
+        controller.unavailable = {}
+        controller.defer_backoff = {}
+        return ctl, controller
 
-    def test_a_pending_request_marks_only_its_own_item_in_flight(self):
-        repo, ledger = self._repo_ledger()
-        run = ledger.admit([_pin()])
-        with patch("sofa.controller.ledger_path", return_value=repo / "ledger.db"):
-            self.assertFalse(request_in_flight(repo, ITEM))
-            request = ledger.begin_request(run, ROUTE, 60, 30)
-            self.assertTrue(request_in_flight(repo, ITEM))            # begun, not settled: still running
-            self.assertFalse(request_in_flight(repo, "issue-other"))  # a different item is unaffected
-            ledger.not_sent(request)                                   # a clean refusal (429) finished it
-            self.assertFalse(request_in_flight(repo, ITEM))
-
-    def test_a_settled_request_is_not_in_flight(self):
-        repo, ledger = self._repo_ledger()
-        run = ledger.admit([_pin()])
-        with patch("sofa.controller.ledger_path", return_value=repo / "ledger.db"):
-            request = ledger.begin_request(run, ROUTE, 60, 30)
-            ledger.settle(request, "receipt-x", ROUTE, 1, 1)          # settled: the request finished
-            self.assertFalse(request_in_flight(repo, ITEM))
+    def test_the_wait_doubles_from_a_minute_and_caps(self):
+        ctl, controller = self._controller()
+        seen = []
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(
+                ctl, "Ledger", lambda path: SimpleNamespace(exhaust_model=lambda *a: None)))
+            stack.enter_context(patch.object(ctl, "ledger_path", return_value="/tmp/x"))
+            stack.enter_context(patch.object(ctl, "activity"))
+            for _ in range(6):
+                controller.defer_model("strata", "gateway rate-limited the request (HTTP 429); no inference")
+                seen.append(int(controller.unavailable["strata"][0] - time.monotonic()) + 1)
+        self.assertEqual(seen, [60, 120, 240, 300, 300, 300])   # doubles to the cap and stays there
 
 
-class FinishHoldsOnInFlightTests(unittest.TestCase):
-    """finish() holds a single-slot model when the step abandoned a request, so the retry cannot collide."""
+class FinishProbeTests(unittest.TestCase):
+    """finish() does not pre-hold the model: the gateway's own 429 is the busy probe."""
 
-    def _controller(self, held):
+    def _controller(self, deferred):
         from sofa import controller as ctl
         controller = ctl.Controller.__new__(ctl.Controller)
         controller.repo = Path("/tmp/unused")
@@ -153,27 +151,31 @@ class FinishHoldsOnInFlightTests(unittest.TestCase):
         controller.lock = threading.Lock()
         controller.error = None
         controller.unavailable = {}
-        controller.defer_model = lambda model, reason, *, hold=False: held.update(model=model, hold=hold)
+        controller.defer_backoff = {"strata": 240}
+        controller.defer_model = lambda model, reason: deferred.append(model)
         return ctl, controller
 
-    def _run(self, in_flight):
-        held = {}
-        ctl, controller = self._controller(held)
+    def _finish(self, controller, ctl, failure):
         with ExitStack() as stack:
-            stack.enter_context(patch.object(ctl, "recover_planning_attempt", return_value=None))
-            stack.enter_context(patch.object(ctl, "request_in_flight", return_value=in_flight))
+            stack.enter_context(patch.object(ctl, "recover_planning_attempt",
+                                             return_value=None if failure is None else ("step.failed", failure)))
             stack.enter_context(patch.object(ctl, "record"))
             stack.enter_context(patch.object(ctl, "activity"))
-            worker = SimpleNamespace(info={"step": NAME, "issue": ITEM, "model": "strata",
-                                           "step_log": "/tmp/log"})
-            controller.finish(worker, f"Sofa step {NAME} exited 1")
-        return held
+            controller.finish(SimpleNamespace(info={"step": NAME, "issue": ITEM, "model": "strata",
+                                                    "step_log": "/tmp/log"}), failure)
 
-    def test_an_abandoned_request_holds_the_model_through_the_route_timeout(self):
-        self.assertTrue(self._run(in_flight=True).get("hold"))
+    def test_a_failed_step_is_probed_not_pre_held(self):
+        deferred = []
+        ctl, controller = self._controller(deferred)
+        self._finish(controller, ctl, f"Sofa step {NAME} exited 1")
+        self.assertEqual(deferred, [])                       # no guessed hold; the retry takes the gateway's 429
+        self.assertEqual(controller.defer_backoff, {"strata": 240})  # a refusal keeps the growing wait
 
-    def test_a_clean_failure_does_not_hold(self):
-        self.assertFalse(self._run(in_flight=False).get("hold"))
+    def test_a_completed_step_resets_the_backoff(self):
+        deferred = []
+        ctl, controller = self._controller(deferred)
+        self._finish(controller, ctl, None)
+        self.assertEqual(controller.defer_backoff, {})
 
 
 if __name__ == '__main__':
