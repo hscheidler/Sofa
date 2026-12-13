@@ -217,6 +217,12 @@ def snapshot(tree, revision, refs=(), upstream=None):
         subprocess.run([*git, "config", "core.bare", "false"], env=env, check=True)
         subprocess.run([*git, "update-ref", "--no-deref", "HEAD", commit], env=env, check=True)
         subprocess.run([*git, "read-tree", commit], env=env, check=True)
+        # The tracker lives in the repository itself (.sofa/issues, .sofa/history), so a whole-revision checkout
+        # exposes every other work item. A step is told which one item it is doing and must answer about that
+        # one; drop the tracker from the read-only snapshot so a source search cannot surface another item's
+        # text and derail the answer. The project's own configuration (.sofa/*.json) stays.
+        subprocess.run([*git, "rm", "-r", "-q", "--cached", "--ignore-unmatch",
+                        ".sofa/issues", ".sofa/history", ".sofa/attachments"], env=env, check=True)
         subprocess.run([*git, "checkout-index", "--all", "--index"], cwd=source, env=env, check=True)
         for name in refs:
             # The item names this branch: fetch it into the private repo so `git diff`/`log` can reach it. Only

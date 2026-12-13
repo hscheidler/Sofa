@@ -156,6 +156,43 @@ class SnapshotBranchTests(unittest.TestCase):
                                       capture_output=True, text=True).stdout
                 self.assertIn("branch change", diff)
 
+    def test_the_work_item_tracker_is_not_exposed_in_the_snapshot(self):
+        # The tracker lives in the repository, so a whole-revision checkout would expose every other work item
+        # and a step's source search could surface one and answer about the wrong item. The tracker is dropped;
+        # the project's own configuration stays.
+        from sofa.research import snapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / ".sofa" / "issues").mkdir(parents=True)
+            (repo / ".sofa" / "history").mkdir()
+            (repo / ".sofa" / "issues" / "sofa-other.md").write_text("another work item\n")
+            (repo / ".sofa" / "history" / "sofa-other.jsonl").write_text("{}\n")
+            (repo / ".sofa" / "sofa-native.json").write_text('{"profile": "sofa"}\n')
+            (repo / "README.md").write_text("main\n")
+            git("add", ".")
+            git("commit", "-m", "base")
+            revision = git("rev-parse", "HEAD")
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, "e" * 32))
+            with snapshot(tree, revision) as source:
+                exposed = Path(source)
+                self.assertFalse((exposed / ".sofa" / "issues").exists())
+                self.assertFalse((exposed / ".sofa" / "history").exists())
+                self.assertTrue((exposed / ".sofa" / "sofa-native.json").exists())
+                self.assertTrue((exposed / "README.md").exists())
+
 
 class ReadMemoryTests(unittest.TestCase):
     def test_memory_call_reads_a_key_or_links(self):
