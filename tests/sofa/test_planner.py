@@ -77,6 +77,50 @@ class StaticModelGatewayErrorTests(unittest.TestCase):
                 with self.assertRaises(NotDispatched):
                     model.infer("req", route, [{"role": "user", "content": "q"}], 10)
 
+    def test_a_routing_404_defers_instead_of_failing(self):
+        # LiteLLM answers 404 before inference when it cannot route the request at all (the model is not served,
+        # or no upstream endpoint satisfies the route's price cap). The delivery worker uses this class with no
+        # `deployment`, so the refusal must be recognized regardless: nothing was generated or spent, and a fatal
+        # exit leaves the request pending and pauses the pool, which cascaded into holds when a pricing 404 hit a
+        # delivery step.
+        from sofa.gateway import NotDispatched
+        op = dict(base="http://127.0.0.1:1/v1", model="z-ai/astral-x", timeout=5, json_mode=True)
+        model = project_planner.StaticModel(op, None, schema=None, research=False)
+        route = dict(model="z-ai/astral-x", options={})
+        for code in (401, 403, 404):
+            with self.subTest(code=code), \
+                    patch.object(project_planner, "local_json", side_effect=self._error(code)):
+                with self.assertRaises(NotDispatched):
+                    model.infer("req", route, [{"role": "user", "content": "q"}], 10)
+
+
+    def test_a_provider_that_refuses_structured_output_retries_without_it(self):
+        # Enabling json_mode must not become a new failure on a provider without structured outputs: a 400 that
+        # names the parameter is retried once without it (the post-hoc normalizer still enforces the shape).
+        import io
+        from urllib.error import HTTPError
+        op = dict(base="http://127.0.0.1:1/v1", model="z-ai/astral-x", timeout=5, json_mode=True)
+        model = project_planner.StaticModel(op, None, schema={"type": "object"}, research=False)
+        model.json_mode = True
+        route = dict(model="z-ai/astral-x", options={})
+        data = {"model": "z-ai/astral-x", "id": "receipt",
+                "usage": {"prompt_tokens": 4, "completion_tokens": 2}, "choices": []}
+        refusal = HTTPError("http://x", 400, "Bad Request", {},
+                            io.BytesIO(b'{"error": {"message": "response_format is not supported"}}'))
+        seen = []
+
+        def fake(url, headers, payload, timeout, **kwargs):
+            seen.append(dict(payload))          # snapshot: infer mutates the same dict between attempts
+            if len(seen) == 1:
+                raise refusal
+            return (data, {})
+
+        with patch.object(project_planner, "local_json", side_effect=fake):
+            model.infer("req", route, [{"role": "user", "content": "q"}], 10)
+        self.assertEqual(len(seen), 2)
+        self.assertIn("response_format", seen[0])
+        self.assertNotIn("response_format", seen[1])
+
 
 class RetrospectiveAggregationTests(unittest.TestCase):
     """A step that makes several metered runs records each run's retrospective, one JSON object per line."""

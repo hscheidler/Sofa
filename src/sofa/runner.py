@@ -44,11 +44,23 @@ REPORT_CONTRACT = {
 }
 
 
+def _enum_sentinel(allowed):
+    """The unknown-safe member of an enum, for a value the model did not rate: prefer a member that names
+    uncertainty, else the first. Coercing a near-miss rating is what keeps a model slip from failing a step
+    and discarding otherwise-good work (the JSON shape has already required the field itself)."""
+    for sentinel in ("unknown", "unsure", "not-applicable", "none"):
+        if sentinel in allowed:
+            return sentinel
+    return allowed[0]
+
+
 def validate_report(value):
     """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT.
 
     A free-text field the model filled with a list or object is flattened to text (a small local classifier
-    often nests a free-text answer); an enum field and a missing field stay strict."""
+    often nests a free-text answer); a missing or non-string field is refused so the model re-asks. An enum
+    field the model rated off-contract is coerced to the unknown-safe member instead of failing the step: the
+    rating is bookkeeping, and a near-miss must not discard otherwise-good work."""
     for name, fields in REPORT_CONTRACT.items():
         block = value.get(name)
         if not isinstance(block, dict):
@@ -65,7 +77,7 @@ def validate_report(value):
             if not isinstance(field, str):
                 raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
             if allowed is not None and field not in allowed:
-                raise ValueError(f"invalid {name}.{key}: expected one of {', '.join(allowed)}")
+                block[key] = _enum_sentinel(allowed)
 
 
 def _report_note():

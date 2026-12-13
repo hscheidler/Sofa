@@ -322,9 +322,9 @@ def project_models(repo, value):
         folder = MODELS if value.startswith("shared:") else repo/".sofa"
         value = read_json(local_file(folder, value.removeprefix("shared:")))
     if (not isinstance(value, dict) or not isinstance(value.get("planner"), str)
-            or set(value) - {"planner", "verifier", "providers", "classifiers", "daily_requests"}):
-        raise ValueError("expected a planner and optional verifier, providers, classifiers and daily_requests "
-                         "in project models")
+            or set(value) - {"planner", "verifier", "providers", "classifiers", "daily_requests", "escalation"}):
+        raise ValueError("expected a planner and optional verifier, providers, classifiers, daily_requests and "
+                         "escalation in project models")
     providers = value.get("providers", {})
     if not isinstance(providers, dict) or set(providers) - {"openrouter"}:
         raise ValueError("expected registered provider openrouter in project models")
@@ -341,6 +341,17 @@ def project_models(repo, value):
                              "distinct from the planner")
     elif "verifier" in value:
         raise ValueError("a verifier requires registered providers.openrouter aliases")
+    escalation = value.get("escalation", [])
+    if (not isinstance(escalation, list) or not all(isinstance(alias, str) for alias in escalation)
+            or len(escalation) != len(set(escalation))):
+        raise ValueError("escalation must be a list of distinct registered model aliases")
+    if escalation:
+        registered = {row["model_name"] for row in gateway_rows()}
+        if any(alias not in registered for alias in escalation):
+            raise ValueError("escalation aliases must be registered gateway model aliases")
+        if value.get("verifier") in escalation:
+            raise ValueError("the verifier may not be an escalation alias: an escalated implementer must differ "
+                             "from the verifier")
     classifier_deployments(value)
     daily = value.get("daily_requests", {})
     if (not isinstance(daily, dict) or not set(daily) <= set(value.get("classifiers", []))
@@ -487,7 +498,11 @@ def initialize_config(repo, choice=None):
                        input_usd_per_token=rates[implementer][0], output_usd_per_token=rates[implementer][1],
                        verifier_input_usd_per_token=rates[verifier][0],
                        verifier_output_usd_per_token=rates[verifier][1],
-                       classifier_input_usd_per_token=0, classifier_output_usd_per_token=0)
+                       classifier_input_usd_per_token=0, classifier_output_usd_per_token=0,
+                       # Ask the approved routes for structured output where the provider supports it; a route
+                       # that refuses the parameter degrades to an unconstrained request (StaticModel.infer), so
+                       # enabling it cannot turn into a new failure on a provider without structured outputs.
+                       json_mode=True)
         if bearer:
             binding["gateway_headers"] = bearer
         announced = (f"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications "

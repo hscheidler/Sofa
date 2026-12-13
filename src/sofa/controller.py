@@ -33,9 +33,8 @@ from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, pr
 PREFIX = "sofa:step:"
 HOLD = "sofa:needs-inspection"
 MAX_ATTEMPTS = 3
-MAX_DEFERRALS = 6
-# The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes before the
-# deferral cap, so a lingering request (bounded by the route's request_timeout) clears well inside it.
+# The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
+# lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
@@ -328,7 +327,8 @@ def remember_research(repo, item, run):
         pass
 
 
-def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion", forced=False):
+def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion",
+                             forced=False, step_log=None):
     if not any("queue" in s for s in steps.values()):
         return
     ledger = Ledger(ledger_path(repo))
@@ -367,6 +367,16 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     else:
         return
     unavailable = run["report"] if run and (run["report"] or "").startswith(MODEL_UNAVAILABLE) else None
+    if unavailable is None and run is None and step_log:
+        # The worker was refused before it reserved anything (the delivery worker's `admit` refuses a paused
+        # pool), so the run a deferral would be recorded on never existed. The pause that caused it is usually
+        # already cleared by the time the controller recovers it, so read the step transcript instead: a
+        # transient pre-inference refusal is a deferral, not a step failure, and must not charge a retry — one
+        # paused pool otherwise cascaded into holds across every other in-flight step.
+        from .failure import classify, read_worker_error
+        refusal = read_worker_error(step_log)
+        if refusal and classify(refusal) == "transient":
+            unavailable = refusal
     blocker = held[0] if held else (None if run and paused == "unreconciled provider request" else paused)
     blocker = blocker or unavailable
     # Store first: if the controller dies before retirement, boot sees an already released issue.
@@ -387,22 +397,24 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     remember_research(repo, row, run)
     if row["status"] == "in_progress" and row.get("assignee") == ACTOR:
         if blocker and not forced:
-            # A transient refusal does not consume a corrective attempt, but it is bounded: a request that
-            # repeatedly trips a limit (for example a token-per-minute cap scaled by the request's own size)
-            # is held for inspection instead of retrying for ever.
+            # A transient refusal does not consume a corrective attempt, and it does not hold the item either.
+            # A deferral is the provider or gateway being unavailable — a rate-limit on the shared key, a
+            # routing 404, an upstream 5xx, a credit reset, or a lingering unreconciled request: nothing was
+            # generated, the item is not at fault, the model backoff paces the retry, and the unavailable model
+            # is surfaced on the controller status. Holding the item for a provider outage blamed healthy items
+            # for something they did not do; the item keeps its place in the queue. A refusal that IS the item's
+            # fault (a reservation or model-cap breach) takes the failure path below instead, where MAX_ATTEMPTS
+            # bounds it.
             prefix = f"sofa:deferred:{name}:"
             previous = [l for l in row.get("labels", []) if l.startswith(prefix)]
             match = re.search(r"(\d+)$", previous[0]) if previous else None
             count = (int(match[1]) if match else 0) + 1
-            add = [HOLD] if count >= MAX_DEFERRALS else [prefix + str(count)]
-            outcome = (f"held after {count} deferrals" if count >= MAX_DEFERRALS
-                       else f"deferred {count}/{MAX_DEFERRALS}")
-            note = f"Planning paused: {blocker}; {outcome}; no retry charged"
+            note = f"Planning paused: {blocker}; deferred {count}; no retry charged"
             current = row.get("notes") or ""
             _store(repo).update(iid, guard={"assignee": ACTOR, "status": "in_progress"},
                                 set={"assignee": None, "status": "open",
                                      "notes": (current + "\n" + note).strip("\n") if current else note},
-                                remove=previous, add=add)
+                                remove=previous, add=[prefix + str(count)])
         else:
             failed_issue(repo, env, row, name, reason, forced=forced)
     elif (not active and row["status"] == "open" and not row.get("assignee") and HOLD in row.get("labels", [])
@@ -653,7 +665,7 @@ class Controller:
         if failure:
             if planner:
                 recovered = recover_planning_attempt(self.repo, self.env, self.steps, active=(iid, name),
-                                                     reason=failure, forced=forced)
+                                                     reason=failure, forced=forced, step_log=info.get("step_log"))
                 # Recovery returns None when there is nothing to project (the run is gone, or the item was
                 # left unchanged); keep the worker's own failure outcome in that case instead of unpacking.
                 if recovered is not None:
@@ -1044,6 +1056,7 @@ def serve_clients(c, stop):
 
 
 def serve(repo, env, profile, notify, listener_fd):
+    from . import instance
     with socket.socket(fileno=listener_fd) as listener:
         steps = workflow(profile, repo)
         if version(steps) != env["SOFA_LAUNCH_VERSION"]:
@@ -1057,6 +1070,10 @@ def serve(repo, env, profile, notify, listener_fd):
         listener.listen()
         listener.settimeout(0.2)
         activity("controller.started", pid=os.getpid(), workflow_version=version(steps))
+        try:
+            instance.claim(repo, address(repo))
+        except (OSError, ValueError) as exc:
+            activity("instance.claim_failed", error=str(exc))
         notify(c.status())
         stop = threading.Event()
         responder = threading.Thread(target=serve_clients, args=(c, stop), daemon=True)
@@ -1073,11 +1090,19 @@ def serve(repo, env, profile, notify, listener_fd):
                 if c.draining and not c.workers:
                     break
                 time.sleep(0.1)  # Pace the poll loop now that accept() no longer does.
+                try:
+                    instance.refresh(repo, address(repo))
+                except (OSError, ValueError) as exc:
+                    activity("instance.refresh_failed", error=str(exc))
         finally:
             stop.set()
             responder.join(timeout=5)
             c.cancel()
             listener.close()
+            try:
+                instance.release(repo)
+            except (OSError, ValueError) as exc:
+                activity("instance.release_failed", error=str(exc))
             activity("controller.stopped", pid=os.getpid(), error=c.error)
             with c.lock:
                 peers, c.waiters = list(c.waiters), []
