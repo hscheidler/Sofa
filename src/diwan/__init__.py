@@ -604,6 +604,18 @@ class Ledger:
         with self.transaction() as db:
             return [dict(row) for row in db.execute("SELECT * FROM requests WHERE run=? ORDER BY rowid", (run,))]
 
+    def unsettled_reservations(self):
+        """Reserved runs with a pending request: a request was sent but never settled.
+
+        The controller retires these when their worker is gone, so the ledger's unreconciled-request pause
+        clears instead of wedging the factory: a delivery step that dies between begin_request and settle
+        otherwise leaves its run reserved forever, and ``clear_reconciled_pause`` refuses while it is pending.
+        """
+        with self.transaction() as db:
+            return [dict(row) for row in db.execute(
+                "SELECT DISTINCT runs.id, runs.item FROM runs JOIN requests ON requests.run = runs.id "
+                "WHERE runs.state='reserved' AND requests.state='pending'")]
+
     def remaining(self):
         """(soft_usd, hard_usd) left in the period after settled spend."""
         with self.transaction() as db:
