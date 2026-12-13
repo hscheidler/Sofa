@@ -275,6 +275,9 @@ class ProfileTests(unittest.TestCase):
             written = json.loads(operator.read_text())
             self.assertEqual((written["soft_limit_usd"], written["hard_limit_usd"]), (20, 25))
 
+            # An empty answer is not a rejected answer: the carried defaults
+            # from the matching prior binding (20/25) must still be written,
+            # not raise ValueError for an unparsable amount.
             limits["soft"] = ""
             limits["hard"] = ""
             run_init()
