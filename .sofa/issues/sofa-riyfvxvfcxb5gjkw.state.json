@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "id": "sofa-riyfvxvfcxb5gjkw",
+  "rev": 13,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T15:13:42Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "d3a818ef67f59faee14b57fc5400bdf3f7c350b3",
+        "entry_sha256": "a5b485aae22a88897ceb6fb21a61d05de14980a9b6370917814decda29fa8ba7"
+      },
+      "work_class": "enhancement",
+      "disposition": "clarification-needed",
+      "evidence": "Reporter asks for a new test fixture: kill a long step mid-loop, relaunch, assert resume at first unfinished sub-part, one result posted. Not a defect claim. Source at revision d3a818ef67f59faee14b57fc5400bdf3f7c350b3 shows resume machinery exists for research, not per-sub-part progress: src/sofa/runner.py:411 `_remember_research` persists `research_carry` for the next attempt; src/sofa/runner.py:569-570 hands prior killed-attempt evidence forward in the prompt. Existing kill/relaunch fixtures already present: tests/sofa/recovery_conformance.py:47, :52, :167 (`os.kill`, SIGSTOP); tests/sofa/test_runner.py:445-452 `restarted.resume()`. Multi-perspective review is defined in config/process/process.sofa.yaml:204 (`perspectives_from`) and :213 (`requires` includes `perspectives`); config/process/process.mvp.yaml:166-169 same shape. No sub-part cursor symbol found in grep over src/sofa for `resume|kill`. Tests were read, not run.",
+      "step_runs": [
+        "07ca35e98a4542c9aabf5b9cca02ce1c",
+        "37fddd51086b4796b241357bbdc28fdc",
+        "0ef4c30551d24a1e89d491e9819237ce"
+      ],
+      "last_step_run": "00dba4be04e54bfeba9e7d99e905d2c1",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "decision": {
+        "id": "sofa-vgxp6su5nflmpmcd",
+        "run": "2675cc6426ba43f2a319af21845f7b22",
+        "owner": "vscode",
+        "question": "Open src/sofa/runner.py:411 `_remember_research` and config/process/process.sofa.yaml:204; grep `research_carry` across tests/sofa to see existing resume assertions.",
+        "deadline": "2026-12-20T13:40:27+00:00",
+        "state": "approved",
+        "queue": "internal-issues",
+        "resume": "separate-defects",
+        "actor": "vscode",
+        "answer": "Evidence: `_remember_research` (src/sofa/runner.py:411) persists `metadata.sofa.research_carry`, the planning research resume carry (`research.research_carry(step_log)`); config/process/process.sofa.yaml:204 is the `review-prepare` compute step (requires base/head revision, done criteria, recorded check results). `grep -rn research_carry tests/sofa` finds existing resume assertions only for that planning carry: tests/sofa/test_research.py (unit + item persistence) and tests/sofa/test_controller_deferrals.py:217. No fixture kills a long *delivery* step (the multi-perspective review) mid-loop and asserts it resumes from saved state, which is what this item asks for. Classify as assessed.",
+        "at": "2026-12-13T13:57:12.592059+00:00"
+      },
+      "next_step": "planned",
+      "decisions": [
+        {
+          "id": "sofa-vgxp6su5nflmpmcd",
+          "run": "2675cc6426ba43f2a319af21845f7b22",
+          "owner": "vscode",
+          "question": "Open src/sofa/runner.py:411 `_remember_research` and config/process/process.sofa.yaml:204; grep `research_carry` across tests/sofa to see existing resume assertions.",
+          "deadline": "2026-12-20T13:40:27+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "separate-defects",
+          "actor": "vscode",
+          "answer": "Evidence: `_remember_research` (src/sofa/runner.py:411) persists `metadata.sofa.research_carry`, the planning research resume carry (`research.research_carry(step_log)`); config/process/process.sofa.yaml:204 is the `review-prepare` compute step (requires base/head revision, done criteria, recorded check results). `grep -rn research_carry tests/sofa` finds existing resume assertions only for that planning carry: tests/sofa/test_research.py (unit + item persistence) and tests/sofa/test_controller_deferrals.py:217. No fixture kills a long *delivery* step (the multi-perspective review) mid-loop and asserts it resumes from saved state, which is what this item asks for. Classify as assessed.",
+          "at": "2026-12-13T13:57:12.592059+00:00"
+        }
+      ],
+      "operator_answer": "Evidence: `_remember_research` (src/sofa/runner.py:411) persists `metadata.sofa.research_carry`, the planning research resume carry (`research.research_carry(step_log)`); config/process/process.sofa.yaml:204 is the `review-prepare` compute step (requires base/head revision, done criteria, recorded check results). `grep -rn research_carry tests/sofa` finds existing resume assertions only for that planning carry: tests/sofa/test_research.py (unit + item persistence) and tests/sofa/test_controller_deferrals.py:217. No fixture kills a long *delivery* step (the multi-perspective review) mid-loop and asserts it resumes from saved state, which is what this item asks for. Classify as assessed.",
+      "assessment": {
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "severity": "not-applicable",
+        "change_risk": "medium",
+        "reversibility": "readily-reversible",
+        "cost_band": "m",
+        "priority": "normal",
+        "source_trust": "confirmed-in-code",
+        "evidence_strength": "confirmed-by-check",
+        "disposition": "assessed",
+        "performance_only": false,
+        "scope_changes_cost": false,
+        "value": "A kill-and-resume fixture proves long steps resume instead of restarting after an interruption.",
+        "basis": "research_carry resume exists for planning; the delivery review step has no resume fixture.",
+        "rollback": "Revert the commit; test-only, no migration or stored data."
+      },
+      "design": "Test-only fixture. No production change needed: resume machinery for review already exists.\n- `Delivery.model` keys ledger run by `delivery_key` = digest of pin incl. perspective/head/round (src/sofa/delivery.py:303-313). A finished perspective returns from ledger row, no model call (src/sofa/delivery.py:337-341).\n- Review loop `for i, p in enumerate(d[\"perspectives\"])` (src/sofa/delivery.py:593-596) runs inside one `advance`; cursor stays `adversarial-review` until the loop completes, so relaunch re-enters same step (src/sofa/delivery.py:436-445, :623-630).\n- Claim: kill after perspective 1 -> relaunch re-enters `adversarial-review` -> perspective 1 returns cached receipt (no transport call) -> perspectives 2..n run -> one `d[\"review\"]` write, one verdict.\nFixture: new case in tests/sofa/delivery_conformance.py. Reuse `paused_child`/`stop_here` fork pattern (tests/sofa/recovery_conformance.py:22-49). Patch `Delivery.model` after perspective 1 settles to `stop_here()`, then SIGKILL forked child, relaunch `advance` in parent. Count transport calls per perspective across both invocations.\nRejected alternative: persist a new `review_cursor`/partial `reports` in `metadata.sofa.delivery` between perspectives. Rejected: duplicates state the ledger already pins per perspective/head/round; adds a migration and a second source of truth.\nBoundaries: ledger schema unchanged (src/sofa/delivery.py:297-341); delivery pin schema unchanged; no public API or CLI change; existing tests/sofa/test_delivery.py and existing tests/sofa/delivery_conformance.py cases must stay green.\nRisk: medium. Test-only, one component, readily reversible (revert commit), no API change. Below high because no public contract or on-disk format changes. Effects: acceptance_tests_pre_implementation=false -> no red-first test written this step; human_gate none.\nUnknown to settle during implementation: if the relaunched run re-invokes perspective 1, claim is false -> no production fix here; route back to resumability feature sofa-jepavbh3xeq and report criterion 1 red. Pairing requirement stands.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/delivery_conformance.py",
+          "check": "New case in tests/sofa/delivery_conformance.py: fork a child, patch Delivery.model to stop_here() after perspective 1 settles, SIGKILL child, relaunch Delivery.advance(iid) in parent; record transport invocations keyed by perspective across both invocations",
+          "expected": "Perspective 1 (finished before kill) has 0 transport calls in relaunched child-parent pass; perspectives 2..n each 1; sum equals len(d['perspectives'])",
+          "id": "resume-partial",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py",
+          "check": "In same case, query ledger: SELECT step, perspective, state, count(*) FROM runs WHERE item=? GROUP BY 1,2,3; read metadata.sofa.delivery.review",
+          "expected": "One 'done' ledger run per perspective; d['review'] written once with reports keyed by exactly d['perspectives'] and one verdict; second advance does not rewrite review",
+          "id": "single-result",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py",
+          "check": "In same case, compare ledger.usage(run) request counts per perspective before and after relaunch",
+          "expected": "No new metered request rows for the already-finished perspective",
+          "id": "resume-no-respend",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py",
+          "check": "Same case continues after relaunch: LGTM output, approval_paths=['value.h'] as in tests/sofa/delivery_conformance.py:104",
+          "expected": "advance returns 'human-gate' once (medium risk + approval path), not 'merge' and not an exception",
+          "id": "verdict-path-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery -v",
+          "expected": "Exit 0, all existing cases pass, unchanged",
+          "id": "regression-existing-delivery",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0 on all three on candidate revision; no new ruff/mypy diagnostic; full unfiltered unit suite passed (config/process/process.sofa.yaml:322-325)",
+          "id": "build-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py",
+          "check": "Review diff of new fixture: child pid only via os.fork, kill via paused_child finally (tests/sofa/recovery_conformance.py:42-48)",
+          "expected": "No os.kill on parent/self without fork guard; no SIGSTOP of devcontainer process",
+          "id": "no-devcontainer-signal",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "resume-partial",
+            "no-devcontainer-signal",
+            "regression-existing-delivery",
+            "build-full-suite"
+          ],
+          "depends_on": [],
+          "description": "New test case in tests/sofa/delivery_conformance.py (sibling of CompiledDelivery, tests/sofa/delivery_conformance.py:76) drives the compiled fixture through related-tasks/protect-tests/implement/check-build/verify-done/verify-quality/review-prepare exactly as tests/sofa/delivery_conformance.py:128-145, leaving next_step='adversarial-review' (src/sofa/delivery.py:587). Wrap the review invocation: child process (signal.alarm, os._exit pattern tests/sofa/recovery_conformance.py:26-36) patches Delivery.model (src/sofa/delivery.py:297) with a wrapper that delegates, records the perspective kwarg, then SIGSTOPs after the first perspective receipt settles; parent asserts WIFSTOPPED, SIGKILLs, waitpid (tests/sofa/recovery_conformance.py:41-49). Parent then calls worker.advance(iid) and asserts next_step still 'adversarial-review' before relaunch. Assert transport-call count per perspective: first perspective 0, others 1, sum == len(d['perspectives']). No production change.",
+          "key": "t1",
+          "title": "Add review kill-and-resume harness counting per-perspective transport calls",
+          "touchpoints": [
+            "tests/sofa/delivery_conformance.py:76",
+            "src/sofa/delivery.py:297",
+            "src/sofa/delivery.py:588-596",
+            "tests/sofa/recovery_conformance.py:22-49"
+          ]
+        },
+        {
+          "criteria": [
+            "single-result",
+            "resume-no-respend",
+            "verdict-path-unchanged",
+            "regression-existing-delivery",
+            "build-full-suite"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "Extend the t1 case. After relaunch, query ledger (src/diwan/__init__.py:603 usage, pin.delivery_key src/sofa/delivery.py:309-313) for one state='done' run per perspective; count request rows from ledger.usage(run) per perspective before and after relaunch and assert no new rows for the pre-kill perspective. Read metadata.sofa.delivery.review (src/sofa/delivery.py:604) and assert reports keys == d['perspectives'], single verdict, and a third advance does not rewrite review. Assert advance returns 'human-gate' (medium risk + approval_paths=['value.h'], src/sofa/delivery.py:606-611), matches tests/sofa/delivery_conformance.py:104 fixture. If perspective 1 re-invokes, assert-fail and report criterion resume-partial red; do not change production code.",
+          "key": "t2",
+          "title": "Pin single review write, no re-spend, and unchanged verdict path",
+          "touchpoints": [
+            "tests/sofa/delivery_conformance.py:76",
+            "src/sofa/delivery.py:604-611",
+            "src/diwan/__init__.py:603",
+            "src/sofa/delivery.py:337-341"
+          ]
+        },
+        {
+          "criteria": [
+            "build-full-suite",
+            "regression-existing-delivery",
+            "no-devcontainer-signal"
+          ],
+          "depends_on": [
+            "t2"
+          ],
+          "description": "Tests/sofa/m14_sandbox.py:7-8 runs one pattern; add a second case for the review-interrupt fixture and pass it through tests/sofa/m12_sandbox.py:39-44. Extend the staging set to include every helper the new case imports (tests/sofa/test_suite_integrity.py HELPERS list stays source of truth for discovered scripts). Emit a delivery review evidence JSON alongside delivery-evidence.json (tests/sofa/delivery_conformance.py:227) and keep the DRILL_EVIDENCE prefix contract (tests/sofa/m12_sandbox.py:54-63) mapping for the new pattern. Existing delivery_conformance and recovery_conformance sandbox runs must stay green.",
+          "key": "t3",
+          "title": "Stage and run the review resume fixture in the delivery sandbox",
+          "touchpoints": [
+            "tests/sofa/m14_sandbox.py:7",
+            "tests/sofa/m12_sandbox.py:39-44",
+            "tests/sofa/m12_sandbox.py:54-68",
+            "tests/sofa/test_suite_integrity.py:109-125"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-5122e89a1450baa2d35a16bd360da4a9",
+        "sofa-e92ca869c26c7d7f43cf5f2453b597c0",
+        "sofa-d519c802c9299112ee5e2d97e62505a2"
+      ]
+    }
+  },
+  "master_sha256": "eb3affd57eb2f9476924f03c70b177e7970679da222bc8aadfa3e84385ec4712"
+}
