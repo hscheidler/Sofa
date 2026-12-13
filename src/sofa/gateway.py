@@ -289,12 +289,13 @@ def _user_text(message):
 def compact_research(messages, tool_requests, limit=400):
     """Replace completed research rounds with one cumulative user blurb.
 
-    Keeps the caller's first message, the standing research instructions, the
-    latest timing message and the latest tool-call round with its results, so the
-    model keeps the tool-usage and tool-output-is-data guidance and can continue
-    from evidence it just obtained. Lines carried by an earlier blurb are kept,
-    so repeated compactions accumulate rather than slide. Returns messages
-    unchanged when no completed round exists.
+    Every message the caller supplied — the system prompt, the skill and above all the work item — and the
+    standing research instructions are kept verbatim, followed by one cumulative blurb of the summarised
+    rounds, the latest tool-call round with its results and the latest timing message. Keeping the work item
+    matters: an earlier version kept only the caller's first message, so a long research run dropped the item
+    it was answering about and the model replied that the item was missing. Lines carried by an earlier blurb
+    are kept, so repeated compactions accumulate rather than slide. Returns messages unchanged when no
+    completed round exists.
     """
     latest_round = None
     for i in range(len(messages) - 1, 0, -1):
@@ -305,18 +306,23 @@ def compact_research(messages, tool_requests, limit=400):
     if latest_round is None:
         return messages
     latest_ids = {call.get("id") for call in messages[latest_round]["tool_calls"] if isinstance(call, dict)}
-    kept = {0, latest_round}
+    # The caller's messages end at the research instructions, which _completion appends right after them; keep
+    # that whole head so the work item survives every compaction.
+    entry = next((i for i in range(1, len(messages))
+                  if _user_text(messages[i]).startswith(RESEARCH_INSTRUCTIONS)), None)
+    head = list(range(0, entry + 1)) if entry is not None else [0]
+    trailing = {latest_round}
     for i in range(latest_round + 1, len(messages)):
         message = messages[i]
         if message.get("role") == "tool" and message.get("tool_call_id") in latest_ids:
-            kept.add(i)
+            trailing.add(i)
+        elif message.get("role") == "user" and not _user_text(message).startswith("Time left in this step"):
+            # A corrective re-ask ("your last reply was rejected …") must reach the next request too.
+            trailing.add(i)
     for i in range(len(messages) - 1, 0, -1):
         if _user_text(messages[i]).startswith("Time left in this step"):
-            kept.add(i)
+            trailing.add(i)
             break
-    for i in range(1, len(messages)):
-        if _user_text(messages[i]).startswith(RESEARCH_INSTRUCTIONS):
-            kept.add(i)
     lines = []
     for i in range(1, latest_round):
         message = messages[i]
@@ -333,8 +339,9 @@ def compact_research(messages, tool_requests, limit=400):
             lines.append(_tool_summary(call, result, tool_requests.get(cid, "unknown"), limit))
     if not lines:
         return messages
-    compacted = [messages[0], {"role": "user", "content": COMPACTED_HEADER + "\n" + "\n".join(lines)}]
-    compacted.extend(messages[i] for i in range(1, len(messages)) if i in kept)
+    compacted = [messages[i] for i in head]
+    compacted.append({"role": "user", "content": COMPACTED_HEADER + "\n" + "\n".join(lines)})
+    compacted.extend(messages[i] for i in range(1, len(messages)) if i in trailing)
     return compacted
 
 
