@@ -695,9 +695,9 @@ class Controller:
             # window. It does not fail the item or pause the whole controller.
             if info.get("model"):
                 self.defer_model(info["model"], failure)
-            else:
-                self.error = failure
-                activity("controller.paused", error=failure, active=info)
+            # A model-less step (e.g. the forge merge, deferred by a momentarily busy forge) has no model to
+            # defer; it retries on the next claim. The generic step.deferred activity below records it. Do not
+            # latch the controller unhealthy for it -- doing so paused dispatch for two minutes on a busy forge.
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)

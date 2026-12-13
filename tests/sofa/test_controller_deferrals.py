@@ -201,6 +201,23 @@ class FinishProbeTests(unittest.TestCase):
         self._finish(controller, ctl, None)
         self.assertEqual(controller.defer_backoff, {})
 
+    def test_a_model_less_deferral_does_not_pause_the_controller(self):
+        # A compute step (the forge merge) deferred by a transient refusal has no model to defer; it must retry
+        # on the next claim without latching the controller unhealthy (which stalled dispatch for minutes).
+        deferred = []
+        ctl, controller = self._controller(deferred)
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(ctl, "recover_planning_attempt",
+                                             return_value=("step.deferred",
+                                                           "Refused: forge merge is temporarily unavailable")))
+            stack.enter_context(patch.object(ctl, "record"))
+            stack.enter_context(patch.object(ctl, "activity"))
+            controller.finish(SimpleNamespace(info={"step": NAME, "issue": ITEM, "model": None,
+                                                    "step_log": "/tmp/log"}),
+                              "Sofa step validate-and-merge.merge exited 1")
+        self.assertEqual(deferred, [])
+        self.assertIsNone(controller.error)
+
 
 class RememberResearchCarryTests(unittest.TestCase):
     """A killed or failed research attempt's evidence is carried from its step log onto the item."""
