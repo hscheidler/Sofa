@@ -423,6 +423,7 @@ class ProfileTests(unittest.TestCase):
 
             init([gateway, DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER, DEFAULT_CLASSIFIER,
                   "owner", "120", "15", "20", "25", "yes"])
+            self.assertTrue(ledger_path(repo).is_file())
             first = report(ledger_path(repo))["pool"]
             snapshot = (first["soft"], first["hard"])
 
