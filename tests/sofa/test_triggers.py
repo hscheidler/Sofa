@@ -372,3 +372,76 @@ class TriggersStateBoundsTests(unittest.TestCase):
         self.assertTrue(restart.is_paused("refactoring-producer"))
         self.assertTrue(restart.is_paused("ktlo-producer"))
 
+
+class PullIntakeEdgeTests(unittest.TestCase):
+    """Done criterion c4 (sofa-45581b963e991dafe5f64a2274f6ca7b): the
+    empty-ready pull fires one intake item per empty edge.
+
+    Added before the seam exists: the pre-implementation acceptance guard the
+    implement step is measured against, so it is red until the change lands.
+    Pinned contract (requirements.md:187; controller.py:938 idle edge;
+    process.sofa.yaml:425-431):
+
+    - sofa.triggers exports pull_intake(store, parent, edge, now) -> str.
+      Controller.advance calls it after the poll gate and before the ledger
+      gate, passing a fresh edge id per ready-for-implementation empty edge.
+    - the fire id follows the derived-id rule through fire_key, so every edge
+      mints its own item:
+      "sofa-" + sha256(encode([parent, "trigger-fire", edge]))[:32]
+    - the created item carries the label sofa:q-internal-issues so the intake
+      step's ready() claim finds it; writes go through the controller's Store.
+    - repeating the same edge id never creates a second item; a refire needs
+      a new edge (queue refilled and emptied again).
+    """
+
+    def test_empty_ready_queue_pulls_intake_once_per_edge(self) -> None:
+        import hashlib
+
+        from diwan import encode
+        from sofa.triggers import Trigger, fire_key, pull_intake
+
+        class Recorder:
+            """Duck-typed Store: create(**fields), issue(id), refuse dupe."""
+
+            def __init__(self) -> None:
+                self.items: dict[str, dict] = {}
+                self.creates = 0
+
+            def create(self, **fields: object) -> None:
+                self.creates += 1
+                if fields["id"] in self.items:
+                    from sofa.storage import StoreError
+
+                    raise StoreError(f"item {fields['id']} already exists")
+                self.items[fields["id"]] = dict(fields)
+
+            def issue(self, item_id: str) -> dict:
+                return dict(self.items[item_id])
+
+        parent = "sofa-test-project"
+        store = Recorder()
+        first = pull_intake(store, parent, "edge-1", 1000.0)
+        self.assertIsNotNone(first)
+        expected = "sofa-" + hashlib.sha256(
+            encode([parent, "trigger-fire", "edge-1"]).encode()
+        ).hexdigest()[:32]
+        self.assertEqual(first, expected)
+        # The pull mints its id through fire_key, not a private restatement.
+        self.assertEqual(
+            first,
+            fire_key(parent, Trigger(kind="condition", action="pull"),
+                     1000.0, "edge-1"),
+        )
+        item = store.issue(first)
+        self.assertEqual(item.get("labels"), ["sofa:q-internal-issues"])
+        # The edge holds: the same edge id re-issues the one item.
+        self.assertEqual(pull_intake(store, parent, "edge-1", 1100.0), first)
+        self.assertEqual(store.creates, 1)
+        # Queue refilled and emptied again: a new edge fires a new item.
+        second = pull_intake(store, parent, "edge-2", 1200.0)
+        self.assertIsNotNone(second)
+        self.assertNotEqual(second, first)
+        self.assertEqual(store.creates, 2)
+        self.assertEqual(store.issue(second).get("labels"),
+                         ["sofa:q-internal-issues"])
+
