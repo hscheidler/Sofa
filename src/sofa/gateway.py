@@ -200,6 +200,28 @@ def research_margin(longest_round):
     return max(180, 4 * longest_round + 30)
 
 
+# A research step's final-answer reserve when the binding declares none: at least this many seconds, at most
+# the ceiling, and at most half the step, so a slow round never leaves the model no time to write the answer.
+FINAL_RESERVE_FLOOR = 60
+FINAL_RESERVE_CEILING = 240
+
+
+def research_reserve(final_reserve, budget):
+    """The final-answer reserve for a research step.
+
+    The binding's declared reserve when it is positive. Otherwise a fraction of the step (a stale or bare init
+    writes 0): with no reserve the research loop never tells the model to stop researching and never keeps time
+    for the final answer, so a slow round runs into the deadline and the step is killed with every round's
+    evidence discarded. A step too short to fit one research margin *and* the reserve keeps its declared value —
+    forcing a reserve there would stop the very research the step exists for."""
+    if final_reserve > 0:
+        return final_reserve
+    candidate = min(FINAL_RESERVE_CEILING, max(FINAL_RESERVE_FLOOR, budget // 2))
+    if candidate + research_margin(0) >= budget:
+        return final_reserve
+    return candidate
+
+
 def _tool_result_body(result):
     if result is None:
         return {}
@@ -336,6 +358,9 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
     tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else [])]
     researching = source is not None
     if researching:
+        # A research step must keep a window to write the final answer; floor a binding that declares none.
+        budget = max(0, deadline - time.monotonic())
+        final_reserve = research_reserve(final_reserve, budget)
         row = ledger.get(run)
         pin = json.loads(row["pin"])
         # Research (tool-calling) rounds are allowed on a free local route or a fully metered route whose

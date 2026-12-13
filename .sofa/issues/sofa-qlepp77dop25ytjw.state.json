@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "sofa-qlepp77dop25ytjw",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-13T02:43:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4a05826f0ef8bee8a2cc983f1d901fddfbca6106",
+        "entry_sha256": "0e664e73cbf59454794c8ef12e9e27498d599e4391b6c6d8d9d76baae78e03c1"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-0143e3f9f68f46400d2d224407bc513d",
+        "pull_request": 62,
+        "signature": "c02b8d696d16e8717eda1e69963f6b9def5343799aa3162570c89a180c2f62d0",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "duplicate_sources": {
+        "sofa-pprwloesqpgrnyce": "Independently found by the review of sofa-0143e3f9f68f46400d2d224407bc513d (pull request #62) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/project_config.py:452-456 (fresh-init guard and Ledger.create call) and the reused-operator.json path at src/sofa/project_config.py:429-430\nscenario: init crashes or is cancelled between Ledger.create(...) and the operator.json write (disk full, interrupt, later-step failure): a ledger exists with no binding. The next init run takes the reused path \u2014 db.exists() is true, so both ledger creation and the binding-missing guard are skipped \u2014 and writes operator.json from the newly answered limits. End state: the ledger gate enforces the pool recorded by the crashed run while the binding records different soft_limit_usd/hard_limit_usd, silently. The same end state holds for any base-era install whose ledger still carries the 1,1 placeholder while its binding records 20/20: no rerun path resizes an existing pool.\nexpected: A rerun or recovery init either reconciles the existing ledger's pool with the resolved/recorded limits or fails with explicit guidance, mirroring the existing 'operator binding exists but ledger is missing; restore it before running' guard, so pool and binding cannot silently disagree.\nobserved: The pool is written exactly once, only when the ledger is absent (src/sofa/project_config.py:452-455); every later init keeps the old pool regardless of the binding's recorded limits, and no diagnostic warns on the disagreement. Still open as a design gap of the surrounding path; this change did not cause it and does not make it more reachable.\nevidence: Diff base 9b0a2256..head 47a07b2: the only product change is the Ledger.create argument line; the guard structure, create-before-binding ordering, and skip-if-exists recovery are identical at base, where the mismatch was already reachable (placeholder pool 1,1 vs limits recorded in operator.json). Static reading of head source; no reproduction executed.\nsuggested fix: Separate work item: on initialize_config with an existing ledger, compare the pool against the resolved/recorded limits and either reconcile it or fail with guidance like the binding-missing guard; add a migration for base-era placeholder ledgers (pool 1,1) to the binding's recorded soft_limit_usd/hard_limit_usd."
+      }
+    }
+  }
+}

@@ -7,7 +7,31 @@ created: '2026-12-12T01:00:13Z'
 author: sofa
 source: null
 external_ref: null
-links: []
+links:
+- type: blocks
+  target: sofa-a2j6xudvom55hzdi
+- type: blocks
+  target: sofa-b6oh7cogs4x3gzea
+- type: blocks
+  target: sofa-d5kd5r6opvpmvoxx
+- type: blocks
+  target: sofa-f3b7665toxnrjp7k
+- type: blocks
+  target: sofa-fneiryfocrh3apao
+- type: blocks
+  target: sofa-iyozvbyf4prshkdo
+- type: blocks
+  target: sofa-jn47bb2qjx6icqal
+- type: blocks
+  target: sofa-prkulnydr3q3avtx
+- type: blocks
+  target: sofa-rqpcp3qn5lsm3uvd
+- type: blocks
+  target: sofa-umvfk2iirvsbd6ka
+- type: blocks
+  target: sofa-vdl3fxzhvdqt7zt3
+- type: blocks
+  target: sofa-zjjbjg2yfjecppo2
 attachments: []
 ---
 

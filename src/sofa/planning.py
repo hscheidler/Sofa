@@ -77,7 +77,7 @@ RUNNER_OWNED = frozenset({
     "duplicate_sources", "released_by", "approval_required", "notification",
     "decision", "decisions", "park_reason", "failed_run", "plan", "planned_tasks", "diagnostics",
     "done_criteria", "design", "assessment", "classification_observation", "reproduction",
-    "work_class", "disposition", "evidence", "scope_check", "problem",
+    "work_class", "disposition", "evidence", "scope_check", "problem", "research_carry",
 })
 
 
@@ -277,8 +277,12 @@ def assessment(policy, cls, data):
         a["priority"] = "backlog"
     if a["scope_changes_cost"]:
         a.update(disposition="clarification-needed", cost_band="unknown")
-    if a["disposition"] == "clarification-needed":
-        text(a.get("question"), "deciding question")
+    # A missing deciding question and a literal "none" are the same thing: the report blocks normalize a blank to
+    # "none", and a model that has no question writes the placeholder because the schema requires the field. Both
+    # normalize to an empty string, so the projection supplies its evidence question instead of opening a gate on
+    # "none", and an answer that omits the field is accepted rather than refused.
+    question = a.get("question")
+    a["question"] = (question.strip() if isinstance(question, str) and question.strip().lower() != "none" else "")
     return a
 
 
@@ -663,6 +667,8 @@ def project(store, iid, run, actor, trace, pin, out):
                                                  m["assessment"], diagnostic=False) for t in out["tasks"]]
                 nxt = "planned"
             m.update(step_runs=[*m.get("step_runs", []), trace], last_step_run=run, process_version=pin["version"])
+            # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
+            m.pop("research_carry", None)
             if question:
                 open_decision(store, item, run, question, policy, q, resume)
                 nxt = "human-gate"

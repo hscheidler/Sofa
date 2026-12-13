@@ -216,6 +216,18 @@ class PlanningRules(unittest.TestCase):
         self.assertFalse(a["scope_changes_cost"])
         self.assertEqual(assessment(self.policy, "enhancement", self.base | {"rollback": None})["rollback"], "none")
 
+    def test_a_missing_or_none_question_means_no_question(self):
+        # A model that has no question either omits the field or writes the "none" placeholder the report blocks
+        # use for a blank free-text field; the two are the same thing and neither is a real question. Both
+        # normalize to empty, so the projection supplies its own evidence question instead of gating on "none".
+        asked = {**self.base, "disposition": "clarification-needed", "cost_band": "unknown"}
+        self.assertEqual(assessment(self.policy, "enhancement", asked)["question"], "")
+        self.assertEqual(assessment(self.policy, "enhancement", asked | {"question": "none"})["question"], "")
+        self.assertEqual(assessment(self.policy, "enhancement", asked | {"question": "  NONE "})["question"], "")
+        self.assertEqual(assessment(self.policy, "enhancement",
+                                    asked | {"question": " Export shared or local? "})["question"],
+                         "Export shared or local?")
+
     def test_an_assessment_accepts_a_list_value_and_basis(self):
         # The classifier naturally writes the value and its evidence as a list; flatten it like the other
         # free-text fields, but still refuse a genuinely empty one.

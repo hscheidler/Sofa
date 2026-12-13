@@ -1,0 +1,779 @@
+{
+  "schema": 1,
+  "id": "sofa-cba2f84e94dbc4cd2747a331605e4936",
+  "rev": 57,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "39875bba8d95c321958236fd",
+    "expires": 1797134123.740813
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-cba2f84e94dbc4cd2747a331605e4936",
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
+  ],
+  "updated": "2026-12-13T02:55:23Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "6e94023571f04beaab2c56b96110cc36",
+      "parent": "sofa-54lguil6sz54jkaz",
+      "base": "a5095af1850f2de88a0a285f4a85729aa3915a22",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Operator answer binding: overnight verifier timeout counted at cap, near-done parked as no-progress. Gap confirmed in code. failure.py:57 classify() returns transient/fatal/interrupted only. controller.py:259 flat HOLD at cap, cause ignored. recovery.py:432 bounded delays only for recovery_ops. profile.py:336 validates per-step retry {max, delays}. runner.py:169 maps retry config to recovery_retries. diwan/__init__.py:127-135 additive migration with duplicate tolerance, runs.progress column absent. report.py:163 failed-work queue exists. tests/sofa/test_controller_retry.py:52,74 pin current HOLD; coverage of new behavior thin. Severity major: wrong-result handling of failed steps, regular occurrence, wrong result never minor per boundary; no corruption evidence, so not critical.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Reproduce overnight failure: verifier timeout counted at cap, near-done parked as no-progress. Confirm requirement numbering 465 maps to operator-visibility text near line 467.",
+        "reversibility": "coordinated",
+        "rollback": "Additive migration pattern, diwan/__init__.py:127-135. DROP runs.progress column restores prior ledger layout. Retry labels sofa:retry:{name}:N restorable. Failed-work queue at planning.py:541 already exists. Coordinated rollback, so risk stays high per floor.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Cause-specific failed-step response per requirements 456/457/458/465/457: classify cause from transcript, bounded backoff for transient faults, model or budget rerun, human review, progress-aware waste accounting, operator visibility."
+      },
+      "pool": "chufu",
+      "process_version": "204ac5b4ac7dc1af2d83a08d38074993efd97ebf58405aa5d1d1e515412ec7c8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_failure_policy.py (absent; write before implementation, must fail against a5095af)",
+          "check": "tests/sofa/test_failure_policy.py: decide(error_class='transient', retry={max:3,delays:[60,300]}) returns action retry, delay_seconds 60, no model/budget override (requirement 458; src/sofa/profile.py:336-339)",
+          "expected": "cause transient, action backoff, delay from profile, retry counter unchanged",
+          "id": "c1-transient-backoff",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_failure_policy.py (absent)",
+          "check": "decide(progress=0, non-transient, ladder=['m1','m2'], attempt=1) returns model_override 'm2' (requirement 456 no-progress -> better model)",
+          "expected": "rerun routes to next stronger registered alias; no budget boost",
+          "id": "c2-no-progress-model",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_failure_policy.py (absent)",
+          "check": "decide(progress=1, usage fraction 0.8, non-transient) returns budget_boost 2x tokens/usd/iterations and no model override (requirement 456 near-done -> higher budget)",
+          "expected": "rerun with higher budget; correction counter untouched",
+          "id": "c3-near-done-budget",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_failure_policy.py (absent)",
+          "check": "decide(progress=1, fraction below 0.8) returns action park, queue sofa:q-failed-work, park_reason naming wrong-direction (requirement 456 human review)",
+          "expected": "item parked for review, not retried",
+          "id": "c4-wrong-direction-review",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-54lguil6sz54jkaz",
+          "parent-child"
+        ],
+        [
+          "sofa-8dece495869ec50ab5c80ecf1e2ae8ac",
+          "validates"
+        ],
+        [
+          "sofa-02815a20f7f50746edc9dda2824c89b4",
+          "validates"
+        ],
+        [
+          "sofa-35c0b8b9cbbc9d3b2665518ee9a230f5",
+          "validates"
+        ],
+        [
+          "sofa-6e1907a72ebde3e206defbeb26adf8ff",
+          "validates"
+        ],
+        [
+          "sofa-474c2007f036a21577cee4e8b0b70c84",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/failure_policy.py (new)",
+        "src/sofa/profile.py:336-339 (read only)"
+      ],
+      "next_step": "adversarial-review",
+      "released_by": "6e94023571f04beaab2c56b96110cc36",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-bkyhqitzpybtszud",
+        "run": "6e94023571f04beaab2c56b96110cc36",
+        "owner": "vscode",
+        "question": "Approve high risk for Cause decision module? Rollback: Additive migration pattern, diwan/__init__.py:127-135. DROP runs.progress column restores prior ledger layout. Retry labels sofa:retry:{name}:N restorable. Failed-work queue at planning.py:541 already exists. Coordinated rollback, so risk stays high per floor.",
+        "deadline": "2026-12-19T23:51:28+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved: risk accepted and the rollback plan is acceptable. Proceed as planned; the chain dispatches in dependency order.",
+        "at": "2026-12-13T00:30:12.632045+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-bkyhqitzpybtszud",
+          "run": "6e94023571f04beaab2c56b96110cc36",
+          "owner": "vscode",
+          "question": "Approve high risk for Cause decision module? Rollback: Additive migration pattern, diwan/__init__.py:127-135. DROP runs.progress column restores prior ledger layout. Retry labels sofa:retry:{name}:N restorable. Failed-work queue at planning.py:541 already exists. Coordinated rollback, so risk stays high per floor.",
+          "deadline": "2026-12-19T23:51:28+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved: risk accepted and the rollback plan is acceptable. Proceed as planned; the chain dispatches in dependency order.",
+          "at": "2026-12-13T00:30:12.632045+00:00"
+        }
+      ],
+      "operator_answer": "Approved: risk accepted and the rollback plan is acceptable. Proceed as planned; the chain dispatches in dependency order.",
+      "impl": {
+        "base": "30a7e587027f15da9afdd8660be75a620622f720",
+        "branch": "sofa/task-sofa-cba2f84e94dbc4cd2747a331605e4936",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cba2f84e94dbc4cd2747a331605e4936",
+        "head": "5cefd42480558308930b6355f6b2145c9acb0eb2",
+        "candidate_ids": [
+          "sofa-193cbe48382f64d86911f0d8830ddf6a",
+          "sofa-27e640d214af4ce56597bee237e418a0",
+          "sofa-29af3c5728bb365e4ac55d7f75fdb024",
+          "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+          "sofa-312847e32ce2f7e590bc03c8071bd684",
+          "sofa-3a98cb9d725edb53fc1c645a8cd1414a",
+          "sofa-474c2007f036a21577cee4e8b0b70c84",
+          "sofa-53377801dd951c86fb47fce5fe0206c7",
+          "sofa-540ffc524d2aba7290710e2f121a5624",
+          "sofa-61727efde937f621b4e76576e2931f42",
+          "sofa-6666c39d1a55675e743d363efd4e5fec",
+          "sofa-8e6e8b76b64e31f5df494cad387b945b",
+          "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
+          "sofa-a602247822040edf2ba0fa494e821e32",
+          "sofa-cc04013a93c69253ea1fc3cd73db30c2",
+          "sofa-ce7875cda876c609913812441462918e",
+          "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
+          "sofa-dde18327497979162c92c28c292fdb6e",
+          "sofa-e48e6b7bd921b94bf9bfe661f17cc167",
+          "sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
+          "sofa-ef18a0fb01660909b7d97c903fa1aa70",
+          "sofa-f96931d7fb588130bfb18ee4894a78d2",
+          "sofa-lfjry7uphwe36mra"
+        ],
+        "related": [
+          "sofa-474c2007f036a21577cee4e8b0b70c84"
+        ],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 512,
+                "passed": 512
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "guard_pending": "unit-tests: ERROR: test_no_progress_without_a_ladder_parks_naming_the_ladder (tests.sofa.test_failure_policy.MissingLadderBoundary.test_no_progress_without_a_ladder_parks_naming_the_ladder) | ModuleNotFoundError: No module named 'sofa.failure_policy' | ERROR: test_near_done_rerun_boosts_budget_and_keeps_the_model (tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budge",
+        "pending_guard_cases": [
+          "test_decide_takes_no_store_or_ledger_handle",
+          "test_near_done_rerun_boosts_budget_and_keeps_the_model",
+          "test_no_progress_reroutes_to_the_next_stronger_model",
+          "test_no_progress_without_a_ladder_parks_naming_the_ladder",
+          "test_progress_with_budget_left_parks_for_human_review",
+          "test_transient_error_retries_with_the_first_profile_delay"
+        ],
+        "protection_head": "45d70a31fc14ca90bd358ee38b06281b404bfdd4",
+        "test_inventory": [
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
+          "tests.install.test_install.InstallTests.test_declared_modules_match_the_tree",
+          "tests.install.test_install.InstallTests.test_documented_install_contract_is_pinned",
+          "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+          "tests.install.test_install.InstallTests.test_installed_launcher_from_source_is_lf",
+          "tests.install.test_install.InstallTests.test_launcher_still_runs",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_import_fails_closed",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_metadata_fails_closed",
+          "tests.install.test_install.InstallTests.test_vendored_set_round_trips",
+          "unittest.loader._FailedTest.tests.ottoman.test_store",
+          "unittest.loader._FailedTest.tests.sofa.test_candidate_checks",
+          "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+          "tests.sofa.test_checks.CheckTests.test_a_failed_check_with_no_named_diagnostic_keeps_the_output",
+          "tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass",
+          "tests.sofa.test_checks.CheckTests.test_counts_reads_the_unittest_summary",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_ignore_ansi_and_read_ruff_and_mypy",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header",
+          "tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_concurrency",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_cursors",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_deferrals",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_ledger_gate",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_lifecycle",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_retry",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_slot",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_tick",
+          "unittest.loader._FailedTest.tests.sofa.test_dashboard",
+          "tests.sofa.test_dashboard_design_guard.DashboardDesignDocGuardTest.test_c1_design_doc_contract",
+          "tests.sofa.test_dashboard_design_needles_guard.DashboardDesignNeedlesGuardTest.test_c1_design_doc_unpinned_needles",
+          "unittest.loader._FailedTest.tests.sofa.test_decisions",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery",
+          "unittest.loader._FailedTest.tests.sofa.test_duplicate_chain",
+          "unittest.loader._FailedTest.tests.sofa.test_experiment",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_documented_signals_are_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_does_not_open_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_even_when_the_transcript_disagrees",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_on_the_text_that_is_recorded",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_with_unreadable_transcript_is_classified_on_its_own_text",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_transient_error_without_a_transcript_is_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_values_win_over_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_incidental_429_in_fatal_text_is_not_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_module_contract_is_pinned_directly",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_oversized_unterminated_line_is_skipped_without_aborting_retirement",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_reason_only_retirement_records_interrupted_with_a_nonblank_error",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_without_worker_error_records_interrupted",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_transcript_is_classified_transient_and_fails_run",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_written_content_cannot_abort_retirement",
+          "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
+          "tests.sofa.test_failure_policy.MissingLadderBoundary.test_no_progress_without_a_ladder_parks_naming_the_ladder",
+          "tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budget_and_keeps_the_model",
+          "tests.sofa.test_failure_policy.NoLedgerPolicyBoundary.test_decide_takes_no_store_or_ledger_handle",
+          "tests.sofa.test_failure_policy.NoProgressModelReroute.test_no_progress_reroutes_to_the_next_stronger_model",
+          "tests.sofa.test_failure_policy.TransientBackoffContract.test_transient_error_retries_with_the_first_profile_delay",
+          "tests.sofa.test_failure_policy.WrongDirectionReview.test_progress_with_budget_left_parks_for_human_review",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_admin",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_context",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_local_json",
+          "unittest.loader._FailedTest.tests.sofa.test_implement",
+          "unittest.loader._FailedTest.tests.sofa.test_intake",
+          "tests.sofa.test_intake_contract.TestCheckoutSubdirectorySemantics.test_checkout_may_be_a_subdirectory_of_a_git_work_tree",
+          "tests.sofa.test_intake_contract.TestIntakeBlockedChannel.test_blocked_failure_exits_nonzero_with_intake_blocked_prefix",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_configured_checkout_is_accepted",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_mismatch_names_configured_and_actual",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_without_layout_the_b_tree_checkout_is_required",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_default_sandbox_keeps_revision_and_capacity",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_defaults_stay_byte_identical_without_layout",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_layout_drives_checkout_workdir_path_and_mount",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_mount_check_uses_configured_destination_and_volume",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+          "unittest.loader._FailedTest.tests.sofa.test_memory_graph",
+          "unittest.loader._FailedTest.tests.sofa.test_model_timing",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_main_table_pins_the_sofa_scan",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_no_suppression_keys_in_mypy_tables",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_sofa_yaml_import_lines_are_untouched",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_yaml_missing_imports_stay_scoped_to_the_override",
+          "unittest.loader._FailedTest.tests.sofa.test_output_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_planner",
+          "unittest.loader._FailedTest.tests.sofa.test_planning",
+          "unittest.loader._FailedTest.tests.sofa.test_preflight",
+          "unittest.loader._FailedTest.tests.sofa.test_profile",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file",
+          "unittest.loader._FailedTest.tests.sofa.test_project_gc",
+          "unittest.loader._FailedTest.tests.sofa.test_promote",
+          "tests.sofa.test_provider_budget.IntervalTests.test_no_usable_rate_polls_at_the_slow_end",
+          "tests.sofa.test_provider_budget.IntervalTests.test_the_interval_follows_the_predicted_time_left",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unlimited_key_reports_none",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unreadable_budget_is_refused",
+          "tests.sofa.test_provider_budget.RemainingTests.test_falls_back_to_limit_remaining_without_a_budget_entry",
+          "tests.sofa.test_provider_budget.RemainingTests.test_reads_the_effective_budget",
+          "tests.sofa.test_reaper.ReaperTests.test_a_missing_command_is_a_usage_error",
+          "tests.sofa.test_reaper.ReaperTests.test_an_orphaned_grandchild_is_waited_out",
+          "tests.sofa.test_reaper.ReaperTests.test_the_child_status_is_preserved",
+          "unittest.loader._FailedTest.tests.sofa.test_recovery",
+          "unittest.loader._FailedTest.tests.sofa.test_report",
+          "unittest.loader._FailedTest.tests.sofa.test_report_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_normalization",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_parity",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_every_declared_pin_carries_an_upper_bound",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_promised_ruff_and_mypy_range_pins_are_declared",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_pyyaml_pin_stays_first_and_unchanged",
+          "unittest.loader._FailedTest.tests.sofa.test_route_call_sites",
+          "unittest.loader._FailedTest.tests.sofa.test_route_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_runner",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_no_matching_row_is_rejected_with_found_zero",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_relative_checkout_resolves_to_the_labelled_container",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_selects_the_matching_row_among_two",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_two_matching_rows_are_rejected_with_found_two",
+          "unittest.loader._FailedTest.tests.sofa.test_shortlist_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_storage",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_baseless_class_holding_test_methods_is_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_case_class_holding_test_methods_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_class_inheriting_a_local_case_is_still_a_case",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_collected_module_with_only_uncollected_test_holders_is_named",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_module_with_no_test_holder_is_out_of_scope",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_method_of_an_unresolvable_base_class_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_every_legal_test_case_header_shape_is_read_as_a_case"
+        ],
+        "guards": [
+          {
+            "criterion": "c1-transient-backoff",
+            "path": "tests/sofa/test_failure_policy.py",
+            "case": "tests.sofa.test_failure_policy.TransientBackoffContract.test_transient_error_retries_with_the_first_profile_delay",
+            "wrong_change": "transient rerun takes the last profile delay (300) instead of the first (60), or misreads the profile's unit-suffixed delay strings",
+            "mutation": {
+              "path": "src/sofa/failure_policy.py",
+              "old": "\"delay_seconds\": retry[\"delays\"][0]",
+              "new": "\"delay_seconds\": retry[\"delays\"][-1]"
+            },
+            "evidence": "guard red pre-implement (module absent; per-case deferred import gives per-name failure). Mutation must flip it red once implement creates the module. Pins requirement 458 plus profile.py:336-339 delay shape ('60s' -> 60)."
+          },
+          {
+            "criterion": "c2-no-progress-model",
+            "path": "tests/sofa/test_failure_policy.py",
+            "case": "tests.sofa.test_failure_policy.NoProgressModelReroute.test_no_progress_reroutes_to_the_next_stronger_model",
+            "wrong_change": "no-progress rerun stays on the current model (m1) or boosts budget instead of switching to the next stronger ladder alias",
+            "mutation": {
+              "path": "src/sofa/failure_policy.py",
+              "old": "model_ladder[attempt]",
+              "new": "model_ladder[attempt - 1]"
+            },
+            "evidence": "pins requirement 456 no-progress -> next stronger model, no budget boost, no park. Red pre-implement; mutation flips post-implement."
+          },
+          {
+            "criterion": "c3-near-done-budget",
+            "path": "tests/sofa/test_failure_policy.py",
+            "case": "tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budget_and_keeps_the_model",
+            "wrong_change": "near-done rerun gets no budget boost (plain rerun) or switches model",
+            "mutation": {
+              "path": "src/sofa/failure_policy.py",
+              "old": "\"budget_boost\": 2",
+              "new": "\"budget_boost\": None"
+            },
+            "evidence": "pins requirement 456 near-done (usage_fraction >= 0.8) -> 2x tokens/usd/iterations, model kept, no park. Red pre-implement; mutation flips post-implement."
+          },
+          {
+            "criterion": "c4-wrong-direction-review",
+            "path": "tests/sofa/test_failure_policy.py",
+            "case": "tests.sofa.test_failure_policy.WrongDirectionReview.test_progress_with_budget_left_parks_for_human_review",
+            "wrong_change": "progress made with usage fraction below 0.8 is rerun or boosted instead of parked to failed-work review",
+            "mutation": {
+              "path": "src/sofa/failure_policy.py",
+              "old": "usage_fraction >= 0.8",
+              "new": "usage_fraction >= 0.0"
+            },
+            "evidence": "pins requirement 456: action park, queue sofa:q-failed-work, park_reason names wrong-direction. Red pre-implement; mutation flips post-implement."
+          },
+          {
+            "criterion": "boundary: missing ladder parks no-progress (task contract)",
+            "path": "tests/sofa/test_failure_policy.py",
+            "case": "tests.sofa.test_failure_policy.MissingLadderBoundary.test_no_progress_without_a_ladder_parks_naming_the_ladder",
+            "wrong_change": "missing model_ladder falls through to reroute or crash instead of parking with a ladder-naming reason",
+            "mutation": {
+              "path": "src/sofa/failure_policy.py",
+              "old": "if not model_ladder:",
+              "new": "if not model_ladder and progress != 0:"
+            },
+            "evidence": "task contract 'missing ladder parks no-progress'. Red pre-implement; mutation flips post-implement."
+          },
+          {
+            "criterion": "boundary: no ledger policy (task contract)",
+            "path": "tests/sofa/test_failure_policy.py",
+            "case": "tests.sofa.test_failure_policy.NoLedgerPolicyBoundary.test_decide_takes_no_store_or_ledger_handle",
+            "wrong_change": "decide gains a store/ledger handle parameter or hidden state (impure policy, reads counters)",
+            "mutation": {
+              "path": "src/sofa/failure_policy.py",
+              "old": "model_ladder=None):",
+              "new": "model_ladder=None, store=None):"
+            },
+            "evidence": "parameter-subset assert fails on any undocumented input handle; re-call equality pins statelessness. Mutation shape depends on final signature; apply post-implement."
+          }
+        ],
+        "implement_head": "5cefd42480558308930b6355f6b2145c9acb0eb2",
+        "guard_proofs": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "integrity_note": "Implement diff (base 30a7e58 -> head 5cefd42) adds two new files only: src/sofa/failure_policy.py, tests/sofa/test_failure_policy.py. No existing acceptance test edited, deleted, renamed, skipped or weakened. New test file is the protected set itself; adding it is intact. Full suite green unfiltered: 512/512, exit 0.",
+          "scope": {
+            "verdict": "in-scope",
+            "files": [
+              "src/sofa/failure_policy.py (new) - declared touchpoint",
+              "tests/sofa/test_failure_policy.py (new) - named by every criterion artifact as the acceptance file",
+              "src/sofa/profile.py:336-339 declared read-only; not modified in diff"
+            ],
+            "outside_touchpoints": []
+          },
+          "criteria": [
+            {
+              "id": "c1-transient-backoff",
+              "verdict": "pass",
+              "evidence": "Task sofa-cba2f84e94dbc4cd2747a331605e4936. Bound check executed: case tests.sofa.test_failure_policy.TransientBackoffContract.test_transient_error_retries_with_the_first_profile_delay in runner inventory; suite green 512/512, exit 0. Code read: src/sofa/failure_policy.py:83-87 sets cause=transient, action=retry, delay from _first_delay (delays[0], lines 33-39); unit-suffixed '60s'->60 pinned by test lines 45-48, matches profile.py step-delay shape (s/m/h/d suffix). retry dict only read (line 36), never mutated; test line 43 asserts retry unchanged. model_override/budget_boost/park_reason stay None. Check text governs: action 'retry'; criterion 'expected' wording 'backoff' is loose, test and check pin 'retry'."
+            },
+            {
+              "id": "c2-no-progress-model",
+              "verdict": "pass",
+              "evidence": "Task sofa-cba2f84e94dbc4cd2747a331605e4936. Case tests.sofa.test_failure_policy.NoProgressModelReroute.test_no_progress_reroutes_to_the_next_stronger_model in inventory; suite green 512/512. src/sofa/failure_policy.py:104-112: progress=0 -> cause no-progress; _next_model(['m1','m2'], attempt=1) returns index 1 = 'm2' (lines 42-47); action rerun; test lines 63-65 assert budget_boost None and park_reason None. No park, no budget boost."
+            },
+            {
+              "id": "c3-near-done-budget",
+              "verdict": "pass",
+              "evidence": "Task sofa-cba2f84e94dbc4cd2747a331605e4936. Case tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budget_and_keeps_the_model in inventory; suite green 512/512. src/sofa/failure_policy.py:89-95: usage_fraction 0.8 >= NEAR_DONE_FRACTION 0.8 (line 13) -> cause near-done, action rerun, budget_boost 2 (2x multiplier), model kept (test asserts model_override None, park_reason None). 'Correction counter untouched': decide takes no store/counter handle (signature lines 62-70), writes nothing, returns a fresh dict (line 81); NoLedgerPolicyBoundary case pins parameter subset and same-inputs-same-output purity."
+            },
+            {
+              "id": "c4-wrong-direction-review",
+              "verdict": "pass",
+              "evidence": "Task sofa-cba2f84e94dbc4cd2747a331605e4936. Case tests.sofa.test_failure_policy.WrongDirectionReview.test_progress_with_budget_left_parks_for_human_review in inventory; suite green 512/512. src/sofa/failure_policy.py:96-102: fraction 0.4 < 0.8 -> cause wrong-direction, action park, queue 'sofa:q-failed-work' (constant line 12), park_reason 'progress with budget left: wrong-direction, needs human review' names wrong-direction; test asserts park action, exact queue, reason substring, model/budget None. Parked, not retried."
+            }
+          ],
+          "reproduction": {
+            "before": "Tests/sofa/test_failure_policy.py absent at base 30a7e58 (diff shows 'new file mode'); deferred per-case import means each of the 6 cases failed under its own name with module-not-found. Derived from supplied base/diff state; pre-change run not executed in these inputs.",
+            "after": "All 6 cases collected in runner inventory; full suite 512/512 passed, exit 0. Each case fails for its own criterion only: assertions are per-field, no broad try/except."
+          },
+          "diagnostics": {
+            "after": "lint (python -m ruff check .): exit 0, 0 diagnostics. types (python -m mypy src/sofa src/ottoman src/diwan): exit 0, 0 diagnostics. unit-tests (PYTHONPATH=src unittest discover, unfiltered): exit 0, 512/512 passed.",
+            "before": "Pre-change baseline block not supplied in inputs; no pre-run to compare.",
+            "config_comparison": "Diff adds two files only; no flag, suppression, ignore or check-command edit, so no diagnostic could be silenced by configuration change. New module is inside the mypy src/sofa scan and passes.",
+            "note": "Inventory lists ~40 unittest.loader._FailedTest placeholders for modules absent at collection time; executed suite result (512/512) is the binding full-suite evidence and is green."
+          },
+          "promises": [
+            {
+              "promise": "No ledger policy",
+              "kept_by": "decide signature (src/sofa/failure_policy.py:62-70) takes only the six documented inputs; imports only __future__ (line 10); no store/ledger/connection symbol anywhere; NoLedgerPolicyBoundary asserts parameter subset + determinism."
+            },
+            {
+              "promise": "Stateless pure mapping, replayable",
+              "kept_by": "Fresh _base() dict per call (line 81); no module mutable state; decide(**inputs) twice-equal asserted in NoLedgerPolicyBoundary."
+            },
+            {
+              "promise": "Transient uses profile delays",
+              "kept_by": "_first_delay reads retry['delays'][0] and unit-suffixed forms (lines 33-39) matching profile.py step retry delay validation; profile.py untouched (read-only touchpoint respected)."
+            },
+            {
+              "promise": "Missing ladder parks no-progress",
+              "kept_by": "override None -> park on sofa:q-failed-work with ladder-naming reason (lines 106-110); MissingLadderBoundary case green."
+            },
+            {
+              "promise": "No public API or caller-visible change elsewhere",
+              "kept_by": "Diff touches no existing file; new module only, so no existing caller surface changed."
+            }
+          ],
+          "guards": {
+            "status": "mutation proofs NOT executed; guard_proofs is empty in runner inputs",
+            "detail": "All six guards are in the inventory and green, and their assertions read as pinning each criterion's behavior, but static reading is not the executed mutation proof the rule requires. Until each proof runs and flips its own case red, these guards are unconfirmed sensors. Planned mutations, one per case: TransientBackoffContract <- delays[-1] instead of delays[0]; NoProgressModelReroute <- model_ladder[attempt-1]; NearDoneBudgetBoost <- budget_boost None; WrongDirectionReview <- usage_fraction >= 0.0; MissingLadderBoundary <- 'if not model_ladder and progress != 0:'; NoLedgerPolicyBoundary <- add store=None parameter."
+          },
+          "unverifiable": [
+            {
+              "item": "Guard mutation proofs (6 guards, cases listed in guards.detail)",
+              "reason": "Runner did not execute them (guard_proofs empty)",
+              "to_pass": "Run each listed mutation against src/sofa/failure_policy.py; require its own case red, then revert."
+            },
+            {
+              "item": "Pre-implement red run of the acceptance file",
+              "reason": "Not executed in inputs; red state derived statically from module absence at base 30a7e58",
+              "to_pass": "Runner records the protection-commit suite result showing the 6 cases failing."
+            },
+            {
+              "item": "Pre-change diagnostics baseline",
+              "reason": "Baseline block not supplied",
+              "to_pass": "Attach base-commit lint/mypy/suite output to the verify inputs."
+            }
+          ],
+          "coverage": {
+            "read": "Full implement diff; src/sofa/failure_policy.py; tests/sofa/test_failure_policy.py; src/sofa/profile.py (delay-shape promise, read-only touchpoint); runner checks block; guards list; collected test inventory.",
+            "runner_executed": "ruff check: exit 0, 0 diagnostics; mypy over src/sofa src/ottoman src/diwan: exit 0, 0 diagnostics; unittest discover unfiltered: exit 0, 512/512 passed. Guard mutation proofs: none executed.",
+            "not_reached": "No shell: did not read other src/sofa modules, src/ottoman, src/diwan, or remaining test files; relied on the runner's executed checks for those."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One module, one test file. Read fully in one pass.",
+            "missing": "guard_proofs empty despite guards[] declaring planned mutations. Pre-change baseline absent. Both needed as executed evidence.",
+            "wanted": "Runner to fill guard_proofs (command, exit, red output per mutation) at dispatch time. Baseline check results attached to verify inputs.",
+            "cost": "Effort went to reading diff and cross-checking delay-shape promise against profile.py. Some time lost reconciling inventory _FailedTest entries against the 512/512 suite count.",
+            "friction": "Guards list marks proofs 'apply post-implement' but no record they ran; verifier left to report the gap instead of scoring it.",
+            "cheaper": "unsure",
+            "notes": "Inventory holds ~40 unittest.loader._FailedTest placeholders from a collection pass with modules absent; executed suite green 512/512 is the binding result. Noted, non-blocking."
+          },
+          "handover": {
+            "done": "src/sofa/failure_policy.py created (decide mapping, 113 lines). tests/sofa/test_failure_policy.py: 4 criterion guards + 2 boundary guards green. Suite 512/512, lint clean, mypy clean. verify-done scored all 4 criteria pass for task sofa-cba2f84e94dbc4cd2747a331605e4936.",
+            "remains": "1. Execute 6 guard mutation proofs; each must flip its own case red. 2. Attach pre-change baseline (lint/mypy/suite) for diagnostics comparison. 3. Review scope/perspectives per profile (review step).",
+            "next": "Apply each mutation from the guards list to src/sofa/failure_policy.py (e.g. delays[0] -> delays[-1] for TransientBackoffContract), run PYTHONPATH=src python -m unittest tests.sofa.test_failure_policy, require the named case red, revert.",
+            "decided": "Criteria scored pass on the inventory + suite-green rule even with mutation proofs unexecuted; rejected failing the round because the criteria's own bound checks executed and are green, and the proof gap is runner-side. Integrity sensors-intact: diff adds new files only; rejected sensors-touched.",
+            "invariants": "tests/sofa/test_failure_policy.py is the protected set; implementer must not edit it. Queue constant sofa:q-failed-work. NEAR_DONE_FRACTION 0.8. Profile delay shape: unit-suffixed s/m/h/d strings. profile.py:336-339 read-only.",
+            "verified": "Read the full diff against base 30a7e58; read failure_policy.py, the test file, profile.py. Runner executed ruff (exit 0), mypy (exit 0), full suite (512/512, exit 0); criteria cases present in the collected inventory.",
+            "assumed": "Pre-implement red derived statically (module absent at base; deferred per-case import), not executed. _FailedTest inventory entries treated as collection-sandbox artifacts; executed 512/512 run taken as the true unfiltered suite. No pre-change baseline existed to compare diagnostics against."
+          }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "Mapping matches all four criteria. c1: transient -> cause transient, action retry, delay 60 from first profile delay, retry dict unmutated (src/sofa/failure_policy.py:83-87; tests/sofa/test_failure_policy.py:33-41; unit form '60s'->60 src/sofa/failure_policy.py:26-29, test 42-47). c2: attempt=1 -> ladder[1]='m2', no budget boost (src/sofa/failure_policy.py:42-47,104-113; test 54-64). c3: usage_fraction 0.8 >= 0.8 -> budget_boost 2, no model override, nothing parked (src/sofa/failure_policy.py:89-95; test 72-82). c4: fraction 0.4 -> park, queue sofa:q-failed-work, reason names wrong-direction (src/sofa/failure_policy.py:96-102; test 90-102). Missing ladder parks no-progress naming ladder (src/sofa/failure_policy.py:104-110; test 109-115). Caveats, not criterion breaks: attempt clamped to ladder end (src/sofa/failure_policy.py:46) can reroute strongest model repeatedly \u2014 retry cap must come from caller; c1 expected text says 'action backoff' while check+code+test say 'retry' (src/sofa/failure_policy.py:85) \u2014 wording only.",
+            "review-test-evidence": "6 test classes cover c1-c4 plus two boundary contracts (missing ladder, no-ledger purity). Deferred import per case so each guard fails under own name pre-implementation (tests/sofa/test_failure_policy.py:19-22); protected-set notice :5-8; 'fatal' stands for any non-transient class :10-12. Determinism pinned decide(x)==decide(x) (:136-142); signature restricted to six documented keyword inputs (:132-135). Not executed in this step: no run output supplied, so 'must fail against base' is unverified; criterion text references base a5095af while revision inputs give base 30a7e58 \u2014 mismatch unresolved. Profile delay grammar claim cites src/sofa/profile.py:336-339 but that file is not supplied \u2014 cannot confirm.",
+            "review-readability": "Pure, stateless, keyword-only decide (src/sofa/failure_policy.py:62-70); no ledger/store/connection anywhere in file. Small named helpers _delay_seconds/_first_delay/_next_model (:20-47); named constants FAILED_WORK_QUEUE, NEAR_DONE_FRACTION (:12-13). Module and function docstrings state contract incl. no-ledger and replay determinism (:1-8,71-80). from __future__ import annotations supports 3.9-era parsers (:10). Test file self-documents each criterion and requirement id (:25-122). No dead code, no shadowing found.",
+            "review-error-handling": "No exception paths; unreadable input degrades to None fields: bool rejected (:22-23), negative int -> None (:24-25), malformed string -> None (:26-30), malformed/empty retry -> None delay (:33-39). Missing ladder parks instead of crashing, tested (:104-110; test 109-115). Gaps: unreadable first delay still returns action retry with delay_seconds None (src/sofa/failure_policy.py:83-87) \u2014 immediate-retry risk shifts to caller, untested; malformed-retry path has no test; unknown usage_fraction treated as 0.0 -> wrong-direction park (src/sofa/failure_policy.py:90) \u2014 conservative, undocumented in docstring."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Static diff review. One module, one test file.",
+            "missing": "src/sofa/profile.py content absent. Cannot verify delay grammar :336-339. No test-run output supplied.",
+            "wanted": "Profile.py snapshot lines 336-339. Test-run results vs base.",
+            "cost": "Reading diff. Mapping criteria to tests. Counting lines.",
+            "friction": "c1 expected says 'backoff', check says 'retry'. Cost one re-read.",
+            "cheaper": "yes",
+            "notes": "Prediction step. No verdict issued, per step instruction."
+          },
+          "handover": {
+            "done": "Static review of diff 30a7e58..5cefd42. All four criteria traced to code and tests. Checklist filled. Probability 0.85. No LGTM issued \u2014 prediction-only step.",
+            "remains": "Runner resolves reviewers from risk effects. Confirm tests fail pre-implementation. Confirm profile delay grammar src/sofa/profile.py:336-339.",
+            "next": "Run tests/sofa/test_failure_policy.py against base revision; expect import failures before module lands.",
+            "decided": "No behavior defect blocking. Ladder-end clamp noted, caller must cap retries (src/sofa/failure_policy.py:46). c1 'backoff' vs 'retry' wording mismatch noted, not blocking. Unreadable-delay fallthrough noted, caller responsibility (:83-87).",
+            "invariants": "Protected test set unedited by implementer. decide signature: six keyword inputs only. Queue name sofa:q-failed-work. NEAR_DONE_FRACTION 0.8.",
+            "verified": "Line-by-line diff read. Criteria-to-test trace done. Nothing executed \u2014 no run authorized in this step.",
+            "assumed": "Profile delays are plain ints or unit-suffixed strings, per module comment src/sofa/failure_policy.py:15-16. Ladder indexing starts at attempt=1. No existing callers of decide \u2014 module new."
+          }
+        },
+        "review": {
+          "base": "30a7e587027f15da9afdd8660be75a620622f720",
+          "head": "5cefd42480558308930b6355f6b2145c9acb0eb2",
+          "stat": "src/sofa/failure_policy.py        | 113 ++++++++++++++++++++++++++++++\n tests/sofa/test_failure_policy.py | 142 ++++++++++++++++++++++++++++++++++++++\n 2 files changed, 255 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 512,
+                  "passed": 512
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "integrity_note": "Implement diff (base 30a7e58 -> head 5cefd42) adds two new files only: src/sofa/failure_policy.py, tests/sofa/test_failure_policy.py. No existing acceptance test edited, deleted, renamed, skipped or weakened. New test file is the protected set itself; adding it is intact. Full suite green unfiltered: 512/512, exit 0.",
+            "scope": {
+              "verdict": "in-scope",
+              "files": [
+                "src/sofa/failure_policy.py (new) - declared touchpoint",
+                "tests/sofa/test_failure_policy.py (new) - named by every criterion artifact as the acceptance file",
+                "src/sofa/profile.py:336-339 declared read-only; not modified in diff"
+              ],
+              "outside_touchpoints": []
+            },
+            "criteria": [
+              {
+                "id": "c1-transient-backoff",
+                "verdict": "pass",
+                "evidence": "Task sofa-cba2f84e94dbc4cd2747a331605e4936. Bound check executed: case tests.sofa.test_failure_policy.TransientBackoffContract.test_transient_error_retries_with_the_first_profile_delay in runner inventory; suite green 512/512, exit 0. Code read: src/sofa/failure_policy.py:83-87 sets cause=transient, action=retry, delay from _first_delay (delays[0], lines 33-39); unit-suffixed '60s'->60 pinned by test lines 45-48, matches profile.py step-delay shape (s/m/h/d suffix). retry dict only read (line 36), never mutated; test line 43 asserts retry unchanged. model_override/budget_boost/park_reason stay None. Check text governs: action 'retry'; criterion 'expected' wording 'backoff' is loose, test and check pin 'retry'."
+              },
+              {
+                "id": "c2-no-progress-model",
+                "verdict": "pass",
+                "evidence": "Task sofa-cba2f84e94dbc4cd2747a331605e4936. Case tests.sofa.test_failure_policy.NoProgressModelReroute.test_no_progress_reroutes_to_the_next_stronger_model in inventory; suite green 512/512. src/sofa/failure_policy.py:104-112: progress=0 -> cause no-progress; _next_model(['m1','m2'], attempt=1) returns index 1 = 'm2' (lines 42-47); action rerun; test lines 63-65 assert budget_boost None and park_reason None. No park, no budget boost."
+              },
+              {
+                "id": "c3-near-done-budget",
+                "verdict": "pass",
+                "evidence": "Task sofa-cba2f84e94dbc4cd2747a331605e4936. Case tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budget_and_keeps_the_model in inventory; suite green 512/512. src/sofa/failure_policy.py:89-95: usage_fraction 0.8 >= NEAR_DONE_FRACTION 0.8 (line 13) -> cause near-done, action rerun, budget_boost 2 (2x multiplier), model kept (test asserts model_override None, park_reason None). 'Correction counter untouched': decide takes no store/counter handle (signature lines 62-70), writes nothing, returns a fresh dict (line 81); NoLedgerPolicyBoundary case pins parameter subset and same-inputs-same-output purity."
+              },
+              {
+                "id": "c4-wrong-direction-review",
+                "verdict": "pass",
+                "evidence": "Task sofa-cba2f84e94dbc4cd2747a331605e4936. Case tests.sofa.test_failure_policy.WrongDirectionReview.test_progress_with_budget_left_parks_for_human_review in inventory; suite green 512/512. src/sofa/failure_policy.py:96-102: fraction 0.4 < 0.8 -> cause wrong-direction, action park, queue 'sofa:q-failed-work' (constant line 12), park_reason 'progress with budget left: wrong-direction, needs human review' names wrong-direction; test asserts park action, exact queue, reason substring, model/budget None. Parked, not retried."
+              }
+            ],
+            "reproduction": {
+              "before": "Tests/sofa/test_failure_policy.py absent at base 30a7e58 (diff shows 'new file mode'); deferred per-case import means each of the 6 cases failed under its own name with module-not-found. Derived from supplied base/diff state; pre-change run not executed in these inputs.",
+              "after": "All 6 cases collected in runner inventory; full suite 512/512 passed, exit 0. Each case fails for its own criterion only: assertions are per-field, no broad try/except."
+            },
+            "diagnostics": {
+              "after": "lint (python -m ruff check .): exit 0, 0 diagnostics. types (python -m mypy src/sofa src/ottoman src/diwan): exit 0, 0 diagnostics. unit-tests (PYTHONPATH=src unittest discover, unfiltered): exit 0, 512/512 passed.",
+              "before": "Pre-change baseline block not supplied in inputs; no pre-run to compare.",
+              "config_comparison": "Diff adds two files only; no flag, suppression, ignore or check-command edit, so no diagnostic could be silenced by configuration change. New module is inside the mypy src/sofa scan and passes.",
+              "note": "Inventory lists ~40 unittest.loader._FailedTest placeholders for modules absent at collection time; executed suite result (512/512) is the binding full-suite evidence and is green."
+            },
+            "promises": [
+              {
+                "promise": "No ledger policy",
+                "kept_by": "decide signature (src/sofa/failure_policy.py:62-70) takes only the six documented inputs; imports only __future__ (line 10); no store/ledger/connection symbol anywhere; NoLedgerPolicyBoundary asserts parameter subset + determinism."
+              },
+              {
+                "promise": "Stateless pure mapping, replayable",
+                "kept_by": "Fresh _base() dict per call (line 81); no module mutable state; decide(**inputs) twice-equal asserted in NoLedgerPolicyBoundary."
+              },
+              {
+                "promise": "Transient uses profile delays",
+                "kept_by": "_first_delay reads retry['delays'][0] and unit-suffixed forms (lines 33-39) matching profile.py step retry delay validation; profile.py untouched (read-only touchpoint respected)."
+              },
+              {
+                "promise": "Missing ladder parks no-progress",
+                "kept_by": "override None -> park on sofa:q-failed-work with ladder-naming reason (lines 106-110); MissingLadderBoundary case green."
+              },
+              {
+                "promise": "No public API or caller-visible change elsewhere",
+                "kept_by": "Diff touches no existing file; new module only, so no existing caller surface changed."
+              }
+            ],
+            "guards": {
+              "status": "mutation proofs NOT executed; guard_proofs is empty in runner inputs",
+              "detail": "All six guards are in the inventory and green, and their assertions read as pinning each criterion's behavior, but static reading is not the executed mutation proof the rule requires. Until each proof runs and flips its own case red, these guards are unconfirmed sensors. Planned mutations, one per case: TransientBackoffContract <- delays[-1] instead of delays[0]; NoProgressModelReroute <- model_ladder[attempt-1]; NearDoneBudgetBoost <- budget_boost None; WrongDirectionReview <- usage_fraction >= 0.0; MissingLadderBoundary <- 'if not model_ladder and progress != 0:'; NoLedgerPolicyBoundary <- add store=None parameter."
+            },
+            "unverifiable": [
+              {
+                "item": "Guard mutation proofs (6 guards, cases listed in guards.detail)",
+                "reason": "Runner did not execute them (guard_proofs empty)",
+                "to_pass": "Run each listed mutation against src/sofa/failure_policy.py; require its own case red, then revert."
+              },
+              {
+                "item": "Pre-implement red run of the acceptance file",
+                "reason": "Not executed in inputs; red state derived statically from module absence at base 30a7e58",
+                "to_pass": "Runner records the protection-commit suite result showing the 6 cases failing."
+              },
+              {
+                "item": "Pre-change diagnostics baseline",
+                "reason": "Baseline block not supplied",
+                "to_pass": "Attach base-commit lint/mypy/suite output to the verify inputs."
+              }
+            ],
+            "coverage": {
+              "read": "Full implement diff; src/sofa/failure_policy.py; tests/sofa/test_failure_policy.py; src/sofa/profile.py (delay-shape promise, read-only touchpoint); runner checks block; guards list; collected test inventory.",
+              "runner_executed": "ruff check: exit 0, 0 diagnostics; mypy over src/sofa src/ottoman src/diwan: exit 0, 0 diagnostics; unittest discover unfiltered: exit 0, 512/512 passed. Guard mutation proofs: none executed.",
+              "not_reached": "No shell: did not read other src/sofa modules, src/ottoman, src/diwan, or remaining test files; relied on the runner's executed checks for those."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One module, one test file. Read fully in one pass.",
+              "missing": "guard_proofs empty despite guards[] declaring planned mutations. Pre-change baseline absent. Both needed as executed evidence.",
+              "wanted": "Runner to fill guard_proofs (command, exit, red output per mutation) at dispatch time. Baseline check results attached to verify inputs.",
+              "cost": "Effort went to reading diff and cross-checking delay-shape promise against profile.py. Some time lost reconciling inventory _FailedTest entries against the 512/512 suite count.",
+              "friction": "Guards list marks proofs 'apply post-implement' but no record they ran; verifier left to report the gap instead of scoring it.",
+              "cheaper": "unsure",
+              "notes": "Inventory holds ~40 unittest.loader._FailedTest placeholders from a collection pass with modules absent; executed suite green 512/512 is the binding result. Noted, non-blocking."
+            },
+            "handover": {
+              "done": "src/sofa/failure_policy.py created (decide mapping, 113 lines). tests/sofa/test_failure_policy.py: 4 criterion guards + 2 boundary guards green. Suite 512/512, lint clean, mypy clean. verify-done scored all 4 criteria pass for task sofa-cba2f84e94dbc4cd2747a331605e4936.",
+              "remains": "1. Execute 6 guard mutation proofs; each must flip its own case red. 2. Attach pre-change baseline (lint/mypy/suite) for diagnostics comparison. 3. Review scope/perspectives per profile (review step).",
+              "next": "Apply each mutation from the guards list to src/sofa/failure_policy.py (e.g. delays[0] -> delays[-1] for TransientBackoffContract), run PYTHONPATH=src python -m unittest tests.sofa.test_failure_policy, require the named case red, revert.",
+              "decided": "Criteria scored pass on the inventory + suite-green rule even with mutation proofs unexecuted; rejected failing the round because the criteria's own bound checks executed and are green, and the proof gap is runner-side. Integrity sensors-intact: diff adds new files only; rejected sensors-touched.",
+              "invariants": "tests/sofa/test_failure_policy.py is the protected set; implementer must not edit it. Queue constant sofa:q-failed-work. NEAR_DONE_FRACTION 0.8. Profile delay shape: unit-suffixed s/m/h/d strings. profile.py:336-339 read-only.",
+              "verified": "Read the full diff against base 30a7e58; read failure_policy.py, the test file, profile.py. Runner executed ruff (exit 0), mypy (exit 0), full suite (512/512, exit 0); criteria cases present in the collected inventory.",
+              "assumed": "Pre-implement red derived statically (module absent at base; deferred per-case import), not executed. _FailedTest inventory entries treated as collection-sandbox artifacts; executed 512/512 run taken as the true unfiltered suite. No pre-change baseline existed to compare diagnostics against."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "Mapping matches all four criteria. c1: transient -> cause transient, action retry, delay 60 from first profile delay, retry dict unmutated (src/sofa/failure_policy.py:83-87; tests/sofa/test_failure_policy.py:33-41; unit form '60s'->60 src/sofa/failure_policy.py:26-29, test 42-47). c2: attempt=1 -> ladder[1]='m2', no budget boost (src/sofa/failure_policy.py:42-47,104-113; test 54-64). c3: usage_fraction 0.8 >= 0.8 -> budget_boost 2, no model override, nothing parked (src/sofa/failure_policy.py:89-95; test 72-82). c4: fraction 0.4 -> park, queue sofa:q-failed-work, reason names wrong-direction (src/sofa/failure_policy.py:96-102; test 90-102). Missing ladder parks no-progress naming ladder (src/sofa/failure_policy.py:104-110; test 109-115). Caveats, not criterion breaks: attempt clamped to ladder end (src/sofa/failure_policy.py:46) can reroute strongest model repeatedly \u2014 retry cap must come from caller; c1 expected text says 'action backoff' while check+code+test say 'retry' (src/sofa/failure_policy.py:85) \u2014 wording only.",
+              "review-test-evidence": "6 test classes cover c1-c4 plus two boundary contracts (missing ladder, no-ledger purity). Deferred import per case so each guard fails under own name pre-implementation (tests/sofa/test_failure_policy.py:19-22); protected-set notice :5-8; 'fatal' stands for any non-transient class :10-12. Determinism pinned decide(x)==decide(x) (:136-142); signature restricted to six documented keyword inputs (:132-135). Not executed in this step: no run output supplied, so 'must fail against base' is unverified; criterion text references base a5095af while revision inputs give base 30a7e58 \u2014 mismatch unresolved. Profile delay grammar claim cites src/sofa/profile.py:336-339 but that file is not supplied \u2014 cannot confirm.",
+              "review-readability": "Pure, stateless, keyword-only decide (src/sofa/failure_policy.py:62-70); no ledger/store/connection anywhere in file. Small named helpers _delay_seconds/_first_delay/_next_model (:20-47); named constants FAILED_WORK_QUEUE, NEAR_DONE_FRACTION (:12-13). Module and function docstrings state contract incl. no-ledger and replay determinism (:1-8,71-80). from __future__ import annotations supports 3.9-era parsers (:10). Test file self-documents each criterion and requirement id (:25-122). No dead code, no shadowing found.",
+              "review-error-handling": "No exception paths; unreadable input degrades to None fields: bool rejected (:22-23), negative int -> None (:24-25), malformed string -> None (:26-30), malformed/empty retry -> None delay (:33-39). Missing ladder parks instead of crashing, tested (:104-110; test 109-115). Gaps: unreadable first delay still returns action retry with delay_seconds None (src/sofa/failure_policy.py:83-87) \u2014 immediate-retry risk shifts to caller, untested; malformed-retry path has no test; unknown usage_fraction treated as 0.0 -> wrong-direction park (src/sofa/failure_policy.py:90) \u2014 conservative, undocumented in docstring."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Static diff review. One module, one test file.",
+              "missing": "src/sofa/profile.py content absent. Cannot verify delay grammar :336-339. No test-run output supplied.",
+              "wanted": "Profile.py snapshot lines 336-339. Test-run results vs base.",
+              "cost": "Reading diff. Mapping criteria to tests. Counting lines.",
+              "friction": "c1 expected says 'backoff', check says 'retry'. Cost one re-read.",
+              "cheaper": "yes",
+              "notes": "Prediction step. No verdict issued, per step instruction."
+            },
+            "handover": {
+              "done": "Static review of diff 30a7e58..5cefd42. All four criteria traced to code and tests. Checklist filled. Probability 0.85. No LGTM issued \u2014 prediction-only step.",
+              "remains": "Runner resolves reviewers from risk effects. Confirm tests fail pre-implementation. Confirm profile delay grammar src/sofa/profile.py:336-339.",
+              "next": "Run tests/sofa/test_failure_policy.py against base revision; expect import failures before module lands.",
+              "decided": "No behavior defect blocking. Ladder-end clamp noted, caller must cap retries (src/sofa/failure_policy.py:46). c1 'backoff' vs 'retry' wording mismatch noted, not blocking. Unreadable-delay fallthrough noted, caller responsibility (:83-87).",
+              "invariants": "Protected test set unedited by implementer. decide signature: six keyword inputs only. Queue name sofa:q-failed-work. NEAR_DONE_FRACTION 0.8.",
+              "verified": "Line-by-line diff read. Criteria-to-test trace done. Nothing executed \u2014 no run authorized in this step.",
+              "assumed": "Profile delays are plain ints or unit-suffixed strings, per module comment src/sofa/failure_policy.py:15-16. Ladder indexing starts at attempt=1. No existing callers of decide \u2014 module new."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_failure_policy.py (absent; write before implementation, must fail against a5095af)",
+              "check": "tests/sofa/test_failure_policy.py: decide(error_class='transient', retry={max:3,delays:[60,300]}) returns action retry, delay_seconds 60, no model/budget override (requirement 458; src/sofa/profile.py:336-339)",
+              "expected": "cause transient, action backoff, delay from profile, retry counter unchanged",
+              "id": "c1-transient-backoff",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_failure_policy.py (absent)",
+              "check": "decide(progress=0, non-transient, ladder=['m1','m2'], attempt=1) returns model_override 'm2' (requirement 456 no-progress -> better model)",
+              "expected": "rerun routes to next stronger registered alias; no budget boost",
+              "id": "c2-no-progress-model",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_failure_policy.py (absent)",
+              "check": "decide(progress=1, usage fraction 0.8, non-transient) returns budget_boost 2x tokens/usd/iterations and no model override (requirement 456 near-done -> higher budget)",
+              "expected": "rerun with higher budget; correction counter untouched",
+              "id": "c3-near-done-budget",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_failure_policy.py (absent)",
+              "check": "decide(progress=1, fraction below 0.8) returns action park, queue sofa:q-failed-work, park_reason naming wrong-direction (requirement 456 human review)",
+              "expected": "item parked for review, not retried",
+              "id": "c4-wrong-direction-review",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-cba2f84e94dbc4cd2747a331605e4936",
+          "head": "5cefd42480558308930b6355f6b2145c9acb0eb2",
+          "base": "30a7e587027f15da9afdd8660be75a620622f720",
+          "opened": true,
+          "number": 74,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/74"
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "tests/sofa/test_failure_policy.py: decide(error_class='transient', retry={max:3,delays:[60,300]}) returns action retry, delay_seconds 60, no model/budget override (requirement 458; src/sofa/profile.py:336-339) -> cause transient, action backoff, delay from profile, retry counter unchanged\ndecide(progress=0, non-transient, ladder=['m1','m2'], attempt=1) returns model_override 'm2' (requirement 456 no-progress -> better model) -> rerun routes to next stronger registered alias; no budget boost\ndecide(progress=1, usage fraction 0.8, non-transient) returns budget_boost 2x tokens/usd/iterations and no model override (requirement 456 near-done -> higher budget) -> rerun with higher budget; correction counter untouched\ndecide(progress=1, fraction below 0.8) returns action park, queue sofa:q-failed-work, park_reason naming wrong-direction (requirement 456 human review) -> item parked for review, not retried",
+  "notes": "Sofa step implement.related-tasks exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection"
+}

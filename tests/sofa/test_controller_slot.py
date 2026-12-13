@@ -29,12 +29,16 @@ class SlotHoldTests(unittest.TestCase):
     def controller(self, steps):
         return controller.Controller(self.repo, {"SOFA_MAX_WORKERS": "1"}, steps)
 
-    def test_a_kill_records_a_hold_that_a_relaunch_honours(self):
+    def test_a_refusal_backs_off_and_is_not_persisted(self):
+        # The gateway's 429 is the busy probe: the wait grows but is not persisted, so a relaunch re-probes
+        # rather than waiting a guessed window.
         steps = {"p.s": {"queue": "q", "cursor": "s", "model": "m"}}
+        c = self.controller(steps)
         with patch.object(controller, "activity"):
-            self.controller(steps).defer_model("m", "interrupted", hold=True)
-        fresh = self.controller(steps)
-        self.assertIn("m", fresh.unavailable)
+            c.defer_model("m", "gateway rate-limited the request (HTTP 429); no inference")
+        self.assertIn("m", c.unavailable)
+        self.assertEqual(c.defer_backoff["m"], 60)
+        self.assertNotIn("m", self.controller(steps).unavailable)
 
     def test_a_deadline_kill_asks_finish_to_defer(self):
         c = self.controller({})

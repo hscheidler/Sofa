@@ -152,6 +152,25 @@ def write_json(path, value):
             tmp.unlink(missing_ok=True)
 
 
+def write_jsonl(path, records):
+    """Write one JSON object per line, atomically.
+
+    The append-safe form for a step's per-run records: a step can make several metered runs (the adversarial
+    review runs one per perspective), and each run's record is its own line, so a second run extends the file
+    instead of colliding with the first."""
+    if path.is_symlink():
+        raise ValueError(f"refusing linked configuration: {path}")
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            for record in records:
+                f.write(json.dumps(record) + "\n")
+            f.close()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 

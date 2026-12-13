@@ -16,7 +16,7 @@ from .profile import ROOT, digest, load_profile, resource
 from .project import serving
 from .project_config import (classifier_deployments, classifier_headers, context_tokens, ledger_path, load_workflow,
                              local_file, local_models, model_inventory, project_models, read_json, state_dir,
-                             validate_timing, write_json)
+                             validate_timing, write_json, write_jsonl)
 from .runner import answer_schema, bundle_for_step, dispatch, reserve_classes
 from .research import RESEARCH_STEPS, check_sandbox
 
@@ -296,20 +296,32 @@ class LocalTraces:
             step_log = Path(pin["step_log"])
             local_file(step_log.parent, step_log.name)
             path = step_log.with_suffix(".retro.jsonl")
-            data = retro
+            # A step can make several metered runs — the adversarial review runs one per perspective — and the
+            # retrospective is per step run (requirements: stored structured and linked to the run, so they can
+            # be aggregated). Accumulate one JSON object per run instead of refusing the second; the ledger
+            # already refuses a replayed run whose output changed, so this file is an aggregate, not the guard.
+            # A replay of the same run matches a line already present and adds nothing.
+            records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+                       if line.strip()] if path.exists() else []
+            if retro in records:
+                return
+            records.append(retro)
+            write_jsonl(path, records)
+            activity("step.retrospective", issue=row["item"], step=row["step"], run=row["id"],
+                     trace=str(path), retrospective=retro)
         else:
             # Only pre-upgrade runs lack a pinned transcript; replay their original trace format.
             directory = self.private/"traces"
             directory.mkdir(mode=0o700, exist_ok=True)
             path = directory/(row["trace"]+".json")
             data = dict(run=row, requests=usage)
-        if path.exists():
-            if read_json(local_file(path.parent, path.name)) != data:
-                raise Refused(f"conflicting planning artifact: {path}")
-        else:
-            write_json(path, data)
-            activity("step.retrospective", issue=row["item"], step=row["step"], run=row["id"],
-                     trace=str(path), retrospective=retro)
+            if path.exists():
+                if read_json(local_file(path.parent, path.name)) != data:
+                    raise Refused(f"conflicting planning artifact: {path}")
+            else:
+                write_json(path, data)
+                activity("step.retrospective", issue=row["item"], step=row["step"], run=row["id"],
+                         trace=str(path), retrospective=retro)
 
 
 def main():

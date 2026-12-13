@@ -139,6 +139,47 @@ def check_sandbox():
                       f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")
 
 
+def research_carry(path, *, limit=6000, per_output=400):
+    """A compact digest of the source-inspection evidence one attempt gathered, read from its step log.
+
+    A research step that is killed at its deadline keeps no memory of what it inspected: the transcript is all
+    that survives. Recording the commands it ran and what they showed lets the next attempt of the same step
+    resume from that evidence instead of re-running every inspection from scratch. The digest keeps the most
+    recent `limit` characters (the newest evidence) and truncates each output."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    calls, lines = {}, []
+    for raw in text.splitlines():
+        if not raw.strip().startswith("{"):
+            continue
+        try:
+            event = json.loads(raw)
+        except ValueError:
+            continue
+        kind = event.get("event")
+        if kind == "provider.response":
+            for choice in (event.get("body") or {}).get("choices") or []:
+                for call in ((choice.get("message") or {}).get("tool_calls") or []):
+                    fn = call.get("function") or {}
+                    calls[call.get("id")] = (fn.get("name") or "inspect_source", fn.get("arguments") or "")
+        elif kind == "tool.result":
+            name, args = calls.get(event.get("tool_call_id"), ("inspect_source", ""))
+            try:
+                command = (json.loads(args) or {}).get("command")
+            except (TypeError, ValueError):
+                command = None
+            body = event.get("body")
+            output = body.get("output") if isinstance(body, dict) else body
+            clip = " ".join(str(output or "").split())
+            lines.append("- `%s` -> %s" % (command or name, clip[:per_output]))
+    if not lines:
+        return ""
+    digest = "\n".join(lines)
+    return digest[-limit:]
+
+
 def referenced_branches(checkout, text):
     """The `sofa/task-*` branches an item names that exist in the checkout.
 
