@@ -12,6 +12,7 @@ links:
 - component-planner
 - component-delivery
 - labels-and-cursors
+- triggers
 supersedes: []
 ---
 

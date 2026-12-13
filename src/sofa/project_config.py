@@ -7,8 +7,12 @@ import os
 import re
 import shutil
 import tempfile
+from http.client import HTTPException
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
+
+from diwan import Refused
 
 from .gateway import local_json
 
@@ -251,13 +255,24 @@ def classifier_headers(private):
     return {"Authorization": "Bearer " + key}
 
 
-def model_inventory(base, *, headers=None):
+def _local_v1_models_url(base):
+    """The `/models` URL for a local OpenAI-compatible base, refusing anything else.
+
+    The guard lives in one place so a caller (a health probe as well as the
+    inventory read) cannot fetch a remote or credentialed base by accident, and
+    so a bad base is named before any request is made. The message is the
+    reviewed text an operator sees.
+    """
     u = urlsplit(base)
     if (u.scheme != "http" or u.hostname not in ("host.docker.internal", "127.0.0.1", "localhost", "::1")
             or not u.port or u.path.rstrip("/") != "/v1" or u.query or u.fragment
             or u.username is not None or u.password is not None):
         raise ValueError("use a local OpenAI-compatible HTTP URL with a port and /v1; no credentials in the URL")
-    data, _ = local_json(base.rstrip("/") + "/models", headers or {}, None, 10)
+    return base.rstrip("/") + "/models"
+
+
+def model_inventory(base, *, headers=None):
+    data, _ = local_json(_local_v1_models_url(base), headers or {}, None, 10)
     rows = data.get("data") if isinstance(data, dict) else None
     if not isinstance(rows, list):
         raise ValueError("model server returned no data inventory")
@@ -266,6 +281,40 @@ def model_inventory(base, *, headers=None):
     if rows and not models:
         raise ValueError("model server advertised no usable model IDs")
     return models
+
+
+def service_health(base, *, headers=None, timeout=10):
+    """Report whether a local model gateway answers its `/models` endpoint; never raise.
+
+    A health report is a result, not a fault: the base guard's refusal, a
+    transport fault, an HTTP error status and the gateway's own empty/non-JSON
+    refusal are all reported with an actionable remedy, so a caller (a preflight
+    or an operator command) can show a down gateway instead of crashing on it.
+    The body is not inspected: any JSON document behind a 200 means the endpoint
+    serves requests; `model_inventory` is what validates the inventory shape.
+    """
+    endpoint = base.rstrip("/")
+    try:
+        local_json(_local_v1_models_url(base), headers or {}, None, timeout)
+    # URLError is an OSError subclass, so the transport-fault clause needs no
+    # separate name. http.client's HTTPException family (BadStatusLine,
+    # LineTooLong, IncompleteRead) is NOT an OSError: urllib re-raises it raw
+    # from getresponse()/read(), so without its own name here a gateway that
+    # answers garbage or truncates its body makes the probe raise — exactly the
+    # fault it exists to report.
+    except (ValueError, Refused, HTTPError, HTTPException, OSError) as exc:
+        if isinstance(exc, ValueError):
+            remedy = ("use a local OpenAI-compatible HTTP base with an explicit port and /v1, "
+                      "and no credentials in the URL")
+        elif isinstance(exc, HTTPError):
+            remedy = f"start or repair the gateway behind {endpoint}; its log shows HTTP {exc.code}"
+        elif isinstance(exc, HTTPException):
+            remedy = (f"the service at {endpoint} did not answer as HTTP; check what listens on that "
+                      f"port and that the gateway is healthy")
+        else:
+            remedy = f"start the model server at {endpoint} and check that {endpoint}/models answers"
+        return {"ok": False, "endpoint": endpoint, "error": str(exc), "remedy": remedy}
+    return {"ok": True, "endpoint": endpoint}
 
 
 def project_models(repo, value):
@@ -518,6 +567,10 @@ def initialize_config(repo, choice=None):
         # Only a fresh ledger is sized here; an existing pool keeps its limits, so a rerun cannot silently raise
         # the spending authority the operator already approved.
         Ledger.create(db, soft, hard)
+    elif not (private/"operator.json").exists():
+        # Mirror of the refusal above: a pool with no binding still holds the operator's money, so init neither
+        # adopts nor re-sizes it, and no binding is written to justify it. Name the path and the way out.
+        raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",

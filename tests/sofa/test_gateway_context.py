@@ -19,7 +19,7 @@ from unittest import mock
 
 from diwan import Refused
 
-from sofa.gateway import _completion, compact_research
+from sofa.gateway import BYTES_PER_TOKEN, _completion, compact_research
 
 
 class LedgerStub:
@@ -178,14 +178,14 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] + 256 + 100
+            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
         with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
         self.assertEqual(4, len(gateway.calls))
         for request in ledger.requests:
-            self.assertLessEqual(request["bound"] + 256, context)
+            self.assertLessEqual(request["bound"] // BYTES_PER_TOKEN + 256, context)
         later = gateway.calls[2]["messages"]
         self.assertEqual(original[0], later[0])
         assistant = [m for m in later
@@ -215,14 +215,14 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] + 256 + 8000
+            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 2000
         with mock.patch("sofa.research.inspect",
                         side_effect=[(small, False), (huge, False), (small, True)]):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
         for request in ledger.requests:
-            self.assertLessEqual(request["bound"] + 256, context)
+            self.assertLessEqual(request["bound"] // BYTES_PER_TOKEN + 256, context)
         for call in gateway.calls:
             self.assertEqual(original[0], call["messages"][0])
         huge_round = [m for m in gateway.calls[2]["messages"] if m.get("role") == "tool"]
@@ -244,7 +244,7 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] + 256 + 100
+            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
         with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
@@ -355,7 +355,7 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] + 256 + 100
+            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
         with mock.patch("sofa.research.inspect",
                         side_effect=[(huge, False), (small, False), (small, False)]):
             original, ledger, gateway, events, route = self.prepare(

@@ -9,8 +9,11 @@
 An issue is counted at most once per group. ``build`` and ``render`` never
 write and never mutate the store; ``render`` prints the data through the
 project's markdown table helper (``sofa.report._table``). ``make_server`` and
-``serve`` add the two read-only HTTP routes on the loopback address: a
-snapshot page and the step transcripts under ``<state_dir>/steps``.
+``serve`` add the two read-only HTTP routes on the loopback address only: the
+listener binds ``127.0.0.1`` and nothing else
+(docs/design/dashboard-design.md), so the dashboard cannot be reached from
+another machine. The routes are a snapshot page and the step transcripts
+under ``<state_dir>/steps``.
 """
 
 from __future__ import annotations
@@ -523,10 +526,21 @@ def make_server(
 
 
 def serve(
-    snapshot: Mapping[str, Any], state_dir: Path | str | None = None
+    snapshot: Mapping[str, Any],
+    state_dir: Path | str | None = None,
+    port: int = 0,
 ) -> None:
-    """Print the dashboard URL and serve until Ctrl-C."""
-    server = make_server(snapshot, state_dir)
+    """Print the dashboard URL and serve until Ctrl-C.
+
+    An explicit port chooses the port and nothing else: the bind address stays
+    the loopback one make_server uses, so a chosen port cannot widen what the
+    dashboard exposes. Zero keeps the ephemeral bind.
+    """
+    server = (
+        make_server(snapshot, state_dir)
+        if port == 0
+        else _DashboardServer(("127.0.0.1", port), snapshot, state_dir)
+    )
     address = server.server_address
     host, port = str(address[0]), int(address[1])
     print(f"Sofa dashboard: http://{host}:{port}/ (Ctrl-C stops it)", flush=True)

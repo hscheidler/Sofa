@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "sofa-jepavbh3xeqw4vg3",
+  "rev": 15,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2f26f782b2750b70d583207f",
+    "expires": 1797154537.6635368
+  },
+  "priority": 4,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-13T08:36:52Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "61d8ccfac1180209d84c67dfd50bc4585ad02240",
+        "entry_sha256": "c89c1f2a4a86cb6dd9aa3c7413c729a0705f388468b766e70b091126b39c5af2"
+      },
+      "work_class": "enhancement",
+      "disposition": "clarification-needed",
+      "evidence": "Item asks for new capability: resumable long steps. Not defect, defect class rejected. Measurements cited: adversarial-review max 2101s vs 600s timeout, item text. Reporter observation: 100+ turns, ~14 restarts, no comment, one PR. My check: research_carry exists, src/sofa/research.py:142. Runner persists inspection evidence, src/sofa/runner.py:413-425. Resume-on-timeout comment at runner.py:570. Defers at runner.py:517 and :622. Tests exist: tests/sofa/test_research.py, test_controller_deferrals.py. Grep only, tests not run. Unverified: adversarial-review persistence behavior, real interruption reproduction.",
+      "step_runs": [
+        "704b375cf74f49e3957f3f2de8584142",
+        "d1a514e9a81147738d02ad10076f8083",
+        "062c5cfaa12b433ea6fb8e8700814161",
+        "8e538cc3ecdf4cc4b5a21528ab9c1591",
+        "1e097b1812804d7bb8bac55c6eae6a34",
+        "ca311287743d4e988b1994a096b2844d"
+      ],
+      "last_step_run": "86cedbb3af734f7b82fb1bf76a161d42",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "next_step": "human-gate",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidates from wording search: sofa-54lguil6sz54jkaz (step-failure policy), sofa-pg75axy7v37mht2v (context compaction), sofa-gi2qradecz3dmace (ledger wedge). None is same work.\n- sofa-54lguil6sz54jkaz: failure classification, backoff, model/budget rerun. Mentions pickup at req 457 for waste accounting only. Different fix: controller policy. This item supplies resume mechanism; at most related.\n- sofa-pg75axy7v37mht2v: compaction/handover on context size. Trigger is context fullness, not interruption. Different fix.\n- sofa-gi2qradecz3dmace: ledger reservation stuck after delivery step death. Fix is ledger retirement. Different component and fix.\nCurrent code confirms the gap this item names: perspectives run in one loop with results held in local `reports` (`src/sofa/promote.py:126-131`) and written to `impl[\"adversarial_review\"]` only after the full loop (`src/sofa/promote.py:134`). Review deadline is 10x per-turn timeout (`src/sofa/project_planner.py:115`). Only research evidence is carried: `_remember_research` (`src/sofa/runner.py:412-425`) and carry injection gated on `research` (`src/sofa/runner.py:567-572`). No per-perspective persistence keyed by head found.\nSearch coverage: grep over `src/sofa` for carry/research_carry/adversarial; issue search on resumable/persist/restart wording; limited to `src/sofa`, not `tests/` for resume.",
+        "compared": [
+          "sofa-2o5jswaavfo35xoa",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gi2qradecz3dmace",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-pg75axy7v37mht2v",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-ryb333yz22or23mn",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-xh34uzyjkjjo2isn",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-zik53d74o7aq6yy4",
+          "sofa-zx72oqbvfux2oeii"
+        ]
+      },
+      "problem": "Observed: an interrupted long step restarts from zero and pays its whole cost again. Expected: a restart re-runs only unfinished sub-parts and converges.\nGap sentence: completed sub-parts of one step are not durable across interruption, so each restart recurs the whole step.\nEvidence: adversarial review loops perspectives into local `reports`, writes `impl[\"adversarial_review\"]` only after whole loop (src/sofa/promote.py:126-134). Comment posted after loop (src/sofa/promote.py:144).\nEvidence: protect-tests proofs held in local list, returned whole (src/sofa/implement.py:654-666).\nEvidence: carry mechanism exists only for research evidence (src/sofa/runner.py:412-425, carry gate on `research` src/sofa/runner.py:567-572). No per-perspective or per-guard carry.\nReporter: 100+ turns, ~14 restarts, one post. Max 2101s vs 600s timeout (item measurement).\nScenario class: every multi-sub-part step on the per-step timeout/defer path; not just adversarial-review. Affected path: any step whose sub-parts are metered turns or guard proofs, run under forced shutdown or defer.\nGoal: durable per-sub-part progress keyed by input (head/base/revision), discarded on input change, skipped on restart, never persisted as final verdict.\nRequested edit vs problem: sketch is full fix in principle; item is a multi-step programme. Reported instance (adversarial-review) is partial. Items 2-4 are follow-ons.\nDeciding question: none blocking. Item text names input key and full-pass comment rule; ambiguity resolved by text.\nCoverage read: promote.py review loop, implement.py prove_guards, runner.py carry path, tests/sofa/test_promote.py perspective tests. Not read: full runner defer/ledger code (grep partial), no reproduction run, no test suite run.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Requirement states resume before M2. Not in deferred list. Code confirms gap. Item is enhancement: new carry mechanism, not broken documented behavior."
+      },
+      "design": "## Approach\n- Generic carry store, one module, two call sites. Persist completed sub-parts on work-item metadata; reload on restart; discard on input-key change.\n- New module `src/sofa/carry.py`:\n  - `input_key(step, **parts) -> str`: stable digest (sha256 over ordered json) of the input the carried state was computed against.\n  - `load(sofa, step, key) -> dict`: `{}` unless `sofa[\"step_carry\"][step][\"key\"] == key`; mismatch discards and logs.\n  - `put(store, item, step, key, part, value, *, cap=4000)`: writes one completed part under `sofa[\"step_carry\"][step][\"parts\"][part]`, then `store.update(item[\"id\"], metadata=item[\"metadata\"])` (same shape as `src/sofa/runner.py:427`). Truncates value to `cap`; total per step capped ~40KB, oldest parts evicted only when every part is not needed (evict never for perspective sets \u2264 reviewers_max).\n  - `done(sofa, step, key) -> bool` when all expected parts present.\n- Persisted schema (additive, inside existing sofa metadata):\n  `sofa.step_carry[step] = {\"key\": str, \"input\": {...}, \"parts\": {name: value}, \"complete\": bool, \"stamped\": iso}`.\n\n## Call site 1: adversarial review (`src/sofa/promote.py:109-131`)\n- Key = `input_key(REVIEW, base=base, head=head, perspectives=names)`; `head` is re-read by `git rev-parse HEAD` (`promote.py:114`), so rework or new head changes the key and drops carry.\n- Before loop: `carried = carry.load(impl.get(\"step_carry\") or m.setdefault(\"step_carry\", {}), REVIEW, key)`; for each `name in names`, if present use carried report, else `model_turn` + `finalize` then `carry.put(...)` immediately (`store.update`).\n- Store carry under `impl[\"review_carry\"]` (impl is the item's own bag and is already carried into context at `promote.py:118-124`).\n- Final write `impl[\"adversarial_review\"] = ...` (`promote.py:134`) unchanged, only when `set(reports) == set(names)`; never from a partial set.\n- Comment exactly once: set `impl[\"review_carry\"][\"posted_head\"] = head` immediately after `self.comment(...)` (`promote.py:144`); on resume with complete parts and no `adversarial_review`, recompute `decide(...)` from carried reports (no model turns), skip comment if `posted_head == head`.\n- Decision/gate/escalation path (`promote.py:144-179`) runs once, off carried reports; escalation state `survived` (`promote.py:165`) recomputed deterministically from `previous`.\n\n## Call site 2: protect-tests guard proofs (`src/sofa/implement.py:638-666`, assigned at `:957`)\n- Key = `input_key(PROTECT, head=self.git(tree,\"rev-parse\",\"HEAD\"))`; new commit discards proofs.\n- `prove_guards` loop: load carried `impl[\"guard_proofs\"]` for key, run only guards without a proof, `put(..., part=guard case name, value=record)` after each proof, return the merged ordered list.\n- Partial run never written to `impl[\"guard_proofs\"]` as authoritative: `impl[\"guard_proofs\"]` assigned only from a full per-guard result (`:957`); in-flight guard re-runs (loss \u2264 one guard, accepts acceptance 3).\n- The `protect-tests` model turn (`:931`) stays single-turn; `research_carry` already covers its inspection evidence (`src/sofa/runner.py:412-430`, `src/sofa/research.py:142-200`).\n\n## Alternatives considered (rejected)\n- Reuse `research_carry` transcript digest for every step: rejected \u2014 digest is lossy prose, cannot reconstruct structured perspective reports (`src/sofa/research.py:142-186`), and re-injection still costs a fresh turn. Keep it for inspection evidence only.\n- Raise the 600s step timeout / retry: rejected \u2014 measurement says max 2101s vs 600s; raises cost per attempt, does not converge under repeated interruption.\n- In-process resume after defer/timeout: rejected \u2014 controller kills the worker subprocess (`src/sofa/controller.py:573-580`), no live state survives.\n- Persist each perspective as a final verdict: rejected \u2014 item forbids; partial verdict would drive rework/merge on incomplete review.\n- Separate carry file per step: rejected \u2014 worse durability/atomicity than `store.update`; metadata already travels into every attempt's prompt.\n\n## Alternatives/second-order\n- Reviewer fan-out parallelized: rejected within this change \u2014 budget and rate model per turn; out of scope.\n\n## Risks / trade-offs accepted\n- Metadata growth: reports up to 4000 chars \u00d7 reviewers_max 4, plus guard records; risk on tracker size limits (unverified). Mitigation: caps + drop on key change.\n- Extra `store.update` per sub-part: more writes, more failure points; a failed write loses \u2264 one part (same as no carry).\n- A carried report is model text re-injected into a later prompt (prompt-injection inheritance): marked as data, same trust as the live review turn; no new external input.\n- Correctness depends on the key covering every input that changes a report: base, head, perspective set, and the diff derived from base/head. Checks/guards are included in context (`promote.py:118-124`) but not in the key \u2014 a carried report computed with older `last_check` could be stale if checks change without a new head; accept, since checks are re-run at merge; record as open risk.\n\n## Security\n- No new external surface, no new paths, no secrets read. Untrusted inputs: PR diff, reviewer output. Validation: existing JSON parse in `finalize` (`src/sofa/implement.py:541`); carry stores only post-validation values.\n- Resource exhaustion: size caps; part names bounded by perspective/guard lists.\n\n## Performance budget\n- 4 perspectives, 4000 chars each: \u2264 ~16KB per step key; \u2264 4 metadata writes per review start; resume cost = remaining turns only. Worst observed 45-147 review runs \u2192 bounded by perspective count after carry.\n\n## UX (operator)\n- Log events: `implement.review_perspective` with `cached` bool, `implement.carry_discarded` on key change. Dashboard reads existing activity stream.\n- States: fresh (all turns run), resume (k cached, m run), complete (0 turns, one comment), stale (discard, log, restart).\n\n## Requirement reconciliation\n- Persist per sub-part on impl (met, `promote.py:126-134`, `implement.py:638-666`).\n- Key + discard on change (met, carry.input_key).\n- Skip carried (met).\n- Never partial verdict (met; final write gated on full set).\n- Priorities 3-4 (classify decision turn, reproduce/verify-done/verify-quality/design/diagnostic-coverage) deferred: each needs its own sub-part decomposition; generic module enables them incrementally; acceptance names only 1-2. Reason recorded, not dropped.\n- Acceptance 1-3 met by design above.\n\n## Risk / cost\n- change_risk: high \u2014 several components (`promote.py`, `implement.py`, new `carry.py`), new persisted metadata key, thin existing coverage for resume; rollback requires cleaning written metadata.\n- cost_band: l \u2014 several components, tests extended, compatible metadata addition.\n- Human gate required per high level.",
+      "assessment": {
+        "basis": "Reporter: max 2101s vs 600s timeout. Confirmed promote.py:126-134 loop into local reports, write after full loop, comment at :144. implement.py:654-666 whole proofs. runner.py:412-425 research_carry only. No src/sofa/carry.py; grep found no step_carry/review_carry.",
+        "change_risk": "high",
+        "cost_band": "unknown",
+        "disposition": "clarification-needed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "regular",
+        "performance_only": true,
+        "priority": "backlog",
+        "question": "Do checks changing without new head make carried review stale?",
+        "reversibility": "coordinated",
+        "rollback": "Delete sofa.step_carry metadata keys per item. store.update shape at runner.py:427. Coordinated: tracker writes plus consumer impl keys.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Restart re-runs unfinished sub-parts only. Cuts wasted review turns."
+      },
+      "decision": {
+        "id": "sofa-zijdagl5ephtzzuc",
+        "run": "86cedbb3af734f7b82fb1bf76a161d42",
+        "owner": "vscode",
+        "question": "Do checks changing without new head make carried review stale?",
+        "deadline": "2026-12-20T08:36:52+00:00",
+        "state": "waiting",
+        "queue": "internal-enhancements",
+        "resume": "classify"
+      }
+    }
+  }
+}
