@@ -556,6 +556,10 @@ def initialize_config(repo, choice=None):
         # Only a fresh ledger is sized here; an existing pool keeps its limits, so a rerun cannot silently raise
         # the spending authority the operator already approved.
         Ledger.create(db, soft, hard)
+    elif not (private/"operator.json").exists():
+        # Mirror of the refusal above: a pool with no binding still holds the operator's money, so init neither
+        # adopts nor re-sizes it, and no binding is written to justify it. Name the path and the way out.
+        raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",

@@ -140,3 +140,58 @@ class TrustedSourceHealingTest(AlarmSensorCase):
         source = row["metadata"]["sofa"]["source"]
         self.assertEqual(source["entry_sha256"],
                          hashlib.sha256((row.get("description") or "").encode()).hexdigest())
+
+
+class DedupeKeyUpdateTest(AlarmSensorCase):
+    """C3 sensor: the second raise of the same kind+key updates the one open issue.
+    Wrong change this fails: the dedupe match is lost, so a second issue opens, or
+    occurrences and last_seen stop tracking the repeat raise.
+    """
+
+    def test_same_dedupe_key_updates_instead_of_reopening(self):
+        first, _ = self.raise_one(severity="minor")
+        first_meta = self.store.issue(first["id"])["metadata"]["sofa"]["alarm"]
+        again, text = self.raise_one(severity="major")
+        self.assertEqual(again["id"], first["id"], "second raise reuses the open issue")
+        rows = self.store.list(labels=["sofa:alarm"], status="open")
+        self.assertEqual(len(rows), 1, "exactly one open issue for the dedupe key")
+        meta = self.store.issue(first["id"])["metadata"]["sofa"]["alarm"]
+        self.assertEqual(meta["occurrences"], 2, "occurrences counts the repeat raise")
+        self.assertGreater(meta["last_seen"], first_meta["last_seen"], "last_seen advanced")
+        self.assertEqual(meta["first_seen"], first_meta["first_seen"], "first_seen kept")
+        event = self.one_alarm_raised_event(text)
+        self.assertEqual(event["id"], first["id"], "event names the updated issue")
+
+
+class SilenceWindowTest(AlarmSensorCase):
+    """C4 sensor: a future silence window keeps the activity signal and opens no issue.
+    A repeat raise inside the window still signals and opens none. A raise after
+    expiry opens one issue whose record still carries silenced_until. Wrong change
+    this fails: the window is misjudged, so a silenced raise opens an issue, or the
+    alarm.silenced signal is dropped from the activity stream.
+    """
+
+    def test_silenced_alarm_records_but_opens_no_issue(self):
+        future = "2099-01-01T00:00:00+00:00"
+        _, text = self.raise_one(silenced_until=future)
+        events = [json.loads(line) for line in text.splitlines() if line.strip()]
+        silenced = [event for event in events if event.get("event") == "alarm.silenced"]
+        self.assertEqual(len(silenced), 1, "silence keeps the activity signal")
+        self.assertEqual(silenced[0].get("kind"), "cve-match")
+        self.assertEqual(silenced[0].get("key"), "CVE-0000-0001")
+        self.assertEqual(len(self.store.list(labels=["sofa:alarm"])), 0,
+                         "a future silence window opens no issue")
+        _, repeat = self.raise_one(silenced_until=future)
+        repeat_events = [json.loads(line) for line in repeat.splitlines()
+                         if line.strip()]
+        repeat_silenced = [e for e in repeat_events
+                           if e.get("event") == "alarm.silenced"]
+        self.assertEqual(len(repeat_silenced), 1, "repeat inside the window still signals")
+        self.assertEqual(len(self.store.list(labels=["sofa:alarm"])), 0,
+                         "a repeat raise inside the window opens no issue")
+        expired, _ = self.raise_one(silenced_until="2000-01-01T00:00:00+00:00")
+        self.assertEqual(len(self.store.list(labels=["sofa:alarm"])), 1,
+                         "a raise after expiry opens one issue")
+        meta = self.store.issue(expired["id"])["metadata"]["sofa"]["alarm"]
+        self.assertEqual(meta["silenced_until"], "2000-01-01T00:00:00+00:00",
+                         "the record still carries silenced_until")
