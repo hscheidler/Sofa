@@ -6,6 +6,7 @@ It replaces the removed external tracker client and the ``native(...)`` escape h
 typed ``Tracker`` operation now, and this file should keep shrinking.
 """
 
+import hashlib
 from pathlib import Path
 
 from ottoman import IssueError, Tracker
@@ -80,8 +81,19 @@ class Store:
     def update(self, item, *, metadata=None, add=(), remove=(), guard=None, set=None, priority=None):
         if priority is not None:
             set = {**(set or {}), "priority": priority}
-        return _shape(self.tracker.update(item, set=set, add_labels=list(add), remove_labels=list(remove),
-                                          metadata=metadata, guard=guard))
+        result = _shape(self.tracker.update(item, set=set, add_labels=list(add), remove_labels=list(remove),
+                                           metadata=metadata, guard=guard))
+        if set and "body" in set:
+            # A body edit changes the item's source identity: intake compares the stored body's digest to
+            # source.entry_sha256 and refuses a changed item with "claim or source changed", so refresh the digest
+            # here or an edited item can never be dispatched. Re-read the shaped body, since the tracker trims it.
+            source = ((result.get("metadata") or {}).get("sofa") or {}).get("source")
+            digest = hashlib.sha256((result.get("description") or "").encode()).hexdigest()
+            if isinstance(source, dict) and source.get("entry_sha256") != digest:
+                data = result["metadata"]
+                data["sofa"]["source"] = {**source, "entry_sha256": digest}
+                result = _shape(self.tracker.update(item, metadata=data))
+        return result
 
     def close(self, item, reason=None):
         return _shape(self.tracker.close(item, reason))

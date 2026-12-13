@@ -14,14 +14,26 @@ def report():
 
 
 class OutputContractTests(unittest.TestCase):
-    def test_retrospective_cheaper_must_be_in_the_contract_enum(self):
+    def test_an_off_contract_cheaper_is_coerced_not_refused(self):
+        # A model that rates `cheaper` off-contract (an off-enum string) is normalized to the unknown-safe
+        # member, not failed: a near-miss rating must not discard otherwise-good work. A non-string field is
+        # still refused, so the model re-asks with the right shape.
         self.assertIn("retrospective", REPORT_CONTRACT)
         validate_report(report())
-        for invalid in ("", "maybe", "YES", None):
+        for invalid in ("", "maybe", "YES"):
+            value = report()
+            value["retrospective"]["cheaper"] = invalid
+            validate_report(value)
+            self.assertEqual(value["retrospective"]["cheaper"], "unsure")
+        for invalid in (None, ["yes"]):
             value = report()
             value["retrospective"]["cheaper"] = invalid
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "retrospective[.]cheaper"):
                 validate_report(value)
+        good = report()
+        good["retrospective"]["cheaper"] = "yes"
+        validate_report(good)
+        self.assertEqual(good["retrospective"]["cheaper"], "yes")  # a valid value is left alone
 
     def test_extra_fields_are_accepted(self):
         value = report()

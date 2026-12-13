@@ -466,6 +466,7 @@ Operating limits and operator recovery:
 - Bound storage for worktrees, build artifacts, logs, traces and backups. Remove disposable data from closed work first. Retain the state, evidence and work needed to resume open, gated and rework items; if safe cleanup is insufficient, pause and notify rather than deleting it. Keep outcome and cost summaries after detailed traces expire.
 - The operator must be able to see the last progress, limiting resource, blocked items and reason for a pause; pause, inspect, repair, and resume without resetting budgets. A health check outside the runner reports when the runner itself cannot report. Provider outages use bounded backoff or an eligible fallback; expired credentials require operator attention, not unlimited retries.
 - Configure a backup interval, retention and restore target for work records, ledger, configuration versions and non-reconstructible workspace changes. Keep a recoverable copy outside the failed instance. Exercise restore before the unattended run; verify the recovered state against the known backup point and identify later work needing reconciliation before resuming.
+- An interrupted sofa init is not resumable: when it created .sofa/ledger.db and stopped before the operator binding was written, the next run refuses with "ledger exists but operator binding is missing"; to recover, delete .sofa/ledger.db and rerun sofa init.
 
 Budgets and models:
 
