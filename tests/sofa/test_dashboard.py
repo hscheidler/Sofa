@@ -287,22 +287,26 @@ class DashboardTests(unittest.TestCase):
         # so the implementing step must satisfy this contract as written.
         import io
         import json
+        import subprocess
         import tempfile
         from sofa import project
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / "proj"
             repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True,
+                           capture_output=True, timeout=60)
             with mock.patch("sofa.project.serving") as serving_ctx:
                 serving_ctx.return_value.__enter__.return_value = mock.MagicMock()
                 with mock.patch("sofa.project.project_root",
                                 return_value=repo) as root:
                     with mock.patch("sofa.dashboard.serve") as serve:
                         with mock.patch("sys.argv",
-                                        ["sofa", "dashboard", "--port", "0",
+                                        ["sofa", "dashboard", "--port", "8080",
                                          str(repo)]):
                             project.main()  # parses; an argparse exit fails the case
                     root.assert_called_once()
                     serve.assert_called_once()
+                    self.assertEqual(serve.call_args.kwargs.get("port"), 8080)
                 # the invariant half: report keeps its own branch.
                 with mock.patch("sofa.report.build",
                                 return_value={"project": "p"}) as build:
