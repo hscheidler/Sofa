@@ -447,6 +447,8 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             "Before answering, inspect the relevant source and tests with the inspect_source function. "
             "/source is already a checkout of the work item's revision, so files there are as the item saw them, "
             "and read-only git commands (log, blame, show, grep, ls-files) work there for history. "
+            "The checkout's HEAD is only the repository's latest commit, not the work item: never infer which "
+            "item you are doing from the commit log — it is the item described in this message. "
             "When the item names its own sofa/task-* branch, that branch is available as origin/<branch>: diff it "
             "against the revision (git diff origin/<branch>) to see exactly what the branch changed. "
             + ("The issue tracker is not in /source: use the search_issues function to look for other open issues "
