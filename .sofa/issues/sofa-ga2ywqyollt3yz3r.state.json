@@ -1,16 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-ga2ywqyollt3yz3r",
-  "rev": 118,
+  "rev": 132,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:step-pending",
-    "sofa:waiting"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-13T08:12:52Z",
+  "updated": "2026-12-13T10:29:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -32,11 +31,14 @@
         "2626de4655524cea95758a7ca82b2344",
         "2050466a151d4cd7ad180fef83637618",
         "44814508cf71443bb75e6d06ce22b1f5",
-        "8a71ffb2b2a441999f211843b21d84ec"
+        "8a71ffb2b2a441999f211843b21d84ec",
+        "9bfd6f8b1e664117add68de835e6b483",
+        "528b7fa7c4be4cbfbe277aa9a8fb2f41",
+        "18a1645ceb6340c09025a80541fd87c5"
       ],
-      "last_step_run": "8f80ed8e068943e9a43c0cedd7b87720",
+      "last_step_run": "07e26f8d8a494ff3893505c2a0254bf9",
       "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
-      "next_step": "human-gate",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No same-work candidate. src/sofa/operator.py:11 BINDINGS lacks declared_profile/resolved_profile; grep over src/ and tests/ at 82c97b11 returned 0 hits for either key. Nearest wording candidate sofa-lfjry7uphwe36mra is 'Declare scheduling.planning_order in both shipped profiles and the README' \u2014 different field and component (scheduling order), so not same work. Remaining candidates cover report CLI, service_health, dedupe memoization, bd/dolt links, failure class \u2014 unrelated. No issue describes profile declared/resolved capture or mismatch refusal.",
@@ -59,20 +61,20 @@
         "in_scope": true,
         "reason": "Sofa's own process plumbing. Profile selection, frozen bindings and step stamps are factory configuration. Project scope covers processes, steps, skills, budgets (docs/design/requirements.md:57). Internal source; no product-owner scope change needed. Work is capability request absent from main, not a defect."
       },
-      "design": "chosen: Resolve the profile name once, in a shared helper, and reject any caller that loads a different profile than the workflow declared. 1) Add `profile_name(template)` in src/sofa/profile.py next to load_profile: returns template['profile'] or template['planner'], raises ValueError when neither is a nonempty string. No 'mvp' default in this helper. 2) bindings() (project_planner.py:34-37) calls the helper, then `load_profile(name=...)`; returns additionally `declared=name` and `resolved=p['project']`. 3) steps() writes `declared_profile=name` and `resolved_profile=p['project']` on every descriptor (project_planner.py:80-82, 97-99, 112-114, 123-125) beside the existing `stamp`, and passes them into the child env at controller.py:754 as SOFA_DECLARED_PROFILE / SOFA_RESOLVED_PROFILE. 4) project_planner.plan (project_planner.py:327) and implement.plan (implement.py:1195) recompute bindings and raise Refused when the recomputed declared name differs from os.environ['SOFA_DECLARED_PROFILE'], in the same block as the existing stamp check (project_planner.py:328, implement.py:1196). 5) Replace the three 'template.get(\"profile\") or template.get(\"planner\") or \"mvp\"' fallbacks (controller.py:127, project.py:77, project.py:172, promote.py:225) with profile_name(template). The declared name stays in `stamp` already because `stamp=digest(encode([template,...]))` (project_planner.py:57) hashes the template that holds 'profile'; the new keys are recorded outside the stamp so pin bytes do not change.\nalternatives: rejected: Refuse whenever resolved profile project differs from declared name (mvp vs chufu).\nalternatives: why: Shipped config/workflows/chufu-intake.json declares 'mvp' whose profile declares project 'chufu' (config/process/process.mvp.yaml:11), so the rule would reject a live workflow. A declared name and its project id are a known, expected pair, not a defect.\nalternatives: rejected: Record only the resolved identity/digest, no refusal.\nalternatives: why: The digest is already on every step (project_planner.py:82, implement.py:1196) and says nothing readable; a caller that silently falls back to 'mvp' (controller.py:127, project.py:77, promote.py:225) would still run a profile the workflow never chose. That is the gap the request names.\nalternatives: rejected: Keep the 'mvp' default at load_profile(name='mvp') (profile.py:359) and only add keys in bindings().\nalternatives: why: Leaves three call sites able to select a profile no workflow declared; the mis-selection happens before bindings() runs, so recording in bindings cannot catch it.\nalternatives: rejected: Look for and reuse the orphaned branch diff.\nalternatives: why: Branch has no object in the checkout: `git diff origin/sofa/task-sofa-ba13e5d190d8057cfa699c8ae8736e68` fails 'unknown revision'. Intent is reporter reconstruction only; cannot be reused.\nrisks: Removing the 'mvp' fallback turns a previously silent default into a hard error for any project whose workflow (or shared base, unread) omits 'profile'.\nrisks: New SOFA_* env keys must be tolerated by workers whose descriptors predate the field; env lookup needs a default or an explicit refusal, never KeyError.\nrisks: Step-start refusal fires before the model turn, so a stale controller pin now surfaces as a Refused error instead of a silently different profile; error text should name both profiles.\nrisks: bindings()'s return tuple grows; call sites at project_planner.py:63, its :327, implement.py:1195 and any test mock must be updated together (test_runner.py:669 patches load_workflow/load_profile, not bindings).\nrisk_level: medium, rising to high if config/workflows/shared/default.json does not declare 'profile' \u2014 then the fallback removal breaks existing projects and needs a migration note.",
+      "design": "chosen: resolve profile name once, record it on every step, refuse a differing load.\n- helper: add `profile_name(template)` to src/sofa/profile.py beside load_profile (src/sofa/profile.py:359).\n- helper: returns template['profile'] or template['planner']; no 'mvp' default.\n- helper: raises ValueError naming template when neither is a nonempty string.\n- bindings(): src/sofa/project_planner.py:23-61 already raises at :34-36 on a missing name.\n- bindings(): call helper there, keep `load_profile(name=...)` at :37.\n- bindings(): return declared=name, resolved=p['project'] alongside existing 5 values.\n- callers: unpack sites are exactly three: project_planner.py:63, project_planner.py:327, implement.py:1195 (assessment said four; grep shows three plus the def).\n- steps(): write declared_profile and resolved_profile on every descriptor beside stamp (project_planner.py:80-82, 97-99, 112-114, 123-125).\n- controller.py:754: pass SOFA_DECLARED_PROFILE and SOFA_RESOLVED_PROFILE into child env.\n- plan checks: project_planner.py:327 and implement.py:1195 recompute bindings, raise Refused when SOFA_DECLARED_PROFILE differs, in the block holding the stamp check (:328, implement.py:1196).\n- empty/missing env key: explicit Refused naming both profiles, never KeyError (descriptors predate the field).\n- stamp bytes unchanged: stamp stays digest(encode([template,op,versions])) (project_planner.py:57); new keys sit outside it.\n- replace mvp fallbacks with profile_name: controller.py:127, project.py:77, project.py:172, promote.py:225.\n- config check: both shipped workflows declare a profile (config/workflows/chufu-intake.json:3 'mvp', sofa-native.json:3 'sofa').\n- config check: config/workflows/default.json:1-15 declares no profile; it is an extends base only (resolve_workflow, src/sofa/project_config.py:85-110), so the fallback removal does not break shipped projects.\nalternatives: rejected: refuse when resolved project differs from declared name.\nalternatives: why: chufu declares 'mvp' whose profile project is 'chufu' (config/process/process.mvp.yaml); rule rejects a live workflow.\nalternatives: rejected: record resolved identity only, no refusal.\nalternatives: why: stamp digest is already there (project_planner.py:82) and is unreadable; the silent fallback stays.\nalternatives: rejected: keep load_profile(name='mvp') default (src/sofa/profile.py:359) and record keys only.\nalternatives: why: mis-selection happens in controller.py:127, project.py:77, promote.py:225 before bindings runs.\nalternatives: rejected: reuse orphaned branch diff.\nalternatives: why: ref has no object; git rev-parse fatal unknown revision.\nboundaries: unchanged: stamp bytes and SOFA_CONFIG_PIN semantics.\nboundaries: unchanged: chufu->mvp and sofa->sofa workflow-to-profile pairs.\nboundaries: unchanged: load_workflow and resolve_workflow signatures.\nboundaries: changed: bindings() return tuple grows (src/sofa/project_planner.py:23).\nboundaries: must keep green: tests/sofa/test_profile.py, tests/sofa/test_runner.py:665-685, tests/sofa/test_controller_concurrency.py.\nrisk: high accepted, per classify. evidence now weakens the rollback half: default.json is base only. thin coverage remains: no test pins bindings() (tests/sofa/test_runner.py:669 patches load_workflow/load_profile).\nrisk: high effect: acceptance_tests_pre_implementation true, human_gate required; gate already answered (sofa-x24aqopz2nh23emp approved).\nreproduction: none. item is an enhancement, no defect scenario; no reproduction sensor exists to carry.",
       "assessment": {
-        "basis": "grep declared_profile/resolved_profile -> 0 hits. Capability absent.\noperator.py:11 BINDINGS lacks declared/resolved keys.\nproject_planner.py:34-35 bindings() takes template profile, load_profile, discards name.\nproject_planner.py:57 stamp hashes template. project_planner.py:328 stamp check.\nimplement.py:1196 stamp check.\ncontroller.py:127, project.py:77,172, promote.py:225 fall back to mvp.\nprofile.py:359 load_profile defaults name mvp.\nconfig/workflows/chufu-intake.json:3 profile mvp. sofa-native.json:3 profile sofa.\nprocess.mvp.yaml project chufu. process.sofa.yaml project sofa.\nOperator answer binding: mismatch always fatal.\ndeclared_profile=workflow-declared name. resolved_profile=loaded project identity.\ndesign: profile_name helper. bindings declared/resolved. steps write both.\nplan/implement recompute, raise Refused. Replace mvp fallbacks.\nBranch diff unavailable: git rev-parse fatal unknown revision.\nCoverage missing: branch diff object, bindings tuple text, memory notes.",
+        "basis": "- grep declared_profile/resolved_profile: 0 hits. src+tests+config+docs.\n- src/sofa/operator.py:11 BINDINGS set. No declared/resolved keys.\n- src/sofa/project_planner.py:34-37 bindings() takes template 'profile', discards name.\n- src/sofa/project_planner.py:57 stamp=digest(encode([template,op,versions])). Digest opaque.\n- src/sofa/project_planner.py:328, src/sofa/implement.py:1196 stamp-only checks.\n- src/sofa/controller.py:127, src/sofa/project.py:75-79, src/sofa/promote.py:223-228 fall back 'mvp'.\n- src/sofa/profile.py:359 load_profile defaults name='mvp'.\n- config/workflows/chufu-intake.json:3 profile mvp, sofa-native.json:3 profile sofa.\n- config/workflows/shared/default.json printed no 'profile' line. Gap unguarded.\n- Capability absent. Capability request. Not defect.\n- Operator answer binding: mismatch always fatal. Rating settled.\n- Branch diff unavailable: git rev-parse origin/sofa/task-sofa-ba13e5d190d8057cfa699c8ae8736e68 fatal, unknown revision.\n- Risk factors: bindings tuple signature grows. Four call sites touched. Env keys SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE. Coverage thin: tests/sofa/test_runner.py:669 patches load_workflow/load_profile, not bindings().\n- Missing 'profile' in shared base. Rollback needs migration note. Coordinated. Floor high.\n- Cost band l: compatible signature addition. Several components. Tests extended not rewritten.\n- Priority normal: prospective-benefit, no blocked workflow. Effort l lowers it. Risk high lowers it. Balance keeps normal.",
         "change_risk": "high",
-        "cost_band": "unknown",
-        "disposition": "clarification-needed",
+        "cost_band": "m",
+        "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
-        "impact": "not-applicable",
+        "impact": "prospective-benefit",
         "likelihood": "not-applicable",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "coordinated",
-        "rollback": "commit revert restores bindings tuple, call sites. config/workflows declarations revert. residual: projects omitting profile fatal under mismatch-always-fatal.",
+        "rollback": "- Commit revert restores bindings() tuple. Call sites: project_planner.py:63, project_planner.py:327, implement.py:1195. - config/workflows declarations revert to template-only profile key. - Residual: config/workflows/shared/default.json shows no 'profile'. Projects omitting it become fatal under mismatch-always-fatal. - Migration note required before revert. Evidence limited: no branch object.",
         "scope_changes_cost": true,
         "severity": "not-applicable",
         "source_trust": "confirmed-in-code",
@@ -84,12 +86,12 @@
         "owner": "vscode",
         "question": "Supply the missing classification evidence: grep declared_profile/resolved_profile -> 0 hits. Capability absent.\noperator.py:11 BINDINGS lacks declared/resolved keys.\nproject_planner.py:34-35 bindings() takes template profile, load_profile, discards name.\nproject_planner.py:57 stamp hashes template. project_planner.py:328 stamp check.\nimplement.py:1196 stamp check.\ncontroller.py:127, project.py:77,172, promote.py:225 fall back to mvp.\nprofile.py:359 load_profile defaults name mvp.\nconfig/workflows/chufu-intake.json:3 profile mvp. sofa-native.json:3 profile sofa.\nprocess.mvp.yaml project chufu. process.sofa.yaml project sofa.\nOperator answer binding: mismatch always fatal.\ndeclared_profile=workflow-declared name. resolved_profile=loaded project identity.\ndesign: profile_name helper. bindings declared/resolved. steps write both.\nplan/implement recompute, raise Refused. Replace mvp fallbacks.\nBranch diff unavailable: git rev-parse fatal unknown revision.\nCoverage missing: branch diff object, bindings tuple text, memory notes.",
         "deadline": "2026-12-20T07:14:35+00:00",
-        "state": "waiting",
+        "state": "approved",
         "queue": "internal-enhancements",
         "resume": "classify",
         "actor": "vscode",
-        "answer": "A declared/resolved pair mismatch is always fatal. declared_profile holds the workflow's declared profile name; resolved_profile holds the resolved project identity (the loaded profile's project name), not the runner resolve() result. There is no open question; proceed with the classification.",
-        "at": "2026-12-13T00:30:12.983019+00:00"
+        "answer": "Confirmed absent: grep declared_profile/resolved_profile returns 0 hits; the bindings discard the template name. Record declared_profile/resolved_profile and treat a mismatch as fatal, as the operator answer agrees. Classify on that.",
+        "at": "2026-12-13T09:00:08.739300+00:00"
       },
       "decisions": [
         {
@@ -117,11 +119,214 @@
           "actor": "vscode",
           "answer": "A declared/resolved pair mismatch is always fatal. declared_profile holds the workflow's declared profile name; resolved_profile holds the resolved project identity (the loaded profile's project name), not the runner resolve() result. There is no open question; proceed with the classification.",
           "at": "2026-12-13T00:30:12.983019+00:00"
+        },
+        {
+          "id": "sofa-x24aqopz2nh23emp",
+          "run": "8f80ed8e068943e9a43c0cedd7b87720",
+          "owner": "vscode",
+          "question": "Supply the missing classification evidence: grep declared_profile/resolved_profile -> 0 hits. Capability absent.\noperator.py:11 BINDINGS lacks declared/resolved keys.\nproject_planner.py:34-35 bindings() takes template profile, load_profile, discards name.\nproject_planner.py:57 stamp hashes template. project_planner.py:328 stamp check.\nimplement.py:1196 stamp check.\ncontroller.py:127, project.py:77,172, promote.py:225 fall back to mvp.\nprofile.py:359 load_profile defaults name mvp.\nconfig/workflows/chufu-intake.json:3 profile mvp. sofa-native.json:3 profile sofa.\nprocess.mvp.yaml project chufu. process.sofa.yaml project sofa.\nOperator answer binding: mismatch always fatal.\ndeclared_profile=workflow-declared name. resolved_profile=loaded project identity.\ndesign: profile_name helper. bindings declared/resolved. steps write both.\nplan/implement recompute, raise Refused. Replace mvp fallbacks.\nBranch diff unavailable: git rev-parse fatal unknown revision.\nCoverage missing: branch diff object, bindings tuple text, memory notes.",
+          "deadline": "2026-12-20T07:14:35+00:00",
+          "state": "approved",
+          "queue": "internal-enhancements",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Confirmed absent: grep declared_profile/resolved_profile returns 0 hits; the bindings discard the template name. Record declared_profile/resolved_profile and treat a mismatch as fatal, as the operator answer agrees. Classify on that.",
+          "at": "2026-12-13T09:00:08.739300+00:00"
         }
       ],
-      "operator_answer": "A declared/resolved pair mismatch is always fatal. declared_profile holds the workflow's declared profile name; resolved_profile holds the resolved project identity (the loaded profile's project name), not the runner resolve() result. There is no open question; proceed with the classification.",
-      "research_carry": "- `git diff origin/sofa/task-sofa-ba13e5d190d8057cfa699c8ae8736e68 2>&1 | head -120; echo ---; git rev-parse origin/sofa/task-sofa-ba13e5d190d8057cfa699c8ae8736e68 2>&1` -> fatal: ambiguous argument 'origin/sofa/task-sofa-ba13e5d190d8057cfa699c8ae8736e68': unknown revision or path not in the working tree. Use '--' to separate paths from revisions, like this: 'git <command> [<revision>...] -- [<file>...]' --- fatal: ambiguous argument 'origin/sofa/task-sofa-ba13e5d190d8057cfa699c8ae8736e68': unknown revision or path not in the working tree. Use '--' to separate paths \n- `grep -rn 'declared_profile\\|resolved_profile' src tests config docs | head -40; echo ---; sed -n '11,30p' src/sofa/operator.py; echo ---; sed -n '34,60p' src/sofa/project_planner.py` -> --- BINDINGS = {\"soft_limit_usd\", \"hard_limit_usd\", \"budget_classes\", \"copilot_variants\", \"strata_model\", \"gate_timeout\", \"step_timeout\", \"stall_timeout\", \"recent_closed_window\", \"diagnostic_task_limit\", \"host_limits\", \"recovery_limits\", \"layout\"} # Optional keys may be absent from BINDINGS: accepted, never required, validated below. OPTIONAL_BINDINGS = {\"layout\", \"project_retention\"} REQUIRED_BIN\n- `grep -n 'profile\\|planner' config/workflows/*.json config/workflows/shared/default.json 2>/dev/null | head; echo ---; sed -n '125,130p' src/sofa/controller.py; sed -n '75,80p' src/sofa/project.py; sed -n '170,175p' src/sofa/project.py; sed -n '223,228p' src/sofa/promote.py; echo ---; sed -n '355,365p' src/sofa/profile.py; echo ---; sed -n '320,340p' src/sofa/project_planner.py; sed -n '1188,1200p' src/sofa/implement.py` -> config/workflows/chufu-intake.json:3: \"profile\": \"mvp\", config/workflows/sofa-native.json:3: \"profile\": \"sofa\" --- from .profile import load_profile _, template, _ = load_workflow(repo) name = template.get(\"profile\") or template.get(\"planner\") or \"mvp\" profile, _versions = load_profile(name=name) limits = profile[\"scheduling\"][\"concurrency\"] return max(1, int(limits[\"per_project\"])), max(1, int(li\n- `read_memory` -> \n- `sed -n '359,372p' src/sofa/profile.py; echo ---; grep -n 'declared\\|resolved\\|profile' src/sofa/runner.py | head; echo ---; ls config/workflows/ config/workflows/shared 2>/dev/null; echo ---; sed -n '327,332p' src/sofa/project_planner.py; sed -n '1195,1199p' src/sofa/implement.py` -> def load_profile(root=ROOT, name=\"mvp\"): \"\"\"Load and validate the process profile `process.<name>.yaml`. `mvp` is the Chufu experiment; `sofa` is the Sofa-native self-hosting process.\"\"\" versions = {} def read(path): key = path.relative_to(root).as_posix() data = resource(root, key).read_bytes() versions[key] = digest(data) return data config = root / \"Project Configuration\" p = load_yaml(read(con"
+      "operator_answer": "Confirmed absent: grep declared_profile/resolved_profile returns 0 hits; the bindings discard the template name. Record declared_profile/resolved_profile and treat a mismatch as fatal, as the operator answer agrees. Classify on that.",
+      "research_carry": "son import sys import tempfile import unittest from pathlib import Path from unittest.mock import Mock, patch from sofa.decisions import classification_report, validate_task from diwan import Refused from sofa.planning import assessment, checked_output, criteria\n- `cd /source && grep -rn 'SOFA_CONFIG_PIN\\|SOFA_STEP_LOG\"' src | head -20 && echo '=== resolve_workflow ===' && grep -n 'def resolve_workflow' -A 30 src/sofa/project_config.py && echo '=== selection ===' && grep -n 'def selection' -A 30 src/sofa/project_config.py | head -45` -> src/sofa/project_planner.py:308: path = local_file(Path(os.environ[\"SOFA_STEP_LOG_DIR\"]), os.environ[\"SOFA_STEP_LOG\"]) src/sofa/project_planner.py:328: if stamp != os.environ[\"SOFA_CONFIG_PIN\"]: src/sofa/implement.py:1196: if stamp != os.environ[\"SOFA_CONFIG_PIN\"]: src/sofa/controller.py:754: \"SOFA_STEP\": name, \"SOFA_STEP_LOG\": path.name, \"SOFA_CONFIG_PIN\": spec.get(\"stamp\", \"\")}, === resolve_work\n- `cd /source && sed -n '1,30p' src/sofa/profile.py && echo '=== tests using default.json/workflow selection ===' && grep -rn 'default.json' tests src config | head -15 && echo '=== test_project_conformance names ===' && grep -n 'def test' tests/sofa/project_conformance.py | head -20` -> \"\"\"Resolve the M1 project profile and the files it actually binds.\"\"\" import hashlib import re from pathlib import Path import yaml from .baseline import APPLICATION, CHECKS LIBRARY = Path(__file__).resolve().parents[1] INSTALLED = LIBRARY.parent.name == \"libexec\" ROOT = LIBRARY.parents[1] / \"share/sofa\" if INSTALLED else LIBRARY.parent TERMINALS = {\"closed-duplicate\", \"closed-with-reason\", \"close\n- `cd /source && sed -n '1,70p' tests/sofa/test_profile.py && echo '=== EXAMPLES ===' && grep -rn 'EXAMPLES' tests/sofa/test_profile.py && ls config/workflows/ && echo '=== git log planning ===' && git log --oneline -8 -- src/sofa/project_planner.py src/sofa/profile.py` -> \"\"\"Process profiles: the Chufu experiment (`mvp`) and the Sofa-native self-hosting process (`sofa`) both load, validate and resolve their bound skills; project workflows extend a shared default instead of copying it.\"\"\" import json import unittest from pathlib import Path from sofa.baseline import APPLICATION, CHECKS from sofa.profile import (load_profile, project_check_commands, project_checks, r\n- `cd /source && grep -rn 'shared:default\\|\"workflow\"' tests/sofa/*.py | head -20 && echo '=== controller conformance harness ===' && grep -n 'def test\\|stamp\\|steps(' tests/sofa/project_planner_conformance.py | head -30 && echo '=== step structure test ===' && grep -rln 'steps(' tests/sofa | head` -> tests/sofa/controller_conformance.py:55: self.assertFalse(missing[\"health\"][\"workflow\"][\"ok\"]) tests/sofa/project_planner_conformance.py:286: self.assertTrue(status[\"workflow\"].endswith(\"/share/sofa/workflows/chufu-intake.json\")) tests/sofa/test_profile.py:29: self.assertEqual(raw.get(\"extends\"), \"shared:default.json\") tests/sofa/test_profile.py:57: self.assertEqual(cfg[\"workflow\"], \"shared:sofa-n\n- `cd /source && cat config/workflows/check-staged-workflow.json && echo '=== init workflows ===' && grep -n 'workflow' src/sofa/project_config.py | sed -n '1,60p' | grep -n 'init\\|choice\\|sofa-native\\|chufu\\|WORKFLOWS' && echo '=== WORKFLOWS const ===' && grep -n 'WORKFLOWS' src/sofa/project_config.py | head` -> { \"steps\": { \"check-staged-diff\": { \"type\": \"task\", \"command\": [\"/usr/bin/git\", \"diff\", \"--cached\", \"--no-ext-diff\", \"--no-textconv\", \"--check\"], \"timeout_seconds\": 30, \"next\": null } } } === init workflows === 1:19:WORKFLOWS = SHARED / \"config\" / \"workflows\" 2:23:# `sofa init` choices that bind a workflow: choice -> (shared workflow reference, process profile name). 20:224: reuse_workflow = exist\n- `cd /source && grep -n 'def initialize_config' -A 60 src/sofa/project_config.py | head -70 && echo '=== docs profile mentions ===' && grep -rln 'profile' docs/design | head` -> 215:def initialize_config(repo, choice=None): 216- folder = repo/\".sofa\" 217- if folder.is_symlink(): 218- raise ValueError(f\"refusing linked project configuration: {folder}\") 219- folder.mkdir(mode=0o700, exist_ok=True) 220- path = folder/\"project.json\" 221- private = state_dir(repo) 222- private.mkdir(mode=0o700, parents=True, exist_ok=True) 223- existing = read_json(local_file(folder, path.name\n- `cd /source && sed -n '20,40p' src/sofa/project_config.py && sed -n '278,330p' src/sofa/project_config.py && echo '=== profile_name use ===' && grep -n 'profile_name' src/sofa/*.py` -> MODELS = SHARED / \"config\" / \"models\" CHUFU = \"shared:chufu-intake.json\" SOFA = \"shared:sofa-native.json\" # `sofa init` choices that bind a workflow: choice -> (shared workflow reference, process profile name). WORKFLOW_CHOICES = {\"chufu\": (CHUFU, \"mvp\"), \"sofa\": (SOFA, \"sofa\")} def state_dir(repo): base = Path(os.environ.get(\"XDG_STATE_HOME\", Path.home()/\".local/state\")).expanduser() path = base \n- `cd /source && grep -rn 'SOFA_DECLARED\\|SOFA_RESOLVED\\|declared' docs/design/*.md | head -20 && echo '=== requirements around profile ===' && grep -n 'profile' docs/design/requirements.md | head -20 && echo '=== test_runner 660-690 ===' && sed -n '660,690p' tests/sofa/test_runner.py` -> docs/design/process-definition.md:515:| `per_queue` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa 4; Chufu 1 | declared and validated only | docs/design/process-definition.md:516:| `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only | docs/design/process-definition.md:517:| `per_resource` | `profil\n- `cd /source && timeout 120 python -m unittest tests.sofa.test_profile tests.sofa.test_planning 2>&1 | tail -5` -> /home/vscode/devtools/bin/python: 2: exec: /home/vscode/devtools/pycheck/bin/python: not found\n- `cd /source && ls && (command -v python3; python3 -V) 2>&1 | head && ls .venv/bin 2>/dev/null | head` -> README.md config docs pyproject.toml requirements.txt src tests /usr/bin/python3 Python 3.13.5",
+      "park_reason": "classification repeated an answered question without applying the answer: Supply the missing classification evidence: - grep declared_profile/resolved_profile: 0 hits. src+tests+config+docs.\n- src/sofa/operator.py:11 BINDINGS set. No declared/resolved keys.\n- src/sofa/project_planner.py:34-37 bindings() takes template 'profile', discards name.\n- src/sofa/project_planner.py:57 stamp=digest(encode([template,op,versions])). Digest opaque.\n- src/sofa/project_planner.py:328, src/sofa/implement.py:1196 stamp-only checks.\n- src/sofa/controller.py:127, src/sofa/project.py:75-79, src/sofa/promote.py:223-228 fall back 'mvp'.\n- src/sofa/profile.py:359 load_profile defaults name='mvp'.\n- config/workflows/chufu-intake.json:3 profile mvp, sofa-native.json:3 profile sofa.\n- config/workflows/shared/default.json printed no 'profile' line. Gap unguarded.\n- Capability absent. Capability request. Not defect.\n- Operator answer binding: mismatch always fatal. Rating settled.\n- Branch diff unavailable: git rev-parse origin/sofa/task-sofa-ba13e5d190d8057cfa699c8ae8736e68 fatal, unknown revision.\n- Risk factors: bindings tuple signature grows. Four call sites touched. Env keys SOFA_DECLARED_PROFILE/SOFA_RESOLVED_PROFILE. Coverage thin: tests/sofa/test_runner.py:669 patches load_workflow/load_profile, not bindings().\n- Missing 'profile' in shared base. Rollback needs migration note. Coordinated. Floor high.\n- Cost band l: compatible signature addition. Several components. Tests extended not rewritten.\n- Priority normal: prospective-benefit, no blocked workflow. Effort l lowers it. Risk high lowers it. Balance keeps normal.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_profile_declared.py (to add; protected pre-implementation acceptance test)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile_declared -v; module absent now",
+          "expected": "before change: ModuleNotFoundError (no module); after change: green",
+          "id": "dc-1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile_declared.py",
+          "check": "profile_name({'profile':'mvp'}) == 'mvp'; profile_name({'planner':'sofa'}) == 'sofa'; profile_name({}) and profile_name({'profile':''}) raise ValueError naming 'profile'",
+          "expected": "mvp/sofa returned; empty and missing raise ValueError, no 'mvp' default",
+          "id": "dc-2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile_declared.py",
+          "check": "bindings(fixture repo, cfg, {'profile':'mvp','processes':[...]}) returns declared=='mvp' and resolved=='chufu'",
+          "expected": "declared holds workflow name, resolved holds loaded profile project (src/sofa/profile.py:359; config/process/process.mvp.yaml project chufu)",
+          "id": "dc-3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile_declared.py",
+          "check": "steps(...)[step]['declared_profile'] and ['resolved_profile'] present on a chore, implement and validate-and-merge descriptor",
+          "expected": "both keys on every descriptor beside 'stamp' (project_planner.py:80-82, 97-99, 112-114, 123-125)",
+          "id": "dc-4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile_declared.py",
+          "check": "plan() with SOFA_DECLARED_PROFILE='sofa' against a workflow declaring 'mvp' raises Refused; message contains both names",
+          "expected": "Refused, no model turn, not KeyError (project_planner.py:327-329, implement.py:1195-1197)",
+          "id": "dc-5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile_declared.py",
+          "check": "plan() with SOFA_DECLARED_PROFILE unset raises Refused naming both profiles",
+          "expected": "explicit Refused, never KeyError; stale descriptors stay diagnosable",
+          "id": "dc-6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "command; guarded by tests/sofa/test_profile_declared.py asserting ValueError on a profile-less template",
+          "check": "grep -n 'or \"mvp\"' src/sofa/controller.py src/sofa/project.py src/sofa/promote.py",
+          "expected": "no matches (was controller.py:127, project.py:77, project.py:172, promote.py:225)",
+          "id": "dc-7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile_declared.py",
+          "check": "regression guard: bindings stamp equals digest(encode([template, op, versions])) computed by the test for a fixed fixture",
+          "expected": "unchanged pin bytes; both guards green before and after (project_planner.py:57)",
+          "id": "dc-8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:313-325",
+          "check": "build rule on candidate revision: 'python -m ruff check .' and 'python -m mypy sofa' exit-zero, then \"python -m unittest discover -s tests -p 'test_*.py'\" full suite passed",
+          "expected": "all three green, no new ruff/mypy diagnostic (config/process/process.sofa.yaml:322-325)",
+          "id": "dc-9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py, tests/sofa/test_runner.py:665-685, tests/sofa/test_controller_concurrency.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile tests.sofa.test_runner tests.sofa.test_controller_concurrency",
+          "expected": "green before and after; shipped chufu/sofa workflows still resolve mvp/sofa (config/workflows/chufu-intake.json:3, sofa-native.json:3)",
+          "id": "dc-10",
+          "kind": "executable"
+        },
+        {
+          "artifact": "decision sofa-jvxga37z2lmggg3e, sofa-x24aqopz2nh23emp",
+          "check": "mismatch rule is declared-name vs env recomputation, never declared name vs profile project; resolved_profile holds profile['project']",
+          "expected": "reviewer finds no rule rejecting mvp->chufu",
+          "id": "dc-11",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "dc-2"
+          ],
+          "depends_on": [],
+          "description": "Add profile_name(template) in src/sofa/profile.py beside load_profile (:359). Return template['profile'] or template['planner']; no 'mvp' default. Raise ValueError naming the template key when neither is a nonempty string. Add tests/sofa/test_profile_declared.py with the dc-2 cases. Must hold: load_profile signature and default unchanged; existing callers untouched.",
+          "key": "T1",
+          "title": "Add profile_name helper",
+          "touchpoints": [
+            "src/sofa/profile.py:359 (load_profile; new profile_name)",
+            "tests/sofa/test_profile_declared.py (new)"
+          ]
+        },
+        {
+          "criteria": [
+            "dc-3",
+            "dc-8"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "bindings() uses profile_name(template) instead of the inline :34-36 parse; returns (op, p, files, versions, stamp, declared, resolved) with declared=name and resolved=p['project']. Update unpack sites src/sofa/project_planner.py:63 and :327, src/sofa/implement.py:1195 to the 7-tuple. Add dc-3 fixture test (declared 'mvp', resolved 'chufu') and dc-8 stamp-equality guard. Must hold: stamp stays digest(encode([template, op, versions])) at :57; no stamp byte change.",
+          "key": "T2",
+          "title": "Record declared/resolved in bindings",
+          "touchpoints": [
+            "src/sofa/project_planner.py:23-61 (bindings)",
+            "src/sofa/project_planner.py:63",
+            "src/sofa/project_planner.py:327",
+            "src/sofa/implement.py:1195",
+            "tests/sofa/test_profile_declared.py"
+          ]
+        },
+        {
+          "criteria": [
+            "dc-4"
+          ],
+          "depends_on": [
+            "T2"
+          ],
+          "description": "steps() unpacks the new tuple and adds declared_profile and resolved_profile to every descriptor next to stamp: chore dicts (:80-82), implement dict (:97-99), validate-and-merge dict (:112-114), internal-defect.reproduce dict (:123-125). Add dc-4 test asserting both keys on a chore, an implement and a validate-and-merge descriptor. Must hold: no descriptor loses an existing key; stamp value identical.",
+          "key": "T3",
+          "title": "Write profiles on every step descriptor",
+          "touchpoints": [
+            "src/sofa/project_planner.py:63-130 (steps; descriptor dicts :80-82, :97-99, :112-114, :123-125)",
+            "tests/sofa/test_profile_declared.py"
+          ]
+        },
+        {
+          "criteria": [
+            "dc-10"
+          ],
+          "depends_on": [
+            "T3"
+          ],
+          "description": "In Controller.advance child env add SOFA_DECLARED_PROFILE=spec.get('declared_profile','') and SOFA_RESOLVED_PROFILE=spec.get('resolved_profile','') beside SOFA_CONFIG_PIN (src/sofa/controller.py:748-755). Replace 'template.get(...) or \"mvp\"' at :127 with profile_name(template); keep the try/except returning (1,1). Must hold: tests/sofa/test_profile.py, test_runner.py:665-685, test_controller_concurrency.py green; chufu still gets mvp concurrency.",
+          "key": "T4",
+          "title": "Pass profiles to worker env; drop controller fallback",
+          "touchpoints": [
+            "src/sofa/controller.py:127 (concurrency_limits)",
+            "src/sofa/controller.py:748-755 (worker env dict)"
+          ]
+        },
+        {
+          "criteria": [
+            "dc-5",
+            "dc-6"
+          ],
+          "depends_on": [
+            "T3"
+          ],
+          "description": "In project_planner.plan after bindings and beside the stamp check (:327-329) and in implement.plan (:1195-1197): compare os.environ SOFA_DECLARED_PROFILE with recomputed declared; differ -> Refused naming both profiles; unset/empty -> Refused naming both profiles, not KeyError. Refuse never compares declared name to profile project. Add dc-5/dc-6 tests. Must hold: no model turn happens before refusal; stamp check order preserved.",
+          "key": "T5",
+          "title": "Refuse declared-profile mismatch at step start",
+          "touchpoints": [
+            "src/sofa/project_planner.py:327-329 (plan)",
+            "src/sofa/implement.py:1195-1197 (implement.plan)",
+            "tests/sofa/test_profile_declared.py"
+          ]
+        },
+        {
+          "criteria": [
+            "dc-1",
+            "dc-7",
+            "dc-9",
+            "dc-11"
+          ],
+          "depends_on": [
+            "T4",
+            "T5"
+          ],
+          "description": "Use profile_name in src/sofa/project.py:77 (file_issue) and :172 (report) and src/sofa/promote.py:225 (file_followup). Add test asserting ValueError on a profile-less template; run the module (dc-1), grep guard (dc-7), and the profile build rule: ruff, mypy sofa, full unittest discover (dc-9). Reviewer confirms dc-11: mismatch rule is name-vs-env-recompute only. Must hold: shipped workflows still resolve mvp/sofa; no new ruff/mypy diagnostic.",
+          "key": "T6",
+          "title": "Replace remaining mvp fallbacks; full gate",
+          "touchpoints": [
+            "src/sofa/project.py:77",
+            "src/sofa/project.py:172",
+            "src/sofa/promote.py:225",
+            "tests/sofa/test_profile_declared.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-39402e3e28b0d6de94b3ea3de136ff02",
+        "sofa-57f67c10b6e2aeb34506ee5243837643",
+        "sofa-a06fbdea76a6cdee86727382943c0775",
+        "sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
+        "sofa-d63b8383ba8beced5cdba58e7bb2694e",
+        "sofa-b1975a3a75a4ef06807cf8543f79653e"
+      ]
     }
   },
-  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 3/3, held for inspection\nSofa step enhancement.understand-problem exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry"
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 3/3, held for inspection\nSofa step enhancement.understand-problem exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection"
 }

@@ -1,8 +1,9 @@
-"""Regression sensor for the planning deferral cap in sofa.controller.recover_planning_attempt.
+"""Regression sensor for the planning deferral path in sofa.controller.recover_planning_attempt.
 
-The test drives MAX_DEFERRALS transient refusals for one task and asserts that the last
-one holds the task for inspection instead of charging a retry; it pins the label strings,
-the notes wording and that no sofa:step: attempt label is written."""
+A deferral is the provider/gateway being unavailable, never the item's fault: the item keeps its place in the
+queue, its deferral counter advances by one, and it is never held for inspection. The test drives several
+transient refusals for one task and pins the label string, the notes wording, and that no sofa:step: attempt
+label is written."""
 
 import json
 import tempfile
@@ -74,7 +75,11 @@ class FakeStore:
 
 
 class DeferralCapTests(unittest.TestCase):
-    def test_deferrals_do_not_hold_before_the_cap_and_replace_their_label(self):
+    def test_a_deferral_never_holds_and_replaces_its_label(self):
+        # A deferral is the provider/gateway being unavailable, never the item's fault, so it must not hold the
+        # item for inspection however many times it recurs; the item keeps its place in the queue (paced by the
+        # model backoff) and only its deferral counter advances. A rate-limit on the shared key is provider-side
+        # too, so it is no exception.
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         repo = Path(tmp.name)
@@ -86,7 +91,7 @@ class DeferralCapTests(unittest.TestCase):
             stack.enter_context(patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'))
             stack.enter_context(patch('sofa.controller.activity'))
             stack.enter_context(patch('sofa.controller._store', lambda r: fake))
-            for k in range(1, 7):
+            for k in range(1, 9):
                 with self.subTest(pass_number=k):
                     fake.row.update(status='in_progress', assignee=PROJECT_ACTOR)
                     run = ledger.admit([_pin()])
@@ -97,20 +102,38 @@ class DeferralCapTests(unittest.TestCase):
                     self.assertTrue(reason.startswith(MODEL_UNAVAILABLE))
                     prefix = f'sofa:deferred:{NAME}:'
                     labels = [l for l in fake.row['labels'] if l.startswith(prefix)]
-                    # At MAX_DEFERRALS the cap branch adds sofa:needs-inspection instead of another
-                    # sofa:deferred label, and no attempt label (sofa:step:) is written.
-                    if k < 6:
-                        self.assertEqual(labels, [prefix + str(k)])
-                        self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
-                        self.assertTrue(fake.row['notes'].endswith(
-                            f'deferred {k}/6; no retry charged'))
-                    else:
-                        self.assertEqual(labels, [])
-                        self.assertIn('sofa:needs-inspection', fake.row['labels'])
-                        self.assertTrue(fake.row['notes'].endswith(
-                            'held after 6 deferrals; no retry charged'))
+                    self.assertEqual(labels, [prefix + str(k)])
+                    self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
+                    self.assertTrue(fake.row['notes'].endswith(
+                        f'deferred {k}; no retry charged'))
                     self.assertFalse(
                         any(l.startswith('sofa:step:') for l in fake.row['labels']))
+
+    def test_a_provider_outage_does_not_hold_the_item(self):
+        # A routing 404 / upstream 5xx is the provider being unavailable, not the item: however long it lasts
+        # it must keep deferring (paced by the model backoff) instead of holding the item for inspection.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        fake = FakeStore()
+        steps = {NAME: {'queue': 'fixture'}}
+        with ExitStack() as stack:
+            stack.enter_context(patch('sofa.controller.state_dir', return_value=repo))
+            stack.enter_context(patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'))
+            stack.enter_context(patch('sofa.controller.activity'))
+            stack.enter_context(patch('sofa.controller._store', lambda r: fake))
+            for _ in range(8):
+                fake.row.update(status='in_progress', assignee=PROJECT_ACTOR)
+                run = ledger.admit([_pin()])
+                ledger.defer_local_attempt(run, 'gateway refused the request before inference: HTTP 404')
+                outcome, reason = recover_planning_attempt(repo, {}, steps, active=(ITEM, NAME))
+                self.assertEqual(outcome, 'step.deferred')
+                self.assertTrue(reason.startswith(MODEL_UNAVAILABLE))
+        self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
+        self.assertEqual([l for l in fake.row['labels'] if l.startswith('sofa:deferred:')],
+                         [f'sofa:deferred:{NAME}:8'])
+        self.assertTrue(fake.row['notes'].endswith('deferred 8; no retry charged'))
 
 
 class DeferBackoffTests(unittest.TestCase):

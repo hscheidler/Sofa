@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "sofa-jyvvbaxgsde6nqca",
+  "rev": 11,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T16:38:27Z",
+  "closed": {
+    "at": "2026-12-13T16:38:27Z",
+    "reason": "Duplicate of sofa-arcoq7lqqwvtksp6: Both items ask the same single change in the same component. Item sofa-jyvvbaxgsde6nqca: teach reconcile() to compare state's master_sha256 (and history state_sha256) against actual file bytes, reporting mismatches (src/ottoman/store.py:391). Candidate sofa-arcoq7lqqwvtksp6: extend reconcile() to compare recorded master_sha256 against master bytes; describe reconcile() only checking state-file existence. Source confirms the gap: reconcile() at src/ottoman/store.py:391-405 reports only master-id/path mismatch, missing state, and state-id mismatch; it reads no hash and calls no digest. _write at src/ottoman/store.py:129-135 writes master, then state, then history append; no hash fields. One fix (hash comparison in reconcile) resolves both items. Same origin PR #91, same severity minor, same attribution pre-existing-unrelated, same signature family. Shared unverified premise, relevant to both: grep of src and tests found no master_sha256/state_sha256 at HEAD 1db7804, at efb4a01, or in the efb4a01 diff (0 sha256 hits). So neither item's claim that the hashes are recorded is true at this checkout."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "1db780461b14d018809e350a028fae7898d35495",
+        "entry_sha256": "9052f3767627261824894e503d832808504c13c0fcb00b1391c578ac0eddc5b1"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-666403d64b43e6c993e2b6f5c66c2230",
+        "pull_request": 91,
+        "signature": "8f0ccafbf592abd7db0d15bc58e6a71f4ad71ea1afb20eec42b9c715e0213daf",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "research_carry": "- `sed -n '1,50p' /source/src/ottoman/store.py; grep -c '' /source/src/ottoman/store.py` -> \"\"\"The git-plain-files adapter. Issues are text: stable master data in ``issues/<id>.md`` (YAML front matter plus a Markdown body) and operational state in ``issues/<id>.state.json``. Memory notes are ``memory/<key>.md`` and attachments are content-addressed under ``attachments/``. Everything lives under the project's ``.sofa/`` directory and is meant to be committed; the service owns the git oper\n- `grep -n 'master_sha256\\|state_sha256\\|reconcile\\|os.replace' /source/src/ottoman/store.py | head -40` -> 63: another process catch a half-written file (\"missing front matter\") and abort the step. os.replace is atomic 69: os.replace(temp, path) 391: def reconcile(self):\n- `sed -n '55,120p' /source/src/ottoman/store.py; sed -n '385,412p' /source/src/ottoman/store.py; grep -rn 'sha256' /source/src/ottoman/ | head -30` -> head = yaml.safe_dump(front, sort_keys=False, allow_unicode=True).strip(\"\\n\") return f\"{FRONT}\\n{head}\\n{FRONT}\\n\\n{body.strip()}\\n\" def _atomic_write(path, text): \"\"\"Write a sibling temp file and rename over the target. The controller and the step workers are separate processes; a plain truncate-then-write lets a reader in another process catch a half-written file (\"missing front matter\") and abo\n- `git log --oneline -5; git show 1db780461b14d018809e350a028fae7898d35495 --stat | head -30; grep -rn 'reconcile' /source/tests/ | head -20` -> 1db7804 Merge pull request 'Correct dashboard docstring to loopback-only serving' (#93) from sofa/task-sofa-783143ba45b6562b89f80430de74ef19 into main 8158070 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-783143ba45b6562b89f80430de74ef19 3d7f3d4 Merge pull request 'Attach base-revision bodies to review packets' (#89) from sofa/task-sofa-e44bdb85a372b83eb6fe58bbe6d55d55 into main c\n- `grep -n 'def _write\\|def _save\\|def save\\|def update\\|def add_history\\|def history' /source/src/ottoman/store.py; grep -rn 'master_sha256' /source/src /source/tests | head; sed -n '370,385p' /source/src/ottoman/store.py` -> 129: def _write(self, iid, front, state, body, *, event=None): 164: def update(self, iid, *, set=None, add_labels=(), remove_labels=(), metadata=None, 212: def history(self, iid): continue found.append({\"key\": front.get(\"key\", path.stem), \"text\": text, **front}) return found # --- attachments --------------------------------------------------------------------- def attach(self, data, name): digest",
+      "work_class": "enhancement",
+      "disposition": "evidence-needed",
+      "evidence": "reconcile() at /source/src/ottoman/store.py:391 reports only id/path drift; no hash comparison there. grep over /source/src and /source/tests found master_sha256/state_sha256 nowhere; only hashlib at store.py:14,261,376,379 (attach digest). Item claims PR #91 records hashes enabling detection; that claim not confirmed at this revision. Missing check: diff origin/<branch> of sofa/task-sofa-666403d64b43e6c993e2b6f5c66c2230 against revision 1db78046 to see whether hash fields land in state.json, and whether reconcile tests exist (tests/sofa has no store reconcile test, only ledger 'unreconciled' at test_runner.py:534).",
+      "step_runs": [
+        "055c47d97d4648c4867071c53cfcd4b9",
+        "027176ca384f4c1584fd9add0c8f9776"
+      ],
+      "last_step_run": "b1bfa03f97ba4a1184000c6100d06bf1",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Both items ask the same single change in the same component. Item sofa-jyvvbaxgsde6nqca: teach reconcile() to compare state's master_sha256 (and history state_sha256) against actual file bytes, reporting mismatches (src/ottoman/store.py:391). Candidate sofa-arcoq7lqqwvtksp6: extend reconcile() to compare recorded master_sha256 against master bytes; describe reconcile() only checking state-file existence. Source confirms the gap: reconcile() at src/ottoman/store.py:391-405 reports only master-id/path mismatch, missing state, and state-id mismatch; it reads no hash and calls no digest. _write at src/ottoman/store.py:129-135 writes master, then state, then history append; no hash fields. One fix (hash comparison in reconcile) resolves both items. Same origin PR #91, same severity minor, same attribution pre-existing-unrelated, same signature family. Shared unverified premise, relevant to both: grep of src and tests found no master_sha256/state_sha256 at HEAD 1db7804, at efb4a01, or in the efb4a01 diff (0 sha256 hits). So neither item's claim that the hashes are recorded is true at this checkout.",
+        "compared": [
+          "sofa-3lugueggkehl3rh6",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-arcoq7lqqwvtksp6",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-ryb333yz22or23mn",
+          "sofa-spcrepkntj2bdbhm",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xbbsuk4zkbkhew3h"
+        ]
+      },
+      "duplicate_of": "sofa-arcoq7lqqwvtksp6"
+    }
+  },
+  "master_sha256": "9e4f0cb00d035ad7e3b15f47230b1c8a3ea0cb06dbf337aeda6ebf59adf9597a",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}
