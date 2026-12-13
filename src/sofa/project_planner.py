@@ -12,7 +12,7 @@ from .activity import activity, record
 from .gateway import NotDispatched, daily_budget_reason, daily_budget_reset, json_body, local_json
 from diwan import Ledger, Refused, encode
 from .opencode import run_turn
-from .profile import ROOT, digest, load_profile, resource
+from .profile import ROOT, digest, load_profile, profile_name, resource
 from .project import serving
 from .project_config import (classifier_deployments, classifier_headers, context_tokens, ledger_path, load_workflow,
                              local_file, local_models, model_inventory, project_models, read_json, state_dir,
@@ -34,10 +34,8 @@ def bindings(repo, cfg, template):
         raise ValueError("classification pool differs from approved binding; rerun init --workflow chufu")
     if not ledger_path(repo).is_file():
         raise ValueError("missing project ledger; restore it before launch")
-    profile = template.get("profile") or template.get("planner")
-    if not isinstance(profile, str) or not profile:
-        raise ValueError("expected a named process profile")
-    p, versions = load_profile(name=profile)
+    declared = profile_name(template)
+    p, versions = load_profile(name=declared)
     overrides = cfg["skills"]
     if not isinstance(overrides, dict):
         raise ValueError("skills must map skill IDs to project-relative files")
@@ -59,11 +57,11 @@ def bindings(repo, cfg, template):
     if (set(template) - {"profile", "planner", "processes"} or not isinstance(template.get("processes"), list)
             or not template["processes"] or not all(isinstance(n, str) and n in processes for n in template["processes"])):
         raise ValueError("expected named processes from the selected profile")
-    return op, p, files, versions, digest(encode([template, op, versions]).encode())
+    return op, p, files, versions, digest(encode([template, op, versions]).encode()), declared, p["project"]
 
 
 def steps(repo, cfg, template):
-    op, p, files, versions, stamp = bindings(repo, cfg, template)
+    op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
     daily = project_models(repo, cfg["models"]).get("daily_requests", {})
     skills = {Path(key).parent.name: dict(skill=Path(key).parent.name, skill_source=str(path),
                                           skill_version=versions[key])
@@ -368,7 +366,7 @@ def plan(repo, private, log, path):
         return implement_plan(repo, private, log, path, process, step)
     from .controller import ACTOR
     cfg, template, _ = load_workflow(repo)
-    op, p, files, versions, stamp = bindings(repo, cfg, template)
+    op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     process, step = os.environ["SOFA_STEP"].split(".")
