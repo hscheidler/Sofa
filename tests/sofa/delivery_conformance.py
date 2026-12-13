@@ -337,6 +337,9 @@ class ReviewResumeAfterKill(unittest.TestCase):
                         with patch.object(Delivery, "model", stop_after_first):
                             with stopped_child(lambda: worker.advance(iid)):
                                 pass
+                        # The kill must leave the cursor where the child stopped: the relaunch repeats only the
+                        # unsettled perspectives, never the first one whose receipt is already durable.
+                        self.assertEqual(meta()["next_step"], "adversarial-review")
                         replayed = {}
                         def count_per_perspective(obj, *args, **kw):
                             before = len(calls)
