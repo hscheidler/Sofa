@@ -1,0 +1,421 @@
+{
+  "schema": 1,
+  "id": "sofa-54lguil6sz54jkaz",
+  "rev": 44,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T00:51:16Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "a5095af1850f2de88a0a285f4a85729aa3915a22",
+        "entry_sha256": "9c5a63e6dd2c8ebd249b091f982b79762bd353add5d4743e6737a260bf29e8bb"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "failure.py classify() returns only three classes: transient/fatal/interrupted \u2014 no no-progress, near-done, wrong-direction class. controller.py:263-265 failed_issue() holds flat: count>=MAX_ATTEMPTS or forced -> HOLD, else retry label sofa:retry:{name}:N, no backoff delay, no model/budget rerun, no human review. recovery.py:432-433 has retry_delays/backoff but only for recovery_ops, not issue retry labels. Requirements 456/458/465/457 text not located; docs/ not opened. Reporter's overnight observation (verifier timeout counted as defect, near-done parked as no-progress) is reported, not reproduced.",
+      "step_runs": [
+        "4b0de37a27ac4d48a48e965d436b581c",
+        "9fc71f5a48064109ba320df1dacf8654",
+        "9ce76feb2ac14bf9ae166cadf5a2bd8d",
+        "2cfe1521ffcb44809522c3d417f728ab",
+        "a24b367f3efd40a79a30274ad2200038",
+        "c73df501a91645a89c92ad9a37cedbeb",
+        "783d4c8156a84abe92dfa6f0a91547cd",
+        "f96d582ec03e4d63981d5245b2cdfcd8",
+        "467752cd6b304ba09453f237b457f0b3"
+      ],
+      "last_step_run": "6e94023571f04beaab2c56b96110cc36",
+      "process_version": "204ac5b4ac7dc1af2d83a08d38074993efd97ebf58405aa5d1d1e515412ec7c8",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "candidate: sofa-z3jmvabws5to4qsi\nwhy_rejected: Persists error_class through failed-run writers only. Work is a failure policy: classify cause (no-progress, near-done, wrong-direction), backoff, model/budget rerun, human review. Different root and fix. Related link plausible.\ncites: src/sofa/failure.py:57\ncites: src/sofa/controller.py:241\ncandidate: sofa-o4xkfuwwyu2tzogf\nwhy_rejected: Requirement 474 model fallback on provider error/rate limit. Overlaps transient cause only. No attempt policy, progress accounting, budget rerun, or human review. Related link plausible.\ncites: docs/design/requirements.md:456\ncites: docs/design/requirements.md:458\ncandidate: sofa-zik53d74o7aq6yy4\nwhy_rejected: Alarm subsystem for idle/stall/budget triggers. No step failure classification or retry policy. Related only.\ncites: docs/design/requirements.md:467\ncandidate: sofa-n5nedv3sm6ddlu6l\nwhy_rejected: Merge-conflict routing in delivery. Different failure and component path.\ncandidate: sofa-dh4ktp5errzwjqdy\nwhy_rejected: Ledger pool sizing at init. No failure-policy overlap.\ncandidate: sofa-qr4wly2ib2sjzw63\nwhy_rejected: Read-only dashboard. Different work.",
+        "compared": [
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "problem": "A failed step is judged only by attempt count, not by why it failed, so a timeout, a no-progress run and a near-done run all get the same retry or hold. The customer loses the cause-specific response requirement 456 promises and cannot see what happened.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Enhancement targets Core Coordinator behavior. Requirements explicitly demand cause-specific failed-step response, retry/backoff and failed-work routing. Sofa-native process runs own backlog. No product-owner scope change needed."
+      },
+      "design": "New module src/sofa/failure_policy.py owns the cause decision; existing failure.classify stays unchanged (transient/fatal/interrupted only) because it grades error text, not progress. Rejected alternative: extend classify and the ledger to choose retries. Rejected because cause needs usage/progress plus attempt/model ladder, and the ledger must not own scheduling policy.\n\nEntry point: decide(error_class, usage, attempt, retry, model_ladder) -> {cause, action, delay_seconds, model_override, budget_boost, park_reason}. Causes: transient (error_class=='transient'; backoff retry, no corrective round); no-progress (non-transient, usage progress==0; retry with next ladder model); near-done (non-transient, progress>0 and usage fraction >= 0.8; retry with 2x budget boost); wrong-direction (non-transient, progress>0 below threshold; park to sofa:q-failed-work for human review). Step deadline maps progress>0 to near-done, progress==0 to no-progress, matching the reported verifier-timeout case.\n\nAttempts: use profile per-step retry {max, delays} (config/process/process.sofa.yaml:122-156; validated src/sofa/profile.py:336-339). Remove controller.MAX_ATTEMPTS from src/sofa/controller.py:35,259. Persist delay as metadata.sofa.retry_due epoch; controller.ready (src/sofa/controller.py:88-111) excludes rows whose retry_due is future, so restart cannot reset backoff. Exhaustion adds sofa:q-failed-work (exists src/sofa/report.py:163), not sofa:needs-inspection.\n\nProgress: add nullable runs.progress INTEGER beside error/error_class; migration beside src/diwan/__init__.py:127-135 with duplicate-column tolerance. retire_local_attempt(..., progress=) writes it (src/diwan/__init__.py:369-427). progress=1 when the attempt settled a model request, not not-sent only. Retry keeps cursor and workspace (src/sofa/controller.py:643; src/sofa/delivery.py:337-351), so a failed run counts as waste only when progress=0; report query filters progress=0. Requirement 457.\n\nEscalation: metadata.sofa.model_override consumed by implement.route (src/sofa/implement.py:301-315); metadata.sofa.budget_boost consumed by implement.band/model_turn (src/sofa/implement.py:317-320, 395-402) and runner bundle budget. Add optional models.escalation alias list to project_config.project_models (src/sofa/project_config.py:249-252); aliases must be registered OpenRouter aliases distinct from planner. Missing/empty ladder parks no-progress to human review instead of guessing.\n\nLoops: planning path recover_planning_attempt (src/sofa/controller.py:304-385) and delivery path controller.finish -> failed_issue (src/sofa/controller.py:625-645) both call the policy. delivery.correct (src/sofa/delivery.py:337-351) and implement.correct (src/sofa/implement.py:983-1019) keep the risk verify_rounds_max correction counter; policy only chooses next route/budget, never resets the counter. Deferral branch for pre-dispatch refusals (src/sofa/controller.py:357-375) keeps no-retry semantics.\n\nVisibility: issue.disposition activity carries cause, progress, delay, model, budget_boost. park_reason names cause, last progress, limiting resource and pause reason (requirement 467, operator visibility).\n\nBoundaries unchanged: failure.classify contract; retry-label parsing (_retry_attempt); malformed-label requeue; deferral MAX_DEFERRALS; delivery risk correction caps; existing profile retry validation. New optional ledger column and optional retry_due metadata are additive; rollback is DROP runs.progress plus label restore, coordinated hence high risk.\n\nAcceptance tests: none existed for the new behavior at a5095af. Pre-implementation tests are required at this risk level but could not be written or run in this step's read-only /source and the runtime lacks PyYAML, ruff and mypy; their paths and expected red state are named in the criteria. Original reproduction sensor: none (enhancement, no reproduced defect).",
+      "assessment": {
+        "basis": "Operator answer binding: overnight verifier timeout counted at cap, near-done parked as no-progress. Gap confirmed in code. failure.py:57 classify() returns transient/fatal/interrupted only. controller.py:259 flat HOLD at cap, cause ignored. recovery.py:432 bounded delays only for recovery_ops. profile.py:336 validates per-step retry {max, delays}. runner.py:169 maps retry config to recovery_retries. diwan/__init__.py:127-135 additive migration with duplicate tolerance, runs.progress column absent. report.py:163 failed-work queue exists. tests/sofa/test_controller_retry.py:52,74 pin current HOLD; coverage of new behavior thin. Severity major: wrong-result handling of failed steps, regular occurrence, wrong result never minor per boundary; no corruption evidence, so not critical.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Reproduce overnight failure: verifier timeout counted at cap, near-done parked as no-progress. Confirm requirement numbering 465 maps to operator-visibility text near line 467.",
+        "reversibility": "coordinated",
+        "rollback": "Additive migration pattern, diwan/__init__.py:127-135. DROP runs.progress column restores prior ledger layout. Retry labels sofa:retry:{name}:N restorable. Failed-work queue at planning.py:541 already exists. Coordinated rollback, so risk stays high per floor.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Cause-specific failed-step response per requirements 456/457/458/465/457: classify cause from transcript, bounded backoff for transient faults, model or budget rerun, human review, progress-aware waste accounting, operator visibility."
+      },
+      "decision": {
+        "id": "sofa-6yyypad7vtsf2cq4",
+        "run": "b5675791de734a25b1ba0235e8430c06",
+        "owner": "vscode",
+        "question": "Reproduce overnight failure: verifier timeout counted at cap, near-done parked as no-progress. Confirm requirement numbering 465 maps to operator-visibility text near line 467.",
+        "deadline": "2026-12-19T15:54:31+00:00",
+        "state": "approved",
+        "queue": "internal-enhancements",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Confirmed: an overnight verifier timeout was counted at the attempt cap and a near-done run was parked as no-progress. The capability gap is real; proceed to classify the cause-specific step-failure policy.",
+        "at": "2026-12-12T19:51:55.232996+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-6yyypad7vtsf2cq4",
+          "run": "b5675791de734a25b1ba0235e8430c06",
+          "owner": "vscode",
+          "question": "Reproduce overnight failure: verifier timeout counted at cap, near-done parked as no-progress. Confirm requirement numbering 465 maps to operator-visibility text near line 467.",
+          "deadline": "2026-12-19T15:54:31+00:00",
+          "state": "approved",
+          "queue": "internal-enhancements",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Confirmed: an overnight verifier timeout was counted at the attempt cap and a near-done run was parked as no-progress. The capability gap is real; proceed to classify the cause-specific step-failure policy.",
+          "at": "2026-12-12T19:51:55.232996+00:00"
+        }
+      ],
+      "operator_answer": "Confirmed: an overnight verifier timeout was counted at the attempt cap and a near-done run was parked as no-progress. The capability gap is real; proceed to classify the cause-specific step-failure policy.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_failure_policy.py (absent; write before implementation, must fail against a5095af)",
+          "check": "tests/sofa/test_failure_policy.py: decide(error_class='transient', retry={max:3,delays:[60,300]}) returns action retry, delay_seconds 60, no model/budget override (requirement 458; src/sofa/profile.py:336-339)",
+          "expected": "cause transient, action backoff, delay from profile, retry counter unchanged",
+          "id": "c1-transient-backoff",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_failure_policy.py (absent)",
+          "check": "decide(progress=0, non-transient, ladder=['m1','m2'], attempt=1) returns model_override 'm2' (requirement 456 no-progress -> better model)",
+          "expected": "rerun routes to next stronger registered alias; no budget boost",
+          "id": "c2-no-progress-model",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_failure_policy.py (absent)",
+          "check": "decide(progress=1, usage fraction 0.8, non-transient) returns budget_boost 2x tokens/usd/iterations and no model override (requirement 456 near-done -> higher budget)",
+          "expected": "rerun with higher budget; correction counter untouched",
+          "id": "c3-near-done-budget",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_failure_policy.py (absent)",
+          "check": "decide(progress=1, fraction below 0.8) returns action park, queue sofa:q-failed-work, park_reason naming wrong-direction (requirement 456 human review)",
+          "expected": "item parked for review, not retried",
+          "id": "c4-wrong-direction-review",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_retry.py (update absent; existing test pins old HOLD)",
+          "check": "tests/sofa/test_controller_retry.py: exhaustion at profile retry.max adds sofa:q-failed-work and not sofa:needs-inspection (replaces pin tests/sofa/test_controller_retry.py:72-77, src/sofa/controller.py:259)",
+          "expected": "failed-work queue label, no HOLD",
+          "id": "c5-cap-to-failed-work",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_tick.py (absent)",
+          "check": "tests/sofa/test_controller_tick.py: item with metadata.sofa.retry_due in future is not returned by controller.ready; elapsed retry_due is claimable (src/sofa/controller.py:88-111)",
+          "expected": "backoff survives controller restart; no early claim",
+          "id": "c6-retry-due-durable",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_failure_classifier.py (absent)",
+          "check": "tests/sofa/test_failure_classifier.py: retire_local_attempt(run, reason, progress=1) writes runs.progress=1 via ledger.get; migration opens pre-column ledger (src/diwan/__init__.py:127-135,369-427)",
+          "expected": "nullable column added, value persisted, duplicate migration tolerated",
+          "id": "c7-progress-written",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py (absent)",
+          "check": "tests/sofa/test_report.py: failed run with progress=1 is excluded from waste; progress=0 counted (requirement 457)",
+          "expected": "rerun that resumes is not waste",
+          "id": "c8-waste-accounting",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py (absent)",
+          "check": "tests/sofa/test_runner.py / test_planning.py: planning failure reason routes through decide; near-done planning failure not held flat (src/sofa/controller.py:304-385)",
+          "expected": "planning loop applies cause-specific action",
+          "id": "c9-planning-loop",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py (absent)",
+          "check": "tests/sofa/test_delivery.py: delivery correction failure consults decide; correction cap still parks at risk verify_rounds_max (src/sofa/delivery.py:337-351)",
+          "expected": "delivery loop applies policy; counter never reset",
+          "id": "c10-delivery-loop",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_retry.py (absent)",
+          "check": "tests/sofa/test_controller_retry.py: issue.disposition event and park note expose cause, last progress, limiting resource, delay (requirement 467)",
+          "expected": "operator can see why and what limited the run",
+          "id": "c11-visibility",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_failure_classifier.py (must stay green)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_failure_classifier (existing, src/sofa/failure.py:57 unchanged)",
+          "expected": "green before and after; classify contract unchanged",
+          "id": "c12-guard-transient",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_retry.py (guard, must stay green)",
+          "check": "tests/sofa/test_controller_retry.py::RetryLabelTest malformed/integer cases with _retry_attempt unchanged",
+          "expected": "malformed label requeues, integer increments",
+          "id": "c13-guard-retry-label",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py (guard, must stay green)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile",
+          "expected": "retry validation {max,delays} unchanged; green before and after",
+          "id": "c14-guard-profile",
+          "kind": "executable"
+        },
+        {
+          "artifact": "project_checks.sofa commands (could not run here: pyyaml/ruff/mypy missing)",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (config/process/process.sofa.yaml:323-325)",
+          "expected": "exit-zero lint and types, full unfiltered suite passes, no new diagnostic",
+          "id": "c15-build-clean",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/requirements.md (467 is the operator-visibility line; numbering 465 confirmed by operator answer)",
+          "check": "docs/design/requirements.md:456,457,458,467 text matches implemented causes, waste rule, backoff/failed-work and visibility",
+          "expected": "each requirement has a cited criterion",
+          "id": "c16-requirement-pin",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-transient-backoff",
+            "c2-no-progress-model",
+            "c3-near-done-budget",
+            "c4-wrong-direction-review"
+          ],
+          "depends_on": [],
+          "description": "Write tests/sofa/test_failure_policy.py. Cover transient backoff, no-progress model escalation, near-done budget boost, wrong-direction park. Tests must fail against a5095af. Do not weaken criteria.",
+          "key": "t1-policy-tests",
+          "title": "Pre-implementation failure-policy tests",
+          "touchpoints": [
+            "tests/sofa/test_failure_policy.py (new)"
+          ]
+        },
+        {
+          "criteria": [
+            "c1-transient-backoff",
+            "c2-no-progress-model",
+            "c3-near-done-budget",
+            "c4-wrong-direction-review"
+          ],
+          "depends_on": [
+            "t1-policy-tests"
+          ],
+          "description": "Create src/sofa/failure_policy.py. decide() maps error_class, progress, attempt, retry, model_ladder to cause/action/delay/model_override/budget_boost/park_reason. Transient uses profile delays. Missing ladder parks no-progress. No ledger policy.",
+          "key": "t2-policy-module",
+          "title": "Cause decision module",
+          "touchpoints": [
+            "src/sofa/failure_policy.py (new)",
+            "src/sofa/profile.py:336-339 (read only)"
+          ]
+        },
+        {
+          "criteria": [
+            "c7-progress-written",
+            "c12-guard-transient"
+          ],
+          "depends_on": [],
+          "description": "Add nullable runs.progress beside error/error_class with duplicate-column tolerance. retire_local_attempt accepts progress= and writes it. Doubly migrated ledger opens. classify contract untouched.",
+          "key": "t3-ledger-progress",
+          "title": "Persist run progress",
+          "touchpoints": [
+            "src/diwan/__init__.py:127-135",
+            "src/diwan/__init__.py:369-427",
+            "tests/sofa/test_failure_classifier.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c5-cap-to-failed-work",
+            "c13-guard-retry-label"
+          ],
+          "depends_on": [
+            "t2-policy-module",
+            "t3-ledger-progress"
+          ],
+          "description": "failed_issue calls decide. Remove MAX_ATTEMPTS flat cap. Count attempts from sofa:retry label. Persist metadata.sofa.retry_due from profile delays. Exhaustion adds sofa:q-failed-work instead of HOLD. Forced path keeps park. Expose retry config to controller steps.",
+          "key": "t4-controller-backoff",
+          "title": "Controller uses policy",
+          "touchpoints": [
+            "src/sofa/controller.py:35",
+            "src/sofa/controller.py:241-266",
+            "src/sofa/runner.py:169",
+            "tests/sofa/test_controller_retry.py:72-77"
+          ]
+        },
+        {
+          "criteria": [
+            "c6-retry-due-durable"
+          ],
+          "depends_on": [
+            "t4-controller-backoff"
+          ],
+          "description": "Storage ready and claim_ready exclude open items whose metadata.sofa.retry_due is in the future. Elapsed retry_due claimable. Restart must not reset backoff.",
+          "key": "t5-retry-due-ready",
+          "title": "Durable backoff filter",
+          "touchpoints": [
+            "src/sofa/storage.py:106-134",
+            "tests/sofa/test_controller_tick.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c11-visibility"
+          ],
+          "depends_on": [
+            "t4-controller-backoff"
+          ],
+          "description": "issue.disposition carries cause, progress, delay, model, budget_boost. Park note names cause, last progress, limiting resource, pause reason.",
+          "key": "t6-visibility",
+          "title": "Operator-visible failure cause",
+          "touchpoints": [
+            "src/sofa/controller.py:241-266",
+            "tests/sofa/test_controller_retry.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c8-waste-accounting"
+          ],
+          "depends_on": [
+            "t3-ledger-progress"
+          ],
+          "description": "Waste excludes failed runs with progress=1; counts progress=0. Rerun resuming work is not waste. Report query reads runs.progress.",
+          "key": "t7-report-waste",
+          "title": "Progress-aware waste accounting",
+          "touchpoints": [
+            "src/sofa/report.py:75-94",
+            "src/sofa/report.py:199-205",
+            "tests/sofa/test_report.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c9-planning-loop"
+          ],
+          "depends_on": [
+            "t2-policy-module",
+            "t3-ledger-progress",
+            "t6-visibility"
+          ],
+          "description": "recover_planning_attempt computes progress and calls decide. Near-done planning failure not held flat. Pre-dispatch deferral branch keeps no-retry semantics and MAX_DEFERRALS.",
+          "key": "t8-planning-loop",
+          "title": "Planning loop applies policy",
+          "touchpoints": [
+            "src/sofa/controller.py:304-385",
+            "tests/sofa/test_planning.py",
+            "tests/sofa/test_runner.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c10-delivery-loop"
+          ],
+          "depends_on": [
+            "t2-policy-module",
+            "t3-ledger-progress"
+          ],
+          "description": "delivery.correct consults decide for retry route. Correction cap still parks at risk verify_rounds_max; counter never reset. implement.route consumes model_override; band/model_turn consume budget_boost. Add optional models.escalation alias list, validated as registered aliases.",
+          "key": "t9-delivery-loop",
+          "title": "Delivery loop applies policy",
+          "touchpoints": [
+            "src/sofa/delivery.py:337-351",
+            "src/sofa/implement.py:301-320",
+            "src/sofa/implement.py:395-402",
+            "src/sofa/project_config.py:249-252",
+            "tests/sofa/test_delivery.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c12-guard-transient",
+            "c14-guard-profile",
+            "c15-build-clean",
+            "c16-requirement-pin"
+          ],
+          "depends_on": [
+            "t1-policy-tests",
+            "t2-policy-module",
+            "t3-ledger-progress",
+            "t4-controller-backoff",
+            "t5-retry-due-ready",
+            "t6-visibility",
+            "t7-report-waste",
+            "t8-planning-loop",
+            "t9-delivery-loop"
+          ],
+          "description": "Keep failure.classify and profile retry validation green. Run ruff, mypy, full unittest discover. Record requirement 456/457/458/467 mapping. No new diagnostic.",
+          "key": "t10-final-guards",
+          "title": "Build, guards and requirement mapping",
+          "touchpoints": [
+            "tests/sofa/test_failure_classifier.py",
+            "tests/sofa/test_profile.py",
+            "docs/design/requirements.md:456-467",
+            "config/process/process.sofa.yaml:323-325"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-474c2007f036a21577cee4e8b0b70c84",
+        "sofa-cba2f84e94dbc4cd2747a331605e4936",
+        "sofa-dde18327497979162c92c28c292fdb6e",
+        "sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
+        "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+        "sofa-27e640d214af4ce56597bee237e418a0",
+        "sofa-ce7875cda876c609913812441462918e",
+        "sofa-312847e32ce2f7e590bc03c8071bd684",
+        "sofa-193cbe48382f64d86911f0d8830ddf6a",
+        "sofa-540ffc524d2aba7290710e2f121a5624"
+      ]
+    }
+  },
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 3/3, held for inspection\nSofa step enhancement.design exited 1; attempt 1/3, queued for retry\nSofa step enhancement.design exited 1; attempt 2/3, queued for retry\nSofa step enhancement.design exited 1; attempt 3/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection"
+}
