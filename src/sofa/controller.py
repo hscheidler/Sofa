@@ -33,9 +33,8 @@ from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, pr
 PREFIX = "sofa:step:"
 HOLD = "sofa:needs-inspection"
 MAX_ATTEMPTS = 3
-MAX_DEFERRALS = 6
-# The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes before the
-# deferral cap, so a lingering request (bounded by the route's request_timeout) clears well inside it.
+# The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
+# lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
@@ -398,36 +397,24 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     remember_research(repo, row, run)
     if row["status"] == "in_progress" and row.get("assignee") == ACTOR:
         if blocker and not forced:
-            # A transient refusal does not consume a corrective attempt. Most are the provider being
-            # unavailable — a routing 404, an upstream 5xx, a provider credit reset, or a lingering
-            # unreconciled request: nothing was generated, the item is not at fault, and the model backoff
-            # already paces the retry, so such a refusal must NOT hold a queue of healthy items for
-            # inspection. Only a rate-limit refusal is bounded: an over-large request can keep tripping a
-            # per-minute cap, so that one is held after MAX_DEFERRALS rather than retried for ever.
-            bounded = "rate-limit" in blocker or "rate limit" in blocker or "429" in blocker
+            # A transient refusal does not consume a corrective attempt, and it does not hold the item either.
+            # A deferral is the provider or gateway being unavailable — a rate-limit on the shared key, a
+            # routing 404, an upstream 5xx, a credit reset, or a lingering unreconciled request: nothing was
+            # generated, the item is not at fault, the model backoff paces the retry, and the unavailable model
+            # is surfaced on the controller status. Holding the item for a provider outage blamed healthy items
+            # for something they did not do; the item keeps its place in the queue. A refusal that IS the item's
+            # fault (a reservation or model-cap breach) takes the failure path below instead, where MAX_ATTEMPTS
+            # bounds it.
             prefix = f"sofa:deferred:{name}:"
             previous = [l for l in row.get("labels", []) if l.startswith(prefix)]
             match = re.search(r"(\d+)$", previous[0]) if previous else None
-            prior = int(match[1]) if match else 0
-            add, remove = [], []
-            if bounded:
-                count = prior + 1
-                held = count >= MAX_DEFERRALS
-                add = [HOLD] if held else [prefix + str(count)]
-                remove = previous
-                outcome = (f"held after {count} deferrals" if held
-                           else f"deferred {count}/{MAX_DEFERRALS}")
-            else:
-                # A provider outage is not the item's fault: keep the item in its queue (the label and count
-                # are left as they were, so a long outage does not accumulate toward a hold) and let the model
-                # backoff pace the retry. The unavailable model is surfaced on the controller status.
-                outcome = "deferred (provider unavailable; not counted against the item)"
-            note = f"Planning paused: {blocker}; {outcome}; no retry charged"
+            count = (int(match[1]) if match else 0) + 1
+            note = f"Planning paused: {blocker}; deferred {count}; no retry charged"
             current = row.get("notes") or ""
             _store(repo).update(iid, guard={"assignee": ACTOR, "status": "in_progress"},
                                 set={"assignee": None, "status": "open",
                                      "notes": (current + "\n" + note).strip("\n") if current else note},
-                                remove=remove, add=add)
+                                remove=previous, add=[prefix + str(count)])
         else:
             failed_issue(repo, env, row, name, reason, forced=forced)
     elif (not active and row["status"] == "open" and not row.get("assignee") and HOLD in row.get("labels", [])
