@@ -651,5 +651,83 @@ class MutationHintTests(unittest.TestCase):
             self.assertEqual(worker().mutation_hint(tree, guard, {"path": "missing.py"}), "")
 
 
+class ModelTurnTests(unittest.TestCase):
+    def _run(self, step, replies):
+        """Drive model_turn(step) with scripted assistant contents; returns (prompts, model_turn(...))."""
+        from unittest import mock
+
+        import sofa.implement as impl
+        w = worker()
+        w.p["steps"] = {step: {"cost": w.bands[0]["name"]}}
+        prompts = []
+
+        class Gateway:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def health(self, route):
+                pass
+
+            def infer(self, request, route, messages, cap, **kw):
+                prompts.append(messages)
+                content = replies[min(len(prompts) - 1, len(replies) - 1)]
+                return "receipt", route, 1, 1, [{"finish_reason": "stop",
+                                                 "message": {"role": "assistant", "content": content}}]
+
+        class Ledger:
+            def admit(self, pins):
+                return "run-1"
+
+            def begin_request(self, run, route, bound, cap):
+                return "req-%d" % len(prompts)
+
+            def settle(self, *args):
+                pass
+
+            def get(self, run):
+                return {"state": "reserved"}
+
+            def cancel(self, run, reason):
+                pass
+
+        w.ledger = Ledger()
+        task = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
+        with mock.patch("sofa.project_planner.StaticModel", Gateway), \
+                mock.patch.object(impl, "bundle_for_step",
+                                  lambda *a, **k: {"prompt": "do the step", "step": step}):
+            return prompts, w.model_turn(task, step, {})
+
+    def test_an_empty_assistant_reply_is_reasked_once(self):
+        # An intermittent empty completion (finish_reason=stop, content=None) is a formatting slip: re-ask once
+        # in the same run instead of failing the step and parking it.
+        import json
+        prompts, (output, run) = self._run("protect-tests", [
+            None, json.dumps({"verdict": "protected", "guards": [], "evidence": "read the diff", "edits": []})])
+        self.assertEqual(2, len(prompts))
+        self.assertEqual("run-1", run)
+        self.assertEqual("assistant", prompts[1][-2]["role"])
+        self.assertTrue(prompts[1][-1]["content"].startswith("Your last reply"))
+        self.assertEqual("protected", output["verdict"])
+
+    def test_a_reply_missing_a_step_key_is_reasked_then_fails_clean(self):
+        # A delivery reply missing one of the step's own keys (criteria) is a slip: name it and re-ask; when the
+        # re-ask still drops it, fail with a clear refusal instead of a KeyError in the projection.
+        import json
+        with self.assertRaisesRegex(Refused, "criteria"):
+            self._run("verify-done", [json.dumps({"integrity": "sensors-intact"})])
+
+    def test_the_verify_done_context_carries_the_recorded_baseline(self):
+        # A criterion that asks a module be green at a base revision is verified against the baseline the runner
+        # already ran, so the verify-done context must carry it.
+        w = worker()
+        w.git = lambda tree, *args: "0" * 40
+        w.sources = lambda tree, m: {}
+        sofa = {"done_criteria": [], "impl": {"base": "a" * 40,
+                                              "baseline": {"passed": True, "revision": "b" * 40}}}
+        task = {"id": "sofa-1", "title": "t", "description": "d", "metadata": {"sofa": sofa}}
+        ctx = w.context(task, sofa, "verify-done", ".")
+        self.assertEqual(ctx["baseline"]["revision"], "b" * 40)
+
+
 if __name__ == "__main__":
     unittest.main()

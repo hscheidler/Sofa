@@ -149,6 +149,42 @@ def touchpoint_path(raw):
     return value.split(":", 1)[0].removeprefix("./").rstrip("/")
 
 
+CITATION_MAX = 40
+# A cited path is a token carrying a file extension and, where the criterion names one, its :line or :start-end
+# suffix. The suffix is captured here and cut by touchpoint_path, so a citation and a touchpoint that name the
+# same file resolve to the same {path: text} key.
+CITATION = re.compile(r"[A-Za-z0-9_./-]+\.(?:py|yaml|yml|md|json|toml|ini|cfg|txt|sql|sh|html|css|js)"
+                      r"(?::\d+(?:-\d+)?)?")
+
+
+def citation_paths(m):
+    """The file paths the done criteria and the design cite, sorted and bounded to 40.
+
+    A criterion's artifact often names a file that is no touchpoint (``src/sofa/decisions.py:27-37``); the
+    verifier cannot judge that criterion without the body (implement.py:774-775). The ``:line`` or
+    ``:start-end`` suffix is stripped with ``touchpoint_path`` so it never becomes part of the ``{path: text}``
+    key, a citation that climbs out of the tree or lives under ``.git`` is dropped rather than read, and the
+    set is capped and sorted so the same task always assembles the same context.
+    """
+    texts = [c.get(key) for c in m.get("done_criteria") or [] if isinstance(c, dict)
+             for key in ("artifact", "check", "expected")]
+    design = m.get("design")
+    if isinstance(design, str):
+        texts.append(design)
+    elif isinstance(design, dict):
+        texts += [v for v in design.values() if isinstance(v, str)]
+    found = set()
+    for value in texts:
+        if not isinstance(value, str):
+            continue
+        for token in CITATION.findall(value):
+            path = touchpoint_path(token)
+            parts = PurePosixPath(path).parts
+            if path and ".." not in parts and ".git" not in parts and not PurePosixPath(path).is_absolute():
+                found.add(path)
+    return sorted(found)[:CITATION_MAX]
+
+
 def line_excerpt(content, raw, limit=20):
     """A numbered excerpt of the lines a ``path:start-end`` touchpoint names. A mutation declaration must
     reproduce its preimage byte-for-byte, so echoing the declared lines back (whitespace included) lets the
@@ -369,7 +405,14 @@ class Worker:
                                  "new test file is intact, and the diff to judge is the implement commit, not "
                                  "the new test file. The runner computes the verdict from that diff and overrides "
                                  "your label, so return sensors-intact unless you are sure an existing acceptance "
-                                 "test was edited or deleted; never return out-of-scope here, scope is the review's.")
+                                 "test was edited or deleted; never return out-of-scope here, scope is the review's."
+                                 "\nA criterion that asks for a module green at a base revision is satisfied by "
+                                 "the recorded baseline check: the runner already executed the full suite at the "
+                                 "revision this change is based on (`baseline`, with its own revision and "
+                                 "result). Accept that baseline as the evidence and return pass — do not demand "
+                                 "a run at the exact commit the criterion names, since the base a branch is "
+                                 "built on may be newer than the commit the criterion cites. Call it unverifiable "
+                                 "only when no baseline is supplied at all.")
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
@@ -432,6 +475,14 @@ class Worker:
             "role": "user", "content": bundle["prompt"] + "\nRevision-bound inputs:\n" + encode(context)}]
         bound = sum(len(m["content"].encode()) + 64 for m in messages) + 64
         schema = answer_schema(bundle)
+        # A delivery turn's load-bearing keys are the step's own (edits, verdicts, guards, criteria) — the
+        # projection reads them — while the shared report blocks are tolerated missing (see _delivery_result).
+        # Require the step keys, so a reply that drops one is named and re-asked instead of crashing the
+        # projection with a KeyError.
+        own = list(STEP_KEYS.get(step, []))
+        if own:
+            schema = {**schema, "properties": {**schema.get("properties", {}), **{k: {} for k in own}},
+                      "required": own}
         corrective_left = 1
         request = None
         try:
@@ -446,21 +497,27 @@ class Worker:
                 need(choice.get("finish_reason") == "stop",
                      "provider did not finish the answer (truncated or filtered)")
                 reply = choice.get("message") or {}
-                need(reply.get("role") == "assistant" and isinstance(reply.get("content"), str)
-                     and not reply.get("tool_calls") and not reply.get("function_call"),
-                     "provider did not return plain assistant text")
-                content = reply["content"]
-                # A leaked tool call, a wrong-shaped object or a rejected field is a formatting slip the model can
-                # fix from the same context: name it and ask again once, rather than failing the step and parking.
-                problem = answer_problem(content, schema) if corrective_left else None
+                text = reply.get("content") if reply.get("role") == "assistant" else None
+                # A leaked tool call, a wrong-shaped object, a rejected field, or an intermittent empty reply is a
+                # formatting slip the model can fix from the same context: name it and ask again once, rather than
+                # failing the step and parking.
+                if not isinstance(text, str) or reply.get("tool_calls") or reply.get("function_call"):
+                    content = text if isinstance(text, str) else ""
+                    problem = answer_problem("", schema) or "Return the whole answer again as one JSON object."
+                else:
+                    content = text
+                    problem = answer_problem(content, schema)
                 if problem is None:
                     try:
                         output = result(content, bundle)
                     except ValueError as exc:
-                        if not corrective_left:
-                            raise
                         problem = f"Your last reply was rejected: {exc}. Return the whole answer again."
+                # Every reply — including the one a re-ask produced — must satisfy the step's contract. A slip
+                # gets one re-ask; a slip that survives it fails cleanly here rather than crashing the projection
+                # later (which is how a dropped `criteria` used to surface as a KeyError).
                 if problem:
+                    if not corrective_left:
+                        raise Refused(problem)
                     corrective_left -= 1
                     messages = [*messages, {"role": "assistant", "content": content},
                                 {"role": "user", "content": problem}]
@@ -696,8 +753,11 @@ class Worker:
     def sources(self, tree, m):
         raw = set(m.get("touchpoints", [])) | set(m.get("source_paths", [])) | {
             g.get("path") for g in m.get("impl", {}).get("guards", []) if isinstance(g, dict) and g.get("path")}
+        # A cited criterion body joins the touchpoints, so a criterion naming a file outside the change's
+        # touchpoints is still judgeable; the citation set is capped at 40 and the walk is sorted, so the
+        # assembled context is deterministic.
         out = {}
-        for entry in raw:
+        for entry in sorted(raw | set(citation_paths(m)), key=str):
             path = self.normalize_touchpoint(entry)
             fp = tree / path
             if path and fp.is_file() and not fp.is_symlink():
@@ -848,6 +908,7 @@ class Worker:
         if step in ("protect-tests", "verify-done"):
             ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
         if step == "verify-done":
+            ctx["baseline"] = impl.get("baseline")
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
             ctx["test_inventory"] = impl.get("test_inventory", [])
         return ctx
@@ -871,6 +932,11 @@ class Worker:
                 impl = m.setdefault("impl", {})
                 report = self.run_checks(tree)
                 impl["last_check"] = report
+                if self.git(tree, "rev-parse", "HEAD") == (impl.get("base") or ""):
+                    # The first protection starts at the base revision, so this full-suite run IS the baseline.
+                    # Keep it as the evidence a "green at base" criterion is verified against: the later
+                    # check-build runs overwrite last_check, so it would otherwise be lost.
+                    impl["baseline"] = report
                 if not report["passed"]:
                     # A first protection must start from a green tree. A rework re-runs protection on a tree
                     # that already carries the verifier's earlier tests; a red guard there is the verifier's

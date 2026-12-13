@@ -344,6 +344,24 @@ def result(text, bundle):
     return value
 
 
+def validate_step(pin, item, bundle, context, text):
+    """The step's own contract check for the corrective loop.
+
+    The JSON shape check (`result`) is blind to a nested slip the step contract rejects (an empty task
+    description, an unassessed plan, a diagnostic unrelated to the recorded gaps); the planning contract
+    (`checked_output`) is strict about exactly those. Run both here and surface the planning refusal as a
+    ValueError so the research loop re-asks it in-context instead of failing the step.
+    """
+    value = result(text, bundle)
+    if bundle["step"] != "separate-defects":
+        from .planning import checked_output
+        try:
+            return checked_output(pin, item, value, context)
+        except Refused as exc:
+            raise ValueError(str(exc)) from exc
+    return value
+
+
 def _report_block(block, fields):
     """The single per-field shape rule for the common blocks: blank or non-string becomes 'none'."""
     block = block if isinstance(block, dict) else {}
@@ -566,7 +584,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
 
         def validate(text):
             """The step's own contract check, run inside the loop so a slip is re-asked without losing evidence."""
-            return result(text, bundle)
+            return validate_step(pin, item, bundle, context, text)
         for index, route in enumerate(routes):
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
             try:

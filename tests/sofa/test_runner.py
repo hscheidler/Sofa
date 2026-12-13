@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from diwan import Ledger, PROJECT_ACTOR, Refused, identity, units
-from sofa.runner import FIELDS, internal_style, operator_answer_note, result, worktree
+from sofa.runner import (FIELDS, internal_style, operator_answer_note, result, validate_step, worktree)
 
 
 class OperatorAnswerNoteTests(unittest.TestCase):
@@ -833,6 +833,17 @@ class AccountingTests(unittest.TestCase):
             self.ledger.settle(request, f"local-{i}", PRIMARY, 1, 1)
         with self.assertRaisesRegex(Refused, "iteration limit"):
             self.ledger.begin_request(run, PRIMARY, 12, 8)
+
+    def test_the_planning_contract_is_surfaced_for_a_reask(self):
+        # A reply with the right JSON shape but a nested slip the step contract rejects (an empty design) must
+        # come back as a ValueError so the research loop re-asks it, not as a hard failure of the step.
+        pin_ = {"step": "design", "policy": {}}
+        item = {"metadata": {"sofa": {}}}
+        bundle = {"step": "design"}
+        with self.assertRaisesRegex(ValueError, "missing text: design"):
+            validate_step(pin_, item, bundle, {}, json.dumps({**answer(), "design": "  "}))
+        out = validate_step(pin_, item, bundle, {}, json.dumps({**answer(), "design": "Define the trigger graph"}))
+        self.assertEqual(out["design"], "Define the trigger graph")
 
     def test_project_models_validates_daily_requests(self):
         from sofa.project_config import project_models

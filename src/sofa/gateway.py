@@ -277,6 +277,10 @@ def _tool_summary(call, result, request, limit):
 
 RESEARCH_INSTRUCTIONS = "Before answering, inspect the relevant source"
 COMPACTED_HEADER = "Compacted earlier research:"
+# `context_tokens` (planner-timing.json) is the model's window in tokens, and the ledger books `max_input` as
+# tokens too, so a request's size must be estimated in tokens before it is compared against either. Serialize
+# once and divide by a conservative bytes-per-token for the ASCII/JSON these prompts carry.
+BYTES_PER_TOKEN = 4
 
 
 def _user_text(message):
@@ -284,6 +288,31 @@ def _user_text(message):
         return ""
     content = message.get("content")
     return content if isinstance(content, str) else ""
+
+
+def _assistant_turn(message):
+    """The assistant turn to carry into the next request: role, content and tool_calls only.
+
+    A provider's reasoning is an output-only field, not part of the conversation to resend. Keeping it (DeepSeek
+    returns a large `reasoning_content`, often 10+ KB per round) bloated every research request and is what pushed
+    a long step past the route window until compaction could not fit it.
+    """
+    turn = {"role": "assistant", "content": message.get("content")}
+    if message.get("tool_calls") is not None:
+        turn["tool_calls"] = message["tool_calls"]
+    return turn
+
+
+def _window_size(size_bytes, output):
+    """A request's window cost in tokens: its serialized size in tokens plus the reserved output.
+
+    `context_tokens` is the model's window in tokens, so the comparison must be in tokens. Bounding the request
+    by its byte size instead undercounts the window by ~4x, which made a large work-item prompt fail `context
+    threshold reached` on the first research round. `size_bytes` stays the byte size (the ledger books
+    `max_input` in bytes), so only this comparison converts."""
+    return size_bytes // BYTES_PER_TOKEN + (output or 0)
+
+
 
 
 def compact_research(messages, tool_requests, limit=400):
@@ -362,6 +391,44 @@ def _drop_oldest_blurb_line(messages):
         trimmed[i] = {"role": "user", "content": "\n".join([lines[0], *lines[2:]])}
         return trimmed
     return None
+
+
+def _shrink_latest_round(messages, limit=2048):
+    """Cut the retained round's tool results down to `limit` bytes each so the request fits the route.
+
+    Keeping the work item and the latest round are both deliberate; when the round's own evidence is what
+    pushes the request past the route window, keep the round and its structure but truncate the oversized
+    result text (with a marker) rather than dropping the item or sending an over-window request. Returns a new
+    list, or None when no retained tool result was oversized.
+    """
+    latest = None
+    for i in range(len(messages) - 1, 0, -1):
+        message = messages[i]
+        if message.get("role") == "assistant" and message.get("tool_calls"):
+            latest = i
+            break
+    if latest is None:
+        return None
+    ids = {call.get("id") for call in messages[latest]["tool_calls"] if isinstance(call, dict)}
+    changed = False
+    out = list(messages)
+    for j in range(latest + 1, len(out)):
+        message = out[j]
+        content = message.get("content")
+        if (message.get("role") != "tool" or message.get("tool_call_id") not in ids
+                or not isinstance(content, str) or len(content) <= limit):
+            continue
+        try:
+            value = json.loads(content)
+        except ValueError:
+            value = None
+        if isinstance(value, dict) and isinstance(value.get("output"), str):
+            out[j] = {**message, "content": json.dumps({**value, "output": value["output"][:limit],
+                                                        "truncated": True})}
+        else:
+            out[j] = {**message, "content": content[:limit] + "\n…[result truncated to fit the route context]"}
+        changed = True
+    return out if changed else None
 
 
 def _shape(schema):
@@ -496,19 +563,23 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             options["tools"] = tools
         threshold = route.get("context_tokens")
         if (source is not None and isinstance(threshold, (int, float)) and not isinstance(threshold, bool)
-                and bound + (output or 0) > threshold):
+                and _window_size(bound, output) > threshold):
             before, before_count = bound, len(messages)
             messages = compact_research(messages, tool_requests)
             while True:
                 bound = sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64
                 if researching:
                     bound += len(json.dumps(tools).encode()) + 64
-                if bound + (output or 0) <= threshold:
+                if _window_size(bound, output) <= threshold:
                     break
                 trimmed = _drop_oldest_blurb_line(messages)
-                if trimmed is None:
+                if trimmed is not None:
+                    messages = trimmed
+                    continue
+                shrunk = _shrink_latest_round(messages)
+                if shrunk is None:
                     raise Refused("context threshold reached")
-                messages = trimmed
+                messages = shrunk
             if record:
                 # Compaction stays inside the run it serves: the step settles the same ledger run, and the
                 # repeated-waste report keys on failed runs only, so a compacted run is never called waste.
@@ -559,7 +630,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
                 or not isinstance(calls, list) or not 1 <= len(calls) <= 8):
             raise Refused("classification research requires structured inspect_source tool_calls; "
                           "no command from assistant text was executed. Check the model's tool-call template.")
-        messages = [*messages, msg]
+        messages = [*messages, _assistant_turn(msg)]
         for call in calls:
             cid = call.get("id")
             if not isinstance(cid, str) or not cid or cid in seen or call.get("type") != "function":

@@ -382,6 +382,60 @@ class ProfileTests(unittest.TestCase):
             written = json.loads(operator.read_text())
             self.assertEqual((written["soft_limit_usd"], written["hard_limit_usd"]), (20, 25))
 
+    def test_init_rerun_never_resizes_an_existing_ledger_pool(self):
+        """rerun-never-resizes-pool: a rerun on an existing ledger writes the
+        newly answered limits to operator.json but never resizes the pool the
+        first init created: `Ledger.create` stays inside the `db.exists()`
+        guard (project_config.py:477-481), so the pool (soft, hard) read back
+        via diwan.report equals the first-init snapshot. Guards the wrong
+        change of calling `Ledger.create` outside the guard, which raises on
+        an existing ledger instead of keeping the approved pool."""
+        import contextlib
+        import io
+        import tempfile
+        from unittest import mock
+
+        from diwan import report
+
+        from sofa.project_config import (DEFAULT_CLASSIFIER, DEFAULT_IMPLEMENTER,
+                                         DEFAULT_VERIFIER, initialize_config,
+                                         ledger_path)
+
+        gateway = "http://127.0.0.1:4123/v1"
+        inventory = {DEFAULT_IMPLEMENTER: {}, DEFAULT_VERIFIER: {}, DEFAULT_CLASSIFIER: {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo, home = root / "repo", root / "home"
+            repo.mkdir()
+            home.mkdir()
+
+            def init(answers):
+                with mock.patch.dict("os.environ", {"HOME": str(home),
+                                                    "XDG_STATE_HOME": str(home / "state")}), \
+                        mock.patch("sofa.project_config.shutil.which",
+                                   return_value="/usr/bin/opencode"), \
+                        mock.patch("sofa.project_config.model_inventory",
+                                   return_value=inventory), \
+                        mock.patch("sofa.project_config.prompt",
+                                   side_effect=answers):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        initialize_config(repo, "sofa")
+
+            init([gateway, DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER, DEFAULT_CLASSIFIER,
+                  "owner", "120", "15", "20", "25", "yes"])
+            self.assertTrue(ledger_path(repo).is_file())
+            first = report(ledger_path(repo))["pool"]
+            snapshot = (first["soft"], first["hard"])
+
+            init([gateway, DEFAULT_IMPLEMENTER, DEFAULT_VERIFIER, DEFAULT_CLASSIFIER,
+                  "owner", "120", "15", "50", "50", "yes"])
+            operator, = (home / "state").glob("sofa/projects/*/operator.json")
+            written = json.loads(operator.read_text())
+            self.assertEqual((written["soft_limit_usd"], written["hard_limit_usd"]),
+                             (50.0, 50.0))
+            after = report(ledger_path(repo))["pool"]
+            self.assertEqual((after["soft"], after["hard"]), snapshot)
+
     def test_chufu_workflow_customizes_the_default_by_reference(self):
         resolved = resolve_workflow(EXAMPLES / "chufu-intake.json")
         self.assertEqual(resolved["profile"], "mvp")
@@ -591,6 +645,44 @@ class ProfileTests(unittest.TestCase):
             with self.subTest(profile=profile):
                 with self.assertRaisesRegex(ValueError, "missing sofa project checks"):
                     project_check_commands(profile, "sofa")
+
+
+class ModelInventoryUrlGuardTests(unittest.TestCase):
+    """c7 guards: the local /models URL guard inside `model_inventory`.
+
+    The init cases mock `model_inventory` (tests/sofa/test_profile.py:53), so
+    no existing case runs the real guard. Pinned contract from the done
+    criteria: a bad base raises `ValueError` with the exact reviewed message;
+    a good base fetches `base.rstrip('/') + '/models'` via `local_json` and
+    returns the parsed id->row dict.
+    """
+
+    MESSAGE = ("use a local OpenAI-compatible HTTP URL with a port and /v1; "
+               "no credentials in the URL")
+
+    def test_bad_base_raises_with_the_reviewed_message(self):
+        from sofa.project_config import model_inventory
+        for base in ("https://127.0.0.1:4000/v1",
+                     "http://127.0.0.1:4000/v1?x=1",
+                     "http://127.0.0.1:4000/v1#frag",
+                     "http://user:pw@127.0.0.1:4000/v1",
+                     "http://example.com:4000/v1",
+                     "http://127.0.0.1:4000/v2",
+                     "http://127.0.0.1/v1",
+                     "http://127.0.0.1:4000"):
+            with self.subTest(base=base):
+                with self.assertRaises(ValueError) as ctx:
+                    model_inventory(base)
+                self.assertEqual(str(ctx.exception), self.MESSAGE)
+
+    def test_good_base_fetches_the_rstripped_v1_models_url(self):
+        from unittest import mock
+        from sofa.project_config import model_inventory
+        for base in ("http://127.0.0.1:4000/v1", "http://127.0.0.1:4000/v1/"):
+            with mock.patch("sofa.project_config.local_json",
+                            return_value=({"data": [{"id": "m1"}]}, None)) as fetch:
+                self.assertEqual(model_inventory(base), {"m1": {"id": "m1"}})
+                self.assertEqual(fetch.call_args[0][0], "http://127.0.0.1:4000/v1/models")
 
 
 if __name__ == "__main__":

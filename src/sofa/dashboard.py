@@ -523,10 +523,21 @@ def make_server(
 
 
 def serve(
-    snapshot: Mapping[str, Any], state_dir: Path | str | None = None
+    snapshot: Mapping[str, Any],
+    state_dir: Path | str | None = None,
+    port: int = 0,
 ) -> None:
-    """Print the dashboard URL and serve until Ctrl-C."""
-    server = make_server(snapshot, state_dir)
+    """Print the dashboard URL and serve until Ctrl-C.
+
+    An explicit port chooses the port and nothing else: the bind address stays
+    the loopback one make_server uses, so a chosen port cannot widen what the
+    dashboard exposes. Zero keeps the ephemeral bind.
+    """
+    server = (
+        make_server(snapshot, state_dir)
+        if port == 0
+        else _DashboardServer(("127.0.0.1", port), snapshot, state_dir)
+    )
     address = server.server_address
     host, port = str(address[0]), int(address[1])
     print(f"Sofa dashboard: http://{host}:{port}/ (Ctrl-C stops it)", flush=True)

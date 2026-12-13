@@ -19,7 +19,7 @@ from unittest import mock
 
 from diwan import Refused
 
-from sofa.gateway import _completion, compact_research
+from sofa.gateway import BYTES_PER_TOKEN, _completion, compact_research
 
 
 class LedgerStub:
@@ -156,6 +156,21 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual(1, len(tools))
         self.assertEqual(results[0]["body"], json.loads(tools[0]["content"]))
 
+    def test_a_carried_assistant_turn_drops_provider_reasoning(self):
+        # A provider returns chain-of-thought on the assistant message; it is an output-only field, so the loop
+        # keeps only role, content and tool_calls when it carries the turn into the next request. Re-sending it
+        # bloated every request and pushed long research past the route window.
+        turn = tool_round("c1")
+        turn["message"]["reasoning_content"] = "x" * 6000
+        turn["message"]["provider_specific_fields"] = {"reasoning": "x" * 6000}
+        original, ledger, gateway, events, route = self.prepare(2, 10 ** 9, [turn, final_round()])
+        self.start_step(original, ledger, gateway, events, route)
+        carried = [m for m in gateway.calls[1]["messages"] if m.get("role") == "assistant"]
+        self.assertEqual(1, len(carried))
+        self.assertNotIn("reasoning_content", carried[0])
+        self.assertNotIn("provider_specific_fields", carried[0])
+        self.assertIn("tool_calls", carried[0])
+
     def test_over_threshold_research_is_compacted_before_the_request(self):
         body = {"command": "echo sofa-guard-probe", "exit_status": 0,
                 "output": "sofa-guard-probe\n"}
@@ -163,14 +178,14 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] + 256 + 100
+            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
         with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
         self.assertEqual(4, len(gateway.calls))
         for request in ledger.requests:
-            self.assertLessEqual(request["bound"] + 256, context)
+            self.assertLessEqual(request["bound"] // BYTES_PER_TOKEN + 256, context)
         later = gateway.calls[2]["messages"]
         self.assertEqual(original[0], later[0])
         assistant = [m for m in later
@@ -191,21 +206,28 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertIn("sofa-guard-probe", blurb[0]["content"])
         self.assertIn(result["request"], blurb[0]["content"])
 
-    def test_post_compaction_over_threshold_refuses_before_the_next_request(self):
+    def test_post_compaction_over_threshold_shrinks_the_retained_round(self):
+        # When compaction still exceeds the route window, the oversized latest tool result is truncated so the
+        # request is admitted under the window; no request is ever sent over it, and the caller's message stays.
         small = {"command": "echo small", "exit_status": 0, "output": "small"}
         huge = {"command": "echo huge", "exit_status": 0, "output": "x" * 20000}
         with mock.patch("sofa.research.inspect", side_effect=[(small, False)] * 3):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] + 256 + 100
-        with mock.patch("sofa.research.inspect", side_effect=[(small, False), (huge, False)]):
+            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 2000
+        with mock.patch("sofa.research.inspect",
+                        side_effect=[(small, False), (huge, False), (small, True)]):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
-            with self.assertRaisesRegex(Refused, "context threshold reached"):
-                self.start_step(original, ledger, gateway, events, route)
-        self.assertEqual(2, len(gateway.calls))
-        self.assertEqual(2, len(ledger.requests))
+            self.start_step(original, ledger, gateway, events, route)
+        for request in ledger.requests:
+            self.assertLessEqual(request["bound"] // BYTES_PER_TOKEN + 256, context)
+        for call in gateway.calls:
+            self.assertEqual(original[0], call["messages"][0])
+        huge_round = [m for m in gateway.calls[2]["messages"] if m.get("role") == "tool"]
+        self.assertTrue(huge_round)
+        self.assertTrue(all(json.loads(m["content"])["truncated"] for m in huge_round))
 
     def test_protected_prompt_over_threshold_refuses_before_request(self):
         original, ledger, gateway, events, route = self.prepare(2, 100, [final_round()])
@@ -222,7 +244,7 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] + 256 + 100
+            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
         with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
@@ -333,7 +355,7 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] + 256 + 100
+            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
         with mock.patch("sofa.research.inspect",
                         side_effect=[(huge, False), (small, False), (small, False)]):
             original, ledger, gateway, events, route = self.prepare(
