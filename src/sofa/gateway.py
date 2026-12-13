@@ -21,6 +21,11 @@ from diwan import Refused, classifier_pin, zero_rate
 
 HEARTBEAT_SECONDS = 15
 
+# Tool-call markup a model may leak into its final text instead of using the structured tool_calls field: the
+# Claude-style <tool_call>/<invoke> wrappers and DeepSeek's native <|DSML|...|...> markers (whose bars are
+# sometimes the fullwidth U+FF5C). Detected so a leaked call is named for what it is, never executed.
+TOOL_MARKUP = re.compile(r"<[|\uff5c]\s*DSML|<tool_call|<tool_invoke|<invoke\b|<function=")
+
 
 class NotDispatched(RuntimeError):
     """A trusted adapter proved no inference took place. Only this permits fallback."""
@@ -357,6 +362,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
     from .research import INSPECT, MEMORY, SEARCH, inspect, memory_call, search
     tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else [])]
     researching = source is not None
+    corrective_left = 1   # one re-ask when a leaked tool call stands in for the final answer
     if researching:
         # A research step must keep a window to write the final answer; floor a binding that declares none.
         budget = max(0, deadline - time.monotonic())
@@ -455,6 +461,17 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
         if not researching:
             if choice.get("finish_reason") != "stop":
                 raise Refused("provider did not return a single complete response")
+            content = choice["message"].get("content")
+            if corrective_left and isinstance(content, str) and TOOL_MARKUP.search(content):
+                # The model wrote a tool call in plain text instead of the structured interface or the required
+                # JSON; nothing in that text was executed. A leaked call is a correctable formatting slip, not a
+                # wrong answer, so ask once more with the refusal named before failing the step.
+                corrective_left -= 1
+                messages = [*messages, {"role": "user", "content":
+                    "Your last reply put a tool call in plain text; it was NOT executed and is not the answer. "
+                    "Do not write tool-call markup. Return the final result now as one JSON object, or call "
+                    "inspect_source through the structured tool interface."}]
+                continue
             return request, tin, tout, choice["message"]
         research_left -= 1
         msg = choice["message"]

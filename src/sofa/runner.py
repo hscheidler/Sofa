@@ -11,7 +11,7 @@ from datetime import datetime
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
-from .gateway import BudgetExceeded, NotDispatched, bridge
+from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
 from .planning import planning_input, structured_text
 from .sandbox import CAPACITY_PROBE
@@ -301,10 +301,8 @@ def classification_schema(bundle):  # backwards-compatible name
     return answer_schema(bundle)
 
 
-# Tool-call markup a model may leak into its final text instead of using the structured tool_calls field: the
-# Claude-style <tool_call>/<invoke> wrappers and DeepSeek's native <|DSML|...|...|> markers (whose bars are
-# sometimes the fullwidth U+FF5C). Detected so the step reports "tool-call markup" rather than a JSON error.
-TOOL_MARKUP = re.compile(r"<[|\uff5c]\s*DSML|<tool_call|<tool_invoke|<invoke\b|<function=")
+# Tool-call markup detection (TOOL_MARKUP) is defined in gateway, next to the research loop that also refuses a
+# leaked call; `result` below uses it to name a markup reply rather than surface a bare JSON error.
 
 
 def result(text, bundle):

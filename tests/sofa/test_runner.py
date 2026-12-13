@@ -308,6 +308,34 @@ class AccountingTests(unittest.TestCase):
         self.ledger.published(run)
         return run, rid
 
+    def test_a_leaked_tool_call_in_the_final_answer_is_reasked_once(self):
+        # The planner sometimes writes <tool_call><invoke name="inspect_source">… as its final text instead of
+        # the required JSON; nothing in it runs. Ask once more with the refusal named rather than fail the step.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        run = self.ledger.admit([{**pin("define-done", routes=[route], iterations=6), "tokens": 100000}])
+        calls = []
+        replies = [
+            ("stop", {"content": '<tool_call><invoke name="inspect_source">'
+                                 '<parameter name="command">ls</parameter></invoke></tool_call>'}),
+            ("stop", {"content": '{"design": "ok"}'}),
+        ]
+
+        def infer(request, route, messages, cap, **kwargs):
+            calls.append([m["content"] for m in messages])
+            reason, msg = replies.pop(0)
+            return request, route, 1, 1, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        _request, _tin, _tout, reply = _completion(
+            self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Define done."}],
+            None, None, None, {}, time.monotonic() + 60, 0)
+        self.assertEqual(reply["content"], '{"design": "ok"}')
+        self.assertEqual(len(calls), 2)                     # the leaked call triggered exactly one corrective round
+        self.assertTrue(any("NOT executed" in text for text in calls[1]))
+        self.ledger.cancel(run, "end fixture")
+
     def test_shared_pool_selection_warning_pause_and_reset(self):
         self.spend("diagnostic-coverage", 60, 30)  # .12, leaves .10
         self.assertEqual(self.ledger.get(self.ledger.admit([
