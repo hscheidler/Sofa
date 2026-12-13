@@ -1,4 +1,6 @@
 """The classification model override: a local flat-rate classifier for the classification steps only."""
+import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -74,6 +76,43 @@ class StaticModelGatewayErrorTests(unittest.TestCase):
                     patch.object(project_planner, "local_json", side_effect=self._error(code)):
                 with self.assertRaises(NotDispatched):
                     model.infer("req", route, [{"role": "user", "content": "q"}], 10)
+
+
+class RetrospectiveAggregationTests(unittest.TestCase):
+    """A step that makes several metered runs records each run's retrospective, one JSON object per line."""
+
+    @staticmethod
+    def _row(step_log, run, retro):
+        return {"id": run, "trace": run, "item": "sofa-x", "step": "adversarial-review",
+                "pin": json.dumps({"step_log": str(step_log)}),
+                "output": json.dumps({"retrospective": retro})}
+
+    def test_each_run_of_a_step_appends_its_own_retrospective(self):
+        from sofa.project_planner import LocalTraces
+        with tempfile.TemporaryDirectory() as tmp:
+            step_log = Path(tmp) / "step-abc.jsonl"
+            step_log.write_text("", encoding="utf-8")
+            traces = LocalTraces(Path(tmp) / "private")
+            first, second = {"fit": "one", "notes": "first"}, {"fit": "two", "notes": "second"}
+            sidecar = step_log.with_suffix(".retro.jsonl")
+            traces.publish(self._row(step_log, "run-1", first), [])
+            traces.publish(self._row(step_log, "run-2", second), [])
+            self.assertEqual([json.loads(line) for line in sidecar.read_text().splitlines()], [first, second])
+            # A replay of the first run matches a line already present and adds nothing: the ledger already
+            # refuses a replayed run whose output changed, so the sidecar is an aggregate, not the guard.
+            traces.publish(self._row(step_log, "run-1", first), [])
+            self.assertEqual([json.loads(line) for line in sidecar.read_text().splitlines()], [first, second])
+
+    def test_a_single_run_step_keeps_the_one_object_sidecar(self):
+        from sofa.project_planner import LocalTraces
+        with tempfile.TemporaryDirectory() as tmp:
+            step_log = Path(tmp) / "step-def.jsonl"
+            step_log.write_text("", encoding="utf-8")
+            retro = {"fit": "one", "notes": "only"}
+            LocalTraces(Path(tmp) / "private").publish(self._row(step_log, "run-1", retro), [])
+            sidecar = step_log.with_suffix(".retro.jsonl")
+            self.assertEqual(json.loads(sidecar.read_text()), retro)
+            self.assertEqual(len(sidecar.read_text().splitlines()), 1)
 
 
 if __name__ == "__main__":
