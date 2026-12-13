@@ -71,7 +71,7 @@ class RecordingStore:
 
 
 class CountingLedger:
-    """The ledger's correction accounting: a round past the cap raises CorrectionLimit."""
+    """The ledger's correction accounting: a round past the cap raises CorrectionLimit, as its contract says."""
 
     def __init__(self, cap):
         self.cap = cap
@@ -79,8 +79,33 @@ class CountingLedger:
 
     def correction(self, item, round_, cap):
         self.calls.append((item, round_, cap))
-        if round_ > cap:
+        if int(round_) > cap:
             raise CorrectionLimit()
+
+
+class OrderingLedger:
+    """A ledger that cannot order the string round label against the integer cap, so every call raises
+    TypeError; this drives Delivery.correct's own cap fallback, the second arm of its ledger consult."""
+
+    def __init__(self):
+        self.calls = []
+
+    def correction(self, item, round_, cap):
+        self.calls.append((item, round_, cap))
+        if round_ > cap:  # str vs int: always TypeError, never CorrectionLimit
+            raise CorrectionLimit()
+
+
+class PermissiveLedger:
+    """A ledger whose own round accounting accepts a round delivery counts as past the cap (its counters are
+    behind after a recovery), so the consult returns normally and delivery's local comparison decides; the
+    durable entry must then name delivery as the decider, not the ledger that allowed."""
+
+    def __init__(self):
+        self.calls = []
+
+    def correction(self, item, round_, cap):
+        self.calls.append((item, round_, cap))
 
 
 class DeliveryCorrectionPolicy(unittest.TestCase):
@@ -122,3 +147,43 @@ class DeliveryCorrectionPolicy(unittest.TestCase):
                               if "sofa:q-failed-work" in (call.kwargs.get("add") or [])]
                     self.assertEqual(len(parked), 1)
                     self.assertEqual(persist.call_count, 3)
+                    self.assertEqual(m["delivery"]["history"][-1]["cap_source"], "ledger")
+
+    def test_typeerror_ledger_decides_locally_and_records_the_bypass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            delivery = self._delivery(tmp, 2)
+            delivery.ledger = OrderingLedger()
+            task = self._task(2, 0)
+            with mock.patch("sofa.delivery.persist"):
+                with mock.patch("sofa.delivery.cursor_labels", return_value=set()):
+                    Delivery.correct(delivery, task, "check-build", "unit failure")
+                    m = task["metadata"]["sofa"]
+                    self.assertEqual(m["next_step"], "implement")
+                    self.assertEqual(m["delivery"]["round"], 1)
+                    self.assertEqual(m["delivery"]["history"][-1]["cap_source"], "delivery")
+                    self.assertIn("TypeError", m["delivery"]["history"][-1]["ledger_error"])
+                    Delivery.correct(delivery, task, "check-build", "unit failure")
+                    self.assertEqual(m["delivery"]["round"], 2)
+                    Delivery.correct(delivery, task, "check-build", "unit failure")
+                    self.assertEqual(m["next_step"], "parked")
+                    self.assertIn("Correction limit 2", m["park_reason"])
+                    self.assertEqual(m["delivery"]["round"], 2)
+                    self.assertEqual(delivery.ledger.calls[-1], ("sofa-test-loop", "3", 2))
+
+    def test_ledger_that_allows_a_past_cap_round_does_not_get_the_park(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            delivery = self._delivery(tmp, 2)
+            delivery.ledger = PermissiveLedger()
+            task = self._task(2, 0)
+            with mock.patch("sofa.delivery.persist"):
+                with mock.patch("sofa.delivery.cursor_labels", return_value=set()):
+                    for _ in range(2):
+                        Delivery.correct(delivery, task, "check-build", "unit failure")
+                    m = task["metadata"]["sofa"]
+                    self.assertEqual(m["delivery"]["round"], 2)
+                    Delivery.correct(delivery, task, "check-build", "unit failure")
+                    self.assertEqual(m["next_step"], "parked")
+                    self.assertIn("Correction limit 2", m["park_reason"])
+                    self.assertEqual(m["delivery"]["round"], 2)
+                    self.assertEqual(delivery.ledger.calls[-1], ("sofa-test-loop", "3", 2))
+                    self.assertEqual(m["delivery"]["history"][-1]["cap_source"], "delivery")
