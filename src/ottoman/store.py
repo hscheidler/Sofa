@@ -56,16 +56,16 @@ def _dump_master(front, body):
     return f"{FRONT}\n{head}\n{FRONT}\n\n{body.strip()}\n"
 
 
-def _atomic_write(path, text):
+def _atomic_write_bytes(path, data):
     """Write a sibling temp file and rename over the target.
 
     The controller and the step workers are separate processes; a plain truncate-then-write lets a reader in
     another process catch a half-written file ("missing front matter") and abort the step. os.replace is atomic
-    within a directory."""
+    within a directory. Bytes are written, not text, so the caller can hash exactly what landed on disk."""
     handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            stream.write(text)
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
         os.replace(temp, path)
     except BaseException:
         try:
@@ -73,6 +73,17 @@ def _atomic_write(path, text):
         except OSError:
             pass
         raise
+
+
+def _atomic_write(path, text):
+    """Write text as UTF-8 and hand back the bytes written, so a caller can hash the file it just wrote."""
+    data = text.encode("utf-8")
+    _atomic_write_bytes(path, data)
+    return data
+
+
+def _sha256(data):
+    return hashlib.sha256(data).hexdigest()
 
 
 class Tracker:
@@ -127,11 +138,22 @@ class Tracker:
         return front, state, body
 
     def _write(self, iid, front, state, body, *, event=None):
-        _atomic_write(self._master_path(iid), _dump_master(front, body))
-        _atomic_write(self._state_path(iid), json.dumps(state, indent=2) + "\n")
+        # A foreign writer is exposed by these hashes, not prevented: the state file records the master hash it
+        # was written against, and each history line names both files as written. The state is written last, so
+        # its hash covers the master_sha256 it carries, and a crash between the two writes leaves a mismatch a
+        # hash-comparing reader can see. reconcile() does not compare these hashes yet; consuming them is later
+        # work. Callers keep their own state dict; a copy carries the hash.
+        master_bytes = _atomic_write(self._master_path(iid), _dump_master(front, body))
+        master_sha = _sha256(master_bytes)
+        state_bytes = _atomic_write(self._state_path(iid),
+                                    json.dumps({**state, "master_sha256": master_sha}, indent=2) + "\n")
         if event:
+            # **event is spread before the integrity fields, so an event key that happens to be named
+            # master_sha256 or state_sha256 cannot overwrite the hashes of the bytes just written.
+            line = {"at": _now(), "rev": state.get("rev"), **event, "master_sha256": master_sha,
+                    "state_sha256": _sha256(state_bytes)}
             with (self.history_dir / f"{iid}.jsonl").open("a", encoding="utf-8") as log:
-                log.write(json.dumps({"at": _now(), "rev": state.get("rev"), **event}) + "\n")
+                log.write(json.dumps(line) + "\n")
 
     def _record(self, front, state, body):
         return {**front, **state, "body": body}
