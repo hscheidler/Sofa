@@ -22,8 +22,9 @@ RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understa
                                 "design", "bisect-blame", "diagnostic-coverage", "assess-finding"}
 CAP = 16384
 # A task branch an item names, e.g. "Orphaned branch `sofa/task-sofa-9321de6d…`". A reconciliation item must diff
-# that branch against the revision, so the snapshot carries it when the item names one that still exists.
-TASK_BRANCH = re.compile(r"sofa/task-[0-9a-f]{32}")
+# that branch against the revision, so the snapshot carries it when the item names one that still exists. The
+# branch is `sofa/task-` + the task id (which itself starts with `sofa-`), so it is `sofa/task-sofa-<32 hex>`.
+TASK_BRANCH = re.compile(r"sofa/task-(?:sofa-)?[0-9a-f]{32}")
 INSPECT = {"type": "function", "function": {
     "name": "inspect_source",
     "description": "Run a read-only shell command in /source at the item's Git revision. "
@@ -64,8 +65,10 @@ MEMORY = {"type": "function", "function": {
     "description": "Read the project memory graph: notes that record durable facts this project keeps (its "
                    "architecture, the schemas of its components, conventions, past decisions). Read one note with "
                    "key=; list the notes that link to a key with link=. Each note lists its own `links` (peer "
-                   "keys), so start from a key you know and follow the links. Prefer a fact from memory over "
-                   "re-deriving it. Set then_answer when you have what you need; otherwise read again.",
+                   "keys). Start from an entry node and follow the links: architecture (how the system is shaped), "
+                   "project (guidelines and conventions), process (steps and queues), inventory (where files "
+                   "live). Prefer a fact from memory over re-deriving it. Set then_answer when you have what you "
+                   "need; otherwise read again.",
     "parameters": {"type": "object", "properties": {"key": {"type": "string"}, "link": {"type": "string"},
                    "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
                    "additionalProperties": False}}}
@@ -136,6 +139,47 @@ def check_sandbox():
                       f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")
 
 
+def research_carry(path, *, limit=6000, per_output=400):
+    """A compact digest of the source-inspection evidence one attempt gathered, read from its step log.
+
+    A research step that is killed at its deadline keeps no memory of what it inspected: the transcript is all
+    that survives. Recording the commands it ran and what they showed lets the next attempt of the same step
+    resume from that evidence instead of re-running every inspection from scratch. The digest keeps the most
+    recent `limit` characters (the newest evidence) and truncates each output."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    calls, lines = {}, []
+    for raw in text.splitlines():
+        if not raw.strip().startswith("{"):
+            continue
+        try:
+            event = json.loads(raw)
+        except ValueError:
+            continue
+        kind = event.get("event")
+        if kind == "provider.response":
+            for choice in (event.get("body") or {}).get("choices") or []:
+                for call in ((choice.get("message") or {}).get("tool_calls") or []):
+                    fn = call.get("function") or {}
+                    calls[call.get("id")] = (fn.get("name") or "inspect_source", fn.get("arguments") or "")
+        elif kind == "tool.result":
+            name, args = calls.get(event.get("tool_call_id"), ("inspect_source", ""))
+            try:
+                command = (json.loads(args) or {}).get("command")
+            except (TypeError, ValueError):
+                command = None
+            body = event.get("body")
+            output = body.get("output") if isinstance(body, dict) else body
+            clip = " ".join(str(output or "").split())
+            lines.append("- `%s` -> %s" % (command or name, clip[:per_output]))
+    if not lines:
+        return ""
+    digest = "\n".join(lines)
+    return digest[-limit:]
+
+
 def referenced_branches(checkout, text):
     """The `sofa/task-*` branches an item names that exist in the checkout.
 
@@ -167,12 +211,26 @@ def snapshot(tree, revision, refs=(), upstream=None):
         # A private repository holding only the commits reachable from the revision: no other branches, stashes,
         # unreachable objects, config, hooks or remotes. The shell mounts it read-only.
         subprocess.run(["git", "init", "-q", "--bare", "--template=", str(history)], env=env, check=True)
-        subprocess.run(["git", "--git-dir", gitdir, "pack-objects", "-q", "--revs", str(history/"objects/pack/pack")],
+        # A step must not read another work item. The tracker is committed to this repository, so the private
+        # history would carry it even though the checkout drops it, and `git show`/`git log -p` would surface
+        # another item's text. Pack the history with a sparse filter that omits the tracker blobs, so the
+        # tracker is unreachable from /git while the code history (trees, commit metadata, code blobs) stays.
+        sparse = subprocess.run(["git", "--git-dir", gitdir, "hash-object", "-w", "--stdin"],
+                                input=b"/*\n!/.sofa/issues/\n!/.sofa/history/\n", env=env, check=True,
+                                stdout=subprocess.PIPE).stdout.strip().decode()
+        subprocess.run(["git", "--git-dir", gitdir, "pack-objects", "-q", "--filter=sparse:oid=" + sparse,
+                        "--revs", str(history/"objects/pack/pack")],
                        input=(commit+"\n").encode(), env=env, check=True, stdout=subprocess.DEVNULL)
         git = ["git", "--git-dir", str(history), "--work-tree", str(source), "-c", "core.hooksPath=/dev/null"]
         subprocess.run([*git, "config", "core.bare", "false"], env=env, check=True)
         subprocess.run([*git, "update-ref", "--no-deref", "HEAD", commit], env=env, check=True)
         subprocess.run([*git, "read-tree", commit], env=env, check=True)
+        # The tracker lives in the repository itself (.sofa/issues, .sofa/history), so a whole-revision checkout
+        # exposes every other work item. A step is told which one item it is doing and must answer about that
+        # one; drop the tracker from the read-only snapshot so a source search cannot surface another item's
+        # text and derail the answer. The project's own configuration (.sofa/*.json) stays.
+        subprocess.run([*git, "rm", "-r", "-q", "--cached", "--ignore-unmatch",
+                        ".sofa/issues", ".sofa/history", ".sofa/attachments"], env=env, check=True)
         subprocess.run([*git, "checkout-index", "--all", "--index"], cwd=source, env=env, check=True)
         for name in refs:
             # The item names this branch: fetch it into the private repo so `git diff`/`log` can reach it. Only

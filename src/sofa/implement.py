@@ -20,13 +20,13 @@ from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
 from .delivery import check_verification
-from .gateway import NotDispatched, local_json
+from .gateway import NotDispatched, answer_problem, local_json
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
 from .project import serving
-from .project_config import ledger_path, load_workflow
-from .runner import bundle_for_step, reserve_classes, result
+from .project_config import DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow
+from .runner import answer_schema, bundle_for_step, reserve_classes, result
 
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
@@ -101,11 +101,14 @@ def safe_path(path):
     return path
 
 
-def apply_edits(files, edits, *, allow_new=True):
+def apply_edits(files, edits, *, allow_new=True, allow_ambiguous=False):
     """Apply the model's exact-substring edits to a {path: content} map and return the result.
 
     Pure: the caller supplies the current contents of the files the edits touch. An empty ``old`` creates a new
-    file; any other ``old`` must appear exactly once in the supplied content."""
+    file; any other ``old`` must appear exactly once in the supplied content — except a mutation
+    (``allow_ambiguous``), where ``old`` may repeat and every occurrence is replaced: a deliberate wrong change
+    is well defined for a token the source uses more than once, and the mutation proof still checks the guard
+    fails under it."""
     out = dict(files)
     for edit in edits:
         need(isinstance(edit, dict), "edit must be an object")
@@ -121,9 +124,10 @@ def apply_edits(files, edits, *, allow_new=True):
                 continue
             out[path] = new
         else:
-            need(out.get(path) is not None and out[path].count(old) == 1,
+            count = out[path].count(old) if out.get(path) is not None else 0
+            need(count >= 1 and (count == 1 or allow_ambiguous),
                  "edit preimage is missing or ambiguous: " + path)
-            out[path] = out[path].replace(old, new, 1)
+            out[path] = out[path].replace(old, new, -1 if allow_ambiguous else 1)
         need(not SECRET.search(new), "possible secret in model edit: " + path)
     return out
 
@@ -143,6 +147,42 @@ def touchpoint_path(raw):
     so spaces inside it (``Project Configuration/process.sofa.yaml``) survive."""
     value = re.split(r"\s+\(", str(raw).strip(), maxsplit=1)[0]
     return value.split(":", 1)[0].removeprefix("./").rstrip("/")
+
+
+CITATION_MAX = 40
+# A cited path is a token carrying a file extension and, where the criterion names one, its :line or :start-end
+# suffix. The suffix is captured here and cut by touchpoint_path, so a citation and a touchpoint that name the
+# same file resolve to the same {path: text} key.
+CITATION = re.compile(r"[A-Za-z0-9_./-]+\.(?:py|yaml|yml|md|json|toml|ini|cfg|txt|sql|sh|html|css|js)"
+                      r"(?::\d+(?:-\d+)?)?")
+
+
+def citation_paths(m):
+    """The file paths the done criteria and the design cite, sorted and bounded to 40.
+
+    A criterion's artifact often names a file that is no touchpoint (``src/sofa/decisions.py:27-37``); the
+    verifier cannot judge that criterion without the body (implement.py:774-775). The ``:line`` or
+    ``:start-end`` suffix is stripped with ``touchpoint_path`` so it never becomes part of the ``{path: text}``
+    key, a citation that climbs out of the tree or lives under ``.git`` is dropped rather than read, and the
+    set is capped and sorted so the same task always assembles the same context.
+    """
+    texts = [c.get(key) for c in m.get("done_criteria") or [] if isinstance(c, dict)
+             for key in ("artifact", "check", "expected")]
+    design = m.get("design")
+    if isinstance(design, str):
+        texts.append(design)
+    elif isinstance(design, dict):
+        texts += [v for v in design.values() if isinstance(v, str)]
+    found = set()
+    for value in texts:
+        if not isinstance(value, str):
+            continue
+        for token in CITATION.findall(value):
+            path = touchpoint_path(token)
+            parts = PurePosixPath(path).parts
+            if path and ".." not in parts and ".git" not in parts and not PurePosixPath(path).is_absolute():
+                found.add(path)
+    return sorted(found)[:CITATION_MAX]
 
 
 def line_excerpt(content, raw, limit=20):
@@ -250,19 +290,30 @@ def output_cap(route, m):
     return route["max_output_tokens"]
 
 
-def reproduction_verdict(new_cases, report):
+def reproduction_verdict(new_cases, report, edited_paths=()):
     """Judge one reproduction attempt from the executed checks: a trustworthy reproduction fails on the test
     that was just added. A test the runner never collected, or a suite that went red somewhere else, proves
-    nothing about the reported defect."""
+    nothing about the reported defect.
+
+    The new case is matched by name, and also by the module the edit added a test to: unittest reports a module
+    that does not import cleanly in the exploration pass as a ``_FailedTest`` placeholder, whose id carries the
+    module but not the case, so an exact name match would miss a real reproduction. The baseline was green
+    before the edit, so a red suite after adding a test to one of the edited modules is that test failing."""
     unit = next((c for c in report.get("checks", []) if str(c.get("name", "")).startswith("unit")), {})
     failures = set(unit.get("failures") or [])
     names = {str(case).split(".")[-1] for case in new_cases}
+    modules = {str(p)[:-3].replace("/", ".") for p in edited_paths if str(p).endswith(".py")}
+    added = [str(case) for case in new_cases if any(str(case).endswith(m) for m in modules)]
     if not new_cases:
         return "uncollected", "the test is not collected by the project's unittest runner"
-    if not report.get("passed") and not failures & names:
-        return "wrong-failure", "the checks are red but not on the new test"
     if failures & names:
         return "reproduced", "the new test fails: " + ", ".join(sorted(failures & names))
+    if not report.get("passed") and added and failures:
+        return "reproduced", "the added test module fails: " + ", ".join(sorted(failures)[:6])
+    if not report.get("passed"):
+        seen = ", ".join(sorted(new_cases))[:300] or "nothing"
+        red = ", ".join(sorted(failures)[:6]) or "nothing"
+        return "wrong-failure", f"the checks are red but not on the new test; inspected {seen}; failing {red}"
     return "green", "the new test passes on the current revision"
 
 
@@ -305,9 +356,9 @@ class Worker:
             model = text(op.get("verifier_model"), "verifier model")
             need(model != op["model"], "the verifier must differ from the implementer")
             rates = (op.get("verifier_input_usd_per_token", 0), op.get("verifier_output_usd_per_token", 0))
-            # A reasoning verifier spends most of its budget before the answer; give it more head-room than the
-            # implementer so a long deliberation cannot truncate the JSON the step must return.
-            output = op.get("verifier_output", op["output"])
+            # A reasoning verifier spends most of its budget before the answer; default it above the
+            # implementer's cap so a long deliberation cannot truncate the JSON the step must return.
+            output = op.get("verifier_output") or max(op["output"], DEFAULT_VERIFIER_OUTPUT_TOKENS)
         else:
             model, rates = op["model"], (op.get("input_usd_per_token", 0), op.get("output_usd_per_token", 0))
             output = op["output"]
@@ -354,7 +405,14 @@ class Worker:
                                  "new test file is intact, and the diff to judge is the implement commit, not "
                                  "the new test file. The runner computes the verdict from that diff and overrides "
                                  "your label, so return sensors-intact unless you are sure an existing acceptance "
-                                 "test was edited or deleted; never return out-of-scope here, scope is the review's.")
+                                 "test was edited or deleted; never return out-of-scope here, scope is the review's."
+                                 "\nA criterion that asks for a module green at a base revision is satisfied by "
+                                 "the recorded baseline check: the runner already executed the full suite at the "
+                                 "revision this change is based on (`baseline`, with its own revision and "
+                                 "result). Accept that baseline as the evidence and return pass — do not demand "
+                                 "a run at the exact commit the criterion names, since the base a branch is "
+                                 "built on may be newer than the commit the criterion cites. Call it unverifiable "
+                                 "only when no baseline is supplied at all.")
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
@@ -399,7 +457,8 @@ class Worker:
                                             self.op.get("verifier_output_usd_per_token", 0)))
         budget = classes[band["budget_class"]]
         pin = dict(item=task["id"], family=task["id"], step=step, process=process, routes=[route],
-                   tokens=budget["tokens"], iterations=band["max_iterations"], reserve_usd=budget["usd"],
+                   tokens=budget["tokens"], iterations=band["max_iterations"], allowance=1,
+                   reserve_usd=budget["usd"],
                    claim_actor=ACTOR, base=context.get("base"), priority=task["priority"],
                    perspective=perspective, step_log=str(self.path))
         run = self.ledger.admit([pin])
@@ -415,20 +474,56 @@ class Worker:
         messages = [{"role": "system", "content": SYSTEM}, {
             "role": "user", "content": bundle["prompt"] + "\nRevision-bound inputs:\n" + encode(context)}]
         bound = sum(len(m["content"].encode()) + 64 for m in messages) + 64
+        schema = answer_schema(bundle)
+        # A delivery turn's load-bearing keys are the step's own (edits, verdicts, guards, criteria) — the
+        # projection reads them — while the shared report blocks are tolerated missing (see _delivery_result).
+        # Require the step keys, so a reply that drops one is named and re-asked instead of crashing the
+        # projection with a KeyError.
+        own = list(STEP_KEYS.get(step, []))
+        if own:
+            schema = {**schema, "properties": {**schema.get("properties", {}), **{k: {} for k in own}},
+                      "required": own}
+        corrective_left = 1
         request = None
         try:
-            request = self.ledger.begin_request(run, route, bound, cap)
-            self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
-            receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
-            self.ledger.settle(request, receipt, actual, tin, tout)
-            need(isinstance(choices, list) and len(choices) == 1, "provider did not return a single complete response")
-            choice = choices[0]
-            need(choice.get("finish_reason") == "stop", "provider did not finish the answer (truncated or filtered)")
-            reply = choice.get("message") or {}
-            need(reply.get("role") == "assistant" and isinstance(reply.get("content"), str)
-                 and not reply.get("tool_calls") and not reply.get("function_call"),
-                 "provider did not return plain assistant text")
-            output = result(reply["content"], bundle)
+            while True:
+                request = self.ledger.begin_request(run, route, bound, cap)
+                self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
+                receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
+                self.ledger.settle(request, receipt, actual, tin, tout)
+                need(isinstance(choices, list) and len(choices) == 1,
+                     "provider did not return a single complete response")
+                choice = choices[0]
+                need(choice.get("finish_reason") == "stop",
+                     "provider did not finish the answer (truncated or filtered)")
+                reply = choice.get("message") or {}
+                text = reply.get("content") if reply.get("role") == "assistant" else None
+                # A leaked tool call, a wrong-shaped object, a rejected field, or an intermittent empty reply is a
+                # formatting slip the model can fix from the same context: name it and ask again once, rather than
+                # failing the step and parking.
+                if not isinstance(text, str) or reply.get("tool_calls") or reply.get("function_call"):
+                    content = text if isinstance(text, str) else ""
+                    problem = answer_problem("", schema) or "Return the whole answer again as one JSON object."
+                else:
+                    content = text
+                    problem = answer_problem(content, schema)
+                if problem is None:
+                    try:
+                        output = result(content, bundle)
+                    except ValueError as exc:
+                        problem = f"Your last reply was rejected: {exc}. Return the whole answer again."
+                # Every reply — including the one a re-ask produced — must satisfy the step's contract. A slip
+                # gets one re-ask; a slip that survives it fails cleanly here rather than crashing the projection
+                # later (which is how a dropped `criteria` used to surface as a KeyError).
+                if problem:
+                    if not corrective_left:
+                        raise Refused(problem)
+                    corrective_left -= 1
+                    messages = [*messages, {"role": "assistant", "content": content},
+                                {"role": "user", "content": problem}]
+                    bound = sum(len(m["content"].encode()) + 64 for m in messages) + 64
+                    continue
+                break
         except NotDispatched as exc:
             if request is not None and self._pending(request):
                 self.ledger.not_sent(request)
@@ -510,14 +605,15 @@ class Worker:
         tree = (m.get("impl") or {}).get("tree")
         return bool(tree) and Path(tree).is_dir()
 
-    def write(self, tree, edits):
+    def write(self, tree, edits, *, allow_ambiguous=False):
         existing = {}
         for edit in edits:
             path = safe_path(edit["path"])
             fp = tree / path
             if path not in existing:
                 existing[path] = fp.read_text(encoding="utf-8") if fp.is_file() and not fp.is_symlink() else None
-        updated = apply_edits({p: c for p, c in existing.items() if c is not None}, edits)
+        updated = apply_edits({p: c for p, c in existing.items() if c is not None}, edits,
+                              allow_ambiguous=allow_ambiguous)
         for path in {safe_path(e["path"]) for e in edits}:
             fp = tree / path
             fp.parent.mkdir(parents=True, exist_ok=True)
@@ -559,9 +655,11 @@ class Worker:
         fails. A guard that stays green under the wrong change is not a sensor, so this runs deterministically
         here rather than being asserted by a model. Returns one record per guard.
 
-        A guard whose case was red before implementation (a to-be-implemented acceptance test) is skipped: it
-        is proven by the feature passing it, not by a mutation, and its mutation was declared against the
-        pre-implementation code that implement rewrites — so re-proving it here only reports a stale preimage."""
+        A guard whose case was red before implementation (a to-be-implemented acceptance test) declares its
+        mutation against the pre-implementation code that implement rewrote, so that mutation may no longer
+        apply; a mutation that does not apply is expected and skipped (the feature passing the case proves it). A
+        mutation that still applies is proven as usual — the guard must go red — and its machine-readable record
+        is owed even for a case that was red before, or a reviewer cannot tell the guard is a real sensor."""
         impl = m.get("impl") or {}
         guards = impl.get("guards") or []
         if not guards:
@@ -569,8 +667,15 @@ class Worker:
         pending = {str(case).split(".")[-1] for case in impl.get("pending_guard_cases") or []}
         commands = self.p["project_checks"][self.p["project"]]["commands"]
         unit = [c for c in commands if c.get("expect") == "full-unfiltered-suite-passed"] or commands[-1:]
-        return [self.prove_guard(tree, g, unit) for g in guards
-                if str(g.get("case") or "").split(".")[-1] not in pending]
+        proofs = []
+        for guard in guards:
+            proof = self.prove_guard(tree, guard, unit)
+            stale = (str(guard.get("case") or "").split(".")[-1] in pending
+                     and proof.get("proof") == "fail" and "did not apply" in str(proof.get("detail")))
+            if stale:
+                continue
+            proofs.append(proof)
+        return proofs
 
     def prove_guard(self, tree, guard, unit):
         import uuid
@@ -588,7 +693,9 @@ class Worker:
             self.git(self.repo, "worktree", "add", "--quiet", "--detach", str(scratch),
                      self.git(tree, "rev-parse", "HEAD"))
             try:
-                self.write(scratch, [mutation])
+                # A mutation is a deliberate wrong change: an `old` the source uses more than once (e.g. an env
+                # var set on one line and read on another) is still well defined, so replace every occurrence.
+                self.write(scratch, [mutation], allow_ambiguous=True)
             except Refused as exc:
                 detail = "the declared mutation did not apply: " + str(exc)[:200]
                 hint = self.mutation_hint(tree, guard, mutation)
@@ -646,8 +753,11 @@ class Worker:
     def sources(self, tree, m):
         raw = set(m.get("touchpoints", [])) | set(m.get("source_paths", [])) | {
             g.get("path") for g in m.get("impl", {}).get("guards", []) if isinstance(g, dict) and g.get("path")}
+        # A cited criterion body joins the touchpoints, so a criterion naming a file outside the change's
+        # touchpoints is still judgeable; the citation set is capped at 40 and the walk is sorted, so the
+        # assembled context is deterministic.
         out = {}
-        for entry in raw:
+        for entry in sorted(raw | set(citation_paths(m)), key=str):
             path = self.normalize_touchpoint(entry)
             fp = tree / path
             if path and fp.is_file() and not fp.is_symlink():
@@ -683,18 +793,39 @@ class Worker:
             return ""
         return line_excerpt(content, (guard or {}).get("path") or path)
 
+    def merged_upstream(self, tree, base, head):
+        """The tip of the upstream a mid-flight merge brought in, or None.
+
+        A task that reaches merge, integrates main and then reworks carries main's commits on its branch; the
+        newest merge's second parent is the most recent upstream tip, and excluding it keeps main's own test
+        edits out of the integrity verdict. The second parent is read from the graph, so no branch name is
+        assumed."""
+        merges = self.git(tree, "rev-list", "--merges", base + ".." + head).split()
+        return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
-        are unknown so the model's label is left alone. The implement commit is diffed against the protection
-        commit: only new test files (and the task's own declared test touchpoints) is intact; an edit to any
-        other existing test is touched."""
+        are unknown so the model's label is left alone.
+
+        Only the implementation's own commits are judged: a task that merges main mid-flight would otherwise
+        show main's own test edits as "touched" and could never satisfy the verifier. New test files (and the
+        task's own declared test touchpoints) are intact; editing or deleting any other existing test is
+        touched. The final status per file is taken newest first."""
         if not base or not head:
             return None
         try:
-            statuses = self.git(tree, "diff", "--name-status", base, head, "--", "tests")
+            args = ["log", "--no-merges", "--name-status", "--pretty=format:", base + ".." + head]
+            if upstream := self.merged_upstream(tree, base, head):
+                args += ["--not", upstream]
+            log = self.git(tree, *args, "--", "tests")
         except Refused:
             return None
-        return integrity_verdict(statuses, declared)
+        statuses = {}
+        for line in log.splitlines():
+            parts = line.split("\t")
+            if len(parts) >= 2 and parts[0].strip():
+                statuses.setdefault(parts[-1].strip(), parts[0].strip())   # newest commit wins
+        return integrity_verdict("\n".join(f"{status}\t{path}" for path, status in statuses.items()), declared)
 
     def repo_files(self, tree):
         try:
@@ -743,7 +874,10 @@ class Worker:
         if step == "protect-tests":
             # The registered case names, so a guard references one that exists (or one the step itself adds)
             # instead of inventing a name the proof run cannot execute.
-            ctx["test_inventory"] = impl.get("test_inventory") or self.test_inventory(tree)
+            # Collected fresh, not from the cache: a pre-fix collection left _FailedTest placeholders that made a
+            # live case look unregistered, and the placeholder is a real signal (a module that cannot import yet)
+            # that the pending-guard check needs, so it is kept and the inventory is simply recollected.
+            ctx["test_inventory"] = self.test_inventory(tree)
             if impl.get("review_findings_to_address"):
                 # A review finding the implementer may not resolve (it needs a protected guard strengthened)
                 # is routed here; pass the findings so the guard is extended against the actual complaint.
@@ -774,6 +908,7 @@ class Worker:
         if step in ("protect-tests", "verify-done"):
             ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
         if step == "verify-done":
+            ctx["baseline"] = impl.get("baseline")
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
             ctx["test_inventory"] = impl.get("test_inventory", [])
         return ctx
@@ -797,6 +932,11 @@ class Worker:
                 impl = m.setdefault("impl", {})
                 report = self.run_checks(tree)
                 impl["last_check"] = report
+                if self.git(tree, "rev-parse", "HEAD") == (impl.get("base") or ""):
+                    # The first protection starts at the base revision, so this full-suite run IS the baseline.
+                    # Keep it as the evidence a "green at base" criterion is verified against: the later
+                    # check-build runs overwrite last_check, so it would otherwise be lost.
+                    impl["baseline"] = report
                 if not report["passed"]:
                     # A first protection must start from a green tree. A rework re-runs protection on a tree
                     # that already carries the verifier's earlier tests; a red guard there is the verifier's
@@ -821,7 +961,10 @@ class Worker:
                 # A failing case that the protection step added belongs to that step: the implementer may not
                 # edit a sensor, so send the correction there instead of burning its turns on a test it cannot fix.
                 failures = {name for check in report["checks"] for name in (check.get("failures") or [])}
-                routed = bool(failures & guard_cases(m))
+                # A guard that errors on its own definition (a NameError/SyntaxError in the guard code) is the
+                # protection step's bug; a guard that fails its assertion — or errors on missing production code
+                # — is a contract the implementer must satisfy by changing production, not a sensor to rewrite.
+                routed = bool(failures & guard_cases(m)) and self.broken_guard(report)
                 if not routed:
                     changed = self.changed_test_modules(tree, impl.get("base"))
                     routed = any(c.split(".")[0] in changed and c.split(".")[-1] in failures
@@ -1034,11 +1177,22 @@ class Worker:
         return limit if isinstance(limit, int) and limit > 0 else CORRECTION_DEFAULT
 
     def diagnostics(self, report):
+        """The actionable lines of the first failing check: the failing case and its assertion or diagnostic, so
+        a correction round can act on it instead of reading a bare traceback header."""
         for check in report.get("checks", []):
             if not check.get("passed"):
-                first = (check.get("diagnostics") or ["no diagnostic"])[0]
-                return f"{check['name']}: {first}"[:300]
+                lines = check.get("diagnostics") or ["no diagnostic"]
+                return (check["name"] + ": " + " | ".join(lines[:3]))[:400]
         return "no diagnostic"
+
+    @staticmethod
+    def broken_guard(report):
+        """Whether a failing check shows a guard whose own code is broken — a definition error — rather than a
+        contract the change must meet. A definition error is the protection step's to fix; an assertion the
+        implementer satisfies by changing production."""
+        joined = " ".join(line for check in report.get("checks", [])
+                          for line in (check.get("diagnostics") or []))
+        return bool(re.search(r"\b(NameError|SyntaxError|IndentationError|ImportError)\b", joined))
 
     def verification_failures(self, out):
         """An explicit, actionable summary of what verify-done did not pass — each non-pass criterion with its
@@ -1203,7 +1357,7 @@ class Worker:
         new_cases = sorted(set(self.test_inventory(tree)) - before_cases)
         after = self.run_checks(tree)
         impl["last_check"] = after
-        verdict, detail = reproduction_verdict(new_cases, after)
+        verdict, detail = reproduction_verdict(new_cases, after, [e.get("path") for e in edits])
         if verdict in ("uncollected", "wrong-failure"):
             return self.reproduce_problem(task, m, tree, before, run, output,
                                           detail + "; " + self.diagnostics(after))

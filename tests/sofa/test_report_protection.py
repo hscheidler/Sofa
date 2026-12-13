@@ -20,7 +20,6 @@ from sofa import project_config, report
 EXPECTED_PROVIDERS = {
     'deepseek/deepseek-v4.1-flash-1017': 'openrouter',
     'z-ai/glm-5.3-flash': 'openrouter',
-    'nvidia/nemotron-3-ultra-550b-a55b:free': 'openrouter',
 }
 
 # Unreadable catalog: the duplicate top-level key makes profile.load_yaml raise,

@@ -67,6 +67,16 @@ class EditTests(unittest.TestCase):
             apply_edits({}, [{"path": "a.py", "old": "", "new": "1"},
                              {"path": "a.py", "old": "", "new": "2"}])
 
+    def test_a_mutation_may_replace_every_occurrence(self):
+        # A deliberate wrong change is well defined for a token the source uses twice (an env var set on one
+        # line and read on another), so a mutation replaces every occurrence instead of being refused.
+        out = apply_edits({"a.py": 'k = "SOFA_MAX_WORKERS"\nenv.get("SOFA_MAX_WORKERS")\n'},
+                          [{"path": "a.py", "old": "SOFA_MAX_WORKERS", "new": "SOFA_MAX_WORKERS_UNREAD"}],
+                          allow_ambiguous=True)
+        self.assertEqual(out["a.py"].count("SOFA_MAX_WORKERS_UNREAD"), 2)
+        with self.assertRaises(Refused):                     # still refused when the token is absent
+            apply_edits({"a.py": "y\n"}, [{"path": "a.py", "old": "x", "new": "z"}], allow_ambiguous=True)
+
     def test_apply_edits_treats_a_re_declared_identical_file_as_a_noop(self):
         # A rework that echoes the same new guard file must not be refused; a different body still is.
         files = {"tests/a.py": "same\n"}
@@ -167,20 +177,33 @@ class CancelTests(unittest.TestCase):
 
 
 class ProveGuardsTests(unittest.TestCase):
-    def test_pending_guard_cases_are_not_mutation_proved(self):
-        # A guard that was red before implementation is proven by the feature passing it, not by a mutation
-        # declared against the code implement rewrites; proving it later only reports a stale preimage.
+    def test_a_pending_guard_is_proved_when_its_mutation_still_applies(self):
+        # A guard that was red before implementation declares its mutation against code implement rewrote. A
+        # mutation that no longer applies is skipped (the feature passing the case proves it), but one that STILL
+        # applies must be proven and recorded: a reviewer needs the machine-readable proof to see it is a sensor.
         w = worker()
         w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
             {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
         proved = []
-        w.prove_guard = lambda tree, g, unit: proved.append(g["case"]) or {"case": g["case"], "proof": "pass"}
-        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_pending"},
+
+        def fake(tree, g, unit):
+            proved.append(g["case"])
+            stale = g["case"].endswith("test_stale")
+            return {"case": g["case"], "proof": "fail" if stale else "pass",
+                    "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous"
+                    if stale else "the guard case failed under the mutation"}
+        w.prove_guard = fake
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_stale"},
+                                 {"case": "tests.t.Guard.test_applies"},
                                  {"case": "tests.t.Guard.test_green"}],
-                      "pending_guard_cases": ["test_pending"]}}
+                      "pending_guard_cases": ["test_stale", "test_applies"]}}
         out = w.prove_guards(".", m)
-        self.assertEqual(proved, ["tests.t.Guard.test_green"])
-        self.assertEqual(out, [{"case": "tests.t.Guard.test_green", "proof": "pass"}])
+        # every guard is attempted, including the pending ones; the stale pending guard is dropped, the rest keep
+        # their record.
+        self.assertEqual(proved, ["tests.t.Guard.test_stale", "tests.t.Guard.test_applies",
+                                  "tests.t.Guard.test_green"])
+        self.assertEqual([p["case"] for p in out],
+                         ["tests.t.Guard.test_applies", "tests.t.Guard.test_green"])
 
 
 class StepTests(unittest.TestCase):
@@ -205,6 +228,18 @@ class StepTests(unittest.TestCase):
         self.assertEqual(w.route("verify-done")["model"], OP["verifier_model"])
         self.assertEqual(w.route("verify-quality")["model"], OP["verifier_model"])
         self.assertEqual(w.route("verify-done")["input_usd_per_token"], OP["verifier_input_usd_per_token"])
+
+    def test_the_verifier_route_defaults_to_more_output_head_room_than_the_implementer(self):
+        # A reasoning verifier spends most of its completion budget before the answer, so the default verifier
+        # cap must exceed the implementer's or a long deliberation truncates the JSON the step returns.
+        w = worker()
+        self.assertEqual(w.route("implement")["max_output_tokens"], OP["output"])
+        self.assertGreater(w.route("protect-tests")["max_output_tokens"], OP["output"])
+
+    def test_an_explicit_verifier_output_wins_over_the_default(self):
+        w = worker()
+        w.op = dict(OP, verifier_output=200000)
+        self.assertEqual(w.route("verify-done")["max_output_tokens"], 200000)
 
     def test_route_requires_a_distinct_verifier(self):
         w = worker()
@@ -317,6 +352,17 @@ class StepTests(unittest.TestCase):
         # Red elsewhere (another case, or lint) is not a reproduction of this defect.
         self.assertEqual(reproduction_verdict(new, red_elsewhere)[0], "wrong-failure")
         self.assertEqual(reproduction_verdict(new, lint)[0], "wrong-failure")
+
+    def test_a_failed_module_placeholder_still_proves_the_reproduction(self):
+        # unittest reports a module that does not import in the exploration pass as a `_FailedTest` placeholder,
+        # whose id carries the module but not the case, so an exact name match misses it. The baseline was green
+        # and the edit added a test to tests/sofa/test_x.py, so a red suite is that test failing.
+        report = {"passed": False, "checks": [{"name": "unit-tests", "passed": False,
+                                               "failures": ["test_the_defect"], "counts": None}]}
+        placeholder = ["unittest.loader._FailedTest.tests.sofa.test_x"]
+        self.assertEqual(reproduction_verdict(placeholder, report, ["tests/sofa/test_x.py"])[0], "reproduced")
+        # Without the edited path the failing case cannot be attributed to the new test.
+        self.assertEqual(reproduction_verdict(placeholder, report)[0], "wrong-failure")
 
     def test_implement_refuses_edits_to_an_existing_file_outside_the_touchpoints(self):
         w, t = worker(), task("implement")
@@ -527,15 +573,19 @@ class IntegrityTests(unittest.TestCase):
             subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgSign=false",
                             "-C", str(tree), *args], check=True, capture_output=True)
 
-        def head():
-            return subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+        def capture(*args):
+            return subprocess.run(["git", "-C", str(tree), *args], check=True,
                                   capture_output=True, text=True).stdout.strip()
+
+        def head():
+            return capture("rev-parse", "HEAD")
 
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
             run("init", "-q")
             (tree / "tests").mkdir()
             (tree / "tests" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+            (tree / "tests" / "test_b.py").write_text("b = 1\n", encoding="utf-8")
             run("add", "-A")
             run("commit", "-qm", "protect")
             protection = head()
@@ -545,13 +595,33 @@ class IntegrityTests(unittest.TestCase):
             run("commit", "-qm", "implement")
             implement = head()
             self.assertEqual(worker().test_integrity(tree, protection, implement), "sensors-intact")
-            # The implement commit's own parent is an equivalent boundary when the protection head is unrecorded,
-            # so a mid-flight merge of main cannot masquerade as an edited sensor.
+            # The implement commit's own parent is an equivalent boundary when the protection head is unrecorded.
             self.assertEqual(worker().test_integrity(tree, implement + "^", implement), "sensors-intact")
+            # A mid-flight merge of an upstream that edited its own test file is not the implementation's edit:
+            # only the implementation's own commits are judged.
+            branch = capture("rev-parse", "--abbrev-ref", "HEAD")
+            run("checkout", "-q", "-b", "upstream", protection)   # diverge so the merge is a real merge commit
+            (tree / "tests" / "test_b.py").write_text("b = 2\n", encoding="utf-8")
+            run("add", "-A")
+            run("commit", "-qm", "upstream edit")
+            run("checkout", "-q", branch)
+            run("merge", "--no-edit", "upstream")
+            self.assertEqual(worker().test_integrity(tree, protection, head()), "sensors-intact")
             (tree / "tests" / "test_a.py").write_text("x = 3\n", encoding="utf-8")    # edit an existing sensor
             run("add", "-A")
             run("commit", "-qm", "rework")
-            self.assertEqual(worker().test_integrity(tree, implement, head()), "sensors-touched")
+            self.assertEqual(worker().test_integrity(tree, protection, head()), "sensors-touched")
+
+    def test_a_loader_placeholder_is_the_signal_a_pending_guard_needs(self):
+        # A module the change will create cannot import yet, so its case is absent from the inventory and the
+        # module shows as a _FailedTest placeholder. That placeholder is what pending_guard matches; dropping it
+        # (as an over-eager "clean the inventory" pass once did) refuses every guard for a not-yet-written module.
+        inventory = ["unittest.loader._FailedTest.tests.sofa.test_dashboard",
+                     "tests.sofa.test_storage.ShapeTests.test_records"]
+        w = worker()
+        self.assertFalse(w.known_case("tests.sofa.test_dashboard.BacklogTests.test_x", inventory))
+        self.assertTrue(w.pending_guard({"path": "tests/sofa/test_dashboard.py",
+                                         "case": "tests.sofa.test_dashboard.BacklogTests.test_x"}, inventory))
 
 
 class MutationHintTests(unittest.TestCase):
@@ -579,6 +649,84 @@ class MutationHintTests(unittest.TestCase):
             self.assertIn("2:       - name: lint", hint)
             self.assertIn("3:         cmd: python -m ruff check .", hint)
             self.assertEqual(worker().mutation_hint(tree, guard, {"path": "missing.py"}), "")
+
+
+class ModelTurnTests(unittest.TestCase):
+    def _run(self, step, replies):
+        """Drive model_turn(step) with scripted assistant contents; returns (prompts, model_turn(...))."""
+        from unittest import mock
+
+        import sofa.implement as impl
+        w = worker()
+        w.p["steps"] = {step: {"cost": w.bands[0]["name"]}}
+        prompts = []
+
+        class Gateway:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def health(self, route):
+                pass
+
+            def infer(self, request, route, messages, cap, **kw):
+                prompts.append(messages)
+                content = replies[min(len(prompts) - 1, len(replies) - 1)]
+                return "receipt", route, 1, 1, [{"finish_reason": "stop",
+                                                 "message": {"role": "assistant", "content": content}}]
+
+        class Ledger:
+            def admit(self, pins):
+                return "run-1"
+
+            def begin_request(self, run, route, bound, cap):
+                return "req-%d" % len(prompts)
+
+            def settle(self, *args):
+                pass
+
+            def get(self, run):
+                return {"state": "reserved"}
+
+            def cancel(self, run, reason):
+                pass
+
+        w.ledger = Ledger()
+        task = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
+        with mock.patch("sofa.project_planner.StaticModel", Gateway), \
+                mock.patch.object(impl, "bundle_for_step",
+                                  lambda *a, **k: {"prompt": "do the step", "step": step}):
+            return prompts, w.model_turn(task, step, {})
+
+    def test_an_empty_assistant_reply_is_reasked_once(self):
+        # An intermittent empty completion (finish_reason=stop, content=None) is a formatting slip: re-ask once
+        # in the same run instead of failing the step and parking it.
+        import json
+        prompts, (output, run) = self._run("protect-tests", [
+            None, json.dumps({"verdict": "protected", "guards": [], "evidence": "read the diff", "edits": []})])
+        self.assertEqual(2, len(prompts))
+        self.assertEqual("run-1", run)
+        self.assertEqual("assistant", prompts[1][-2]["role"])
+        self.assertTrue(prompts[1][-1]["content"].startswith("Your last reply"))
+        self.assertEqual("protected", output["verdict"])
+
+    def test_a_reply_missing_a_step_key_is_reasked_then_fails_clean(self):
+        # A delivery reply missing one of the step's own keys (criteria) is a slip: name it and re-ask; when the
+        # re-ask still drops it, fail with a clear refusal instead of a KeyError in the projection.
+        import json
+        with self.assertRaisesRegex(Refused, "criteria"):
+            self._run("verify-done", [json.dumps({"integrity": "sensors-intact"})])
+
+    def test_the_verify_done_context_carries_the_recorded_baseline(self):
+        # A criterion that asks a module be green at a base revision is verified against the baseline the runner
+        # already ran, so the verify-done context must carry it.
+        w = worker()
+        w.git = lambda tree, *args: "0" * 40
+        w.sources = lambda tree, m: {}
+        sofa = {"done_criteria": [], "impl": {"base": "a" * 40,
+                                              "baseline": {"passed": True, "revision": "b" * 40}}}
+        task = {"id": "sofa-1", "title": "t", "description": "d", "metadata": {"sofa": sofa}}
+        ctx = w.context(task, sofa, "verify-done", ".")
+        self.assertEqual(ctx["baseline"]["revision"], "b" * 40)
 
 
 if __name__ == "__main__":

@@ -9,9 +9,11 @@ model_list:
       input_cost_per_token: 0
       output_cost_per_token: 0
       # The local qwen host is slow and single-slot: one request at a time keeps each roundtrip short instead of
-      # several classify turns contending for the same model and each running to its deadline. Extras queue here.
-      # A hung upstream must not hold that single slot forever: cap the upstream call so the slot is released
-      # and the step fails with a timeout instead of wedging every later classification.
+      # several classify turns contending for the same model and each running to its deadline. LiteLLM does NOT
+      # queue an extra request — it refuses it with 429 — so Sofa holds the model unavailable for `request_timeout`
+      # after it kills a step mid-request, and the next claim waits for that lingering request instead of colliding
+      # with it. A hung upstream must not hold the single slot forever: cap the upstream call so the slot is
+      # released and the step fails with a timeout instead of wedging every later classification.
       max_parallel_requests: 1
       request_timeout: 600
     model_info:
@@ -52,18 +54,6 @@ model_list:
           max_price: {prompt: 0.04, completion: 0.08}  # USD per million tokens
     model_info:
       id: openrouter-z-ai-glm-5.3-flash
-
-  - model_name: nvidia/nemotron-3-ultra-550b-a55b:free
-    litellm_params:
-      model: openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
-      api_key: os.environ/OPENROUTER_API_KEY
-      max_parallel_requests: 1
-      extra_body:
-        provider:
-          allow_fallbacks: false
-          max_price: {prompt: 0, completion: 0}
-    model_info:
-      id: openrouter-nemotron-3-ultra-550b-a55b-free
 
 router_settings:
   num_retries: 0

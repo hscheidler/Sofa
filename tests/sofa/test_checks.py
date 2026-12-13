@@ -33,6 +33,38 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(diagnostics("\x1b[31msofa/x.py:3:1: E501 line too long\x1b[0m"), ["sofa/x.py:3:1: E501 line too long"])
         self.assertEqual(diagnostics("sofa/y.py:9: error: incompatible type"), ["sofa/y.py:9: error: incompatible type"])
 
+    def test_diagnostics_surface_the_assertion_not_the_traceback_header(self):
+        # A unittest failure's first actionable line is the FAIL/assertion, not the bare traceback header, so a
+        # correction round can act on it instead of reading "Traceback (most recent call last):".
+        output = ("F.\n" + "=" * 70 + "\n"
+                  "FAIL: test_help (tests.sofa.test_dashboard.DashboardCliTests)\n" + "-" * 70 + "\n"
+                  "Traceback (most recent call last):\n"
+                  '  File "x.py", line 1, in test_help\n'
+                  '    self.assertIn("read-only", text)\n'
+                  "AssertionError: 'read-only' not found in 'usage: sofa dashboard'\n" + "-" * 70 + "\n"
+                  "Ran 2 tests in 0.01s\n\nFAILED (failures=1)\n")
+        diags = diagnostics(output)
+        self.assertEqual(diags[0], "FAIL: test_help (tests.sofa.test_dashboard.DashboardCliTests)")
+        self.assertIn("AssertionError: 'read-only' not found", diags[1])
+        self.assertTrue(diags[-1].startswith("Traceback"), diags)   # the bare header sorts last
+
+    def test_diagnostics_surface_a_qualified_exception_without_an_error_suffix(self):
+        # Sofa's own exceptions are not all named *Error/*Exception: the last traceback line is the cause
+        # (diwan.HardLimit: budget-exhausted), and hiding it starves the correction round of the one line it
+        # must act on.
+        output = ("E\n" + "=" * 70 + "\n"
+                  "ERROR: test_x (tests.sofa.test_a.Fixture)\n" + "-" * 70 + "\n"
+                  "Traceback (most recent call last):\n"
+                  '  File "x.py", line 1, in test_x\n'
+                  "    first.admit([pin()])\n"
+                  "diwan.HardLimit: budget-exhausted; work remains queued\n" + "-" * 70 + "\n"
+                  "Ran 1 test in 0.0s\n\nFAILED (errors=1)\n")
+        diags = diagnostics(output)
+        self.assertEqual(diags[0], "ERROR: test_x (tests.sofa.test_a.Fixture)")
+        self.assertIn("diwan.HardLimit: budget-exhausted; work remains queued", diags)
+        # A lowercase `word: value` line is not an exception and must stay out.
+        self.assertEqual(diagnostics("models.default: value\n"), [])
+
     def test_a_failed_check_with_no_named_diagnostic_keeps_the_output(self):
         execute, _ = fake([(1, "invalid-syntax: Expected `:`, found `for`\n   --> sofa/storage.py:102:40\n"
                                "    |\nFound 1 error.\n")])

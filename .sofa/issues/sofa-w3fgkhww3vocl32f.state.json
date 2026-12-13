@@ -1,15 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-w3fgkhww3vocl32f",
-  "rev": 1,
+  "rev": 36,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-12T01:00:14Z",
+  "updated": "2026-12-13T07:59:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -18,7 +19,95 @@
         "path": "internal",
         "revision": "82c97b11c687b5b485384e76110a009194572079",
         "entry_sha256": "4f5d21b24b8e2e2451177c05561aad680cd692b6d65d3c96d09bb3442faa504b"
-      }
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "- grep `service_health` over /source/src, /source/tests, /source/docs, /source/config: zero hits. `git grep -l` at HEAD likewise none.\n- /source/src/sofa/project_config.py:144 GETs `base.rstrip(\"/\") + \"/models\"` via `local_json(..., 10)`. Reporter calls that bounded.\n- /source/src/sofa/chufu.py:50 same `/models` call. /source/src/sofa/project_planner.py:172 raises `InventoryUnavailable`. Contract \"no raising\" not met there.\n- Branch ref absent: `git branch -a` printed \"* (no branch)\", no refs. `git diff origin/sofa/task-sofa-6d84915c9fa8f7b876fbe4f54d38d894` failed \"ambiguous argument\".\n- `git log --all --grep '6d84915c'` no commits; `git log --all --grep 'service_health'` no commits. rev count 354.\n- HEAD 82c97b11c687b5b485384e76110a009194572079, subject \"Add the sofa workflow choice to sofa init\". No tracker record found in /source/docs.\n- Unknown: whether main already carries the helper; branch diff cannot be read.",
+      "step_runs": [
+        "1209d9648d634dcf9b3ca968455cf028",
+        "5a4cb6ca3df04535a71ffeb9d1fcb724",
+        "b33c6146efeb4cd09b8e245276976d21",
+        "92014c967cd74449bb8a756e5569d298",
+        "168c6a05b85b4e6c913fe35d890f3cb3",
+        "e96e17a21b984a05bbae843b87568066",
+        "b979e125c7fa40cfb4d01092faa05645"
+      ],
+      "last_step_run": "ccc3f1022a474ec8abc95cfff9f44827",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "next_step": "parked",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "- grep `service_health` /source/src /tests /docs /config: zero hits at HEAD 82c97b11.\n- `git rev-parse --verify origin/sofa/task-sofa-6d84915c...` fatal \"Needed a single revision\"; no branch ref.\n- `git log --all --grep 6d84915c` and `--grep service_health`: no commits.\n- `search_issues` for `/models` helper, health probe, `InventoryUnavailable`, `service_health`: zero matches.\n- Closest-by-wording candidates all cover other orphaned branches (once-per-poll test, report CLI, profile, failure class, TF-IDF memo, planning_order, recovery, bd/dolt, lint watchers, merge conflict, dashboard). None shares component or fix.\n- Same `/models` fetch exists (project_config.py:144, chufu.py:50) but no probe helper; not duplicate work.",
+        "compared": [
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-z3jmvabws5to4qsi"
+        ]
+      },
+      "problem": "No non-raising /models probe exists. Diagnostic code must catch many fault types itself. Reconstructed helper wanted: one bounded GET /models returns {ok,endpoint,error?,remedy} and never raises.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Sofa-own diagnostic enhancement. Existing code already GETs /models with 10s bound; item adds typed non-raising helper for same factory probe. No product boundary crossed. Branch absence = evidence gap, not scope conflict."
+      },
+      "design": "Add `service_health(base, *, headers=None, timeout=10)` to src/sofa/project_config.py:144 beside `model_inventory` (same URL guard at :139-143, same `local_json(base.rstrip('/') + '/models', ...)` fetch, 10 s bound). Returns dict `{ok, endpoint, error?, remedy}`; returns `ok: False` plus `error`/`remedy` on any fault; never raises. Reply shape mirrors controller health entries {ok, error} (controller.py:387-389). Unit test in new tests/sofa/test_service_health.py with fake opener like tests/sofa/test_gateway_local_json.py:34-51.",
+      "assessment": {
+        "basis": "- grep service_health zero hits src/tests/docs/config, confirmed (1209d run). - branch ref absent: rev-parse fatal, diff ambiguous, confirmed. - project_config.py:144 GET /models via local_json(...,10): bounded fetch present. - chufu.py:50 same /models call. - project_planner.py:172/175 raise InventoryUnavailable: 'no raising' not met there. - controller.py:380-395 health entries {ok,error}: reply-shape precedent. - tests/sofa/test_gateway_local_json.py:34-51 fake-opener pattern: test precedent. - operator answer binding: capability absent, implement on main.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- patch reverts cleanly, one file + new test, no data/migration/restore. - no coordinated restore, no on-disk format change.",
+        "scope_changes_cost": false,
+        "severity": "unknown",
+        "source_trust": "confirmed-in-code",
+        "value": "enhancement"
+      },
+      "decision": {
+        "id": "sofa-ttfchha2ejtvdtn5",
+        "run": "b6548f1a11e74041b53a289152aa2c96",
+        "owner": "vscode",
+        "question": "Supply the missing classification evidence: - grep service_health zero hits, src/tests/docs/config (confirmed by my check).\n- branch ref absent: git rev-parse fatal, git diff ambiguous argument (metadata claim, now confirmed).\n- git log --all --grep service_health, --grep 6d84915c: no commits; rev count 354; HEAD 82c97b11 confirmed.\n- project_config.py:144 GET /models via local_json(..., 10): bounded fetch exists.\n- chufu.py:50 same /models call.\n- project_planner.py:172/175 raise InventoryUnavailable: 'no raising' contract not met there.\n- controller.py:380-395 health entries {ok, error}: reply shape precedent.\n- tests/sofa/test_gateway_local_json.py:34-51 fake-opener pattern: test precedent exists.\n- severity criteria fit defects only; enhancement adds capability, no defect occurrence. Impact prospective-benefit + likelihood not-applicable, severity level unknown.",
+        "deadline": "2026-12-19T09:21:28+00:00",
+        "state": "approved",
+        "queue": "internal-enhancements",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Proceed on current main. The referenced branch is irrelevant: the capability (a bounded, non-raising GET /models probe) is absent from main. Implement service_health(base, *, headers=None, timeout=10) returning {ok, endpoint, error?, remedy} and never raising.",
+        "at": "2026-12-12T19:51:54.877427+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-ttfchha2ejtvdtn5",
+          "run": "b6548f1a11e74041b53a289152aa2c96",
+          "owner": "vscode",
+          "question": "Supply the missing classification evidence: - grep service_health zero hits, src/tests/docs/config (confirmed by my check).\n- branch ref absent: git rev-parse fatal, git diff ambiguous argument (metadata claim, now confirmed).\n- git log --all --grep service_health, --grep 6d84915c: no commits; rev count 354; HEAD 82c97b11 confirmed.\n- project_config.py:144 GET /models via local_json(..., 10): bounded fetch exists.\n- chufu.py:50 same /models call.\n- project_planner.py:172/175 raise InventoryUnavailable: 'no raising' contract not met there.\n- controller.py:380-395 health entries {ok, error}: reply shape precedent.\n- tests/sofa/test_gateway_local_json.py:34-51 fake-opener pattern: test precedent exists.\n- severity criteria fit defects only; enhancement adds capability, no defect occurrence. Impact prospective-benefit + likelihood not-applicable, severity level unknown.",
+          "deadline": "2026-12-19T09:21:28+00:00",
+          "state": "approved",
+          "queue": "internal-enhancements",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Proceed on current main. The referenced branch is irrelevant: the capability (a bounded, non-raising GET /models probe) is absent from main. Implement service_health(base, *, headers=None, timeout=10) returning {ok, endpoint, error?, remedy} and never raising.",
+          "at": "2026-12-12T19:51:54.877427+00:00"
+        }
+      ],
+      "operator_answer": "Proceed on current main. The referenced branch is irrelevant: the capability (a bounded, non-raising GET /models probe) is absent from main. Implement service_health(base, *, headers=None, timeout=10) returning {ok, endpoint, error?, remedy} and never raising.",
+      "research_carry": "- `sed -n '140,148p' /source/src/sofa/project_config.py; echo ---; sed -n '50,52p' /source/src/sofa/chufu.py; echo ---; sed -n '170,176p' /source/src/sofa/project_planner.py; echo ---; sed -n '380,395p' /source/src/sofa/controller.py; echo ---; sed -n '34,51p' /source/tests/sofa/test_gateway_local_json.py` -> if (u.scheme != \"http\" or u.hostname not in (\"host.docker.internal\", \"127.0.0.1\", \"localhost\", \"::1\") or not u.port or u.path.rstrip(\"/\") != \"/v1\" or u.query or u.fragment or u.username is not None or u.password is not None): raise ValueError(\"use a local OpenAI-compatible HTTP URL with a port and /v1; no credentials in the URL\") data, _ = local_json(base.rstrip(\"/\") + \"/models\", headers or {}, No",
+      "park_reason": "classification repeated an answered question without applying the answer: Supply the missing classification evidence: - grep service_health zero hits src/tests/docs/config, confirmed (1209d run). - branch ref absent: rev-parse fatal, diff ambiguous, confirmed. - project_config.py:144 GET /models via local_json(...,10): bounded fetch present. - chufu.py:50 same /models call. - project_planner.py:172/175 raise InventoryUnavailable: 'no raising' not met there. - controller.py:380-395 health entries {ok,error}: reply-shape precedent. - tests/sofa/test_gateway_local_json.py:34-51 fake-opener pattern: test precedent. - operator answer binding: capability absent, implement on main."
     }
-  }
+  },
+  "notes": "Sofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 3/3, held for inspection\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step interrupted: deadline exceeded; attempt 2/3, queued for retry"
 }

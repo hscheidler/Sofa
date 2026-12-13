@@ -35,14 +35,14 @@ def bindings():
 class ConfigTests(unittest.TestCase):
     def test_registered_models_must_be_distinct_installed_openrouter_aliases(self):
         from sofa.project_config import project_models
-        free = "nvidia/nemotron-3-ultra-550b-a55b:free"
+        free = "z-ai/glm-5.3-flash"
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             (repo/".sofa").mkdir()
             config = {"planner": "local", "providers": {"openrouter": [free]}}
             (repo/".sofa/models.json").write_text(json.dumps(config))
             self.assertEqual(project_models(repo, "models.json"), config)
-            for invalid in ([free, free], [free.removesuffix(":free")], ["strata"], {"api_key": "invalid"}):
+            for invalid in ([free, free], ["not-registered:free"], ["strata"], {"api_key": "invalid"}):
                 with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "distinct aliases"):
                     project_models(repo, {**config, "providers": {"openrouter": invalid}})
             paid = "deepseek/deepseek-v4.1-flash-1017"

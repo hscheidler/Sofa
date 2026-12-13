@@ -7,6 +7,8 @@ status: active
 source: []
 links:
 - architecture
+- project
+- process
 - component-controller
 - component-runner
 - component-planner

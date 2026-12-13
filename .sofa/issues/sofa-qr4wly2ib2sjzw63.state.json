@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-qr4wly2ib2sjzw63",
-  "rev": 1,
-  "status": "open",
+  "rev": 52,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-12T01:00:13Z",
-  "closed": null,
+  "updated": "2026-12-13T03:06:56Z",
+  "closed": {
+    "at": "2026-12-13T01:01:17Z",
+    "reason": "All 3 planned tasks completed (last sofa-a424953a486d36f8e8f5e8b72c6462ab)"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -18,7 +21,223 @@
         "path": "internal",
         "revision": "82c97b11c687b5b485384e76110a009194572079",
         "entry_sha256": "9ed893f9f81c5547e7c13fd50f90114af9ea2a7b672c77087b2fe383124554b1"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Item asks new capability, no defect observed. src/sofa/report.py:3 docstring says \"No dashboard yet\" and \"It never writes\". report.build exists at src/sofa/report.py:156, reads store.list, queue labels. Controller status at src/sofa/controller.py:518 returns active_steps, log, step_logs. Ledger db path at src/sofa/project_config.py:291, schema comment at src/sofa/project_gc.py:19. git-plain-files adapter at src/ottoman/store.py:1. Grep over src and tests found zero existing dashboard code or tests. Missing check: src/install/sofa has no status/dashboard entry wiring shown; grep returned nothing.",
+      "step_runs": [
+        "6ed23cd4fafc45b38de13371c34e5adc",
+        "c2b7f5090b9a4be6bf51081c74e6e747",
+        "d5eb866f630f4a7b9054a304abb8cbe4",
+        "e296269155fe441aa411bccc9a4bb47b",
+        "e7c6861cf1e841049c2548f12c66f99e",
+        "f8b901c85f5846839c7c2857b11f4927",
+        "76e901e88ec24b6d964399b791f340e1",
+        "f9402714061445f1b2281c82dcbc5212"
+      ],
+      "last_step_run": "32224d81372f4fe49acdacea68f3739c",
+      "process_version": "8ce5b5cafab33563ba9204cb7bea3c17514d3634f3afaa915019f1b4a04d2d91",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item asks new `sofa dashboard` UI: README no equivalent (src/sofa/report.py:3 says \"No dashboard yet\").\nExisting read paths only: `report.build` at src/sofa/report.py:156, `render` at :215; controller `status()` at src/sofa/controller.py:518 exposes active_steps/step_logs.\nGrep src/tests/docs for \"dashboard\" = 6 hits, all docstring prose, zero implementation or tests.\nNo history: `git log --all --grep=dashboard` empty; no `*dashboard*` file ever committed.\nCandidate sofa-fhenw7y652ek6pgs (report all-time core/CLI) is a subset read path, already on main: `sofa report` subparser at src/sofa/project.py:122. Related, not duplicate; dashboard serving/UI remains new work.\nOther candidates (merge-conflict route, installer bd/dolt, lint non-vacuity, planning_order, profile, dedupe memoize, service_health, failure class, recovery) unrelated components.",
+        "compared": [
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-z3jmvabws5to4qsi"
+        ]
+      },
+      "problem": "statement: Operators must read `sofa status`, `sofa report`, step transcripts and ledger by hand. Expected: one local read-only view of backlog-by-queue/step, active steps + transcripts, ledger spend/retries/failures, recent reports. Today: no such view.\nobserved_vs_expected: observed: `src/sofa/report.py:3` states `No dashboard yet`; CLI has only `report`, `status`, `launch`, `shutdown` (`src/sofa/project.py:122`, `:137`). No dashboard code or tests exist; grep found only docstring prose.\nobserved_vs_expected: expected: A `sofa dashboard` entry point that presents the four operator views from read-only sources.\nobserved_vs_expected: testable_gap: Invoking `sofa dashboard` yields the four views without writing tracker or ledger; today the command does not exist.\nscenario_class: Any operator of any project on the git-plain-files store (`src/ottoman/store.py:1`) with local ledger (`src/sofa/project_config.py:291`). Covers all reads of backlog, active steps, spend and reports, not one call site.\npath: CLI dispatch in `src/sofa/project.py:main` -> `report.build` (`src/sofa/report.py:156`) for queue/cost/failure counts; controller `status()` (`src/sofa/controller.py:518`) for active_steps + `step_log`; ledger read-only SQLite (`src/sofa/report.py:94`); step transcripts under `SOFA_STEP_LOG_DIR` (`src/sofa/controller.py:528`).\nfix_completeness: Requested edit is partial. Acceptance names only design + `sofa dashboard` backed by `report.build` and `status`. That leaves four gaps: (1) `report.build` emits aggregate counts, not backlog by queue *and step* (`src/sofa/report.py:164,177,184`); (2) `status` exists only while the controller runs (unix socket, `src/sofa/controller.py:811`), so a down controller has no active-step view; (3) no `recent reports` source was found (no dashboard/report artifacts grep); (4) serving mechanism unspecified. Treat as partial so design/classify see it.\ndeciding_questions: Reading A: dashboard is a terminal/text view. Reading B: a loopback HTTP page (precedent `http.server` in `src/sofa/gateway.py:13`). Decider: product owner; constraint 'no new network endpoints' suggests loopback-only or terminal.\ndeciding_questions: What are 'recent reports'? Saved report artifacts do not exist in the code. Reading A: synthesize from `report.build` + ledger at view time. Reading B: add persistence. Decider: owner; persistence would violate read-only-no-writes unless written outside the store.\ndeciding_questions: How should active steps render when the controller is stopped? Reading A: empty/`stopped`. Reading B: last-known from logs. Decider: owner or design step.\ncoverage: read: `src/sofa/report.py` docstring/build/render/ledger; `src/sofa/project.py` parser + report action; `src/sofa/controller.py` status/lifecycle/serve; `src/sofa/project_gc.py` ledger schema comment; `tests/sofa/test_report.py`; `README.md:60-175`; `pyproject.toml`; `src/sofa/gateway.py` HTTP precedent.\ncoverage: insufficient: No stored report artifacts anywhere; 'backlog by queue and step' schema is not defined; serving choice is a product decision. These need an answer before a full fix, not a code fact.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Dashboard is a stated product requirement (`docs/design/requirements.md:368`). This item implements one read-only local view over existing read paths; it does not redefine project scope (`docs/design/process-definition.md:87`). Requirements separately cover input queues (`:381`), work in progress (`:388`), inspector (`:396`) and completed work (`:403`). Absence today is confirmed: `src/sofa/report.py:3` says \"No dashboard yet\"; CLI has only `report` (`src/sofa/project.py:122`). No scope change needed."
+      },
+      "design": "done block absent on item. Reused assessed design block; added criteria, test plan and build commands. No field of `done` existed to extend, so this pass records a new `done` record.\n\ndesign: terminal view. `sofa dashboard [project] [--json]`. no server. no endpoint.\nmodule: new `src/sofa/dashboard.py`. pure `build(...)` returns dict. `render(data)` emits text through `report._table` (src/sofa/report.py:205).\nreuse shape: mirror `report.build`/`report.render` (src/sofa/report.py:156, :215). do not edit report.py.\nbacklog: one `store.list()` call. queue = label `sofa:q-<name>` (src/sofa/storage.py:88). step = label `sofa:next-<step>`; else `sofa:step-pending` (src/sofa/storage.py:94-96). fallback `metadata.sofa.next_step`. group and count, no new schema.\nactive: call `controller.request(repo, \"status\")` (src/sofa/controller.py:161). None on refused socket (src/sofa/controller.py:175). render `controller stopped`. active_steps carry `step_log` (src/sofa/controller.py:729), print absolute transcript path.\nledger: call `report._ledger` only, opens `?mode=ro` (src/sofa/report.py:97-101). spend = `requests.cost` pico-USD. done/failed = `runs.state`. failures = `runs.error_class` (src/diwan/__init__.py:96). retries = `sofa:retry:<process>:<step>` labels plus failed runs (src/sofa/planning.py:636-642).\nrecent reports: synthesized at view time. last N ledger runs plus `report.build` aggregates (src/sofa/report.py:156). nothing persisted. nothing written.\ncli: add `dashboard` subparser beside `report` (src/sofa/project.py:122). reuse `serving`, `state_dir(repo)/ledger.db`, same exception path as report (src/sofa/project.py:171-178).\nrejected alternative: loopback HTTP page, `http.server` precedent (src/sofa/gateway.py:13). reason: new local endpoint, bind/port/teardown, no socket harness.\nrejected alternative: persist report snapshots. reason: writes operator state, needs GC, contradicts read-only.\nrejected alternative: reuse `sofa status` verbatim (src/sofa/controller.py:518). reason: needs live controller; no backlog-by-step or ledger tables.\nboundaries: `report.build`/`report.render` signatures and output unchanged. `tests/sofa/test_report.py` stays green.\nboundaries: no write to `.sofa/issues`, tracker or ledger. ledger URI only `?mode=ro`.\nboundaries: no socket, bind or HTTP call added. `src/sofa/gateway.py` untouched.\nboundaries: init/import-chufu-todo/file/report/launch/shutdown/status keep behavior (src/sofa/project.py:105-155).\nboundaries: git-plain store through `store.list`/`ready` only (src/sofa/storage.py:80, :88).\nrisk: medium. new caller-visible CLI verb fails low boundary \"no public API change\". one component. tests added, not rewritten. rollback: delete dashboard.py, drop subparser.\nreproduction sensor: none. enhancement, absent-to-green tests instead. no defect failing test exists to reuse.\nunresolved: requirements.md:368 asks configurable graphs, alarms, drill-down. terminal slice omits them. owner decides slice scope.\nunresolved: \"recent reports\" synthesized, not persisted. owner may override.",
+      "assessment": {
+        "basis": "- class: enhancement, new capability, no defect observed.\n- cause label: none; class is not ktlo, so cause stays unset.\n- absence confirmed: /source/src/sofa/report.py:3 docstring \"No dashboard yet\".\n- absence confirmed: /source/src/sofa/project.py:108 subparser metavar `{init,import-chufu-todo,file,report,launch,shutdown,status}`, no `dashboard`; :122 add_parser(\"report\") only.\n- grep \"dashboard\" over /source/src,/source/tests,/source/docs: 6 hits, all prose (report.py:3, requirements.md:12,129,353,370, process-definition.md:38). Zero code or tests.\n- reuse confirmed: report.build /source/src/sofa/report.py:156; render :215; _table :203; _ledger read-only ?mode=ro :101.\n- controller status confirmed: request /source/src/sofa/controller.py:161, returns None on ConnectionRefused :176; status() :518 exposes active_steps, step_logs.\n- queue labels confirmed: /source/src/sofa/storage.py:88 `sofa:q-`+queue; planning.py:646 retry labels `sofa:retry:<process>:<step>`.\n- impact=prospective-benefit, likelihood=not-applicable: enhancement, so no defect measurement; severity=not-applicable, no matched pair.\n- risk=medium, boundary applied: new CLI verb is caller-visible surface; low boundary \"no public API change\" fails. One component, tests added not rewritten.\n- cost=m: 3 touchpoints (dashboard.py new, project.py:108/:122 parser, test_dashboard.py new), one component, CLI surface addition pushes past `s`.\n- priority rationale, one line per factor: impact \u2014 requirement documented (requirements.md:368 dashboard section), not a blocked workflow; cost \u2014 m, moderate, no delay pressure; risk \u2014 medium, adds no urgency. Class default normal, no override applies (not ktlo, not operations, not refactoring).\n- performance_only=false: this is a new reporting capability, not a claim existing workload runs faster.\n- scope_changes_cost=false: item scope check says in_scope true, dashboard is stated requirement, no scope redefinition.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "- Owner question: \"recent reports\" = synthesized from report.build at view time, or persisted? Item chose synthesized; persistence would need location outside store to keep read-only.\n- Open scope gap: requirements.md:368 asks configurable graphs, alarms, drill-down. Terminal-only first slice leaves those out. Owner decides slice scope.",
+        "reversibility": "readily-reversible",
+        "rollback": "- rollback action: delete new src/sofa/dashboard.py and drop `dashboard` subparser from project.py:108. - evidence: tracker/ledger never written (report.py:101 mode=ro); no migration, no data change. - residual: none; prior state of report.py:156/:215 untouched. - floor applied: readily-reversible does not reduce risk; medium stands.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "enhancement"
+      },
+      "done_criteria": [
+        {
+          "artifact": "pyproject.toml:9",
+          "check": "python -m ruff check .",
+          "expected": "exit 0; no new ruff diagnostic on dashboard.py or project.py",
+          "id": "C-lint",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml:18",
+          "check": "python -m mypy sofa",
+          "expected": "exit 0; no new mypy diagnostic",
+          "id": "C-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project.py:108",
+          "check": "PYTHONPATH=src python -m sofa.project dashboard --help",
+          "expected": "exit 0; argparse metavar lists dashboard; help names read-only view",
+          "id": "C-cli",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_dashboard.BacklogTests",
+          "expected": "queue counted from sofa:q- label; step counted from sofa:next- label; step-pending and metadata next_step fallback counted once; absent today (red/absent before change)",
+          "id": "C-backlog-grouping",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_dashboard.ActiveStepTests",
+          "expected": "mocked controller.request None renders `controller stopped`; no crash; absent today",
+          "id": "C-active-stopped",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:729",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_dashboard.ActiveStepTests",
+          "expected": "active_steps entry renders issue id and its absolute step_log path; absent today",
+          "id": "C-active-transcript",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/report.py:101",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_dashboard.ReadOnlyTests",
+          "expected": "ledger bytes and mtime unchanged after dashboard build; only ?mode=ro open; absent today",
+          "id": "C-ledger-readonly",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/diwan/__init__.py:96",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_dashboard.LedgerTests",
+          "expected": "spend from requests.cost/1e12; done and failed from runs.state; failures grouped by runs.error_class; retries counted from sofa:retry labels and failed runs; absent today",
+          "id": "C-ledger-figures",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/report.py:156",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_dashboard.RecentTests",
+          "expected": "last N ledger runs rendered; no file created under state_dir; absent today",
+          "id": "C-recent-view",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py",
+          "check": "TMPDIR=<writable> PYTHONPATH=src python -m unittest tests.sofa.test_report tests.sofa.test_report_render_parity",
+          "expected": "green before and after change; report.py:156 and :215 unchanged. Observed this run: not run, no writable temp dir (/tmp absent, /source read-only); state unknown, not green",
+          "id": "C-report-regression",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:323-325",
+          "check": "TMPDIR=<writable> python -m unittest discover -s tests -p 'test_*.py'",
+          "expected": "full unfiltered suite passes on candidate revision; no new diagnostic. Observed this run: not run, same temp-dir blocker",
+          "id": "C-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/dashboard.py",
+          "check": "diff property: grep -nE 'socket|http\\.server|bind\\(|urlopen|requests\\.' src/sofa/dashboard.py",
+          "expected": "no match; gateway.py absent from diff",
+          "id": "C-no-network",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/dashboard.py",
+          "check": "diff property: dashboard.py has no store.create/update/close, no sqlite open without mode=ro, no Path.write_text/write_bytes",
+          "expected": "no match; only store.list/ready and report._ledger reads",
+          "id": "C-readonly-diff",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C-backlog-grouping",
+            "C-no-network",
+            "C-readonly-diff"
+          ],
+          "depends_on": [],
+          "description": "New src/sofa/dashboard.py: pure build(store, ledger_path, log_dir, project) skeleton and render(data) using report._table. Read issues once via store.list(); queue = label sofa:q-<name> (src/sofa/storage.py:88); step = sofa:next-<step>, else sofa:step-pending (src/sofa/storage.py:94-96), fallback metadata.sofa.next_step; group and count once each, no new schema. New tests/sofa/test_dashboard.py BacklogTests with fake store.",
+          "key": "T1",
+          "title": "Dashboard core: backlog by queue and step",
+          "touchpoints": [
+            "src/sofa/dashboard.py",
+            "tests/sofa/test_dashboard.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C-active-stopped",
+            "C-active-transcript",
+            "C-ledger-readonly",
+            "C-ledger-figures",
+            "C-recent-view"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Extend dashboard.py build: call controller.request(repo,'status') (src/sofa/controller.py:161); None renders 'controller stopped' (src/sofa/controller.py:175); active_steps render issue id plus absolute step_log path (src/sofa/controller.py:729). Ledger via report._ledger only (?mode=ro, src/sofa/report.py:101): spend requests.cost pico-USD /1e12, done/failed runs.state, failures runs.error_class (src/diwan/__init__.py:96), retries from sofa:retry labels plus failed runs (src/sofa/planning.py:636-642). Recent = last N ledger runs, synthesized, nothing written. Extend test_dashboard.py ActiveStepTests, LedgerTests, ReadOnlyTests, RecentTests with mocks/tempdir.",
+          "key": "T2",
+          "title": "Active steps, ledger figures, recent reports",
+          "touchpoints": [
+            "src/sofa/dashboard.py",
+            "tests/sofa/test_dashboard.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C-cli",
+            "C-lint",
+            "C-types",
+            "C-report-regression",
+            "C-full-suite"
+          ],
+          "depends_on": [
+            "T2"
+          ],
+          "description": "Add 'dashboard' to subparser metavar (src/sofa/project.py:108) and actions.add_parser('dashboard') with project arg and --json beside report (src/sofa/project.py:122), calling dashboard.build/render under serving(), state_dir(repo)/ledger.db, same exception path (src/sofa/project.py:171-178). Add CLI help test. Run ruff, mypy, report regression, full suite.",
+          "key": "T3",
+          "title": "Wire sofa dashboard CLI and run gates",
+          "touchpoints": [
+            "src/sofa/project.py:108",
+            "src/sofa/project.py:122",
+            "src/sofa/project.py:171-178",
+            "tests/sofa/test_dashboard.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-0647d04d7047ca28177eb84db41c9902",
+        "sofa-05f337264b7a661446e1d8c668c4f4b6",
+        "sofa-a424953a486d36f8e8f5e8b72c6462ab"
+      ],
+      "duplicate_sources": {
+        "sofa-6vywtklyz3o7lj76": "Sofa has no UI; operators read `sofa status`, `sofa report` JSON, step transcripts and the ledger by hand. We want a real tool \u2014 a dashboard an operator can inspect and act from. The authority for what it must do is `docs/design/requirements.md` \u00a73 (Reporting and Dashboard) and \u00a73a\u2013\u00a73e. If the requirement is incomplete, contradictory or wrong, the design corrects it and records why.\n\n`docs/design/dashboard-design.md` is a rejected draft (PR #60): it reduced the tool to a read-only viewer and declared it \"never a control surface\", which contradicts \u00a73c. Replace it.\n\nReplace the dashboard-design.md."
       }
     }
-  }
+  },
+  "notes": "Sofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step enhancement.plan-tasks exited 1; attempt 1/3, queued for retry"
 }

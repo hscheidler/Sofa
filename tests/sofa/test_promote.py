@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from sofa.promote import FINDING_KEYS, Promoter, refusal_body
+from sofa.promote import FINDING_KEYS, Promoter, finding_status, merge_refusal_transient, refusal_body
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
           input_usd_per_token=2e-8, output_usd_per_token=2e-7, verifier_input_usd_per_token=4e-8,
@@ -274,6 +274,60 @@ class WorkItemTests(unittest.TestCase):
         store = FakeStore({"sofa-1": {"id": "sofa-1", "status": "open", "metadata": {"sofa": {}}}})
         self.assertIsNone(promoter(store).complete_parent({"id": "t1"}, {"parent": "sofa-1"}))
         self.assertEqual(store.calls, [])
+
+
+class MergeRefusalTests(unittest.TestCase):
+    def test_a_busy_forge_refusal_is_transient_not_a_conflict(self):
+        # Codeberg answered HTTP 405 with "Please try again later" while a pull request was momentarily
+        # unavailable; treating that as a conflict reworked the implementation for no reason.
+        busy = '{"message":"Please try again later","url":"https://codeberg.org/api/swagger"}'
+        self.assertTrue(merge_refusal_transient(405, busy))
+        self.assertTrue(merge_refusal_transient(502, ""))
+        self.assertTrue(merge_refusal_transient(503, "Service Unavailable"))
+        self.assertTrue(merge_refusal_transient(429, ""))
+
+    def test_a_genuine_non_mergeable_refusal_is_not_transient(self):
+        # A real conflict or a red required check must still route to rework.
+        self.assertFalse(merge_refusal_transient(405, '{"message":"Merge conflict"}'))
+        self.assertFalse(merge_refusal_transient(423, '{"message":"Not mergeable"}'))
+        self.assertFalse(merge_refusal_transient(404, "Not Found"))
+
+
+class FindingStatusTests(unittest.TestCase):
+    def test_an_explicit_status_wins(self):
+        self.assertEqual(finding_status({"status": "addressed", "owner": "vscode"}), "addressed")
+        self.assertEqual(finding_status({"status": "follow-up", "owner": "vscode"}), "follow-up")
+        self.assertEqual(finding_status({"status": "open", "owner": "fix applied in head"}), "open")
+
+    def test_the_owner_markers_derive_a_status_when_the_field_is_absent(self):
+        self.assertEqual(finding_status({"owner": "implementer of task X (fix applied in head)"}), "addressed")
+        self.assertEqual(finding_status({"owner": "closed by the implementer; closure verified"}), "addressed")
+        self.assertEqual(finding_status({"owner": "follow-up item for the gateway owner; not merge-blocking"}),
+                         "addressed")
+        self.assertEqual(finding_status({"owner": "implementer of task X (implement step)"}), "open")
+        self.assertEqual(finding_status({}), "open")
+
+
+class AddressedFindingTests(unittest.TestCase):
+    def test_an_all_addressed_round_accepts_even_with_major_severities(self):
+        # LGTM verdicts whose in-scope findings are all already fixed force no rework: the count is not work.
+        f = {**finding("major"), "status": "addressed"}
+        self.assertEqual(promoter().decide({"p": report("LGTM", [f])}, ["p"])[0], "accept")
+
+    def test_the_owner_text_marks_a_finding_addressed_without_a_status_field(self):
+        f = {**finding("major"), "owner": "implementer (fix applied in head)"}
+        self.assertEqual(promoter().decide({"p": report("LGTM", [f])}, ["p"])[0], "accept")
+
+    def test_one_open_finding_still_reworks(self):
+        f = {**finding("major"), "status": "open"}
+        self.assertEqual(promoter().decide({"p": report("LGTM", [f])}, ["p"])[0], "rework")
+
+    def test_review_convergence_compares_the_open_set_not_all_findings(self):
+        # The previous round reported three findings but only one was open; the new open set of two has grown.
+        previous = {"decision": "rework", "open": {"a": finding("major")},
+                    "findings": {"a": finding("major"), "b": finding("minor"), "c": finding("minor")}}
+        reason, _ = Promoter.review_convergence(previous, {"a": finding("major"), "b": finding("minor")})
+        self.assertIn("grew from 1 to 2", reason)
 
 
 if __name__ == "__main__":

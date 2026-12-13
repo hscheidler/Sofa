@@ -1,0 +1,693 @@
+{
+  "schema": 1,
+  "id": "sofa-7145a580da365466dbfaac6efb201142",
+  "rev": 27,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-7145a580da365466dbfaac6efb201142",
+    "sofa:deferred:implement.protect-tests:1",
+    "sofa:retry:validate-and-merge.merge:1"
+  ],
+  "updated": "2026-12-13T06:18:58Z",
+  "closed": {
+    "at": "2026-12-13T06:18:58Z",
+    "reason": "Merged pull request #81: Pin that a rerun never resizes an existing ledger pool"
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "7b271d6080364b01b4378d25104bbf2a",
+      "parent": "sofa-co5m7v7pdqeqwmwv",
+      "base": "4a05826f0ef8bee8a2cc983f1d901fddfbca6106",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "src/sofa/project_config.py:478-481 guard, Ledger.create(db,1,1) fresh pool 1/1. operator.json write :484-486 unconditional soft/hard. tests/sofa/test_profile.py c1(:38-77) fresh init only, asserts operator.json. c3(:154-205) rerun carried 20/25, asserts operator.json only, no pool read. src/diwan/__init__.py:219 SELECT pool. PR #62 branch absent (git branch shows no branch), comment claim unverified.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "unknown",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "operator.json-vs-pool divergence acceptable? belongs to sofa-qtejj6bf4rnsen2a / sofa-rishqutmfcvxpjmg. comment claim 'existing pool keeps limits' unverified at revision.",
+        "reversibility": "readily-reversible",
+        "rollback": "['test added, delete/revert, no migration', 'pool unchanged on rerun, guard skips create', 'src/sofa/project_config.py:478-481']",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "sensor pins rerun never resizes existing pool"
+      },
+      "pool": "chufu",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_profile.py (new test; absent at HEAD, grep 'pool' in test_profile.py returned no hits)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool -v",
+          "expected": "PASS: after second initialize_config answering 50/50, operator.json has soft_limit_usd=50.0 hard_limit_usd=50.0 and diwan.report(ledger_path(repo))['pool'] soft/hard equal snapshot from first init",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:478-481 (mutation only, reverted)",
+          "check": "temporarily move `Ledger.create(db, 1, 1)` outside `if not db.exists():` (src/sofa/project_config.py:478-481), rerun c1, revert",
+          "expected": "c1 FAILS: pool resized on rerun; proves sensor guards the guard",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:323-324",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit 0, no new diagnostic",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:325",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full unfiltered suite passes, no new failure",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff 4a05826..HEAD",
+          "check": "git diff --stat against revision 4a05826",
+          "expected": "only tests/sofa/test_profile.py changed; no src/sofa/project_config.py edit",
+          "id": "c5",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py:38-205",
+          "check": "diff review of c1/c2/c3 assertions in tests/sofa/test_profile.py:38-205",
+          "expected": "existing assertions byte-identical; no test edited to fit a fix",
+          "id": "c6",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-co5m7v7pdqeqwmwv",
+          "parent-child"
+        ],
+        [
+          "sofa-78ce197c938589dd50f720c31cc35458",
+          "validates"
+        ],
+        [
+          "sofa-70dd190a1a6d1f9548d6f2ddf3cf7ded",
+          "validates"
+        ],
+        [
+          "sofa-01414abe85a0adc16d139f59ab11a32e",
+          "validates"
+        ],
+        [
+          "sofa-d4b371fd11b5f003abdbcb95fb40e000",
+          "validates"
+        ],
+        [
+          "sofa-303c321525612a0a62a76bdb86eee393",
+          "validates"
+        ],
+        [
+          "sofa-146741fdc45e86aaf74cf1156bd9aa4a",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_profile.py:154 (insert beside c3)",
+        "tests/sofa/test_profile.py:79-150 (c2 harness pattern)",
+        "src/sofa/project_config.py:477-481 (read: db.exists guard, Ledger.create(db,1,1))",
+        "src/sofa/project_config.py:484-486 (read: unconditional operator.json soft/hard write)",
+        "src/sofa/project_config.py:338-350 (read: limit() positive typed answer)",
+        "src/sofa/project_config.py:48-50 (read: ledger_path -> .sofa/ledger.db)",
+        "src/diwan/__init__.py:607-618 (read: report()['pool'] from SELECT * FROM pool)"
+      ],
+      "next_step": "closed-successful",
+      "released_by": "7b271d6080364b01b4378d25104bbf2a",
+      "approval_required": false,
+      "impl": {
+        "base": "5b0d93d844b531a456428a41680169cd14e8d656",
+        "branch": "sofa/task-sofa-7145a580da365466dbfaac6efb201142",
+        "head": "3a6ed629cc7a69875a9b4e4a5204d7bc68b24430",
+        "candidate_ids": [
+          "sofa-193cbe48382f64d86911f0d8830ddf6a",
+          "sofa-27e640d214af4ce56597bee237e418a0",
+          "sofa-29af3c5728bb365e4ac55d7f75fdb024",
+          "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+          "sofa-312847e32ce2f7e590bc03c8071bd684",
+          "sofa-36d24ddeb8d595da6d00c638df24378b",
+          "sofa-3a98cb9d725edb53fc1c645a8cd1414a",
+          "sofa-474c2007f036a21577cee4e8b0b70c84",
+          "sofa-53377801dd951c86fb47fce5fe0206c7",
+          "sofa-540ffc524d2aba7290710e2f121a5624",
+          "sofa-61727efde937f621b4e76576e2931f42",
+          "sofa-6b373fc72f93d46b19d9d59fc611a05b",
+          "sofa-8e6e8b76b64e31f5df494cad387b945b",
+          "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
+          "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
+          "sofa-e48e6b7bd921b94bf9bfe661f17cc167",
+          "sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
+          "sofa-ef18a0fb01660909b7d97c903fa1aa70",
+          "sofa-f96931d7fb588130bfb18ee4894a78d2",
+          "sofa-lfjry7uphwe36mra"
+        ],
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 542,
+                "passed": 542
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "protection_head": "2c29df2916e85033db407c62b1abd6e2c56359fe",
+        "test_inventory": [
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
+          "tests.install.test_install.InstallTests.test_declared_modules_match_the_tree",
+          "tests.install.test_install.InstallTests.test_documented_install_contract_is_pinned",
+          "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+          "tests.install.test_install.InstallTests.test_installed_launcher_from_source_is_lf",
+          "tests.install.test_install.InstallTests.test_launcher_still_runs",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_import_fails_closed",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_metadata_fails_closed",
+          "tests.install.test_install.InstallTests.test_vendored_set_round_trips",
+          "unittest.loader._FailedTest.tests.ottoman.test_store",
+          "unittest.loader._FailedTest.tests.sofa.test_candidate_checks",
+          "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+          "tests.sofa.test_checks.CheckTests.test_a_failed_check_with_no_named_diagnostic_keeps_the_output",
+          "tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass",
+          "tests.sofa.test_checks.CheckTests.test_counts_reads_the_unittest_summary",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_ignore_ansi_and_read_ruff_and_mypy",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_a_qualified_exception_without_an_error_suffix",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header",
+          "tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names",
+          "tests.sofa.test_chufu_init_budget_guard.ChufuInitBudgetGuard.test_invalid_init_still_fails_on_step_timeout_and_keeps_the_operator_anchor",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_concurrency",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_cursors",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_deferrals",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_ledger_gate",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_lifecycle",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_retry",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_slot",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_tick",
+          "unittest.loader._FailedTest.tests.sofa.test_dashboard",
+          "tests.sofa.test_dashboard_cli_guard_pins.DashboardCliGuardPins.test_the_dashboard_cli_sensor_set_is_intact",
+          "tests.sofa.test_dashboard_design_guard.DashboardDesignDocGuardTest.test_c1_design_doc_contract",
+          "tests.sofa.test_dashboard_design_needles_guard.DashboardDesignNeedlesGuardTest.test_c1_design_doc_unpinned_needles",
+          "unittest.loader._FailedTest.tests.sofa.test_decisions",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery",
+          "unittest.loader._FailedTest.tests.sofa.test_duplicate_chain",
+          "unittest.loader._FailedTest.tests.sofa.test_experiment",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_documented_signals_are_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_does_not_open_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_even_when_the_transcript_disagrees",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_on_the_text_that_is_recorded",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_with_unreadable_transcript_is_classified_on_its_own_text",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_transient_error_without_a_transcript_is_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_values_win_over_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_incidental_429_in_fatal_text_is_not_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_module_contract_is_pinned_directly",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_oversized_unterminated_line_is_skipped_without_aborting_retirement",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_pre_column_ledger_migrates_and_doubly_migrated_ledger_opens",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_reason_only_retirement_records_interrupted_with_a_nonblank_error",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_without_worker_error_records_interrupted",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_transcript_is_classified_transient_and_fails_run",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_written_content_cannot_abort_retirement",
+          "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_admin",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_context",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_local_json",
+          "unittest.loader._FailedTest.tests.sofa.test_implement",
+          "unittest.loader._FailedTest.tests.sofa.test_intake",
+          "tests.sofa.test_intake_contract.TestCheckoutSubdirectorySemantics.test_checkout_may_be_a_subdirectory_of_a_git_work_tree",
+          "tests.sofa.test_intake_contract.TestIntakeBlockedChannel.test_blocked_failure_exits_nonzero_with_intake_blocked_prefix",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_configured_checkout_is_accepted",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_mismatch_names_configured_and_actual",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_without_layout_the_b_tree_checkout_is_required",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_default_sandbox_keeps_revision_and_capacity",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_defaults_stay_byte_identical_without_layout",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_layout_drives_checkout_workdir_path_and_mount",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_mount_check_uses_configured_destination_and_volume",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+          "unittest.loader._FailedTest.tests.sofa.test_memory_graph",
+          "unittest.loader._FailedTest.tests.sofa.test_model_timing",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_main_table_pins_the_sofa_scan",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_no_suppression_keys_in_mypy_tables",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_sofa_yaml_import_lines_are_untouched",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_yaml_missing_imports_stay_scoped_to_the_override",
+          "unittest.loader._FailedTest.tests.sofa.test_output_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_planner",
+          "unittest.loader._FailedTest.tests.sofa.test_planning",
+          "unittest.loader._FailedTest.tests.sofa.test_preflight",
+          "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+          "unittest.loader._FailedTest.tests.sofa.test_profile",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file",
+          "unittest.loader._FailedTest.tests.sofa.test_project_gc",
+          "unittest.loader._FailedTest.tests.sofa.test_promote",
+          "tests.sofa.test_provider_budget.IntervalTests.test_no_usable_rate_polls_at_the_slow_end",
+          "tests.sofa.test_provider_budget.IntervalTests.test_the_interval_follows_the_predicted_time_left",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unlimited_key_reports_none",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unreadable_budget_is_refused",
+          "tests.sofa.test_provider_budget.RemainingTests.test_falls_back_to_limit_remaining_without_a_budget_entry",
+          "tests.sofa.test_provider_budget.RemainingTests.test_reads_the_effective_budget",
+          "tests.sofa.test_reaper.ReaperTests.test_a_missing_command_is_a_usage_error",
+          "tests.sofa.test_reaper.ReaperTests.test_an_orphaned_grandchild_is_waited_out",
+          "tests.sofa.test_reaper.ReaperTests.test_the_child_status_is_preserved",
+          "unittest.loader._FailedTest.tests.sofa.test_recovery",
+          "unittest.loader._FailedTest.tests.sofa.test_report",
+          "unittest.loader._FailedTest.tests.sofa.test_report_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_report_regression_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_normalization",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_parity",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_every_declared_pin_carries_an_upper_bound",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_promised_ruff_and_mypy_range_pins_are_declared",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_pyyaml_pin_stays_first_and_unchanged",
+          "tests.sofa.test_research.RememberResearchTests.test_it_persists_the_digest_on_the_item",
+          "tests.sofa.test_research.ResearchCarryTests.test_a_log_with_no_tool_results_yields_nothing",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_keeps_the_newest_evidence_when_over_the_limit",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order",
+          "unittest.loader._FailedTest.tests.sofa.test_route_call_sites",
+          "unittest.loader._FailedTest.tests.sofa.test_route_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_runner",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_no_matching_row_is_rejected_with_found_zero",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_relative_checkout_resolves_to_the_labelled_container",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_selects_the_matching_row_among_two",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_two_matching_rows_are_rejected_with_found_two",
+          "unittest.loader._FailedTest.tests.sofa.test_shortlist_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_storage",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_baseless_class_holding_test_methods_is_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_case_class_holding_test_methods_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_class_inheriting_a_local_case_is_still_a_case",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_collected_module_with_only_uncollected_test_holders_is_named",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_module_with_no_test_holder_is_out_of_scope",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_method_of_an_unresolvable_base_class_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_every_legal_test_case_header_shape_is_read_as_a_case"
+        ],
+        "guards": [
+          {
+            "criterion": "rerun-never-resizes-existing-ledger-pool",
+            "path": "tests/sofa/test_profile.py",
+            "case": "tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool",
+            "wrong_change": "Ledger.create(db, soft, hard) moved outside the `if not db.exists():` guard (src/sofa/project_config.py:477-481), so a rerun touches the existing .sofa/ledger.db instead of keeping the approved pool",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "        # the spending authority the operator already approved.\n        Ledger.create(db, soft, hard)",
+              "new": "        # the spending authority the operator already approved.\n    Ledger.create(db, soft, hard)"
+            },
+            "evidence": "Proof method: mutation-diff. Applied dedent, ran PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool -v. Result: FAIL \u2014 second initialize_config raises FileExistsError (Ledger.create touch exist_ok=False on existing .sofa/ledger.db). Reverted; git diff then shows only tests/sofa/test_profile.py. Existing c3 (test_init_rerun_accepts_carried_limit_defaults) also fails under this mutation, but incidentally (rerun crashes); it reads no pool value, so the pool pin did not exist. No existing case reads diwan.report pool after a rerun, hence addition not duplicate."
+          }
+        ],
+        "implement_head": "3a6ed629cc7a69875a9b4e4a5204d7bc68b24430",
+        "guard_proofs": [
+          {
+            "criterion": "rerun-never-resizes-existing-ledger-pool",
+            "case": "tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Case tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool green at head.\n- Full suite, same discover command as this criterion (PYTHONPATH=src): 542/542 passed, exit 0. Module imports under that env; a load failure inside the suite would break green, so case collected and passed.\n- Runner executed exact bound command (-v) during mutation phase: FAIL only under mutation (FileExistsError on rerun); head green after revert.\n- Assertions match expected: operator.json (50.0, 50.0) tests/sofa/test_profile.py:435-436; pool == first-init snapshot tests/sofa/test_profile.py:437-438.\n- Inventory lists module as unittest.loader._FailedTest: collection artifact, see could_not_verify; not a criterion gap."
+            },
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "Mutation proof executed by runner, guard's own case failed.\n- Mutation: Ledger.create(db, soft, hard) dedented out of `if not db.exists():` (src/sofa/project_config.py:478-481).\n- Bound c1 command FAILed under mutation: FileExistsError, Ledger.create touch exist_ok=False on existing .sofa/ledger.db.\n- Reverted; git diff then shows only tests/sofa/test_profile.py (guards entry).\n- Guard tripped on its own wrong change: proof pass. Failure mode is the crash the sensor docstring predicts (test_profile.py:391-393); this mutation cannot resize without crashing (diwan Ledger.create touch exist_ok=False)."
+            },
+            {
+              "id": "c3",
+              "verdict": "pass",
+              "evidence": "lint `python -m ruff check .`: exit 0, zero diagnostics. types `python -m mypy src/sofa src/ottoman src/diwan`: exit 0, zero diagnostics. Commands match configured block. No new diagnostic vs empty baseline."
+            },
+            {
+              "id": "c4",
+              "verdict": "pass",
+              "evidence": "unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`: exit 0, counts 542/542 passed. Unfiltered: total==passed, no skips, no failures, no load errors."
+            },
+            {
+              "id": "c5",
+              "verdict": "pass",
+              "evidence": "Supplied implement diff: single file tests/sofa/test_profile.py, single hunk, additions only. Runner guard evidence: post-revert git diff shows only tests/sofa/test_profile.py. Head source read: src/sofa/project_config.py:477-481 keeps Ledger.create inside `if not db.exists():` \u2014 no src edit. No shell: 4a05826 diff taken from runner evidence + supplied diff, not re-run."
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "Diff review: one hunk `@@ -382,6 +382,60 @@`, additions only, zero deleted lines. Existing assertions byte-identical, none touched. New test inserted between test_init_rerun_accepts_carried_limit_defaults and test_chufu_workflow_customizes_the_default_by_reference (tests/sofa/test_profile.py:386-438). No test edited to fit a fix."
+            }
+          ],
+          "scope": "Only tests/sofa/test_profile.py changed. Within declared touchpoints; src files read-only, untouched. Final scope call belongs to review.",
+          "reproduction": "No defect reproduction applies: task pins already-correct behavior, ships no src change. Red only under executed mutation (runner guard proof: FileExistsError); green at head (suite 542/542). Pre-change red N/A: guard absent at base 5b0d93d.",
+          "diagnostics": "Before: lint/types diagnostics empty; pre-change suite count not supplied. After: lint 0 diagnostics, types 0 diagnostics, suite 542/542. Build config compared: same three commands as configured (config/process/process.sofa.yaml:323-325); diff touches no config, no flag or suppression change. No new diagnostic.",
+          "design_promises": [
+            {
+              "promise": "No src change ships",
+              "kept": "Diff only tests/sofa/test_profile.py; src/sofa/project_config.py:477-481 read at head, guard intact."
+            },
+            {
+              "promise": "operator.json-vs-pool divergence stays with sofa-qtejj6bf4rnsen2a / sofa-rishqutmfcvxpjmg",
+              "kept": "Test asserts operator.json 50.0/50.0 (tests/sofa/test_profile.py:435-436) while pool keeps first-init snapshot (:437-438); no reconciliation in diff."
+            },
+            {
+              "promise": "Public API and caller-visible behavior unchanged",
+              "kept": "Test-only diff; no src imports or signatures changed."
+            }
+          ],
+          "could_not_verify": [
+            "Runner test inventory lists tests/sofa/test_profile.py as unittest.loader._FailedTest; inventory collected without PYTHONPATH=src, many modules affected. Not a criterion gap: suite run (same command, PYTHONPATH=src) green 542/542 proves collection; exact bound c1 command executed in mutation phase.",
+            "Pre-change suite count/baseline absent from inputs; compared pass/fail and diagnostics, not counts.",
+            "No shell: git diff 4a05826..HEAD not re-run here; relied on runner guard evidence, supplied diff, head source read."
+          ],
+          "coverage": "Read: implement diff, tests/sofa/test_profile.py:382-441, src/sofa/project_config.py:298-350 and :477-486, src/diwan/__init__.py (Ledger.create touch exist_ok=False; report pool SELECT). Runner executed: lint, types, full suite 542/542, mutation proof + revert. Not reached: rest of tests tree, sofa.profile internals, ottoman \u2014 not needed by criteria.",
+          "retrospective": {
+            "fit": "Right-sized. One guard test, one mutation proof. Single sitting.",
+            "missing": "Inventory collected without PYTHONPATH=src. Baseline suite count absent. No standalone post-revert run of bound c1 command recorded.",
+            "wanted": "Inventory collected with same env as checks. Baseline counts supplied in inputs.",
+            "cost": "Effort into reconciling inventory artifact vs green suite. Source reads to confirm guard placement. No retries.",
+            "friction": "Inventory-vs-suite mismatch forced extra reconciliation. None else.",
+            "cheaper": "unsure",
+            "notes": "Mutation failure mode is FileExistsError, not pool-assert mismatch; recorded in c2 so later rounds do not misread the proof."
+          },
+          "handover": {
+            "done": "sofa-7145a580da365466dbfaac6efb201142 verified: all 6 criteria pass, integrity sensors-intact. Guard test at tests/sofa/test_profile.py:386-438.",
+            "remains": "Runner-owned next steps: review, merge decision. No fix needed, no rework.",
+            "next": "Review step: judge scope on diff 5b0d93d8..3a6ed629 (single file tests/sofa/test_profile.py, additive).",
+            "decided": "c1 pass despite inventory _FailedTest entry \u2014 suite 542/542 green under PYTHONPATH=src proves collection; unverifiable rejected, evidence existed. c2 pass with FileExistsError failure mode, not pool-assert: mutation cannot resize without crash (Ledger.create touch exist_ok=False, src/diwan/__init__.py).",
+            "invariants": "src/sofa/project_config.py:477-481: Ledger.create stays inside if not db.exists(). No src change ships. operator.json-vs-pool divergence stays with sofa-qtejj6bf4rnsen2a / sofa-rishqutmfcvxpjmg.",
+            "verified": "lint, types exit 0, zero diagnostics. Full suite 542/542 exit 0. Mutation proof: bound c1 command FAILed under dedent, reverted, diff clean. Diff additive-only, single hunk, single file.",
+            "assumed": "Inventory _FailedTest entries caused by missing PYTHONPATH at collection time. Pre-change suite count unknown, not supplied."
+          }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "Rerun invariant pinned; no src change in diff. New test only, tests/sofa/test_profile.py:385-438. Second init writes 50/50 operator.json (:432-435). Pool stays first-init snapshot (:436-438). Snapshot read via diwan.report, not hardcoded; head creates 1/1 at src/sofa/project_config.py:481. Known operator.json-vs-pool divergence stays sofa-qtejj6bf4rnsen2a, sofa-rishqutmfcvxpjmg. Matches c1 intent.",
+            "review-test-evidence": "Harness copies proven pattern tests/sofa/test_profile.py:79-150; first init 20/25 (:424-425), second 50/50 (:430-431). c1 executable PASS expected. c2 mutation: move Ledger.create outside db.exists guard src/sofa/project_config.py:478-481, expect test fail, revert. c4 full suite; c5 diff-stat only test file; c6 hunk purely additive, existing assertions untouched. No check outputs supplied this step; executable criteria unrun here.",
+            "review-readability": "Docstring names invariant and guarded change (:386-392). Descriptive test name. Local imports match file style (:393-402). Placed beside sibling first-init test (:382-384). Task text said insert :154-205; head placement :385+, line drift only, context matches intent.",
+            "review-error-handling": "Mutation failure path: create-on-existing ledger raises, docstring claim (:390-392), unverified against diwan source. If create idempotent, pool assertion may miss resize; c2 run must confirm. operator,=glob unpack (:432) fails on extra file. Exact assertEqual tuples fail loudly. Rerun prompt-count mismatch would StopIteration; c1 run exposes."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One test added. Diff small, single hunk.",
+            "missing": "No c1-c4 run outputs. project_config.py:477-486 source absent. diwan Ledger.create source absent. Module-top import block absent.",
+            "wanted": "Attach outputs for executable criteria. Full head of test_profile.py. project_config.py and diwan excerpts.",
+            "cost": "Effort went to diff reading. Criteria-to-diff cross-check. Recomputing hunk line numbers.",
+            "friction": "Task cites stale lines, :154-205 vs head :385. c5 base 4a05826 differs from input base 5b0d93d. Label c3 reused: criterion and test.",
+            "cheaper": "yes",
+            "notes": "Prediction only; no LGTM per step contract. Residual risks listed under checklist."
+          },
+          "handover": {
+            "done": "Reviewed sofa-7145a580da365466dbfaac6efb201142 diff, title 'Pin that a rerun never resizes an existing ledger pool'. Diff purely additive: one test, tests/sofa/test_profile.py:385-438, ProfileTests. No src edit in diff. Checklist mapped, four perspectives; probability 0.85.",
+            "remains": "Run c1-c4, c5 diff-stat, c6 assertion diff. Then verdict step issues LGTM or reject.",
+            "next": "PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool -v (criterion c1).",
+            "decided": "Kept snapshot-based pool assertion; rejected hardcoding 20e12/25e12, head creates 1/1 (src/sofa/project_config.py:481). Accepted placement beside sibling test; rejected re-placement, task line numbers stale only.",
+            "invariants": "No src/sofa/project_config.py change ships. Existing assertions byte-identical (c6). Mutation edit reverted; git diff shows only tests/sofa/test_profile.py (c5).",
+            "verified": "Nothing executed this step. Diff-only review: hunk additive, test matches c1/c2 intent, harness mirrors tests/sofa/test_profile.py:79-150 pattern.",
+            "assumed": "json, Path imported module-top; adjacent tests use both. diwan Ledger.create raises on existing ledger (docstring tests/sofa/test_profile.py:390-392). Ruff line-length accepts copied harness lines ~91 chars."
+          }
+        },
+        "review": {
+          "base": "5b0d93d844b531a456428a41680169cd14e8d656",
+          "head": "3a6ed629cc7a69875a9b4e4a5204d7bc68b24430",
+          "stat": "tests/sofa/test_profile.py | 54 ++++++++++++++++++++++++++++++++++++++++++++++\n 1 file changed, 54 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 542,
+                  "passed": 542
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "Case tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool green at head.\n- Full suite, same discover command as this criterion (PYTHONPATH=src): 542/542 passed, exit 0. Module imports under that env; a load failure inside the suite would break green, so case collected and passed.\n- Runner executed exact bound command (-v) during mutation phase: FAIL only under mutation (FileExistsError on rerun); head green after revert.\n- Assertions match expected: operator.json (50.0, 50.0) tests/sofa/test_profile.py:435-436; pool == first-init snapshot tests/sofa/test_profile.py:437-438.\n- Inventory lists module as unittest.loader._FailedTest: collection artifact, see could_not_verify; not a criterion gap."
+              },
+              {
+                "id": "c2",
+                "verdict": "pass",
+                "evidence": "Mutation proof executed by runner, guard's own case failed.\n- Mutation: Ledger.create(db, soft, hard) dedented out of `if not db.exists():` (src/sofa/project_config.py:478-481).\n- Bound c1 command FAILed under mutation: FileExistsError, Ledger.create touch exist_ok=False on existing .sofa/ledger.db.\n- Reverted; git diff then shows only tests/sofa/test_profile.py (guards entry).\n- Guard tripped on its own wrong change: proof pass. Failure mode is the crash the sensor docstring predicts (test_profile.py:391-393); this mutation cannot resize without crashing (diwan Ledger.create touch exist_ok=False)."
+              },
+              {
+                "id": "c3",
+                "verdict": "pass",
+                "evidence": "lint `python -m ruff check .`: exit 0, zero diagnostics. types `python -m mypy src/sofa src/ottoman src/diwan`: exit 0, zero diagnostics. Commands match configured block. No new diagnostic vs empty baseline."
+              },
+              {
+                "id": "c4",
+                "verdict": "pass",
+                "evidence": "unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`: exit 0, counts 542/542 passed. Unfiltered: total==passed, no skips, no failures, no load errors."
+              },
+              {
+                "id": "c5",
+                "verdict": "pass",
+                "evidence": "Supplied implement diff: single file tests/sofa/test_profile.py, single hunk, additions only. Runner guard evidence: post-revert git diff shows only tests/sofa/test_profile.py. Head source read: src/sofa/project_config.py:477-481 keeps Ledger.create inside `if not db.exists():` \u2014 no src edit. No shell: 4a05826 diff taken from runner evidence + supplied diff, not re-run."
+              },
+              {
+                "id": "c6",
+                "verdict": "pass",
+                "evidence": "Diff review: one hunk `@@ -382,6 +382,60 @@`, additions only, zero deleted lines. Existing assertions byte-identical, none touched. New test inserted between test_init_rerun_accepts_carried_limit_defaults and test_chufu_workflow_customizes_the_default_by_reference (tests/sofa/test_profile.py:386-438). No test edited to fit a fix."
+              }
+            ],
+            "scope": "Only tests/sofa/test_profile.py changed. Within declared touchpoints; src files read-only, untouched. Final scope call belongs to review.",
+            "reproduction": "No defect reproduction applies: task pins already-correct behavior, ships no src change. Red only under executed mutation (runner guard proof: FileExistsError); green at head (suite 542/542). Pre-change red N/A: guard absent at base 5b0d93d.",
+            "diagnostics": "Before: lint/types diagnostics empty; pre-change suite count not supplied. After: lint 0 diagnostics, types 0 diagnostics, suite 542/542. Build config compared: same three commands as configured (config/process/process.sofa.yaml:323-325); diff touches no config, no flag or suppression change. No new diagnostic.",
+            "design_promises": [
+              {
+                "promise": "No src change ships",
+                "kept": "Diff only tests/sofa/test_profile.py; src/sofa/project_config.py:477-481 read at head, guard intact."
+              },
+              {
+                "promise": "operator.json-vs-pool divergence stays with sofa-qtejj6bf4rnsen2a / sofa-rishqutmfcvxpjmg",
+                "kept": "Test asserts operator.json 50.0/50.0 (tests/sofa/test_profile.py:435-436) while pool keeps first-init snapshot (:437-438); no reconciliation in diff."
+              },
+              {
+                "promise": "Public API and caller-visible behavior unchanged",
+                "kept": "Test-only diff; no src imports or signatures changed."
+              }
+            ],
+            "could_not_verify": [
+              "Runner test inventory lists tests/sofa/test_profile.py as unittest.loader._FailedTest; inventory collected without PYTHONPATH=src, many modules affected. Not a criterion gap: suite run (same command, PYTHONPATH=src) green 542/542 proves collection; exact bound c1 command executed in mutation phase.",
+              "Pre-change suite count/baseline absent from inputs; compared pass/fail and diagnostics, not counts.",
+              "No shell: git diff 4a05826..HEAD not re-run here; relied on runner guard evidence, supplied diff, head source read."
+            ],
+            "coverage": "Read: implement diff, tests/sofa/test_profile.py:382-441, src/sofa/project_config.py:298-350 and :477-486, src/diwan/__init__.py (Ledger.create touch exist_ok=False; report pool SELECT). Runner executed: lint, types, full suite 542/542, mutation proof + revert. Not reached: rest of tests tree, sofa.profile internals, ottoman \u2014 not needed by criteria.",
+            "retrospective": {
+              "fit": "Right-sized. One guard test, one mutation proof. Single sitting.",
+              "missing": "Inventory collected without PYTHONPATH=src. Baseline suite count absent. No standalone post-revert run of bound c1 command recorded.",
+              "wanted": "Inventory collected with same env as checks. Baseline counts supplied in inputs.",
+              "cost": "Effort into reconciling inventory artifact vs green suite. Source reads to confirm guard placement. No retries.",
+              "friction": "Inventory-vs-suite mismatch forced extra reconciliation. None else.",
+              "cheaper": "unsure",
+              "notes": "Mutation failure mode is FileExistsError, not pool-assert mismatch; recorded in c2 so later rounds do not misread the proof."
+            },
+            "handover": {
+              "done": "sofa-7145a580da365466dbfaac6efb201142 verified: all 6 criteria pass, integrity sensors-intact. Guard test at tests/sofa/test_profile.py:386-438.",
+              "remains": "Runner-owned next steps: review, merge decision. No fix needed, no rework.",
+              "next": "Review step: judge scope on diff 5b0d93d8..3a6ed629 (single file tests/sofa/test_profile.py, additive).",
+              "decided": "c1 pass despite inventory _FailedTest entry \u2014 suite 542/542 green under PYTHONPATH=src proves collection; unverifiable rejected, evidence existed. c2 pass with FileExistsError failure mode, not pool-assert: mutation cannot resize without crash (Ledger.create touch exist_ok=False, src/diwan/__init__.py).",
+              "invariants": "src/sofa/project_config.py:477-481: Ledger.create stays inside if not db.exists(). No src change ships. operator.json-vs-pool divergence stays with sofa-qtejj6bf4rnsen2a / sofa-rishqutmfcvxpjmg.",
+              "verified": "lint, types exit 0, zero diagnostics. Full suite 542/542 exit 0. Mutation proof: bound c1 command FAILed under dedent, reverted, diff clean. Diff additive-only, single hunk, single file.",
+              "assumed": "Inventory _FailedTest entries caused by missing PYTHONPATH at collection time. Pre-change suite count unknown, not supplied."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "Rerun invariant pinned; no src change in diff. New test only, tests/sofa/test_profile.py:385-438. Second init writes 50/50 operator.json (:432-435). Pool stays first-init snapshot (:436-438). Snapshot read via diwan.report, not hardcoded; head creates 1/1 at src/sofa/project_config.py:481. Known operator.json-vs-pool divergence stays sofa-qtejj6bf4rnsen2a, sofa-rishqutmfcvxpjmg. Matches c1 intent.",
+              "review-test-evidence": "Harness copies proven pattern tests/sofa/test_profile.py:79-150; first init 20/25 (:424-425), second 50/50 (:430-431). c1 executable PASS expected. c2 mutation: move Ledger.create outside db.exists guard src/sofa/project_config.py:478-481, expect test fail, revert. c4 full suite; c5 diff-stat only test file; c6 hunk purely additive, existing assertions untouched. No check outputs supplied this step; executable criteria unrun here.",
+              "review-readability": "Docstring names invariant and guarded change (:386-392). Descriptive test name. Local imports match file style (:393-402). Placed beside sibling first-init test (:382-384). Task text said insert :154-205; head placement :385+, line drift only, context matches intent.",
+              "review-error-handling": "Mutation failure path: create-on-existing ledger raises, docstring claim (:390-392), unverified against diwan source. If create idempotent, pool assertion may miss resize; c2 run must confirm. operator,=glob unpack (:432) fails on extra file. Exact assertEqual tuples fail loudly. Rerun prompt-count mismatch would StopIteration; c1 run exposes."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One test added. Diff small, single hunk.",
+              "missing": "No c1-c4 run outputs. project_config.py:477-486 source absent. diwan Ledger.create source absent. Module-top import block absent.",
+              "wanted": "Attach outputs for executable criteria. Full head of test_profile.py. project_config.py and diwan excerpts.",
+              "cost": "Effort went to diff reading. Criteria-to-diff cross-check. Recomputing hunk line numbers.",
+              "friction": "Task cites stale lines, :154-205 vs head :385. c5 base 4a05826 differs from input base 5b0d93d. Label c3 reused: criterion and test.",
+              "cheaper": "yes",
+              "notes": "Prediction only; no LGTM per step contract. Residual risks listed under checklist."
+            },
+            "handover": {
+              "done": "Reviewed sofa-7145a580da365466dbfaac6efb201142 diff, title 'Pin that a rerun never resizes an existing ledger pool'. Diff purely additive: one test, tests/sofa/test_profile.py:385-438, ProfileTests. No src edit in diff. Checklist mapped, four perspectives; probability 0.85.",
+              "remains": "Run c1-c4, c5 diff-stat, c6 assertion diff. Then verdict step issues LGTM or reject.",
+              "next": "PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool -v (criterion c1).",
+              "decided": "Kept snapshot-based pool assertion; rejected hardcoding 20e12/25e12, head creates 1/1 (src/sofa/project_config.py:481). Accepted placement beside sibling test; rejected re-placement, task line numbers stale only.",
+              "invariants": "No src/sofa/project_config.py change ships. Existing assertions byte-identical (c6). Mutation edit reverted; git diff shows only tests/sofa/test_profile.py (c5).",
+              "verified": "Nothing executed this step. Diff-only review: hunk additive, test matches c1/c2 intent, harness mirrors tests/sofa/test_profile.py:79-150 pattern.",
+              "assumed": "json, Path imported module-top; adjacent tests use both. diwan Ledger.create raises on existing ledger (docstring tests/sofa/test_profile.py:390-392). Ruff line-length accepts copied harness lines ~91 chars."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_profile.py (new test; absent at HEAD, grep 'pool' in test_profile.py returned no hits)",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool -v",
+              "expected": "PASS: after second initialize_config answering 50/50, operator.json has soft_limit_usd=50.0 hard_limit_usd=50.0 and diwan.report(ledger_path(repo))['pool'] soft/hard equal snapshot from first init",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/project_config.py:478-481 (mutation only, reverted)",
+              "check": "temporarily move `Ledger.create(db, 1, 1)` outside `if not db.exists():` (src/sofa/project_config.py:478-481), rerun c1, revert",
+              "expected": "c1 FAILS: pool resized on rerun; proves sensor guards the guard",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:323-324",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "both exit 0, no new diagnostic",
+              "id": "c3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:325",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "full unfiltered suite passes, no new failure",
+              "id": "c4",
+              "kind": "executable"
+            },
+            {
+              "artifact": "git diff 4a05826..HEAD",
+              "check": "git diff --stat against revision 4a05826",
+              "expected": "only tests/sofa/test_profile.py changed; no src/sofa/project_config.py edit",
+              "id": "c5",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "tests/sofa/test_profile.py:38-205",
+              "check": "diff review of c1/c2/c3 assertions in tests/sofa/test_profile.py:38-205",
+              "expected": "existing assertions byte-identical; no test edited to fit a fix",
+              "id": "c6",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-7145a580da365466dbfaac6efb201142",
+          "head": "3a6ed629cc7a69875a9b4e4a5204d7bc68b24430",
+          "base": "5b0d93d844b531a456428a41680169cd14e8d656",
+          "opened": true,
+          "number": 81,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/81"
+        },
+        "adversarial_review": {
+          "head": "3a6ed629cc7a69875a9b4e4a5204d7bc68b24430",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {
+            "1e1438fe0ea4c6dab513701b84c2493c2b8a1088cc394f3a41372ca172a319b4": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/project_config.py:477-481 (head, pre-existing)",
+              "scenario": "Fresh repo; first initialize_config answers soft/hard 20/25; compare diwan.report(ledger_path(repo))['pool'] with the limits written to operator.json.",
+              "expected": "The pool created by the first init carries the operator-approved soft/hard limits, matching operator.json.",
+              "observed": "At head the first init creates the pool 1/1 while operator.json records the answered limits; the new test deliberately avoids asserting first-init pool values (snapshot compare) because this divergence is owned by other items.",
+              "evidence": "Task description states :481 creates 1/1 at head; the new test stores a snapshot instead of hardcoding 20e12/25e12 (tests/sofa/test_profile.py:423-426); items sofa-qtejj6bf4rnsen2a and sofa-rishqutmfcvxpjmg already track the divergence, and the PR's stated design promise keeps it there. Source read was by the runner/implementer; not re-executed in this step.",
+              "impact": "degraded",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "reported-only",
+              "severity": "unknown",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "owner of sofa-qtejj6bf4rnsen2a / sofa-rishqutmfcvxpjmg",
+              "fix": "No action in this PR: already filed as its own items sofa-qtejj6bf4rnsen2a and sofa-rishqutmfcvxpjmg; consumer analysis and severity belong to their triage. This change pins only the rerun-no-resize contract and is correct as scoped.",
+              "signature": "1e1438fe0ea4c6dab513701b84c2493c2b8a1088cc394f3a41372ca172a319b4"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-crjjy37g6fwqztmp",
+              "title": "No action in this PR: already filed as its own items sofa-qtejj6bf4rnsen2a and\u2026"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool -v -> PASS: after second initialize_config answering 50/50, operator.json has soft_limit_usd=50.0 hard_limit_usd=50.0 and diwan.report(ledger_path(repo))['pool'] soft/hard equal snapshot from first init\ntemporarily move `Ledger.create(db, 1, 1)` outside `if not db.exists():` (src/sofa/project_config.py:478-481), rerun c1, revert -> c1 FAILS: pool resized on rerun; proves sensor guards the guard\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> both exit 0, no new diagnostic\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite passes, no new failure\ngit diff --stat against revision 4a05826 -> only tests/sofa/test_profile.py changed; no src/sofa/project_config.py edit\ndiff review of c1/c2/c3 assertions in tests/sofa/test_profile.py:38-205 -> existing assertions byte-identical; no test edited to fit a fix",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry"
+}

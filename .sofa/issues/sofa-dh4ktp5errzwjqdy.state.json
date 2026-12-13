@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "id": "sofa-dh4ktp5errzwjqdy",
+  "rev": 53,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T02:45:01Z",
+  "closed": {
+    "at": "2026-12-13T02:45:01Z",
+    "reason": "All 3 planned tasks completed (last sofa-769a527f874aa17ed6ead0131357b120)"
+  },
+  "metadata": {
+    "sofa": {
+      "filed_by": "overnight-watch",
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "d07ab053f2abbfe748baa934a88ca35043876aac",
+        "entry_sha256": "ccca0942c8437cd17dbac85efbeadd765a2b8d45cf63248edd98fd5f24192186"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "project_config.py:431 `Ledger.create(db, 1, 1)` hardcoded; comment says only zero-cost static routes admitted. src/diwan/__init__.py:84 `Ledger.create(path, soft, hard)` builds pool table. src/sofa/operator.py:11 `BINDINGS` requires `soft_limit_usd`, `hard_limit_usd`; operator.py:120-122 validates `soft <= hard` from settings. src/sofa/chufu.py:161 settings come from operator YAML `load_yaml`, not operator.json. src/sofa/project_config.py:434 init writes operator.json without limit keys. project_config.py:429-430 raises when operator.json exists and ledger missing. tests/sofa/delivery_conformance.py:105, experiment_conformance.py:67, planning_conformance.py:70 create `Ledger` manually (1,2)/(2,4), bypassing init. No test asserts init pool sizing. Memory note `component-ledger`: pool soft/hard is Sofa's own cap. Missing check: operator.json limit provenance \u2014 init never prompts for limits nor writes them.",
+      "step_runs": [
+        "ee2da2a90c6e4f13ae5af2e7960b5118",
+        "c25f3462948240b0ac146082ed94985b",
+        "1560e75cba06497f949b9d5c22b5370b",
+        "88b267f4147343aaa366bf0245ba5138",
+        "3d95048fb2ed4b43aa5a7d6eb0566942",
+        "53c0f13564c848a1bc67ae1148d22e0c",
+        "dcdf9c6745d44ddbb13a93be7ca9a661",
+        "e276bdb80b174a15bef843f74920e217"
+      ],
+      "last_step_run": "74533e4ce8a741c6a5555af6563b40eb",
+      "process_version": "8ce5b5cafab33563ba9204cb7bea3c17514d3634f3afaa915019f1b4a04d2d91",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same root problem. Closest wording candidates: sofa-qr4wly2ib2sjzw63 (dashboard, reads ledger, no init/pool change); sofa-fhenw7y652ek6pgs (report CLI, read-only); sofa-zik53d74o7aq6yy4 (alarms, budget-zero trigger, no pool sizing). Confirmed defect in /source: project_config.py:431 `Ledger.create(db, 1, 1)`; project_config.py:434 writes operator.json without soft/hard limit keys; src/sofa/chufu.py:156 loads settings via `load_yaml`; src/sofa/operator.py:11 `BINDINGS` requires soft_limit_usd/hard_limit_usd. No existing test asserts init pool sizing (grep Ledger.create: only manual construction). No candidate duplicates this.",
+        "compared": [
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "problem": "Fresh `sofa init` under-provisions the spend pool, and no binding exists to size it from.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "In scope. `sofa init` owns fresh project setup. It creates the project ledger. README.md:24 promises no manual ledger setup. The proposed limit source is missing. project_config.py:434 writes operator.json after ledger creation. It writes no soft/hard limits. operator.py:11 requires both limits. That is an evidence and design gap, not a scope conflict. chufu.py:125 shows the separate initializer passes limits. No scope change needed."
+      },
+      "design": "Prompt for soft_limit_usd and hard_limit_usd in initialize_config before writing anything (src/sofa/project_config.py:299-436), defaulting to the prior binding's limits when (base, model) match at project_config.py:399-402, otherwise require a typed number (no invented default). Validate 0 < soft <= hard with the same rule operator.py:117-122 applies to the operator YAML, then pass the values to Ledger.create(db, soft, hard) (project_config.py:431; src/diwan/__init__.py:84-105 already converts to pico-USD and re-checks) and store the identical values in operator.json at project_config.py:434. One prompt pair serves both --workflow sofa and --workflow chufu because both reach the shared write. Rejected: resize the pool at launch from operator.json \u2014 diwan has no soft/hard UPDATE (grep: only paused/reset/period at __init__.py:268-429), so it would add a new mutating ledger API for a path init already owns. Rejected: hardcode a default (20/20) \u2014 invents an operator budget; chufu.py:89-90 already treats soft/hard as required operator input. Rejected: size only when operator.json is absent \u2014 hides conflict when operator.json exists but ledger is missing (project_config.py:429-430). Boundaries: Ledger.create signature unchanged; rerun-init early return at project_config.py:322-325 unchanged; existing ledgers never rewritten; chufu.py experiment init unchanged; operator.py BINDINGS already accepts both keys.",
+      "assessment": {
+        "basis": "project_config.py:431 Ledger.create(db, 1, 1) hardcoded; comment says only zero-cost static routes\nproject_config.py:434 operator.json write omits soft_limit_usd, hard_limit_usd\noperator.py:11 BINDINGS requires both limits; operator.py:117-122 validates positive, soft<=hard\nsrc/diwan/__init__.py:84-105 Ledger.create(path, soft, hard) builds pool table\nchufu.py:125 init --action already passes a.soft, a.hard \u2014 precedent exists\nREADME.md:24ish promises no manual ledger setup\ngrep tests/sofa: no test asserts init pool sizing; conformance tests build ledger manually (1,2)/(2,4)\nmemory component-ledger confirms pool soft/hard is Sofa cap",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "criteria_applied": [
+          "severity boundary: workaround exists (manual ledger edit, project_config.py:429-430 restore guard) -> major, not critical",
+          "impact blocked + likelihood always: every fresh init under-provisions paid workflow",
+          "risk boundary: init prompts new answers, caller-visible behavior change -> at least medium",
+          "cost boundary: >3 touchpoints (project_config.py, operator.py validation, two test files) -> m",
+          "priority boundary: blocked workflow -> high"
+        ],
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "always",
+        "performance_only": false,
+        "priority": "high",
+        "question": "What default soft/hard values init prompts? No operator.json exists at fresh init; first limit source unspecified. Which workflow needs paid pool \u2014 chufu static or sofa gateway?",
+        "reversibility": "readily-reversible",
+        "rollback": "['project_config.py:429-430 raises when operator.json exists and ledger missing; restore path named', 'chufu.py init --action passes soft/hard explicitly; Ledger.create re-created', 'fresh init undoable by removing .sofa dir; README says rerun init replaces binding', 'no migration of existing ledgers; ready reversibility']",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "defect"
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_profile.py",
+          "check": "new test test_init_sizes_ledger_from_budget_binding: initialize_config under mocked prompt with answers 20,20; assert diwan.report(ledger_path(repo))['pool'] soft==hard==20*10**12 and operator.json soft_limit_usd==hard_limit_usd==20",
+          "expected": "red now (pool is 1,1 at project_config.py:431); green after change",
+          "id": "c1-fresh-init-pool",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py",
+          "check": "new test: prompt answers soft>hard or non-numeric; assert ValueError and no .sofa/project.json and no operator.json written",
+          "expected": "red now (no limit prompt, init succeeds with pool 1,1); green after change",
+          "id": "c2-invalid-limits",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py",
+          "check": "test: second initialize_config with same base/model and empty limit answers reuses previous soft/hard from operator.json (project_config.py:399-402 carry-over)",
+          "expected": "absent now; green after change",
+          "id": "c3-rerun-carries-limits",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py:56-77",
+          "check": "existing test_sofa_workflow_is_selectable_by_init with answers extended by 20,20; assert workflow sofa-native.json, planner/verifier/classifier bindings and operator base/model unchanged",
+          "expected": "green at d07ab05 before change (run blocked, see coverage); must stay green",
+          "id": "c4-init-regression",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/project_planner_conformance.py:114,260,271",
+          "check": "conformance stdin fixtures gain 20,20 and assert repo/.sofa/ledger.db pool matches operator.json after `sofa init --workflow chufu`",
+          "expected": "absent now; green after change",
+          "id": "c5-chufu-workflow-limits",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:319-325",
+          "check": "project_checks.sofa: python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit-zero lint/types, full unfiltered suite pass, no new diagnostic at every risk level",
+          "id": "c6-build-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/diwan/__init__.py:84",
+          "check": "diff shows no change to Ledger.create signature or pool schema (src/diwan/__init__.py:84-105)",
+          "expected": "signature and table statement unchanged",
+          "id": "c7-ledger-api-stable",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c2-invalid-limits",
+            "c4-init-regression"
+          ],
+          "depends_on": [],
+          "description": "Add limit resolution to initialize_config before save confirmation. Read prior operator.json limits only when (base, model) match project_config.py:399-402. Fresh binding: no default; require typed numeric answer. Reject non-numeric, non-positive, soft>hard. Prompt soft_limit_usd then hard_limit_usd. Raise ValueError before save prompt, ledger create, workflow materialize, operator.json/project.json writes. Extend tests/sofa/test_profile.py answers list with 20,20. Add invalid-limits test asserting no .sofa/project.json and no operator.json. Do not wire pool yet; keep Ledger.create(db, 1, 1) unchanged in this task.",
+          "key": "t1-limits-prompt",
+          "title": "Prompt and validate init budget limits",
+          "touchpoints": [
+            "src/sofa/project_config.py:299-304 prompt helper",
+            "src/sofa/project_config.py:399-402 prior binding carry-over",
+            "src/sofa/project_config.py:428-434 write order",
+            "src/sofa/operator.py:117-122 validation rule, reused not edited",
+            "tests/sofa/test_profile.py:42-77 existing sofa init test"
+          ]
+        },
+        {
+          "criteria": [
+            "c1-fresh-init-pool",
+            "c3-rerun-carries-limits",
+            "c7-ledger-api-stable"
+          ],
+          "depends_on": [
+            "t1-limits-prompt"
+          ],
+          "description": "Pass resolved soft/hard to Ledger.create(db, soft, hard) at project_config.py:431. Remove hardcoded 1,1 and its stale comment. Add soft_limit_usd and hard_limit_usd to operator.json write at project_config.py:434; same numeric values passed to ledger. Keep reused-operator.json path (project_config.py:429-430) unchanged. Add test: fresh init pool soft==hard==20*10**12 and operator.json 20/20. Add test: rerun same base/model with empty limit answers reuses prior 20/20. Do not change src/diwan/__init__.py.",
+          "key": "t2-size-ledger",
+          "title": "Size ledger and operator binding from limits",
+          "touchpoints": [
+            "src/sofa/project_config.py:428-436 ledger creation and operator write",
+            "tests/sofa/test_profile.py:42-77 init tests",
+            "src/diwan/__init__.py:84-105 Ledger.create, read-only"
+          ]
+        },
+        {
+          "criteria": [
+            "c5-chufu-workflow-limits",
+            "c6-build-suite"
+          ],
+          "depends_on": [
+            "t2-size-ledger"
+          ],
+          "description": "Extend chufu conformance stdin fixtures at tests/sofa/project_planner_conformance.py:114,125,257,260,269 with 20,20 in prompt order. Keep invalid timeout fixture failing on timeout, not limits. After successful init assert repo/.sofa/ledger.db pool soft==hard==20*10**12 via diwan.report and operator.json limits 20/20. Run ruff, mypy, full unit discovery from process.sofa.yaml:319-325. Fix only fallout caused by new prompt.",
+          "key": "t3-conformance-and-suite",
+          "title": "Cover chufu init pool and run suite",
+          "touchpoints": [
+            "tests/sofa/project_planner_conformance.py:114-125",
+            "tests/sofa/project_planner_conformance.py:254-272",
+            "tests/sofa/project_planner_conformance.py:116 operator.json glob",
+            "config/process/process.sofa.yaml:319-325 check commands"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-f5f7141cfa268b31d1ec52cd71d4543a",
+        "sofa-0143e3f9f68f46400d2d224407bc513d",
+        "sofa-769a527f874aa17ed6ead0131357b120"
+      ]
+    }
+  },
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 3/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.design exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2/6; no retry charged"
+}

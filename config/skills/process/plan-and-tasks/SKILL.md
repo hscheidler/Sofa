@@ -29,6 +29,13 @@ values. If the block is missing, stop and report a configuration error.
    run in parallel. Where two tasks touch the same file, link them in plan
    order: overlap is a dependency, not a merge conflict to resolve later.
    Keep the dependency graph acyclic.
+   - Every task must be green on its own head: the build and the full
+     unfiltered suite run on the task's revision and must pass before it
+     merges. A task may therefore not add an acceptance test for code that
+     another task introduces — the suite would be red and it can never merge.
+     Keep the test with the change that makes it pass, or with `define-done`
+     when that step writes the pre-implementation tests; do not split the
+     tests for a change into a task of their own.
 5. Keep task size inside the band: a task a single agent cannot finish inside
    the band's budget and `max_iterations` is too big — split it. If the cost
    band implies a different split than the plan does, say so and leave the

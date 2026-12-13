@@ -1,0 +1,268 @@
+{
+  "schema": 1,
+  "id": "sofa-ngg7pgy3c4wipkvn",
+  "rev": 252,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T06:39:51Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "8c3e28a425935a9741a08c414e2f5c279ccacd0d",
+        "entry_sha256": "434224fb425af9c21ee30269a82bd9ae1ffb9e1f43741b278d2e69f8ee2c1541"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "- requirements.md:448 quotes trigger requirement verbatim, five trigger types.\n- process-definition.md:527-528: \u00a75 Triggers, trigger engine 'does not'.\n- controller.py:780-798 tick/advance run configured graph continuously, no schedule hook.\n- controller.py:995,1016-1024 serve() poll loop, sleep-based, no event/condition path.\n- grep over src/docs/tests: zero trigger hits outside backup_interval/provider_budget interval, unrelated.\n- project_planner.py:73-74: scheduled producers not scheduled here.\n- requirements.md:187 empty ready queue checks upstream queues, pull case documented.\n- requirements.md:448 push case named; rework pause threshold value not specified anywhere.\n- tests unrun; reading tests only, no trigger test exists.",
+      "step_runs": [
+        "0db33c7768db44acb0e62f4e7d33a1b1",
+        "bad412e1b7f74c73942aea43e7c27f45",
+        "8162d6c4c01e49c591614db8fdca681e",
+        "8e307bc306f94cf0929ae1993c519b21",
+        "9b61338ca85b4b2d908a2bda2fcf7066",
+        "d9570fe30557488caac1cabc392b84e9",
+        "e87ba586f295493cbd26b7587a05b752",
+        "fdab75649a7340c0ad9db28786344f51"
+      ],
+      "last_step_run": "4784a9b856364dceb5dcd382cb833ba6",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No trigger engine in /source. grep -rln trigger src/sofa tests/sofa empty. controller.py:0 trigger hits.\ncontroller.py:798 advance() runs graph unconditionally; controller.py:995-1028 serve() poll loop only, 0.1s sleep, no schedule/condition/event path.\nprocess-definition.md:527-528 says trigger engine 'does not' exist; confirms gap.\nCandidates are distinct subsystems, not same work:\nsofa-2o5jswaavfo35xoa = self-improvement scan producer (requirements 2a). Trigger engine would schedule it, but its fix builds scan steps/graph. Different component.\nsofa-zik53d74o7aq6yy4 = alarm subsystem (severity/channels/silence). Shares 'trigger' word, different fix.\nsofa-54lguil6sz54jkaz = step-failure policy. Different.\nsofa-2o5jswaavfo35xoa explicitly 'safe to repeat' but scans retrospectives; no trigger types.\nNo candidate describes interval/calendar/condition/event/manual trigger types nor push/pull cases (requirements.md:448).",
+        "compared": [
+          "sofa-2o5jswaavfo35xoa",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-pg75axy7v37mht2v",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-xh34uzyjkjjo2isn",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "problem": "observed: Controller dispatch loop only polls configured graph. `advance` claims whenever ready (src/sofa/controller.py:798); `serve` ticks, sleeps 0.1s (src/sofa/controller.py:1024). No-ready path emits `queue.idle` and stops (src/sofa/controller.py:938). Factory goes idle on drained queues.\nexpected: Configured triggers (interval, calendar, condition, event, manual) fire processes, idempotently on repeated delivery (docs/design/requirements.md:448).\ngap_one_sentence: Profiles declare `scheduling.triggers` (config/process/process.sofa.yaml:410-416) but no code reads or evaluates them; a process with no ready work can never be started.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Requirement 448 is a product requirement. Trigger engine is Coordinator \u00a75 behavior. Not in Out of Scope list. Absence is a real gap, not an excluded request. Milestone boundary noted, not a scope rejection."
+      },
+      "design": "Best solution: new src/sofa/triggers.py, pure parser/evaluator/persistence; no threads. Read scheduling.triggers from profile (process.sofa.yaml:410-415). Kinds: ready-work, gate-resolved-or-expired, interval {every}, schedule {at}, condition {queue,test,value}, event {name}, manual {name}. Actions: enqueue, pause-processes, resume-processes. Controller.advance evaluates engine after existing poll_at gate and before ledger gate (controller.py:780-835), applies returned actions so Store writes stay controller-thread. Ready-work stays implicit poll; gate-resolved stays existing claim re-evaluation; both no-ops in engine. Fire key idempotent: interval=floor(now/every), schedule=date+at, condition=edge re-armed only after state clears, event=caller key, manual=operator key. Reuse deterministic id-from-key pattern (planning.py:424-438); same key returns existing item, differing body Refused. Persist fire keys and pause set in state_dir(repo)/triggers.json (project_config.py:33), restart-safe and outside project. Pull: ready-for-implementation count 0 -> enqueue intake on sofa:q-internal-issues once per empty edge. Push: rework count >= configured threshold -> pause steps whose process outputs ready-for-implementation (internal-defect:244, enhancement:255, imported-refactoring:262, imported-ktlo:268); resume below threshold. Manual/event requests arrive as socket dicts in serve_clients (controller.py:952-995), appended under self.lock, drained in advance; reply accepted, not fired. status() adds optional triggers array {name,last_fired,next_due,paused}; additive only (controller.py:602). Rejected alternative: external cron/systemd timers per producer. Rejected because not config-driven, bypasses idempotency/fire-key persistence, adds host dependency, and cannot express condition pull/push or manual same path. Boundaries: configured graph and ready-work polling unchanged; gate-resolved behavior unchanged; profile entries with missing every/at stay inert with activity trigger.unconfigured; no existing profile key changes; public status object additive only; existing controller/planning tests must stay green. Build rule every task: configured build incl. ruff (E4,E9,F) and mypy src/sofa plus full unfiltered unit suite, no new compiler/analyzer/sanitizer diagnostic. BLOCKER: vocabulary block gives no project build/test commands; commands below are inferred from pyproject.toml and unverified. Acceptance tests are NOT written or run: budget expired after research. State remains red/absent. Questions routed: which configured values set rework pause threshold and pull period? Config lacks every/at values. Also which command is the project's canonical full unit suite?",
+      "research_carry": "er\\|trigger\" config/process/process.sofa.yaml src/sofa tests/sofa docs/design README.md | head -150` -> config/process/process.sofa.yaml:3:# by operators, agents, alarms and the self-improvement producer. There is no config/process/process.sofa.yaml:23:# alarms, the 2a self-improvement producer), so there is no source document to config/process/process.sofa.yaml:79: producer: operators, agents, alarms, CI/deployment adapters and the self-improvement producer (2a) config/process/process.sofa.yaml:86:\n- `pwd; ls -la /home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9 2>&1; find /home/vscode/devtools/state/sofa -maxdepth 4 -type f 2>/dev/null | head -50` -> /source ls: cannot access '/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9': No such file or directory\n- `cd /source && sed -n '400,445p' config/process/process.sofa.yaml; echo ===CONFIG_SECTION; sed -n '280,315p' config/process/process.sofa.yaml; echo ===SRCFILES; ls src/sofa; echo ===TESTS; ls tests/sofa | sed -n '1,160p'` -> # A hosted, metered planner (1f/1h/1i/1j/2a) reaches many parallel requests; the runner may hold several # planning and delivery steps in flight at once. The provider's own concurrency is the real ceiling: the # OpenRouter aliases allow 8 each, the local classifier is single-slot and serialized by the runner. concurrency: per_project: 8 classifier: 1 per_queue: 8 per_provider: { strata: 4, copilot\n- `cd /source && git log --oneline --all -- .sofa/issues | head -20; echo ===FILES; git log --all --name-only --format='%h %s' -- .sofa/issues | head -80` -> 4890307 Seed the Sofa backlog: workflow selection and 12 intake issues ===FILES 4890307 Seed the Sofa backlog: workflow selection and 12 intake issues .sofa/issues/sofa-7eujmtjv5n4wifvz.md .sofa/issues/sofa-7eujmtjv5n4wifvz.state.json .sofa/issues/sofa-fhenw7y652ek6pgs.md .sofa/issues/sofa-fhenw7y652ek6pgs.state.json .sofa/issues/sofa-ga2ywqyollt3yz3r.md .sofa/issues/sofa-ga2ywqyollt3yz3r.state.js\n- `cd /source && git log --oneline --all -- config/process/process.sofa.yaml src/sofa/controller.py | head -40; echo ===PROJECT; cat .sofa/project.json; cat .sofa/tracker.json; cat .sofa/sofa-native.json` -> 37bc95e Self-heal the controller from a transient advance fault 9714272 Run the sofa unit baseline against the src layout 5fa1598 Point the types check at the src layout 723849f Rename the store seam off Beads 81607be Send a planner worker output to its own step log, not the controller log dde1966 Time the provider-budget reads to the predicted time left; name divergence from Sofa cap 8f5df72 Read\n- `cd /source && for f in $(git ls-tree -r --name-only 4890307 .sofa/issues | grep '\\.md$'); do echo ===$f; git show 4890307:$f 2>&1 | head -60; done` -> ===.sofa/issues/sofa-7eujmtjv5n4wifvz.md fatal: bad object 4890307:.sofa/issues/sofa-7eujmtjv5n4wifvz.md ===.sofa/issues/sofa-fhenw7y652ek6pgs.md fatal: bad object 4890307:.sofa/issues/sofa-fhenw7y652ek6pgs.md ===.sofa/issues/sofa-ga2ywqyollt3yz3r.md fatal: bad object 4890307:.sofa/issues/sofa-ga2ywqyollt3yz3r.md ===.sofa/issues/sofa-ghmevyutwfabgdzv.md fatal: bad object 4890307:.sofa/issues/sofa-\n- `read_memory` -> \n- `read_memory` -> \n- `cd /source && git log --oneline --decorate --all | head -40; echo ===FILES; find . -maxdepth 2 -type f | sort | sed -n '1,120p'; echo ===ENV; env | grep -Ei 'task|item|sofa|issue|branch' | sort` -> 8c3e28a (HEAD) Revert coercing the report enum: planning stays strict by contract 757c5ca Coerce an off-vocabulary report enum instead of refusing the step 9b94319 Skip the mutation proof for a to-be-implemented guard b610986 Detect DeepSeek DSML tool-call markup in a final reply e8f61ec Hash the stored body when filing an internal issue a5095af Keep the real failure when the ledger pauses on an u\n- `cd /source && sed -n '1,180p' docs/design/process-definition.md; echo ===TRIG; sed -n '500,570p' docs/design/process-definition.md; echo ===REQTRIG; sed -n '430,465p' docs/design/requirements.md; echo ===TRIGYAML; sed -n '1,110p' config/process/process.sofa.yaml; sed -n '285,350p' config/process/process.sofa.yaml` -> # Process Definition The concrete form of \u00a71a\u2013\u00a71j and \u00a72a\u2013\u00a72d of [Requirements.md](Requirements.md): one registry of queues, one registry of steps, the step graph of each process, the gates, the budgets, and the division of labour between the work-item store and the process runner. Written so that every under-specified point shows up as a gap instead of being papered over in prose. Points where th\n- `cd /source && grep -n -i \"trigger\\|idempot\\|pull\\|paused\\|pause\\|gate\" docs/design/process-definition.md | tail -80; echo ===REQ; grep -n -i \"trigger\\|idempot\\|pull\" docs/design/requirements.md; echo ===PROFILE; grep -n \"trigger\\|pause\\|gate\" config/process/process.sofa.yaml | head -80; echo ===CONTROLLER; grep -n \"trigger\\|pause\\|paused\\|gate\\|due\\|defer\\|ready\" src/sofa/controller.py | head -120` -> 4:queues, one registry of steps, the step graph of each process, the gates, the budgets, and the 16:triggers. Graphs below name queues, never positions. 28:| `ready-for-implementation` | planned tasks from 1c, 1e, 1h, 1i or 1j; never raw TODO entries | 1f | may be empty when work is done; budget refusal pauses, see \u00a75 | 31:| `ktlo` | scheduled scan (compute), CVE event trigger, or a `ktlo` item fi\n- `cd /source && sed -n '400,440p' config/process/process.sofa.yaml; echo ===PROFILEVALID; sed -n '1,270p' src/sofa/profile.py; echo ===PROJECTCFG; sed -n '1,260p' src/sofa/project_config.py` -> # A hosted, metered planner (1f/1h/1i/1j/2a) reaches many parallel requests; the runner may hold several # planning and delivery steps in flight at once. The provider's own concurrency is the real ceiling: the # OpenRouter aliases allow 8 each, the local classifier is single-slot and serialized by the runner. concurrency: per_project: 8 classifier: 1 per_queue: 8 per_provider: { strata: 4, copilot",
+      "assessment": {
+        "basis": "requirements.md:448 five trigger types. process-definition.md:527 trigger engine 'does not'. controller.py:798 graph unconditional. controller.py:1024 serve() sleep poll only. controller.py:938 queue.idle path. project_config.py:30 state_dir outside project. process.sofa.yaml:410-416 declares triggers, no code reads them. grep zero trigger hits in src/tests/docs. tests/sofa no trigger test exists.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "always",
+        "performance_only": false,
+        "priority": "high",
+        "question": "Which configured value sets rework pause threshold and pull period? Config lacks every/at values.",
+        "reversibility": "readily-reversible",
+        "rollback": "Delete src/sofa/triggers.py, state_dir triggers.json, clear pause set. Controller revert restores prior graph. Ready reversible.",
+        "scope_changes_cost": false,
+        "severity": "critical",
+        "source_trust": "confirmed-in-code",
+        "value": "Trigger engine fills declared scheduling.triggers gap (requirements.md:448, process-definition.md:527). Pull: empty ready queue -> intake. Push: rework count -> pause ready-work producers. Manual and event paths included. Unblocks sofa-2o5jswaavfo35xoa scheduling."
+      },
+      "done_criteria": [
+        {
+          "artifact": "process.sofa.yaml:410-415; controller.py:798",
+          "check": "grep -rn -i trigger src/sofa tests/sofa",
+          "expected": "empty on item revision (confirmed); nonempty after change",
+          "id": "c0",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/triggers.py (new); process.sofa.yaml:410-415",
+          "check": "new tests/sofa/test_triggers.py::test_parses_interval_schedule_condition_event_manual",
+          "expected": "absent now, green after change",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "process.sofa.yaml:413; src/sofa/triggers.py",
+          "check": "new tests/sofa/test_triggers.py::test_trigger_without_required_time_is_inert",
+          "expected": "absent now, green after; entry kind schedule without at stays no-op and emits trigger.unconfigured",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/triggers.py; planning.py:424-438",
+          "check": "new tests/sofa/test_triggers.py::test_repeated_interval_fire_enqueues_once",
+          "expected": "red now; same fire key returns same item; differing body Refused",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "requirements.md:187; controller.py:938; process.sofa.yaml:425-431",
+          "check": "new tests/sofa/test_triggers.py::test_empty_ready_queue_pulls_intake_once_per_edge",
+          "expected": "red now; one intake item on sofa:q-internal-issues; no refire until queue refills and empties",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "internal-defect:244; enhancement:255; imported-refactoring:262; imported-ktlo:268",
+          "check": "new tests/sofa/test_triggers.py::test_rework_threshold_pauses_and_resumes_ready_work_producers",
+          "expected": "red now; configured threshold pauses exact producer set; drop below resumes",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "controller.py:952-995",
+          "check": "new tests/sofa/test_triggers.py::test_manual_and_event_requests_use_same_trigger_path",
+          "expected": "red now; both enqueue once per caller idempotency key; replay accepted without second item",
+          "id": "c6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "project_config.py:33",
+          "check": "new tests/sofa/test_triggers.py::test_fire_keys_and_pause_set_survive_restart",
+          "expected": "red now; state_dir/triggers.json reload suppresses duplicate fire and keeps pause",
+          "id": "c7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py; tests/sofa/test_controller_tick.py",
+          "check": "existing tests/sofa/test_runner.py and test_controller_tick.py",
+          "expected": "green before and after; ready-work polling, gate handling, tick self-heal unchanged",
+          "id": "c8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml:14-35",
+          "check": "python -m ruff check . && python -m mypy src/sofa && python -m unittest discover -s tests -t .",
+          "expected": "green before and after with no new diagnostic; command inferred, unverified",
+          "id": "c9",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c0",
+            "c1",
+            "c2"
+          ],
+          "depends_on": [],
+          "description": "Create src/sofa/triggers.py parsing scheduling.triggers entries into kinds with declared fields. Reject unknown kinds. Missing every/at on interval/schedule yields inert entry and trigger.unconfigured diagnostic. Add rework pause threshold and pull period keys to config/process/process.sofa.yaml:410-416 (names decided here, defaults documented). New tests/sofa/test_triggers.py covers parsing all five kinds and the inert case.",
+          "key": "t1",
+          "title": "Trigger parser and config values",
+          "touchpoints": [
+            "src/sofa/triggers.py",
+            "config/process/process.sofa.yaml:410-416",
+            "tests/sofa/test_triggers.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c3",
+            "c7"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "Add fire-key derivation per kind (interval=floor(now/every), schedule=date+at, condition=edge re-armed after clear, event/manual=caller key), reusing derived-id pattern planning.py:424-438. Same key returns existing item; differing body raises Refused. Persist fire keys and pause set to state_dir(repo)/triggers.json (project_config.py:33); reload suppresses duplicate fire. New tests test_repeated_interval_fire_enqueues_once and test_fire_keys_and_pause_set_survive_restart.",
+          "key": "t2",
+          "title": "Idempotent fire keys and persistence",
+          "touchpoints": [
+            "src/sofa/triggers.py",
+            "src/sofa/planning.py:424-438",
+            "src/sofa/project_config.py:33",
+            "tests/sofa/test_triggers.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c4"
+          ],
+          "depends_on": [
+            "t2"
+          ],
+          "description": "Call trigger evaluation in Controller.advance (src/sofa/controller.py:798) after poll gate, before ledger gate; apply enqueue actions via Store so writes stay controller-thread. Pull trigger: ready-for-implementation count 0 fires one intake item on sofa:q-internal-issues per empty edge (requirements.md:187). status() (controller.py:602) adds optional triggers array {name,last_fired,next_due,paused} additively. Test test_empty_ready_queue_pulls_intake_once_per_edge. Configured graph and queue.idle path unchanged.",
+          "key": "t3",
+          "title": "Controller evaluation and empty-ready pull",
+          "touchpoints": [
+            "src/sofa/controller.py:602",
+            "src/sofa/controller.py:798",
+            "src/sofa/controller.py:938",
+            "src/sofa/triggers.py",
+            "tests/sofa/test_triggers.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c5"
+          ],
+          "depends_on": [
+            "t3"
+          ],
+          "description": "Add pause-processes/resume-processes actions. When rework count crosses configured threshold, pause steps whose process out is ready-for-implementation (process.sofa.yaml:244,255,262,268); resume below threshold. Paused steps skipped by ready/advance. Pause state persisted through t2 store. Test test_rework_threshold_pauses_and_resumes_ready_work_producers asserts exact producer set and resume.",
+          "key": "t4",
+          "title": "Rework threshold pause/resume",
+          "touchpoints": [
+            "src/sofa/triggers.py",
+            "src/sofa/controller.py:90-110",
+            "config/process/process.sofa.yaml",
+            "tests/sofa/test_triggers.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c6"
+          ],
+          "depends_on": [
+            "t4"
+          ],
+          "description": "Route operator manual invocation and push events through serve_clients (controller.py:952-995): request dict appended under c.lock, drained in advance, same evaluation and idempotent fire path; reply accepted, not fired. Test test_manual_and_event_requests_use_same_trigger_path asserts one item per caller key and replay accepted without second item.",
+          "key": "t5",
+          "title": "Manual and event trigger path",
+          "touchpoints": [
+            "src/sofa/controller.py:952-995",
+            "src/sofa/triggers.py",
+            "tests/sofa/test_triggers.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c8",
+            "c9"
+          ],
+          "depends_on": [
+            "t5"
+          ],
+          "description": "Run full unfiltered suite plus ruff and mypy; confirm tests/sofa/test_runner.py and test_controller_tick.py stay green and ready-work polling, gate handling and tick self-heal unchanged. Fix any diagnostic introduced by t1-t5. No new behaviour.",
+          "key": "t6",
+          "title": "Regression and build sweep",
+          "touchpoints": [
+            "tests/sofa/test_runner.py",
+            "tests/sofa/test_controller_tick.py",
+            "pyproject.toml:8-35"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-8864f9bae27286bfd112f77b5fbfc3f4",
+        "sofa-778099b7721da5968f0dbaafbd3897a0",
+        "sofa-45581b963e991dafe5f64a2274f6ca7b",
+        "sofa-2c55ec4f517d38a194012b928cee76a3",
+        "sofa-85d7da5a48305e18e04ae5d1cb48febe",
+        "sofa-a7c2df87656c952d759acad688ac29d9"
+      ]
+    }
+  },
+  "notes": "Sofa step enhancement.understand-problem exited 1; attempt 1/3, queued for retry\nSofa step enhancement.understand-problem exited 1; attempt 2/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.scope-check exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 3/3, held for inspection"
+}

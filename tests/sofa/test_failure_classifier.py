@@ -1,6 +1,7 @@
 """The failure contract the ledger's retirement derives from: transcript reader and classifier."""
 
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -243,3 +244,66 @@ class FailureContractTest(unittest.TestCase):
         row = self.reopen().get(run)
         self.assertEqual(row["state"], "failed")
         self.assertEqual(row["error"], "earlier failure")
+
+    def test_pre_column_ledger_migrates_and_doubly_migrated_ledger_opens(self):
+        # c7-progress-written: a pre-column ledger (no runs.progress) opens with the
+        # nullable column added, retire_local_attempt persists progress, and a second
+        # migration of the same file (duplicate column) still opens and reads it.
+        pre_path = str(Path(self.tmp.name) / "pre-column-ledger.db")
+        db = sqlite3.connect(pre_path)
+        try:
+            db.executescript(
+                """
+                CREATE TABLE pool(soft INTEGER,hard INTEGER,period INTEGER,paused TEXT,reset_at INTEGER);
+                CREATE TABLE runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step TEXT, pin TEXT,
+                 period INTEGER, ceiling INTEGER, tokens INTEGER, iterations INTEGER, state TEXT,
+                 trace TEXT UNIQUE, output TEXT, report TEXT,
+                 timestamp TEXT DEFAULT CURRENT_TIMESTAMP, error TEXT, error_class TEXT);
+                CREATE TABLE requests(id TEXT PRIMARY KEY,run TEXT,route TEXT,
+                 max_input INTEGER,max_output INTEGER,state TEXT,receipt TEXT UNIQUE,actual TEXT,
+                 input INTEGER,output INTEGER,cost INTEGER);
+                CREATE TABLE corrections(item TEXT,round_id TEXT,cap INTEGER,PRIMARY KEY(item,round_id));
+                CREATE TABLE events(at TEXT DEFAULT CURRENT_TIMESTAMP,kind TEXT,detail TEXT);
+                INSERT INTO pool VALUES(1000000000000000000,4000000000000000000,1,NULL,NULL);
+                """
+            )
+            db.commit()
+        finally:
+            db.close()
+        first = Ledger(pre_path)
+        try:
+            with first.transaction() as conn:
+                columns = {r["name"] for r in conn.execute("PRAGMA table_info(runs)")}
+            self.assertIn("progress", columns)
+            transcript = self.transcript(
+                json.dumps({"event": "worker.error", "error": "429 rate limit from provider"}),
+            )
+            run = first.admit([planner_pin(transcript)])
+            self.assertIsNotNone(run)
+            first.retire_local_attempt(run, "worker exited", progress=1)
+            row = first.get(run)
+            self.assertEqual(row["state"], "failed")
+            self.assertEqual(row["progress"], 1)
+            sibling = first.admit([planner_pin(transcript)])
+            first.retire_local_attempt(sibling, "worker exited")
+            self.assertIsNone(first.get(sibling)["progress"])
+        finally:
+            first.close()
+        second = Ledger(pre_path)
+        try:
+            self.assertEqual(second.get(run)["progress"], 1)
+        finally:
+            second.close()
+
+
+class TransientForgeSignalTests(unittest.TestCase):
+    def test_a_busy_forge_message_is_classified_transient(self):
+        # The transient wording must survive into failure.classify so the merge step is retried, not held.
+        self.assertEqual(classify("forge merge is temporarily unavailable and will be retried: HTTP 405 "
+                                  "Please try again later"), "transient")
+        self.assertEqual(classify("Please try again later"), "transient")
+        self.assertEqual(classify("Merge conflict"), "fatal")
+
+
+if __name__ == "__main__":
+    unittest.main()

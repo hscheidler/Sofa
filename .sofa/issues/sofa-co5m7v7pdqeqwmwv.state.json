@@ -1,0 +1,174 @@
+{
+  "schema": 1,
+  "id": "sofa-co5m7v7pdqeqwmwv",
+  "rev": 81,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T06:18:58Z",
+  "closed": {
+    "at": "2026-12-13T06:18:58Z",
+    "reason": "All 1 planned tasks completed (last sofa-7145a580da365466dbfaac6efb201142)"
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4a05826f0ef8bee8a2cc983f1d901fddfbca6106",
+        "entry_sha256": "778fc632ddce09fd19d195a78b7ab2bb41d9d3ed092d889e42842e0df59e910e"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-0143e3f9f68f46400d2d224407bc513d",
+        "pull_request": 62,
+        "signature": "0b51d0e802cbe6eb847455634f0813302e6bd091f62fb61d451a1f678083379d",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "research_carry": "- `cd /source && sed -n '475,490p' src/sofa/project_config.py; echo ===C1===; sed -n '38,77p' tests/sofa/test_profile.py; echo ===C3===; sed -n '154,205p' tests/sofa/test_profile.py; echo ===DIWAN===; sed -n '600,645p' src/diwan/__init__.py; echo ===GREP===; grep -n \"pool\" tests/sofa/test_profile.py | head` -> raise ValueError(\"classification gateway does not advertise: \" + \", \".join(sorted(missing))) from diwan import Ledger db = ledger_path(repo) if not db.exists(): if (private/\"operator.json\").exists(): raise ValueError(\"operator binding exists but ledger is missing; restore it before running\") Ledger.create(db, 1, 1) # Positive pool required by the ledger; only zero-cost static routes are admitted. \n- `read_memory` -> \n- `cd /source && sed -n '395,405p' src/sofa/project_config.py; echo ===; sed -n '205,215p' tests/sofa/test_profile.py; echo ===; grep -c \"diwan\" tests/sofa/test_profile.py` -> bearer = gateway_bearer(machine) gateway = prompt(\"Operator gateway base (LiteLLM /v1) for the implementer, verifier and classifier\", machine.get(\"endpoint\") or gateway_admin.DEFAULT_ENDPOINT).rstrip(\"/\") inventory = sorted(model_inventory(gateway, headers=bearer)) if not inventory: raise ValueError(f\"{gateway}/models returned an empty inventory; start the gateway and rerun init\") for i, name in e",
+      "duplicate_sources": {
+        "sofa-rishqutmfcvxpjmg": "Independently found by the review of sofa-0143e3f9f68f46400d2d224407bc513d (pull request #62) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/project_config.py initialize_config \u2014 rerun branch: Ledger.create skipped when the ledger exists while the unconditional operator.json write records the newly answered soft/hard (around lines 474-489; carry-over defaults at 399-402)\nscenario: An operator reruns sofa init on an already-initialized project (ledger pool exists, e.g. 20/25) and answers the soft/hard prompts with new explicit values, e.g. 50/50, instead of accepting the carried defaults.\nexpected: After init, either the recorded binding and the enforcing pool agree, or init refuses or confirms when the answered limits differ from the existing pool.\nobserved: operator.json is rewritten with the new 50/50 while the existing ledger pool keeps 20/25; the record of approved authority and the enforced authority disagree. Base behaved the same way (pool stayed the bootstrap 1,1), so this change did not cause it \u2014 the change fixes the fresh-init half of the same inconsistency. Still open after this change; filed as its own work item.\nevidence: Static reading of the diff: Ledger.create(db, soft, hard) is inside `if not db.exists()`; the limits dict is written unconditionally; limit() accepts any positive explicit answer (docstring: a fresh binding has no default to accept); the c3 test pins only empty-answer carry-over, not explicit changed answers. Not executed.\nsuggested fix: Own work item: on rerun with an existing ledger, either write the pool's current limits into operator.json instead of the newly answered ones, or refuse (or require explicit confirmation) when the answered limits differ from the pool; keep the fresh-init behavior introduced here.",
+        "sofa-qtejj6bf4rnsen2a": "Independently found by the review of sofa-0143e3f9f68f46400d2d224407bc513d (pull request #62) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/project_config.py, initialize_config rerun path (existing-ledger branch, head ~:474-489)\nscenario: Operator reruns sofa init on a project whose ledger already exists and types soft/hard different from the pool's current limits (e.g. 5/5 when the pool holds 20/25). initialize_config skips Ledger.create (db.exists() is true), rewrites operator.json with soft_limit_usd=5, hard_limit_usd=5, and reports success, while the ledger pool still enforces the original 20/25.\nexpected: When the ledger exists, a rerun whose answered limits differ from the immutable pool either refuses, or requires explicit confirmation and records the divergence \u2014 the operator binding must not silently disagree with the enforced pool.\nobserved: Pool keeps its limits by stated design (head comment 'an existing pool keeps its limits') while operator.json is unconditionally rewritten with the newly answered values; after a lowered rerun the binding records 5/5 but the ledger still blocks only at the old hard limit, so the recorded spending authority is a fiction in the overspend direction.\nevidence: Base 9b0a2256 and head 7116e4cc behave identically for an existing ledger: in both, Ledger.create runs only when the db is missing and the operator.json write carries the answered soft/hard (base: explicit kwargs; head: **limits). The divergence is therefore already on main and not caused by this change; this change only fixes the fresh-init half (pool 1,1 \u2192 answered limits) and narrows the mismatch window. Reachability is real: the rerun prompts show carried defaults but accept any typed value, and nothing compares the answers with the pool.\nsuggested fix: Separate work item, never part of this PR: on rerun with an existing ledger, compare the answered soft/hard with the pool's current limits and refuse (or require explicit confirmation that logs the divergence) before rewriting operator.json; also document that recovering a mis-sized pool requires deleting both the ledger and operator.json, since deleting only the ledger trips the 'operator binding exists but ledger is missing' raise."
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Verified at revision 4a05826 (head): src/sofa/project_config.py:355 def initialize_config; :477 db = ledger_path(repo); :478 `if not db.exists():` guard; :481 Ledger.create(db, 1, 1) inside the guard \u2014 fresh ledger only; an existing ledger skips create, so the pool keeps its limits (the invariant the item names). The comment at :481 reads \"Positive pool required by the ledger; only zero-cost static routes are admitted.\", NOT the item's cited claim \"an existing pool keeps its limits\"; that claim belongs to the PR #62 task branch (sofa-0143e3f9f68f46400d2d224407bc513d), which git show could not locate at this revision, so the comment claim is unverified. tests/sofa/test_profile.py: the c1 case (initialize_config(repo, \"sofa\") with answers \"20\",\"20\",\"yes\") asserts only operator.json fields (base, model, verifier_model, classifier_model, token ratios), and the c2-invalid-limits case asserts limit rejection before writes; grep for diwan/report/pool/Ledger/ledger in test_profile.py returned only two unrelated \"reports\" hits (:353, :409), so no test asserts diwan.report(ledger_path(repo))['pool'] \u2014 the \"existing pool keeps limits\" invariant has no executed sensor. The suggested fix is a concrete new test (fresh init 20/25, rerun 50/50, assert operator.json 50/50 AND pool unchanged), so the work exists as a requested capability.",
+      "step_runs": [
+        "5ac0b2355ee74b2d8178a89108592d03",
+        "0a93b798b3b344fea74719c9a59f4644",
+        "2e071a7a78684237b4c986d8f4f191e3",
+        "3e83816fd73249579f231023b2baa19a",
+        "4845c645fa5544fbbdc8432feeb61bfa",
+        "e9df927182194d5097e05e9a9e5922f0",
+        "cbb3fa43b4474a9ba5db473dc6617260",
+        "fc5610d3fba44ba39ec7c8e9bf5d2251"
+      ],
+      "last_step_run": "7b271d6080364b01b4378d25104bbf2a",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. tests/sofa/test_profile.py:154-205 c3 reruns with carried answers 20/25 and asserts only operator.json; no diwan.report/pool read. c1 tests/sofa/test_profile.py:64 fresh init only. Invariant holds at src/sofa/project_config.py:478-481 (Ledger.create inside `if not db.exists():`). sofa-xinrwos4rj77w4xv: empty-answer prompt path gap; fix touches prompt()/limit(), not pool sensor. sofa-qlepp77dop25ytjw: crash between ledger and operator writes; needs two-write atomicity/refusal. sofa-dh4ktp5errzwjqdy: size fresh ledger from binding; fresh-init half. Each needs different code fix; this item asks only for a rerun pool-unchanged test.",
+        "compared": [
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-nmy7jrgkh7lmu6kq",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-zx72oqbvfux2oeii"
+        ]
+      },
+      "problem": "Goal: a sensor pins that rerunning `sofa init` never resizes an existing ledger pool. Today no test reads the pool. Gap: `initialize_config` guards `Ledger.create` with `if not db.exists():` (src/sofa/project_config.py:478-481) and unconditionally writes answered soft/hard into operator.json (:485-486, answers from :453-454), but tests/sofa/test_profile.py:154-205 (c3) reruns with carried equal 20/25 answers and asserts only operator.json; tests/sofa/test_profile.py:38-77 (c1) has no rerun half. A future edit moving `Ledger.create` outside the guard, or sizing an existing pool, would pass all tests. Scenario class: every initialize_config rerun against an existing ledger, both carried and changed answers; path = limit prompts -> db.exists guard -> operator.json write -> pool read via diwan.report (src/diwan/__init__.py:607-612, returns pool dict). Requested edit is a partial fix: a test only; it does not address that a rerun with different answers rewrites operator.json while the pool keeps old limits (already filed as sofa-qtejj6bf4rnsen2a and sofa-rishqutmfcvxpjmg). The request also mis-states the fresh pool: at revision 4a05826 `Ledger.create(db, 1, 1)` always sizes a fresh pool to 1 USD, not to the answered 20/25 (:481), and the comment it cites ('an existing pool keeps its limits') is not at that line; the line comment only justifies the positive pool. So the suggested assertion `pool == (20*10**12, 25*10**12)` would fail against current code; the invariant test must use the actual fresh pool values (1/1) and assert they are unchanged after a rerun answering 50/50. Reading to use: pin 'rerun never resizes an existing pool' with real values; the operator.json-vs-pool divergence stays with its separate item. No human gate needed: both facts are code-readable; whether divergence is acceptable is the other item's decision. Coverage: read src/sofa/project_config.py:440-500, tests/sofa/test_profile.py:38-77 and :154-205, src/diwan/__init__.py:607-645; PR #62 branch (sofa-0143e3f9f68f46400d2d224407bc513d) not present in checkout (git branch shows detached 4a05826), so its comment claim is unverified.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Test-only addition, in built repo.\nCovers initialize_config budget behavior.\nNo Deferred-list capability requested.\nNo product-owner scope change needed.\nItem is unique; divergence fix separate items.\nCorrection: pin real fresh pool 1/1, not 20/25.\nWrong assertion would fail at head."
+      },
+      "design": "Chosen design: test-only sensor in tests/sofa/test_profile.py.\n- Add `test_init_rerun_never_resizes_an_existing_ledger_pool` beside c3 (tests/sofa/test_profile.py:154-205).\n- Drive initialize_config twice with one scripted `reply` (pattern copied from c2, tests/sofa/test_profile.py:107-137).\n- First init: fresh repo, answers 20/25. Read `diwan.report(ledger_path(repo))[\"pool\"]` (src/diwan/__init__.py:607-618, SELECT * FROM pool at :612) and store the soft/hard snapshot. Do NOT hardcode 20*10**12/25*10**12: at revision 4a05826 the fresh pool is `Ledger.create(db, 1, 1)` (src/sofa/project_config.py:481), so the item's suggested literal would fail at head.\n- Second init: same repo, explicit answers 50/50. Assert operator.json records soft=50.0/hard=50.0 AND pool soft/hard equal the snapshot taken after the first init.\n- Snapshot compare avoids an unverified dependency on `diwan.units` scaling; the report labels currency_unit pico-USD (:618).\nRejected alternative 1: the item's literal assertion pool==(20*10**12, 25*10**12). Rejected because :481 always sizes a fresh pool to 1/1 at this revision; that assertion fails at head and would assert a claim the code does not make.\nRejected alternative 2: also fix the operator.json-vs-pool divergence. Rejected as out of scope; owned by sofa-qtejj6bf4rnsen2a and sofa-rishqutmfcvxpjmg.\nRejected alternative 3: assert the comment text 'an existing pool keeps its limits'. Rejected; that comment is absent at revision (src/sofa/project_config.py:481 comment only justifies the positive pool), so the claim is unverifiable here.\nComponents touched: tests/sofa/test_profile.py only. Reads src/sofa/project_config.py:453-486 and src/diwan/__init__.py:607-618.\nBoundaries: initialize_config behaviour unchanged (no src edit). Fresh-init sizing unchanged. operator.json unconditional rewrite unchanged (:484-486). Existing c1 (:38-77), c2 (:90-150) and c3 (:154-205) assertions stay green and unedited. No public API change; `report(path, run=None)` used as documented.\nRisk: low (one test file, no behaviour change, readily reversible). Effect key acceptance_tests_pre_implementation=false at low and medium: no pre-implementation acceptance tests written. The new test is itself the deliverable and must be green at head (invariant intact) and red under a moved guard.\nBuild rule for every task: config/process/process.sofa.yaml:323-325 \u2014 `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` (full unfiltered suite, `full-unfiltered-suite-passed`). No new ruff, mypy or unittest diagnostic at any level.",
+      "assessment": {
+        "basis": "src/sofa/project_config.py:478-481 guard, Ledger.create(db,1,1) fresh pool 1/1. operator.json write :484-486 unconditional soft/hard. tests/sofa/test_profile.py c1(:38-77) fresh init only, asserts operator.json. c3(:154-205) rerun carried 20/25, asserts operator.json only, no pool read. src/diwan/__init__.py:219 SELECT pool. PR #62 branch absent (git branch shows no branch), comment claim unverified.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "unknown",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "operator.json-vs-pool divergence acceptable? belongs to sofa-qtejj6bf4rnsen2a / sofa-rishqutmfcvxpjmg. comment claim 'existing pool keeps limits' unverified at revision.",
+        "reversibility": "readily-reversible",
+        "rollback": "['test added, delete/revert, no migration', 'pool unchanged on rerun, guard skips create', 'src/sofa/project_config.py:478-481']",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "sensor pins rerun never resizes existing pool"
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_profile.py (new test; absent at HEAD, grep 'pool' in test_profile.py returned no hits)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool -v",
+          "expected": "PASS: after second initialize_config answering 50/50, operator.json has soft_limit_usd=50.0 hard_limit_usd=50.0 and diwan.report(ledger_path(repo))['pool'] soft/hard equal snapshot from first init",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:478-481 (mutation only, reverted)",
+          "check": "temporarily move `Ledger.create(db, 1, 1)` outside `if not db.exists():` (src/sofa/project_config.py:478-481), rerun c1, revert",
+          "expected": "c1 FAILS: pool resized on rerun; proves sensor guards the guard",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:323-324",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit 0, no new diagnostic",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:325",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full unfiltered suite passes, no new failure",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff 4a05826..HEAD",
+          "check": "git diff --stat against revision 4a05826",
+          "expected": "only tests/sofa/test_profile.py changed; no src/sofa/project_config.py edit",
+          "id": "c5",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py:38-205",
+          "check": "diff review of c1/c2/c3 assertions in tests/sofa/test_profile.py:38-205",
+          "expected": "existing assertions byte-identical; no test edited to fit a fix",
+          "id": "c6",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c3",
+            "c4",
+            "c5",
+            "c6"
+          ],
+          "depends_on": [],
+          "description": "Add test_init_rerun_never_resizes_an_existing_ledger_pool to ProfileTests in tests/sofa/test_profile.py, after c3 (:154-205). Copy c3's init(answers) harness (temp HOME/XDG_STATE_HOME, mocked shutil.which/model_inventory/prompt, redirect_stdout) and import initialize_config, ledger_path, diwan. First initialize_config on a fresh repo answering 20/25; read diwan.report(ledger_path(repo))['pool'] and store (soft, hard) snapshot \u2014 at head :481 creates 1/1, so never hardcode the item's 20e12/25e12. Second initialize_config on same repo answering 50/50; assert operator.json soft_limit_usd==50.0 and hard_limit_usd==50.0, and pool soft/hard == snapshot. Then run the mutation sensor: move Ledger.create outside the db.exists() guard at :478-481, confirm test fails, revert (git diff must show only the test file). No src change ships. operator.json-vs-pool divergence stays with sofa-qtejj6bf4rnsen2a / sofa-rishqutmfcvxpjmg.",
+          "key": "rerun-pool-sensor",
+          "title": "Pin that a rerun never resizes an existing ledger pool",
+          "touchpoints": [
+            "tests/sofa/test_profile.py:154 (insert beside c3)",
+            "tests/sofa/test_profile.py:79-150 (c2 harness pattern)",
+            "src/sofa/project_config.py:477-481 (read: db.exists guard, Ledger.create(db,1,1))",
+            "src/sofa/project_config.py:484-486 (read: unconditional operator.json soft/hard write)",
+            "src/sofa/project_config.py:338-350 (read: limit() positive typed answer)",
+            "src/sofa/project_config.py:48-50 (read: ledger_path -> .sofa/ledger.db)",
+            "src/diwan/__init__.py:607-618 (read: report()['pool'] from SELECT * FROM pool)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-7145a580da365466dbfaac6efb201142"
+      ]
+    }
+  },
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 3/3, held for inspection\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 3/3, held for inspection\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 3/3, held for inspection\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step enhancement.understand-problem exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.design exited 1; attempt 1/3, queued for retry\nSofa step enhancement.design exited 1; attempt 2/3, queued for retry\nSofa step enhancement.design exited 1; attempt 3/3, held for inspection\nSofa step enhancement.design exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection"
+}

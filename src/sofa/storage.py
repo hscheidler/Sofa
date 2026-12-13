@@ -28,10 +28,15 @@ def _shape(record):
     if "created_at" not in shaped and "created" in shaped:
         shaped = {**shaped, "created_at": shaped["created"]}
     # The tracker keeps the close timestamp under `closed.at`; the workflow reads a flat `closed_at`. A
-    # closed item without it (or a closed_at that is None) makes the dedupe pool projection raise KeyError.
-    if "closed_at" not in shaped:
+    # closed item without it (or a closed_at that is None) makes the dedupe pool projection raise KeyError. The
+    # close reason is presented the same way, as `close_reason` (the field the work-item schema names), so it has
+    # one home — the close event — and no caller keeps a second copy in metadata.
+    if "closed_at" not in shaped or "close_reason" not in shaped:
         closed = shaped.get("closed")
-        shaped = {**shaped, "closed_at": closed.get("at") if isinstance(closed, dict) else None}
+        shaped = {**shaped,
+                  "closed_at": shaped.get("closed_at", closed.get("at") if isinstance(closed, dict) else None),
+                  "close_reason": shaped.get("close_reason",
+                                            closed.get("reason") if isinstance(closed, dict) else None)}
     return shaped
 
 

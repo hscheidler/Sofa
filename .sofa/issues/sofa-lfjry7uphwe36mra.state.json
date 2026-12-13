@@ -1,15 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-lfjry7uphwe36mra",
-  "rev": 1,
+  "rev": 67,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-enhancements",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-12T01:00:16Z",
+  "updated": "2026-12-12T19:58:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -18,7 +19,47 @@
         "path": "internal",
         "revision": "82c97b11c687b5b485384e76110a009194572079",
         "entry_sha256": "47636e4cf218a2e53dcdb3f6cf7eb235ca5215ac45c95943d4e5b0f9a35aaea5"
+      },
+      "work_class": "enhancement",
+      "disposition": "evidence-needed",
+      "evidence": "Reporter's reconstruction: declare scheduling.planning_order as explicit data instead of implicit reversal; add to both shipped profiles and README. My checks at revision 82c97b1: grep planning_order found zero hits in src, config, docs, README.md, tests. config/process/process.mvp.yaml:373 and config/process/process.sofa.yaml:399 declare scheduling.selection.order [priority, oldest-first-within-priority]; no planning_order key exists there. config/process/README.md documents concurrency knobs, no planning-order section. git rev-parse origin/sofa/task-sofa-a916b9ebba27522424da0c2c887f9fef failed \u2014 branch absent at this checkout, so the item's stated check (diff branch against main, superseded-or-not) cannot be run here. New declared field is a capability request, hence enhancement.",
+      "step_runs": [
+        "c73dd9f910d34c489f11fdd24b14443b",
+        "8782fd40723149a484ff47af8aeb0b04",
+        "8328f7711411428dbf37ad3a130b929f",
+        "eebfd6e54a424691b7057382c3c2c80e",
+        "6ad3f7af2d724c2da2db4d75138e52fa"
+      ],
+      "last_step_run": "4ffea46d531b49dfb32fe4a94232d1e5",
+      "process_version": "f9a13c24a9e03d42f7ef37c03c4ec19bbe67db579ae7746a00663437034b8084",
+      "next_step": "classify",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No same-work candidate. Runner's 12 candidates all distinct orphan branches.\ngrep planning_order at 82c97b1: zero hits; config/process/process.mvp.yaml:373 and config/process/process.sofa.yaml:399 carry only scheduling.selection.order [priority, oldest-first-within-priority].\nconfig/process/README.md:3 documents concurrency knobs only; no planning-order section.\nsofa-ga2ywqyollt3yz3r: declared vs resolved profile mismatch; different root, reject.\nsofa-w7fny54otsw4vghv: once-per-poll pre-claim test; shared scheduling area, different fix, reject.\nsofa-qr4wly2ib2sjzw63 dashboard; sofa-n5nedv3sm6ddlu6l merge-conflict outcome; unrelated, reject.\nRemaining candidates unrelated by component and wording.",
+        "compared": [
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-z3jmvabws5to4qsi"
+        ]
+      },
+      "problem": "statement: Observed: served planning order is the reverse of the configured step map, chosen at runtime by a structural test \u2014 `src/sofa/controller.py:578` returns `steps[::-1]` whenever any spec has a `queue`. Expected: the order the controller serves planning steps is declared data in the shipped profiles. Gap: no shipped configuration states planning order; `config/process/process.mvp.yaml:373` and `config/process/process.sofa.yaml:399` declare only `scheduling.selection.order`, and `config/process/README.md:3` documents concurrency knobs only. A check could test: the order returned by `Controller.ordered_steps()` equals an order declared in both profiles rather than a reversal inferred from `queue` presence.\ngoal: Make planning order an explicit, shipped, documented setting instead of an implicit reversal of dict insertion order from `src/sofa/project_planner.py:62`.\nevidence: `src/sofa/controller.py:573-578`: docstring calls reversal intentional; implementation keys on `any(\"queue\" in spec)`\nevidence: `tests/sofa/test_runner.py:613-618`: reversal is pinned, command workflows keep map order\nevidence: `config/process/process.mvp.yaml:373`, `config/process/process.sofa.yaml:399`: only `scheduling.selection.order [priority, oldest-first-within-priority]`\nevidence: `config/process/README.md:3`: concurrency knobs documented, no planning-order section\nevidence: grep `planning_order` across src, config, docs, README, tests at 82c97b1: zero hits\nevidence: `git log --all --grep planning_order`: no commit; branch-derived work not visibly landed\nscenario_class: Every queue-based planning step map in both shipped profiles, since `ordered_steps` reverses wholesale. Command workflows (no `queue`) unaffected. Contract is about scheduling path, not one call site.\nrequested_fix_coverage: Partial. Adding a `planning_order` key to both profiles plus README changes no served order; `ordered_steps` at `src/sofa/controller.py:578` would keep reversing and never read the key. A full fix needs the controller to consume the declared order (with a default/fallback for profiles lacking it).\ndeciding_question: Is the request (a) declare planning order as documentation/config data while the controller keeps reversing, or (b) make `ordered_steps` read a declared `planning_order` and stop inferring reversal? Only (b) changes served behaviour and needs a controller change plus test rewrite at `tests/sofa/test_runner.py:613`; (a) is a partial fix.\nambiguities_routed: Ask a Human: (a) vs (b) above; what decides it is whether schedule behaviour must change or only be documented.\nbranch_check: Not runnable. No ref for `sofa/task-sofa-a916b9ebba27522424da0c2c887f9fef` in the checkout (`git rev-parse` fails), no `packed-refs`, empty `refs/heads`, `git fsck` reports no unreachable commits. Supersession of the branch content therefore unverified; only the field's absence at 82c97b1 is confirmed.\ncoverage: Read controller scheduling, both profiles' scheduling blocks, profile validation, project_planner step map, README, pinned test, full-history grep. Missing: branch diff, and any operator note saying whether scheduling must change or only be documented.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Internal Sofa scheduling/config item. Touches shipped profiles and controller step order. Tools that evolve with project are in scope (requirements tenet 4). Not in the Out of Scope list: only multi-tenancy and human-model pairing."
+      },
+      "design": "Add `scheduling.planning_order` as an ordered list of served step keys (`<process>.<step>`) to both shipped profiles, and make the served order that declared list rather than a reversal.\n\nMechanism:\n- Profile data: `config/process/process.mvp.yaml` and `config/process/process.sofa.yaml`, under `scheduling:` (mvp:372, sofa:398), gain `planning_order: [...]`. Entries are the exact keys `project_planner.steps()` emits (`process.name + \".\" + step`, project_planner.py:77), in served order: delivery keys first, then planning keys nearest `ready-for-implementation` first. Full key list, because the current reversal (controller.py:578) reverses inside a process graph too, not only across processes.\n- Validation: `profile.validate_profile` (profile.py:183) requires a nonempty list of unique strings shaped `proc.step`, process in `p[\"processes\"]`, step in that process graph (note the graph check already there, profile.py:229).\n- Binding: `project_planner.steps()` orders the `result` dict by the declared list, filtered to keys it actually emits. An emitted schedulable key absent from the declared list raises `ValueError` at workflow load. Subset workflow templates (e.g. `sofa-native.json` extends `default.json`) only exclude, so filtering is correct; a template cannot add a key bindings() did not validate (project_planner.py:56-58).\n- Served order: `Controller.ordered_steps()` (controller.py:573-578) becomes `return list(self.steps.items())`; it no longer inspects `queue`. The order responsibility moves to the planner binding, which is the only place that has profile access.\n- Docs: `config/process/README.md:3` gains a planning-order section naming the key, its read path (`project_planner.steps`), and the fallback.\n- Fallback for profiles lacking the key: map order, no reversal. Shipped profiles declare it; a project-local profile that does not still loads.\n\nWhy this meets the problem: the served order equals declared data; the structural test `any(\"queue\" in spec)` at controller.py:578 is gone; both profiles declare the order and the README documents it. Follows the project convention that runner behaviour is profile data, the same pattern as `scheduling.concurrency` (profile.py:208-212).",
+      "impl": {
+        "corrections": 0
       }
     }
-  }
+  },
+  "notes": "Sofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 3/3, held for inspection\nSofa step enhancement.scope-check exited 1; attempt 1/3, queued for retry\nSofa step enhancement.design exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step enhancement.design exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 5/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection"
 }

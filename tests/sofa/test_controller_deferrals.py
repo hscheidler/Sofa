@@ -4,10 +4,14 @@ The test drives MAX_DEFERRALS transient refusals for one task and asserts that t
 one holds the task for inspection instead of charging a retry; it pins the label strings,
 the notes wording and that no sofa:step: attempt label is written."""
 
+import json
 import tempfile
+import threading
+import time
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from sofa.controller import recover_planning_attempt
@@ -107,6 +111,120 @@ class DeferralCapTests(unittest.TestCase):
                             'held after 6 deferrals; no retry charged'))
                     self.assertFalse(
                         any(l.startswith('sofa:step:') for l in fake.row['labels']))
+
+
+class DeferBackoffTests(unittest.TestCase):
+    """A refused (429) request grows its wait so a lingering request's single slot is not hammered."""
+
+    def _controller(self):
+        from sofa import controller as ctl
+        controller = ctl.Controller.__new__(ctl.Controller)
+        controller.repo = Path("/tmp/unused")
+        controller.lock = threading.Lock()
+        controller.unavailable = {}
+        controller.defer_backoff = {}
+        return ctl, controller
+
+    def test_the_wait_doubles_from_a_minute_and_caps(self):
+        ctl, controller = self._controller()
+        seen = []
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(
+                ctl, "Ledger", lambda path: SimpleNamespace(exhaust_model=lambda *a: None)))
+            stack.enter_context(patch.object(ctl, "ledger_path", return_value="/tmp/x"))
+            stack.enter_context(patch.object(ctl, "activity"))
+            for _ in range(6):
+                controller.defer_model("strata", "gateway rate-limited the request (HTTP 429); no inference")
+                seen.append(int(controller.unavailable["strata"][0] - time.monotonic()) + 1)
+        self.assertEqual(seen, [60, 120, 240, 300, 300, 300])   # doubles to the cap and stays there
+
+
+class FinishProbeTests(unittest.TestCase):
+    """finish() does not pre-hold the model: the gateway's own 429 is the busy probe."""
+
+    def _controller(self, deferred):
+        from sofa import controller as ctl
+        controller = ctl.Controller.__new__(ctl.Controller)
+        controller.repo = Path("/tmp/unused")
+        controller.env = {}
+        controller.steps = {NAME: {"queue": "fixture", "model": "strata"}}
+        controller.workers = {ITEM: object()}
+        controller.lock = threading.Lock()
+        controller.error = None
+        controller.unavailable = {}
+        controller.defer_backoff = {"strata": 240}
+        controller.defer_model = lambda model, reason: deferred.append(model)
+        return ctl, controller
+
+    def _finish(self, controller, ctl, failure):
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(ctl, "recover_planning_attempt",
+                                             return_value=None if failure is None else ("step.failed", failure)))
+            stack.enter_context(patch.object(ctl, "record"))
+            stack.enter_context(patch.object(ctl, "activity"))
+            controller.finish(SimpleNamespace(info={"step": NAME, "issue": ITEM, "model": "strata",
+                                                    "step_log": "/tmp/log"}), failure)
+
+    def test_a_failed_step_is_probed_not_pre_held(self):
+        deferred = []
+        ctl, controller = self._controller(deferred)
+        self._finish(controller, ctl, f"Sofa step {NAME} exited 1")
+        self.assertEqual(deferred, [])                       # no guessed hold; the retry takes the gateway's 429
+        self.assertEqual(controller.defer_backoff, {"strata": 240})  # a refusal keeps the growing wait
+
+    def test_a_completed_step_resets_the_backoff(self):
+        deferred = []
+        ctl, controller = self._controller(deferred)
+        self._finish(controller, ctl, None)
+        self.assertEqual(controller.defer_backoff, {})
+
+
+class RememberResearchCarryTests(unittest.TestCase):
+    """A killed or failed research attempt's evidence is carried from its step log onto the item."""
+
+    def _log(self, *lines):
+        handle = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8")
+        self.addCleanup(Path(handle.name).unlink, missing_ok=True)
+        handle.write("\n".join(lines) + "\n")
+        handle.close()
+        return handle.name
+
+    @staticmethod
+    def _tool_log():
+        call = {"id": "a", "type": "function",
+                "function": {"name": "inspect_source", "arguments": json.dumps({"command": "git log"})}}
+        response = {"event": "provider.response",
+                    "body": {"choices": [{"message": {"tool_calls": [call]}}]}}
+        result = {"event": "tool.result", "tool_call_id": "a", "body": {"output": "HEAD"}}
+        return [json.dumps(response), json.dumps(result)]
+
+    def _call(self, item, run, log):
+        from sofa import controller as ctl
+        updates = []
+
+        def update(iid, **kwargs):
+            updates.append((iid, kwargs))
+
+        with patch.object(ctl, "_store", lambda repo: SimpleNamespace(update=update)):
+            ctl.remember_research(Path("/tmp/unused"), item, run)
+        return updates
+
+    def test_it_persists_the_step_log_digest_for_an_owned_item(self):
+        item = {"id": ITEM, "status": "in_progress", "metadata": {"sofa": {}}}
+        run = {"pin": json.dumps({"step_log": self._log(*self._tool_log())})}
+        updates = self._call(item, run, None)
+        self.assertEqual(updates[0][0], ITEM)
+        self.assertIn("`git log` -> HEAD", updates[0][1]["metadata"]["sofa"]["research_carry"])
+
+    def test_a_released_item_is_left_alone(self):
+        item = {"id": ITEM, "status": "open", "metadata": {"sofa": {}}}
+        run = {"pin": json.dumps({"step_log": self._log(*self._tool_log())})}
+        self.assertEqual(self._call(item, run, None), [])
+
+    def test_a_step_with_no_tool_results_is_a_noop(self):
+        item = {"id": ITEM, "status": "in_progress", "metadata": {"sofa": {}}}
+        run = {"pin": json.dumps({"step_log": self._log(json.dumps({"event": "provider.request"}))})}
+        self.assertEqual(self._call(item, run, None), [])
 
 
 if __name__ == '__main__':

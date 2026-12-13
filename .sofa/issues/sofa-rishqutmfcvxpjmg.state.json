@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "sofa-rishqutmfcvxpjmg",
+  "rev": 9,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T04:05:36Z",
+  "closed": {
+    "at": "2026-12-13T04:05:36Z",
+    "reason": "Duplicate of sofa-co5m7v7pdqeqwmwv: Same component, same scenario. Both items: operator reruns sofa init with existing ledger (pool e.g. 20/25), types soft/hard differing from carried pair. Both locate initialize_config rerun branch, src/sofa/project_config.py. Source read confirmed: `Ledger.create(db, 1, 1)` sits inside `if not db.exists():`; write_json(private/\"operator.json\", ...) runs unconditionally with answered soft/hard; limit() accepts any positive typed answer; carried defaults come from prior binding only when (base, model) match. One fix resolves both: on rerun with existing ledger, write pool limits or refuse differing answers. sofa-co5m7v7pdqeqwmwv frames it as missing test pinning 'existing pool keeps its limits' and asserts operator.json only, so its scenario is the same divergence. Its expectation ('existing pool keeps limits ... cannot silently raise spending authority') and this item's expected ('recorded binding and enforcing pool agree, or init refuses/confirms') are the same invariant. Distinct detail worth merging: this item adds the overspend-direction case (lowered rerun records 5/5 while pool holds 20/25) and recovery note (must delete both ledger and operator.json). Rejected candidates: sofa-qlepp77dop25ytjw \u2014 crash between Ledger.create and operator.json write, different root (partial init, binding missing), needs paired-state refusal not answer comparison. sofa-xinrwos4rj77w4xv \u2014 empty-answer prompt resolution in test, different failure path. sofa-dh4ktp5errzwjqdy \u2014 fresh init sizes pool 1/1, the half already fixed by PR #62. sofa-hkp4yauoi47ychla, sofa-cuam2cb7r2zmde42, sofa-nmy7jrgkh7lmu6kq, sofa-smxm3movxa5cghvl \u2014 test inventory collection environment, unrelated. sofa-laip7hjwm4kkoin2, sofa-wrtn4bvemhq7qhqx \u2014 report.py read-only ledger openers, unrelated. sofa-wvejdyd2uev5jfye \u2014 dashboard network sensor, unrelated. sofa-epq2wvcu5yjrrpjl \u2014 live-instance store guard, unrelated. Not executed: pool read after rerun; static reading only, matches both items' stated evidence."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "4a05826f0ef8bee8a2cc983f1d901fddfbca6106",
+        "entry_sha256": "8b8500bcde666ed5455b16e2a628656208a766dfaf49c115969fd1ff4e4de8e0"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-0143e3f9f68f46400d2d224407bc513d",
+        "pull_request": 62,
+        "signature": "200b04698306dd8b898f13e1f4b817186e8c230e1ffd7614b55adfbee2cb97b1",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "duplicate_sources": {
+        "sofa-qtejj6bf4rnsen2a": "Independently found by the review of sofa-0143e3f9f68f46400d2d224407bc513d (pull request #62) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/project_config.py, initialize_config rerun path (existing-ledger branch, head ~:474-489)\nscenario: Operator reruns sofa init on a project whose ledger already exists and types soft/hard different from the pool's current limits (e.g. 5/5 when the pool holds 20/25). initialize_config skips Ledger.create (db.exists() is true), rewrites operator.json with soft_limit_usd=5, hard_limit_usd=5, and reports success, while the ledger pool still enforces the original 20/25.\nexpected: When the ledger exists, a rerun whose answered limits differ from the immutable pool either refuses, or requires explicit confirmation and records the divergence \u2014 the operator binding must not silently disagree with the enforced pool.\nobserved: Pool keeps its limits by stated design (head comment 'an existing pool keeps its limits') while operator.json is unconditionally rewritten with the newly answered values; after a lowered rerun the binding records 5/5 but the ledger still blocks only at the old hard limit, so the recorded spending authority is a fiction in the overspend direction.\nevidence: Base 9b0a2256 and head 7116e4cc behave identically for an existing ledger: in both, Ledger.create runs only when the db is missing and the operator.json write carries the answered soft/hard (base: explicit kwargs; head: **limits). The divergence is therefore already on main and not caused by this change; this change only fixes the fresh-init half (pool 1,1 \u2192 answered limits) and narrows the mismatch window. Reachability is real: the rerun prompts show carried defaults but accept any typed value, and nothing compares the answers with the pool.\nsuggested fix: Separate work item, never part of this PR: on rerun with an existing ledger, compare the answered soft/hard with the pool's current limits and refuse (or require explicit confirmation that logs the divergence) before rewriting operator.json; also document that recovering a mis-sized pool requires deleting both the ledger and operator.json, since deleting only the ledger trips the 'operator binding exists but ledger is missing' raise."
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "project_config.py:478 gates Ledger.create on `if not db.exists()`. project_config.py:484-485 writes operator.json unconditional with answered soft_limit_usd/hard_limit_usd. limit() project_config.py:338 accepts any typed positive answer. project_config.py:453 carries defaults from prior binding. test_profile.py:147-197 pins carry-over defaults only. Explicit changed answers against existing ledger untested. git diff origin/sofa-0143e3f9f68f46400d2d224407bc513d failed, bad revision. Base behavior claim unverified.",
+      "step_runs": [
+        "2eaab21c70f1454ca69691afdeabf3e8",
+        "0c9e1033755b4f4081e9f5d5fc0772f4"
+      ],
+      "last_step_run": "ca74f7f66ce948c3a893999d56423f21",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same component, same scenario. Both items: operator reruns sofa init with existing ledger (pool e.g. 20/25), types soft/hard differing from carried pair. Both locate initialize_config rerun branch, src/sofa/project_config.py. Source read confirmed: `Ledger.create(db, 1, 1)` sits inside `if not db.exists():`; write_json(private/\"operator.json\", ...) runs unconditionally with answered soft/hard; limit() accepts any positive typed answer; carried defaults come from prior binding only when (base, model) match. One fix resolves both: on rerun with existing ledger, write pool limits or refuse differing answers. sofa-co5m7v7pdqeqwmwv frames it as missing test pinning 'existing pool keeps its limits' and asserts operator.json only, so its scenario is the same divergence. Its expectation ('existing pool keeps limits ... cannot silently raise spending authority') and this item's expected ('recorded binding and enforcing pool agree, or init refuses/confirms') are the same invariant. Distinct detail worth merging: this item adds the overspend-direction case (lowered rerun records 5/5 while pool holds 20/25) and recovery note (must delete both ledger and operator.json). Rejected candidates: sofa-qlepp77dop25ytjw \u2014 crash between Ledger.create and operator.json write, different root (partial init, binding missing), needs paired-state refusal not answer comparison. sofa-xinrwos4rj77w4xv \u2014 empty-answer prompt resolution in test, different failure path. sofa-dh4ktp5errzwjqdy \u2014 fresh init sizes pool 1/1, the half already fixed by PR #62. sofa-hkp4yauoi47ychla, sofa-cuam2cb7r2zmde42, sofa-nmy7jrgkh7lmu6kq, sofa-smxm3movxa5cghvl \u2014 test inventory collection environment, unrelated. sofa-laip7hjwm4kkoin2, sofa-wrtn4bvemhq7qhqx \u2014 report.py read-only ledger openers, unrelated. sofa-wvejdyd2uev5jfye \u2014 dashboard network sensor, unrelated. sofa-epq2wvcu5yjrrpjl \u2014 live-instance store guard, unrelated. Not executed: pool read after rerun; static reading only, matches both items' stated evidence.",
+        "compared": [
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-nmy7jrgkh7lmu6kq",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-smxm3movxa5cghvl",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xinrwos4rj77w4xv"
+        ]
+      },
+      "duplicate_of": "sofa-co5m7v7pdqeqwmwv"
+    }
+  }
+}

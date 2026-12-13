@@ -8,6 +8,7 @@ to ``implement`` (rework) on its existing worktree; a correction limit parks it 
 """
 
 import json
+import re
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -26,23 +27,60 @@ def refusal_body(exc):
     return raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
 
 
+# Codeberg/Gitea answers 405 both for a genuinely non-mergeable pull request (a conflict or a red required check)
+# and for a repository that is momentarily busy ("Please try again later"). Only the first is the task's fault.
+TRANSIENT_MERGE = re.compile(
+    r"try again later|temporarily unavailable|momentarily|service unavailable"
+    r"|internal server error|bad gateway|gateway timeout", re.IGNORECASE)
+
+
+def merge_refusal_transient(code, body):
+    """Whether a forge merge refusal is a momentary condition to retry rather than a non-mergeable pull request.
+
+    A transient refusal must retry the merge step, not rework the implementation: treating "Please try again
+    later" as a conflict threw away a whole implement/review cycle and could never converge."""
+    return code >= 500 or code == 429 or bool(TRANSIENT_MERGE.search(body or ""))
+
+
 REVIEW = "adversarial-review"
 MERGE = "merge"
 GATE_SECONDS = 7 * 86400
 ATTRIBUTION = ("introduced", "newly-exposed", "pre-existing-unrelated")
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
+# A finding's own state: `open` needs work now, `addressed` is already fixed or no longer applies, `follow-up`
+# is filed as its own item. Only `open` findings decide the review: a re-stated finding the implementer already
+# closed is reported for the record but must not force another rework.
+FINDING_STATUS = ("open", "addressed", "follow-up")
+# A reviewer that fixed, closed or filed a finding says so in `owner`; read that when `status` is absent, so an
+# older-style finding is still classified rather than counted as open.
+_ADDRESSED_MARKERS = ("no further action", "not merge-blocking", "not merge blocking", "applied", "closed",
+                      "already", "resolved", "addressed", "filed as", "follow-up", "follow up",
+                      "separate work item")
+
+
+def finding_status(finding):
+    """Whether a finding still needs work. Prefer the reviewer's explicit `status`; else read the owner's action
+    statement. Default `open`, so an unmarked finding is never silently dropped."""
+    status = " ".join(str((finding or {}).get("status") or "").lower().split())
+    if status in FINDING_STATUS:
+        return status
+    owner = " ".join(str((finding or {}).get("owner") or "").lower().split())
+    return "addressed" if any(m in owner for m in _ADDRESSED_MARKERS) else "open"
+
+
 # The four outcomes of a review, worst last. `accept` merges as-is; `polish` fixes the minor findings and
-# merges without a new review; `rework` fixes major findings and resubmits for review; `gate` needs a person.
+# merges without a new review; `rework` fixes the open findings and resubmits for review; `gate` needs a person.
 DECISIONS = ("accept", "polish", "rework", "gate")
 DECISION_TEXT = {
     "accept": "LGTM as is — merging.",
-    "polish": "LGTM once the minor findings below are addressed. No new review: the implementer fixes them, "
+    "polish": "LGTM once the findings below are addressed. No new review: the implementer fixes them, "
               "the project checks re-run, and the pull request merges.",
-    "rework": "Not good enough. Address the major findings below and resubmit for review.",
+    "rework": "Not good enough. Address the findings below and resubmit for review.",
     "gate": "This needs a human decision before it can merge.",
 }
 FINDING_KEYS = ("attribution", "location", "scenario", "expected", "observed", "evidence", "impact",
-                "likelihood", "evidence-strength", "source-trust", "severity", "disposition", "owner", "fix")
+                "likelihood", "evidence-strength", "source-trust", "severity", "disposition", "status", "owner",
+                "fix")
 
 
 class Promoter(Worker):
@@ -88,47 +126,53 @@ class Promoter(Worker):
             self.finalize(run, out)
             reports[name], last_run = out, run
         decision, in_scope, out_of_scope = self.decide(reports, names)
+        # Only a finding that still needs work is passed to the implementer or counts toward escalation. A
+        # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
+        # work, so it must not drive another rework or an escalation.
+        open_findings = {k: f for k, f in in_scope.items() if finding_status(f) == "open"}
         follow_ups = [self.file_followup(task, m, key, f) for key, f in out_of_scope.items()]
         impl["adversarial_review"] = dict(head=head, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
-                                          findings=in_scope, out_of_scope=out_of_scope, follow_ups=follow_ups)
+                                          findings=in_scope, open=open_findings,
+                                          out_of_scope=out_of_scope, follow_ups=follow_ups)
         self.log("implement.review", issue=task["id"], decision=decision, perspectives=names,
-                 findings=sorted(in_scope), follow_ups=follow_ups)
+                 findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
         self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
         if decision == "accept":
             return self.project_validate(task, m, MERGE)
         if decision == "polish":
             return self.send_to_polish(task, m)
         if decision == "rework":
-            impl["review_findings_to_address"] = in_scope
-            reason, survived = self.review_convergence(previous, in_scope)
+            impl["review_findings_to_address"] = open_findings
+            reason, survived = self.review_convergence(previous, open_findings)
             impl["adversarial_review"]["survived"] = survived
             if reason:
                 # Another rework gets its chance first; only a growing open set, or a finding that has outlived
                 # N rework rounds, goes to a person.
-                self.log("implement.review_escalated", issue=task["id"], reason=reason, now=len(in_scope))
+                self.log("implement.review_escalated", issue=task["id"], reason=reason, now=len(open_findings))
                 self.comment((impl.get("pull_request") or {}).get("number"),
                              "_Review escalated: %s. A person must decide whether to keep reworking or merge "
                              "as-is._" % reason)
                 question = ("Review needs a human decision for %s: %s; decide whether to keep reworking or merge "
                             "as-is." % (task["id"], reason))
                 return self.open_gate(task, m, question, last_run)
-            return self.send_to_rework(task, m, self.finding_summary(in_scope))
+            return self.send_to_rework(task, m, self.finding_summary(open_findings))
         question = "Review needs a human decision for " + task["id"] + ": " + json.dumps(in_scope)[:400]
         return self.open_gate(task, m, question, last_run)
 
     @staticmethod
-    def review_convergence(previous, in_scope, limit=2):
+    def review_convergence(previous, open_findings, limit=2):
         """Why a rework review should go to a person, or None. A finding the reviewer re-states as still open gets
-        another rework — immediate escalation is not for that. Escalate only when the open set *grows* (a genuinely
-        new problem) or a finding has survived `limit` consecutive rework rounds. Returns (reason, survived-by-sig)."""
+        another rework — immediate escalation is not for that. Escalate only when the *open* set grows (a genuinely
+        new problem), or a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
         if previous.get("decision") != "rework":
             return None, {}
-        if len(in_scope) > len(previous.get("findings") or {}):
-            return "the open findings grew from %d to %d" % (len(previous.get("findings") or {}), len(in_scope)), {}
+        prior = previous["open"] if "open" in previous else (previous.get("findings") or {})
+        if len(open_findings) > len(prior):
+            return "the open findings grew from %d to %d" % (len(prior), len(open_findings)), {}
         survived = dict(previous.get("survived") or {})
         stale = 0
-        for sig in in_scope:
+        for sig in open_findings:
             survived[sig] = survived.get(sig, 0) + 1
             stale += survived[sig] >= limit
         if stale:
@@ -254,11 +298,11 @@ class Promoter(Worker):
         as out-of-scope follow-ups. A reasoner rarely matches the classification enums exactly, so each
         finding is normalized rather than failing the whole review. Attribution sets scope — a finding the
         change did not cause (`pre-existing-unrelated`) becomes a new work item, not a reason to hold this
-        PR. The in-scope severities and verdicts then drive the route:
+        PR. The severities of the *open* in-scope findings and the verdicts then drive the route:
         critical / any blocked   -> gate (a person)
         major / unknown / reject -> rework (fix, then review again)
         minor / trivial          -> polish (fix, checks re-run, merge without a new review)
-        nothing in scope         -> accept (merge as is)"""
+        nothing open             -> accept (merge as is)"""
         for name in names:
             report = reports[name]
             raw = report.get("findings") if isinstance(report.get("findings"), list) else []
@@ -274,13 +318,16 @@ class Promoter(Worker):
         _, findings = review_result(reports, names, clean_lgtm=False)
         in_scope = {k: f for k, f in findings.items() if f["attribution"] != "pre-existing-unrelated"}
         out_of_scope = {k: f for k, f in findings.items() if f["attribution"] == "pre-existing-unrelated"}
+        # Only a finding that still needs work decides the route: a re-stated finding the implementer already
+        # fixed, closed or filed is not work. So a round of LGTM verdicts whose in-scope findings are all
+        # addressed is accept, not rework.
+        open_severities = {f["severity"] for f in in_scope.values() if finding_status(f) == "open"}
         verdicts = {reports[n].get("verdict") for n in names}
-        severities = {f["severity"] for f in in_scope.values()}
-        if "blocked" in verdicts or "critical" in severities:
+        if "blocked" in verdicts or "critical" in open_severities:
             decision = "gate"
-        elif "reject" in verdicts or severities & {"major", "unknown"}:
+        elif "reject" in verdicts or open_severities & {"major", "unknown"}:
             decision = "rework"
-        elif severities & {"minor", "trivial"}:
+        elif open_severities & {"minor", "trivial"}:
             decision = "polish"
         else:
             decision = "accept"
@@ -356,7 +403,9 @@ class Promoter(Worker):
             m["park_reason"] = f"Correction limit {limit} reached while addressing minor findings"
             self.cleanup(m)
             return self.project_validate(task, m, None, parked=True)
-        findings = (impl.get("adversarial_review") or {}).get("findings") or {}
+        review = impl.get("adversarial_review") or {}
+        # Polish only the findings that still need work: a re-stated one already fixed is not a reason to edit.
+        findings = review["open"] if "open" in review else (review.get("findings") or {})
         impl["polish"] = {k: f for k, f in findings.items() if f.get("severity") in ("minor", "trivial")}
         impl["review_findings_to_address"] = impl["polish"]
         self.log("implement.polish", issue=task["id"], round=n, limit=limit, findings=sorted(impl["polish"]))
@@ -491,6 +540,12 @@ class Promoter(Worker):
         except HTTPError as exc:
             body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])
+            if merge_refusal_transient(exc.code, body):
+                # A momentarily busy forge ("Please try again later") is not a conflict: retry the merge step so
+                # the implementation is not thrown away. The phrase "temporarily unavailable" routes the step to
+                # a transient retry rather than a fatal hold.
+                raise Refused("forge merge is temporarily unavailable and will be retried: HTTP %s %s"
+                              % (exc.code, body[:160])) from exc
             if exc.code in (405, 423):  # not mergeable: a conflict or a required check is red
                 return False
             raise Refused(f"forge refused the merge: HTTP {exc.code} {body[:200]}") from exc

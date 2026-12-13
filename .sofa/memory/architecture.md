@@ -9,6 +9,9 @@ links:
 - inventory
 - labels-and-cursors
 - budget-model
+- process
+- design-decisions
+- documentation
 - component-controller
 - component-runner
 - component-planner
@@ -37,3 +40,6 @@ Process graphs are in config/process/process.sofa.yaml:
 
 Follow the graph: component-* notes give each part's role and files; schema-ottoman and schema-diwan give the
 data; labels-and-cursors and budget-model give the vocabulary and the money. Or start from inventory.
+
+Entry nodes: architecture (this note, how the system is shaped), project (the project's guidelines and
+conventions), process (the steps and queues), inventory (where files live).
