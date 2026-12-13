@@ -131,6 +131,48 @@ def gateway_command(args):
     return 0
 
 
+def dashboard_context(repo):
+    """The project mapping, ledger path and state directory the dashboard view reads.
+
+    Deliberately unannotated: these are the same configuration lookups main() already makes, and a
+    project the operator has not configured yet still gets a readable view -- the name falls back
+    to the directory name and the state directory to the tracker's own .sofa, so an absent ledger
+    renders as the dashboard's unreadable marker instead of a failed command.
+    """
+    from .project_config import ledger_path, load_workflow, state_dir
+    try:
+        _cfg, template, _shared = load_workflow(repo)
+        from .profile import load_profile
+        name = template.get("profile") or template.get("planner") or "mvp"
+        project = load_profile(name=name)[0]["project"]
+    except Exception:
+        project = {"name": repo.name}
+    try:
+        ledger, state = ledger_path(repo), state_dir(repo)
+    except Exception:
+        state = repo/".sofa"
+        ledger = state/"ledger.db"
+    return project, ledger, state
+
+
+def dashboard_command(repo: Path, env: dict[str, str], as_json: bool) -> int:
+    """Print the read-only operator dashboard for the project at repo; return the exit code.
+
+    Annotated on purpose: mypy skips the body of an unannotated function, so while this dispatch
+    sat inside main() the type check could not see it at all. The tracker is opened through
+    serving() and the ledger is read mode=ro inside report._ledger, so a status command never
+    writes to the project it reports on.
+    """
+    from . import dashboard as dashboard_module
+    project, ledger, state = dashboard_context(repo)
+    with serving(repo, env) as store:
+        data = dashboard_module.build(store, ledger, state, project, repo=repo)
+    # default=str: the view may carry a Path an operator can still read; a non-JSON leaf must not
+    # turn a read-only status command into a traceback.
+    print(json.dumps(data, indent=2, default=str) if as_json else dashboard_module.render(data))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(prog="sofa", description="Manage a project's issue store and workflow.")
     actions = parser.add_subparsers(dest="action", required=True,
@@ -228,29 +270,7 @@ def main():
             print(json.dumps(data, indent=2) if args.json else report_module.render(data))
             return 0
         if args.action == "dashboard":
-            from . import dashboard as dashboard_module
-            from .project_config import ledger_path, load_workflow, state_dir
-            try:
-                _cfg, template, _shared = load_workflow(repo)
-                from .profile import load_profile
-                name = template.get("profile") or template.get("planner") or "mvp"
-                project = load_profile(name=name)[0]["project"]
-            except Exception:
-                project = {"name": repo.name}
-            # A project the operator has not configured yet still gets a readable view: the tracker opens
-            # without a workflow file, and the state-dir paths fall back to the tracker's own directory so
-            # an absent ledger renders as the dashboard's unreadable marker instead of a failed command.
-            try:
-                ledger, state = ledger_path(repo), state_dir(repo)
-            except Exception:
-                state = repo/".sofa"
-                ledger = state/"ledger.db"
-            with serving(repo, env) as store:
-                data = dashboard_module.build(store, ledger, state, project, repo=repo)
-            # default=str: the view may carry a Path an operator can still read; a non-JSON leaf must not
-            # turn a read-only status command into a traceback.
-            print(json.dumps(data, indent=2, default=str) if args.json else dashboard_module.render(data))
-            return 0
+            return dashboard_command(repo, env, args.json)
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle
             return lifecycle(args.action, repo, env, force=getattr(args, "force", False),
