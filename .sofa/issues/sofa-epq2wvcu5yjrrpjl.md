@@ -7,7 +7,11 @@ created: '2026-12-12T21:58:26Z'
 author: sofa
 source: null
 external_ref: null
-links: []
+links:
+- type: blocks
+  target: sofa-h332nabiyeb37cvn
+- type: blocks
+  target: sofa-qufr73idkrwfees5
 attachments: []
 ---
 

@@ -1,15 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-qlepp77dop25ytjw",
-  "rev": 3,
+  "rev": 38,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:waiting"
   ],
-  "updated": "2026-12-13T02:43:17Z",
+  "updated": "2026-12-13T08:54:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -29,7 +30,80 @@
       },
       "duplicate_sources": {
         "sofa-pprwloesqpgrnyce": "Independently found by the review of sofa-0143e3f9f68f46400d2d224407bc513d (pull request #62) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/project_config.py:452-456 (fresh-init guard and Ledger.create call) and the reused-operator.json path at src/sofa/project_config.py:429-430\nscenario: init crashes or is cancelled between Ledger.create(...) and the operator.json write (disk full, interrupt, later-step failure): a ledger exists with no binding. The next init run takes the reused path \u2014 db.exists() is true, so both ledger creation and the binding-missing guard are skipped \u2014 and writes operator.json from the newly answered limits. End state: the ledger gate enforces the pool recorded by the crashed run while the binding records different soft_limit_usd/hard_limit_usd, silently. The same end state holds for any base-era install whose ledger still carries the 1,1 placeholder while its binding records 20/20: no rerun path resizes an existing pool.\nexpected: A rerun or recovery init either reconciles the existing ledger's pool with the resolved/recorded limits or fails with explicit guidance, mirroring the existing 'operator binding exists but ledger is missing; restore it before running' guard, so pool and binding cannot silently disagree.\nobserved: The pool is written exactly once, only when the ledger is absent (src/sofa/project_config.py:452-455); every later init keeps the old pool regardless of the binding's recorded limits, and no diagnostic warns on the disagreement. Still open as a design gap of the surrounding path; this change did not cause it and does not make it more reachable.\nevidence: Diff base 9b0a2256..head 47a07b2: the only product change is the Ledger.create argument line; the guard structure, create-before-binding ordering, and skip-if-exists recovery are identical at base, where the mismatch was already reachable (placeholder pool 1,1 vs limits recorded in operator.json). Static reading of head source; no reproduction executed.\nsuggested fix: Separate work item: on initialize_config with an existing ledger, compare the pool against the resolved/recorded limits and either reconcile it or fail with guidance like the binding-missing guard; add a migration for base-era placeholder ledgers (pool 1,1) to the binding's recorded soft_limit_usd/hard_limit_usd."
+      },
+      "research_carry": "- `cd /source && git rev-parse --short HEAD && grep -n \"def initialize_config\" src/sofa/project_config.py && sed -n '470,505p' src/sofa/project_config.py && echo '---GREP---' && grep -rn \"restore it before running\\|operator binding exists\" src/sofa/project_config.py` -> 4a05826 355:def initialize_config(repo, choice=None): if prompt(\"Save these settings (yes/no)\", \"yes\").lower() not in (\"yes\", \"y\"): raise ValueError(\"setup not approved; no model binding saved\") if extra: inventory = model_inventory(pool[\"classifier_gateway\"], headers=classifier_headers(private)) if missing := extra.keys() - inventory.keys(): raise ValueError(\"classification gateway does not adver\n- `search_issues` -> \n- `search_issues` -> \n- `cd /source && grep -rn \"ledger.*missing\\|binding.*missing\\|db.exists\" tests/sofa src/sofa --include=*.py | head -20; echo '---'; git log --oneline -3` -> src/sofa/project_config.py:478: if not db.exists(): src/sofa/project_config.py:480: raise ValueError(\"operator binding exists but ledger is missing; restore it before running\") src/sofa/project_gc.py:40:# A ledger missing these columns is a schema-mismatch, never a silent empty map. src/sofa/project_gc.py:77: raise _LedgerUnavailable('ledger missing: ' + str(path)) src/sofa/runner.py:471: ledger.c\n- `search_issues` -> \n- `cd /source && sed -n '420,470p' src/sofa/project_config.py` -> verifier_input_usd_per_token=rates[verifier][0], verifier_output_usd_per_token=rates[verifier][1], classifier_input_usd_per_token=0, classifier_output_usd_per_token=0) if bearer: binding[\"gateway_headers\"] = bearer announced = (f\"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications \" f\"to {classifier}\") else: base = prompt(\"Local static model API base (no key)\", \n- `cd /source && sed -n '350,362p' src/sofa/project_config.py && grep -rn \"test_init_rerun\\|initialize_config\" tests/sofa/test_profile.py | head` -> if not positive(value): raise ValueError(f\"{label}: expected a positive USD amount, got {answer!r}\") return value def initialize_config(repo, choice=None): folder = repo/\".sofa\" if folder.is_symlink(): raise ValueError(f\"refusing linked project configuration: {folder}\") folder.mkdir(mode=0o700, exist_ok=True) path = folder/\"project.json\" private = state_dir(repo) private.mkdir(mode=0o700, parents=",
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Source read confirms one-direction pairing at src/sofa/project_config.py: `if not db.exists()` guard, binding-missing ValueError \"restore it before running\", Ledger.create(db, 1, 1), then later write_json(operator.json) \u2014 two-write sequence; existing-ledger rerun skips pool creation and writes operator.json silently. Reuse tolerance confirmed via `existing.get(\"skills\", {})` fallback. Operator answer is binding: ledger-without-binding is NOT supported, mirror refusal required, delete-ledger-and-re-init documented as recovery, no silent resize. Grep shows only /source/tests/sofa/test_project_gc.py:210 asserts ledger.db exists; /source/tests/sofa/test_runner.py:182 LedgerMigrationReportTests \u2014 no rerun-divergence test found, so the missing check is an init-rerun refusal test with existing ledger + absent binding. docs/design/requirements.md:468 asks reconciliation before resume but declares no supported/refused ledger state.",
+      "step_runs": [
+        "079dc47e5af143aaa7a11e0295b7f937",
+        "7128d3e3759a4ad2be84cbbff1f718de",
+        "8263192cf12e4c6b9893053215923127"
+      ],
+      "last_step_run": "a3a08cef98374c86b61977cd15aef240",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "decision": {
+        "id": "sofa-hkfoogdw466og4hn",
+        "run": "a3a08cef98374c86b61977cd15aef240",
+        "owner": "vscode",
+        "question": "Is sofa-pprwloesqpgrnyce the same work item as sofa-qlepp77dop25ytjw, or already closed/merged into it? Read sofa-pprwloesqpgrnyce as an item (state, closure, body) and compare to src/sofa/project_config.py:478-486; if open and same scope, close sofa-qlepp77dop25ytjw duplicate-of it and merge the owner answer plus the base-era 1,1 migration detail.",
+        "deadline": "2026-12-20T07:54:32+00:00",
+        "state": "waiting",
+        "queue": "internal-issues",
+        "resume": "dedupe",
+        "actor": "vscode",
+        "answer": "A ledger without its binding is not a supported rerun state: mirror the existing refusal pattern \u2014 detect it and refuse with a clear message, and document delete-the-ledger-and-re-init as the recovery. Do not silently resize.",
+        "at": "2026-12-13T06:23:45.141470+00:00"
+      },
+      "next_step": "human-gate",
+      "decisions": [
+        {
+          "id": "sofa-ewjmq22cebslq35g",
+          "run": "d0173b2836e1421681754cf52f8b9b4b",
+          "owner": "vscode",
+          "question": "Record deciding question for owner: is a ledger-without-binding a supported rerun state \u2014 mirror refusal or documented delete-ledger-and-re-init recovery?",
+          "deadline": "2026-12-20T04:28:31+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "separate-defects",
+          "actor": "vscode",
+          "answer": "A ledger without its binding is not a supported rerun state: mirror the existing refusal pattern \u2014 detect it and refuse with a clear message, and document delete-the-ledger-and-re-init as the recovery. Do not silently resize.",
+          "at": "2026-12-13T06:23:45.141470+00:00"
+        }
+      ],
+      "operator_answer": "A ledger without its binding is not a supported rerun state: mirror the existing refusal pattern \u2014 detect it and refuse with a clear message, and document delete-the-ledger-and-re-init as the recovery. Do not silently resize.",
+      "dedupe": {
+        "decision": "unresolved",
+        "evidence": "Closest candidate sofa-pprwloesqpgrnyce (title from work item metadata duplicate_sources; body returned by keyword searches). Same location: src/sofa/project_config.py initialize_config, db.exists() guard at :478-481 and operator.json write at :484-486. Same observed end state: ledger pool keeps interrupted run's sizing while operator.json records new answers, no refusal. Against duplicate: ids differ; item metadata records sofa-pprwloesqpgrnyce only under duplicate_sources, not as a live linked original; scope differs \u2014 this item is scoped to the interrupted-init ledger-without-binding state, candidate also covers base-era placeholder pools (1,1) needing migration, a broader fix. Owner answer on this item is binding only if merged: refuse ledger-without-binding, document delete-ledger-and-re-init. Not confirmed duplicate on evidence alone: candidate id was only ever returned as a description key, never viewed as an item.",
+        "compared": [
+          "sofa-2hdbqt4ar4oovxsg",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-7ofuejssqca3zzi2",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-fpmm45ibdfyivf4i",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xh34uzyjkjjo2isn",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-z3jmvabws5to4qsi"
+        ]
       }
     }
-  }
+  },
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry"
 }

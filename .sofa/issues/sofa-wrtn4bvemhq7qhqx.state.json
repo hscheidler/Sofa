@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-wrtn4bvemhq7qhqx",
-  "rev": 2,
+  "rev": 47,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-12T21:30:35Z",
+  "updated": "2026-12-13T08:52:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +26,231 @@
         "signature": "4356f6f3974274ae3d7a2d48b1199baa9166d2a7d35ab5f8a6e91b68587f95c3",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "research_carry": "- `cd /source; sed -n '85,175p' src/sofa/report.py` -> with stream: for line in stream: if '\"event\":\"step.error\"' not in line: continue try: error = json.loads(line).get(\"error\", \"\") except (ValueError, TypeError): continue causes[(failure_class(error), _reason(error))] += 1 return causes def _read_only(path): \"\"\"Open a SQLite ledger read-only: the report reads state, it never writes it. Every ledger read (`_ledger` and `recent_runs`) goes through thi\n- `read_memory` -> \n- `T=/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-wrtn4bvemhq7qhqx; ls \"$T\" 2>&1 | head; echo ====; ls \"$T/tests/sofa/test_report_tableless_ledger.py\" 2>&1; echo ====; sed -n '1,140p' \"$T/tests/sofa/test_report_tableless_ledger.py\" 2>&1` -> ls: cannot access '/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-wrtn4bvemhq7qhqx': No such file or directory ==== ls: cannot access '/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-wrtn4bvemhq7qhqx/tests/sofa/test_report_tableless_ledger.py': No such file or \n- `cd /source; grep -n \"def test\\|_ledger\\|recent_runs\\|build(\" tests/sofa/test_report.py | head -50; echo ====; sed -n '40,100p' tests/sofa/test_dashboard.py; echo ====; grep -rn \"_SchemaError\\|schema-mismatch\" src/sofa/project_gc.py | head -8` -> 12: def test_outcome_classifies_outputs(self): 18: def test_failure_class_separates_transient_from_fatal(self): 25: def test_a_provider_or_model_answer_that_did_not_arrive_is_retry_waste(self): 41: def test_a_parked_item_without_the_label_is_still_counted(self): 52: data = report.build(Store(), Path(tmp) / \"ledger.db\", tmp, \"sofa\") 56: def test_render_shows_parked_items_and_blocked_ready_work(self\n- `cd /source; sed -n '380,398p' src/sofa/backup.py; echo ====; sed -n '136,162p' src/sofa/report.py; echo ====; git log --oneline -3` -> blocked[kind] = \"unsafe spool\" continue sizes = {} for p in spool.iterdir() if spool.exists() else (): s = p.lstat() if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1: blocked[kind] = \"unknown, linked or non-flat data\" else: sizes[p.name] = s.st_size total = protected[kind] + sum(sizes.values()) if db.execute(\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='raw_copies'\").fetchone(): rows ",
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Static reads only, not runs. Verified src/sofa/report.py:97-103 `_read_only` opens mode=ro URI, no table check. Verified src/sofa/report.py:107 `_ledger`: guard is `path.is_file()` only (line 109), then `SELECT ... FROM runs` unguarded. Verified src/sofa/report.py:139 `recent_runs`: guard is `is_file` plus limit (line 149), then `SELECT ... FROM runs` unguarded. Verified tests/sofa/test_dashboard.py:44 and :87 both `CREATE TABLE runs` (lines 51, 94); no tableless guard case. Reporter observation: `sqlite3.OperationalError('no such table: runs')` on present-but-table-less ledger; static reading, not executed. Unknown: actual exception behavior, and whether `sqlite_master` check or named diagnostic is wanted. Missing check: run `_ledger` and `recent_runs` on a zero-byte or foreign-schema SQLite ledger file.",
+      "step_runs": [
+        "0a8b2261d5ae45918ca7d4d99ae799c3",
+        "de781790cc594999ba20138535e9a096",
+        "d570d878ab044c0fb9e0eabe78a152bb",
+        "0ef5a823426240599471867e49800a26",
+        "f5677b59f68d4bc99654bfaf2d2fe43b",
+        "aff93474093f45ee93ce5213c8cde9c2",
+        "60e344bfe1a34485a800216b519be7e1"
+      ],
+      "last_step_run": "bcf3bc124a654671b56aad6ea0013650",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Source confirms gap: src/sofa/report.py:107 `_ledger` guard `path.is_file()` at :109, then unguarded `SELECT ... FROM runs` at :112\nsrc/sofa/report.py:139 `recent_runs` guards is_file+limit at :149, then unguarded `SELECT ... FROM runs` at :153\nsrc/sofa/report.py:97 `_read_only` only connects mode=ro, no table check\ntests/sofa/test_dashboard.py:51 and :94 create runs table; no table-less case\nSearched open+recent items, two queries: relative-path as_uri ValueError and table-less ledger. Best candidate sofa-laip7hjwm4kkoin2 differs: relative-path ValueError, not missing-table OperationalError; fix in same function but different root problem, one fix does not resolve both\nNo candidate reports 'no such table: runs' or present-but-table-less ledger",
+        "compared": [
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-bhvvq2ebwyu426mc",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-ngg7pgy3c4wipkvn",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rishqutmfcvxpjmg",
+          "sofa-smxm3movxa5cghvl",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xinrwos4rj77w4xv"
+        ]
+      },
+      "impl": {
+        "branch": "sofa/task-sofa-wrtn4bvemhq7qhqx",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-wrtn4bvemhq7qhqx",
+        "head": "95ca9a79ee09885ce1b3215d6741a705cafbe0a5",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_foreign_schema_ledger_file_degrades_to_empty (tests.sofa.test_report_tableless_ledger.TablelessLedgerDegradesTest.test_foreign_schema_ledger_file_degrades_to_empty)",
+                "sqlite3.OperationalError: no such table: runs",
+                "ERROR: test_zero_byte_ledger_file_degrades_to_empty (tests.sofa.test_report_tableless_ledger.TablelessLedgerDegradesTest.test_zero_byte_ledger_file_degrades_to_empty)",
+                "sqlite3.OperationalError: no such table: runs",
+                "FAILED (errors=2)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 544,
+                "passed": 542,
+                "failed": 2
+              },
+              "failures": [
+                "test_foreign_schema_ledger_file_degrades_to_empty",
+                "test_zero_byte_ledger_file_degrades_to_empty"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "park_reason": "baseline checks failed: unit-tests: ERROR: test_recent_runs_tableless_ledger_returns_empty (tests.sofa.test_report_tableless_ledger.TablelessLedgerDegradationTest.test_recent_runs_tableless_ledger_returns_empty) | TypeError: recent_runs() missing 1 required positional argument: 'limit' | FAILED (errors=1)",
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_report_tableless_ledger.py",
+        "observation": "the added test module fails: test_foreign_schema_ledger_file_degrades_to_empty, test_zero_byte_ledger_file_degrades_to_empty",
+        "scenario": "Zero-byte SQLite file as ledger_path. Passed to sofa.report._ledger (src/sofa/report.py:106) and sofa.report.recent_runs (src/sofa/report.py:140-158). Only guard: path.is_file() in _read_only (src/sofa/report.py:97-103). File present, no runs table. Second case: valid SQLite file, foreign schema, no runs table. Sensor: tests/sofa/test_report_tableless_ledger.py::TablelessLedgerDegradesTest, unittest, collected by the configured suite command.",
+        "expected": "Match documented missing-ledger degrade path: _ledger returns {}, recent_runs returns []. No exception escapes to caller. Source: recent_runs docstring, src/sofa/report.py:140-158, plus review finding on sofa-f9abce446609fdca5de6a06ac7690e1c.",
+        "observed": "path.is_file() passes; mode=ro connection opens; first 'SELECT ... FROM runs' raises sqlite3.OperationalError('no such table: runs') out of both consumers. Source: static review of base 95ca9a7 (report evidence: no try/except around execute, existing tests all create runs table); runner run pending, test red expected on unchanged code.",
+        "diagnostic_gaps": [
+          "src/sofa/report.py:97-103: no runs-table existence check (sqlite_master probe) and no catch of sqlite3.OperationalError around execute in _read_only consumers.",
+          "tests/sofa/test_report.py: no case for present-but-table-less ledger file; existing tests either create runs table or use a missing file.",
+          "src/sofa/report.py:140-158: recent_runs docstring documents only missing-file degrade; present-but-invalid file case undocumented."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "Decision: blamed, attribution pre-existing-unrelated. Introducing revision for _ledger: 117d96b (first commit containing `def _ledger`, rev-list -S scan of all revs: 'FIRST: 117d96b Structure sofa report by queues and split failures and cost'). Same unguarded shape confirmed at pre-PR base d8e90a7^:src-era sofa/report.py:96-101 (`path.is_file()` then mode=ro connect then `SELECT ... FROM runs`) and at dc2735b (review finding base, src/sofa/report.py:97-101). Reviewed change f16a51e (branch PR #63/merge 929f213, base dc2735b) adds the second consumer: f16a51e:src/sofa/report.py:129-143 recent_runs, `is_file` at :136, then unguarded `SELECT ... FROM runs` at :140-142; no try/except, no sqlite_master probe. _read_only is only introduced on that branch to open mode=ro; it carries no table check (src/sofa/report.py:97-103). Tests: tests/sofa/test_dashboard.py:51 and :94 both `CREATE TABLE runs`; no table-less case, so red not pinned before. Interpretation: missing-table defect not introduced by PR #65 change; that change reaches the same latent gap in a new caller (recent_runs) \u2014 hence pre-existing-unrelated, not introduced, for the reviewed change. Line that introduced behaviour: the unguarded `SELECT ... FROM runs` in _ledger (117d96b), copied by recent_runs at f16a51e:src/sofa/report.py:140. Bounds bisected: low bound not found (no revision lacking the pattern; earliest reachable 117d96b fails), high bound f16a51e (recent_runs) and dc2735b (_ledger) both fail statically. Coverage: no revision built or test-run in this step; reproduction artifact status 'reproduced' with added module tests/sofa/test_report_tableless_ledger.py, last_check unit-tests exit 1 (2 errors: test_zero_byte_ledger_file_degrades_to_empty, test_foreign_schema_ledger_file_degrades_to_empty, sqlite3.OperationalError: no such table: runs); that run is at branch head 95ca9a7, not at bisect mid-revisions. Missing checks: oracle not executed per revision; earliest-revision build not attempted; attribution rests on static history.",
+        "handover": {
+          "assumed": "No bisect builds run per revision, so red-at-117d96b is inferred from source shape, not executed. tests/sofa/test_report_tableless_ledger.py not present in /source checkout (branch not fetched); existence taken from work-item metadata. Store marking of defective change not performed here (no store tool); runner must persist decision.",
+          "decided": "Blamed 117d96b, not f16a51e: _ledger shows the identical unguarded query before the reviewed change (d8e90a7^:sofa/report.py:96-101). Rejected: 'not-determinable' \u2014 defect does not predate repository history; first containing revision found. Rejected: blame f16a51e as introduced \u2014 it copies an existing pattern, so attribution is pre-existing-unrelated for PR #65 while recent_runs is newly-exposed.",
+          "done": "Blame attributed for sofa-wrtn4bvemhq7qhqx. Owner of latent defect: commit 117d96b (_ledger, unguarded `SELECT ... FROM runs`). Second consumer: commit f16a51e src/sofa/report.py:129-143 (recent_runs), reviewed as PR #65/sofa-f9abce446609fdca5de6a06ac7690e1c. Base for that review: dc2735b src/sofa/report.py:97-101.",
+          "invariants": "Read-only ledger access (mode=ro, no writes) stays; missing-file degrade returns {} for _ledger and [] for recent_runs; build() key set unchanged; tests/sofa/test_report.py unchanged; protected tests/sofa/test_report.py and tests/sofa/test_dashboard.py behaviour.",
+          "next": "Open src/sofa/report.py:97-143 and 117d96b; then run `PYTHONPATH=src python -m unittest tests.sofa.test_report_tableless_ledger -v` at branch head 95ca9a7 of work/sofa-wrtn4bvemhq7qhqx to confirm red before fixing.",
+          "remains": "1) Record blame attribution in store against 117d96b (pre-existing-unrelated to PR #65). 2) Fix step: add table check (sqlite_master probe) or catch sqlite3.OperationalError in _ledger and recent_runs. 3) Add table-less and foreign-schema guard cases; module already drafted at tests/sofa/test_report_tableless_ledger.py.",
+          "verified": "Static only: git rev-list search first `def _ledger` = 117d96b; git show f16a51e:src/sofa/report.py:97-143 shows is_file guard then unguarded runs query; d8e90a7^:sofa/report.py:96-101 identical shape; test_dashboard.py :51/:94 create runs table. Work-item last_check: unit-tests exit 1, 2 errors, sqlite3.OperationalError: no such table: runs."
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "Most effort in history archaeology: grep for _ledger across all revs and reconstructing sofa/report.py vs src/sofa/report.py paths.",
+          "fit": "Right-sized: one file, one function group, history read only.",
+          "friction": "Branch names cited in the item were not available in the checkout; had to infer PR #63/#65 ordering from merge commits.",
+          "missing": "Reproduction oracle was not runnable per revision: work branch not in /source, no build script for single-commit test runs given.",
+          "notes": "Exact reviewed-change commit is f16a51e on PR #63 branch, base dc2735b; merge 929f213.",
+          "wanted": "A command that builds/tests an arbitrary revision of this repo, plus the work branch fetched for origin/sofa/task-sofa-wrtn4bvemhq7qhqx (absent)."
+        }
+      },
+      "diagnostics": [
+        "sofa-f32bbcfdb2dd3da6adbe8f670aadca65"
+      ],
+      "assessment": {
+        "basis": "- src/sofa/report.py:97-103 `_read_only` opens mode=ro. No table check. Verified by sed.\n- src/sofa/report.py:109 `path.is_file()` guard only. :112 unguarded `SELECT ... FROM runs`.\n- src/sofa/report.py:149 guard (is_file + limit). :153 unguarded `SELECT ... FROM runs`.\n- tests/sofa/test_dashboard.py:51 and :94 `CREATE TABLE runs`. No table-less case at HEAD.\n- docs/design/dashboard-design.md:19 report.build feeds /api/snapshot. Supported workflow.\n- Item last_check: unit-tests exit 1. Two errors. sqlite3.OperationalError no such table: runs. Status reproduced.\n- origin/sofa/task-sofa-wrtn4bvemhq7qhqx absent in /source. Guard test module absent. Not run here.\n- Question: guard form \u2014 sqlite_master probe, or catch sqlite3.OperationalError, or named diagnostic?\n- Candidate link: sofa-laip7hjwm4kkoin2. Same function. Different root (relative-path ValueError). No blocking dependency.\n- Origin: review finding. Pull request 65. sofa-f9abce446609fdca5de6a06ac7690e1c.\n- Priority factors: impact rare-path blocked, raises. Cost small, raises. Risk medium, lowers. Net normal.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "blocked",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert patch. Prior shape restored. No data migration. - Read-only access unchanged. mode=ro stays. No persistence format change. - Patch touches src/sofa/report.py plus tests/sofa/test_report_tableless_ledger.py. - Recovery evidence: git diff origin/sofa/task-sofa-wrtn4bvemhq7qhqx unavailable. Checkout lacks branch.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Classify defect. Guard fix for table-less ledger."
+      },
+      "design": "Design: probe for `runs` before querying. Add one helper next to `_read_only` (src/sofa/report.py:97-104): open mode=ro, ask `sqlite_master` for `type='table' AND name='runs'`, return False when absent. `_ledger` (src/sofa/report.py:107-118) returns `{}` when probe false. `recent_runs` (src/sofa/report.py:139-155) returns `[]` when probe false. Probe runs after `path.is_file()` guard, same connection as query. Zero-byte SQLite file is a valid empty database: connect succeeds, `sqlite_master` query returns no row, empty shape returned. Foreign-schema file: same path. No exception escapes.\n\nRejected alternative: blanket `except sqlite3.OperationalError` around `execute`. Reason rejected: also swallows `database is locked`, `no such column`, and other real failures; hides ledger damage; masks defects in new consumers. Probe names the one condition it tolerates.\n\nRejected alternative: named diagnostic return instead of empty shape. Reason rejected: documented missing-ledger contract is `{}` for `_ledger` and `[]` for `recent_runs` (src/sofa/report.py:143); a present-but-table-less file is the same \"no run data\" state, and a new return type would break `build` (src/sofa/report.py:219) and the dashboard snapshot.\n\nPrecedent for probe, not guess: src/diwan/__init__.py:123 and src/sofa/backup.py:390 both test `SELECT 1 FROM sqlite_master WHERE type='table' AND name=...` before use. Project pattern.\n\nComponents/files: src/sofa/report.py only (helper + two early returns). Tests: reproduction module already on branch at tests/sofa/test_report_tableless_ledger.py (not in /source checkout). No signature change: `_ledger(path)`, `recent_runs(ledger_path, limit)` unchanged. `build()` key set unchanged. mode=ro unchanged.\n\nBoundaries kept: read-only connect stays `?mode=ro` (src/sofa/report.py:104); missing-file returns keep current values; newest-first ordering and limit clamp unchanged; dashboard read-only, limit and build-key-set guards unchanged; protected tests tests/sofa/test_dashboard.py and tests/sofa/test_report.py not edited.\n\nOut of scope: corrupt or non-SQLite file (`sqlite3.DatabaseError`). Not the reported condition; no criterion, no fix, file separately if wanted.",
+      "done_criteria": [
+        {
+          "artifact": "pyproject.toml:8-32",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit 0; no new ruff or mypy diagnostic on candidate revision",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard.py:44, :87, :102",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_dashboard -v",
+          "expected": "all pass; test_recent_runs_reads_ledger_read_only, test_recent_runs_never_exceeds_the_requested_limit, test_build_key_set_is_unchanged green before and after change",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard.py:83",
+          "check": "assert inspect.getsource(report).count(\"?mode=ro\") >= 1 inside test_recent_runs_reads_ledger_read_only",
+          "expected": "read-only opener idiom still present; ledger never opened read-write",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_tableless_ledger.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_tableless_ledger -v",
+          "expected": "test_zero_byte_ledger_file_degrades_to_empty and test_foreign_schema_ledger_file_degrades_to_empty pass; _ledger returns {} and recent_runs returns [] on present-but-table-less ledger. Observed before change: red, sqlite3.OperationalError: no such table: runs (2 errors, head 95ca9a7)",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0; full suite green, 544 tests; no failure or error. Observed before change: exit 1, 542 passed, 2 failed (only the new reproduction module)",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/report.py:107, :139, :204",
+          "check": "git diff review: only src/sofa/report.py plus new protected test module changed; no signature or build-key change",
+          "expected": "_ledger(path), recent_runs(ledger_path, limit) and build() key set unchanged; tests/sofa/test_dashboard.py and tests/sofa/test_report.py untouched",
+          "id": "C6",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C6"
+          ],
+          "depends_on": [],
+          "description": "Add one helper next to _read_only in src/sofa/report.py:104 that, on the same mode=ro connection, asks sqlite_master for `type='table' AND name='runs'` and returns False when absent. Use it in _ledger (src/sofa/report.py:107-118): after the path.is_file() guard, return {} when the probe is false. Use it in recent_runs (src/sofa/report.py:139-155): after the is_file/limit guard, return [] when the probe is false. Probe only; do not wrap execute in `except sqlite3.OperationalError` (would hide locked/column errors). Keep mode=ro URI connect, missing-file returns, newest-first ordering and limit clamp unchanged; no signature change to _ledger(path) or recent_runs(ledger_path, limit); build() key set unchanged. Keep the reproduction module tests/sofa/test_report_tableless_ledger.py as-is (protected) and do not edit tests/sofa/test_dashboard.py or tests/sofa/test_report.py. Precedent for the probe: src/sofa/backup.py:390 `SELECT 1 FROM sqlite_master WHERE type='table' AND name='raw_copies'`.",
+          "key": "t1",
+          "title": "Probe runs table before querying in _ledger and recent_runs",
+          "touchpoints": [
+            "src/sofa/report.py:97-104",
+            "src/sofa/report.py:107-118",
+            "src/sofa/report.py:139-155",
+            "tests/sofa/test_report_tableless_ledger.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-e80447106a89540cfeaa0e35496022fa"
+      ]
     }
-  }
+  },
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step internal-defect.classify exited 1; attempt 1/3, queued for retry\nSofa step interrupted: deadline exceeded; attempt 1/3, queued for retry\nSofa step internal-defect.define-done exited 1; attempt 2/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection"
 }

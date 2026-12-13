@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-13T06:16:09Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "eeb6e5ebd35440ce98ff35837cec95d8",
+      "parent": "sofa-wrtn4bvemhq7qhqx",
+      "base": "62ffdcc650d94d7f4b94a2e41f0bdae5a6139648",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/sofa/report.py:109 guard is `path.is_file()` only; no sqlite_master probe\nsrc/sofa/report.py:112 `SELECT ... FROM runs` unguarded in _ledger\nsrc/sofa/report.py:149 guard is is_file+limit; src/sofa/report.py:153 unguarded `SELECT ... FROM runs` in recent_runs\nsrc/sofa/report.py:97-103 _read_only only connects mode=ro, no table check\ntests/sofa/test_dashboard.py:51 and :94 both `CREATE TABLE runs`; no table-less case\nobserved: item last_check unit-tests exit 1, sqlite3.OperationalError: no such table: runs (2 errors)\ncondition rare: needs zero-byte, truncated, or foreign-schema ledger file\npark_reason shows draft test called recent_runs() without limit (TypeError); test module needs the limit arg\nno check: table probe not executed by this step; static read only",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "['revert the guard commit; read-only ledger path returns to prior behavior', 'no data written, no migration, no consumer contract change; {} / [] shape preserved']",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "no direct customer value; next interrupted ledger creation degrades instead of raising"
+      },
+      "pool": "chufu",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_report_tableless_ledger.py::test_zero_byte_ledger_file_degrades_to_empty",
+          "check": "create zero-byte file; call report._ledger(path) and report.recent_runs(path, 2)",
+          "expected": "_ledger returns {} ; recent_runs returns [] ; no exception escapes",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_tableless_ledger.py::test_foreign_schema_ledger_file_degrades_to_empty",
+          "check": "create valid SQLite file with foreign schema (no runs table); call both consumers",
+          "expected": "_ledger returns {} ; recent_runs returns [] ; no OperationalError",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_tableless_ledger.py::test_runs_table_still_read",
+          "check": "create ledger with runs table and rows; call _ledger and recent_runs(path, 2)",
+          "expected": "rows still returned as before; guard does not mask valid ledger",
+          "id": "c3",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-wrtn4bvemhq7qhqx",
+          "discovered-from"
+        ],
+        [
+          "sofa-3b0fcd8a543a76b2089009f17102486a",
+          "validates"
+        ],
+        [
+          "sofa-b1eb3582fe4a5a0e4c95755cb85e7018",
+          "validates"
+        ],
+        [
+          "sofa-73b15fe131dda2479c5b4b2be2af9549",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "eeb6e5ebd35440ce98ff35837cec95d8",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "create zero-byte file; call report._ledger(path) and report.recent_runs(path, 2) -> _ledger returns {} ; recent_runs returns [] ; no exception escapes\ncreate valid SQLite file with foreign schema (no runs table); call both consumers -> _ledger returns {} ; recent_runs returns [] ; no OperationalError\ncreate ledger with runs table and rows; call _ledger and recent_runs(path, 2) -> rows still returned as before; guard does not mask valid ledger"
+}
