@@ -183,6 +183,19 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(json.loads(state_bytes)["master_sha256"],
                          hashlib.sha256(master).hexdigest())
 
+    def test_an_event_key_cannot_overwrite_the_recorded_hashes(self):
+        issue = self.tracker.create(title="t", body="b")
+        front, state, body = self.tracker._read(issue["id"])
+        state["rev"] = int(state.get("rev", 1)) + 1
+        self.tracker._write(issue["id"], front, state, body,
+                            event={"event": "updated", "master_sha256": "bogus",
+                                   "state_sha256": "bogus"})
+        master = (self.tracker.issues / f"{issue['id']}.md").read_bytes()
+        state_bytes = (self.tracker.issues / f"{issue['id']}.state.json").read_bytes()
+        line = self.tracker.history(issue["id"])[-1]
+        self.assertEqual(line["master_sha256"], hashlib.sha256(master).hexdigest())
+        self.assertEqual(line["state_sha256"], hashlib.sha256(state_bytes).hexdigest())
+
     def test_a_state_without_hashes_still_reads(self):
         issue = self.tracker.create(title="t")
         path = self.tracker.issues / f"{issue['id']}.state.json"
