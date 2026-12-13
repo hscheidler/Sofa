@@ -646,6 +646,31 @@ class ProfileTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing sofa project checks"):
                     project_check_commands(profile, "sofa")
 
+    def test_validate_and_merge_conflict_route_pins_rework(self):
+        """c8-guard: validate-and-merge declares `merge.conflict: rework` and
+        the required-route check rejects a profile missing that route. Red
+        until the profile gains the route and src/sofa/profile.py pins the
+        ("validate-and-merge", "merge", "conflict", "rework") row; green
+        after. Catches dropping the route, retargeting it away from rework,
+        or dropping the required-route row so a missing route validates."""
+        import yaml
+
+        from sofa.profile import validate_profile
+
+        voc = {}
+        for name in ("estimate-bands", "risk", "severity", "priority"):
+            doc = yaml.safe_load(
+                (ROOT / "config" / "process" / f"{name}.yaml").read_text())
+            voc[name] = doc["bands" if name == "estimate-bands" else "levels"]
+        p, _ = load_profile(name="sofa")
+        proc = next(
+            proc for proc in p["processes"]
+            if proc["name"] == "validate-and-merge")
+        self.assertEqual(proc["routes"]["merge"].get("conflict"), "rework")
+        del proc["routes"]["merge"]["conflict"]
+        with self.assertRaises(ValueError):
+            validate_profile(p, voc)
+
 
 class ModelInventoryUrlGuardTests(unittest.TestCase):
     """c7 guards: the local /models URL guard inside `model_inventory`.
