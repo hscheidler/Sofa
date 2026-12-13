@@ -67,6 +67,16 @@ class EditTests(unittest.TestCase):
             apply_edits({}, [{"path": "a.py", "old": "", "new": "1"},
                              {"path": "a.py", "old": "", "new": "2"}])
 
+    def test_a_mutation_may_replace_every_occurrence(self):
+        # A deliberate wrong change is well defined for a token the source uses twice (an env var set on one
+        # line and read on another), so a mutation replaces every occurrence instead of being refused.
+        out = apply_edits({"a.py": 'k = "SOFA_MAX_WORKERS"\nenv.get("SOFA_MAX_WORKERS")\n'},
+                          [{"path": "a.py", "old": "SOFA_MAX_WORKERS", "new": "SOFA_MAX_WORKERS_UNREAD"}],
+                          allow_ambiguous=True)
+        self.assertEqual(out["a.py"].count("SOFA_MAX_WORKERS_UNREAD"), 2)
+        with self.assertRaises(Refused):                     # still refused when the token is absent
+            apply_edits({"a.py": "y\n"}, [{"path": "a.py", "old": "x", "new": "z"}], allow_ambiguous=True)
+
     def test_apply_edits_treats_a_re_declared_identical_file_as_a_noop(self):
         # A rework that echoes the same new guard file must not be refused; a different body still is.
         files = {"tests/a.py": "same\n"}

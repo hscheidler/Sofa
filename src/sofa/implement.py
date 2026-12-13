@@ -101,11 +101,14 @@ def safe_path(path):
     return path
 
 
-def apply_edits(files, edits, *, allow_new=True):
+def apply_edits(files, edits, *, allow_new=True, allow_ambiguous=False):
     """Apply the model's exact-substring edits to a {path: content} map and return the result.
 
     Pure: the caller supplies the current contents of the files the edits touch. An empty ``old`` creates a new
-    file; any other ``old`` must appear exactly once in the supplied content."""
+    file; any other ``old`` must appear exactly once in the supplied content — except a mutation
+    (``allow_ambiguous``), where ``old`` may repeat and every occurrence is replaced: a deliberate wrong change
+    is well defined for a token the source uses more than once, and the mutation proof still checks the guard
+    fails under it."""
     out = dict(files)
     for edit in edits:
         need(isinstance(edit, dict), "edit must be an object")
@@ -121,9 +124,10 @@ def apply_edits(files, edits, *, allow_new=True):
                 continue
             out[path] = new
         else:
-            need(out.get(path) is not None and out[path].count(old) == 1,
+            count = out[path].count(old) if out.get(path) is not None else 0
+            need(count >= 1 and (count == 1 or allow_ambiguous),
                  "edit preimage is missing or ambiguous: " + path)
-            out[path] = out[path].replace(old, new, 1)
+            out[path] = out[path].replace(old, new, -1 if allow_ambiguous else 1)
         need(not SECRET.search(new), "possible secret in model edit: " + path)
     return out
 
@@ -510,14 +514,15 @@ class Worker:
         tree = (m.get("impl") or {}).get("tree")
         return bool(tree) and Path(tree).is_dir()
 
-    def write(self, tree, edits):
+    def write(self, tree, edits, *, allow_ambiguous=False):
         existing = {}
         for edit in edits:
             path = safe_path(edit["path"])
             fp = tree / path
             if path not in existing:
                 existing[path] = fp.read_text(encoding="utf-8") if fp.is_file() and not fp.is_symlink() else None
-        updated = apply_edits({p: c for p, c in existing.items() if c is not None}, edits)
+        updated = apply_edits({p: c for p, c in existing.items() if c is not None}, edits,
+                              allow_ambiguous=allow_ambiguous)
         for path in {safe_path(e["path"]) for e in edits}:
             fp = tree / path
             fp.parent.mkdir(parents=True, exist_ok=True)
@@ -588,7 +593,9 @@ class Worker:
             self.git(self.repo, "worktree", "add", "--quiet", "--detach", str(scratch),
                      self.git(tree, "rev-parse", "HEAD"))
             try:
-                self.write(scratch, [mutation])
+                # A mutation is a deliberate wrong change: an `old` the source uses more than once (e.g. an env
+                # var set on one line and read on another) is still well defined, so replace every occurrence.
+                self.write(scratch, [mutation], allow_ambiguous=True)
             except Refused as exc:
                 detail = "the declared mutation did not apply: " + str(exc)[:200]
                 hint = self.mutation_hint(tree, guard, mutation)
