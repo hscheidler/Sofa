@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-e80447106a89540cfeaa0e35496022fa",
-  "rev": 35,
-  "status": "open",
+  "rev": 42,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "d50f18bfc183a8f2a4ea506c",
-    "expires": 1797155207.4479346
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-e80447106a89540cfeaa0e35496022fa",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request"
+    "sofa:retry:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-13T08:54:40Z",
-  "closed": null,
+  "updated": "2026-12-13T09:09:08Z",
+  "closed": {
+    "at": "2026-12-13T09:09:08Z",
+    "reason": "Merged pull request #88: Probe runs table before querying in _ledger and recent_runs"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -124,13 +122,12 @@
         "src/sofa/report.py:139-155",
         "tests/sofa/test_report_tableless_ledger.py"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "bcf3bc124a654671b56aad6ea0013650",
       "approval_required": false,
       "impl": {
         "base": "a628975c8933b71b55ac82180b240fa5eb79e066",
         "branch": "sofa/task-sofa-e80447106a89540cfeaa0e35496022fa",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e80447106a89540cfeaa0e35496022fa",
         "head": "dc5e32b6f30ecb7c728a97e0035206dc0a2d808d",
         "candidate_ids": [
           "sofa-27e640d214af4ce56597bee237e418a0",
@@ -696,10 +693,52 @@
           "opened": true,
           "number": 88,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/88"
+        },
+        "adversarial_review": {
+          "head": "dc5e32b6f30ecb7c728a97e0035206dc0a2d808d",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {
+            "8a9c72351c9f62ee61f31f2f5899a9ace476ce339bc0de92ace398c8c6e2105e": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/report.py:107-118 (_ledger) and :139-155 (recent_runs) raising boundary; tests/sofa/test_report_tableless_ledger.py (no corrupt-file case)",
+              "scenario": "Operator points the report/dashboard at a ledger file that exists but is not a valid SQLite database (truncated copy, stray bytes): _ledger and recent_runs raise sqlite3.DatabaseError 'file is not a database'. That raise is the decided boundary (the task forbids an except-wrapper), yet no test pins it.",
+              "expected": "The deliberately-raising malformed/locked-ledger boundary is pinned by a test, so a future edit that adds an except sqlite3.OperationalError wrapper or otherwise swallows the error cannot land with the suite green.",
+              "observed": "tests/sofa/test_report_tableless_ledger.py covers only the zero-byte and foreign-schema fixtures; no case feeds a non-SQLite file. The raise boundary is enforced only by the diff's structure and review, not by the suite. The gap predates this change and the change neither caused nor worsened it.",
+              "evidence": "Supplied new test module fixtures: write_bytes(b\"\") and a real db with CREATE TABLE other; no corrupt-file fixture anywhere in the diff or guard list; _has_runs_table docstring states 'a locked or malformed ledger still surfaces its own error'; task text explicitly rejects the except-wrapper.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "File as its own work item (must not hold this PR): add a corrupt-file case \u2014 write fixed invalid bytes to the ledger path, assert sqlite3.DatabaseError propagates from _ledger and recent_runs and path.read_bytes() is unchanged.",
+              "signature": "8a9c72351c9f62ee61f31f2f5899a9ace476ce339bc0de92ace398c8c6e2105e"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-xbbsuk4zkbkhew3h",
+              "title": "File as its own work item (must not hold this PR): add a corrupt-file case \u2014\u2026"
+            }
+          ]
         }
       }
     }
   },
   "acceptance_criteria": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> both exit 0; no new ruff or mypy diagnostic on candidate revision\nPYTHONPATH=src python -m unittest tests.sofa.test_dashboard -v -> all pass; test_recent_runs_reads_ledger_read_only, test_recent_runs_never_exceeds_the_requested_limit, test_build_key_set_is_unchanged green before and after change\nassert inspect.getsource(report).count(\"?mode=ro\") >= 1 inside test_recent_runs_reads_ledger_read_only -> read-only opener idiom still present; ledger never opened read-write\nPYTHONPATH=src python -m unittest tests.sofa.test_report_tableless_ledger -v -> test_zero_byte_ledger_file_degrades_to_empty and test_foreign_schema_ledger_file_degrades_to_empty pass; _ledger returns {} and recent_runs returns [] on present-but-table-less ledger. Observed before change: red, sqlite3.OperationalError: no such table: runs (2 errors, head 95ca9a7)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0; full suite green, 544 tests; no failure or error. Observed before change: exit 1, 542 passed, 2 failed (only the new reproduction module)\ngit diff review: only src/sofa/report.py plus new protected test module changed; no signature or build-key change -> _ledger(path), recent_runs(ledger_path, limit) and build() key set unchanged; tests/sofa/test_dashboard.py and tests/sofa/test_report.py untouched",
-  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection"
+  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry"
 }
