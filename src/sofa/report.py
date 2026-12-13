@@ -127,11 +127,26 @@ def _read_only(path):
     return sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True)
 
 
+def _has_runs_table(db):
+    """Does the ledger hold a `runs` table? A zero-byte file or a foreign schema does not.
+
+    Probed on the same read-only connection before any query, so a present-but-table-less
+    ledger degrades to empty figures instead of raising
+    `sqlite3.OperationalError: no such table: runs`. Only the missing table is answered
+    here, so a locked or malformed ledger still surfaces its own error.
+    """
+    found = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone()
+    return found is not None
+
+
 def _ledger(path):
     path = Path(path)
     if not path.is_file():
         return {}
     with closing(_read_only(path)) as db:
+        if not _has_runs_table(db):
+            return {}
         runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
         cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
                 for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
@@ -172,6 +187,8 @@ def recent_runs(ledger_path, limit):
     if not path.is_file() or not limit:
         return []
     with closing(_read_only(path)) as db:
+        if not _has_runs_table(db):
+            return []
         db.row_factory = sqlite3.Row
         rows = db.execute(
             "SELECT id, item, step, state, timestamp, error, error_class FROM runs"
