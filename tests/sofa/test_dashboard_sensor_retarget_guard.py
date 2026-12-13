@@ -65,5 +65,49 @@ class DashboardSensorRetargetGuard(unittest.TestCase):
             self.assertIn(needle, source, needle)
 
 
+    def test_the_dashboard_design_guard_files_stay_unweakened(self):
+        # C4-design-guards-intact: the retarget must not weaken the three
+        # dashboard guard files. The design guard's REQUIRED_NEEDLES lines
+        # are pinned verbatim, so a dropped needle shows here, not only in
+        # the C4 git diff check; the companion guard files must still exist.
+        source = (REPO_ROOT / "tests" / "sofa" / "test_dashboard_design_guard.py").read_text(
+            encoding="utf-8"
+        )
+        for needle in (
+            '"src/sofa/report.py",',
+            '"src/sofa/controller.py",',
+            '"src/diwan/__init__.py",',
+            '"/api/snapshot",',
+            '"/transcript",',
+            '"127.0.0.1",',
+            '"no writes",',
+            '"no secrets",',
+        ):
+            self.assertIn(needle, source, needle)
+        for name in (
+            "test_dashboard_cli_guard_pins.py",
+            "test_dashboard_design_needles_guard.py",
+        ):
+            self.assertTrue(
+                (REPO_ROOT / "tests" / "sofa" / name).exists(), name
+            )
+
+    def test_the_touched_sensor_module_still_collects_and_passes(self):
+        # C5-full-suite-no-new-failure: a botched retarget must fail this
+        # case, not only the discover run. The touched module stays
+        # collectable and its cases green; a failed load or any failing
+        # case inside tests/sofa/test_dashboard.py turns this red.
+        import io
+
+        suite = unittest.defaultTestLoader.loadTestsFromName(
+            "tests.sofa.test_dashboard"
+        )
+        result = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(suite)
+        self.assertTrue(
+            result.wasSuccessful(), "tests/sofa/test_dashboard.py must stay green"
+        )
+        self.assertGreaterEqual(result.testsRun, 20)
+
+
 if __name__ == "__main__":
     unittest.main()
