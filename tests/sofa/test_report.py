@@ -20,6 +20,13 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(outcome({"close_reason": "Merged pull request #9: x"}), "done")
         self.assertEqual(outcome({"close_reason": "All 1 planned tasks completed"}), "done")
 
+    def test_a_free_text_close_reason_maps_to_a_category(self):
+        # A reason that leads with "fixed directly" or "already …" is its own category, so a free-text close does
+        # not decorate the OUTPUTS line with a sentence.
+        self.assertEqual(outcome({"close_reason": "fixed directly: _completion now compares the window"}), "fixed-directly")
+        self.assertEqual(outcome({"close_reason": "already satisfied by the runner"}), "superseded")
+        self.assertEqual(outcome({"close_reason": "Item asks X. Source shows execution already at check-build"}), "superseded")
+
     def test_outcome_never_returns_a_bare_closed(self):
         # A reason that matches no category is shown as itself; a missing reason is surfaced, not hidden.
         self.assertEqual(outcome({"close_reason": "some other note"}), "some other note")

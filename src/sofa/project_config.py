@@ -251,13 +251,24 @@ def classifier_headers(private):
     return {"Authorization": "Bearer " + key}
 
 
-def model_inventory(base, *, headers=None):
+def _local_v1_models_url(base):
+    """The `/models` URL for a local OpenAI-compatible base, refusing anything else.
+
+    The guard lives in one place so a caller (a health probe as well as the
+    inventory read) cannot fetch a remote or credentialed base by accident, and
+    so a bad base is named before any request is made. The message is the
+    reviewed text an operator sees.
+    """
     u = urlsplit(base)
     if (u.scheme != "http" or u.hostname not in ("host.docker.internal", "127.0.0.1", "localhost", "::1")
             or not u.port or u.path.rstrip("/") != "/v1" or u.query or u.fragment
             or u.username is not None or u.password is not None):
         raise ValueError("use a local OpenAI-compatible HTTP URL with a port and /v1; no credentials in the URL")
-    data, _ = local_json(base.rstrip("/") + "/models", headers or {}, None, 10)
+    return base.rstrip("/") + "/models"
+
+
+def model_inventory(base, *, headers=None):
+    data, _ = local_json(_local_v1_models_url(base), headers or {}, None, 10)
     rows = data.get("data") if isinstance(data, dict) else None
     if not isinstance(rows, list):
         raise ValueError("model server returned no data inventory")

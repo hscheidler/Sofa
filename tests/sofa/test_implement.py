@@ -716,6 +716,18 @@ class ModelTurnTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "criteria"):
             self._run("verify-done", [json.dumps({"integrity": "sensors-intact"})])
 
+    def test_the_verify_done_context_carries_the_recorded_baseline(self):
+        # A criterion that asks a module be green at a base revision is verified against the baseline the runner
+        # already ran, so the verify-done context must carry it.
+        w = worker()
+        w.git = lambda tree, *args: "0" * 40
+        w.sources = lambda tree, m: {}
+        sofa = {"done_criteria": [], "impl": {"base": "a" * 40,
+                                              "baseline": {"passed": True, "revision": "b" * 40}}}
+        task = {"id": "sofa-1", "title": "t", "description": "d", "metadata": {"sofa": sofa}}
+        ctx = w.context(task, sofa, "verify-done", ".")
+        self.assertEqual(ctx["baseline"]["revision"], "b" * 40)
+
 
 if __name__ == "__main__":
     unittest.main()

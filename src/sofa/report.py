@@ -63,8 +63,9 @@ OUTCOMES = (
     ("duplicate", ("duplicate",)),
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
-    ("superseded", ("superseded", "already present", "already implemented", "obsolete",
-                    "no longer needed", "no candidate")),
+    ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
+    ("superseded", ("superseded", "already present", "already implemented", "already exists", "already at",
+                    "already does", "already done", "obsolete", "no longer needed", "no candidate")),
     ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
 )
 
@@ -81,6 +82,12 @@ def outcome(issue):
     for name, needles in OUTCOMES:
         if any(n in low for n in needles):
             return name
+    # A reason that leads with "already …" or "fixed directly …" reads as its own category even when the rest of
+    # the sentence varies, so the OUTPUTS line stays a clean set of categories.
+    if low.startswith("already"):
+        return "superseded"
+    if low.startswith("fixed directly"):
+        return "fixed-directly"
     return reason.split(".")[0][:60]
 
 

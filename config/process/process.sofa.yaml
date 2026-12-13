@@ -27,6 +27,14 @@ source:
   path: internal
   file: null
 
+# Alarm channels. `delivered` is what this build writes; `configured` names channels
+# a deployment may configure but this build does not implement, so alarm.raised lists
+# them as undelivered instead of claiming delivery.
+alarms:
+  channels:
+    delivered: [alarm-issue, controller-log]
+    configured: [workbench, chat, email]
+
 # Project memory (Requirements §7) is held as Beads memories (`bd remember`/`bd recall`),
 # not as an AGENTS.md file: entries are versioned with the store, carry their source task and
 # step run, and are injected into any step that declares `project_memory`. A step that needs a
@@ -396,6 +404,11 @@ budgets:
 
 # --- Scheduling --------------------------------------------------------
 scheduling:
+  # Rework pause: after this many corrective rounds on one item the runner pauses
+  # instead of spending the remaining budget (default 3).
+  rework_pause_threshold: 3
+  # Scheduler pull interval in seconds (default 60).
+  pull_period_seconds: 60
   selection: { eligible: unblocked and within budget and resource limits, order: [priority, oldest-first-within-priority] }
   # A hosted, metered planner (1f/1h/1i/1j/2a) reaches many parallel requests; the runner may hold several
   # planning and delivery steps in flight at once. The provider's own concurrency is the real ceiling: the
@@ -407,6 +420,11 @@ scheduling:
     per_provider: { strata: 4, copilot: 1 }
     per_resource: { git_host: 8 }
   agent_pool: { min: 0, max: 9 }
+  # Kinds in this block are dispatch kinds the runner owns. src/sofa/triggers.py
+  # parses interval/schedule/condition/event/manual only; ready-work and
+  # gate-resolved-or-expired stay out of its scope (see UNPARSED_PROFILE_KINDS)
+  # and reconciling both vocabularies is a prerequisite of wiring the parser to
+  # this block.
   triggers:
     - { kind: ready-work, processes: all, also_on_startup: true }
     - { kind: gate-resolved-or-expired, action: reevaluate-waiters }

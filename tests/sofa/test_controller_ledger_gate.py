@@ -9,8 +9,11 @@ from sofa import controller
 
 
 class FakeLedger:
-    def __init__(self, *, cleared=False, paused=None):
+    def __init__(self, *, cleared=False, paused=None, unsettled=(), retire_fails=()):
         self._cleared, self._paused = cleared, paused
+        self._unsettled = list(unsettled)
+        self._retire_fails = set(retire_fails)
+        self.retired = []
 
     def clear_reconciled_pause(self):
         return self._cleared
@@ -18,10 +21,19 @@ class FakeLedger:
     def paused_reason(self):
         return self._paused
 
+    def unsettled_reservations(self):
+        return self._unsettled
 
-def new_controller():
-    c = controller.Controller.__new__(controller.Controller)   # ledger_gate only needs repo/error/last_blocker
-    c.repo, c.error, c.last_blocker = Path("/repo"), None, None
+    def retire_local_attempt(self, run, reason):
+        if run in self._retire_fails:
+            raise controller.Refused("cannot retire this attempt")
+        self.retired.append(run)
+
+
+def new_controller(workers=None):
+    # ledger_gate only needs repo/error/last_blocker/workers.
+    c = controller.Controller.__new__(controller.Controller)
+    c.repo, c.error, c.last_blocker, c.workers = Path("/repo"), None, None, workers or {}
     return c
 
 
@@ -63,6 +75,32 @@ class LedgerGateTests(unittest.TestCase):
             run_gate(FakeLedger(paused="unreconciled provider request"), c)
             run_gate(FakeLedger(paused="unreconciled provider request"), c)
         self.assertEqual(events.count("ledger.blocked"), 1)
+
+    def test_a_workerless_unsettled_reservation_is_retired(self):
+        # A step that died between begin_request and settle leaves a pending request on a reserved run; with no
+        # live worker it can never settle, so the controller retires it instead of letting the pause wedge.
+        events = []
+        ledger = FakeLedger(paused="unreconciled provider request",
+                            unsettled=[{"id": "run-1", "item": "sofa-1"}])
+        with patch.object(controller, "activity", lambda event, **fields: events.append(event)):
+            run_gate(ledger, new_controller())
+        self.assertEqual(ledger.retired, ["run-1"])
+        self.assertIn("step.reservation_reconciled", events)
+
+    def test_a_reservation_with_a_live_worker_is_left_alone(self):
+        ledger = FakeLedger(paused="unreconciled provider request",
+                            unsettled=[{"id": "run-1", "item": "sofa-1"}])
+        with patch.object(controller, "activity", lambda event, **fields: None):
+            run_gate(ledger, new_controller(workers={"sofa-1": object()}))
+        self.assertEqual(ledger.retired, [])
+
+    def test_a_retirement_that_the_ledger_refuses_is_skipped(self):
+        ledger = FakeLedger(paused="unreconciled provider request",
+                            unsettled=[{"id": "run-1", "item": "sofa-1"}, {"id": "run-2", "item": "sofa-2"}],
+                            retire_fails={"run-1"})
+        with patch.object(controller, "activity", lambda event, **fields: None):
+            run_gate(ledger, new_controller())
+        self.assertEqual(ledger.retired, ["run-2"])
 
 
 if __name__ == "__main__":
