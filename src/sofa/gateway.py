@@ -424,7 +424,7 @@ def answer_problem(content, schema):
 
 
 def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0,
-                tracker=None, memory=None, schema=None):
+                tracker=None, memory=None, schema=None, validate=None):
     from .research import INSPECT, MEMORY, SEARCH, inspect, memory_call, search
     tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else [])]
     researching = source is not None
@@ -527,10 +527,18 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
         if not researching:
             if choice.get("finish_reason") != "stop":
                 raise Refused("provider did not return a single complete response")
-            corrective = answer_problem(choice["message"].get("content"), schema) if corrective_left else None
+            content = choice["message"].get("content")
+            # A leaked tool call, a wrong-shaped object or a rejected field is a formatting slip the model can fix
+            # from the same research context: name it and ask again rather than fail the step.
+            corrective = answer_problem(content, schema) if corrective_left else None
+            if corrective is None and corrective_left and validate is not None and isinstance(content, str):
+                # The step's own validator catches what the shape check cannot (a nested enum, a blank field):
+                # run it here, in the research context, so the re-ask does not lose the gathered evidence.
+                try:
+                    validate(content)
+                except ValueError as exc:
+                    corrective = f"Your last reply was rejected: {exc}. Return the whole answer again."
             if corrective:
-                # A leaked tool call, or a JSON object without the step's keys, is a formatting slip the model can
-                # fix from the same research context: name it and ask again rather than fail the step.
                 corrective_left -= 1
                 messages = [*messages, {"role": "user", "content": corrective}]
                 continue
@@ -571,7 +579,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
 
 @contextmanager
 def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None, deadline=None, final_reserve=0,
-           tracker=None, memory=None, schema=None):
+           tracker=None, memory=None, schema=None, validate=None):
     """Accept one OpenCode POST. Meter every upstream completion, including research and invalid outputs."""
     path = "/" + secrets.token_hex(32) + "/v1"
     state = {"used": False, "charged": False, "error": None}
@@ -643,7 +651,7 @@ def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None,
                 try:
                     request, tin, tout, reply = _completion(ledger, run, route, gateway, messages, output,
                                                            source, record, state, deadline, final_reserve, tracker,
-                                                           memory, schema)
+                                                           memory, schema, validate)
                 finally:
                     quiet.set()
                     if beat is not None:

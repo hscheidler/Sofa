@@ -393,6 +393,40 @@ class AccountingTests(unittest.TestCase):
         self.assertTrue(any("wrong value type" in text for text in calls[1]))
         self.ledger.cancel(run, "end fixture")
 
+    def test_a_rejected_field_is_reasked_via_the_step_validator(self):
+        # The reply had the right keys and types but a nested value the step's validator rejects
+        # (retrospective.cheaper); the loop runs that validator in-context and re-asks with the reason.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        run = self.ledger.admit([{**pin("define-done", routes=[route], iterations=6), "tokens": 100000}])
+        calls = []
+        replies = [("stop", {"content": '{"design": "d", "criteria": []}'}),
+                   ("stop", {"content": '{"design": "d", "criteria": []}'})]
+
+        def infer(request, route, messages, cap, **kwargs):
+            calls.append([m["content"] for m in messages])
+            reason, msg = replies.pop(0)
+            return request, route, 1, 1, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        ran = []
+
+        def validate(text):
+            ran.append(text)
+            if len(ran) == 1:
+                raise ValueError("invalid retrospective.cheaper: expected one of yes, no, unsure")
+            return {"ok": True}
+
+        schema = {"required": ["design", "criteria"],
+                  "properties": {"design": {"type": "string"}, "criteria": {"type": "array"}}}
+        _request, _tin, _tout, reply = _completion(
+            self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Define done."}],
+            None, None, None, {}, time.monotonic() + 60, 0, None, None, schema, validate)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(any("was rejected" in text and "retrospective.cheaper" in text for text in calls[1]))
+        self.ledger.cancel(run, "end fixture")
+
     def test_shared_pool_selection_warning_pause_and_reset(self):
         self.spend("diagnostic-coverage", 60, 30)  # .12, leaves .10
         self.assertEqual(self.ledger.get(self.ledger.admit([
@@ -792,12 +826,11 @@ class AccountingTests(unittest.TestCase):
 
     def test_project_models_validates_daily_requests(self):
         from sofa.project_config import project_models
-        models = dict(planner="local", providers={"openrouter": ["nvidia/nemotron-3-ultra-550b-a55b:free"]},
-                      classifiers=["nvidia/nemotron-3-ultra-550b-a55b:free"],
-                      daily_requests={"nvidia/nemotron-3-ultra-550b-a55b:free": 50})
+        # Extra classifiers must be a zero-price `:free` OpenRouter route, and daily_requests may only name
+        # those. The catalog ships no `:free` route now, so classifiers and daily_requests must be empty here.
+        models = dict(planner="local", providers={"openrouter": ["z-ai/glm-5.3-flash"]})
         self.assertEqual(project_models(Path("."), models), models)
-        for bad in ({"other:free": 50}, {"nvidia/nemotron-3-ultra-550b-a55b:free": 0},
-                    {"nvidia/nemotron-3-ultra-550b-a55b:free": "50"}, ["x"]):
+        for bad in ({"z-ai/glm-5.3-flash": 50}, {"other:free": 50}, ["x"]):
             with self.assertRaisesRegex(ValueError, "daily_requests"):
                 project_models(Path("."), {**models, "daily_requests": bad})
 
