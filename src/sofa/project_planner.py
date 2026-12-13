@@ -267,8 +267,13 @@ class StaticModel:
             if exc.code == 402:
                 # The provider is out of credit: trust it over the local ledger and re-read the budget.
                 raise NotDispatched("provider credit exhausted (HTTP 402); no inference") from exc
-            if self.op.get("deployment") and exc.code in (401, 403, 404):
-                raise NotDispatched(f"classification gateway refused request: HTTP {exc.code}") from exc
+            if exc.code in (401, 403, 404):
+                # A refusal before any completion: the credentials were rejected, or the gateway could not route
+                # the request at all (the model is not served, or no upstream endpoint satisfies the route's
+                # price cap -- OpenRouter's "No endpoints found that satisfy the max price for this request").
+                # Nothing was generated or spent, so the step defers rather than failing and leaving the request
+                # pending, which pauses the whole pool and cascades into holds across every other in-flight step.
+                raise NotDispatched(f"gateway refused the request before inference: HTTP {exc.code}") from exc
             if exc.code >= 500 or exc.code == 408:
                 # A gateway/upstream 5xx or a request timeout is a refusal before a completion: no receipt, no
                 # charge. Defer the model so the item retries instead of consuming a corrective attempt.

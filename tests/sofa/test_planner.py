@@ -77,6 +77,22 @@ class StaticModelGatewayErrorTests(unittest.TestCase):
                 with self.assertRaises(NotDispatched):
                     model.infer("req", route, [{"role": "user", "content": "q"}], 10)
 
+    def test_a_routing_404_defers_instead_of_failing(self):
+        # LiteLLM answers 404 before inference when it cannot route the request at all (the model is not served,
+        # or no upstream endpoint satisfies the route's price cap). The delivery worker uses this class with no
+        # `deployment`, so the refusal must be recognized regardless: nothing was generated or spent, and a fatal
+        # exit leaves the request pending and pauses the pool, which cascaded into holds when a pricing 404 hit a
+        # delivery step.
+        from sofa.gateway import NotDispatched
+        op = dict(base="http://127.0.0.1:1/v1", model="z-ai/astral-x", timeout=5, json_mode=True)
+        model = project_planner.StaticModel(op, None, schema=None, research=False)
+        route = dict(model="z-ai/astral-x", options={})
+        for code in (401, 403, 404):
+            with self.subTest(code=code), \
+                    patch.object(project_planner, "local_json", side_effect=self._error(code)):
+                with self.assertRaises(NotDispatched):
+                    model.infer("req", route, [{"role": "user", "content": "q"}], 10)
+
 
 class RetrospectiveAggregationTests(unittest.TestCase):
     """A step that makes several metered runs records each run's retrospective, one JSON object per line."""
