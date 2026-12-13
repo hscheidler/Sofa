@@ -364,6 +364,44 @@ def _drop_oldest_blurb_line(messages):
     return None
 
 
+def _shrink_latest_round(messages, limit=2048):
+    """Cut the retained round's tool results down to `limit` bytes each so the request fits the route.
+
+    Keeping the work item and the latest round are both deliberate; when the round's own evidence is what
+    pushes the request past the route window, keep the round and its structure but truncate the oversized
+    result text (with a marker) rather than dropping the item or sending an over-window request. Returns a new
+    list, or None when no retained tool result was oversized.
+    """
+    latest = None
+    for i in range(len(messages) - 1, 0, -1):
+        message = messages[i]
+        if message.get("role") == "assistant" and message.get("tool_calls"):
+            latest = i
+            break
+    if latest is None:
+        return None
+    ids = {call.get("id") for call in messages[latest]["tool_calls"] if isinstance(call, dict)}
+    changed = False
+    out = list(messages)
+    for j in range(latest + 1, len(out)):
+        message = out[j]
+        content = message.get("content")
+        if (message.get("role") != "tool" or message.get("tool_call_id") not in ids
+                or not isinstance(content, str) or len(content) <= limit):
+            continue
+        try:
+            value = json.loads(content)
+        except ValueError:
+            value = None
+        if isinstance(value, dict) and isinstance(value.get("output"), str):
+            out[j] = {**message, "content": json.dumps({**value, "output": value["output"][:limit],
+                                                        "truncated": True})}
+        else:
+            out[j] = {**message, "content": content[:limit] + "\n…[result truncated to fit the route context]"}
+        changed = True
+    return out if changed else None
+
+
 def _shape(schema):
     """A compact 'key: type' rendering of a step's final-answer schema, for a corrective re-ask."""
     parts = []
@@ -506,9 +544,13 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
                 if bound + (output or 0) <= threshold:
                     break
                 trimmed = _drop_oldest_blurb_line(messages)
-                if trimmed is None:
+                if trimmed is not None:
+                    messages = trimmed
+                    continue
+                shrunk = _shrink_latest_round(messages)
+                if shrunk is None:
                     raise Refused("context threshold reached")
-                messages = trimmed
+                messages = shrunk
             if record:
                 # Compaction stays inside the run it serves: the step settles the same ledger run, and the
                 # repeated-waste report keys on failed runs only, so a compacted run is never called waste.

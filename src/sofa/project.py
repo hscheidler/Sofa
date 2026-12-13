@@ -206,6 +206,8 @@ def main():
     dashboard.add_argument("project", type=Path, nargs="?", default=Path("."),
                            help="the project root (default: the current directory)")
     dashboard.add_argument("--json", action="store_true", help="print the dashboard as JSON")
+    dashboard.add_argument("--port", type=int, default=0,
+                           help="port for the dashboard server (default: an ephemeral port)")
     gateway = actions.add_parser("gateway",
                                  help="run the machine-level LiteLLM gateway shared by every Sofa instance")
     gateway.add_argument("gate_action", choices=["up", "status", "down"])
@@ -270,7 +272,16 @@ def main():
             print(json.dumps(data, indent=2) if args.json else report_module.render(data))
             return 0
         if args.action == "dashboard":
-            return dashboard_command(repo, env, args.json)
+            if args.json:
+                return dashboard_command(repo, env, True)
+            # Without --json the dashboard is served over loopback. The snapshot is built once
+            # through the same serving() seam the report reads, so the server never mutates the project.
+            from . import dashboard as dashboard_module
+            project_view, ledger, state = dashboard_context(repo)
+            with serving(repo, env) as store:
+                snapshot = dashboard_module.build(store, ledger, state, project_view, repo=repo)
+            dashboard_module.serve(snapshot, state, port=args.port)
+            return 0
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle
             return lifecycle(args.action, repo, env, force=getattr(args, "force", False),

@@ -482,20 +482,26 @@ class Worker:
                 need(choice.get("finish_reason") == "stop",
                      "provider did not finish the answer (truncated or filtered)")
                 reply = choice.get("message") or {}
-                need(reply.get("role") == "assistant" and isinstance(reply.get("content"), str)
-                     and not reply.get("tool_calls") and not reply.get("function_call"),
-                     "provider did not return plain assistant text")
-                content = reply["content"]
-                # A leaked tool call, a wrong-shaped object or a rejected field is a formatting slip the model can
-                # fix from the same context: name it and ask again once, rather than failing the step and parking.
-                problem = answer_problem(content, schema) if corrective_left else None
-                if problem is None:
-                    try:
-                        output = result(content, bundle)
-                    except ValueError as exc:
-                        if not corrective_left:
-                            raise
-                        problem = f"Your last reply was rejected: {exc}. Return the whole answer again."
+                text = reply.get("content") if reply.get("role") == "assistant" else None
+                # A leaked tool call, a wrong-shaped object, a rejected field, or an intermittent empty reply is a
+                # formatting slip the model can fix from the same context: name it and ask again once, rather than
+                # failing the step and parking.
+                if not isinstance(text, str) or reply.get("tool_calls") or reply.get("function_call"):
+                    content = text if isinstance(text, str) else ""
+                    problem = ((answer_problem("", schema)
+                                or "Return the whole answer again as one JSON object.") if corrective_left else None)
+                    if problem is None:
+                        raise Refused("provider did not return plain assistant text")
+                else:
+                    content = text
+                    problem = answer_problem(content, schema) if corrective_left else None
+                    if problem is None:
+                        try:
+                            output = result(content, bundle)
+                        except ValueError as exc:
+                            if not corrective_left:
+                                raise
+                            problem = f"Your last reply was rejected: {exc}. Return the whole answer again."
                 if problem:
                     corrective_left -= 1
                     messages = [*messages, {"role": "assistant", "content": content},
