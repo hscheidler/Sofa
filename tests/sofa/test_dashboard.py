@@ -27,6 +27,11 @@ _WRITES = re.compile(
     r"|\.write_text\(|\.write_bytes\("
 )
 
+# The only bind literal the dashboard may carry: loopback on an ephemeral
+# port. The pattern tolerates whitespace inside the tuple so a reformat
+# cannot hide a second bind literal from the case below.
+_LOOPBACK_BIND = re.compile(r'\(\s*"127\.0\.0\.1"\s*,\s*0\s*\)')
+
 
 class DashboardTests(unittest.TestCase):
     def test_queue_groups_by_label(self):
@@ -439,16 +444,37 @@ class BacklogTests(unittest.TestCase):
         self.assertEqual(store.list_calls, 1)
 
     def test_dashboard_module_serves_loopback_only(self):
-        # C2-loopback-contract-pinned: the one bind literal is the loopback
-        # address on an ephemeral port, and make_server exposes no host/addr
-        # parameter, so a caller cannot widen what the dashboard serves.
+        # C2-loopback-contract-pinned: exactly one bind literal, the loopback
+        # address on an ephemeral port (whitespace inside the tuple allowed,
+        # a wildcard host or a second bind is not), and make_server exposes
+        # no host/addr parameter, so a caller cannot widen what the dashboard
+        # serves.
         from sofa.dashboard import make_server
 
         source = _DASHBOARD.read_text(encoding="utf-8")
-        self.assertEqual(source.count('("127.0.0.1",0)'), 1)
+        self.assertEqual(
+            len(_LOOPBACK_BIND.findall(source)),
+            1,
+            "dashboard.py must carry exactly one loopback bind literal",
+        )
+        self.assertNotIn(
+            '"0.0.0.0"',
+            source,
+            "dashboard.py must never bind a wildcard address",
+        )
         parameters = inspect.signature(make_server).parameters
         self.assertNotIn("host", parameters)
         self.assertNotIn("addr", parameters)
+
+    def test_the_stale_no_network_claim_is_gone(self):
+        # C1-stale-claim-gone: the retarget replaced the claim instead of
+        # keeping both. The tokens are split, so this case cannot satisfy its
+        # own grep and no full claim name is left in this module; a stale
+        # claim restored beside the loopback one fails here as well as in the
+        # guard (tests/sofa/test_dashboard_sensor_retarget_guard.py).
+        source = Path(__file__).read_text(encoding="utf-8")
+        self.assertNotIn("test_dashboard_module_has" "_no_network_code", source)
+        self.assertIn("test_dashboard_module_serves" "_loopback_only", source)
 
     def test_dashboard_module_never_writes(self):
         # C-readonly-diff: no store.create/update/close, no sqlite open
