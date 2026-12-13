@@ -356,6 +356,21 @@ def resource(root, name):
     return root / name
 
 
+def profile_name(template):
+    """The profile a template declares: `profile`, else `planner`.
+
+    A template that names neither is refused here instead of falling back to
+    'mvp': the loader would otherwise validate a profile the template never
+    declared, and the mistake would surface far from the template that caused
+    it. The rejection is this module's `ValueError` and names the key, so the
+    caller learns which field to add.
+    """
+    declared = template if isinstance(template, dict) else {}
+    name = declared.get("profile") or declared.get("planner")
+    require(isinstance(name, str) and name, "template declares no profile or planner name")
+    return name
+
+
 def load_profile(root=ROOT, name="mvp"):
     """Load and validate the process profile `process.<name>.yaml`. `mvp` is the Chufu
     experiment; `sofa` is the Sofa-native self-hosting process."""
