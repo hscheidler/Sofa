@@ -301,6 +301,20 @@ def reconcile_cursors(repo, env, steps):
     return fixed
 
 
+def request_in_flight(repo, iid):
+    """True when a metered request for this item is begun but unresolved.
+
+    A client read timeout leaves the request unsettled while the gateway's upstream call keeps running, so a
+    single-slot route (the local classifier) stays busy after the step exits. The next claim must wait for the
+    route's timeout instead of sending into the busy slot and taking a 429."""
+    try:
+        with Ledger(ledger_path(repo)).transaction() as db:
+            return db.execute("SELECT 1 FROM requests q JOIN runs u ON u.id=q.run "
+                              "WHERE u.item=? AND q.state='pending' LIMIT 1", (iid,)).fetchone() is not None
+    except (OSError, sqlite3.Error):
+        return False
+
+
 def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion", forced=False):
     if not any("queue" in s for s in steps.values()):
         return
@@ -626,6 +640,12 @@ class Controller:
         info = worker.info
         name, iid = info["step"], info["issue"]
         planner = "queue" in self.steps[name]
+        # A request the step began but never settled (the client read timed out) can still be running at the
+        # gateway after the step exits. Read it before recovery retires the run and marks the request
+        # interrupted, so the retry waits out the lingering request instead of claiming the busy single slot
+        # and taking a 429. A killed process is the same case — its request may be in flight.
+        in_flight = (bool(failure) and bool(info.get("model"))
+                     and (killed or request_in_flight(self.repo, iid)))
         outcome = "step.failed" if failure else "step.completed"
         if failure:
             if planner:
@@ -652,9 +672,9 @@ class Controller:
             else:
                 self.error = failure
                 activity("controller.paused", error=failure, active=info)
-        elif killed and info.get("model"):
-            # The process was killed with a request possibly still in flight at the gateway; defer the model
-            # (and persist the window) so the next claim waits for the single slot instead of colliding with it.
+        elif in_flight:
+            # The process died with a request possibly still in flight at the gateway; defer the model (and
+            # persist the window) so the next claim waits out the route's timeout instead of colliding.
             self.defer_model(info["model"], failure, hold=True)
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
