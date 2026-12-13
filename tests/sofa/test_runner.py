@@ -605,11 +605,14 @@ class AccountingTests(unittest.TestCase):
         nested = answer()
         nested["handover"]["decided"] = ["chose A", "not B"]
         self.assertEqual(result(json.dumps(nested), bundle)["handover"]["decided"], "chose A\nnot B")
-        for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7),
-                                    ("retrospective", "cheaper", "")):
+        for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7)):
             with self.subTest(key=key), patch.dict(value[block], {key: invalid}):
                 with self.assertRaisesRegex(ValueError, rf"{block}\.{key}"):
                     result(json.dumps(value), bundle)
+        # An off-contract enum (a rating slip) is coerced to the unknown-safe member, not refused.
+        coerced = answer()
+        coerced["retrospective"]["cheaper"] = ""
+        self.assertEqual(result(json.dumps(coerced), bundle)["retrospective"]["cheaper"], "unsure")
         value.update(disposition="clarification-needed")
         value["handover"]["next"] = ""
         with self.assertRaisesRegex(ValueError, "handover.next"):
