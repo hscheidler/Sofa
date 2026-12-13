@@ -3,8 +3,10 @@
 import json
 import os
 import secrets
+import signal
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -227,5 +229,133 @@ class CompiledDelivery(unittest.TestCase):
                         Path("delivery-evidence.json").write_text(json.dumps(dict(kind="compiled-fixture",
                             ledger=report(db), tasks=records, source_head=git(src, "rev-parse", "HEAD"),
                             experiment_head=git(repo, "rev-parse", REF))))
+                finally:
+                    pass
+
+
+@contextmanager
+def stopped_child(action):
+    """Fork one child, stop it at its injected boundary, kill only that pid."""
+    pid = os.fork()
+    if pid == 0:
+        try:
+            signal.alarm(90)
+            action()
+        except BaseException:
+            import traceback
+            traceback.print_exc()
+        os._exit(88)
+    _, status = os.waitpid(pid, os.WUNTRACED)
+    if not os.WIFSTOPPED(status):
+        raise RuntimeError("fixture child missed interruption point: " + str(status))
+    try:
+        yield pid
+    finally:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+
+
+def stop_here():
+    os.kill(os.getpid(), signal.SIGSTOP)
+
+
+class ReviewResumeAfterKill(unittest.TestCase):
+    """resume-partial: a review child killed after the first perspective settles must not re-run it."""
+
+    def test_killed_review_child_replays_only_unsettled_perspectives(self):
+        bundles = json.loads(Path("fixture.json").read_text())
+        with tempfile.TemporaryDirectory(prefix="sofa-review-resume-", dir="/var/tmp") as tmp:
+            root = Path(tmp)
+            src, issues, state, home = (root / n for n in ("source", "issues", "state", "home"))
+            for p in (src, issues, home):
+                p.mkdir()
+            token = root / "token"
+            token.touch(mode=0o600)
+            token.write_text(secrets.token_hex(32))
+            with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+                            XDG_STATE_HOME=str(home / "state"), BD_NON_INTERACTIVE="1", DO_NOT_TRACK="1"):
+                for path in (issues, src):
+                    git(path, "init", "-q")
+                    git(path, "config", "user.name", "Sofa conformance")
+                    git(path, "config", "user.email", "fixture@localhost")
+                for path, content in PROJECT.items():
+                    f = src / path
+                    f.parent.mkdir(exist_ok=True)
+                    f.write_text(content)
+                    if path.endswith(".sh"):
+                        f.chmod(0o755)
+                git(src, "add", ".")
+                git(src, "commit", "-qm", "review resume fixture")
+                base = git(src, "rev-parse", "HEAD")
+                initialize(state, src, base)
+                try:
+                    with serving(issues, token) as store:
+                        ledger = Ledger.create(state / "ledger.db", 1, 2)
+                        model = StepResults()
+                        model.traces = set()
+                        calls = []
+                        base_transport = model.transport
+                        def counting_transport(**kw):
+                            calls.append(kw)
+                            return base_transport(**kw)
+                        worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model,
+                                          transport=counting_transport, approval_paths=["value.h"],
+                                          select_route=lambda step, i: bundles[step]["routes"][int(step != "implement")])
+                        policy = bundles["implement"]["policy"]
+                        iid = plan_task(store, base, policy, "Review resume task", "medium")
+                        def meta():
+                            return store.issue(iid)["metadata"]["sofa"]
+                        def advance(output=None, **kw):
+                            if output is not None:
+                                model.output = {**answer(), **output}
+                            return worker.advance(iid, **kw)
+                        advance(dict(related=[], evidence="read the native links"))
+                        advance(dict(verdict="protected", guards=[dict(criterion="value",
+                            path="test/unit.cpp", case="nonnegative value", mutation=edit(0, -1),
+                            wrong_change="negative return", evidence="compiled unit assertion")], edits=[]))
+                        advance(dict(edits=[edit(0, 2)]))
+                        advance()
+                        advance(dict(integrity="sensors-intact", criteria=[dict(id="value", verdict="pass",
+                            evidence="nonnegative value ran in the checked binary")]))
+                        advance(dict(probability=.8, checklist=dict.fromkeys(
+                            bundles["verify-quality"]["checklist"], "inspected diff")))
+                        advance(open_review=True)
+                        self.assertEqual(meta()["next_step"], "adversarial-review")
+                        original = Delivery.model
+                        child_log = root / "child-perspectives.jsonl"
+                        settled = []
+                        def stop_after_first(obj, *args, **kw):
+                            out = original(obj, *args, **kw)
+                            settled.append(kw.get("perspective"))
+                            with child_log.open("a") as fh:
+                                fh.write(json.dumps(kw.get("perspective")) + "\n")
+                            if len(settled) == 1:
+                                stop_here()
+                            return out
+                        model.output = {**answer(), "verdict": "LGTM", "change_risk": "medium",
+                                        "evidence": "checked assigned scope", "findings": []}
+                        with patch.object(Delivery, "model", stop_after_first):
+                            with stopped_child(lambda: worker.advance(iid)):
+                                pass
+                        replayed = {}
+                        def count_per_perspective(obj, *args, **kw):
+                            before = len(calls)
+                            out = original(obj, *args, **kw)
+                            replayed[kw.get("perspective")] = len(calls) - before
+                            return out
+                        with patch.object(Delivery, "model", count_per_perspective):
+                            self.assertEqual(worker.advance(iid), "human-gate")
+                        perspectives = meta()["delivery"]["perspectives"]
+                        child_calls = [json.loads(line) for line in child_log.read_text().splitlines()]
+                        self.assertEqual(child_calls, [perspectives[0]])
+                        self.assertEqual(replayed[perspectives[0]], 0)
+                        for name in perspectives[1:]:
+                            self.assertEqual(replayed[name], 1)
+                        totals = dict.fromkeys(perspectives, 0)
+                        for name in child_calls:
+                            totals[name] += 1
+                        for name, n in replayed.items():
+                            totals[name] += n
+                        self.assertEqual(sum(totals.values()), len(perspectives))
                 finally:
                     pass
