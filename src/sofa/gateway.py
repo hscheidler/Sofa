@@ -286,6 +286,19 @@ def _user_text(message):
     return content if isinstance(content, str) else ""
 
 
+def _assistant_turn(message):
+    """The assistant turn to carry into the next request: role, content and tool_calls only.
+
+    A provider's reasoning is an output-only field, not part of the conversation to resend. Keeping it (DeepSeek
+    returns a large `reasoning_content`, often 10+ KB per round) bloated every research request and is what pushed
+    a long step past the route window until compaction could not fit it.
+    """
+    turn = {"role": "assistant", "content": message.get("content")}
+    if message.get("tool_calls") is not None:
+        turn["tool_calls"] = message["tool_calls"]
+    return turn
+
+
 def compact_research(messages, tool_requests, limit=400):
     """Replace completed research rounds with one cumulative user blurb.
 
@@ -601,7 +614,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
                 or not isinstance(calls, list) or not 1 <= len(calls) <= 8):
             raise Refused("classification research requires structured inspect_source tool_calls; "
                           "no command from assistant text was executed. Check the model's tool-call template.")
-        messages = [*messages, msg]
+        messages = [*messages, _assistant_turn(msg)]
         for call in calls:
             cid = call.get("id")
             if not isinstance(cid, str) or not cid or cid in seen or call.get("type") != "function":

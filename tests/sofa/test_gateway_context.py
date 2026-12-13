@@ -156,6 +156,21 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual(1, len(tools))
         self.assertEqual(results[0]["body"], json.loads(tools[0]["content"]))
 
+    def test_a_carried_assistant_turn_drops_provider_reasoning(self):
+        # A provider returns chain-of-thought on the assistant message; it is an output-only field, so the loop
+        # keeps only role, content and tool_calls when it carries the turn into the next request. Re-sending it
+        # bloated every request and pushed long research past the route window.
+        turn = tool_round("c1")
+        turn["message"]["reasoning_content"] = "x" * 6000
+        turn["message"]["provider_specific_fields"] = {"reasoning": "x" * 6000}
+        original, ledger, gateway, events, route = self.prepare(2, 10 ** 9, [turn, final_round()])
+        self.start_step(original, ledger, gateway, events, route)
+        carried = [m for m in gateway.calls[1]["messages"] if m.get("role") == "assistant"]
+        self.assertEqual(1, len(carried))
+        self.assertNotIn("reasoning_content", carried[0])
+        self.assertNotIn("provider_specific_fields", carried[0])
+        self.assertIn("tool_calls", carried[0])
+
     def test_over_threshold_research_is_compacted_before_the_request(self):
         body = {"command": "echo sofa-guard-probe", "exit_status": 0,
                 "output": "sofa-guard-probe\n"}
