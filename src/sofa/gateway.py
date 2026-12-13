@@ -277,6 +277,10 @@ def _tool_summary(call, result, request, limit):
 
 RESEARCH_INSTRUCTIONS = "Before answering, inspect the relevant source"
 COMPACTED_HEADER = "Compacted earlier research:"
+# `context_tokens` (planner-timing.json) is the model's window in tokens, and the ledger books `max_input` as
+# tokens too, so a request's size must be estimated in tokens before it is compared against either. Serialize
+# once and divide by a conservative bytes-per-token for the ASCII/JSON these prompts carry.
+BYTES_PER_TOKEN = 4
 
 
 def _user_text(message):
@@ -284,6 +288,31 @@ def _user_text(message):
         return ""
     content = message.get("content")
     return content if isinstance(content, str) else ""
+
+
+def _assistant_turn(message):
+    """The assistant turn to carry into the next request: role, content and tool_calls only.
+
+    A provider's reasoning is an output-only field, not part of the conversation to resend. Keeping it (DeepSeek
+    returns a large `reasoning_content`, often 10+ KB per round) bloated every research request and is what pushed
+    a long step past the route window until compaction could not fit it.
+    """
+    turn = {"role": "assistant", "content": message.get("content")}
+    if message.get("tool_calls") is not None:
+        turn["tool_calls"] = message["tool_calls"]
+    return turn
+
+
+def _window_size(size_bytes, output):
+    """A request's window cost in tokens: its serialized size in tokens plus the reserved output.
+
+    `context_tokens` is the model's window in tokens, so the comparison must be in tokens. Bounding the request
+    by its byte size instead undercounts the window by ~4x, which made a large work-item prompt fail `context
+    threshold reached` on the first research round. `size_bytes` stays the byte size (the ledger books
+    `max_input` in bytes), so only this comparison converts."""
+    return size_bytes // BYTES_PER_TOKEN + (output or 0)
+
+
 
 
 def compact_research(messages, tool_requests, limit=400):
@@ -534,14 +563,14 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             options["tools"] = tools
         threshold = route.get("context_tokens")
         if (source is not None and isinstance(threshold, (int, float)) and not isinstance(threshold, bool)
-                and bound + (output or 0) > threshold):
+                and _window_size(bound, output) > threshold):
             before, before_count = bound, len(messages)
             messages = compact_research(messages, tool_requests)
             while True:
                 bound = sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64
                 if researching:
                     bound += len(json.dumps(tools).encode()) + 64
-                if bound + (output or 0) <= threshold:
+                if _window_size(bound, output) <= threshold:
                     break
                 trimmed = _drop_oldest_blurb_line(messages)
                 if trimmed is not None:
@@ -601,7 +630,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
                 or not isinstance(calls, list) or not 1 <= len(calls) <= 8):
             raise Refused("classification research requires structured inspect_source tool_calls; "
                           "no command from assistant text was executed. Check the model's tool-call template.")
-        messages = [*messages, msg]
+        messages = [*messages, _assistant_turn(msg)]
         for call in calls:
             cid = call.get("id")
             if not isinstance(cid, str) or not cid or cid in seen or call.get("type") != "function":

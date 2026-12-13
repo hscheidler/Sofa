@@ -52,3 +52,9 @@ class CandidateEvidence(unittest.TestCase):
             review_result({}, ["review-behavior"])
         with self.assertRaises((Refused, KeyError)):
             review_result({"review-behavior": {"probability": 1.0}}, ["review-behavior"])
+
+    def test_missing_verification_fields_are_a_clean_refusal(self):
+        # A reply that dropped a load-bearing field (criteria or integrity) is a clear refusal, never a KeyError.
+        for bad in ({"integrity": "sensors-intact"}, {"criteria": []}, {}):
+            with self.subTest(bad=bad), self.assertRaises(Refused):
+                check_verification(bad, {"a"})

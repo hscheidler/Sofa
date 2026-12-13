@@ -88,6 +88,29 @@ def files_at(tree, revision):
     return result
 
 
+SOURCE_CHAR_LIMIT = 200_000
+
+
+def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT):
+    """Pinned-revision bodies for the review packet, never a worktree read.
+
+    The reviewer must see the base text of every diff-touched source. Bodies come from
+    ``files_at`` plus a blob lookup at that revision, so a stale checkout cannot supply them.
+    Paths absent from the revision, non-text modes and bodies over ``limit`` characters are
+    skipped, never truncated: a missing key is visible to the reader, a clipped body is not.
+    """
+    files = files_at(tree, revision)
+    bodies: dict[str, str] = {}
+    for path in sorted(set(paths)):
+        entry = files.get(path)
+        if entry is None or entry[0] not in ("100644", "100755"):
+            continue
+        body = subprocess.check_output(["git", "-C", tree, "cat-file", "blob", entry[1]]).decode()
+        if len(body) <= limit:
+            bodies[path] = body
+    return bodies
+
+
 def checked_path(path):
     text(path, "workspace-relative path")
     parts = PurePosixPath(path).parts
@@ -148,8 +171,10 @@ def builtin_sensor(path):
 
 
 def check_verification(output, defined):
-    need(output["integrity"] in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
-    rows = seq(output["criteria"], "criterion verdicts")
+    # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
+    # KeyError, if it ever reaches this projection without being re-asked first.
+    need(output.get("integrity") in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
+    rows = seq(output.get("criteria"), "criterion verdicts")
     need(len(rows) == len(defined) and {r["id"] for r in rows} == set(defined), "missing or duplicated criterion")
     for r in rows:
         need(r["verdict"] in ("pass", "fail", "unverifiable") and text(r["evidence"], "criterion evidence"),
@@ -478,6 +503,9 @@ class Delivery:
                        diff=git(tree, "diff", "--no-ext-diff", d["base"], head))
         context["sources"] = {p: git(tree, "cat-file", "blob", blobs[p][1]) for p in
                               set(scope) | {g["path"] for g in d.get("guards", [])} if p in blobs}
+        touched_src = [p for p in git(tree, "diff", "--name-only", "--no-renames", d["base"], head).splitlines()
+                       if p.startswith("src/")]
+        context["base_sources"] = source_bodies(tree, d["base"], touched_src)
         def invoke(name, **kwargs):
             out, run = self.model(name, task, context, **kwargs)
             d["history"].append(dict(step=name, head=head, round=d["round"], run=run))
