@@ -267,3 +267,20 @@ class GatewayContextContractTests(unittest.TestCase):
         instructions = [m for m in second if m.get("role") == "user"
                         and m["content"].startswith("Before answering")]
         self.assertEqual(1, len(instructions))
+
+
+class GatewayLingerTests(unittest.TestCase):
+    def test_linger_window_reads_a_single_slot_route_timeout(self):
+        # A killed step's request can occupy a single-slot route until its request timeout; a multi-slot route
+        # keeps its other slots free, so a kill there needs no long window.
+        from sofa import project_config
+        rows = [
+            {"model_name": "strata", "litellm_params": {"max_parallel_requests": 1, "request_timeout": 600}},
+            {"model_name": "big", "litellm_params": {"max_parallel_requests": 8, "request_timeout": 600}},
+            {"model_name": "free", "litellm_params": {"max_parallel_requests": 1}},
+        ]
+        with mock.patch.object(project_config, "gateway_rows", return_value=rows):
+            self.assertEqual(project_config.gateway_linger_model("strata"), 600)
+            self.assertEqual(project_config.gateway_linger_model("big"), 0)
+            self.assertEqual(project_config.gateway_linger_model("free"), 0)   # no request_timeout declared
+            self.assertEqual(project_config.gateway_linger_model("unknown"), 0)
