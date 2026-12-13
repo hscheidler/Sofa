@@ -6,16 +6,23 @@
 - step: the ``sofa:next-<step>`` label, else ``sofa:step-pending``
   (src/sofa/storage.py:94-96), else the ``sofa.next_step`` metadata key
 
-An issue is counted at most once per group. The module never writes, never
-opens a network connection and never mutates the store; ``render`` prints the
-data through the project's markdown table helper (``sofa.report._table``).
+An issue is counted at most once per group. ``build`` and ``render`` never
+write and never mutate the store; ``render`` prints the data through the
+project's markdown table helper (``sofa.report._table``). ``make_server`` and
+``serve`` add the two read-only HTTP routes on the loopback address: a
+snapshot page and the step transcripts under ``<state_dir>/steps``.
 """
 
 from __future__ import annotations
 
+import html
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import suppress
+from http import server as http_server
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import unquote, urlsplit
 
 from sofa import controller, report
 
@@ -327,3 +334,203 @@ def render(data: Mapping[str, Any]) -> str:
             lines.extend([*str(table(["run", "state"], rows)).splitlines(), ""])
 
     return "\n".join(lines).rstrip() + "\n"
+
+
+TRANSCRIPT_PREFIX = "/transcript/"
+TRANSCRIPT_DIR = "steps"
+NOT_FOUND = b"not found\n"
+
+
+def _text(value: Any) -> str:
+    """Render a snapshot value as plain text, deterministically.
+
+    Mappings and sequences flatten with sorted keys, so the page does not
+    change shape when a dict's insertion order does.
+    """
+    if isinstance(value, Mapping):
+        return ", ".join(
+            f"{name}={_text(value[name])}" for name in sorted(value, key=str)
+        )
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        return ", ".join(_text(item) for item in value)
+    if value is None:
+        return ""
+    return str(value)
+
+
+def _esc(value: Any) -> str:
+    """Escape untrusted text: the only path from a value into the page body."""
+    return html.escape(str(value))
+
+
+def _rows(values: Sequence[Any]) -> list[str]:
+    """Render snapshot entries as table rows; every cell is escaped."""
+    rows: list[str] = []
+    for value in values:
+        if isinstance(value, Mapping):
+            cells = "".join(
+                f"<td>{_esc(_text(value[name]))}</td>"
+                for name in sorted(value, key=str)
+            )
+        else:
+            cells = f"<td>{_esc(_text(value))}</td>"
+        rows.append(f"<tr>{cells}</tr>")
+    return rows
+
+
+def _html(snapshot: Mapping[str, Any]) -> bytes:
+    """Render the snapshot as one self-contained HTML page.
+
+    Issue titles, park reasons and errors come from work items, so every
+    value passes through ``_esc``; the body never carries raw markup.
+    """
+    project = _esc(_text(snapshot.get("project")) or "unknown")
+    lines = [
+        "<!DOCTYPE html>",
+        '<html lang="en">',
+        "<head>",
+        '<meta charset="utf-8">',
+        f"<title>Sofa dashboard: {project}</title>",
+        "</head>",
+        "<body>",
+        f"<h1>Sofa dashboard: {project}</h1>",
+    ]
+    for key in sorted(snapshot, key=str):
+        value = snapshot[key]
+        heading = f"<h2>{_esc(key)}</h2>"
+        if isinstance(value, Mapping):
+            lines.append(heading)
+            lines.append("<table>")
+            for name in sorted(value, key=str):
+                lines.append(
+                    f"<tr><td>{_esc(name)}</td>"
+                    f"<td>{_esc(_text(value[name]))}</td></tr>"
+                )
+            lines.append("</table>")
+        elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+            lines.append(heading)
+            lines.append("<table>")
+            lines.extend(_rows(value))
+            lines.append("</table>")
+        else:
+            lines.append(f"<p>{_esc(key)}: {_esc(_text(value))}</p>")
+    lines.extend(["</body>", "</html>", ""])
+    return "\n".join(lines).encode("utf-8")
+
+
+def _transcript_path(name: str, state_dir: Path | str | None) -> Path | None:
+    """Return the transcript a route names, or ``None`` to answer 404.
+
+    Only one plain file name directly inside ``<state_dir>/steps`` is served:
+    ``..``, absolute paths, encoded separators, directory names and a symlink
+    leaving that directory all fail the containment check, so no request can
+    read outside the transcript root.
+    """
+    if state_dir is None or not name:
+        return None
+    decoded = unquote(name)
+    if not decoded or "\x00" in decoded or decoded in {".", ".."}:
+        return None
+    if decoded != Path(decoded).name:
+        return None
+    try:
+        root = (Path(state_dir) / TRANSCRIPT_DIR).resolve()
+        candidate = (root / decoded).resolve()
+        if candidate.parent != root or not candidate.is_file():
+            return None
+    except (OSError, ValueError):
+        # An illegal or vanished name answers 404, never a traceback.
+        return None
+    return candidate
+
+
+class _DashboardHandler(http_server.BaseHTTPRequestHandler):
+    """Answer the three read-only dashboard routes; anything else is 404."""
+
+    # The base handler closes an idle connection on this timeout, so a
+    # silent client cannot hold a request thread open indefinitely.
+    timeout = 30
+
+    def do_GET(self) -> None:
+        server = cast(_DashboardServer, self.server)
+        path = urlsplit(self.path).path
+        if path == "/":
+            self._reply(200, "text/html; charset=utf-8", _html(server.snapshot))
+            return
+        if path == "/api/snapshot":
+            payload = json.dumps(server.snapshot, sort_keys=True, default=str)
+            self._reply(200, "application/json; charset=utf-8", payload.encode("utf-8"))
+            return
+        found = (
+            _transcript_path(path[len(TRANSCRIPT_PREFIX):], server.state_dir)
+            if path.startswith(TRANSCRIPT_PREFIX)
+            else None
+        )
+        if found is None:
+            self._reply(404, "text/plain; charset=utf-8", NOT_FOUND)
+            return
+        try:
+            content = found.read_bytes()
+        except (OSError, ValueError):
+            # File vanished or turned unreadable after the check: 404, never a
+            # dropped connection or a traceback.
+            self._reply(404, "text/plain; charset=utf-8", NOT_FOUND)
+            return
+        self._reply(200, "text/plain; charset=utf-8", content)
+
+    def _reply(self, status: int, content_type: str, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args: Any) -> None:
+        """Stay quiet; the CLI prints the one URL a reader needs."""
+
+
+class _DashboardServer(http_server.ThreadingHTTPServer):
+    """Threading server carrying the snapshot and transcript root to the handler.
+
+    Each connection gets its own thread, so one slow or idle viewer cannot
+    block the others; the routes stay read-only either way.
+    """
+
+    snapshot: Mapping[str, Any]
+    state_dir: Path | str | None
+
+    def __init__(
+        self,
+        address: tuple[str, int],
+        snapshot: Mapping[str, Any],
+        state_dir: Path | str | None,
+    ) -> None:
+        self.snapshot = snapshot
+        self.state_dir = state_dir
+        super().__init__(address, _DashboardHandler)
+
+
+def make_server(
+    snapshot: Mapping[str, Any], state_dir: Path | str | None = None
+) -> _DashboardServer:
+    """Bind the dashboard to a free loopback port; return the idle server.
+
+    There is no host argument on purpose: the dashboard exposes ledger and
+    transcript data, so it must never listen on anything but the loopback
+    address, and a caller cannot widen that.
+    """
+    return _DashboardServer(("127.0.0.1",0), snapshot, state_dir)
+
+
+def serve(
+    snapshot: Mapping[str, Any], state_dir: Path | str | None = None
+) -> None:
+    """Print the dashboard URL and serve until Ctrl-C."""
+    server = make_server(snapshot, state_dir)
+    address = server.server_address
+    host, port = str(address[0]), int(address[1])
+    print(f"Sofa dashboard: http://{host}:{port}/ (Ctrl-C stops it)", flush=True)
+    with suppress(KeyboardInterrupt):
+        server.serve_forever()
+    server.server_close()
+

@@ -9,6 +9,7 @@ import inspect
 import json
 import os
 import re
+import socket
 import sqlite3
 import tempfile
 import threading
@@ -207,6 +208,8 @@ class DashboardTests(unittest.TestCase):
                     "/transcript/%2e%2e/secret.txt",
                     "/transcript//etc/passwd",
                     "/transcript/%2Fetc%2Fpasswd",
+                    "/transcript/%00",
+                    "/transcript/x%00y",
                     "/transcript/",
                     "/transcript/sub",
                 ):
@@ -221,6 +224,22 @@ class DashboardTests(unittest.TestCase):
         # it must fail this case (known step logs no longer served).
         source = _DASHBOARD.read_text(encoding="utf-8")
         self.assertEqual(source.count('"/transcript/"'), 1)
+
+    def test_idle_connection_does_not_block_other_viewers(self):
+        # Finding 5a6ac932: a connection that sends nothing must not hold the
+        # accept loop; another viewer still gets / while the socket is idle.
+        server, thread = _start_server({"project": "chufu"})
+        idle = None
+        try:
+            port = server.server_address[1]
+            idle = socket.create_connection(("127.0.0.1", port), timeout=10)
+            status, _, body = _get(port, "/")
+            self.assertEqual(status, 200)
+            self.assertIn("chufu", body.decode("utf-8"))
+        finally:
+            if idle is not None:
+                idle.close()
+            _stop_server(server, thread)
 
     def test_html_escapes_untrusted_text(self):
         # Done criterion C8: issue title, park reason and error carrying
