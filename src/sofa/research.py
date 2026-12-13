@@ -211,12 +211,26 @@ def snapshot(tree, revision, refs=(), upstream=None):
         # A private repository holding only the commits reachable from the revision: no other branches, stashes,
         # unreachable objects, config, hooks or remotes. The shell mounts it read-only.
         subprocess.run(["git", "init", "-q", "--bare", "--template=", str(history)], env=env, check=True)
-        subprocess.run(["git", "--git-dir", gitdir, "pack-objects", "-q", "--revs", str(history/"objects/pack/pack")],
+        # A step must not read another work item. The tracker is committed to this repository, so the private
+        # history would carry it even though the checkout drops it, and `git show`/`git log -p` would surface
+        # another item's text. Pack the history with a sparse filter that omits the tracker blobs, so the
+        # tracker is unreachable from /git while the code history (trees, commit metadata, code blobs) stays.
+        sparse = subprocess.run(["git", "--git-dir", gitdir, "hash-object", "-w", "--stdin"],
+                                input=b"/*\n!/.sofa/issues/\n!/.sofa/history/\n", env=env, check=True,
+                                stdout=subprocess.PIPE).stdout.strip().decode()
+        subprocess.run(["git", "--git-dir", gitdir, "pack-objects", "-q", "--filter=sparse:oid=" + sparse,
+                        "--revs", str(history/"objects/pack/pack")],
                        input=(commit+"\n").encode(), env=env, check=True, stdout=subprocess.DEVNULL)
         git = ["git", "--git-dir", str(history), "--work-tree", str(source), "-c", "core.hooksPath=/dev/null"]
         subprocess.run([*git, "config", "core.bare", "false"], env=env, check=True)
         subprocess.run([*git, "update-ref", "--no-deref", "HEAD", commit], env=env, check=True)
         subprocess.run([*git, "read-tree", commit], env=env, check=True)
+        # The tracker lives in the repository itself (.sofa/issues, .sofa/history), so a whole-revision checkout
+        # exposes every other work item. A step is told which one item it is doing and must answer about that
+        # one; drop the tracker from the read-only snapshot so a source search cannot surface another item's
+        # text and derail the answer. The project's own configuration (.sofa/*.json) stays.
+        subprocess.run([*git, "rm", "-r", "-q", "--cached", "--ignore-unmatch",
+                        ".sofa/issues", ".sofa/history", ".sofa/attachments"], env=env, check=True)
         subprocess.run([*git, "checkout-index", "--all", "--index"], cwd=source, env=env, check=True)
         for name in refs:
             # The item names this branch: fetch it into the private repo so `git diff`/`log` can reach it. Only

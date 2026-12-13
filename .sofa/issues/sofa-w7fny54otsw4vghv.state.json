@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-w7fny54otsw4vghv",
-  "rev": 1,
-  "status": "open",
+  "rev": 46,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.classify:1"
   ],
-  "updated": "2026-12-12T01:00:16Z",
-  "closed": null,
+  "updated": "2026-12-13T01:02:52Z",
+  "closed": {
+    "at": "2026-12-13T01:02:52Z",
+    "reason": "All 1 planned tasks completed (last sofa-a602247822040edf2ba0fa494e821e32)"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -18,7 +22,185 @@
         "path": "internal",
         "revision": "82c97b11c687b5b485384e76110a009194572079",
         "entry_sha256": "b78833576a8fcd1dd66e61b39c2803000fd2cf6cf14e4032fdfb530b7d30bb5b"
-      }
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Intent: new once-per-poll acceptance test. Count ready() calls per advance(). Pin selected step. Title says 'Add the protected once-per-poll acceptance test'. src/sofa/controller.py:638 advance() exists. controller.py:695 ready() checked pre-claim. controller.py:723 ready(claim=True). One issue unpacked, selection pinned. tests/sofa/test_runner.py:643 covers slots only. No ready-call-count test found at rev 82c97b1. grep once/poll: nothing. git branch -a: '(no branch)', no origin refs. git diff origin/sofa/task-sofa-b1e8ebcaf516b2f6f489a6fae9790851: ref unresolvable, diff not run. Reporter claims branch ahead of main, no tracker record. Unverified here. Missing check: diff branch vs main, confirm supersession.",
+      "step_runs": [
+        "787bea1cab6740b189908c5cadb2446a",
+        "426a0d21378642cf855e9c2aa941806a",
+        "597f2c175e5b4817a69e5d6eb59d5612",
+        "c2bd83dadec04986bbb57809d97f2be0",
+        "39ad5afb7a11413e971faf1059a7b46c",
+        "574219d22ab2417487d63f9a98673607",
+        "0f4cac720b544cd7a40541389465390b",
+        "048f84ffd443460684bd8c58c6c2242d",
+        "cc777a02ef7b493dab6608aa4baafe51"
+      ],
+      "last_step_run": "63b18688dad04bcba80cfddef63e8e30",
+      "process_version": "9cd67ba1772a8231aebdda3e8f7a4aa2379b52c3d02f7b178dda6761cc62051f",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidates: 11 closest by wording. All distinct work.\nsofa-m4k35r65l67oal7y dedupe memoization. Other component.\nsofa-w3fgkhww3vocl32f service_health probe. Other component.\nsofa-ga2ywqyollt3yz3r profile binding. Other component.\nsofa-fhenw7y652ek6pgs sofa report CLI. Other component.\nsofa-lfjry7uphwe36mra planning_order profiles. Other component.\nsofa-ghmevyutwfabgdzv recovery worktree. Other component.\nsofa-7eujmtjv5n4wifvz installer bd/dolt links. Other component.\nsofa-z3jmvabws5to4qsi failure_class writers. Other component.\nsofa-lu24llhgrthp2skq lint/type watchers. Other component.\nsofa-n5nedv3sm6ddlu6l merge-conflict route. Other component.\nsofa-qr4wly2ib2sjzw63 dashboard. Other component.\nItem asks once-per-poll ready() acceptance test; no candidate names that test.\nsrc/sofa/controller.py:695 pre-claim ready check. src/sofa/controller.py:723 claim ready.\ntests/sofa/test_runner.py:643 covers slot fill only, not ready-call count.\ngrep once/per-poll/poll in test_runner: no matching test.",
+        "compared": [
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-z3jmvabws5to4qsi"
+        ]
+      },
+      "problem": "goal: Protect controller step selection: count pre-claim readiness probes per poll and pin the step whose item is claimed.\nobserved: advance() probes ready() at src/sofa/controller.py:695, then claims with ready(..., claim=True) at src/sofa/controller.py:723 for each considered step; ordered_steps() may reorder planning steps at src/sofa/controller.py:573.\nexpected: One non-claim probe per eligible step per poll; claim uses same step name; claimed item belongs to that step.\ngap: One-check statement: after one advance() over two eligible steps, each step receives exactly one non-claim ready() call and each claim=True call carries that step's name and returns its item.\nscenario_class: All controller workflows reaching advance() step selection, especially multi-step planning queues; same path for queue and command specs. Path stops at advance() pre-claim/claim pair; status counting at src/sofa/controller.py:436 is separate.\nrequested_edit: Partial. A test-only change pins current behavior; branch subject also says 'make the pre-claim selection', so a production selection fix may be missing.\ndeciding_question: Provide branch sha or confirm closure; is 'once per poll' one pre-claim probe per step per advance, or one total ready call? Branch diff decides.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Item targets sofa controller selection. Sofa builds its own factory. Internal test/production change. No project-scope conflict."
+      },
+      "design": "Add one test to tests/sofa/test_controller_concurrency.py; no production edit. New ControllerTest: steps {first, second} command specs, SOFA_MAX_WORKERS=3, SOFA_STEP_LOG_DIR=tmp. Patch sofa.controller.ready to record (name, claim) and return [item-<name>]. Patch new_step_log -> tmp/planner.jsonl, sofa.controller.activity, sofa.controller.subprocess.Popen. Call advance() once. Assert calls == [('first',False),('first',True),('second',False),('second',True)] (exactly one non-claim probe per step; each claim follows same-name probe). Assert {w.info['issue']: w.info['step']} == {'item-first':'first','item-second':'second'}. Basis: controller.py:673 iterates ordered_steps() once; :695 probes; :723 claims by loop-local name; :734 stores issue. Command specs keep configured order (controller.py:573-576).\n\nBranch absorb: origin/sofa/task-sofa-b1e8ebcaf516b2f6f489a6fae9790851 unresolvable at this revision (git rev-parse fatal). Treat as superseded by this new protected test; operator answer (sofa-zlyqewtxrana7hxq) adopted: one non-claim probe per eligible step per advance, claim carries same name, test only.\n\nRejected A: production refactor caching probe row to claim it (controller.py:695-723). No observed defect; ready() claims by loop-local name; adds untested behavior.\nRejected B: 'once per poll' = one total ready() call. Contradicts slot fill (controller.py:694-695 skip, :673 loop); would break test_runner.py:642-665 pin.\nRejected C: rely on existing slot test test_runner.py:642. Counts workers, not ready() names/counts (test_runner.py:650-654).\n\nBoundaries: no src/sofa edit; public ready() signature unchanged (controller.py:88); ordered_steps() unchanged; existing slot-fill and ordering tests must stay green. New test file in protected tree. Rollback: delete test file; no data, no consumers.",
+      "assessment": {
+        "basis": "controller.py:88 ready() def. controller.py:695 non-claim probe. controller.py:723 claim ready(claim=True). controller.py:573 ordered_steps() may reorder. controller.py:638 advance(). controller.py:436 status count separate. test_runner.py:642-665 pins slot fill only. grep once/per-poll: no ready-count test. git rev-parse origin/sofa/task-sofa-b1e8ebcaf516b2f6f489a6fae9790851: unknown revision. Branch diff not run. Operator answer binding: one non-claim probe per eligible step per advance(). claim=True carries same name. Test only. No production change.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Delete new test file. Remove fixture in test_runner.py. Prior state restored. No data. No consumers. Test-only.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "reported-only",
+        "value": "Test-only enhancement. Pins controller selection. One non-claim probe per step per advance(). Claim carries same step name."
+      },
+      "decision": {
+        "id": "sofa-zlyqewtxrana7hxq",
+        "run": "e24f1364814340ee802c089603e92f36",
+        "owner": "vscode",
+        "question": "Is once-per-poll one pre-claim probe per step per advance(), or one total ready() call? Provide branch sha or confirm closure. Diff branch vs main needed.",
+        "deadline": "2026-12-19T10:27:35+00:00",
+        "state": "approved",
+        "queue": "internal-enhancements",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Adopt the design's chosen interpretation: exactly one non-claim ready() probe per eligible step per advance(), and each claim=True carries that same step name. Add the acceptance test only; do not change production step selection.",
+        "at": "2026-12-12T19:51:54.980793+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-zlyqewtxrana7hxq",
+          "run": "e24f1364814340ee802c089603e92f36",
+          "owner": "vscode",
+          "question": "Is once-per-poll one pre-claim probe per step per advance(), or one total ready() call? Provide branch sha or confirm closure. Diff branch vs main needed.",
+          "deadline": "2026-12-19T10:27:35+00:00",
+          "state": "approved",
+          "queue": "internal-enhancements",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Adopt the design's chosen interpretation: exactly one non-claim ready() probe per eligible step per advance(), and each claim=True carries that same step name. Add the acceptance test only; do not change production step selection.",
+          "at": "2026-12-12T19:51:54.980793+00:00"
+        }
+      ],
+      "operator_answer": "Adopt the design's chosen interpretation: exactly one non-claim ready() probe per eligible step per advance(), and each claim=True carries that same step name. Add the acceptance test only; do not change production step selection.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_controller_concurrency.py::test_one_non_claim_probe_per_step_per_advance",
+          "check": "python -m unittest tests.sofa.test_controller_concurrency -k test_one_non_claim_probe_per_step_per_advance",
+          "expected": "passes at revision 82c97b1: calls contain exactly one (name, False) per eligible step",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_concurrency.py::test_one_non_claim_probe_per_step_per_advance",
+          "check": "same test asserts every (name, True) is preceded by (name, False) for same name",
+          "expected": "claim=True carries same step name as its probe; no cross-step claim",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_concurrency.py::test_one_non_claim_probe_per_step_per_advance",
+          "check": "same test asserts controller.workers[issue]['step'] step/issue pair mapping",
+          "expected": "{'item-first':'first','item-second':'second'}",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:642",
+          "check": "python -m unittest tests.sofa.test_runner.AccountingTests.test_two_items_plan_at_once_up_to_the_worker_count",
+          "expected": "passes before and after (slot-fill regression guard)",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:612",
+          "check": "python -m unittest tests.sofa.test_runner.AccountingTests.test_planning_serves_the_step_nearest_ready_for_implementation_first",
+          "expected": "passes before and after (ordering regression guard)",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:323-324",
+          "check": "python -m ruff check . && python -m mypy sofa",
+          "expected": "exit 0, no new diagnostic",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:325",
+          "check": "python -m unittest discover -s tests -p 'test_*.py'",
+          "expected": "full unfiltered suite passes",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py",
+          "check": "diff property: git diff --stat src/sofa is empty for this task",
+          "expected": "production selection unchanged; only new test added",
+          "id": "C8",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_concurrency.py::test_one_non_claim_probe_per_step_per_advance",
+          "check": "mutation sanity: hand-edit a copy to call ready(claim=True, name) from a stale step or drop the non-claim probe; C1/C2 must fail",
+          "expected": "new test fails on broken selection, so it is a real sensor not a characterisation",
+          "id": "C9",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C6",
+            "C7",
+            "C8",
+            "C9"
+          ],
+          "depends_on": [],
+          "description": "Add tests/sofa/test_controller_concurrency.py::test_one_non_claim_probe_per_step_per_advance. Build Controller with command steps {first,second}, SOFA_MAX_WORKERS=3, SOFA_STEP_LOG_DIR=tmp. Patch sofa.controller.ready to append (name,claim) and return [item-<name>], new_step_log->tmp/planner.jsonl, sofa.controller.activity, sofa.controller.subprocess.Popen. Call advance() once. Assert recorded calls are exactly [('first',False),('first',True),('second',False),('second',True)] and controller.workers issue->step map is {'item-first':'first','item-second':'second'}. No production edit. Test file is the protected artifact.",
+          "key": "T1",
+          "title": "Add protected once-per-poll acceptance test",
+          "touchpoints": [
+            "tests/sofa/test_controller_concurrency.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-a602247822040edf2ba0fa494e821e32"
+      ]
     }
-  }
+  },
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged"
 }

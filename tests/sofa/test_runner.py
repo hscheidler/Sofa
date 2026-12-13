@@ -156,6 +156,43 @@ class SnapshotBranchTests(unittest.TestCase):
                                       capture_output=True, text=True).stdout
                 self.assertIn("branch change", diff)
 
+    def test_the_work_item_tracker_is_not_exposed_in_the_snapshot(self):
+        # The tracker lives in the repository, so a whole-revision checkout would expose every other work item
+        # and a step's source search could surface one and answer about the wrong item. The tracker is dropped;
+        # the project's own configuration stays.
+        from sofa.research import snapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / ".sofa" / "issues").mkdir(parents=True)
+            (repo / ".sofa" / "history").mkdir()
+            (repo / ".sofa" / "issues" / "sofa-other.md").write_text("another work item\n")
+            (repo / ".sofa" / "history" / "sofa-other.jsonl").write_text("{}\n")
+            (repo / ".sofa" / "sofa-native.json").write_text('{"profile": "sofa"}\n')
+            (repo / "README.md").write_text("main\n")
+            git("add", ".")
+            git("commit", "-m", "base")
+            revision = git("rev-parse", "HEAD")
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, "e" * 32))
+            with snapshot(tree, revision) as source:
+                exposed = Path(source)
+                self.assertFalse((exposed / ".sofa" / "issues").exists())
+                self.assertFalse((exposed / ".sofa" / "history").exists())
+                self.assertTrue((exposed / ".sofa" / "sofa-native.json").exists())
+                self.assertTrue((exposed / "README.md").exists())
+
 
 class ReadMemoryTests(unittest.TestCase):
     def test_memory_call_reads_a_key_or_links(self):
@@ -270,6 +307,91 @@ class AccountingTests(unittest.TestCase):
         self.ledger.complete(run, answer())
         self.ledger.published(run)
         return run, rid
+
+    def test_a_leaked_tool_call_in_the_final_answer_is_reasked_once(self):
+        # The planner sometimes writes <tool_call><invoke name="inspect_source">… as its final text instead of
+        # the required JSON; nothing in it runs. Ask once more with the refusal named rather than fail the step.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        run = self.ledger.admit([{**pin("define-done", routes=[route], iterations=6), "tokens": 100000}])
+        calls = []
+        replies = [
+            ("stop", {"content": '<tool_call><invoke name="inspect_source">'
+                                 '<parameter name="command">ls</parameter></invoke></tool_call>'}),
+            ("stop", {"content": '{"design": "ok"}'}),
+        ]
+
+        def infer(request, route, messages, cap, **kwargs):
+            calls.append([m["content"] for m in messages])
+            reason, msg = replies.pop(0)
+            return request, route, 1, 1, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        _request, _tin, _tout, reply = _completion(
+            self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Define done."}],
+            None, None, None, {}, time.monotonic() + 60, 0)
+        self.assertEqual(reply["content"], '{"design": "ok"}')
+        self.assertEqual(len(calls), 2)                     # the leaked call triggered exactly one corrective round
+        self.assertTrue(any("NOT executed" in text for text in calls[1]))
+        self.ledger.cancel(run, "end fixture")
+
+    def test_a_wrong_shaped_answer_is_reasked_with_the_required_keys(self):
+        # The planner answered define-done with a review-shaped object ({summary, findings}); the step needs
+        # {design, criteria}. Ask again naming the missing keys instead of failing the step and parking it.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        run = self.ledger.admit([{**pin("define-done", routes=[route], iterations=6), "tokens": 100000}])
+        calls = []
+        replies = [
+            ("stop", {"content": '{"summary": "wrong shape", "findings": []}'}),
+            ("stop", {"content": '{"design": "ok", "criteria": []}'}),
+        ]
+
+        def infer(request, route, messages, cap, **kwargs):
+            calls.append([m["content"] for m in messages])
+            reason, msg = replies.pop(0)
+            return request, route, 1, 1, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        schema = {"required": ["design", "criteria"],
+                  "properties": {"design": {"type": "string"}, "criteria": {"type": "array"}}}
+        _request, _tin, _tout, reply = _completion(
+            self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Define done."}],
+            None, None, None, {}, time.monotonic() + 60, 0, None, None, schema)
+        self.assertEqual(reply["content"], '{"design": "ok", "criteria": []}')
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(any("missing these required keys" in text and "design" in text for text in calls[1]))
+        self.ledger.cancel(run, "end fixture")
+
+    def test_a_wrong_typed_answer_is_reasked(self):
+        # The retry used `design` as an object where the step expects a string; name the wrong type and re-ask.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        run = self.ledger.admit([{**pin("define-done", routes=[route], iterations=6), "tokens": 100000}])
+        calls = []
+        replies = [
+            ("stop", {"content": '{"design": {"scope": "x"}, "criteria": []}'}),
+            ("stop", {"content": '{"design": "text", "criteria": []}'}),
+        ]
+
+        def infer(request, route, messages, cap, **kwargs):
+            calls.append([m["content"] for m in messages])
+            reason, msg = replies.pop(0)
+            return request, route, 1, 1, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        schema = {"required": ["design", "criteria"],
+                  "properties": {"design": {"type": "string"}, "criteria": {"type": "array"}}}
+        _request, _tin, _tout, reply = _completion(
+            self.ledger, run, route, Mock(infer=infer), [{"role": "user", "content": "Define done."}],
+            None, None, None, {}, time.monotonic() + 60, 0, None, None, schema)
+        self.assertEqual(reply["content"], '{"design": "text", "criteria": []}')
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(any("wrong value type" in text for text in calls[1]))
+        self.ledger.cancel(run, "end fixture")
 
     def test_shared_pool_selection_warning_pause_and_reset(self):
         self.spend("diagnostic-coverage", 60, 30)  # .12, leaves .10

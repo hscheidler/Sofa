@@ -353,6 +353,17 @@ class StepTests(unittest.TestCase):
         self.assertEqual(reproduction_verdict(new, red_elsewhere)[0], "wrong-failure")
         self.assertEqual(reproduction_verdict(new, lint)[0], "wrong-failure")
 
+    def test_a_failed_module_placeholder_still_proves_the_reproduction(self):
+        # unittest reports a module that does not import in the exploration pass as a `_FailedTest` placeholder,
+        # whose id carries the module but not the case, so an exact name match misses it. The baseline was green
+        # and the edit added a test to tests/sofa/test_x.py, so a red suite is that test failing.
+        report = {"passed": False, "checks": [{"name": "unit-tests", "passed": False,
+                                               "failures": ["test_the_defect"], "counts": None}]}
+        placeholder = ["unittest.loader._FailedTest.tests.sofa.test_x"]
+        self.assertEqual(reproduction_verdict(placeholder, report, ["tests/sofa/test_x.py"])[0], "reproduced")
+        # Without the edited path the failing case cannot be attributed to the new test.
+        self.assertEqual(reproduction_verdict(placeholder, report)[0], "wrong-failure")
+
     def test_implement_refuses_edits_to_an_existing_file_outside_the_touchpoints(self):
         w, t = worker(), task("implement")
         m = t["metadata"]["sofa"]

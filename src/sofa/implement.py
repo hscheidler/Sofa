@@ -20,13 +20,13 @@ from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
 from .delivery import check_verification
-from .gateway import NotDispatched, local_json
+from .gateway import NotDispatched, answer_problem, local_json
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
 from .project import serving
 from .project_config import DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow
-from .runner import bundle_for_step, reserve_classes, result
+from .runner import answer_schema, bundle_for_step, reserve_classes, result
 
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
@@ -254,19 +254,30 @@ def output_cap(route, m):
     return route["max_output_tokens"]
 
 
-def reproduction_verdict(new_cases, report):
+def reproduction_verdict(new_cases, report, edited_paths=()):
     """Judge one reproduction attempt from the executed checks: a trustworthy reproduction fails on the test
     that was just added. A test the runner never collected, or a suite that went red somewhere else, proves
-    nothing about the reported defect."""
+    nothing about the reported defect.
+
+    The new case is matched by name, and also by the module the edit added a test to: unittest reports a module
+    that does not import cleanly in the exploration pass as a ``_FailedTest`` placeholder, whose id carries the
+    module but not the case, so an exact name match would miss a real reproduction. The baseline was green
+    before the edit, so a red suite after adding a test to one of the edited modules is that test failing."""
     unit = next((c for c in report.get("checks", []) if str(c.get("name", "")).startswith("unit")), {})
     failures = set(unit.get("failures") or [])
     names = {str(case).split(".")[-1] for case in new_cases}
+    modules = {str(p)[:-3].replace("/", ".") for p in edited_paths if str(p).endswith(".py")}
+    added = [str(case) for case in new_cases if any(str(case).endswith(m) for m in modules)]
     if not new_cases:
         return "uncollected", "the test is not collected by the project's unittest runner"
-    if not report.get("passed") and not failures & names:
-        return "wrong-failure", "the checks are red but not on the new test"
     if failures & names:
         return "reproduced", "the new test fails: " + ", ".join(sorted(failures & names))
+    if not report.get("passed") and added and failures:
+        return "reproduced", "the added test module fails: " + ", ".join(sorted(failures)[:6])
+    if not report.get("passed"):
+        seen = ", ".join(sorted(new_cases))[:300] or "nothing"
+        red = ", ".join(sorted(failures)[:6]) or "nothing"
+        return "wrong-failure", f"the checks are red but not on the new test; inspected {seen}; failing {red}"
     return "green", "the new test passes on the current revision"
 
 
@@ -419,20 +430,42 @@ class Worker:
         messages = [{"role": "system", "content": SYSTEM}, {
             "role": "user", "content": bundle["prompt"] + "\nRevision-bound inputs:\n" + encode(context)}]
         bound = sum(len(m["content"].encode()) + 64 for m in messages) + 64
+        schema = answer_schema(bundle)
+        corrective_left = 1
         request = None
         try:
-            request = self.ledger.begin_request(run, route, bound, cap)
-            self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
-            receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
-            self.ledger.settle(request, receipt, actual, tin, tout)
-            need(isinstance(choices, list) and len(choices) == 1, "provider did not return a single complete response")
-            choice = choices[0]
-            need(choice.get("finish_reason") == "stop", "provider did not finish the answer (truncated or filtered)")
-            reply = choice.get("message") or {}
-            need(reply.get("role") == "assistant" and isinstance(reply.get("content"), str)
-                 and not reply.get("tool_calls") and not reply.get("function_call"),
-                 "provider did not return plain assistant text")
-            output = result(reply["content"], bundle)
+            while True:
+                request = self.ledger.begin_request(run, route, bound, cap)
+                self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
+                receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
+                self.ledger.settle(request, receipt, actual, tin, tout)
+                need(isinstance(choices, list) and len(choices) == 1,
+                     "provider did not return a single complete response")
+                choice = choices[0]
+                need(choice.get("finish_reason") == "stop",
+                     "provider did not finish the answer (truncated or filtered)")
+                reply = choice.get("message") or {}
+                need(reply.get("role") == "assistant" and isinstance(reply.get("content"), str)
+                     and not reply.get("tool_calls") and not reply.get("function_call"),
+                     "provider did not return plain assistant text")
+                content = reply["content"]
+                # A leaked tool call, a wrong-shaped object or a rejected field is a formatting slip the model can
+                # fix from the same context: name it and ask again once, rather than failing the step and parking.
+                problem = answer_problem(content, schema) if corrective_left else None
+                if problem is None:
+                    try:
+                        output = result(content, bundle)
+                    except ValueError as exc:
+                        if not corrective_left:
+                            raise
+                        problem = f"Your last reply was rejected: {exc}. Return the whole answer again."
+                if problem:
+                    corrective_left -= 1
+                    messages = [*messages, {"role": "assistant", "content": content},
+                                {"role": "user", "content": problem}]
+                    bound = sum(len(m["content"].encode()) + 64 for m in messages) + 64
+                    continue
+                break
         except NotDispatched as exc:
             if request is not None and self._pending(request):
                 self.ledger.not_sent(request)
@@ -1257,7 +1290,7 @@ class Worker:
         new_cases = sorted(set(self.test_inventory(tree)) - before_cases)
         after = self.run_checks(tree)
         impl["last_check"] = after
-        verdict, detail = reproduction_verdict(new_cases, after)
+        verdict, detail = reproduction_verdict(new_cases, after, [e.get("path") for e in edits])
         if verdict in ("uncollected", "wrong-failure"):
             return self.reproduce_problem(task, m, tree, before, run, output,
                                           detail + "; " + self.diagnostics(after))
