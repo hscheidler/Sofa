@@ -264,7 +264,7 @@ class FailureContractTest(unittest.TestCase):
                  input INTEGER,output INTEGER,cost INTEGER);
                 CREATE TABLE corrections(item TEXT,round_id TEXT,cap INTEGER,PRIMARY KEY(item,round_id));
                 CREATE TABLE events(at TEXT DEFAULT CURRENT_TIMESTAMP,kind TEXT,detail TEXT);
-                INSERT INTO pool VALUES(1000000,4000000,1,NULL,NULL);
+                INSERT INTO pool VALUES(1000000000000000000,4000000000000000000,1,NULL,NULL);
                 """
             )
             db.commit()

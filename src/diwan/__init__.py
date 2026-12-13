@@ -93,7 +93,7 @@ class Ledger:
                 "CREATE TABLE runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step TEXT, pin TEXT,"
                 " period INTEGER, ceiling INTEGER, tokens INTEGER, iterations INTEGER, state TEXT,"
                 " trace TEXT UNIQUE, output TEXT, report TEXT,"
-                " timestamp TEXT DEFAULT CURRENT_TIMESTAMP, error TEXT, error_class TEXT)",
+                " timestamp TEXT DEFAULT CURRENT_TIMESTAMP, error TEXT, error_class TEXT, progress INTEGER)",
                 *CONCURRENCY_INDEXES,
                 "CREATE TABLE requests(id TEXT PRIMARY KEY,run TEXT REFERENCES runs(id),route TEXT,"
                 " max_input INTEGER,max_output INTEGER,state TEXT,receipt TEXT UNIQUE,actual TEXT,"
@@ -123,12 +123,14 @@ class Ledger:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
                 # Migrate an older ledger from one global active run to one active run per item.
                 db.execute("DROP INDEX IF EXISTS slot")
-                # Add the runs error columns to an older ledger. The ALTERs append after timestamp, which is why
-                # CREATE TABLE keeps error/error_class last, so fresh and migrated ledgers share one layout; the
-                # duplicate-column tolerance lets two processes migrate the same file and both open it.
-                for column in ("error", "error_class"):
+                # Add the runs error and progress columns to an older ledger. The ALTERs append after timestamp,
+                # which is why CREATE TABLE keeps error/error_class/progress last, so fresh and migrated ledgers
+                # share one layout; the duplicate-column tolerance lets two processes migrate the same file and
+                # both open it. progress is INTEGER: the last completed review round on this attempt, NULL when
+                # the caller wrote none, so an older ledger stays readable without inventing a value.
+                for column, kind in (("error", "TEXT"), ("error_class", "TEXT"), ("progress", "INTEGER")):
                     try:
-                        db.execute("ALTER TABLE runs ADD COLUMN " + column + " TEXT")
+                        db.execute("ALTER TABLE runs ADD COLUMN " + column + " " + kind)
                     except sqlite3.OperationalError as exc:
                         if "duplicate column" not in str(exc).lower():
                             raise
@@ -366,7 +368,7 @@ class Ledger:
                 raise Refused("cannot defer an unowned run or one with an outstanding request")
             db.execute("UPDATE runs SET report=? WHERE id=?", (MODEL_UNAVAILABLE + str(error), run))
 
-    def retire_local_attempt(self, run, reason, *, error=None, error_class=None):
+    def retire_local_attempt(self, run, reason, *, error=None, error_class=None, progress=None):
         """After its worker exits, retire a project-owned flat-rate attempt without inventing a receipt.
 
         The recorded class classifies the text the row records: the caller's explicit error, else the
@@ -374,12 +376,15 @@ class Ledger:
         'interrupted' (the reason wording is recorded as the failure text, never classified). The
         transcript is read before the write transaction and only when the caller supplied no explicit
         error, so worker-written content can neither block nor abort the retirement. Every recorded
-        error, a caller's explicit one included, is bounded at MAX_ERROR_CHARS characters.
+        error, a caller's explicit one included, is bounded at MAX_ERROR_CHARS characters. The optional
+        progress records how far the attempt got; None leaves the stored value as it was.
         """
         # Function-local import: sofa.failure imports only the stdlib, so this is not a cycle guard. The
         # deferred lookup keeps the failure contract out of the ledger's import graph and lets a caller (or
         # a test) replace sofa.failure.read_worker_error and have the replacement observed per call.
         from sofa.failure import classify, clean, read_worker_error
+        if progress is not None and (type(progress) is not int or progress < 0):
+            raise ValueError("invalid run progress")
         explicit = clean(error)
         transcript = None
         # Only an absent explicit error needs the transcript: when the caller supplies one, the row text
@@ -423,8 +428,9 @@ class Ledger:
             failure = recorded or clean(reason) or "interrupted"
             if error_class is None:
                 error_class = classify(recorded) if recorded else "interrupted"
-            db.execute("UPDATE runs SET state='failed', report=?, error=?, error_class=? WHERE id=?",
-                       (reason, failure, error_class, run))
+            db.execute("UPDATE runs SET state='failed', report=?, error=?, error_class=?, "
+                       "progress=COALESCE(?,progress) WHERE id=?",
+                       (reason, failure, error_class, progress, run))
             if pending:
                 db.execute("UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL "
                            "AND period=(SELECT period FROM runs WHERE id=?) "
