@@ -405,7 +405,14 @@ class Worker:
                                  "new test file is intact, and the diff to judge is the implement commit, not "
                                  "the new test file. The runner computes the verdict from that diff and overrides "
                                  "your label, so return sensors-intact unless you are sure an existing acceptance "
-                                 "test was edited or deleted; never return out-of-scope here, scope is the review's.")
+                                 "test was edited or deleted; never return out-of-scope here, scope is the review's."
+                                 "\nA criterion that asks for a module green at a base revision is satisfied by "
+                                 "the recorded baseline check: the runner already executed the full suite at the "
+                                 "revision this change is based on (`baseline`, with its own revision and "
+                                 "result). Accept that baseline as the evidence and return pass — do not demand "
+                                 "a run at the exact commit the criterion names, since the base a branch is "
+                                 "built on may be newer than the commit the criterion cites. Call it unverifiable "
+                                 "only when no baseline is supplied at all.")
         if step == "verify-quality":
             bundle["prompt"] += ("\nKey the checklist by these review items, each mapped to its evidence: "
                                  + encode(self.p["steps"]["verify-quality"]["checklist"]))
@@ -901,6 +908,7 @@ class Worker:
         if step in ("protect-tests", "verify-done"):
             ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
         if step == "verify-done":
+            ctx["baseline"] = impl.get("baseline")
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
             ctx["test_inventory"] = impl.get("test_inventory", [])
         return ctx
@@ -924,6 +932,11 @@ class Worker:
                 impl = m.setdefault("impl", {})
                 report = self.run_checks(tree)
                 impl["last_check"] = report
+                if self.git(tree, "rev-parse", "HEAD") == (impl.get("base") or ""):
+                    # The first protection starts at the base revision, so this full-suite run IS the baseline.
+                    # Keep it as the evidence a "green at base" criterion is verified against: the later
+                    # check-build runs overwrite last_check, so it would otherwise be lost.
+                    impl["baseline"] = report
                 if not report["passed"]:
                     # A first protection must start from a green tree. A rework re-runs protection on a tree
                     # that already carries the verifier's earlier tests; a red guard there is the verifier's

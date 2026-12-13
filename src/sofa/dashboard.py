@@ -9,8 +9,11 @@
 An issue is counted at most once per group. ``build`` and ``render`` never
 write and never mutate the store; ``render`` prints the data through the
 project's markdown table helper (``sofa.report._table``). ``make_server`` and
-``serve`` add the two read-only HTTP routes on the loopback address: a
-snapshot page and the step transcripts under ``<state_dir>/steps``.
+``serve`` add the two read-only HTTP routes on the loopback address only: the
+listener binds ``127.0.0.1`` and nothing else
+(docs/design/dashboard-design.md), so the dashboard cannot be reached from
+another machine. The routes are a snapshot page and the step transcripts
+under ``<state_dir>/steps``.
 """
 
 from __future__ import annotations
