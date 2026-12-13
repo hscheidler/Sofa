@@ -357,12 +357,78 @@ def _drop_oldest_blurb_line(messages):
     return None
 
 
+def _shape(schema):
+    """A compact 'key: type' rendering of a step's final-answer schema, for a corrective re-ask."""
+    parts = []
+    for key in schema.get("required", ()):
+        spec = (schema.get("properties") or {}).get(key) or {}
+        kind = spec.get("type")
+        if kind == "object":
+            inner = ", ".join("%s: %s" % (k, (v or {}).get("type") or "?" )
+                              for k, v in (spec.get("properties") or {}).items())
+            parts.append("%s: {%s}" % (key, inner))
+        elif kind == "array":
+            items = spec.get("items") or {}
+            if items.get("type") == "object":
+                inner = ", ".join("%s: %s" % (k, (v or {}).get("type") or "?")
+                                  for k, v in (items.get("properties") or {}).items())
+                parts.append("%s: array of {%s}" % (key, inner))
+            else:
+                parts.append("%s: array" % key)
+        else:
+            parts.append("%s: %s" % (key, kind or "?"))
+    return "; ".join(parts)
+
+
+def answer_problem(content, schema):
+    """A corrective message when a step's final answer is a leaked tool call or lacks the step's shape.
+
+    On the final-answer turn the reply must be one JSON object with the step's keys and the right value types.
+    A leaked tool call, prose, a wrong-shaped object or a wrong-typed value is a formatting slip the model can
+    fix from the same research context, so name what is wrong and ask again instead of failing the step."""
+    if not isinstance(content, str):
+        return None
+    if TOOL_MARKUP.search(content):
+        return ("Your last reply put a tool call in plain text; it was NOT executed and is not the answer. Do not "
+                "write tool-call markup. Return the final result now as one JSON object, or call inspect_source "
+                "through the structured tool interface.")
+    if not schema:
+        return None
+    expected = _shape(schema)
+    fenced = re.fullmatch(r"\s*```(?:json)?[ \t]*\n(.*?)\n[ \t]*```\s*", content, re.DOTALL)
+    try:
+        value = json.loads(fenced[1] if fenced else content, strict=False)
+    except ValueError:
+        return ("Your last reply was not one JSON object. Return the final result again as a single JSON object "
+                "with exactly these keys and types: " + expected + ".")
+    if not isinstance(value, dict):
+        return ("Your last reply was not a JSON object. Return the final result again as a single JSON object with "
+                "exactly these keys and types: " + expected + ".")
+    required = list(schema.get("required", ()))
+    missing = [key for key in required if key not in value]
+    if missing:
+        return ("Your last reply is missing these required keys: " + ", ".join(missing)
+                + ". Return the whole final result again as one JSON object with exactly these keys and types: "
+                + expected + ".")
+    kinds = {"string": str, "object": dict, "array": list, "boolean": bool}
+    wrong = []
+    for key in required:
+        want = kinds.get(((schema.get("properties") or {}).get(key) or {}).get("type"))
+        if want is not None and not isinstance(value[key], want):
+            wrong.append(key)
+    if wrong:
+        return ("Your last reply has the wrong value type for: " + ", ".join(wrong)
+                + ". Return the whole final result again as one JSON object with exactly these keys and types: "
+                + expected + ".")
+    return None
+
+
 def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0,
-                tracker=None, memory=None):
+                tracker=None, memory=None, schema=None):
     from .research import INSPECT, MEMORY, SEARCH, inspect, memory_call, search
     tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else [])]
     researching = source is not None
-    corrective_left = 1   # one re-ask when a leaked tool call stands in for the final answer
+    corrective_left = 2   # re-ask a leaked tool call or a wrong-shaped/typed final answer before failing
     if researching:
         # A research step must keep a window to write the final answer; floor a binding that declares none.
         budget = max(0, deadline - time.monotonic())
@@ -461,16 +527,12 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
         if not researching:
             if choice.get("finish_reason") != "stop":
                 raise Refused("provider did not return a single complete response")
-            content = choice["message"].get("content")
-            if corrective_left and isinstance(content, str) and TOOL_MARKUP.search(content):
-                # The model wrote a tool call in plain text instead of the structured interface or the required
-                # JSON; nothing in that text was executed. A leaked call is a correctable formatting slip, not a
-                # wrong answer, so ask once more with the refusal named before failing the step.
+            corrective = answer_problem(choice["message"].get("content"), schema) if corrective_left else None
+            if corrective:
+                # A leaked tool call, or a JSON object without the step's keys, is a formatting slip the model can
+                # fix from the same research context: name it and ask again rather than fail the step.
                 corrective_left -= 1
-                messages = [*messages, {"role": "user", "content":
-                    "Your last reply put a tool call in plain text; it was NOT executed and is not the answer. "
-                    "Do not write tool-call markup. Return the final result now as one JSON object, or call "
-                    "inspect_source through the structured tool interface."}]
+                messages = [*messages, {"role": "user", "content": corrective}]
                 continue
             return request, tin, tout, choice["message"]
         research_left -= 1
@@ -509,7 +571,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
 
 @contextmanager
 def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None, deadline=None, final_reserve=0,
-           tracker=None, memory=None):
+           tracker=None, memory=None, schema=None):
     """Accept one OpenCode POST. Meter every upstream completion, including research and invalid outputs."""
     path = "/" + secrets.token_hex(32) + "/v1"
     state = {"used": False, "charged": False, "error": None}
@@ -580,7 +642,8 @@ def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None,
                     beat.start()
                 try:
                     request, tin, tout, reply = _completion(ledger, run, route, gateway, messages, output,
-                                                           source, record, state, deadline, final_reserve, tracker, memory)
+                                                           source, record, state, deadline, final_reserve, tracker,
+                                                           memory, schema)
                 finally:
                     quiet.set()
                     if beat is not None:
