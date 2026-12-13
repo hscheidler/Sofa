@@ -14,6 +14,10 @@ ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 DIAGNOSTIC = re.compile(
     r"(?i)(?:^|\s)(?:error|warning):|^\S+\.py:\d+:\d+:|^FAIL: |^FAILED |^ERROR |"
     r"^[A-Za-z_][\w.]*(?:Error|Exception):|^Traceback \(most recent call last\):"
+    # A Python traceback's last line is `<module>.<Class>: <message>`. Sofa's own exceptions do not all end in
+    # Error/Exception (diwan.HardLimit, diwan.Refused, ...), so match any qualified name with a capitalised
+    # class: the `<test>.python: ...` and `word: value` lines keep their lowercase segment and stay unmatched.
+    r"|^\w+(?:\.\w+)*\.(?-i:[A-Z])\w*: "
     r"|(?:ERROR|SUMMARY): (?:Address|Leak|UndefinedBehavior|Thread)Sanitizer")
 
 
