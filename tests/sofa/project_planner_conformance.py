@@ -111,9 +111,16 @@ class ProjectPlanner(unittest.TestCase):
                 run("git", "add", ".")
                 run("git", "-c", "user.name=test", "-c", "user.email=test@invalid", "commit", "-qm", "test")
                 base = f"http://127.0.0.1:{server.server_port}/v1"
-                setup = base+"\n1\n\n120\n15\n"
+                setup = base+"\n1\n\n20\n20\n120\n15\n"
                 run(cli, "init", ".", "--workflow", "chufu", stdin=setup+"yes\n")
                 operator, = (home/"state").glob("sofa/projects/*/operator.json")
+                limits = json.loads(operator.read_text())
+                priced = (limits["soft_limit_usd"], limits["hard_limit_usd"])
+                self.assertEqual(priced, (20, 20))
+                from diwan import report
+                pool = report(repo/".sofa"/"ledger.db")["pool"]
+                funded = (pool["soft"], pool["hard"])
+                self.assertEqual(funded, (20*10**12, 20*10**12))
                 keyfile = operator.with_name("classifier-gateway.key")
                 keyfile.write_text("fixture-client-key\n")
                 keyfile.chmod(0o600)
@@ -254,10 +261,10 @@ class ProjectPlanner(unittest.TestCase):
                 self.assertIn("choose a model", run(cli, "init", ".", "--workflow", "chufu",
                               stdin=base+"\n3\n", check=False).stderr)
                 self.assertFalse((repo/".sofa/project.json").exists())
-                invalid = run(cli, "init", ".", "--workflow", "chufu", stdin=base+"\n2\n\n150\n150\n", check=False)
+                invalid = run(cli, "init", ".", "--workflow", "chufu", stdin=base+"\n2\n\n20\n20\n150\n150\n", check=False)
                 self.assertIn("less than the step timeout", invalid.stderr)
                 self.assertFalse((repo/".sofa/project.json").exists())
-                setup = run(cli, "init", ".", "--workflow", "chufu", stdin=base+"\n2\n\n150\n45\nyes\n")
+                setup = run(cli, "init", ".", "--workflow", "chufu", stdin=base+"\n2\n\n20\n20\n150\n45\nyes\n")
                 self.assertIn("2. b", setup.stdout)
                 self.assertNotIn("output tokens", setup.stdout)
                 config = repo/".sofa/project.json"
@@ -266,7 +273,7 @@ class ProjectPlanner(unittest.TestCase):
                 cfg = json.loads(config.read_text())
                 cfg["models"]["providers"] = registered
                 config.write_text(json.dumps(cfg))
-                run(cli, "init", ".", "--workflow", "chufu", stdin=base+"\n2\n\n150\n45\nyes\n")
+                run(cli, "init", ".", "--workflow", "chufu", stdin=base+"\n2\n\n20\n20\n150\n45\nyes\n")
                 self.assertEqual(json.loads(config.read_text())["models"], {"planner": "b", "providers": registered})
                 before = config.read_bytes()
                 run(cli, "init", ".")
