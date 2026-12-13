@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "id": "sofa-3bm3y4vv4pjzwvv5",
+  "rev": 12,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ff27cd880ff33eb852e045d8",
+    "expires": 1797200601.3239107
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:q-internal-defects",
+    "sofa:next-bisect-blame"
+  ],
+  "updated": "2026-12-13T21:27:29Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "9aa84a45174baee83112af85ca928945d578cfe6",
+        "entry_sha256": "cbda3cb0aa472d19cf5c40d696db7812880abfabbfe1426a0b79e57c056367a9"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-c4ac06ed564bec1c620639480d712828",
+        "pull_request": 96,
+        "signature": "22ad5a9c402a92c926954b7725b45761c42bfecdc0d6e6dc8f765c6f5c283c00",
+        "severity": "trivial",
+        "attribution": "pre-existing-unrelated"
+      },
+      "research_carry": "- `grep -n \"add_subparsers\" -A 15 /source/src/sofa/project.py | head -40; grep -n \"gateway\" /source/src/sofa/project.py` -> 178: actions = parser.add_subparsers(dest=\"action\", required=True, 179- metavar=\"{init,import-chufu-todo,file,report,dashboard,\" 180- \"launch,shutdown,status,gateway}\") 181- init = actions.add_parser(\"init\", help=\"initialize project configuration and the local issue store\") 182- init.add_argument(\"project\", type=Path) 183- init.add_argument(\"--workflow\", choices=[\"sofa\", \"chufu\", \"none\"], 184- hel\n- `grep -n \"gateway\\|cli_help_contract\\|help\" /source/tests/sofa/test_dashboard.py | head -40` -> 1:\"\"\"Dashboard guards: the read-only report helpers and the dashboard core. 3:The branch task sofa-b22abe8d (\"Add read-only report helpers\") guards report.queue_groups, report.recent_runs 109: # new dashboard helpers must not be wired into (nor remove keys from) this dict. 273: # the pinned escape helper, canonical shape: 779: def test_sofa_dashboard_cli_help_contract(self): 781: # --help` exits 0\n- `sed -n '770,820p' /source/tests/sofa/test_dashboard.py; grep -n '\"list\"' /source/src/sofa/project.py /source/tests/sofa/test_dashboard.py` -> class DashboardCliTests(unittest.TestCase): \"\"\"Guards for the sofa dashboard CLI wiring (src/sofa/project.py). Added by protect-tests for the wire-dashboard-CLI task; red before implementation because the dashboard action does not exist in the CLI yet. Each case carries its done criterion and belongs to the protected set the implementing step may not edit. \"\"\" def test_sofa_dashboard_cli_help_cont\n- `grep -n 'list' /source/src/sofa/project.py | head; grep -rn 'list' /source/tests/sofa/test_dashboard.py | grep -i 'subparser\\|list.*add_parser\\|metavar' | head` -> 200: # help= is only printed in the parent `sofa --help` listing; the subparser's own 202: # or the C-cli criterion reads green in the listing and empty in the command itself. 232: cmd.add_argument(\"listener_fd\", type=int) 288: notify_fd=getattr(args, \"notify_fd\", None), listener_fd=getattr(args, \"listener_fd\", None), 780: # C-cli: the subparser metavar lists dashboard; `sofa dashboard\n- `grep -n 'add_parser(\"list\"\\|list\"' /source/src/sofa/project.py | grep add_parser; sed -n '190,230p' /source/src/sofa/project.py` -> filing.add_argument(\"--title\", required=True, help=\"the issue title\") body = filing.add_mutually_exclusive_group() body.add_argument(\"--description\", help=\"the issue body\") body.add_argument(\"--body-file\", help=\"read the issue body from a file, or - for stdin\") reporting = actions.add_parser(\"report\", help=\"print a read-only work and ledger status report\") reporting.add_argument(\"project\", type=Pa\n- `cd /source && git log --oneline -3; git diff origin/sofa-c4ac06ed564bec1c620639480d712828 -- src/sofa/project.py tests/sofa/test_dashboard.py | head -60` -> 9aa84a4 Merge pull request 'Add mirror refusal for ledger without operator binding' (#99) from sofa/task-sofa-8934a248302a346d737a656dfd5b4eea into main adfd520 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-8934a248302a346d737a656dfd5b4eea e76264a Merge pull request 'Add profile_name helper' (#98) from sofa/task-sofa-39402e3e28b0d6de94b3ea3de136ff02 into main fatal: bad revision '\n- `cd /source && grep -rn 'add_parser(\"list\"\\|add_parser('\"'\"'list'\"'\"'' src/ | head; git branch -a 2>/dev/null | head; grep -rn 'list' src/sofa/project.py` -> * (no branch) 200: # help= is only printed in the parent `sofa --help` listing; the subparser's own 202: # or the C-cli criterion reads green in the listing and empty in the command itself. 232: cmd.add_argument(\"listener_fd\", type=int) 288: notify_fd=getattr(args, \"notify_fd\", None), listener_fd=getattr(args, \"listener_fd\", None),\n- `cd /source && git ls-tree origin/main src/sofa/ 2>/dev/null | head; git show origin/main:src/sofa/project.py | grep -n 'list\\|add_parser' | grep -i list | head; ls origin/ 2>/dev/null | head -5; git rev-parse origin/sofa/task-* 2>/dev/null; git log origin/main --oneline --grep='list' -5 2>/dev/null` -> fatal: invalid object name 'origin/main'. origin/sofa/task-*",
+      "work_class": "defect",
+      "disposition": "evidence-needed",
+      "evidence": "src/sofa/project.py:178-180 add_subparsers metavar literal '{init,import-chufu-todo,file,report,dashboard,launch,shutdown,status,gateway}' \u2014 verified by grep, no list token. tests/sofa/test_dashboard.py:779-810 test_sofa_dashboard_cli_help_contract asserts that literal via assertIn \u2014 verified by sed. Reporter claim: PR #96 registered list, metavar byte-unchanged. Own check: grep add_parser(\"list\") src/sofa/project.py at revision 9aa84a4 \u2014 zero hits, list subparser absent here. origin/sofa-c4ac06ed564bec1c620639480d712828 fatal \u2014 bad object name, branch diff unavailable. docs/design/process-definition.md:96,:126 protect-tests set never weakened. Unknown: whether PR #96 branch carries list registration.",
+      "step_runs": [
+        "033b8a738e404e63ac1c07444eecbd8f",
+        "bcd7d928ec034757957f28eb5381ca60"
+      ],
+      "last_step_run": "acf48b66efb34fbfb32a7841ad734aed",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "bisect-blame",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "5 tracker searches run: metavar/subcommand wording, pinned CLI help contract, DashboardCliTests, usage choice set, list command. Only near candidate sofa-wbnrefr2htopa3iu ('New command: sofa list') \u2014 same feature, not same fix: it creates `sofa list`, while this item widens tests/sofa/test_dashboard.py:779-810 asserting the literal metavar at src/sofa/project.py:178-180. No other item names the pinned usage-line guard or the project.py metavar, so no candidate is the same work. Filing item is itself a separate-follow-up of the same PR #96 review, but no tracker item matches it.",
+        "compared": [
+          "sofa-2xsdg4orugader5w",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-d774efsxreeleyef",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-myis5k7mnyjmsu2v",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xh34uzyjkjjo2isn",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-z44uaorgrpg3vokw",
+          "sofa-zf22fou3j2acqw6h",
+          "sofa-zx72oqbvfux2oeii"
+        ]
+      },
+      "impl": {
+        "base": "958e189bd325d9640a1e8f363a103aad1aa5f8f8",
+        "branch": "sofa/task-sofa-3bm3y4vv4pjzwvv5",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-3bm3y4vv4pjzwvv5",
+        "head": "958e189bd325d9640a1e8f363a103aad1aa5f8f8",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_usage_metavar_includes_list (tests.sofa.test_project_usage_metavar.UsageMetavarListsSubcommands.test_usage_metavar_includes_list)",
+                "AssertionError: 'list' not found in ['init', 'import-chufu-todo', 'file', 'report', 'dashboard', 'launch', 'shutdown', 'status', 'gateway'] : usage: sofa [-h]",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 644,
+                "passed": 643,
+                "failed": 1
+              },
+              "failures": [
+                "test_usage_metavar_includes_list"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_project_usage_metavar.py",
+        "observation": "the added test module fails: test_usage_metavar_includes_list",
+        "scenario": "Reproduced. Run: PYTHONPATH=src python -m unittest tests.sofa.test_project_usage_metavar. Test id: tests.sofa.test_project_usage_metavar.UsageMetavarListsSubcommands.test_usage_metavar_includes_list. Captures `sofa --help` via project.main, extracts usage metavar brace choices, asserts 'list' present. Env: unit suite invocation only, no OS or compiler dependency, version under test base 958e189bd325d9640a1e8f363a103aad1aa5f8f8.",
+        "expected": "Report contract: usage metavar choice set names every registered subcommand, including list. Fix appends 'list' to metavar src/sofa/project.py:136-137 and widens pinned contract tests/sofa/test_dashboard.py:test_sofa_dashboard_cli_help_contract.",
+        "observed": "Red on base. Metavar literal ends at 'gateway'; 'list' absent. Failure is assertIn, not error. Discovery unaffected: parent help subcommand section and invalid-choice text still name list, so C1 passes. Symptom produced by code base itself; no reporter log or dump needed.",
+        "diagnostic_gaps": [
+          "No sensor compares usage metavar literal against registered subcommands; C1 asserts 'sofa list --help' only, parent usage line uncovered.",
+          "Pin tests/sofa/test_dashboard.py:test_sofa_dashboard_cli_help_contract pins full metavar literal; literal-equality pins cannot admit new subcommands; pin membership, not equality.",
+          "Reproduction needed no reporter artifact, no manual inspection; operations trigger none from this reproduction."
+        ],
+        "attempts": 0
+      }
+    }
+  },
+  "master_sha256": "86317f0dc5ab30afb1e47191a428121958941005db74e6c09f05359886459106",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

@@ -25,7 +25,8 @@ from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
 from .project import serving
-from .project_config import DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow
+from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
+                             openrouter_rates)
 from .runner import answer_schema, bundle_for_step, reserve_classes, result
 
 
@@ -349,9 +350,18 @@ class Worker:
                     host_limits=dict(cpu=1, memory_bytes=64 << 20, workspace_bytes=64 << 20,
                                      min_free_memory_bytes=128 << 20, min_free_disk_bytes=256 << 20))
 
-    def route(self, step):
-        """The pinned route for a step: the verifier for protection and verification, the implementer otherwise."""
+    def route(self, step, meta=None):
+        """The route for a step: the verifier for protection and verification, the implementer otherwise.
+
+        Task metadata may escalate the implementer model: ``model_override`` names an alias, and
+        ``model_escalation``, when it lists any alias, is the allow-list that alias must appear in. The route
+        record carries the alias's catalog rates when the gateway catalog prices that alias, else the base
+        profile rates; the budget reservation is unaffected and keeps pricing from the profile's rates in
+        ``model_turn``. An override may not name the verifier's model, and the verifier route follows neither
+        key.
+        """
         op = self.op
+        meta = meta or {}
         if step in VERIFY:
             model = text(op.get("verifier_model"), "verifier model")
             need(model != op["model"], "the verifier must differ from the implementer")
@@ -361,13 +371,25 @@ class Worker:
             output = op.get("verifier_output") or max(op["output"], DEFAULT_VERIFIER_OUTPUT_TOKENS)
         else:
             model, rates = op["model"], (op.get("input_usd_per_token", 0), op.get("output_usd_per_token", 0))
+            override = meta.get("model_override")
+            alias = override.strip() if isinstance(override, str) else ""
+            if alias:
+                allowed = meta.get("model_escalation") or []
+                need(not allowed or alias in allowed, "unregistered model override: " + alias)
+                need(alias != op.get("verifier_model"), "model override may not select the verifier")
+                model = alias
+                rates = openrouter_rates().get(alias, rates)
             output = op["output"]
         return dict(provider="strata", model=model, version=model, options={}, input_usd_per_token=rates[0],
                     output_usd_per_token=rates[1], max_output_tokens=output)
 
-    def band(self, step):
+    def band(self, step, meta=None):
         name = self.p["steps"][step]["cost"]
-        return next(b for b in self.bands if b["name"] == name)
+        band = next(b for b in self.bands if b["name"] == name)
+        boost = (meta or {}).get("budget_boost")
+        if type(boost) is int and boost > 0:
+            band = {**band, "max_iterations": band["max_iterations"] + boost}
+        return band
 
     def model_turn(self, task, step, context, *, process="implement", perspective=None):
         """One metered model turn for `step`; returns (object, run) with the run still settling-finalizable.
@@ -377,8 +399,9 @@ class Worker:
         object, so it needs no tools and must not be primed as a bash/tool agent.
         """
         from .project_planner import StaticModel
-        route = self.route(step)
-        route = {**route, "max_output_tokens": output_cap(route, task["metadata"]["sofa"])}
+        meta = task["metadata"]["sofa"]
+        route = self.route(step, meta)
+        route = {**route, "max_output_tokens": output_cap(route, meta)}
         bundle = bundle_for_step(self.settings(), self.p, self.versions, self.stamp, self.pinned,
                                  process, step, self.op["owner"])
         bundle["routes"] = [route]
@@ -450,7 +473,7 @@ class Worker:
                                  "pull request.")
         bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
                              "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
-        band = self.band(step)
+        band = self.band(step, meta)
         classes = reserve_classes(self.op, (self.op.get("input_usd_per_token", 0),
                                             self.op.get("output_usd_per_token", 0),
                                             self.op.get("verifier_input_usd_per_token", 0),
@@ -461,7 +484,15 @@ class Worker:
                    reserve_usd=budget["usd"],
                    claim_actor=ACTOR, base=context.get("base"), priority=task["priority"],
                    perspective=perspective, step_log=str(self.path))
-        run = self.ledger.admit([pin])
+        try:
+            run = self.ledger.admit([pin])
+        except Refused as exc:
+            # Refused before a reservation existed: the pool is paused (a transient unreconciled request, a
+            # spent budget, or a recovery hold) or the item's slot is already taken. Nothing was reserved and
+            # nothing was sent, so this is a deferral, not a step failure — surface it as a pre-inference
+            # refusal so the controller returns the claim without charging the item a retry. A fatal exit here
+            # is what let one paused pool cascade into holds across every other in-flight step.
+            raise NotDispatched(str(exc)) from exc
         if run is None:
             raise Refused("no budget for implementation step " + step)
         gateway = StaticModel(dict(self.op, model=route["model"]), self.log)
@@ -1458,7 +1489,7 @@ def plan(repo, private, log, path, process, step):
     else:
         need(step in ("adversarial-review", "merge"), "unknown validation step: " + step)
     cfg, template, _ = load_workflow(repo)
-    op, p, files, versions, stamp = bindings(repo, cfg, template)
+    op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     iid = os.environ["SOFA_ISSUE_ID"]

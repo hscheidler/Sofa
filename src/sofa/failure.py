@@ -43,6 +43,9 @@ TRANSIENT_SIGNALS = (
     # A forge momentarily refusing a merge ("Please try again later") must retry the step, never rework.
     "temporarily unavailable",
     "try again later",
+    # A pool paused by an unreconciled request is transient: the controller retires the worker-less
+    # reservation and clears the pause, so a step refused by it should defer, not fail and charge a retry.
+    "unreconciled provider request",
 )
 
 # Bare status numbers are matched on token boundaries, so an incidental 4290 is not a rate limit.

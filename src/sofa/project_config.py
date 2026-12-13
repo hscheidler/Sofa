@@ -7,8 +7,12 @@ import os
 import re
 import shutil
 import tempfile
+from http.client import HTTPException
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
+
+from diwan import Refused
 
 from .gateway import local_json
 
@@ -279,14 +283,48 @@ def model_inventory(base, *, headers=None):
     return models
 
 
+def service_health(base, *, headers=None, timeout=10):
+    """Report whether a local model gateway answers its `/models` endpoint; never raise.
+
+    A health report is a result, not a fault: the base guard's refusal, a
+    transport fault, an HTTP error status and the gateway's own empty/non-JSON
+    refusal are all reported with an actionable remedy, so a caller (a preflight
+    or an operator command) can show a down gateway instead of crashing on it.
+    The body is not inspected: any JSON document behind a 200 means the endpoint
+    serves requests; `model_inventory` is what validates the inventory shape.
+    """
+    endpoint = base.rstrip("/")
+    try:
+        local_json(_local_v1_models_url(base), headers or {}, None, timeout)
+    # URLError is an OSError subclass, so the transport-fault clause needs no
+    # separate name. http.client's HTTPException family (BadStatusLine,
+    # LineTooLong, IncompleteRead) is NOT an OSError: urllib re-raises it raw
+    # from getresponse()/read(), so without its own name here a gateway that
+    # answers garbage or truncates its body makes the probe raise — exactly the
+    # fault it exists to report.
+    except (ValueError, Refused, HTTPError, HTTPException, OSError) as exc:
+        if isinstance(exc, ValueError):
+            remedy = ("use a local OpenAI-compatible HTTP base with an explicit port and /v1, "
+                      "and no credentials in the URL")
+        elif isinstance(exc, HTTPError):
+            remedy = f"start or repair the gateway behind {endpoint}; its log shows HTTP {exc.code}"
+        elif isinstance(exc, HTTPException):
+            remedy = (f"the service at {endpoint} did not answer as HTTP; check what listens on that "
+                      f"port and that the gateway is healthy")
+        else:
+            remedy = f"start the model server at {endpoint} and check that {endpoint}/models answers"
+        return {"ok": False, "endpoint": endpoint, "error": str(exc), "remedy": remedy}
+    return {"ok": True, "endpoint": endpoint}
+
+
 def project_models(repo, value):
     if isinstance(value, str):
         folder = MODELS if value.startswith("shared:") else repo/".sofa"
         value = read_json(local_file(folder, value.removeprefix("shared:")))
     if (not isinstance(value, dict) or not isinstance(value.get("planner"), str)
-            or set(value) - {"planner", "verifier", "providers", "classifiers", "daily_requests"}):
-        raise ValueError("expected a planner and optional verifier, providers, classifiers and daily_requests "
-                         "in project models")
+            or set(value) - {"planner", "verifier", "providers", "classifiers", "daily_requests", "escalation"}):
+        raise ValueError("expected a planner and optional verifier, providers, classifiers, daily_requests and "
+                         "escalation in project models")
     providers = value.get("providers", {})
     if not isinstance(providers, dict) or set(providers) - {"openrouter"}:
         raise ValueError("expected registered provider openrouter in project models")
@@ -303,6 +341,17 @@ def project_models(repo, value):
                              "distinct from the planner")
     elif "verifier" in value:
         raise ValueError("a verifier requires registered providers.openrouter aliases")
+    escalation = value.get("escalation", [])
+    if (not isinstance(escalation, list) or not all(isinstance(alias, str) for alias in escalation)
+            or len(escalation) != len(set(escalation))):
+        raise ValueError("escalation must be a list of distinct registered model aliases")
+    if escalation:
+        registered = {row["model_name"] for row in gateway_rows()}
+        if any(alias not in registered for alias in escalation):
+            raise ValueError("escalation aliases must be registered gateway model aliases")
+        if value.get("verifier") in escalation:
+            raise ValueError("the verifier may not be an escalation alias: an escalated implementer must differ "
+                             "from the verifier")
     classifier_deployments(value)
     daily = value.get("daily_requests", {})
     if (not isinstance(daily, dict) or not set(daily) <= set(value.get("classifiers", []))
@@ -449,7 +498,11 @@ def initialize_config(repo, choice=None):
                        input_usd_per_token=rates[implementer][0], output_usd_per_token=rates[implementer][1],
                        verifier_input_usd_per_token=rates[verifier][0],
                        verifier_output_usd_per_token=rates[verifier][1],
-                       classifier_input_usd_per_token=0, classifier_output_usd_per_token=0)
+                       classifier_input_usd_per_token=0, classifier_output_usd_per_token=0,
+                       # Ask the approved routes for structured output where the provider supports it; a route
+                       # that refuses the parameter degrades to an unconstrained request (StaticModel.infer), so
+                       # enabling it cannot turn into a new failure on a provider without structured outputs.
+                       json_mode=True)
         if bearer:
             binding["gateway_headers"] = bearer
         announced = (f"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications "
@@ -518,6 +571,10 @@ def initialize_config(repo, choice=None):
         # Only a fresh ledger is sized here; an existing pool keeps its limits, so a rerun cannot silently raise
         # the spending authority the operator already approved.
         Ledger.create(db, soft, hard)
+    elif not (private/"operator.json").exists():
+        # Mirror of the refusal above: a pool with no binding still holds the operator's money, so init neither
+        # adopts nor re-sizes it, and no binding is written to justify it. Name the path and the way out.
+        raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",

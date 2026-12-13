@@ -97,5 +97,24 @@ class DependencyReadyTests(unittest.TestCase):
             self.assertEqual([r["id"] for r in store.ready(labels=["sofa:q-x"])], [second["id"]])
 
 
+class SourceDigestTests(unittest.TestCase):
+    def test_a_body_edit_refreshes_the_source_digest(self):
+        # Editing an issue body changes its source identity. Intake compares the stored body's digest to
+        # source.entry_sha256 and refuses a changed item ("claim or source changed"), so the adapter keeps the
+        # digest in step with the body; otherwise an edited item can never be dispatched.
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Store(repo)
+            made = store.create(title="t", description="original", issue_type="chore",
+                                metadata={"sofa": {"source": {
+                                    "path": "internal",
+                                    "entry_sha256": hashlib.sha256(b"original").hexdigest()}}})
+            store.update(made["id"], set={"body": "edited"})
+            source = store.issue(made["id"])["metadata"]["sofa"]["source"]
+            self.assertEqual(source["entry_sha256"], hashlib.sha256(b"edited").hexdigest())
+
+
 if __name__ == "__main__":
     unittest.main()

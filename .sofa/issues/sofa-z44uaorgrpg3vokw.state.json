@@ -1,0 +1,274 @@
+{
+  "schema": 1,
+  "id": "sofa-z44uaorgrpg3vokw",
+  "rev": 22,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.design:1"
+  ],
+  "updated": "2026-12-13T15:19:02Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "cac85f98f081bc55c7efc7788d3cb0f7524f3649",
+        "entry_sha256": "bbb1bba2fcdbc28889743b8cc1167bd8303896881bb29ecae131d35f882eedc7"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "config/process/process.sofa.yaml:239-297 routes gate: separate-defects clarification-needed -> human-gate, dedupe unresolved -> human-gate, classify clarification-needed -> human-gate, adversarial-review blocked -> human-gate. docs/design/process-definition.md:86 interview step = ask-the-expert + gate + Ask a Human. config/blurbs/ask-the-expert.md exists. src/sofa/runner.py:98,188 carry gate_owner and gate_timeout. Item asks \"Add a review\" before gate opens \u2014 new capability, not breach of existing contract. Reporter observation: open-gate count 12-15, classify re-ask examples. Reporter data, unverified here. tests/sofa/test_report_render_normalization.py:26 counts human_gate; no gate-raise review test found in grep. Missing check: exact gate-open path inside runner.py dispatch.",
+      "step_runs": [
+        "1fbe57ff769149a2a3831a0eacecc3d2",
+        "b3703aee0a6b498e8f2b5c5ec843642f",
+        "e8747f7511854e528dcfd54a9345a822",
+        "989fb81715e54b0fa01fdaf13f7fed6b",
+        "881ef7dc022a48bbba4dd69fb75f8784",
+        "01f44937b8074563830bce7834a45538",
+        "547316552a614822a795ac889e93a9d7",
+        "2a888acbc13d40b3a69ea7cc69fc33ad"
+      ],
+      "last_step_run": "6831a3bd1b4e4be583f7894b085a7bdc",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same work. Gate raise points: src/sofa/promote.py:427 open_gate -> open_decision; src/sofa/delivery.py:368 gate -> open_decision; routes config/process/process.sofa.yaml:239-261,295-297 map clarification-needed/blocked to human-gate. No review step before those calls (grep found none). config/blurbs/ask-the-expert.md states rules to check config/memory before asking, but binds the asking step, not the gate-raising path \u2014 item asks new capability. Rejected sofa-xh34uzyjkjjo2isn (operator Inbox for open gates): different fix, aggregates/gates already open, does not resolve questions inline. Rejected sofa-prrwsyxjvdv3fmzj (design dismissal -> human gate): opposite direction, adds gates. Rejected sofa-5eknjlop72ungh2b (scope-check skill): prompt size, not gate policy. Rejected sofa-54lguil6sz54jkaz (failure policy): retry model, not gating. Missing check: exact gate-open call site inside controller/runner dispatch, and whether open_decision re-asks answered threads.",
+        "compared": [
+          "sofa-2o5jswaavfo35xoa",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-5eknjlop72ungh2b",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-gi2qradecz3dmace",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-kkbozpdk5i3kjhb3",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-opvt446fvpgtknvk",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-ryb333yz22or23mn",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-vllkrzyb2eu3n43n",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-xh34uzyjkjjo2isn"
+        ]
+      },
+      "problem": "Gate path opens human gate without checking already-available answers. Observed: every plannable=false outcome opens gate via planning.py:678-680 open_decision, including re-asks and tracker facts. Expected: only person-only decisions gate; answerable questions resolved inline.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Enhancement to built gate-raising path. Applies planning, promote, delivery, decisions \u2014 all in-scope M1 components. Relies on built tracker, operator answers, revision, checks, memory graph. Runner-side check allowed; no M2 inbox or Ask-the-Expert board required. Not in deferred list: deferred covers how gates are presented/answered, not when raised. No scope change to ask product owner. Partly-satisfied: classify re-ask now parks, planning.py:647-652, not gates; implementation detail, not scope conflict."
+      },
+      "design": "GOAL: Gate only person-only decisions. Resolve answerable questions inline before open_decision.\n\nCHOSEN: New src/sofa/gates.py. raise_gate(store,item,run,question,policy,queue,resume) calls resolve() first; only Unresolved reaches decisions.open_decision (decisions.py:17). Deterministic, no model turn, no spend.\n\nresolve(store,item,question,kind) -> Answer(text,source) | Unresolved(question,kind,only_person). Evidence order: operator answers (planning.py:445 restates), tracker facts (store.issue / duplicate_of / duplicates edges planning.py:576-604), delivery checks/revision (delivery.py:407-411), policy rule.\n\nRoutes: planning.py:673 open_decision -> raise_gate (classify park-on-restates planning.py:647-652 kept). promote.py:429 open_gate -> raise_gate; raw json.dumps(in_scope)[:400] (promote.py:161) -> finding summary. delivery.py:372 gate -> raise_gate for adversarial-review only; merge approval (delivery.py:615) unchanged. decisions.release_task (decisions.py:40-44) policy gate stays direct.\n\nGate metadata gains kind, only_person. Title 'Only a person can decide: '+one-line reason, 280 cap, strip control chars/newlines; inline_answers {question,answer,source,run,at} keep 5. Store error -> fall through to gate. Resolver never produces approval; validate_task (decisions.py:123-127) still needs actor==owner approved.\n\nREJECTED: cheap checker model turn (metered, non-deterministic, can re-ask; delivery.py:325). Filter only in planning.project (leaves promote.py:158-161, delivery.py:609 unguarded). Edit open_decision to self-answer (hides policy approval path decisions.py:40-44). Drop high-risk approval gate (conflicts risk human_gate required).\n\nBOUNDARIES unchanged: existing open gate titles (identity decisions.py:19-22); manual_gate blocks edge (storage.py:166); merge approval path; decide/tick states (decisions.py:63-90); public store API.\n\nUNRESOLVED: runner.py:98,188 gate re-open behaviour not read; report.py new title prefix not checked. Route to next research, not human.",
+      "assessment": {
+        "basis": "Reporter says open-gate count 12-15, reported-only, unverified. Code confirms: promote.py:427 open_gate -> open_decision, delivery.py:368 gate -> open_decision, planning.py:673 question -> open_decision + human-gate. No review step before those calls. process.sofa.yaml:239-261 routes clarification-needed -> human-gate. decisions.py:77 carries operator_answer into prompt. Impact degraded, likelihood regular -> major boundary (secondary path, regular). Risk high: gate path change, several components, thin coverage, gate title identity (decisions.py:21-23). Cost l: gates.py new, planning.py, promote.py, delivery.py, decisions.py, tests extended. Priority: impact degraded not blocked -> normal; cost l lowers; risk high lowers.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Does runner.py dispatch re-open gates for already-answered threads? Check runner.py:98,188. Missing check: report.py title renderer for new prefix.",
+        "reversibility": "coordinated",
+        "rollback": "Revert patch restores code path. Existing gate titles persist; dedupe is exact title match (decisions.py:21-23). Do not rewrite open gate titles. Coordinated rollback: in-flight items keep old titles.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Gate path raises gates on answerable questions. Operator becomes bottleneck. Item adds resolver before gate open. Cut gate count."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gates.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gates.GateResolveTests.test_operator_answered_question_resolves_inline",
+          "expected": "raise_gate returns None, no gate created, metadata.sofa.inline_answers has one entry source=operator",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gates.py",
+          "check": "test_classify_restates_answered_question_does_not_open_gate",
+          "expected": "planning classify branch with approved prior decision same text sets parked/step-pending, open_decision not called (planning.py:647-652)",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gates.py",
+          "check": "test_tracker_fact_question_resolves_inline (id-exists / duplicate)",
+          "expected": "no gate; duplicate item closed-duplicate via duplicate_of (process.sofa.yaml:240)",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gates.py",
+          "check": "test_person_only_question_opens_gate_with_only_person_line",
+          "expected": "exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gates.py",
+          "check": "test_gate_title_is_single_sanitized_line",
+          "expected": "title has no newline/control chars, <=280 chars, no SECRET match (implement.py:131)",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions.py",
+          "check": "test_inline_answer_cannot_satisfy_approval_required",
+          "expected": "validate_task still refuses; approval requires actor==owner approved decision (decisions.py:123-127)",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions",
+          "expected": "existing 4 manual-gate tests stay green (guards storage.py:166 wiring)",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gates.py",
+          "check": "test_store_error_falls_through_to_gate",
+          "expected": "resolve raising raises/drops -> raise_gate still calls open_decision, gate present",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gates.py",
+          "check": "test_existing_open_gate_title_not_rewritten",
+          "expected": "pre-existing gate title byte-identical after raise_gate same question",
+          "id": "C9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml + tests/",
+          "check": "ruff check . && mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, no new ruff/mypy diagnostic, full suite green",
+          "id": "C10",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/decisions.py",
+          "check": "review diff: open_decision remains only gate constructor; release_task/merge approval untouched",
+          "expected": "grep open_decision shows only decisions.py constructors + gates.raise_gate call",
+          "id": "C11",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_gates.py",
+          "check": "test_runner_does_not_reopen_gate_for_answered_thread",
+          "expected": "runner dispatch skips re-open when decision approved (runner.py:98,188) \u2014 BLOCKED pending source read",
+          "id": "C12",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C3",
+            "C5",
+            "C6",
+            "C7",
+            "C8",
+            "C9"
+          ],
+          "depends_on": [],
+          "description": "Create src/sofa/gates.py. resolve(store,item,question,kind) -> Answer(text,source) | Unresolved(question,kind,only_person). Evidence order: metadata.sofa.decisions approved answers, store.issue/duplicate_of/duplicates edges, delivery checks head, policy. raise_gate(store,item,run,question,policy,queue,resume) calls resolve; Answer appends metadata.sofa.inline_answers {question,answer,source,run,at} (keep last 5) and returns None; Unresolved calls decisions.open_decision and stamps metadata.sofa.only_person. Title prefix 'Only a person can decide: ', single sanitized line, strip control chars/newlines, cap 280. Store error while resolving falls through to open_decision. No call-site edits. Guard tests in test_decisions.py that inline answers never satisfy approval (decisions.py:123-127).",
+          "key": "T1",
+          "title": "Add gates.py resolver and raise_gate with inline answer recording",
+          "touchpoints": [
+            "src/sofa/gates.py",
+            "src/sofa/decisions.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C2"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "planning.py:673 open_decision call replaced by gates.raise_gate. Classify restate park planning.py:647-652 kept: answered question parks, no gate. Unresolved only-person classification question opens exactly one gate with only_person line. Do not alter dedupe route in config/process/process.sofa.yaml:239-240.",
+          "key": "T2",
+          "title": "Planning classify park path uses raise_gate",
+          "touchpoints": [
+            "src/sofa/planning.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C4"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "promote.py:426-430 open_gate calls gates.raise_gate; question built from finding summary instead of raw json.dumps slice (promote.py:161). Person-only question yields one gate titled 'Only a person can decide: ...' with metadata.sofa.only_person nonempty and next_step human-gate.",
+          "key": "T3",
+          "title": "Promote open_gate goes through resolver",
+          "touchpoints": [
+            "src/sofa/promote.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C4",
+            "C11"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "delivery.py:367-378 gate() delegates to gates.raise_gate. Only adversarial-review call site delivery.py:609-611 routed; merge gate delivery.py:614-615 stays direct. Keep revision stamp m['decision']['revision'] and approval_gate recording for resume=='merge'. Blocked-review question must still reach a person or conformance delivery_conformance.py:167 breaks; classify question kind carefully.",
+          "key": "T4",
+          "title": "Delivery review gate uses resolver; merge approval untouched",
+          "touchpoints": [
+            "src/sofa/delivery.py",
+            "tests/sofa/delivery_conformance.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C10",
+            "C11",
+            "C12"
+          ],
+          "depends_on": [
+            "T2",
+            "T3",
+            "T4"
+          ],
+          "description": "Run ruff/mypy/full unittest. Add test asserting runner dispatch does not reopen a gate for a thread whose decision is approved (runner.py:98,188 only supply gate_owner/gate_timeout; no open_decision in runner.py or controller.py). Confirm grep shows open_decision only in decisions.py constructors plus gates.raise_gate.",
+          "key": "T5",
+          "title": "Whole-diff verification and runner no-reopen check",
+          "touchpoints": [
+            "tests/sofa/test_gates.py",
+            "src/sofa/decisions.py",
+            "src/sofa/runner.py",
+            "src/sofa/controller.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-a07d881886bc2d516e38b78e4adc4b9f",
+        "sofa-f3a05307becace81fd7c8ed51bd02538",
+        "sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+        "sofa-a916d679c10d06d81fcc86f940530c4c",
+        "sofa-ae0171e6cbc74b9a153685910098cfbc"
+      ]
+    }
+  },
+  "master_sha256": "61559470d6a353c03b8016422c40c551bb522691e91ed00a485357775055e171",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged"
+}
