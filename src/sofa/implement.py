@@ -254,19 +254,30 @@ def output_cap(route, m):
     return route["max_output_tokens"]
 
 
-def reproduction_verdict(new_cases, report):
+def reproduction_verdict(new_cases, report, edited_paths=()):
     """Judge one reproduction attempt from the executed checks: a trustworthy reproduction fails on the test
     that was just added. A test the runner never collected, or a suite that went red somewhere else, proves
-    nothing about the reported defect."""
+    nothing about the reported defect.
+
+    The new case is matched by name, and also by the module the edit added a test to: unittest reports a module
+    that does not import cleanly in the exploration pass as a ``_FailedTest`` placeholder, whose id carries the
+    module but not the case, so an exact name match would miss a real reproduction. The baseline was green
+    before the edit, so a red suite after adding a test to one of the edited modules is that test failing."""
     unit = next((c for c in report.get("checks", []) if str(c.get("name", "")).startswith("unit")), {})
     failures = set(unit.get("failures") or [])
     names = {str(case).split(".")[-1] for case in new_cases}
+    modules = {str(p)[:-3].replace("/", ".") for p in edited_paths if str(p).endswith(".py")}
+    added = [str(case) for case in new_cases if any(str(case).endswith(m) for m in modules)]
     if not new_cases:
         return "uncollected", "the test is not collected by the project's unittest runner"
-    if not report.get("passed") and not failures & names:
-        return "wrong-failure", "the checks are red but not on the new test"
     if failures & names:
         return "reproduced", "the new test fails: " + ", ".join(sorted(failures & names))
+    if not report.get("passed") and added and failures:
+        return "reproduced", "the added test module fails: " + ", ".join(sorted(failures)[:6])
+    if not report.get("passed"):
+        seen = ", ".join(sorted(new_cases))[:300] or "nothing"
+        red = ", ".join(sorted(failures)[:6]) or "nothing"
+        return "wrong-failure", f"the checks are red but not on the new test; inspected {seen}; failing {red}"
     return "green", "the new test passes on the current revision"
 
 
@@ -1257,7 +1268,7 @@ class Worker:
         new_cases = sorted(set(self.test_inventory(tree)) - before_cases)
         after = self.run_checks(tree)
         impl["last_check"] = after
-        verdict, detail = reproduction_verdict(new_cases, after)
+        verdict, detail = reproduction_verdict(new_cases, after, [e.get("path") for e in edits])
         if verdict in ("uncollected", "wrong-failure"):
             return self.reproduce_problem(task, m, tree, before, run, output,
                                           detail + "; " + self.diagnostics(after))
