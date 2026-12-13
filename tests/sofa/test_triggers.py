@@ -234,3 +234,141 @@ class FireStatePersistenceTests(unittest.TestCase):
                 else:
                     os.environ["XDG_STATE_HOME"] = previous
 
+
+class FireKeyBranchTests(unittest.TestCase):
+    """Pins the fire_key branches and enqueue_fire's re-issue path.
+
+    Each case names a promised semantic (schedule=date+at, condition=edge
+    re-armed after clear, event/manual=caller key, inert refused) so a
+    regression in one branch turns a case red before merge.
+    """
+
+    def test_schedule_key_is_the_utc_day_and_time(self) -> None:
+        import hashlib
+        from datetime import datetime, timezone
+
+        from diwan import encode
+        from sofa.triggers import fire_key
+
+        trigger = Trigger(kind="schedule", at="06:00")
+        stamp = datetime(2021, 1, 1, 6, 0, tzinfo=timezone.utc).timestamp()
+        expected = "sofa-" + hashlib.sha256(
+            encode(["p", "trigger-fire", "2021-01-01T06:00"]).encode()
+        ).hexdigest()[:32]
+        self.assertEqual(fire_key("p", trigger, stamp), expected)
+
+    def test_condition_rearms_with_a_new_caller_key(self) -> None:
+        from sofa.triggers import fire_key
+
+        trigger = Trigger(kind="condition", action="reevaluate-waiters")
+        first = fire_key("p", trigger, 0.0, "edge-1")
+        second = fire_key("p", trigger, 0.0, "edge-2")
+        self.assertNotEqual(first, second)
+        # The declared action is the identity when no caller key is given.
+        other = Trigger(kind="condition", action="reevaluate-producers")
+        self.assertNotEqual(fire_key("p", trigger, 0.0), fire_key("p", other, 0.0))
+
+    def test_event_needs_a_caller_key(self) -> None:
+        from diwan import Refused
+        from sofa.triggers import fire_key
+
+        with self.assertRaises(Refused):
+            fire_key("p", Trigger(kind="event", name="cve-match"), 0.0)
+
+    def test_inert_and_malformed_triggers_are_refused(self) -> None:
+        from diwan import Refused
+        from sofa.triggers import fire_key
+
+        with self.assertRaises(Refused):
+            fire_key("p", Trigger(kind="interval", inert=True), 0.0)
+        for every in ("", "five", "0m", "-1s"):
+            with self.assertRaises(Refused):
+                fire_key("p", Trigger(kind="interval", every=every), 0.0)
+
+    def test_same_period_triggers_mint_their_own_ids(self) -> None:
+        from sofa.triggers import fire_key
+
+        one = Trigger(kind="interval", every="5m", name="pull-a")
+        two = Trigger(kind="interval", every="300s", name="pull-b")
+        self.assertNotEqual(fire_key("p", one, 1000.0), fire_key("p", two, 1000.0))
+
+    def test_create_race_reissues_and_refuses_conflict(self) -> None:
+        from diwan import Refused
+        from sofa.triggers import enqueue_fire, fire_key
+
+        trigger = Trigger(kind="interval", every="5m")
+        item_id = fire_key("p", trigger, 1000.0)
+
+        class Racing(_FakeFireStore):
+            """issue() misses once, then create() finds the id taken."""
+
+            def __init__(self) -> None:
+                super().__init__()
+                self.missed = False
+
+            def issue(self, key: str) -> dict:
+                if not self.missed:
+                    self.missed = True
+                    raise KeyError(key)
+                return super().issue(key)
+
+        winner = Racing()
+        winner.items[item_id] = {"id": item_id, "description": "fire body"}
+        self.assertEqual(
+            enqueue_fire(winner, "p", trigger, 1000.0, "fire body"), item_id
+        )
+
+        loser = Racing()
+        loser.items[item_id] = {"id": item_id, "description": "other body"}
+        with self.assertRaises(Refused):
+            enqueue_fire(loser, "p", trigger, 1000.0, "fire body")
+
+
+class TriggersStateBoundsTests(unittest.TestCase):
+    """Pins the state file's bound and its merge-on-save invariant."""
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+        self.repo = Path(self._tmp.name) / "repo"
+        self.repo.mkdir()
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
+    def test_fired_map_stays_bounded(self) -> None:
+        from sofa.triggers import FIRED_LIMIT, TriggersState
+
+        state = TriggersState(self.repo)
+        for index in range(FIRED_LIMIT + 50):
+            state.mark_fired(f"k{index}", f"sofa-item-{index}")
+        state.save()
+        restart = TriggersState(self.repo)
+        self.assertIsNone(restart.fired("k0"))
+        self.assertEqual(
+            restart.fired(f"k{FIRED_LIMIT + 49}"), f"sofa-item-{FIRED_LIMIT + 49}"
+        )
+
+    def test_save_merges_a_concurrent_writers_pause(self) -> None:
+        from sofa.triggers import TriggersState
+
+        first = TriggersState(self.repo)
+        second = TriggersState(self.repo)
+        first.pause("refactoring-producer")
+        first.save()
+        second.pause("ktlo-producer")
+        second.save()
+        restart = TriggersState(self.repo)
+        self.assertTrue(restart.is_paused("refactoring-producer"))
+        self.assertTrue(restart.is_paused("ktlo-producer"))
+
