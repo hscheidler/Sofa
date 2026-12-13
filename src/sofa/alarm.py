@@ -78,6 +78,64 @@ def _emit(issue_id: str, *, kind: str, severity: str, key: str, dedupe_key: str,
              dedupe_key=dedupe_key, source=source, revision=revision, channels=channels)
 
 
+def _silence_window(value: Optional[str]) -> Optional[datetime]:
+    """Read an ISO-8601 silence bound as an aware datetime.
+
+    An unreadable value reads as no silence: a typo in the window must never mute a page,
+    because a lost alarm costs more than a noisy one.
+    """
+    if not value:
+        return None
+    text = value.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+
+
+def _is_silenced(value: Optional[str], now: datetime) -> bool:
+    window = _silence_window(value)
+    return window is not None and window > now
+
+
+def _record_silence(store: Store, *, kind: str, severity: str, key: str, summary: str,
+                    source: str, details: Optional[Dict[str, Any]], revision: str,
+                    silenced_until: str, channels: Dict[str, List[str]],
+                    now: str) -> Dict[str, Any]:
+    """Keep the signal, keep the trace, open no page.
+
+    A silence window mutes the page but never the activity stream: the `alarm.silenced` line is
+    what an operator's dashboard reads, so it is emitted whatever the window says (C4). The
+    raise is still recorded, as a closed internal record carrying `sofa.alarm.silenced_until`
+    and no `sofa:alarm` label, so no alarm issue is open for it while the raise stays findable
+    by id afterwards.
+    """
+    description = _description(summary, details)
+    dedupe_key = f"{kind}\x00{key}"
+    alarm_meta = {"schema_version": SCHEMA_VERSION, "kind": kind, "severity": severity,
+                  "key": key, "dedupe_key": dedupe_key, "silenced_until": silenced_until,
+                  "occurrences": 1, "first_seen": now, "last_seen": now,
+                  "channels": channels}
+    sofa_meta: Dict[str, Any] = {"schema_version": SCHEMA_VERSION,
+                                 "source": _source_meta(description, revision),
+                                 "alarm": alarm_meta}
+    saved = store.create(title=summary.strip()[:255], description=description,
+                         issue_type="chore", labels=["sofa:q-internal-issues"],
+                         metadata={"sofa": sofa_meta})
+    issue_id = saved["id"]
+    stored = store.issue(issue_id).get("description") or ""
+    healed = _heal_source(sofa_meta, stored, revision)
+    if healed != sofa_meta:
+        store.update(issue_id, metadata={"sofa": healed})
+    store.close(issue_id, "silenced until " + silenced_until)
+    activity("alarm.silenced", id=issue_id, kind=kind, severity=severity, key=key,
+             dedupe_key=dedupe_key, source=source, revision=revision, channels=channels)
+    return store.issue(issue_id)
+
+
 def _fold_duplicates(store: Store, issue_id: str, dedupe_key: str) -> None:
     """Fold concurrent duplicates into the issue just created: two raises can both scan empty and
     both create, so close the later issues and add their occurrences instead of leaving two open
@@ -152,10 +210,17 @@ def raise_alarm(store: Store, *, kind: str, severity: str, key: str, summary: st
         raise ValueError("kind, key and summary are required")
     if not _REVISION.fullmatch(revision):
         raise ValueError(f"revision is not a 40-hex commit id: {revision}")
-    now = datetime.now(timezone.utc).isoformat()
+    now_dt = datetime.now(timezone.utc)
+    now = now_dt.isoformat()
     dedupe_key = f"{kind}\x00{key}"
     channels = {"delivered": list(DELIVERED_CHANNELS),
                 "configured_undelivered": configured_undelivered(profile_path)}
+    # Silence mutes the page, not the signal: checked before the dedupe scan so a silenced
+    # raise neither opens a new alarm issue nor counts towards an open one (C4).
+    if silenced_until is not None and _is_silenced(silenced_until, now_dt):
+        return _record_silence(store, kind=kind, severity=severity, key=key, summary=summary,
+                               source=source, details=details, revision=revision,
+                               silenced_until=silenced_until, channels=channels, now=now)
     for row in store.list(labels=["sofa:alarm"], status="open"):
         issue_id = row.get("id")
         if not issue_id:
