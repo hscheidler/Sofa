@@ -4,10 +4,14 @@ The branch task sofa-b22abe8d ("Add read-only report helpers") guards report.que
 and the build() key set. The dashboard core (sofa-0647d04d) guards the sofa.dashboard module's contract. Both
 sides added a file named tests/sofa/test_dashboard.py, so the two test sets are merged here (add/add conflict).
 """
+import http.client
 import inspect
+import json
+import os
 import re
 import sqlite3
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -115,6 +119,178 @@ class DashboardTests(unittest.TestCase):
                                      "completed", "tasks", "tasks_completed", "input_queues",
                                      "internal", "parked", "outputs", "failed", "ledger",
                                      "budget"})
+
+    def test_http_routes(self):
+        # Done criterion C6: / returns 200 HTML; /api/snapshot returns 200
+        # JSON equal to the snapshot; an unknown path is 404; the server is
+        # bound only to 127.0.0.1 (no host option; loopback hardcoded).
+        # Red before implementation: serve()/make_server() do not exist yet;
+        # the implementing step must satisfy this contract as written.
+        import sofa.dashboard as dashboard
+
+        self.assertTrue(
+            callable(getattr(dashboard, "serve", None)),
+            "sofa.dashboard.serve is part of the contract",
+        )
+        snapshot = {
+            "project": "chufu",
+            "issues": 3,
+            "queues": {"backlog": 2},
+            "steps": {"implement": 1},
+            "controller": "controller stopped",
+            "ledger": {
+                "spend": 1.0,
+                "done": 1,
+                "failed": 0,
+                "retries": 0,
+                "failures": {},
+            },
+        }
+        server, thread = _start_server(snapshot)
+        try:
+            port = server.server_address[1]
+            self.assertEqual(
+                server.server_address[0],
+                "127.0.0.1",
+                "dashboard must bind the loopback address only",
+            )
+            status, headers, body = _get(port, "/")
+            self.assertEqual(status, 200)
+            self.assertIn("text/html", headers.get("Content-Type", ""))
+            self.assertIn("chufu", body.decode("utf-8"))
+            status, headers, body = _get(port, "/api/snapshot")
+            self.assertEqual(status, 200)
+            self.assertIn("application/json", headers.get("Content-Type", ""))
+            self.assertEqual(json.loads(body.decode("utf-8")), snapshot)
+            status, _, _ = _get(port, "/definitely-not-a-route")
+            self.assertEqual(status, 404)
+        finally:
+            _stop_server(server, thread)
+        # Mutation addressability: the design literal binds ("127.0.0.1",0)
+        # exactly once; a wildcard host must fail this case.
+        source = _DASHBOARD.read_text(encoding="utf-8")
+        self.assertEqual(source.count('("127.0.0.1",0)'), 1)
+
+    def test_transcript_route_confined(self):
+        # Done criterion C7: /transcript/<basename> serves the known
+        # state/steps/step-*.log files (created by src/sofa/activity.py:101)
+        # and refuses everything else with 404: ../, absolute paths, encoded
+        # traversal, symlink escape and directory listing.
+        # Red before implementation.
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            steps = state / "steps"
+            steps.mkdir()
+            (steps / "step-1.log").write_text("step one transcript\n",
+                                              encoding="utf-8")
+            (steps / "step-2.log").write_text("step two transcript\n",
+                                              encoding="utf-8")
+            (state / "secret.txt").write_text("outside the steps dir\n",
+                                              encoding="utf-8")
+            (steps / "sub").mkdir()
+            linked = True
+            try:
+                os.symlink("../secret.txt", str(steps / "escape.log"))
+            except (NotImplementedError, OSError):
+                linked = False
+            server, thread = _start_server({"project": "chufu"}, str(state))
+            try:
+                port = server.server_address[1]
+                status, _, body = _get(port, "/transcript/step-1.log")
+                self.assertEqual(status, 200)
+                self.assertEqual(body, b"step one transcript\n")
+                status, _, _ = _get(port, "/transcript/step-2.log")
+                self.assertEqual(status, 200)
+                for route in (
+                    "/transcript/missing.log",
+                    "/transcript/../secret.txt",
+                    "/transcript/%2e%2e/secret.txt",
+                    "/transcript//etc/passwd",
+                    "/transcript/%2Fetc%2Fpasswd",
+                    "/transcript/",
+                    "/transcript/sub",
+                ):
+                    status, _, _ = _get(port, route)
+                    self.assertEqual(status, 404, route)
+                if linked:
+                    status, _, _ = _get(port, "/transcript/escape.log")
+                    self.assertEqual(status, 404, "symlink escape must 404")
+            finally:
+                _stop_server(server, thread)
+        # Mutation addressability: the route prefix is pinned once; renaming
+        # it must fail this case (known step logs no longer served).
+        source = _DASHBOARD.read_text(encoding="utf-8")
+        self.assertEqual(source.count('"/transcript/"'), 1)
+
+    def test_html_escapes_untrusted_text(self):
+        # Done criterion C8: issue title, park reason and error carrying
+        # <script> reach the / body only through html.escape; the raw markup
+        # must never appear. Untrusted fields travel as snapshot["issues"][i]
+        # keys id/title/park_reason/error. Red before implementation.
+        snapshot = {
+            "project": "chufu",
+            "issues": [
+                {
+                    "id": "sofa-x",
+                    "title": "<script>title</script>",
+                    "park_reason": "<script>park</script>",
+                    "error": "<script>error</script>",
+                }
+            ],
+        }
+        server, thread = _start_server(snapshot)
+        try:
+            port = server.server_address[1]
+            status, _, body = _get(port, "/")
+            self.assertEqual(status, 200)
+            text = body.decode("utf-8")
+            self.assertNotIn("<script>", text)
+            self.assertIn("&lt;script&gt;title&lt;/script&gt;", text)
+            self.assertIn("&lt;script&gt;park&lt;/script&gt;", text)
+            self.assertIn("&lt;script&gt;error&lt;/script&gt;", text)
+        finally:
+            _stop_server(server, thread)
+        # Mutation addressability: untrusted text reaches the body only via
+        # the pinned escape helper, canonical shape:
+        #   def _esc(value):
+        #       return html.escape(str(value))
+        # Dropping the escape must fail this case.
+        source = _DASHBOARD.read_text(encoding="utf-8")
+        self.assertEqual(source.count("def _esc("), 1)
+        self.assertIn("return html.escape(str(value))", source)
+
+
+def _start_server(snapshot, state_dir=None):
+    """Start the dashboard server on a thread; return (server, thread).
+
+    Contract the implementing step must satisfy (task sofa-6666c39d):
+    ``sofa.dashboard.make_server(snapshot, state_dir=None)`` returns an
+    HTTPServer already bound to ("127.0.0.1", 0); ``serve(snapshot,
+    state_dir=None)`` prints the URL and serves until Ctrl-C. The
+    transcript root is <state_dir>/steps.
+    """
+    from sofa.dashboard import make_server
+
+    server = make_server(snapshot, state_dir)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread
+
+
+def _stop_server(server, thread):
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=5)
+
+
+def _get(port, path):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        return response.status, response.headers, response.read()
+    finally:
+        conn.close()
 
 
 class _Issue:
