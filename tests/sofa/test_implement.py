@@ -67,6 +67,16 @@ class EditTests(unittest.TestCase):
             apply_edits({}, [{"path": "a.py", "old": "", "new": "1"},
                              {"path": "a.py", "old": "", "new": "2"}])
 
+    def test_a_mutation_may_replace_every_occurrence(self):
+        # A deliberate wrong change is well defined for a token the source uses twice (an env var set on one
+        # line and read on another), so a mutation replaces every occurrence instead of being refused.
+        out = apply_edits({"a.py": 'k = "SOFA_MAX_WORKERS"\nenv.get("SOFA_MAX_WORKERS")\n'},
+                          [{"path": "a.py", "old": "SOFA_MAX_WORKERS", "new": "SOFA_MAX_WORKERS_UNREAD"}],
+                          allow_ambiguous=True)
+        self.assertEqual(out["a.py"].count("SOFA_MAX_WORKERS_UNREAD"), 2)
+        with self.assertRaises(Refused):                     # still refused when the token is absent
+            apply_edits({"a.py": "y\n"}, [{"path": "a.py", "old": "x", "new": "z"}], allow_ambiguous=True)
+
     def test_apply_edits_treats_a_re_declared_identical_file_as_a_noop(self):
         # A rework that echoes the same new guard file must not be refused; a different body still is.
         files = {"tests/a.py": "same\n"}
@@ -167,20 +177,33 @@ class CancelTests(unittest.TestCase):
 
 
 class ProveGuardsTests(unittest.TestCase):
-    def test_pending_guard_cases_are_not_mutation_proved(self):
-        # A guard that was red before implementation is proven by the feature passing it, not by a mutation
-        # declared against the code implement rewrites; proving it later only reports a stale preimage.
+    def test_a_pending_guard_is_proved_when_its_mutation_still_applies(self):
+        # A guard that was red before implementation declares its mutation against code implement rewrote. A
+        # mutation that no longer applies is skipped (the feature passing the case proves it), but one that STILL
+        # applies must be proven and recorded: a reviewer needs the machine-readable proof to see it is a sensor.
         w = worker()
         w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
             {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
         proved = []
-        w.prove_guard = lambda tree, g, unit: proved.append(g["case"]) or {"case": g["case"], "proof": "pass"}
-        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_pending"},
+
+        def fake(tree, g, unit):
+            proved.append(g["case"])
+            stale = g["case"].endswith("test_stale")
+            return {"case": g["case"], "proof": "fail" if stale else "pass",
+                    "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous"
+                    if stale else "the guard case failed under the mutation"}
+        w.prove_guard = fake
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_stale"},
+                                 {"case": "tests.t.Guard.test_applies"},
                                  {"case": "tests.t.Guard.test_green"}],
-                      "pending_guard_cases": ["test_pending"]}}
+                      "pending_guard_cases": ["test_stale", "test_applies"]}}
         out = w.prove_guards(".", m)
-        self.assertEqual(proved, ["tests.t.Guard.test_green"])
-        self.assertEqual(out, [{"case": "tests.t.Guard.test_green", "proof": "pass"}])
+        # every guard is attempted, including the pending ones; the stale pending guard is dropped, the rest keep
+        # their record.
+        self.assertEqual(proved, ["tests.t.Guard.test_stale", "tests.t.Guard.test_applies",
+                                  "tests.t.Guard.test_green"])
+        self.assertEqual([p["case"] for p in out],
+                         ["tests.t.Guard.test_applies", "tests.t.Guard.test_green"])
 
 
 class StepTests(unittest.TestCase):

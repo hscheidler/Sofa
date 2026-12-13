@@ -257,5 +257,367 @@ class BacklogTests(unittest.TestCase):
         self.assertFalse(text.endswith("\n\n"))
 
 
+class ActiveStepTests(unittest.TestCase):
+    """Guards for the controller status view; each comment names its criterion.
+
+    Red before implementation (the criteria mark the behaviour absent today).
+    Seams pinned here: ``build`` takes the repository as the ``repo`` keyword,
+    reads the controller status through the ``sofa.controller.request`` module
+    attribute (src/sofa/controller.py:161) and the ledger through
+    ``sofa.report._ledger`` (src/sofa/report.py:101); both are patched here.
+    """
+
+    def test_a_none_status_renders_controller_stopped(self):
+        # C-active-stopped: request returns None -> "controller stopped",
+        # no crash.
+        from sofa.dashboard import build, render
+
+        ledger = {"requests": [], "runs": []}
+        with mock.patch("sofa.controller.request", return_value=None) as request:
+            with mock.patch("sofa.report._ledger", return_value=ledger):
+                data = build(
+                    _FakeStore([]),
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        request.assert_called_once()
+        self.assertEqual(data["controller"], "controller stopped")
+        self.assertIn("controller stopped", render(data))
+
+    def test_a_raising_request_renders_controller_unreachable(self):
+        # Fallback pinned: only the documented None contract means "stopped";
+        # an exception is a distinct state and the build does not crash.
+        from sofa.dashboard import build, render
+
+        ledger = {"requests": [], "runs": []}
+        with mock.patch(
+            "sofa.controller.request", side_effect=RuntimeError("timeout")
+        ):
+            with mock.patch("sofa.report._ledger", return_value=ledger):
+                data = build(
+                    _FakeStore([]),
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        self.assertEqual(data["controller"], "controller unreachable")
+        self.assertEqual(data["active_steps"], [])
+        text = render(data)
+        self.assertIn("controller unreachable", text)
+        self.assertNotIn("controller stopped", text)
+
+    def test_active_steps_render_issue_id_and_absolute_step_log(self):
+        # C-active-transcript: entry carries the issue id and the step_log
+        # path resolved to an absolute path under the repo.
+        from sofa.dashboard import build, render
+
+        status = {
+            "active_steps": [
+                {"issue": "sofa-abc123", "step_log": "logs/run-1/step.log"}
+            ]
+        }
+        ledger = {"requests": [], "runs": []}
+        with mock.patch("sofa.controller.request", return_value=status):
+            with mock.patch("sofa.report._ledger", return_value=ledger):
+                data = build(
+                    _FakeStore([]),
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        entry = data["active_steps"][0]
+        self.assertEqual(entry["issue"], "sofa-abc123")
+        step_log = Path(entry["step_log"])
+        self.assertTrue(step_log.is_absolute(), "step_log must be absolute")
+        self.assertEqual(step_log.parent.name, "run-1")
+        self.assertEqual(step_log.name, "step.log")
+        self.assertIn("sofa-abc123", render(data))
+        self.assertIn(entry["step_log"], render(data))
+
+
+class LedgerTests(unittest.TestCase):
+    """Guard for the ledger figures (C-ledger-figures).
+
+    The fake ledger mirrors ``report._ledger``: chronological ``requests``
+    with pico-USD ``cost``, ``runs`` with ``state`` and ``error_class``.
+    Figures: spend = sum(cost) / 1e12; done/failed from runs.state; failures
+    grouped by runs.error_class; retries = sofa:retry labels on issues plus
+    failed runs (src/sofa/planning.py:636-642).
+    """
+
+    def test_ledger_figures_come_from_the_read_only_ledger(self):
+        from sofa.dashboard import build, render
+
+        ledger = {
+            "requests": [
+                {"cost": 3_000_000_000_000},
+                {"cost": 1_000_000_000_000},
+            ],
+            "runs": [
+                {"state": "done"},
+                {"state": "done"},
+                {"state": "failed", "error_class": "sofa:transient"},
+            ],
+        }
+        store = _FakeStore([_Issue(["sofa:q-backlog", "sofa:retry"], {})])
+        with mock.patch("sofa.controller.request", return_value=None):
+            with mock.patch(
+                "sofa.report._ledger", return_value=ledger
+            ) as ledger_reader:
+                data = build(
+                    store,
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        ledger_reader.assert_called_once_with(Path("ledger.jsonl"))
+        figures = data["ledger"]
+        self.assertEqual(figures["spend"], 4.0)
+        self.assertEqual(figures["done"], 2)
+        self.assertEqual(figures["failed"], 1)
+        self.assertEqual(figures["failures"], {"sofa:transient": 1})
+        self.assertEqual(figures["retries"], 2)
+        text = render(data)
+        self.assertIn("Ledger", text)
+        self.assertIn("spend: 4.0", text)
+        self.assertIn("done: 2", text)
+        self.assertIn("failed: 1", text)
+        self.assertIn("retries: 2", text)
+        self.assertIn("sofa:transient", text)
+
+    def test_unreadable_ledger_renders_a_marker_not_zero_figures(self):
+        # Fallback pinned: a raising reader is a distinct state, never zero
+        # figures that look like a valid empty project.
+        from sofa.dashboard import build, render
+
+        with mock.patch("sofa.controller.request", return_value=None):
+            with mock.patch(
+                "sofa.report._ledger", side_effect=RuntimeError("ledger locked")
+            ):
+                data = build(
+                    _FakeStore([]),
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        self.assertEqual(data["ledger_error"], "ledger locked")
+        self.assertEqual(data["recent"], [])
+        text = render(data)
+        self.assertIn("ledger unreadable: ledger locked", text)
+        self.assertNotIn("spend:", text)
+        self.assertNotIn("done:", text)
+
+    def test_non_mapping_ledger_renders_the_unreadable_marker(self):
+        # Fallback pinned: a reader that returns no mapping is unreadable too.
+        from sofa.dashboard import build, render
+
+        with mock.patch("sofa.controller.request", return_value=None):
+            with mock.patch(
+                "sofa.report._ledger", return_value=["not", "a", "mapping"]
+            ):
+                data = build(
+                    _FakeStore([]),
+                    Path("ledger.jsonl"),
+                    Path("logs"),
+                    {"name": "chufu"},
+                    repo="/tmp/repo",
+                )
+        self.assertEqual(data["recent"], [])
+        self.assertIn("ledger unreadable:", render(data))
+
+
+class ReadOnlyTests(unittest.TestCase):
+    """Guard for read-only ledger access (C-ledger-readonly)."""
+
+    def test_dashboard_build_leaves_the_ledger_file_untouched(self):
+        # Ledger bytes and mtime unchanged after build; the ledger is reached
+        # only through report._ledger (patched here; ?mode=ro lives inside it).
+        from sofa.dashboard import build
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_path = Path(tmp) / "ledger.sqlite3"
+            ledger_path.write_bytes(b"ledger-bytes")
+            mtime_before = ledger_path.stat().st_mtime_ns
+            with mock.patch("sofa.controller.request", return_value=None):
+                with mock.patch(
+                    "sofa.report._ledger", return_value={"requests": [], "runs": []}
+                ):
+                    build(
+                        _FakeStore([]),
+                        ledger_path,
+                        Path(tmp) / "logs",
+                        {"name": "chufu"},
+                        repo=tmp,
+                    )
+            self.assertEqual(ledger_path.read_bytes(), b"ledger-bytes")
+            self.assertEqual(ledger_path.stat().st_mtime_ns, mtime_before)
+
+
+class RecentTests(unittest.TestCase):
+    """Guard for the recent-runs view (C-recent-view).
+
+    The ledger's ``runs`` list is chronological; the dashboard renders the
+    last N runs newest-first, synthesized in memory: no file may appear
+    anywhere under the state directory.
+    """
+
+    def test_recent_runs_are_synthesized_and_nothing_is_written(self):
+        from sofa.dashboard import build, render
+
+        ledger = {
+            "requests": [],
+            "runs": [
+                {"id": "run-1", "state": "done"},
+                {"id": "run-2", "state": "failed"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            before = sorted(str(path) for path in Path(tmp).rglob("*"))
+            with mock.patch("sofa.controller.request", return_value=None):
+                with mock.patch("sofa.report._ledger", return_value=ledger):
+                    data = build(
+                        _FakeStore([]),
+                        Path(tmp) / "ledger.sqlite3",
+                        Path(tmp) / "logs",
+                        {"name": "chufu"},
+                        repo=tmp,
+                    )
+            self.assertEqual(
+                [run["id"] for run in data["recent"]], ["run-2", "run-1"]
+            )
+            self.assertEqual(data["recent"][0]["state"], "failed")
+            self.assertIn("run-2", render(data))
+            after = sorted(str(path) for path in Path(tmp).rglob("*"))
+            self.assertEqual(after, before)
+
+    def test_recent_runs_keep_only_the_newest_limit(self):
+        # C-recent-view tail boundary: more runs than RECENT_LIMIT render
+        # exactly the last RECENT_LIMIT, newest first, and still write nothing.
+        from sofa.dashboard import RECENT_LIMIT, build, render
+
+        runs = [{"id": f"run-{index}", "state": "done"} for index in range(1, 8)]
+        ledger = {"requests": [], "runs": runs}
+        with tempfile.TemporaryDirectory() as tmp:
+            before = sorted(str(path) for path in Path(tmp).rglob("*"))
+            with mock.patch("sofa.controller.request", return_value=None):
+                with mock.patch("sofa.report._ledger", return_value=ledger):
+                    data = build(
+                        _FakeStore([]),
+                        Path(tmp) / "ledger.sqlite3",
+                        Path(tmp) / "logs",
+                        {"name": "chufu"},
+                        repo=tmp,
+                    )
+            self.assertEqual(len(runs), 7)
+            self.assertEqual(RECENT_LIMIT, 5)
+            self.assertEqual(
+                [run["id"] for run in data["recent"]],
+                ["run-7", "run-6", "run-5", "run-4", "run-3"],
+            )
+            text = render(data)
+            self.assertIn("run-7", text)
+            self.assertNotIn("run-1 ", text)
+            self.assertNotIn("run-2 ", text)
+            after = sorted(str(path) for path in Path(tmp).rglob("*"))
+            self.assertEqual(after, before)
+
+
+class DashboardCliTests(unittest.TestCase):
+    """Guards for the sofa dashboard CLI wiring (src/sofa/project.py).
+
+    Added by protect-tests for the wire-dashboard-CLI task; red before
+    implementation because the dashboard action does not exist in the CLI
+    yet. Each case carries its done criterion and belongs to the protected
+    set the implementing step may not edit.
+    """
+
+    def test_sofa_dashboard_cli_help_contract(self):
+        # C-cli: the subparser metavar lists dashboard; `sofa dashboard
+        # --help` exits 0, names the read-only view and offers --json and the
+        # optional project argument beside report; and the verify-done
+        # command `python -m sofa.project dashboard --help` itself runs.
+        # The metavar is pinned exactly: it is the caller-visible help
+        # contract that scripts and completions read.
+        import io
+        import os
+        import subprocess
+        import sys
+        from sofa import project
+        metavar = ("{init,import-chufu-todo,file,report,dashboard,"
+                   "launch,shutdown,status,gateway}")
+        with mock.patch.dict(os.environ, {"COLUMNS": "200"}):
+            out = io.StringIO()
+            with mock.patch("sys.argv", ["sofa", "--help"]):
+                with mock.patch("sys.stdout", out):
+                    with self.assertRaises(SystemExit) as stopped:
+                        project.main()
+            self.assertEqual(stopped.exception.code, 0)
+            self.assertIn(metavar, out.getvalue())
+            out = io.StringIO()
+            with mock.patch("sys.argv", ["sofa", "dashboard", "--help"]):
+                with mock.patch("sys.stdout", out):
+                    with self.assertRaises(SystemExit) as stopped:
+                        project.main()
+            self.assertEqual(stopped.exception.code, 0)
+            text = out.getvalue()
+            self.assertIn("read-only", text.lower())
+            self.assertRegex(text, r"(?<![\w-])--json(?![\w-])")
+            self.assertRegex(text, r"\[project\]")
+            # Mutation targets stay addressable: pin the wiring the asserts
+            # above read (the shape of the report block it is cloned from).
+            source = inspect.getsource(project)
+            self.assertIn('dashboard.add_argument("project"', source)
+            self.assertIn('dashboard.add_argument("--json"', source)
+        probe = subprocess.run(
+            [sys.executable, "-m", "sofa.project", "dashboard", "--help"],
+            capture_output=True, text=True, timeout=120,
+            env=dict(os.environ,
+                     PYTHONPATH=str(Path(__file__).resolve().parents[2] / "src")))
+        self.assertEqual(probe.returncode, 0, probe.stderr)
+        self.assertIn("read-only", probe.stdout.lower())
+        self.assertRegex(probe.stdout, r"(?<![\w-])--json(?![\w-])")
+
+    def test_sofa_dashboard_dispatch_renders_the_repo_dashboard(self):
+        # Dispatch promise (src/sofa/project.py dispatch block, carried for
+        # C-full-suite): `sofa dashboard --json <repo>` builds the dashboard
+        # from the repo tracker under serving() with the state-dir ledger and
+        # exits 0 with the JSON mapping; a path that is not a Git work tree
+        # takes the same exception path as every other action: exit 1, the
+        # message prefixed with the action name, never a traceback.
+        import io
+        import json
+        import subprocess
+        import tempfile
+        from sofa import project
+        # Needle: the dispatch compares args.action to "dashboard", so the
+        # guard's mutation proof has an addressable target.
+        self.assertIn('args.action == "dashboard"', inspect.getsource(project))
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "proj"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True,
+                           capture_output=True, timeout=60)
+            out = io.StringIO()
+            with mock.patch("sys.argv", ["sofa", "dashboard", "--json", str(repo)]):
+                with mock.patch("sys.stdout", out):
+                    self.assertEqual(project.main(), 0)
+            data = json.loads(out.getvalue())
+            self.assertIn("queues", data)
+            self.assertIn("steps", data)
+            bad = Path(tmp) / "not-a-repo"
+            bad.mkdir()
+            errors = io.StringIO()
+            with mock.patch("sys.argv", ["sofa", "dashboard", str(bad)]):
+                with mock.patch("sys.stderr", errors):
+                    self.assertEqual(project.main(), 1)
+            self.assertTrue(errors.getvalue().startswith("sofa dashboard:"))
+
+
 if __name__ == "__main__":
     unittest.main()

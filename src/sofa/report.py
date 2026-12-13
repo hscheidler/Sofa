@@ -51,14 +51,37 @@ def _reason(error):
     return re.sub(r"\d+", "N", (error or "").strip())[:72]
 
 
+def _close_reason(issue):
+    """The text that took the entry out of the backlog, from its one home: the tracker close event, presented as
+    ``close_reason`` (the field the work-item schema names). No caller keeps a second copy in metadata."""
+    return " ".join(str(issue.get("close_reason") or "").split())
+
+
+# A closed entry is reported by what it became, not by the fact that it closed. First match wins; a reason that
+# matches nothing is shown as itself so the operator can still see why the item left.
+OUTCOMES = (
+    ("duplicate", ("duplicate",)),
+    ("not-reproducible", ("not reproduced", "not reproducible",
+                          "no trustworthy failing test", "no trustworthy failure")),
+    ("superseded", ("superseded", "already present", "already implemented", "obsolete",
+                    "no longer needed", "no candidate")),
+    ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
+)
+
+
 def outcome(issue):
-    """Why a closed entry left the backlog."""
-    if _meta(issue).get("duplicate_of"):
+    """Why a closed entry left the backlog: a short category, or the reason text itself — never a bare 'closed'."""
+    meta = _meta(issue)
+    if meta.get("duplicate_of"):
         return "duplicate"
-    reason = _meta(issue).get("closure_reason") or ""
-    if reason.startswith("Not reproduced"):
-        return "not reproducible"
-    return "closed with reason" if reason else "closed"
+    reason = _close_reason(issue)
+    if not reason:
+        return "closed-without-reason"
+    low = reason.lower()
+    for name, needles in OUTCOMES:
+        if any(n in low for n in needles):
+            return name
+    return reason.split(".")[0][:60]
 
 
 def _active_log(log_dir):
@@ -240,7 +263,7 @@ def build(store, ledger_path, log_dir, project):
             failed_work=len(parked),
             in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
         parked=[{"id": r["id"], "title": " ".join((r.get("title") or "").split())[:64],
-                 "reason": " ".join((_meta(r).get("park_reason") or _meta(r).get("closure_reason")
+                 "reason": " ".join((_meta(r).get("park_reason")
                                      or "parked without a recorded reason").split())[:110]}
                 for r in parked],
         outputs=dict(collections.Counter(outcome(r) for r in closed)),

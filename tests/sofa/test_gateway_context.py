@@ -1,0 +1,269 @@
+"""Regression guards for the request contract of gateway._completion.
+
+Pinned before research-context compaction is added before
+ledger.begin_request: the caller's first message stays byte-identical in
+every request, requests that fit the route context are sent verbatim with
+exactly the documented per-round additions, request-admission refusals open
+no request and run no inference, and every tool result is recorded under the
+request id that produced it. Every case must stay green through the
+compaction change; over-threshold expectations are the change's own
+acceptance checks, not these guards.
+"""
+
+import json
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+from diwan import Refused
+
+from sofa.gateway import _completion, compact_research
+
+
+class LedgerStub:
+    """Records metering traffic; empty usage grants one research round per
+    configured iteration."""
+
+    def __init__(self, iterations):
+        self.iterations = iterations
+        self.requests = []
+        self.settled = []
+        self.not_sent = []
+        self.paused = []
+
+    def get(self, run):
+        return {"pin": json.dumps({"session": "s"}), "iterations": self.iterations}
+
+    def usage(self, run):
+        return []
+
+    def begin_request(self, run, route, bound, output):
+        request = "req-%d" % len(self.requests)
+        self.requests.append({"id": request, "bound": bound, "output": output})
+        return request
+
+    def settle(self, request, receipt, actual, tin, tout):
+        self.settled.append(request)
+
+    def not_sent(self, request):
+        self.not_sent.append(request)
+
+    def pause(self, reason):
+        self.paused.append(reason)
+
+
+class GatewayStub:
+    """Replays scripted provider choices; captures every request handed over."""
+
+    def __init__(self, script):
+        self.script = list(script)
+        self.calls = []
+
+    def infer(self, request, route, messages, max_output, **options):
+        self.calls.append({"request": request, "messages": messages,
+                           "max_output": max_output, "options": options})
+        return "receipt-" + request, route, 11, 7, [self.script.pop(0)]
+
+
+def tool_round(call_id):
+    return {"finish_reason": "tool_calls", "message": {
+        "role": "assistant", "content": "",
+        "tool_calls": [{"id": call_id, "type": "function",
+                        "function": {"name": "inspect_source",
+                                     "arguments": "{\"command\": \"echo sofa-guard-probe\"}"}}]}}
+
+
+def final_round():
+    return {"finish_reason": "stop",
+            "message": {"role": "assistant", "content": "final answer"}}
+
+
+def recorder(events):
+    def record(event, **fields):
+        events.append({"event": event, **fields})
+    return record
+
+
+class GatewayContextContractTests(unittest.TestCase):
+    def prepare(self, iterations, context_tokens, script):
+        original = [{"role": "user", "content": "grade this work item"}]
+        ledger = LedgerStub(iterations)
+        gateway = GatewayStub(script)
+        events = []
+        # Metered route and strata provider keep the stub off diwan.zero_rate
+        # and classifier_pin; both checks read from gateway source.
+        route = {"provider": "strata", "context_tokens": context_tokens,
+                 "input_usd_per_token": 1.0, "output_usd_per_token": 1.0}
+        return original, ledger, gateway, events, route
+
+    def start_step(self, original, ledger, gateway, events, route):
+        return _completion(ledger, "run-1", route, gateway,
+                           [dict(message) for message in original], 256,
+                           tempfile.mkdtemp(), recorder(events), {},
+                           time.monotonic() + 600.0)
+
+    def test_first_message_and_latest_round_reach_every_request(self):
+        original, ledger, gateway, events, route = self.prepare(
+            2, 10 ** 9, [tool_round("c1"), final_round()])
+        result = self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual(2, len(gateway.calls))
+        for call in gateway.calls:
+            self.assertEqual(original[0], call["messages"][0])
+        later = gateway.calls[1]["messages"]
+        assistant = [m for m in later
+                     if m.get("role") == "assistant" and m.get("tool_calls")]
+        self.assertEqual(1, len(assistant))
+        self.assertEqual("c1", assistant[0]["tool_calls"][0]["id"])
+        tools = [m for m in later if m.get("role") == "tool"]
+        self.assertEqual(["c1"], [m["tool_call_id"] for m in tools])
+        self.assertEqual("user", later[-1]["role"])
+        self.assertTrue(later[-1]["content"].startswith("Time left in this step"))
+        self.assertEqual("final answer", result[3]["content"])
+        self.assertEqual(2, len(ledger.requests))
+
+    def test_requests_that_fit_are_sent_verbatim(self):
+        original, ledger, gateway, events, route = self.prepare(
+            2, 10 ** 9, [tool_round("c1"), final_round()])
+        self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual(2, len(gateway.calls))
+        first = gateway.calls[0]["messages"]
+        later = gateway.calls[1]["messages"]
+        self.assertEqual(first, later[:len(first)])
+        self.assertEqual(len(first) + 3, len(later))
+        for call in gateway.calls:
+            self.assertEqual(original[0], call["messages"][0])
+        self.assertEqual(2, len(ledger.settled))
+        self.assertEqual(256, ledger.requests[0]["output"])
+
+    def test_request_admission_refusal_opens_no_request(self):
+        original, ledger, gateway, events, route = self.prepare(1, 10 ** 9, [final_round()])
+        with self.assertRaises(Refused):
+            self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual([], ledger.requests)
+        self.assertEqual([], gateway.calls)
+
+    def test_tool_results_are_recorded_under_their_producing_request(self):
+        original, ledger, gateway, events, route = self.prepare(
+            2, 10 ** 9, [tool_round("c1"), final_round()])
+        self.start_step(original, ledger, gateway, events, route)
+        results = [e for e in events if e["event"] == "tool.result"]
+        self.assertEqual(1, len(results))
+        self.assertEqual(gateway.calls[0]["request"], results[0]["request"])
+        self.assertEqual("c1", results[0]["tool_call_id"])
+        tools = [m for m in gateway.calls[1]["messages"] if m.get("role") == "tool"]
+        self.assertEqual(1, len(tools))
+        self.assertEqual(results[0]["body"], json.loads(tools[0]["content"]))
+
+    def test_over_threshold_research_is_compacted_before_the_request(self):
+        body = {"command": "echo sofa-guard-probe", "exit_status": 0,
+                "output": "sofa-guard-probe\n"}
+        with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
+            original, ledger, gateway, events, route = self.prepare(
+                4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            self.start_step(original, ledger, gateway, events, route)
+            context = ledger.requests[1]["bound"] + 256 + 100
+        with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
+            original, ledger, gateway, events, route = self.prepare(
+                4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual(4, len(gateway.calls))
+        for request in ledger.requests:
+            self.assertLessEqual(request["bound"] + 256, context)
+        later = gateway.calls[2]["messages"]
+        self.assertEqual(original[0], later[0])
+        assistant = [m for m in later
+                     if m.get("role") == "assistant" and m.get("tool_calls")]
+        self.assertEqual(1, len(assistant))
+        self.assertEqual("c2", assistant[0]["tool_calls"][0]["id"])
+        tools = [m for m in later if m.get("role") == "tool"]
+        self.assertEqual(["c2"], [m["tool_call_id"] for m in tools])
+        self.assertTrue(later[-1]["content"].startswith("Time left in this step"))
+        blurb = [m for m in later if m.get("role") == "user"
+                 and m["content"].startswith("Compacted earlier research:")]
+        self.assertEqual(1, len(blurb))
+        result = [e for e in events
+                  if e["event"] == "tool.result" and e["tool_call_id"] == "c1"][0]
+        self.assertIn("inspect_source", blurb[0]["content"])
+        self.assertIn("echo sofa-guard-probe", blurb[0]["content"])
+        self.assertIn("exit_status=0", blurb[0]["content"])
+        self.assertIn("sofa-guard-probe", blurb[0]["content"])
+        self.assertIn(result["request"], blurb[0]["content"])
+
+    def test_post_compaction_over_threshold_refuses_before_the_next_request(self):
+        small = {"command": "echo small", "exit_status": 0, "output": "small"}
+        huge = {"command": "echo huge", "exit_status": 0, "output": "x" * 20000}
+        with mock.patch("sofa.research.inspect", side_effect=[(small, False)] * 3):
+            original, ledger, gateway, events, route = self.prepare(
+                4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            self.start_step(original, ledger, gateway, events, route)
+            context = ledger.requests[1]["bound"] + 256 + 100
+        with mock.patch("sofa.research.inspect", side_effect=[(small, False), (huge, False)]):
+            original, ledger, gateway, events, route = self.prepare(
+                4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            with self.assertRaisesRegex(Refused, "context threshold reached"):
+                self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual(2, len(gateway.calls))
+        self.assertEqual(2, len(ledger.requests))
+
+    def test_protected_prompt_over_threshold_refuses_before_request(self):
+        original, ledger, gateway, events, route = self.prepare(2, 100, [final_round()])
+        original[0]["content"] = "x" * 10000
+        with self.assertRaisesRegex(Refused, "context threshold reached"):
+            self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual([], ledger.requests)
+        self.assertEqual([], gateway.calls)
+
+    def test_compaction_keeps_the_research_instructions(self):
+        body = {"command": "echo sofa-guard-probe", "exit_status": 0,
+                "output": "sofa-guard-probe\n"}
+        with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
+            original, ledger, gateway, events, route = self.prepare(
+                4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            self.start_step(original, ledger, gateway, events, route)
+            context = ledger.requests[1]["bound"] + 256 + 100
+        with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
+            original, ledger, gateway, events, route = self.prepare(
+                4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            self.start_step(original, ledger, gateway, events, route)
+        self.assertTrue(any(m["content"].startswith("Compacted earlier research:")
+                            for call in gateway.calls[2:] for m in call["messages"]))
+        for call in gateway.calls[2:]:
+            instructions = [m for m in call["messages"] if m.get("role") == "user"
+                            and m["content"].startswith("Before answering, inspect the relevant source")]
+            self.assertEqual(1, len(instructions))
+
+    def test_repeated_compaction_carries_earlier_rounds_forward(self):
+        messages = [{"role": "user", "content": "grade this work item"},
+                    {"role": "user", "content": "Before answering, inspect the relevant source"}]
+        for cid in ("c1", "c2", "c3"):
+            messages.append({"role": "assistant", "content": "", "tool_calls": [
+                {"id": cid, "type": "function",
+                 "function": {"name": "inspect_source", "arguments": json.dumps({"command": "echo " + cid})}}]})
+            messages.append({"role": "tool", "tool_call_id": cid,
+                             "content": json.dumps({"command": "echo " + cid, "exit_status": 0,
+                                                    "output": cid})})
+        messages.append({"role": "user", "content": "Time left in this step: 100 seconds. "})
+        requests = {"c1": "req-0", "c2": "req-1", "c3": "req-2", "c4": "req-3"}
+        first = compact_research(messages, requests)
+        blurb = [m for m in first if m.get("role") == "user"
+                 and m["content"].startswith("Compacted earlier research:")]
+        self.assertEqual(1, len(blurb))
+        self.assertIn("req-0", blurb[0]["content"])
+        self.assertIn("req-1", blurb[0]["content"])
+        later = [*first,
+                 {"role": "assistant", "content": "", "tool_calls": [
+                     {"id": "c4", "type": "function",
+                      "function": {"name": "inspect_source", "arguments": json.dumps({"command": "echo c4"})}}]},
+                 {"role": "tool", "tool_call_id": "c4",
+                  "content": json.dumps({"command": "echo c4", "exit_status": 0, "output": "c4"})},
+                 {"role": "user", "content": "Time left in this step: 90 seconds. "}]
+        second = compact_research(later, requests)
+        blurb2 = [m for m in second if m.get("role") == "user"
+                  and m["content"].startswith("Compacted earlier research:")]
+        self.assertEqual(1, len(blurb2))
+        self.assertIn("req-0", blurb2[0]["content"])
+        self.assertIn("req-2", blurb2[0]["content"])
+        instructions = [m for m in second if m.get("role") == "user"
+                        and m["content"].startswith("Before answering")]
+        self.assertEqual(1, len(instructions))
