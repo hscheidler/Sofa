@@ -21,6 +21,11 @@ from diwan import Refused, classifier_pin, zero_rate
 
 HEARTBEAT_SECONDS = 15
 
+# Tool-call markup a model may leak into its final text instead of using the structured tool_calls field: the
+# Claude-style <tool_call>/<invoke> wrappers and DeepSeek's native <|DSML|...|...> markers (whose bars are
+# sometimes the fullwidth U+FF5C). Detected so a leaked call is named for what it is, never executed.
+TOOL_MARKUP = re.compile(r"<[|\uff5c]\s*DSML|<tool_call|<tool_invoke|<invoke\b|<function=")
+
 
 class NotDispatched(RuntimeError):
     """A trusted adapter proved no inference took place. Only this permits fallback."""
@@ -200,6 +205,28 @@ def research_margin(longest_round):
     return max(180, 4 * longest_round + 30)
 
 
+# A research step's final-answer reserve when the binding declares none: at least this many seconds, at most
+# the ceiling, and at most half the step, so a slow round never leaves the model no time to write the answer.
+FINAL_RESERVE_FLOOR = 60
+FINAL_RESERVE_CEILING = 240
+
+
+def research_reserve(final_reserve, budget):
+    """The final-answer reserve for a research step.
+
+    The binding's declared reserve when it is positive. Otherwise a fraction of the step (a stale or bare init
+    writes 0): with no reserve the research loop never tells the model to stop researching and never keeps time
+    for the final answer, so a slow round runs into the deadline and the step is killed with every round's
+    evidence discarded. A step too short to fit one research margin *and* the reserve keeps its declared value —
+    forcing a reserve there would stop the very research the step exists for."""
+    if final_reserve > 0:
+        return final_reserve
+    candidate = min(FINAL_RESERVE_CEILING, max(FINAL_RESERVE_FLOOR, budget // 2))
+    if candidate + research_margin(0) >= budget:
+        return final_reserve
+    return candidate
+
+
 def _tool_result_body(result):
     if result is None:
         return {}
@@ -259,15 +286,29 @@ def _user_text(message):
     return content if isinstance(content, str) else ""
 
 
+def _assistant_turn(message):
+    """The assistant turn to carry into the next request: role, content and tool_calls only.
+
+    A provider's reasoning is an output-only field, not part of the conversation to resend. Keeping it (DeepSeek
+    returns a large `reasoning_content`, often 10+ KB per round) bloated every research request and is what pushed
+    a long step past the route window until compaction could not fit it.
+    """
+    turn = {"role": "assistant", "content": message.get("content")}
+    if message.get("tool_calls") is not None:
+        turn["tool_calls"] = message["tool_calls"]
+    return turn
+
+
 def compact_research(messages, tool_requests, limit=400):
     """Replace completed research rounds with one cumulative user blurb.
 
-    Keeps the caller's first message, the standing research instructions, the
-    latest timing message and the latest tool-call round with its results, so the
-    model keeps the tool-usage and tool-output-is-data guidance and can continue
-    from evidence it just obtained. Lines carried by an earlier blurb are kept,
-    so repeated compactions accumulate rather than slide. Returns messages
-    unchanged when no completed round exists.
+    Every message the caller supplied — the system prompt, the skill and above all the work item — and the
+    standing research instructions are kept verbatim, followed by one cumulative blurb of the summarised
+    rounds, the latest tool-call round with its results and the latest timing message. Keeping the work item
+    matters: an earlier version kept only the caller's first message, so a long research run dropped the item
+    it was answering about and the model replied that the item was missing. Lines carried by an earlier blurb
+    are kept, so repeated compactions accumulate rather than slide. Returns messages unchanged when no
+    completed round exists.
     """
     latest_round = None
     for i in range(len(messages) - 1, 0, -1):
@@ -278,18 +319,23 @@ def compact_research(messages, tool_requests, limit=400):
     if latest_round is None:
         return messages
     latest_ids = {call.get("id") for call in messages[latest_round]["tool_calls"] if isinstance(call, dict)}
-    kept = {0, latest_round}
+    # The caller's messages end at the research instructions, which _completion appends right after them; keep
+    # that whole head so the work item survives every compaction.
+    entry = next((i for i in range(1, len(messages))
+                  if _user_text(messages[i]).startswith(RESEARCH_INSTRUCTIONS)), None)
+    head = list(range(0, entry + 1)) if entry is not None else [0]
+    trailing = {latest_round}
     for i in range(latest_round + 1, len(messages)):
         message = messages[i]
         if message.get("role") == "tool" and message.get("tool_call_id") in latest_ids:
-            kept.add(i)
+            trailing.add(i)
+        elif message.get("role") == "user" and not _user_text(message).startswith("Time left in this step"):
+            # A corrective re-ask ("your last reply was rejected …") must reach the next request too.
+            trailing.add(i)
     for i in range(len(messages) - 1, 0, -1):
         if _user_text(messages[i]).startswith("Time left in this step"):
-            kept.add(i)
+            trailing.add(i)
             break
-    for i in range(1, len(messages)):
-        if _user_text(messages[i]).startswith(RESEARCH_INSTRUCTIONS):
-            kept.add(i)
     lines = []
     for i in range(1, latest_round):
         message = messages[i]
@@ -306,8 +352,9 @@ def compact_research(messages, tool_requests, limit=400):
             lines.append(_tool_summary(call, result, tool_requests.get(cid, "unknown"), limit))
     if not lines:
         return messages
-    compacted = [messages[0], {"role": "user", "content": COMPACTED_HEADER + "\n" + "\n".join(lines)}]
-    compacted.extend(messages[i] for i in range(1, len(messages)) if i in kept)
+    compacted = [messages[i] for i in head]
+    compacted.append({"role": "user", "content": COMPACTED_HEADER + "\n" + "\n".join(lines)})
+    compacted.extend(messages[i] for i in range(1, len(messages)) if i in trailing)
     return compacted
 
 
@@ -330,12 +377,120 @@ def _drop_oldest_blurb_line(messages):
     return None
 
 
+def _shrink_latest_round(messages, limit=2048):
+    """Cut the retained round's tool results down to `limit` bytes each so the request fits the route.
+
+    Keeping the work item and the latest round are both deliberate; when the round's own evidence is what
+    pushes the request past the route window, keep the round and its structure but truncate the oversized
+    result text (with a marker) rather than dropping the item or sending an over-window request. Returns a new
+    list, or None when no retained tool result was oversized.
+    """
+    latest = None
+    for i in range(len(messages) - 1, 0, -1):
+        message = messages[i]
+        if message.get("role") == "assistant" and message.get("tool_calls"):
+            latest = i
+            break
+    if latest is None:
+        return None
+    ids = {call.get("id") for call in messages[latest]["tool_calls"] if isinstance(call, dict)}
+    changed = False
+    out = list(messages)
+    for j in range(latest + 1, len(out)):
+        message = out[j]
+        content = message.get("content")
+        if (message.get("role") != "tool" or message.get("tool_call_id") not in ids
+                or not isinstance(content, str) or len(content) <= limit):
+            continue
+        try:
+            value = json.loads(content)
+        except ValueError:
+            value = None
+        if isinstance(value, dict) and isinstance(value.get("output"), str):
+            out[j] = {**message, "content": json.dumps({**value, "output": value["output"][:limit],
+                                                        "truncated": True})}
+        else:
+            out[j] = {**message, "content": content[:limit] + "\n…[result truncated to fit the route context]"}
+        changed = True
+    return out if changed else None
+
+
+def _shape(schema):
+    """A compact 'key: type' rendering of a step's final-answer schema, for a corrective re-ask."""
+    parts = []
+    for key in schema.get("required", ()):
+        spec = (schema.get("properties") or {}).get(key) or {}
+        kind = spec.get("type")
+        if kind == "object":
+            inner = ", ".join("%s: %s" % (k, (v or {}).get("type") or "?" )
+                              for k, v in (spec.get("properties") or {}).items())
+            parts.append("%s: {%s}" % (key, inner))
+        elif kind == "array":
+            items = spec.get("items") or {}
+            if items.get("type") == "object":
+                inner = ", ".join("%s: %s" % (k, (v or {}).get("type") or "?")
+                                  for k, v in (items.get("properties") or {}).items())
+                parts.append("%s: array of {%s}" % (key, inner))
+            else:
+                parts.append("%s: array" % key)
+        else:
+            parts.append("%s: %s" % (key, kind or "?"))
+    return "; ".join(parts)
+
+
+def answer_problem(content, schema):
+    """A corrective message when a step's final answer is a leaked tool call or lacks the step's shape.
+
+    On the final-answer turn the reply must be one JSON object with the step's keys and the right value types.
+    A leaked tool call, prose, a wrong-shaped object or a wrong-typed value is a formatting slip the model can
+    fix from the same research context, so name what is wrong and ask again instead of failing the step."""
+    if not isinstance(content, str):
+        return None
+    if TOOL_MARKUP.search(content):
+        return ("Your last reply put a tool call in plain text; it was NOT executed and is not the answer. Do not "
+                "write tool-call markup. Return the final result now as one JSON object, or call inspect_source "
+                "through the structured tool interface.")
+    if not schema:
+        return None
+    expected = _shape(schema)
+    fenced = re.fullmatch(r"\s*```(?:json)?[ \t]*\n(.*?)\n[ \t]*```\s*", content, re.DOTALL)
+    try:
+        value = json.loads(fenced[1] if fenced else content, strict=False)
+    except ValueError:
+        return ("Your last reply was not one JSON object. Return the final result again as a single JSON object "
+                "with exactly these keys and types: " + expected + ".")
+    if not isinstance(value, dict):
+        return ("Your last reply was not a JSON object. Return the final result again as a single JSON object with "
+                "exactly these keys and types: " + expected + ".")
+    required = list(schema.get("required", ()))
+    missing = [key for key in required if key not in value]
+    if missing:
+        return ("Your last reply is missing these required keys: " + ", ".join(missing)
+                + ". Return the whole final result again as one JSON object with exactly these keys and types: "
+                + expected + ".")
+    kinds = {"string": str, "object": dict, "array": list, "boolean": bool}
+    wrong = []
+    for key in required:
+        want = kinds.get(((schema.get("properties") or {}).get(key) or {}).get("type"))
+        if want is not None and not isinstance(value[key], want):
+            wrong.append(key)
+    if wrong:
+        return ("Your last reply has the wrong value type for: " + ", ".join(wrong)
+                + ". Return the whole final result again as one JSON object with exactly these keys and types: "
+                + expected + ".")
+    return None
+
+
 def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0,
-                tracker=None, memory=None):
+                tracker=None, memory=None, schema=None, validate=None):
     from .research import INSPECT, MEMORY, SEARCH, inspect, memory_call, search
     tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memory is not None else [])]
     researching = source is not None
+    corrective_left = 2   # re-ask a leaked tool call or a wrong-shaped/typed final answer before failing
     if researching:
+        # A research step must keep a window to write the final answer; floor a binding that declares none.
+        budget = max(0, deadline - time.monotonic())
+        final_reserve = research_reserve(final_reserve, budget)
         row = ledger.get(run)
         pin = json.loads(row["pin"])
         # Research (tool-calling) rounds are allowed on a free local route or a fully metered route whose
@@ -350,6 +505,8 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             "Before answering, inspect the relevant source and tests with the inspect_source function. "
             "/source is already a checkout of the work item's revision, so files there are as the item saw them, "
             "and read-only git commands (log, blame, show, grep, ls-files) work there for history. "
+            "The checkout's HEAD is only the repository's latest commit, not the work item: never infer which "
+            "item you are doing from the commit log — it is the item described in this message. "
             "When the item names its own sofa/task-* branch, that branch is available as origin/<branch>: diff it "
             "against the revision (git diff origin/<branch>) to see exactly what the branch changed. "
             + ("The issue tracker is not in /source: use the search_issues function to look for other open issues "
@@ -391,6 +548,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
         threshold = route.get("context_tokens")
         if (source is not None and isinstance(threshold, (int, float)) and not isinstance(threshold, bool)
                 and bound + (output or 0) > threshold):
+            before, before_count = bound, len(messages)
             messages = compact_research(messages, tool_requests)
             while True:
                 bound = sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64
@@ -399,9 +557,18 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
                 if bound + (output or 0) <= threshold:
                     break
                 trimmed = _drop_oldest_blurb_line(messages)
-                if trimmed is None:
+                if trimmed is not None:
+                    messages = trimmed
+                    continue
+                shrunk = _shrink_latest_round(messages)
+                if shrunk is None:
                     raise Refused("context threshold reached")
-                messages = trimmed
+                messages = shrunk
+            if record:
+                # Compaction stays inside the run it serves: the step settles the same ledger run, and the
+                # repeated-waste report keys on failed runs only, so a compacted run is never called waste.
+                record("context.compacted", run=run, before=before, after=bound,
+                       dropped=max(0, before_count - len(messages)))
         request = ledger.begin_request(run, route, bound, output)
         try:
             receipt, actual, tin, tout, choices = gateway.infer(
@@ -424,6 +591,21 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
         if not researching:
             if choice.get("finish_reason") != "stop":
                 raise Refused("provider did not return a single complete response")
+            content = choice["message"].get("content")
+            # A leaked tool call, a wrong-shaped object or a rejected field is a formatting slip the model can fix
+            # from the same research context: name it and ask again rather than fail the step.
+            corrective = answer_problem(content, schema) if corrective_left else None
+            if corrective is None and corrective_left and validate is not None and isinstance(content, str):
+                # The step's own validator catches what the shape check cannot (a nested enum, a blank field):
+                # run it here, in the research context, so the re-ask does not lose the gathered evidence.
+                try:
+                    validate(content)
+                except ValueError as exc:
+                    corrective = f"Your last reply was rejected: {exc}. Return the whole answer again."
+            if corrective:
+                corrective_left -= 1
+                messages = [*messages, {"role": "user", "content": corrective}]
+                continue
             return request, tin, tout, choice["message"]
         research_left -= 1
         msg = choice["message"]
@@ -432,7 +614,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
                 or not isinstance(calls, list) or not 1 <= len(calls) <= 8):
             raise Refused("classification research requires structured inspect_source tool_calls; "
                           "no command from assistant text was executed. Check the model's tool-call template.")
-        messages = [*messages, msg]
+        messages = [*messages, _assistant_turn(msg)]
         for call in calls:
             cid = call.get("id")
             if not isinstance(cid, str) or not cid or cid in seen or call.get("type") != "function":
@@ -461,7 +643,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
 
 @contextmanager
 def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None, deadline=None, final_reserve=0,
-           tracker=None, memory=None):
+           tracker=None, memory=None, schema=None, validate=None):
     """Accept one OpenCode POST. Meter every upstream completion, including research and invalid outputs."""
     path = "/" + secrets.token_hex(32) + "/v1"
     state = {"used": False, "charged": False, "error": None}
@@ -532,7 +714,8 @@ def bridge(ledger, run, route, model, gateway, cap, *, record=None, source=None,
                     beat.start()
                 try:
                     request, tin, tout, reply = _completion(ledger, run, route, gateway, messages, output,
-                                                           source, record, state, deadline, final_reserve, tracker, memory)
+                                                           source, record, state, deadline, final_reserve, tracker,
+                                                           memory, schema, validate)
                 finally:
                     quiet.set()
                     if beat is not None:

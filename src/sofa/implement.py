@@ -20,13 +20,13 @@ from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
 from .delivery import check_verification
-from .gateway import NotDispatched, local_json
+from .gateway import NotDispatched, answer_problem, local_json
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
 from .project import serving
 from .project_config import DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow
-from .runner import bundle_for_step, reserve_classes, result
+from .runner import answer_schema, bundle_for_step, reserve_classes, result
 
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
@@ -149,6 +149,42 @@ def touchpoint_path(raw):
     return value.split(":", 1)[0].removeprefix("./").rstrip("/")
 
 
+CITATION_MAX = 40
+# A cited path is a token carrying a file extension and, where the criterion names one, its :line or :start-end
+# suffix. The suffix is captured here and cut by touchpoint_path, so a citation and a touchpoint that name the
+# same file resolve to the same {path: text} key.
+CITATION = re.compile(r"[A-Za-z0-9_./-]+\.(?:py|yaml|yml|md|json|toml|ini|cfg|txt|sql|sh|html|css|js)"
+                      r"(?::\d+(?:-\d+)?)?")
+
+
+def citation_paths(m):
+    """The file paths the done criteria and the design cite, sorted and bounded to 40.
+
+    A criterion's artifact often names a file that is no touchpoint (``src/sofa/decisions.py:27-37``); the
+    verifier cannot judge that criterion without the body (implement.py:774-775). The ``:line`` or
+    ``:start-end`` suffix is stripped with ``touchpoint_path`` so it never becomes part of the ``{path: text}``
+    key, a citation that climbs out of the tree or lives under ``.git`` is dropped rather than read, and the
+    set is capped and sorted so the same task always assembles the same context.
+    """
+    texts = [c.get(key) for c in m.get("done_criteria") or [] if isinstance(c, dict)
+             for key in ("artifact", "check", "expected")]
+    design = m.get("design")
+    if isinstance(design, str):
+        texts.append(design)
+    elif isinstance(design, dict):
+        texts += [v for v in design.values() if isinstance(v, str)]
+    found = set()
+    for value in texts:
+        if not isinstance(value, str):
+            continue
+        for token in CITATION.findall(value):
+            path = touchpoint_path(token)
+            parts = PurePosixPath(path).parts
+            if path and ".." not in parts and ".git" not in parts and not PurePosixPath(path).is_absolute():
+                found.add(path)
+    return sorted(found)[:CITATION_MAX]
+
+
 def line_excerpt(content, raw, limit=20):
     """A numbered excerpt of the lines a ``path:start-end`` touchpoint names. A mutation declaration must
     reproduce its preimage byte-for-byte, so echoing the declared lines back (whitespace included) lets the
@@ -254,19 +290,30 @@ def output_cap(route, m):
     return route["max_output_tokens"]
 
 
-def reproduction_verdict(new_cases, report):
+def reproduction_verdict(new_cases, report, edited_paths=()):
     """Judge one reproduction attempt from the executed checks: a trustworthy reproduction fails on the test
     that was just added. A test the runner never collected, or a suite that went red somewhere else, proves
-    nothing about the reported defect."""
+    nothing about the reported defect.
+
+    The new case is matched by name, and also by the module the edit added a test to: unittest reports a module
+    that does not import cleanly in the exploration pass as a ``_FailedTest`` placeholder, whose id carries the
+    module but not the case, so an exact name match would miss a real reproduction. The baseline was green
+    before the edit, so a red suite after adding a test to one of the edited modules is that test failing."""
     unit = next((c for c in report.get("checks", []) if str(c.get("name", "")).startswith("unit")), {})
     failures = set(unit.get("failures") or [])
     names = {str(case).split(".")[-1] for case in new_cases}
+    modules = {str(p)[:-3].replace("/", ".") for p in edited_paths if str(p).endswith(".py")}
+    added = [str(case) for case in new_cases if any(str(case).endswith(m) for m in modules)]
     if not new_cases:
         return "uncollected", "the test is not collected by the project's unittest runner"
-    if not report.get("passed") and not failures & names:
-        return "wrong-failure", "the checks are red but not on the new test"
     if failures & names:
         return "reproduced", "the new test fails: " + ", ".join(sorted(failures & names))
+    if not report.get("passed") and added and failures:
+        return "reproduced", "the added test module fails: " + ", ".join(sorted(failures)[:6])
+    if not report.get("passed"):
+        seen = ", ".join(sorted(new_cases))[:300] or "nothing"
+        red = ", ".join(sorted(failures)[:6]) or "nothing"
+        return "wrong-failure", f"the checks are red but not on the new test; inspected {seen}; failing {red}"
     return "green", "the new test passes on the current revision"
 
 
@@ -403,7 +450,8 @@ class Worker:
                                             self.op.get("verifier_output_usd_per_token", 0)))
         budget = classes[band["budget_class"]]
         pin = dict(item=task["id"], family=task["id"], step=step, process=process, routes=[route],
-                   tokens=budget["tokens"], iterations=band["max_iterations"], reserve_usd=budget["usd"],
+                   tokens=budget["tokens"], iterations=band["max_iterations"], allowance=1,
+                   reserve_usd=budget["usd"],
                    claim_actor=ACTOR, base=context.get("base"), priority=task["priority"],
                    perspective=perspective, step_log=str(self.path))
         run = self.ledger.admit([pin])
@@ -419,20 +467,56 @@ class Worker:
         messages = [{"role": "system", "content": SYSTEM}, {
             "role": "user", "content": bundle["prompt"] + "\nRevision-bound inputs:\n" + encode(context)}]
         bound = sum(len(m["content"].encode()) + 64 for m in messages) + 64
+        schema = answer_schema(bundle)
+        # A delivery turn's load-bearing keys are the step's own (edits, verdicts, guards, criteria) — the
+        # projection reads them — while the shared report blocks are tolerated missing (see _delivery_result).
+        # Require the step keys, so a reply that drops one is named and re-asked instead of crashing the
+        # projection with a KeyError.
+        own = list(STEP_KEYS.get(step, []))
+        if own:
+            schema = {**schema, "properties": {**schema.get("properties", {}), **{k: {} for k in own}},
+                      "required": own}
+        corrective_left = 1
         request = None
         try:
-            request = self.ledger.begin_request(run, route, bound, cap)
-            self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
-            receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
-            self.ledger.settle(request, receipt, actual, tin, tout)
-            need(isinstance(choices, list) and len(choices) == 1, "provider did not return a single complete response")
-            choice = choices[0]
-            need(choice.get("finish_reason") == "stop", "provider did not finish the answer (truncated or filtered)")
-            reply = choice.get("message") or {}
-            need(reply.get("role") == "assistant" and isinstance(reply.get("content"), str)
-                 and not reply.get("tool_calls") and not reply.get("function_call"),
-                 "provider did not return plain assistant text")
-            output = result(reply["content"], bundle)
+            while True:
+                request = self.ledger.begin_request(run, route, bound, cap)
+                self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
+                receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
+                self.ledger.settle(request, receipt, actual, tin, tout)
+                need(isinstance(choices, list) and len(choices) == 1,
+                     "provider did not return a single complete response")
+                choice = choices[0]
+                need(choice.get("finish_reason") == "stop",
+                     "provider did not finish the answer (truncated or filtered)")
+                reply = choice.get("message") or {}
+                text = reply.get("content") if reply.get("role") == "assistant" else None
+                # A leaked tool call, a wrong-shaped object, a rejected field, or an intermittent empty reply is a
+                # formatting slip the model can fix from the same context: name it and ask again once, rather than
+                # failing the step and parking.
+                if not isinstance(text, str) or reply.get("tool_calls") or reply.get("function_call"):
+                    content = text if isinstance(text, str) else ""
+                    problem = answer_problem("", schema) or "Return the whole answer again as one JSON object."
+                else:
+                    content = text
+                    problem = answer_problem(content, schema)
+                if problem is None:
+                    try:
+                        output = result(content, bundle)
+                    except ValueError as exc:
+                        problem = f"Your last reply was rejected: {exc}. Return the whole answer again."
+                # Every reply — including the one a re-ask produced — must satisfy the step's contract. A slip
+                # gets one re-ask; a slip that survives it fails cleanly here rather than crashing the projection
+                # later (which is how a dropped `criteria` used to surface as a KeyError).
+                if problem:
+                    if not corrective_left:
+                        raise Refused(problem)
+                    corrective_left -= 1
+                    messages = [*messages, {"role": "assistant", "content": content},
+                                {"role": "user", "content": problem}]
+                    bound = sum(len(m["content"].encode()) + 64 for m in messages) + 64
+                    continue
+                break
         except NotDispatched as exc:
             if request is not None and self._pending(request):
                 self.ledger.not_sent(request)
@@ -564,9 +648,11 @@ class Worker:
         fails. A guard that stays green under the wrong change is not a sensor, so this runs deterministically
         here rather than being asserted by a model. Returns one record per guard.
 
-        A guard whose case was red before implementation (a to-be-implemented acceptance test) is skipped: it
-        is proven by the feature passing it, not by a mutation, and its mutation was declared against the
-        pre-implementation code that implement rewrites — so re-proving it here only reports a stale preimage."""
+        A guard whose case was red before implementation (a to-be-implemented acceptance test) declares its
+        mutation against the pre-implementation code that implement rewrote, so that mutation may no longer
+        apply; a mutation that does not apply is expected and skipped (the feature passing the case proves it). A
+        mutation that still applies is proven as usual — the guard must go red — and its machine-readable record
+        is owed even for a case that was red before, or a reviewer cannot tell the guard is a real sensor."""
         impl = m.get("impl") or {}
         guards = impl.get("guards") or []
         if not guards:
@@ -574,8 +660,15 @@ class Worker:
         pending = {str(case).split(".")[-1] for case in impl.get("pending_guard_cases") or []}
         commands = self.p["project_checks"][self.p["project"]]["commands"]
         unit = [c for c in commands if c.get("expect") == "full-unfiltered-suite-passed"] or commands[-1:]
-        return [self.prove_guard(tree, g, unit) for g in guards
-                if str(g.get("case") or "").split(".")[-1] not in pending]
+        proofs = []
+        for guard in guards:
+            proof = self.prove_guard(tree, guard, unit)
+            stale = (str(guard.get("case") or "").split(".")[-1] in pending
+                     and proof.get("proof") == "fail" and "did not apply" in str(proof.get("detail")))
+            if stale:
+                continue
+            proofs.append(proof)
+        return proofs
 
     def prove_guard(self, tree, guard, unit):
         import uuid
@@ -653,8 +746,11 @@ class Worker:
     def sources(self, tree, m):
         raw = set(m.get("touchpoints", [])) | set(m.get("source_paths", [])) | {
             g.get("path") for g in m.get("impl", {}).get("guards", []) if isinstance(g, dict) and g.get("path")}
+        # A cited criterion body joins the touchpoints, so a criterion naming a file outside the change's
+        # touchpoints is still judgeable; the citation set is capped at 40 and the walk is sorted, so the
+        # assembled context is deterministic.
         out = {}
-        for entry in raw:
+        for entry in sorted(raw | set(citation_paths(m)), key=str):
             path = self.normalize_touchpoint(entry)
             fp = tree / path
             if path and fp.is_file() and not fp.is_symlink():
@@ -1248,7 +1344,7 @@ class Worker:
         new_cases = sorted(set(self.test_inventory(tree)) - before_cases)
         after = self.run_checks(tree)
         impl["last_check"] = after
-        verdict, detail = reproduction_verdict(new_cases, after)
+        verdict, detail = reproduction_verdict(new_cases, after, [e.get("path") for e in edits])
         if verdict in ("uncollected", "wrong-failure"):
             return self.reproduce_problem(task, m, tree, before, run, output,
                                           detail + "; " + self.diagnostics(after))

@@ -1,0 +1,311 @@
+{
+  "schema": 1,
+  "id": "sofa-zik53d74o7aq6yy4",
+  "rev": 39,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-12T14:27:10Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "filed_by": "overnight-watch",
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "d07ab053f2abbfe748baa934a88ca35043876aac",
+        "entry_sha256": "d3a3cc5ac849736f036dfde241b6bea56ef94c86d33de4c848ea2126faa28d8d"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "requirements.md:374 alarm contract: severity, configurable channels, silence, auto-issue.\nrequirements.md:187 stall alarm trigger.\nrequirements.md:489 deadline alarm trigger.\nrequirements.md:490 budget-zero alarm trigger.\ncustom process.mvp.yaml:335 alarm: budget-exhausted already configured.\ncustom config/skills/process/README.md:157 Gap G6: empty queue not alarm in this build.\ncustom docs/design/requirements.md:231 alarms feed internal intake.\ncustom src/diwan/__init__.py:269 Ledger.event(db, \"alarm\", reason) only on pause.\ncustom src/sofa/controller.py:938 queue.idle reason \"no eligible issue\", nothing else.\ncustom src/sofa/runner.py:427 ledger.pause(\"budget-exhausted\") pause only.\ncustom src/sofa/gateway.py:270 same pause, no alarm delivery.\ncustom grep notify src/sofa: status notify for clients (controller.py:995), not alarm channels.\ncustom grep alarm tests/sofa: recovery_conformance.py:35 signal.alarm timer, unrelated.\ncustom grep alarm src/sofa: absent; no severity records, notifier, silencing.\ncustom grep alarm docs/config: only design requirement text.\nReporter observation: overnight blockage behind forge credential task; not verifiable from source.",
+      "step_runs": [
+        "9f82b4dfdd1b40479da8801fcdcd5f74",
+        "04205a6e1e5940458dbd8e8734137255",
+        "eda64087940d4c049060aa52a41b6db8",
+        "5641396edb2b4dda8eddebf1ae0f96bf",
+        "262b35a2c5354fe3bab98e79e40a98bd",
+        "99267603751c4e10a632d40481c991f2",
+        "b20c81c9fdc449059252351b97c686b5",
+        "3711079e81414321b47cb22a3cf66284"
+      ],
+      "last_step_run": "94748f5046494e0e844a2f6b20457c19",
+      "process_version": "8ce5b5cafab33563ba9204cb7bea3c17514d3634f3afaa915019f1b4a04d2d91",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. Alarm subsystem absent in source: grep alarm src/sofa returns none; only src/diwan/__init__.py:269 Ledger.event(\"alarm\") on pause, tests/sofa/recovery_conformance.py:35 signal.alarm timer. Requirement docs/design/requirements.md:374,187,489,490,231 define alarms unimplemented. Candidates rejected: sofa-dh4ktp5errzwjqdy budget ledger sizing at init \u2014 adjacent to budget-zero alarm, different root and fix; sofa-qr4wly2ib2sjzw63 dashboard \u2014 read-only UI, no alarms; sofa-n5nedv3sm6ddlu6l merge conflict route; other 8 orphaned-branch reconciliation items unrelated.",
+        "compared": [
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-z3jmvabws5to4qsi"
+        ]
+      },
+      "problem": "Factory reports healthy idle while runnable work is blocked; no signal reaches anyone.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Problem is in project scope. Requirements require alarms directly. Requirements 187/489/490 define stall, deadline and budget-zero triggers. Requirement 374 defines severity, channels, silence and auto-issue. Budget alarm already bound in build config. Build narrows one case only: empty ready queue is not an alarm. Item asks alarm on blocked runnable work, which requirement 187 explicitly requires. Workbench/chat/e-mail delivery and silencing exceed M1 surfaces. That is a design narrowing, not a scope change. No product-owner scope decision needed."
+      },
+      "design": "Add one seam src/sofa/alarm.py. `raise_alarm(store, *, kind, severity, key, summary, source, details=None)` builds dedupe_key=kind+'\\0'+key. Severity tuple ALARM_SEVERITY=(critical, major, minor, trivial) ordered as process severity scale; record carries value verbatim (docs/design/requirements.md:374). Record lives in the alarm issue itself: metadata.sofa.alarm {schema_version, kind, severity, key, dedupe_key, silenced_until, occurrences, first_seen, last_seen, channels:{delivered:[], configured_undelivered:[]}}, plus metadata.sofa.source {path:'internal', revision, entry_sha256} so intake trusts it (src/sofa/project.py:68-76 shape, src/sofa/intake.py). Auto-issue: store.create(title='[alarm] <kind>: <summary>', issue_type='chore', labels=['sofa:q-internal-issues','sofa:alarm'], priority from severity, metadata=...) \u2014 same labels/trust shape project.file_issue writes (src/sofa/project.py:71-74), without a git subprocess so the controller loop can call it. Dedupe: search open records with label sofa:alarm whose metadata dedupe_key matches; if found, update occurrences/last_seen and do not create a second issue. Silence: silenced_until future -> activity('alarm.silenced'), record still written, no issue and no duplicate while silenced. Delivery: M1 sinks are the alarm issue and activity('alarm.raised', severity, kind, issue, silenced, channels). Channels named in a new config/process/process.sofa.yaml `alarms:` section (channels list, silence default) are echoed as configured but not delivered; the event names exactly which were delivered so the record does not lie. Trigger calls, all through this seam: (a) src/sofa/controller.py:938 queue.idle becomes queue.stalled when ready() is nonempty for any refill queue of ready-for-implementation (config/process/process.sofa.yaml:95-99) and no issue is claimable; alarm kind 'stall'; when nothing is runnable keep queue.idle and raise none (config/skills/process/README.md:157 Gap G6). (b) src/sofa/controller.py:836-839 provider_budget()<=0 raises kind 'budget-zero' once per blocked episode (self.budget_blocked guard already exists). (c) src/sofa/runner.py:427 and src/sofa/gateway.py:270 ledger pause('budget-exhausted'/'gateway budget-exhausted') map to the same kind via a shared reason set. (d) missed deadline: compare last issue.claimed/step.started timestamp against duration(stall_timeout) (src/sofa/runner.py:157 already passes stall_seconds) while runnable work waits; alarm kind 'deadline'. Rejected alternative: a separate notifier service with its own queue and schema. Rejected because the project has a trusted internal-issue intake, a Store seam (src/sofa/storage.py:58) and an activity stream (src/sofa/activity.py:23) that already deliver to the operator, and a second durable store adds a migration the change does not need. Boundaries: Store/ottoman format unchanged (no migration; metadata.sofa.alarm is additive and deletable). ready()/claim_ready semantics unchanged. queue.idle event text unchanged for genuinely empty queues. Per-model daily free-budget exhaustion (src/sofa/controller.py:745) stays model.budget_exhausted and does NOT raise budget-zero: it is a route deferral, not factory budget zero, and it self-heals at UTC midnight. Unreadable provider budget (provider_budget() None, src/sofa/controller.py:696-703) raises nothing. stall_timeout unset (config/operator.example.yaml:37 null) disables stall/deadline alarms; that is documented, not silent guessing. Public surface: new module only; controller gains one helper and two call sites; gateway/runner reason mapping only.",
+      "assessment": {
+        "basis": "grep alarm src/sofa none. Only tests/sofa/recovery_conformance.py:35 signal.alarm timer, unrelated. requirements.md:374 alarm contract confirmed. 187 stall. 489 deadline. 490 budget-zero. controller.py:938 queue.idle confirmed. controller.py:838 budget.exhausted. controller.py:745 model.budget_exhausted. gateway.py:270 pause. runner.py:427 pause. operator.py:12 stall_timeout. activity.py:23 activity(). project.py file_issue source check. storage.py:58 create, 106 ready. process.mvp.yaml:335 alarm:budget-exhausted. README.md:157 Gap G6. Reporter overnight observation reported-only, not verifiable.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Stall/budget-zero/deadline frequency unmeasured. Reporter overnight blockage reported-only. Check: reproduce stall with runnable work blocked, measure trigger rate.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch. Delete src/sofa/alarm.py. Remove controller/gateway/runner call sites. Drop alarm records/issues from store. sqlite metadata.sofa.alarm field compatible. No migration needed.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Alarm capability per requirements.md:374/187/489/490. Severity record. Configurable channels. Silence. Auto-issue re-enters stalled work into intake."
+      },
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/alarm.py; tests/sofa/test_alarm.py",
+          "check": "new tests/sofa/test_alarm.py::test_raise_creates_severity_record_and_issue",
+          "expected": "store gets one open issue labelled sofa:q-internal-issues+sofa:alarm; metadata.sofa.alarm.severity equals the value passed; severities sort critical<major<minor<trivial using the profile order",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/alarm.py; tests/sofa/test_alarm.py",
+          "check": "new tests/sofa/test_alarm.py::test_alarm_issue_is_trusted_internal_source",
+          "expected": "issue carries metadata.sofa.source.path=='internal', revision 40-hex, entry_sha256==sha256(description); intake/classify accepts it (src/sofa/intake.py proposals path tolerance)",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/alarm.py; tests/sofa/test_alarm.py",
+          "check": "new tests/sofa/test_alarm.py::test_same_dedupe_key_updates_instead_of_reopening",
+          "expected": "second raise with same kind+key leaves exactly one open sofa:alarm issue, occurrences==2, last_seen advanced",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/alarm.py; tests/sofa/test_alarm.py",
+          "check": "new tests/sofa/test_alarm.py::test_silenced_alarm_records_but_opens_no_issue",
+          "expected": "silenced_until in the future -> activity alarm.silenced emitted, zero issues created, later raise inside window still zero issues; after expiry a raise opens one",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:938; tests/sofa/test_controller_alarm.py",
+          "check": "new tests/sofa/test_controller_alarm.py::test_stall_with_runnable_work_raises_stall",
+          "expected": "Controller.advance with fake ready()=nonempty in a refill queue, no claim -> activity queue.stalled and one alarm kind 'stall'; existing queue.idle not emitted",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:938; tests/sofa/test_controller_alarm.py",
+          "check": "new tests/sofa/test_controller_alarm.py::test_empty_backlog_is_healthy_idle_not_alarm",
+          "expected": "ready() empty in every refill queue -> activity queue.idle reason 'no eligible issue' as today, no alarm issue; guard per config/skills/process/README.md:157",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:836-839; tests/sofa/test_controller_alarm.py",
+          "check": "new tests/sofa/test_controller_alarm.py::test_provider_budget_zero_raises_once",
+          "expected": "provider_budget()==0 across two advances -> exactly one alarm kind 'budget-zero'; budget restored then zero again -> a second episode alarm",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:696-703; tests/sofa/test_controller_alarm.py",
+          "check": "new tests/sofa/test_controller_alarm.py::test_unreadable_provider_budget_does_not_alarm",
+          "expected": "provider_budget() is None (gateway read raised) -> budget.unavailable emitted as today, zero alarms",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:745; tests/sofa/test_controller_alarm.py",
+          "check": "existing tests/sofa/test_provider_budget.py plus new test in tests/sofa/test_controller_alarm.py::test_per_model_daily_exhaustion_is_not_budget_zero",
+          "expected": "enforce_daily_budgets exhausts a model -> model.budget_exhausted only; no alarm issue",
+          "id": "C9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py; tests/sofa/test_controller_alarm.py",
+          "check": "new tests/sofa/test_controller_alarm.py::test_missed_deadline_alarm_uses_stall_timeout",
+          "expected": "last claim/step start older than duration(stall_timeout) while runnable work waits -> alarm kind 'deadline' once per window",
+          "id": "C10",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py; config/operator.example.yaml:37",
+          "check": "new tests/sofa/test_controller_alarm.py::test_absent_stall_timeout_disables_stall_and_deadline_alarms",
+          "expected": "stall_timeout null/absent -> no stall/deadline alarm, queue.idle unchanged; documented gap noted in event detail",
+          "id": "C11",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/alarm.py; config/process/process.sofa.yaml alarms section",
+          "check": "new tests/sofa/test_alarm.py::test_event_names_delivered_and_undelivered_channels",
+          "expected": "activity alarm.raised channels.delivered==['alarm-issue','controller-log'] and configured_undelivered lists the configured Workbench/chat/e-mail names; no claim of delivery for an unimplemented channel",
+          "id": "C12",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_storage.py; tests/sofa/test_controller_tick.py; tests/sofa/test_controller_deferrals.py; tests/sofa/test_controller_ledger_gate.py",
+          "check": "regression guards: tests/sofa/test_storage.py, tests/sofa/test_controller_tick.py, tests/sofa/test_controller_deferrals.py, tests/sofa/test_controller_ledger_gate.py stay green",
+          "expected": "Store shape/list/create/update, tick pause/recover, planning deferral, ledger gate unchanged",
+          "id": "C13",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:322-327",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit zero, full unfiltered suite passes, no new ruff/mypy diagnostic on the candidate revision",
+          "id": "C14",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff against candidate revision",
+          "check": "diff property on origin branch",
+          "expected": "no change to src/sofa/storage.py public methods, no on-disk format change, no new dependency in requirements.txt; alarm metadata removable without migration",
+          "id": "C15",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "none",
+          "check": "original reproduction sensor",
+          "expected": "absent: reproduce step produced none; reporter overnight blockage is reported-only ((evidence 'Reporter observation ... not verifiable from source'))",
+          "id": "C0",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C12"
+          ],
+          "depends_on": [],
+          "description": "Create src/sofa/alarm.py.\nAdd raise_alarm(store, *, kind, severity, key, summary, source, details=None, revision, silenced_until=None).\nALARM_SEVERITY orders critical<major<minor<trivial per process severity scale.\nBuild dedupe_key=kind+'\\0'+key.\nCreate chore issue via store.create.\nLabels: sofa:q-internal-issues, sofa:alarm.\nmetadata.sofa.alarm: schema_version, kind, severity, key, dedupe_key, silenced_until, occurrences, first_seen, last_seen, channels.\nmetadata.sofa.source: path internal, revision 40-hex, entry_sha256 sha256(description).\nMirror trusted shape at src/sofa/project.py:68-76.\nNo git subprocess.\nEmit activity alarm.raised with delivered and configured_undelivered.\nRead alarms section from config/process/process.sofa.yaml.\nDelivered list is alarm-issue and controller-log only.\nConfigured Workbench/chat/e-mail go to configured_undelivered.\nDo not claim undelivered channels.\nInvariant: Metadata additive. Store public methods unchanged (src/sofa/storage.py:58).",
+          "key": "T1",
+          "title": "Add alarm record, severity, trusted issue, channel truth",
+          "touchpoints": [
+            "src/sofa/alarm.py",
+            "tests/sofa/test_alarm.py",
+            "config/process/process.sofa.yaml",
+            "src/sofa/activity.py:23",
+            "src/sofa/storage.py:58",
+            "src/sofa/project.py:68-76"
+          ]
+        },
+        {
+          "criteria": [
+            "C3",
+            "C4"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Extend src/sofa/alarm.py.\nFind open sofa:alarm issues with matching metadata dedupe_key.\nMatch updates occurrences and last_seen.\nNo second issue.\nSilenced future window emits activity alarm.silenced.\nSilenced window creates zero issues.\nRepeat raise inside window creates zero issues.\nRaise after expiry creates one issue.\nRecord still carries silenced_until.\nInvariant: Same dedupe key gives one open issue (C3).\nInvariant: Silence never drops the activity signal (C4).",
+          "key": "T2",
+          "title": "Add dedupe and silence behaviour",
+          "touchpoints": [
+            "src/sofa/alarm.py",
+            "tests/sofa/test_alarm.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C5",
+            "C6",
+            "C7",
+            "C8",
+            "C9"
+          ],
+          "depends_on": [
+            "T2"
+          ],
+          "description": "Add controller helper for runnable refill work.\nUse refill list at config/process/process.sofa.yaml:94-99.\nAt src/sofa/controller.py:938 distinguish stalled from idle.\nRunnable work and no claim emits queue.stalled and one stall alarm.\nEvery refill queue empty keeps queue.idle reason no eligible issue.\nKeep Gap G6 guard at config/skills/process/README.md:157.\nAt src/sofa/controller.py:836-839 provider_budget()<=0 raises budget-zero once per episode.\nExisting self.budget_blocked guard marks episode boundary.\nRestored then zero again raises second episode alarm.\nprovider_budget() None keeps budget.unavailable and raises none (src/sofa/controller.py:696-706).\nModel daily exhaustion at src/sofa/controller.py:745 raises no alarm.\nMap ledger pauses budget-exhausted and gateway budget-exhausted through shared reason set.\nTouch src/sofa/runner.py:427,535 and src/sofa/gateway.py:270 via controller ledger_gate.\nInvariant: ready() and claim_ready semantics unchanged.\nInvariant: queue.idle text unchanged for empty queues.",
+          "key": "T3",
+          "title": "Wire controller stall and budget-zero alarms",
+          "touchpoints": [
+            "src/sofa/controller.py:89",
+            "src/sofa/controller.py:696-706",
+            "src/sofa/controller.py:745",
+            "src/sofa/controller.py:836-839",
+            "src/sofa/controller.py:896-939",
+            "src/sofa/runner.py:427",
+            "src/sofa/runner.py:535",
+            "src/sofa/gateway.py:270",
+            "config/process/process.sofa.yaml:94-99",
+            "tests/sofa/test_controller_alarm.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C10",
+            "C11"
+          ],
+          "depends_on": [
+            "T3"
+          ],
+          "description": "Extend controller deadline check.\nCompare last issue.claimed or step.started time against duration(stall_timeout).\nRequire runnable work waiting.\nRaise alarm kind deadline once per window.\nUse same stall window guard shape.\nstall_timeout null or absent disables stall and deadline alarms.\nKeep queue.idle unchanged.\nNote disabled gap in event detail.\nSource timeout binding at config/operator.example.yaml:37.\nInvariant: One deadline alarm per window (C10).\nInvariant: Null timeout never guesses (C11).",
+          "key": "T4",
+          "title": "Add deadline alarm and absent-timeout disable",
+          "touchpoints": [
+            "src/sofa/controller.py",
+            "config/operator.example.yaml:37",
+            "src/sofa/runner.py:157",
+            "tests/sofa/test_controller_alarm.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C13",
+            "C14",
+            "C15",
+            "C0"
+          ],
+          "depends_on": [
+            "T4"
+          ],
+          "description": "Run regression files named by C13.\nRun ruff, mypy, full unittest command from config/process/process.sofa.yaml:321-324.\nFix only diagnostics introduced by T1-T4.\nInspect git diff against candidate revision.\nProve no public Store method change.\nProve no on-disk format change.\nProve no new requirements.txt dependency.\nConfirm alarm metadata removable without migration.\nRecord C0: reproduce step produced no reproduction sensor.\nAdd no reproduction test for C0.",
+          "key": "T5",
+          "title": "Run gates and prove no contract change",
+          "touchpoints": [
+            "tests/sofa/test_storage.py",
+            "tests/sofa/test_controller_tick.py",
+            "tests/sofa/test_controller_deferrals.py",
+            "tests/sofa/test_controller_ledger_gate.py",
+            "src/sofa/storage.py",
+            "requirements.txt",
+            "config/process/process.sofa.yaml:321-324"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-9e1533199827172e33184f0feedfc2ce",
+        "sofa-29af3c5728bb365e4ac55d7f75fdb024",
+        "sofa-61727efde937f621b4e76576e2931f42",
+        "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
+        "sofa-53377801dd951c86fb47fce5fe0206c7"
+      ]
+    }
+  },
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.separate-defects exited 1; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nSofa step enhancement.define-done exited 1; attempt 1/3, queued for retry\nSofa step enhancement.define-done exited 1; attempt 2/3, queued for retry"
+}

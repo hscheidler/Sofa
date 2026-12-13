@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "id": "sofa-61727efde937f621b4e76576e2931f42",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-61727efde937f621b4e76576e2931f42",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-12T19:51:54Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "94748f5046494e0e844a2f6b20457c19",
+      "parent": "sofa-zik53d74o7aq6yy4",
+      "base": "d07ab053f2abbfe748baa934a88ca35043876aac",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "grep alarm src/sofa none. Only tests/sofa/recovery_conformance.py:35 signal.alarm timer, unrelated. requirements.md:374 alarm contract confirmed. 187 stall. 489 deadline. 490 budget-zero. controller.py:938 queue.idle confirmed. controller.py:838 budget.exhausted. controller.py:745 model.budget_exhausted. gateway.py:270 pause. runner.py:427 pause. operator.py:12 stall_timeout. activity.py:23 activity(). project.py file_issue source check. storage.py:58 create, 106 ready. process.mvp.yaml:335 alarm:budget-exhausted. README.md:157 Gap G6. Reporter overnight observation reported-only, not verifiable.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Stall/budget-zero/deadline frequency unmeasured. Reporter overnight blockage reported-only. Check: reproduce stall with runnable work blocked, measure trigger rate.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch. Delete src/sofa/alarm.py. Remove controller/gateway/runner call sites. Drop alarm records/issues from store. sqlite metadata.sofa.alarm field compatible. No migration needed.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Alarm capability per requirements.md:374/187/489/490. Severity record. Configurable channels. Silence. Auto-issue re-enters stalled work into intake."
+      },
+      "pool": "chufu",
+      "process_version": "8ce5b5cafab33563ba9204cb7bea3c17514d3634f3afaa915019f1b4a04d2d91",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/controller.py:938; tests/sofa/test_controller_alarm.py",
+          "check": "new tests/sofa/test_controller_alarm.py::test_stall_with_runnable_work_raises_stall",
+          "expected": "Controller.advance with fake ready()=nonempty in a refill queue, no claim -> activity queue.stalled and one alarm kind 'stall'; existing queue.idle not emitted",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:938; tests/sofa/test_controller_alarm.py",
+          "check": "new tests/sofa/test_controller_alarm.py::test_empty_backlog_is_healthy_idle_not_alarm",
+          "expected": "ready() empty in every refill queue -> activity queue.idle reason 'no eligible issue' as today, no alarm issue; guard per config/skills/process/README.md:157",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:836-839; tests/sofa/test_controller_alarm.py",
+          "check": "new tests/sofa/test_controller_alarm.py::test_provider_budget_zero_raises_once",
+          "expected": "provider_budget()==0 across two advances -> exactly one alarm kind 'budget-zero'; budget restored then zero again -> a second episode alarm",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:696-703; tests/sofa/test_controller_alarm.py",
+          "check": "new tests/sofa/test_controller_alarm.py::test_unreadable_provider_budget_does_not_alarm",
+          "expected": "provider_budget() is None (gateway read raised) -> budget.unavailable emitted as today, zero alarms",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:745; tests/sofa/test_controller_alarm.py",
+          "check": "existing tests/sofa/test_provider_budget.py plus new test in tests/sofa/test_controller_alarm.py::test_per_model_daily_exhaustion_is_not_budget_zero",
+          "expected": "enforce_daily_budgets exhausts a model -> model.budget_exhausted only; no alarm issue",
+          "id": "C9",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-zik53d74o7aq6yy4",
+          "parent-child"
+        ],
+        [
+          "sofa-ae839c46357376e209f19d8a59a6c77c",
+          "validates"
+        ],
+        [
+          "sofa-6ce586804b37619256173d052eea74ae",
+          "validates"
+        ],
+        [
+          "sofa-7b9fee68f305cf3a6cc86598a8aebd56",
+          "validates"
+        ],
+        [
+          "sofa-b0cc25366a5a5ff0417932a92590e5cb",
+          "validates"
+        ],
+        [
+          "sofa-b53c536c6d0df5b38419b481483d94e6",
+          "validates"
+        ],
+        [
+          "sofa-29af3c5728bb365e4ac55d7f75fdb024",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/controller.py:89",
+        "src/sofa/controller.py:696-706",
+        "src/sofa/controller.py:745",
+        "src/sofa/controller.py:836-839",
+        "src/sofa/controller.py:896-939",
+        "src/sofa/runner.py:427",
+        "src/sofa/runner.py:535",
+        "src/sofa/gateway.py:270",
+        "config/process/process.sofa.yaml:94-99",
+        "tests/sofa/test_controller_alarm.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "94748f5046494e0e844a2f6b20457c19",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-j4wfsgw2cc57zm2j",
+        "run": "94748f5046494e0e844a2f6b20457c19",
+        "owner": "vscode",
+        "question": "Approve high risk for Wire controller stall and budget-zero alarms? Rollback: Revert patch. Delete src/sofa/alarm.py. Remove controller/gateway/runner call sites. Drop alarm records/issues from store. sqlite metadata.sofa.alarm field compatible. No migration needed.",
+        "deadline": "2026-12-19T13:27:59+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved: proceed to implementation. The change is additive and readily reversible per the recorded rollback; the blocks-ordering serialises the chain.",
+        "at": "2026-12-12T19:51:54.767956+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-j4wfsgw2cc57zm2j",
+          "run": "94748f5046494e0e844a2f6b20457c19",
+          "owner": "vscode",
+          "question": "Approve high risk for Wire controller stall and budget-zero alarms? Rollback: Revert patch. Delete src/sofa/alarm.py. Remove controller/gateway/runner call sites. Drop alarm records/issues from store. sqlite metadata.sofa.alarm field compatible. No migration needed.",
+          "deadline": "2026-12-19T13:27:59+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved: proceed to implementation. The change is additive and readily reversible per the recorded rollback; the blocks-ordering serialises the chain.",
+          "at": "2026-12-12T19:51:54.767956+00:00"
+        }
+      ],
+      "operator_answer": "Approved: proceed to implementation. The change is additive and readily reversible per the recorded rollback; the blocks-ordering serialises the chain."
+    }
+  },
+  "acceptance_criteria": "new tests/sofa/test_controller_alarm.py::test_stall_with_runnable_work_raises_stall -> Controller.advance with fake ready()=nonempty in a refill queue, no claim -> activity queue.stalled and one alarm kind 'stall'; existing queue.idle not emitted\nnew tests/sofa/test_controller_alarm.py::test_empty_backlog_is_healthy_idle_not_alarm -> ready() empty in every refill queue -> activity queue.idle reason 'no eligible issue' as today, no alarm issue; guard per config/skills/process/README.md:157\nnew tests/sofa/test_controller_alarm.py::test_provider_budget_zero_raises_once -> provider_budget()==0 across two advances -> exactly one alarm kind 'budget-zero'; budget restored then zero again -> a second episode alarm\nnew tests/sofa/test_controller_alarm.py::test_unreadable_provider_budget_does_not_alarm -> provider_budget() is None (gateway read raised) -> budget.unavailable emitted as today, zero alarms\nexisting tests/sofa/test_provider_budget.py plus new test in tests/sofa/test_controller_alarm.py::test_per_model_daily_exhaustion_is_not_budget_zero -> enforce_daily_budgets exhausts a model -> model.budget_exhausted only; no alarm issue"
+}

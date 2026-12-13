@@ -11,7 +11,7 @@ from datetime import datetime
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
-from .gateway import BudgetExceeded, NotDispatched, bridge
+from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
 from .planning import planning_input, structured_text
 from .sandbox import CAPACITY_PROBE
@@ -189,7 +189,8 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                        "recent_seconds": duration(settings["recent_closed_window"]),
                        "diagnostic_limit": settings["diagnostic_task_limit"]},
             "routes": [r for rows in settings["copilot_variants"].values() for r in rows] + [strata],
-            "tokens": budget["tokens"], "iterations": band["max_iterations"], "reserve_usd": budget["usd"],
+            "tokens": budget["tokens"], "iterations": band["max_iterations"], "allowance": 2,
+            "reserve_usd": budget["usd"],
             "host_limits": settings["host_limits"], "timeout": duration(settings["step_timeout"])}
 
 
@@ -301,10 +302,8 @@ def classification_schema(bundle):  # backwards-compatible name
     return answer_schema(bundle)
 
 
-# Tool-call markup a model may leak into its final text instead of using the structured tool_calls field: the
-# Claude-style <tool_call>/<invoke> wrappers and DeepSeek's native <|DSML|...|...|> markers (whose bars are
-# sometimes the fullwidth U+FF5C). Detected so the step reports "tool-call markup" rather than a JSON error.
-TOOL_MARKUP = re.compile(r"<[|\uff5c]\s*DSML|<tool_call|<tool_invoke|<invoke\b|<function=")
+# Tool-call markup detection (TOOL_MARKUP) is defined in gateway, next to the research loop that also refuses a
+# leaked call; `result` below uses it to name a markup reply rather than surface a bare JSON error.
 
 
 def result(text, bundle):
@@ -342,6 +341,24 @@ def result(text, bundle):
     if (step == "separate-defects" and value["disposition"] == "clarification-needed"
             and value["handover"]["next"].strip().lower() == "none"):
         raise ValueError("clarification-needed requires a deciding question in handover.next")
+    return value
+
+
+def validate_step(pin, item, bundle, context, text):
+    """The step's own contract check for the corrective loop.
+
+    The JSON shape check (`result`) is blind to a nested slip the step contract rejects (an empty task
+    description, an unassessed plan, a diagnostic unrelated to the recorded gaps); the planning contract
+    (`checked_output`) is strict about exactly those. Run both here and surface the planning refusal as a
+    ValueError so the research loop re-asks it in-context instead of failing the step.
+    """
+    value = result(text, bundle)
+    if bundle["step"] != "separate-defects":
+        from .planning import checked_output
+        try:
+            return checked_output(pin, item, value, context)
+        except Refused as exc:
+            raise ValueError(str(exc)) from exc
     return value
 
 
@@ -392,6 +409,26 @@ def tracker_for(context):
     return search
 
 
+def _remember_research(store, item_id, step_log):
+    """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it."""
+    from .research import research_carry
+    digest = research_carry(step_log)
+    if not digest:
+        return
+    try:
+        item = store.issue(item_id)
+    except Exception:
+        return
+    sofa = item["metadata"].setdefault("sofa", {})
+    if sofa.get("research_carry") == digest:
+        return
+    sofa["research_carry"] = digest
+    try:
+        store.update(item_id, metadata=item["metadata"])
+    except Exception:
+        return
+
+
 def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
              observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,
              classifier_slot=None):
@@ -434,7 +471,8 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 or not source.get("entry_sha256") or not item["title"] or not item["description"]):
             raise Refused("invalid trusted intake record: " + item["id"])
         candidates.append({**{k: bundle[k] for k in ("queue", "step", "process", "next", "version", "skill",
-                                                      "skill_version", "tokens", "iterations", "source_path")},
+                                                      "skill_version", "tokens", "iterations", "allowance",
+                                                      "source_path")},
                            "reserve_usd": bundle["reserve_usd"] if any(not zero_rate(r) for r in routes) else 0,
                            "priority": item["priority"], "item": item["id"], "family": item["id"],
                            "workspace": hashlib.sha256(item["id"].encode()).hexdigest()[:32],
@@ -522,9 +560,16 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         if bundle["step"] in CLASSIFIERS:
             # The operator_answer is the only decision history a classifier needs; the accumulated `decisions`
             # list just repeats settled questions and buries the premise it must apply.
-            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items() if k != "decisions"}
+            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items()
+                    if k not in ("decisions", "research_carry")}
             data["metadata"] = {**item["metadata"], "sofa": sofa}
         prompt = bundle["prompt"] + "\nWork item data:\n" + encode(data)
+        carry = (item["metadata"].get("sofa") or {}).get("research_carry")
+        if research and carry:
+            # A prior attempt was killed before it answered; hand its inspection evidence forward so the model
+            # resumes instead of re-running every command (the work is otherwise forgotten on a timeout).
+            prompt += ("\n\nEvidence gathered by an earlier attempt at this step (already executed; do not "
+                       "re-run these commands — continue from them and decide):\n" + carry)
         if planning:
             prompt += "\nRunner evidence:\n" + encode({k: v for k, v in context.items() if not k.startswith("_")})
         else:
@@ -535,6 +580,11 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                        "Do not answer the work item directly or use Markdown.")
         prompt += operator_answer_note(bundle["step"], (item["metadata"]["sofa"] or {}).get("operator_answer"))
         deadline = time.monotonic() + bundle["timeout"]
+        schema = answer_schema(bundle)
+
+        def validate(text):
+            """The step's own contract check, run inside the loop so a slip is re-asked without losing evidence."""
+            return validate_step(pin, item, bundle, context, text)
         for index, route in enumerate(routes):
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
             try:
@@ -546,7 +596,8 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as source, \
                         bridge(ledger, run, route, alias, gateway, cap, record=record,
                                source=source, deadline=deadline, tracker=tracker_for(context),
-                               memory=memory, final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                               memory=memory, schema=schema, validate=validate,
+                               final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
                     text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
                                      session=pin["session"], model=alias, base_url=url, prompt=prompt,
                                      max_output_tokens=cap, timeout=timeout)
@@ -571,6 +622,8 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                         ledger.defer_local_attempt(run, exc)
                     raise
     except Exception as exc:
+        if research and step_log is not None:
+            _remember_research(store, pin["item"], step_log)
         if not owned and ledger.get(run)["state"] == "reserved":
             ledger.cancel(run, f"{type(exc).__name__}: {exc}")
             if pin.get("policy") and ledger.get(run)["state"] == "failed":

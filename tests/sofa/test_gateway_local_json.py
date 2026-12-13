@@ -17,6 +17,17 @@ class ResearchBudgetTests(unittest.TestCase):
         self.assertLess(gateway.research_margin(93), 4 * 93 + 60)
         self.assertGreater(gateway.research_margin(93), gateway.research_margin(60))
 
+    def test_a_binding_with_no_reserve_gets_a_fraction_of_the_step(self):
+        # A stale or bare init writes final_answer_reserve_seconds 0; without a floor the loop never tells the
+        # model to stop researching and it runs into the deadline with every round's evidence discarded. The
+        # floor is at most the ceiling and never so large that the step cannot also afford one research margin.
+        self.assertEqual(gateway.research_reserve(240, 600), 240)   # a declared reserve is kept verbatim
+        self.assertEqual(gateway.research_reserve(0, 600), 240)     # 600//2 = 300 -> capped at the ceiling
+        self.assertEqual(gateway.research_reserve(0, 450), 225)     # 450//2 = 225, room for the margin
+        self.assertEqual(gateway.research_reserve(0, 300), 0)       # 300 <= 225 + 180: leave room to research
+        self.assertEqual(gateway.research_reserve(0, 30), 0)        # a short step keeps its declared reserve
+        self.assertEqual(gateway.research_reserve(0, 0), 0)
+
 
 class FakeResponse:
     def __init__(self, status, body):

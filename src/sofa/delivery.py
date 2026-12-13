@@ -148,8 +148,10 @@ def builtin_sensor(path):
 
 
 def check_verification(output, defined):
-    need(output["integrity"] in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
-    rows = seq(output["criteria"], "criterion verdicts")
+    # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
+    # KeyError, if it ever reaches this projection without being re-asked first.
+    need(output.get("integrity") in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
+    rows = seq(output.get("criteria"), "criterion verdicts")
     need(len(rows) == len(defined) and {r["id"] for r in rows} == set(defined), "missing or duplicated criterion")
     for r in rows:
         need(r["verdict"] in ("pass", "fail", "unverifiable") and text(r["evidence"], "criterion evidence"),
@@ -301,7 +303,7 @@ class Delivery:
         pin = dict(delivery=True, step=step, item=task["id"], family=task["metadata"]["sofa"]["parent"],
                    base=d["base"], head=d["head"], round=d["round"], version=self.version,
                    perspective=perspective, context=digest(context), routes=[route], tokens=b["tokens"],
-                   iterations=b["iterations"], reserve_usd=0, skill_version=b["skill_version"])
+                   iterations=b["iterations"], allowance=1, reserve_usd=0, skill_version=b["skill_version"])
         key = digest(pin)
         with self.ledger.transaction() as db:
             old = db.execute("SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? "

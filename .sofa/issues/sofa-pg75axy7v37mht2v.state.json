@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "id": "sofa-pg75axy7v37mht2v",
+  "rev": 21,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-12T17:47:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "b61098661501eb215224352dc4983948883a51b1",
+        "entry_sha256": "66ccefab339ead12e2e224bddeb7a79b2c02346f48806117b200e80dd97d9748"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "config/models/static.json: {\"planner\":\"operator-selected\"}, no per-model context threshold. config/models/planner-timing.json: timeout/reserve_seconds only, no context limit. src/sofa/opencode.py:153 sets \"compaction\": {\"auto\": False}, compaction disabled. src/sofa/recovery.py:180-200 Recovery class, retry_delays/stall_seconds, flat retry path only, no compaction/hand-over recovery. config/gateway/strata.yaml: model references, no context threshold. Memory graph read_memory returned error for key=coordinator and key=coordinator-context, no note exists. tests/sofa/opencode_conformance.py present but unread. Reporter observation (research steps ran dozens of tool rounds, malformed/empty final answer, flat retry) is reporter claim, not verified by running anything.",
+      "step_runs": [
+        "1f1eed88a37f4779a3186ca2f80324ea",
+        "28ddab1d91ba4034a878ec60c09da494",
+        "c252cdde7fb147f584f4afe9d15b1fd7",
+        "b07c9f33f57c48a09e67327e838a2106",
+        "5647afcb634d4f71a29b9e12f63dc5b4",
+        "29b88b8864b5495b99b44fa2433fbab5",
+        "8b525db2c3a948e68468abd661c9aee6",
+        "eb904e470ee849bebf50f35c17f2fed9"
+      ],
+      "last_step_run": "8261601bbc1c4eb4b834c2385a55e1a6",
+      "process_version": "760cd8eee170925523a8956e7dfb6ba5114265a5725bdf9a10e72d26a6c27f2f",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "sofa-54lguil6sz54jkaz: failure policy after failure (backoff/better model/budget/human). This item is proactive context threshold during a step. src/sofa/recovery.py:428-434 backoff on attempt; no context check.\nsofa-o4xkfuwwyu2tzogf: model fallback on provider error/rate limit. Different trigger, different fix. src/sofa/controller.py:648 defers model on transient refusal.\nShared symptom only: overnight flat retry. Candidate cites verifier timeout and parked task; this item cites research tool-round context growth. Different components.\nNo candidate configures per-model context threshold. config/models/static.json has only planner key; config/models/planner-timing.json has timeout/reserve only.\nCompaction stays off for all steps: src/sofa/opencode.py:153 \"compaction\": {\"auto\": False}. No item owns changing it.",
+        "compared": [
+          "sofa-54lguil6sz54jkaz",
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "problem": "statement: Research steps grow the message list without a size check until the model degrades or overflows, the final answer is refused as malformed, and the step is retried from scratch, wasting the whole research spend. A check must show: over the configured per-model threshold, the step compacts or hands over and still returns one valid JSON object.\nobserved: Message list grows every round: gateway.py:219-230 start messages, :252 appends a timing message per request, :288 appends the assistant tool call, :308 appends each tool result.\nobserved: No cumulative size check exists before ledger.begin_request at gateway.py:258.\nobserved: Only per-call truncation: research.py:23 CAP=16384 cuts one tool result; accumulation is unbounded.\nobserved: Final answer must be role assistant, plain text, finish_reason stop: gateway.py:277-280; otherwise Refused.\nobserved: No per-model context threshold in config: static.json:1 has only planner; planner-timing.json:2-5 has timeout and final_answer_reserve_seconds; strata.yaml entries have no context limit.\nobserved: OpenCode compaction is disabled: opencode.py:153 'compaction': {'auto': False}; session is pinned per run at runner.py:542-544.\nobserved: Failure recovery is a flat retry: failed_issue adds sofa:retry:<step>:N or holds at MAX_ATTEMPTS, controller.py:252-264.\nobserved: A failed run repeated on the same input is already counted as waste: experiment_report.py:126-128 keys on state=failed and repeat_key.\nexpected: A step approaching its model's context threshold compacts finished tool rounds into a durable hand-over blurb, or continues in a fresh agent from that blurb plus durable records.\nexpected: Original criteria, guards, executed checks and the fixed task prompt survive compaction.\nexpected: A compacted or handed-over run is recorded so it is treated as a resume, not a restarted failed run (requirements.md:457).\ngoal: Per-model and per-variant threshold; compact or hand over before degradation; durable record; protected evidence stays; resumed run not charged as waste.\nevidence: Static reasoning only: code has no threshold, no compaction, no hand-over in the research loop.\nevidence: Reporter observation (overnight research steps, dozens of tool rounds, malformed/empty final answer, flat retry) is not reproduced; no logs or ledger were read.\nevidence: Only the research tool loop accumulates context across requests. Delivery and implement are one prompt each: implement.py:415-422, delivery.py:314-322.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Requirement 455 names this work: Coordinator can force compaction or hand-over when model context fills. Requirements.md:455 sits in Coordinator reliability, not the deferred list. requirements.md:20 states system actively keeps model context small. Two explicit out-of-scope entries are multi-tenancy and human-model pairing (requirements.md:10-13); neither applies. No gap in process-definition.md defers context management (G3 merge queue, G14 verification proportionality). Internal source, so no close: a scope conflict would go to product owner, but none found."
+      },
+      "design": "CHOSEN: deterministic in-run compaction in the gateway research loop.\n- Config: add `context_tokens` per model key in `config/models/planner-timing.json:1-6`. File already installed at `src/install/install.py:109-111`. Key is the operator model alias (`op[\"model\"]`), including classifier slot aliases. Per-variant = distinct alias/route identity; no second threshold table.\n- Resolution: `project_planner.plan` reads threshold for `op[\"model\"]` and puts it on the strata route (`src/sofa/project_planner.py:355-372`; route built `src/sofa/runner.py:160-162`). Missing model key -> named `Refused` before `ledger.admit`; no guessed default.\n- Route identity: `diwan.identity` hashes only provider/model/version/options (`src/diwan/__init__.py:38-39`); top-level `context_tokens` does not change alias. No `diwan` edit needed.\n- Trigger: `_completion` computes `bound` before `ledger.begin_request` (`src/sofa/gateway.py:252-258`). Compare `bound + output` with `route[\"context_tokens\"]`. Over -> compact before request. Model already full never receives request.\n- Mechanism: rewrite in-loop `messages` grown at `gateway.py:252/288/308`. Keep byte-identical: `messages[0]` (task/user prompt with criteria, guards, contract), latest timing message, and latest assistant tool-call round plus its tool results. Replace older completed rounds with one user-role blurb: tool name, command, exit status, bounded excerpt, request id. Full value already persisted by `record(\"tool.result\", request=..., body=value)` (`gateway.py:305`). No inference call.\n- Record: `record(\"context.compacted\", run=..., before=..., after=..., dropped=...)` in step log; redaction stays in `activity.record` (`src/sofa/activity.py:101-123`). Run stays one ledger run and still settles. `experiment_report` waste keys on `state=failed` + repeat_key (`src/sofa/experiment_report.py:126-128`); compaction is a resume, not failed waste.\n- Escalation: protected prompt alone over threshold, or post-compaction still over -> `Refused(\"context threshold reached\")` before `begin_request`. Controller retry (`src/sofa/controller.py:252-264`) picks larger model/budget. No silent overflow.\n- Scope: research/multi-round loop only (`source is not None`). OpenCode compaction stays `\"auto\": False` (`src/sofa/opencode.py:153`). Implement and delivery one-prompt paths get no threshold logic (`src/sofa/implement.py:415-422`, `src/sofa/delivery.py:314-322`).\n- Files: `src/sofa/gateway.py`, `src/sofa/project_planner.py`, `src/sofa/project_config.py`, `src/sofa/runner.py`, `config/models/planner-timing.json`, `config/process/README.md`, `tests/sofa/test_runner.py`, new `tests/sofa/test_gateway_context.py`.\n- Rejected ALT 1: enable OpenCode auto-compaction. Growing conversation lives in gateway loop; OpenCode sees one pinned turn (`src/sofa/runner.py:542-544`), so it could drop the task prompt/criteria. No test pins it.\n- Rejected ALT 2: always hand over to fresh agent + new run. New run on same input becomes failed-run repeat waste (`experiment_report.py:126-128`) unless specially labelled; new session resends whole prompt and loses in-loop facts. Hand-over stays escalation when compaction cannot fit.\n- Rejected ALT 3: model-written summary. Costs inference on already-degrading context and can hallucinate evidence. Deterministic digest plus durable step log keeps facts auditable.\n- Rejected ALT 4: guessed default threshold when config key missing. Could silently assert wrong limit. Configuration error is checkable.\n- Boundaries: final-answer contract unchanged (`gateway.py:277-280`); first user message byte-identical; every request still `begin_request`/`settle`; no second run row; no unmetered request; existing research tests stay green.\n- Trade-off: digest loses old-round nuance; full data remains in step log. Operator maintains `context_tokens`. Same model at two window sizes needs two aliases.\n- Risk assigned: medium. Several files, one component, internal behavior correction; existing research loop tests pin affected behavior; no public API or wire-format change. Config key addition is operator config, rollback = revert patch.\n- Pre-implementation acceptance tests: none written. Medium effect `acceptance_tests_pre_implementation=false`. Criteria below become tests at implementation. Existing guards named, not run: `/source` lacks PyYAML, so `python3 -m unittest` cannot import `sofa.runner`.\n- Task binding: plan-and-tasks has not run. Bind C1-C5 and C9 to gateway/config tasks; C6-C8 to regression/build tasks; C6/C7 can only be checked at end-state full suite. No task-to-criterion gap found.\n- Coverage: read gateway loop, planner.plan, runner dispatch, project_config timing, install, activity.record, experiment_report waste, diwan.identity, research steps, requirements:455/457, research tests. Did not read `gateway_admin` binding schema or `opencode_conformance.py`; no network. Runner evidence empty.\n- Ask a Human: none. Variant question resolved by alias key; missing key is a configuration error.",
+      "assessment": {
+        "basis": "config/models/planner-timing.json:1-6 timeout+reserve only, no context_tokens; src/sofa/opencode.py:153 compaction auto=False; src/sofa/gateway.py:252/288/308 messages grow per round, bound per request no cumulative check; src/sofa/controller.py:252-264 flat retry MAX_ATTEMPTS; src/sofa/experiment_report.py:126-128 waste state=failed repeat_key; docs/design/requirements.md:455 Requirement 455; tests/sofa/test_runner.py:1098/1129/1178 research tests pin.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "none",
+        "reversibility": "readily-reversible",
+        "rollback": "revert patch in src/sofa/gateway.py, src/sofa/runner.py, src/sofa/project_planner.py, config/models/planner-timing.json, tests/sofa/test_runner.py. code/config only, no persistent data, no migration.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "enhancement"
+      },
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/gateway.py:252-310",
+          "check": "new unit test tests/sofa/test_gateway_context.py drives `_completion` with small route context_tokens and fake infer capturing messages",
+          "expected": "compaction runs before over-threshold request; over-threshold request never sent; absent behavior today, green after change",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/gateway.py:277-310; src/sofa/runner.py:542-544",
+          "check": "same test asserts messages sent after compaction",
+          "expected": "messages[0] byte-identical; latest timing message present; latest assistant tool-call round and its tool results present",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/gateway.py:288-310",
+          "check": "test asserts compaction blurb fields against recorded tool result",
+          "expected": "blurb contains tool name, command, exit status, bounded excerpt, request id equal to record(\"tool.result\") request id",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py:355-372; src/sofa/project_config.py:398; src/sofa/runner.py:160-162",
+          "check": "test planner bundle construction with planner-timing.json entry and absent entry",
+          "expected": "entry context_tokens lands on strata route; two aliases differ; absent model raises Refused before ledger.admit",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/gateway.py:305; src/sofa/experiment_report.py:126-128",
+          "check": "test record callback and ledger state after compacted run",
+          "expected": "one context.compacted event with before>after and dropped count; every request settled; run completes; run not listed as repeated waste",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:1098-1215",
+          "check": "existing tests tests/sofa/test_runner.py:1098, :1129, :1178 after change",
+          "expected": "final answer still one valid JSON object; refused tool call still handed back; wall-clock reserve still controls requests",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py:415-422; src/sofa/delivery.py:314-322; src/sofa/opencode.py:153",
+          "check": "existing implement, delivery, and OpenCode config tests after change",
+          "expected": "no threshold logic on one-prompt paths; OpenCode compaction stays auto False; behavior unchanged",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:323-325",
+          "check": "project build commands: `python -m ruff check .`; `python -m mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`",
+          "expected": "exit zero; full unfiltered suite passed; no new compiler, ruff, mypy or sanitizer diagnostic",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/gateway.py:252-258",
+          "check": "test protected prompt alone exceeds threshold and test post-compaction still over threshold",
+          "expected": "Refused(\"context threshold reached\") before begin_request; no request sent; no unmetered inference",
+          "id": "C9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/requirements.md:455-457",
+          "check": "review changed files against requirement 455 and boundary list",
+          "expected": "per-model and per-variant threshold exists; compact and hand-over escalation documented; protected evidence excluded from loss path; waste accounting unchanged",
+          "id": "C10",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C4",
+            "C10"
+          ],
+          "depends_on": [],
+          "description": "Add helper in src/sofa/project_config.py:398 reading planner-timing.json[model].context_tokens; validate positive int; missing alias or missing key raises Refused naming the model. In src/sofa/project_planner.py:355-372 read the threshold for op[\"model\"] and put it in settings; src/sofa/runner.py:160-162 adds context_tokens to the strata route dict. Config: config/models/planner-timing.json gets context_tokens per alias (per-variant = distinct alias). Document the key and the missing-key rule in config/process/README.md:108-152. No diwan edit: identity() at src/diwan/__init__.py:38-39 hashes provider/model/version/options only. Invariant: route identity unchanged; refused before ledger.admit so no run row and no reserve.",
+          "key": "t1-threshold-config",
+          "title": "Resolve per-model context_tokens onto the strata route",
+          "touchpoints": [
+            "src/sofa/project_config.py:398",
+            "src/sofa/project_planner.py:355-372",
+            "src/sofa/runner.py:160-162",
+            "config/models/planner-timing.json:1-6",
+            "config/process/README.md:108-152",
+            "tests/sofa/test_runner.py:1228-1310"
+          ]
+        },
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C9"
+          ],
+          "depends_on": [
+            "t1-threshold-config"
+          ],
+          "description": "In src/sofa/gateway.py:252-258 compute bound before ledger.begin_request; when researching (source is not None) and bound + output > route[\"context_tokens\"], rewrite messages: keep messages[0] byte-identical, latest timing message, latest assistant tool-call round and its tool results; replace older completed rounds with one user-role blurb (tool name, command, exit status, bounded excerpt, request id of record(\"tool.result\")). Recompute bound; if still over, raise Refused(\"context threshold reached\") before begin_request. No inference call. Final-answer contract at gateway.py:277-280 unchanged; no second run. New tests/sofa/test_gateway_context.py drives _completion with a small context_tokens route and a fake infer capturing messages.",
+          "key": "t2-gateway-compact",
+          "title": "Compact over-threshold research context before the request",
+          "touchpoints": [
+            "src/sofa/gateway.py:252-310",
+            "tests/sofa/test_gateway_context.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C5"
+          ],
+          "depends_on": [
+            "t2-gateway-compact"
+          ],
+          "description": "After a successful compaction, call record(\"context.compacted\", run, before, after, dropped) in src/sofa/gateway.py using the same record callback as tool.result (redaction in src/sofa/activity.py:101-123). Run stays one ledger run: every request still begin_request/settle, run completes normally. Verify src/sofa/experiment_report.py:126-128 does not list the compacted run as repeated waste (keys on state=failed + repeat_key). Extend tests/sofa/test_gateway_context.py with the record callback and ledger state assertions.",
+          "key": "t3-record-resume",
+          "title": "Record compaction and keep waste accounting a resume",
+          "touchpoints": [
+            "src/sofa/gateway.py:305",
+            "src/sofa/activity.py:101-123",
+            "src/sofa/experiment_report.py:126-128",
+            "tests/sofa/test_gateway_context.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C6",
+            "C7",
+            "C8"
+          ],
+          "depends_on": [
+            "t1-threshold-config",
+            "t2-gateway-compact",
+            "t3-record-resume"
+          ],
+          "description": "Run existing tests/sofa/test_runner.py:1098, :1129, :1178 (research loop still returns one JSON object, hands back a refused tool call, keeps the wall-clock reserve). Run implement/delivery and OpenCode config tests: src/sofa/implement.py:415-422, src/sofa/delivery.py:314-322, src/sofa/opencode.py:153 stays auto False. Run the project checks from config/process/process.sofa.yaml:323-325 unfiltered. Fix only breakage caused by T1-T3; reproduction tests are protected and may not be edited.",
+          "key": "t4-regression",
+          "title": "Regression and full build after context management",
+          "touchpoints": [
+            "tests/sofa/test_runner.py:1098-1215",
+            "tests/sofa/test_implement.py",
+            "tests/sofa/test_delivery.py",
+            "tests/sofa/opencode_conformance.py",
+            "src/sofa/implement.py:415-422",
+            "src/sofa/delivery.py:314-322",
+            "src/sofa/opencode.py:153"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-f42d4cdd353d41f85a25ed960b317be6",
+        "sofa-aaf09c53d27843ccbbe9c016f920d6c3",
+        "sofa-038ca2edf6e0761bc7a9e0aec4f56f67",
+        "sofa-3a98cb9d725edb53fc1c645a8cd1414a"
+      ]
+    }
+  },
+  "notes": "Sofa step enhancement.scope-check exited 1; attempt 1/3, queued for retry"
+}
