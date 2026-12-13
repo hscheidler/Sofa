@@ -21,7 +21,6 @@ from sofa import report
 
 _DASHBOARD = Path(__file__).resolve().parents[2] / "src" / "sofa" / "dashboard.py"
 
-_NETWORK = re.compile(r"socket|http\.server|bind\(|urlopen|requests\.")
 _WRITES = re.compile(
     r"store\.(create|update|close)"
     r"|sqlite3\.connect\((?![^)]*mode=ro)"
@@ -439,11 +438,17 @@ class BacklogTests(unittest.TestCase):
         _build(store)
         self.assertEqual(store.list_calls, 1)
 
-    def test_dashboard_module_has_no_network_code(self):
-        # C-no-network: no socket, http.server, bind(, urlopen, requests.
+    def test_dashboard_module_serves_loopback_only(self):
+        # C2-loopback-contract-pinned: the one bind literal is the loopback
+        # address on an ephemeral port, and make_server exposes no host/addr
+        # parameter, so a caller cannot widen what the dashboard serves.
+        from sofa.dashboard import make_server
+
         source = _DASHBOARD.read_text(encoding="utf-8")
-        match = _NETWORK.search(source)
-        self.assertIsNone(match, "dashboard.py must not touch the network")
+        self.assertEqual(source.count('("127.0.0.1",0)'), 1)
+        parameters = inspect.signature(make_server).parameters
+        self.assertNotIn("host", parameters)
+        self.assertNotIn("addr", parameters)
 
     def test_dashboard_module_never_writes(self):
         # C-readonly-diff: no store.create/update/close, no sqlite open
