@@ -484,7 +484,15 @@ class Worker:
                    reserve_usd=budget["usd"],
                    claim_actor=ACTOR, base=context.get("base"), priority=task["priority"],
                    perspective=perspective, step_log=str(self.path))
-        run = self.ledger.admit([pin])
+        try:
+            run = self.ledger.admit([pin])
+        except Refused as exc:
+            # Refused before a reservation existed: the pool is paused (a transient unreconciled request, a
+            # spent budget, or a recovery hold) or the item's slot is already taken. Nothing was reserved and
+            # nothing was sent, so this is a deferral, not a step failure — surface it as a pre-inference
+            # refusal so the controller returns the claim without charging the item a retry. A fatal exit here
+            # is what let one paused pool cascade into holds across every other in-flight step.
+            raise NotDispatched(str(exc)) from exc
         if run is None:
             raise Refused("no budget for implementation step " + step)
         gateway = StaticModel(dict(self.op, model=route["model"]), self.log)

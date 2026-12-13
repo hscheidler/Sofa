@@ -328,7 +328,8 @@ def remember_research(repo, item, run):
         pass
 
 
-def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion", forced=False):
+def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker stopped before completion",
+                             forced=False, step_log=None):
     if not any("queue" in s for s in steps.values()):
         return
     ledger = Ledger(ledger_path(repo))
@@ -367,6 +368,16 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     else:
         return
     unavailable = run["report"] if run and (run["report"] or "").startswith(MODEL_UNAVAILABLE) else None
+    if unavailable is None and run is None and step_log:
+        # The worker was refused before it reserved anything (the delivery worker's `admit` refuses a paused
+        # pool), so the run a deferral would be recorded on never existed. The pause that caused it is usually
+        # already cleared by the time the controller recovers it, so read the step transcript instead: a
+        # transient pre-inference refusal is a deferral, not a step failure, and must not charge a retry — one
+        # paused pool otherwise cascaded into holds across every other in-flight step.
+        from .failure import classify, read_worker_error
+        refusal = read_worker_error(step_log)
+        if refusal and classify(refusal) == "transient":
+            unavailable = refusal
     blocker = held[0] if held else (None if run and paused == "unreconciled provider request" else paused)
     blocker = blocker or unavailable
     # Store first: if the controller dies before retirement, boot sees an already released issue.
@@ -653,7 +664,7 @@ class Controller:
         if failure:
             if planner:
                 recovered = recover_planning_attempt(self.repo, self.env, self.steps, active=(iid, name),
-                                                     reason=failure, forced=forced)
+                                                     reason=failure, forced=forced, step_log=info.get("step_log"))
                 # Recovery returns None when there is nothing to project (the run is gone, or the item was
                 # left unchanged); keep the worker's own failure outcome in that case instead of unpacking.
                 if recovered is not None:

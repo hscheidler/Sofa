@@ -171,8 +171,15 @@ class LiteLLM:
                 raise BudgetExceeded("provider credit exhausted") from exc
             if exc.code in (401, 403):
                 raise CredentialsExpired("deployment authorization refused") from exc
-            if exc.code == 404 and isinstance(error, dict) and error.get("code") == "model_not_found":
-                raise NotDispatched("pinned model not served") from exc
+            if exc.code == 404:
+                # LiteLLM answers 404 before it generates anything when it cannot route the request at all:
+                # the model is not served, or no upstream endpoint satisfies the route's price cap
+                # (OpenRouter's "No endpoints found that satisfy the max price for this request"). Nothing was
+                # generated or spent, so this is a pre-inference refusal and the step defers rather than failing:
+                # a fatal exit here both burns a retry and leaves the request pending, which pauses the whole
+                # pool and cascades into holds on every other in-flight step.
+                detail = error.get("message") if isinstance(error, dict) else None
+                raise NotDispatched("pinned model not served" + (": " + str(detail) if detail else "")) from exc
             if exc.code >= 500 or exc.code == 408:
                 raise NotDispatched(f"gateway upstream error: HTTP {exc.code}") from exc
             raise

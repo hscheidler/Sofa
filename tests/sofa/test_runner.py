@@ -755,6 +755,53 @@ class AccountingTests(unittest.TestCase):
         self.assertIn("no retry charged", note)
         self.assertNotIn("attempt 1/", note)
 
+    def test_a_step_refused_before_it_reserved_defers_on_transient_evidence(self):
+        # A delivery step whose `admit` refused a paused pool exits before it reserved, so no run carries the
+        # deferral marker and the pause is usually already cleared by recovery time. The controller reads the
+        # step transcript instead: a transient pre-inference refusal defers the item without charging a retry.
+        # Without the transcript check this charged a retry per failure — one paused pool cascaded into holds.
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        Ledger.create(repo/"ledger.db", 1, 1)
+        name = "implement.protect-tests"
+        log = repo/"step.jsonl"
+        log.write_text(json.dumps({"event": "worker.error",
+                                   "error": "NotDispatched: unreconciled provider request"}) + "\n",
+                       encoding="utf-8")
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake)):
+            outcome, reason = recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                                       active=("refused-pre-reserve", name), step_log=str(log))
+        self.assertEqual(outcome, "step.deferred")
+        self.assertIn("unreconciled provider request", reason)
+        update, = fake.updates
+        self.assertEqual(update["add"], ["sofa:deferred:" + name + ":1"])
+        self.assertNotIn("attempt 1/", update["set"]["notes"])
+
+    def test_a_step_refused_before_it_reserved_still_fails_on_fatal_evidence(self):
+        # Control: the transcript reader must not turn every pre-reserve failure into a deferral.
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        Ledger.create(repo/"ledger.db", 1, 1)
+        name = "implement.protect-tests"
+        log = repo/"step.jsonl"
+        log.write_text(json.dumps({"event": "worker.error",
+                                   "error": "Refused: the proposed edit did not apply"}) + "\n",
+                       encoding="utf-8")
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake)):
+            outcome, _reason = recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                                        active=("refused-pre-reserve", name), step_log=str(log))
+        self.assertEqual(outcome, "step.failed")
+        update, = fake.updates
+        self.assertEqual(update["add"], ["sofa:retry:" + name + ":1"])
+
     def test_classifier_gateway_checks_deployment_and_distinguishes_rate_limits(self):
         from urllib.error import HTTPError
         from sofa.gateway import NotDispatched
@@ -779,6 +826,24 @@ class AccountingTests(unittest.TestCase):
             upstream.side_effect = HTTPError("http://fixture", 400, "", {}, None)
             with self.assertRaises(HTTPError):
                 model.infer("request", extra, [], None)
+
+    def test_delivery_gateway_404_is_a_pre_inference_refusal(self):
+        # A gateway 404 (a model LiteLLM cannot route at all, e.g. OpenRouter's "No endpoints found that
+        # satisfy the max price for this request") is a refusal before any completion or spend. The delivery
+        # gateway must defer the model rather than raise: a fatal exit leaves the request pending, which pauses
+        # the whole pool and cascades into holds across every other in-flight step.
+        import io
+        from urllib.error import HTTPError
+        from sofa.gateway import LiteLLM, NotDispatched
+        route = dict(FREE, provider="openrouter", model="z-ai/astral-x", options={"deployment": "test"})
+        gateway = LiteLLM("http://127.0.0.1:4700", "fixture", None, {"test": ("z-ai/astral-x", route)}, 5)
+        body = json.dumps({"error": {"message": "No endpoints found that satisfy the max price for this request",
+                                     "type": "invalid_request_error", "code": "404"}}).encode()
+        with patch("sofa.gateway.local_json",
+                   side_effect=HTTPError("http://fixture", 404, "Not Found", {}, io.BytesIO(body))):
+            with self.assertRaises(NotDispatched) as caught:
+                gateway.infer("request", route, [], 64)
+        self.assertIn("max price", str(caught.exception))
 
     def test_daily_free_budget_429_is_recognized_and_zeroes_the_model_until_reset(self):
         import io
