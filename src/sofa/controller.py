@@ -1044,6 +1044,7 @@ def serve_clients(c, stop):
 
 
 def serve(repo, env, profile, notify, listener_fd):
+    from . import instance
     with socket.socket(fileno=listener_fd) as listener:
         steps = workflow(profile, repo)
         if version(steps) != env["SOFA_LAUNCH_VERSION"]:
@@ -1057,6 +1058,10 @@ def serve(repo, env, profile, notify, listener_fd):
         listener.listen()
         listener.settimeout(0.2)
         activity("controller.started", pid=os.getpid(), workflow_version=version(steps))
+        try:
+            instance.claim(repo, address(repo))
+        except (OSError, ValueError) as exc:
+            activity("instance.claim_failed", error=str(exc))
         notify(c.status())
         stop = threading.Event()
         responder = threading.Thread(target=serve_clients, args=(c, stop), daemon=True)
@@ -1073,11 +1078,19 @@ def serve(repo, env, profile, notify, listener_fd):
                 if c.draining and not c.workers:
                     break
                 time.sleep(0.1)  # Pace the poll loop now that accept() no longer does.
+                try:
+                    instance.refresh(repo, address(repo))
+                except (OSError, ValueError) as exc:
+                    activity("instance.refresh_failed", error=str(exc))
         finally:
             stop.set()
             responder.join(timeout=5)
             c.cancel()
             listener.close()
+            try:
+                instance.release(repo)
+            except (OSError, ValueError) as exc:
+                activity("instance.release_failed", error=str(exc))
             activity("controller.stopped", pid=os.getpid(), error=c.error)
             with c.lock:
                 peers, c.waiters = list(c.waiters), []
