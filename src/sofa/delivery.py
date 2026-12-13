@@ -148,8 +148,10 @@ def builtin_sensor(path):
 
 
 def check_verification(output, defined):
-    need(output["integrity"] in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
-    rows = seq(output["criteria"], "criterion verdicts")
+    # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
+    # KeyError, if it ever reaches this projection without being re-asked first.
+    need(output.get("integrity") in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
+    rows = seq(output.get("criteria"), "criterion verdicts")
     need(len(rows) == len(defined) and {r["id"] for r in rows} == set(defined), "missing or duplicated criterion")
     for r in rows:
         need(r["verdict"] in ("pass", "fail", "unverifiable") and text(r["evidence"], "criterion evidence"),

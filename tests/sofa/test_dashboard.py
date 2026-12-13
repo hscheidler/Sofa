@@ -278,6 +278,50 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(source.count("def _esc("), 1)
         self.assertIn("return html.escape(str(value))", source)
 
+    def test_cli_dashboard_dispatches(self):
+        # Done criterion C10: `sofa dashboard --port 0` parses, resolves the
+        # project root via project_root, and calls dashboard.serve once;
+        # `sofa report` still reaches its own dispatch branch and its --json
+        # output stays the report build's JSON. Red before the wiring change
+        # lands: argparse rejects --port and nothing calls dashboard.serve,
+        # so the implementing step must satisfy this contract as written.
+        import io
+        import json
+        import subprocess
+        import tempfile
+        from sofa import project
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "proj"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True,
+                           capture_output=True, timeout=60)
+            with mock.patch("sofa.project.serving") as serving_ctx:
+                serving_ctx.return_value.__enter__.return_value = mock.MagicMock()
+                with mock.patch("sofa.project.project_root",
+                                return_value=repo) as root:
+                    with mock.patch("sofa.dashboard.serve") as serve:
+                        with mock.patch("sys.argv",
+                                        ["sofa", "dashboard", "--port", "8080",
+                                         str(repo)]):
+                            project.main()  # parses; an argparse exit fails the case
+                    root.assert_called_once()
+                    serve.assert_called_once()
+                    self.assertEqual(serve.call_args.kwargs.get("port"), 8080)
+                # the invariant half: report keeps its own branch.
+                with mock.patch("sofa.report.build",
+                                return_value={"project": "p"}) as build:
+                    with mock.patch("sofa.project_config.ledger_path",
+                                    return_value=Path("ledger.db")):
+                        with mock.patch("sofa.project_config.state_dir",
+                                        return_value=Path("state")):
+                            out = io.StringIO()
+                            with mock.patch("sys.argv",
+                                            ["sofa", "report", "--json", str(repo)]):
+                                with mock.patch("sys.stdout", out):
+                                    self.assertEqual(project.main(), 0)
+                build.assert_called_once()
+                self.assertEqual(json.loads(out.getvalue()), {"project": "p"})
+
 
 def _start_server(snapshot, state_dir=None):
     """Start the dashboard server on a thread; return (server, thread).

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-ryb333yz22or23mn",
+  "rev": 9,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "85eba03c74aac53de86d370c",
+    "expires": 1797155926.5516179
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:q-internal-enhancements",
+    "sofa:next-scope-check"
+  ],
+  "updated": "2026-12-13T08:58:46Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "61d8ccfac1180209d84c67dfd50bc4585ad02240",
+        "entry_sha256": "f5633f4bb7a275a2cf490f8983aea8f352f94b96ea57ec5f9e0885f53daa0bee"
+      },
+      "work_class": "enhancement",
+      "disposition": "evidence-needed",
+      "evidence": "Reporter request: periodic store commit/push, N=100 changes or M=60 minutes, no empty commits, configurable. Verified: src/sofa/backup.py:199-207 commits only ad-hoc 'recovery point' with --allow-empty; no 'Save the live work-item store' or push-to-origin code found via grep (src, tests). Knobs live in src/sofa/project_config.py (prompt/limit helpers, config/ directory); component-store memory confirms .sofa is git-plain (issues/<id>.md, memory/<key>.md, history/<id>.jsonl). Not verified: whether a controller hook already exists for cadence, exact config file location for N/M.",
+      "step_runs": [
+        "1119ae0945654825acfeea7ec7698509",
+        "e511a19dddcd44298490ed7948935692",
+        "e3d710fbe7ca43aa88f362cddd2c3051"
+      ],
+      "last_step_run": "3effdc05bc1a4a21b1450891a71b1616",
+      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "next_step": "scope-check",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates checked, none same root problem.\n- sofa-ngg7pgy3c4wipkvn process triggers (req 5): scheduling controller processes, not committing/pushing tracker. Distinct fix.\n- sofa-dlr2g4hy4gusqyqs reconcile store at launch: adopts foreign on-disk records. Same staleness symptom, different fix.\n- sofa-epq2wvcu5yjrrpjl refuse file on non-running checkout: instance registry guard. Different component.\n- sofa-qr4wly2ib2sjzw63 dashboard, reading only (src/sofa/dashboard.py). No overlap.\nNo candidate names \"Save the live work-item store\" or store commit cadence.\nGrep src, tests: only store commit is src/sofa/backup.py:199-207, ad-hoc 'recovery point' with --allow-empty; no store push-to-origin. No existing cadence code.\nSeams: .sofa/issues, .sofa/memory, .sofa/history git-plain; planning lock path src/sofa/planning.py:131. Knobs in src/sofa/project_config.py prompt/limit helpers.",
+        "compared": [
+          "sofa-2hdbqt4ar4oovxsg",
+          "sofa-2o5jswaavfo35xoa",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-ngg7pgy3c4wipkvn",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-xh34uzyjkjjo2isn",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "problem": "Observed: .sofa store files sit uncommitted indefinitely. At revision 61d8ccf, `git status --porcelain .sofa` = 687 changes (gitignored .sofa/logs, .sofa/ledger.db*, .sofa/sofa-planning.lock excluded), and `git ls-files .sofa` = only 23 files (.sofa/memory + 3 root JSON). Only store commit is ad-hoc 56b2cb3 'Save the live work-item store: issues, state and history' (manual; msg says live checkout had never committed 434 issues/217 history), at 2026-12-13 03:03:35Z vs later code merges. Expected: store is durable on origin and a second checkout is never stale.\n\nGap: no code path commits+pushes .sofa on cadence; only ad-hoc save. Checkable sentence: after any N-file or M-minute threshold with >=1 pending store change, a commit 'Save the live work-item store \u2026' exists on origin/main; with 0 changes no commit is made.\n\nScenario class / path: the whole live tracker, not one call site. .sofa/issues/<id>.md + <id>.state.json, .sofa/memory/*.md, .sofa/history/*.jsonl (src/ottoman/store.py:84-85,133); planning lock .sofa/sofa-planning.lock (src/sofa/planning.py:131, currently gitignored .gitignore:10). Trigger must fire unattended from controller (src/sofa/controller.py advance() loop, 825+) or an equivalent executor; survives restart via `git status` count + last store-commit timestamp, no extra persisted state.\n\nSecond class the same gap breaks: commits made on feature-branch worktrees do not reach main; promote.py:555 refresh_main only fetch+merge --ff-only (no local commit), and run hosts may differ. So a cadence commit made in a task worktree is invisible on main/origin \u2014 the fix must name where cadence commits land (primary checkout) and how they coexist with refresh_main's --ff-only merge (a local store commit can block the ff-only refresh; needs rebase/merge handling).\n\nRequested edit vs problem: partial unless it covers (a) dirty count scoped to the four store paths incl. history and lock, (b) last-store-commit timestamp derivation, (c) no empty commit, (d) push to origin main that does not race/conflict with refresh_main and task merges, (e) knob placement consistent with project config (config/operator.example.yaml has limits/layout/budget_classes/recovery_limits keys; src/sofa/operator.py:13 allowed settings set).\n\nDeciding questions (Ask a Human if needed): 1) Should cadence commit run in the primary checkout only, and should it commit unrelated human edits under .sofa it finds? 2) On push rejection (origin moved), retry with rebase or leave for operator? These change design scope; defaults are guessable but user-visible.\n\nCoverage: read src/sofa/backup.py:195-210 (ad-hoc 'recovery point' commit, --allow-empty), promote.py:500-560, controller.py advance/refresh, planning.py:131, research.py:215-235 (.sofa/issues+history stripped from snapshot, so tracker blobs not reachable from /git), ottoman/store.py paths, .gitignore. Not checked: tests dir for any pending cadence test, config/project.json content, whether controller currently runs as single process on primary checkout only (assumed from project_root refusing linked worktrees, project.py:26-36)."
+    }
+  }
+}

@@ -782,6 +782,8 @@ class Controller:
             ledger = Ledger(ledger_path(self.repo))
             if ledger.clear_reconciled_pause():
                 activity("ledger.recovered", reason="reconciled unreconciled-request pause cleared")
+            if ledger.paused_reason() == "unreconciled provider request":
+                self.reconcile_orphaned_reservations(ledger)
             paused = ledger.paused_reason()
         except sqlite3.Error:
             return True  # an unreadable ledger is surfaced by health; do not wedge on it here
@@ -790,6 +792,28 @@ class Controller:
             if paused:
                 activity("ledger.blocked", reason=paused)
         return not paused
+
+    def reconcile_orphaned_reservations(self, ledger):
+        """Retire a reserved run whose request is unsettled and whose worker is gone.
+
+        A step that dies between begin_request and settle leaves its run reserved with a pending request.
+        Nothing retires it -- it is not the ledger's place, and a non-planner step's `finish` only releases the
+        item -- and `clear_reconciled_pause` refuses while the request is pending, so a single dead delivery
+        step wedges the whole factory until an operator retires the run by hand. A reserved run with no live
+        worker is never legitimately in flight, so retire it (the request becomes `interrupted`) and clear the
+        pause."""
+        retired = False
+        for run in ledger.unsettled_reservations():
+            if run["item"] in self.workers:
+                continue
+            try:
+                ledger.retire_local_attempt(run["id"], "worker gone; reconciling an unsettled request")
+            except Refused:
+                continue
+            retired = True
+            activity("step.reservation_reconciled", issue=run["item"], run=run["id"])
+        if retired and ledger.clear_reconciled_pause():
+            activity("ledger.recovered", reason="retired a worker-less reservation")
 
     def classifiers_running(self):
         """How many classification steps are in flight. The local classifier is single-slot, so extras only
