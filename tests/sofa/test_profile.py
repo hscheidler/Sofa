@@ -647,6 +647,44 @@ class ProfileTests(unittest.TestCase):
                     project_check_commands(profile, "sofa")
 
 
+class ModelInventoryUrlGuardTests(unittest.TestCase):
+    """c7 guards: the local /models URL guard inside `model_inventory`.
+
+    The init cases mock `model_inventory` (tests/sofa/test_profile.py:53), so
+    no existing case runs the real guard. Pinned contract from the done
+    criteria: a bad base raises `ValueError` with the exact reviewed message;
+    a good base fetches `base.rstrip('/') + '/models'` via `local_json` and
+    returns the parsed id->row dict.
+    """
+
+    MESSAGE = ("use a local OpenAI-compatible HTTP URL with a port and /v1; "
+               "no credentials in the URL")
+
+    def test_bad_base_raises_with_the_reviewed_message(self):
+        from sofa.project_config import model_inventory
+        for base in ("https://127.0.0.1:4000/v1",
+                     "http://127.0.0.1:4000/v1?x=1",
+                     "http://127.0.0.1:4000/v1#frag",
+                     "http://user:pw@127.0.0.1:4000/v1",
+                     "http://example.com:4000/v1",
+                     "http://127.0.0.1:4000/v2",
+                     "http://127.0.0.1/v1",
+                     "http://127.0.0.1:4000"):
+            with self.subTest(base=base):
+                with self.assertRaises(ValueError) as ctx:
+                    model_inventory(base)
+                self.assertEqual(str(ctx.exception), self.MESSAGE)
+
+    def test_good_base_fetches_the_rstripped_v1_models_url(self):
+        from unittest import mock
+        from sofa.project_config import model_inventory
+        for base in ("http://127.0.0.1:4000/v1", "http://127.0.0.1:4000/v1/"):
+            with mock.patch("sofa.project_config.local_json",
+                            return_value=({"data": [{"id": "m1"}]}, None)) as fetch:
+                self.assertEqual(model_inventory(base), {"m1": {"id": "m1"}})
+                self.assertEqual(fetch.call_args[0][0], "http://127.0.0.1:4000/v1/models")
+
+
 if __name__ == "__main__":
 
     unittest.main()
