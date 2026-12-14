@@ -33,3 +33,20 @@ class ReconcileUnreadableStateTest(unittest.TestCase):
             for iid, path in state_paths.items():
                 self.assertIn(f"unreadable state: {iid}.state.json", problems)
                 self.assertEqual(path.read_bytes(), b"{")
+
+    def test_reconcile_names_invalid_utf8_state(self):
+        """Invalid UTF-8 in a state file is reported, not raised.
+
+        ``read_text`` raises UnicodeDecodeError before json.loads runs, so a
+        partial write ending mid-multibyte character aborts the whole scan
+        unless reconcile names that file too and keeps going.
+        """
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            issue = tracker.create(title="a")
+            iid = issue["id"]
+            path = Path(root) / "issues" / f"{iid}.state.json"
+            path.write_bytes(b"\xff{")
+            problems = tracker.reconcile()
+            self.assertIn(f"unreadable state: {iid}.state.json", problems)
+            self.assertEqual(path.read_bytes(), b"\xff{")

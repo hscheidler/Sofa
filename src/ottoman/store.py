@@ -421,9 +421,17 @@ class Tracker:
             elif not self._state_path(iid).is_file():
                 problems.append(f"missing state for {iid}")
             else:
-                state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
-                if state.get("id") != iid:
-                    problems.append(f"state id mismatch for {iid}")
+                # A corrupt or half-written state file must not abort the scan: name it and keep going, so one
+                # bad pair cannot hide every other drift an operator needs to see. The files are left as they are;
+                # reconcile only reports.
+                try:
+                    state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
+                    if state.get("id") != iid:
+                        problems.append(f"state id mismatch for {iid}")
+                # ValueError covers both json.JSONDecodeError and UnicodeDecodeError from read_text, so a state
+                # file ending mid-multibyte character is named too instead of aborting the scan.
+                except (ValueError, AttributeError, OSError):
+                    problems.append(f"unreadable state: {self._state_path(iid).name}")
         return problems
 
 
