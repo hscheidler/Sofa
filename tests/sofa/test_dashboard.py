@@ -32,9 +32,10 @@ _WRITES = re.compile(
 # cannot hide a second bind literal from the case below.
 _LOOPBACK_BIND = re.compile(r'\(\s*"127\.0\.0\.1"\s*,\s*0\s*\)')
 
-# Outbound sensor (C-no-egress): the dashboard serves the loopback listener
-# and never makes an outbound request. Server-side http.server and bind( are
-# the listener itself and stay allowed; no blanket no-network claim is made.
+# Outbound sensor (C1/C2, C-no-egress): the dashboard serves the loopback
+# listener and never makes an outbound request. Server-side http.server and
+# bind( are the listener itself and stay allowed; no blanket no-network claim
+# is made, so the retarget keeps the loopback sensor and adds this one.
 _OUTBOUND = re.compile(
     r"urllib\.request|urlopen|urlretrieve"
     r"|requests\.|http\.client|httpx\.|aiohttp"
