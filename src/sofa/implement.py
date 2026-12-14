@@ -54,6 +54,10 @@ STEP_KEYS = {
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
 }
 VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict"})
+# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
+# compute `merge`. `promote.validate` routes exactly these three; a step missing here strands with "unknown
+# validation step" even after the profile declares it.
+VALIDATE_STEPS = VALIDATE_MODEL | {"merge"}
 # The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
 # tells a reader what the change is.
 COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
@@ -1524,7 +1528,7 @@ def plan(repo, private, log, path, process, step):
     elif process == "internal-defect":
         need(step == "reproduce", "unknown defect step: " + step)
     else:
-        need(step in ("adversarial-review", "merge"), "unknown validation step: " + step)
+        need(step in VALIDATE_STEPS, "unknown validation step: " + step)
     cfg, template, _ = load_workflow(repo)
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
