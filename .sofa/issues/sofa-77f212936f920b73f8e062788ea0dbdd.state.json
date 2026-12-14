@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-77f212936f920b73f8e062788ea0dbdd",
-  "rev": 21,
-  "status": "open",
+  "rev": 26,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "4a7bde80c1896272962d3ca1",
-    "expires": 1797201673.7666192
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-77f212936f920b73f8e062788ea0dbdd",
-    "sofa:q-pull-request",
-    "sofa:next-merge"
+    "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-13T21:44:38Z",
-  "closed": null,
+  "updated": "2026-12-13T21:57:30Z",
+  "closed": {
+    "at": "2026-12-13T21:57:30Z",
+    "reason": "Merged pull request #109: Add corrupt-ledger raise test module"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -146,13 +144,12 @@
         "src/sofa/report.py:120-179",
         "src/sofa/dashboard.py:99-110"
       ],
-      "next_step": "merge",
+      "next_step": "closed-successful",
       "released_by": "b234459f68054b889ef4e061ba2d9df3",
       "approval_required": false,
       "impl": {
         "base": "fbbe79a131cfba0bb5d0ded39c49b5f28de926de",
         "branch": "sofa/task-sofa-77f212936f920b73f8e062788ea0dbdd",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-77f212936f920b73f8e062788ea0dbdd",
         "head": "a7f24650fee3b6f9899ef1abc95a7b30f3abed69",
         "candidate_ids": [
           "sofa-1e28bbc50c8e9f22860f8d286c4324a8",
@@ -1026,10 +1023,46 @@
               "title": "File as its own work item (runner tooling, not this pull request): run\u2026"
             }
           ]
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 654,
+                "passed": 654
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }
   },
   "acceptance_criteria": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_ledger_raises_on_corrupt_bytes -> sqlite3.DatabaseError raised from report._ledger with message 'file is not a database'; exact type, not a converted wrapper. Module absent now, so absent/red before change; green after. Mutation caught: except sqlite3.DatabaseError or except Exception in src/sofa/report.py:134.\npython -m unittest tests.sofa.test_report_corrupt_ledger -k test_recent_runs_raises_on_corrupt_bytes -> sqlite3.DatabaseError raised from report.recent_runs, same message and exact type. Absent/red before change; green after. Mutation caught: wrapper in src/sofa/report.py:174-179.\npython -m unittest tests.sofa.test_report_corrupt_ledger -k test_corrupt_read_leaves_bytes_unchanged -> path.read_bytes() identical before and after both failing calls. Pin on read-only open. Verified by probe: pyproject.toml bytes unchanged after both raises.\npython -m unittest tests.sofa.test_report_corrupt_ledger -k test_missing_ledger_still_yields_empty -> report._ledger(absent) == {} and report.recent_runs(absent, 5) == []. Regression guard; passes now by src/sofa/report.py:132-133 and :172-173.\npython -m unittest tests.sofa.test_report_corrupt_ledger -k test_dashboard_degrades_corrupt_ledger -> dashboard._ledger_data(corrupt) returns dict with non-empty 'error', does not raise. Passes now; verified by probe returning {'error': 'file is not a database'}. Mutation caught: removing the try/except in src/sofa/dashboard.py:106-110.\npython -m unittest tests.sofa.test_report tests.sofa.test_dashboard -> Both existing modules stay green. No edit to either. Pins read-only and ledger rendering behavior (tests/sofa/test_dashboard.py:49, :632, :677).\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Zero exit for all three. Full unfiltered suite passes. No new ruff or mypy diagnostic. Project build rule, every task. Commands from config/process/process.sofa.yaml:320-324.\ngit diff --name-only <base>..<candidate> -> Exactly one added path: tests/sofa/test_report_corrupt_ledger.py. No src/sofa/report.py or src/sofa/dashboard.py change. Mutation caught: folding an except wrapper into the fix.",
-  "master_sha256": "b53de70a5cb2d4712d854ab9ce46a8fc4a80382404029c202457bbfe33f39150"
+  "master_sha256": "b53de70a5cb2d4712d854ab9ce46a8fc4a80382404029c202457bbfe33f39150",
+  "notes": "Planning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
 }

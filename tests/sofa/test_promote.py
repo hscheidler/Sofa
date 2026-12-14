@@ -1,7 +1,10 @@
 """The validate-and-merge worker: perspective selection and the rework/merge/gate projection."""
 import io
 import json
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -17,6 +20,17 @@ class FakeStore:
     def __init__(self, issues=None):
         self.calls = []
         self.issues = issues or {}
+
+    def list(self, *args, **kwargs):
+        return []
+
+    def create(self, *, title, description, issue_type=None, external_ref=None, labels=None, metadata=None):
+        self.calls.append({"op": "create", "title": title, "description": description,
+                           "external_ref": external_ref, "metadata": metadata})
+        return {"id": "sofa-new", "title": title}
+
+    def link(self, child, parent, link_type=None):
+        self.calls.append({"op": "link", "child": child, "parent": parent, "link": link_type})
 
     def issue(self, iid):
         return self.issues[iid]
@@ -571,6 +585,203 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("sofa:q-pull-request", args["add"])
         self.assertNotIn("sofa:q-pull-request", args["remove"])
         self.assertEqual(args["remove"], ["sofa:next-merge"])
+class FollowupRevisionAnchorTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)
+        self.git("init", "-q")
+        (self.repo / "src" / "sofa").mkdir(parents=True)
+        (self.repo / "src" / "sofa" / "only_base.py").write_text("base code\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base")
+        self.base = self.git("rev-parse", "HEAD")
+        (self.repo / "src" / "sofa" / "only_base.py").unlink()
+        (self.repo / "src" / "sofa" / "head_only.py").write_text("head code\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "head")
+        self.head = self.git("rev-parse", "HEAD")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.repo), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def test_file_followup_anchors_to_the_reviewed_base_and_cited_paths_exist_there(self):
+        store = FakeStore()
+        events = []
+        w = Promoter(str(self.repo), ".", store, None, OP, {}, {}, {}, "stamp", "x", None)
+        w.log = lambda event, **kw: events.append((event, kw))
+        task = {"id": "sofa-1", "title": "T"}
+        m = {"impl": {"base": self.base, "pull_request": {"number": 7}}}
+        follow = {**finding("minor", "pre-existing-unrelated"),
+                  "location": "src/sofa/only_base.py", "fix": "Repair the base-only file"}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile", return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                saved = w.file_followup(task, m, "sig", follow)
+        created = next(c for c in store.calls if c["op"] == "create")
+        source = created["metadata"]["sofa"]["source"]
+        self.assertEqual(saved["id"], "sofa-new")
+        self.assertEqual(source["revision"], self.base)
+        self.assertNotEqual(source["revision"], self.head)
+        self.assertEqual(created["external_ref"], "sofa:review-finding:sig")
+        self.assertEqual(source["path"], "src/sofa/x.py")
+        self.assertEqual(events[-1][1]["pr_base"], self.base)
+        subprocess.run(["git", "-C", str(self.repo), "cat-file", "-e",
+                        source["revision"] + ":" + follow["location"]], check=True, capture_output=True)
+
+
+class FileFollowupSourceGuardTests(unittest.TestCase):
+    def test_file_followup_has_no_checkout_head_anchor(self):
+        import inspect
+        src = inspect.getsource(Promoter.file_followup)
+        self.assertNotIn("rev-parse", src)
+        self.assertNotIn("HEAD", src)
+
+
+class FollowupMetadataShapeTests(unittest.TestCase):
+    def test_filed_item_metadata_keeps_the_source_record_shape(self):
+        store = FakeStore()
+        w = promoter(store)
+        task = {"id": "sofa-1", "title": "T"}
+        m = {"impl": {"base": "b" * 40, "pull_request": {"number": 7}}}
+        follow = {**finding("minor", "pre-existing-unrelated"), "location": "src/sofa/only_base.py",
+                  "fix": "Repair the base-only file"}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile", return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                w.file_followup(task, m, "sig", follow)
+        created = next(c for c in store.calls if c["op"] == "create")
+        sofa_meta = created["metadata"]["sofa"]
+        self.assertEqual(sofa_meta["schema_version"], 1)
+        self.assertEqual(sofa_meta["source"]["revision"], "b" * 40)
+        self.assertEqual(sofa_meta["source"]["path"], "src/sofa/x.py")
+        self.assertEqual(len(sofa_meta["source"]["entry_sha256"]), 64)
+        self.assertEqual(sofa_meta["origin"]["kind"], "review-finding")
+        self.assertEqual(sofa_meta["origin"]["signature"], "sig")
+        self.assertEqual(sofa_meta["origin"]["task"], "sofa-1")
+
+
+class FollowupBaseSpellingTests(unittest.TestCase):
+    def test_an_uppercase_base_is_recorded_in_the_canonical_lowercase_form(self):
+        store = FakeStore()
+        w = promoter(store)
+        task = {"id": "sofa-1", "title": "T"}
+        m = {"impl": {"base": "B" * 40, "pull_request": {"number": 7}}}
+        follow = {**finding("minor", "pre-existing-unrelated"), "location": "src/sofa/x.py",
+                  "fix": "Repair the cited file"}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile", return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                w.file_followup(task, m, "sig", follow)
+        created = next(c for c in store.calls if c["op"] == "create")
+        self.assertEqual(created["metadata"]["sofa"]["source"]["revision"], "b" * 40)
+
+
+class FollowupSnapshotTests(unittest.TestCase):
+    def test_every_cited_location_is_present_at_the_recorded_revision(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+
+        def git(*args):
+            return subprocess.run(["git", "-C", str(repo), *args], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        git("init", "-q")
+        (repo / "src" / "sofa").mkdir(parents=True)
+        (repo / "src" / "sofa" / "cited.py").write_text("cited code\n", encoding="utf-8")
+        git("add", "-A")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        (repo / "src" / "sofa" / "cited.py").unlink()
+        git("add", "-A")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "head")
+        store = FakeStore()
+        w = Promoter(str(repo), ".", store, None, OP, {}, {}, {}, "stamp", "x", None)
+        w.log = lambda *a, **k: None
+        task = {"id": "sofa-1", "title": "T"}
+        m = {"impl": {"base": base, "pull_request": {"number": 7}}}
+        follow = {**finding("minor", "pre-existing-unrelated"), "location": "src/sofa/cited.py",
+                  "fix": "Repair the cited file"}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile", return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                w.file_followup(task, m, "sig", follow)
+        created = next(c for c in store.calls if c["op"] == "create")
+        revision = created["metadata"]["sofa"]["source"]["revision"]
+        self.assertEqual(revision, base)
+        self.assertNotEqual(revision, git("rev-parse", "HEAD"))
+        subprocess.run(["git", "-C", str(repo), "cat-file", "-e", revision + ":" + follow["location"]],
+                       check=True, capture_output=True)
+
+
+class FileIssueAnchorBoundaryTests(unittest.TestCase):
+    def test_file_issue_still_anchors_the_checkout_head(self):
+        import contextlib
+        from sofa import project as project_module
+        calls = []
+
+        def fake_command(repo, env, *args):
+            calls.append(args)
+            return "a" * 40
+
+        class OneShotStore:
+            def create(self, **kw):
+                self.created = kw
+                return {"id": "sofa-fx", "title": kw["title"]}
+
+            def issue(self, iid):
+                return {"id": iid, "description": self.created.get("description")}
+
+            def update(self, *args, **kwargs):
+                pass
+
+        store = OneShotStore()
+
+        @contextlib.contextmanager
+        def fake_serving(repo, env):
+            yield store
+
+        with patch("sofa.project.command", fake_command):
+            with patch("sofa.project.serving", fake_serving):
+                with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+                    with patch("sofa.profile.load_profile",
+                               return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                        saved = project_module.file_issue(Path("."), {}, "Title", "body text")
+        self.assertEqual(saved["revision"], "a" * 40)
+        self.assertEqual(calls, [("git", "rev-parse", "HEAD^{commit}")])
+        source = store.created["metadata"]["sofa"]["source"]
+        self.assertEqual(source["revision"], "a" * 40)
+        self.assertEqual(source["path"], "src/sofa/x.py")
+
+
+class FollowupIdempotencyTests(unittest.TestCase):
+    def test_a_refiled_finding_reuses_the_existing_item(self):
+        created = []
+
+        class ListingStore:
+            def list(self, *args, **kwargs):
+                return [{"id": "sofa-ex-%d" % i, "title": c["title"],
+                         "external_ref": c["external_ref"]} for i, c in enumerate(created)]
+
+            def create(self, **kw):
+                created.append(kw)
+                return {"id": "sofa-new-%d" % len(created), "title": kw["title"]}
+
+            def link(self, *args, **kwargs):
+                pass
+
+        w = promoter(ListingStore())
+        task = {"id": "sofa-1", "title": "T"}
+        m = {"impl": {"base": "b" * 40, "pull_request": {"number": 7}}}
+        follow = {**finding("minor", "pre-existing-unrelated"), "location": "src/sofa/x.py",
+                  "fix": "Repair the cited file"}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile", return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                first = w.file_followup(task, m, "sig", follow)
+                second = w.file_followup(task, m, "sig", follow)
+        self.assertEqual(first["id"], "sofa-new-1")
+        self.assertEqual(second["id"], "sofa-ex-0")
+        self.assertEqual(len(created), 1)
 
 
 if __name__ == "__main__":
