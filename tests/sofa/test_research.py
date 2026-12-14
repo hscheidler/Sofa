@@ -191,5 +191,77 @@ class SandboxCommandUntouchedGuard(unittest.TestCase):
         self.assertIn("--clearenv", argv)
 
 
+class SandboxTmpAndInterpreterGuard(unittest.TestCase):
+    """Sensors for the tmp bind and the interpreter prepend in sandbox_command
+    (src/sofa/research.py:89-128). Each case fails for the wrong change named in its guard
+    entry: a dropped or read-only /tmp bind, a lost interpreter PATH prepend, PYTHONPATH
+    leaking outside the source branch, or a dropped PYTHONDONTWRITEBYTECODE=1."""
+
+    def _argv(self, tmp=None, python=None, source=None):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bwrap = Path(tmpdir) / "bwrap"
+            bwrap.write_text("#!/bin/sh\n", encoding="utf-8")
+            bwrap.chmod(0o755)
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("SOFA_TOOLS", "SOFA_RESEARCH_PYTHON")}
+            env["SOFA_TOOLS"] = str(Path(tmpdir) / "absent-tools")
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(research.shutil, "which", return_value=str(bwrap)):
+                return research.sandbox_command(source=source, tmp=tmp, python=python)
+
+    @staticmethod
+    def _env(argv):
+        return {argv[i + 1]: argv[i + 2] for i, part in enumerate(argv) if part == "--setenv"}
+
+    def test_tmp_binds_a_writable_tmp_before_remount_ro(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            scratch = Path(tmpdir) / "scratch"
+            scratch.mkdir()
+            argv = self._argv(tmp=scratch, python=Path(tmpdir) / "runtime/bin/python",
+                              source=Path(tmpdir) / "src")
+        self.assertIn("--bind", argv)
+        at = argv.index("--bind")
+        self.assertEqual((argv[at + 1], argv[at + 2]), (str(scratch), "/tmp"))
+        # C1: the bind must sit before the final --remount-ro.
+        self.assertLess(at, argv.index("--remount-ro"))
+        env = self._env(argv)
+        self.assertEqual(env.get("TMPDIR"), "/tmp")
+        self.assertEqual(env.get("XDG_CACHE_HOME"), "/tmp")
+        self.assertEqual(env.get("PYTHONDONTWRITEBYTECODE"), "1")
+
+    def test_without_tmp_there_is_no_tmp_bind_and_the_default_argv_holds(self):
+        argv = self._argv()
+        env = self._env(argv)
+        self.assertNotIn("--bind", argv)
+        self.assertNotIn("TMPDIR", env)
+        self.assertNotIn("PYTHONPATH", env)
+        self.assertEqual(env["PATH"], "/usr/bin:/bin")
+        self.assertEqual(env.get("PYTHONDONTWRITEBYTECODE"), "1")
+
+    def test_python_prepends_its_directory_ahead_of_the_path(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            python = Path(tmpdir) / "runtime/bin/python"
+            argv = self._argv(python=python)
+        parts = self._env(argv)["PATH"].split(":")
+        self.assertEqual(parts[0], str(python.parent))
+        self.assertLess(parts.index(str(python.parent)), parts.index("/usr/bin"))
+
+    def test_pythonpath_is_set_only_inside_the_source_branch(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bound = self._argv(source=Path(tmpdir) / "src")
+            plain = self._argv()
+            decorated = self._argv(tmp=Path(tmpdir) / "s", python=Path(tmpdir) / "p/bin/python")
+        self.assertEqual(self._env(bound).get("PYTHONPATH"), "/source/src")
+        for argv in (plain, decorated):
+            self.assertNotIn("PYTHONPATH", self._env(argv))
+
+    def test_bytecode_writing_is_disabled_in_every_sandbox(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            argvs = (self._argv(), self._argv(source=Path(tmpdir) / "src"),
+                     self._argv(tmp=Path(tmpdir) / "s", python=Path(tmpdir) / "p/bin/python"))
+        for argv in argvs:
+            self.assertEqual(self._env(argv).get("PYTHONDONTWRITEBYTECODE"), "1")
+
+
 if __name__ == "__main__":
     unittest.main()
