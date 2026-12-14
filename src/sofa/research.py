@@ -128,6 +128,25 @@ def sandbox_command(source=None):
     return [*argv, "--remount-ro", "/"]
 
 
+def research_python(tools=None):
+    """The interpreter a research step runs, resolved by preference and checked without running it.
+
+    The sandbox binds the operator toolchain read-only, but neither the sandbox PATH nor the system python3 is
+    guaranteed to carry the project's dependencies; the runtime venv is the one prepared for this. A probe
+    (`python -c ...`) would execute whatever a path names just to answer a path question, so every candidate is a
+    static os.access check and the first executable one wins; None means no interpreter was found."""
+    # An empty SOFA_TOOLS or an empty tools argument must not resolve to the current directory (Path("")); fall
+    # back to the operator default instead, so a misconfigured environment still names a real toolchain root.
+    root = Path(tools or os.environ.get("SOFA_TOOLS") or "/home/vscode/devtools")
+    candidates = [os.environ.get("SOFA_RESEARCH_PYTHON"),
+                  root/"lib/sofa/venvs/runtime/bin/python",
+                  root/"pycheck/bin/python"]
+    for candidate in candidates:
+        if candidate and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return shutil.which("python3")
+
+
 def check_sandbox():
     p = subprocess.run([*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
                         "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
