@@ -1,21 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-ryb333yz22or23mn",
-  "rev": 9,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "85eba03c74aac53de86d370c",
-    "expires": 1797155926.5516179
-  },
+  "rev": 22,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-enhancements",
-    "sofa:next-scope-check"
+    "sofa:deferred:enhancement.design:1"
   ],
-  "updated": "2026-12-13T08:58:46Z",
+  "updated": "2026-12-13T10:21:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,16 +21,21 @@
         "entry_sha256": "f5633f4bb7a275a2cf490f8983aea8f352f94b96ea57ec5f9e0885f53daa0bee"
       },
       "work_class": "enhancement",
-      "disposition": "evidence-needed",
+      "disposition": "assessed",
       "evidence": "Reporter request: periodic store commit/push, N=100 changes or M=60 minutes, no empty commits, configurable. Verified: src/sofa/backup.py:199-207 commits only ad-hoc 'recovery point' with --allow-empty; no 'Save the live work-item store' or push-to-origin code found via grep (src, tests). Knobs live in src/sofa/project_config.py (prompt/limit helpers, config/ directory); component-store memory confirms .sofa is git-plain (issues/<id>.md, memory/<key>.md, history/<id>.jsonl). Not verified: whether a controller hook already exists for cadence, exact config file location for N/M.",
       "step_runs": [
         "1119ae0945654825acfeea7ec7698509",
         "e511a19dddcd44298490ed7948935692",
-        "e3d710fbe7ca43aa88f362cddd2c3051"
+        "e3d710fbe7ca43aa88f362cddd2c3051",
+        "1dedf733ee99473ab80bd08eb42f9bf2",
+        "ee762d468ff04b4e9e83d348d9ba819c",
+        "6c91f72f531a49c2a110b8c62bdd9e2c",
+        "86957d45278042048453bee1bd87d879",
+        "0a180961fe49452ab604bf23c17728a8"
       ],
-      "last_step_run": "3effdc05bc1a4a21b1450891a71b1616",
+      "last_step_run": "a8cf7184083e48dc894b5e731750ed36",
       "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
-      "next_step": "scope-check",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Closest candidates checked, none same root problem.\n- sofa-ngg7pgy3c4wipkvn process triggers (req 5): scheduling controller processes, not committing/pushing tracker. Distinct fix.\n- sofa-dlr2g4hy4gusqyqs reconcile store at launch: adopts foreign on-disk records. Same staleness symptom, different fix.\n- sofa-epq2wvcu5yjrrpjl refuse file on non-running checkout: instance registry guard. Different component.\n- sofa-qr4wly2ib2sjzw63 dashboard, reading only (src/sofa/dashboard.py). No overlap.\nNo candidate names \"Save the live work-item store\" or store commit cadence.\nGrep src, tests: only store commit is src/sofa/backup.py:199-207, ad-hoc 'recovery point' with --allow-empty; no store push-to-origin. No existing cadence code.\nSeams: .sofa/issues, .sofa/memory, .sofa/history git-plain; planning lock path src/sofa/planning.py:131. Knobs in src/sofa/project_config.py prompt/limit helpers.",
@@ -60,7 +60,185 @@
           "sofa-zik53d74o7aq6yy4"
         ]
       },
-      "problem": "Observed: .sofa store files sit uncommitted indefinitely. At revision 61d8ccf, `git status --porcelain .sofa` = 687 changes (gitignored .sofa/logs, .sofa/ledger.db*, .sofa/sofa-planning.lock excluded), and `git ls-files .sofa` = only 23 files (.sofa/memory + 3 root JSON). Only store commit is ad-hoc 56b2cb3 'Save the live work-item store: issues, state and history' (manual; msg says live checkout had never committed 434 issues/217 history), at 2026-12-13 03:03:35Z vs later code merges. Expected: store is durable on origin and a second checkout is never stale.\n\nGap: no code path commits+pushes .sofa on cadence; only ad-hoc save. Checkable sentence: after any N-file or M-minute threshold with >=1 pending store change, a commit 'Save the live work-item store \u2026' exists on origin/main; with 0 changes no commit is made.\n\nScenario class / path: the whole live tracker, not one call site. .sofa/issues/<id>.md + <id>.state.json, .sofa/memory/*.md, .sofa/history/*.jsonl (src/ottoman/store.py:84-85,133); planning lock .sofa/sofa-planning.lock (src/sofa/planning.py:131, currently gitignored .gitignore:10). Trigger must fire unattended from controller (src/sofa/controller.py advance() loop, 825+) or an equivalent executor; survives restart via `git status` count + last store-commit timestamp, no extra persisted state.\n\nSecond class the same gap breaks: commits made on feature-branch worktrees do not reach main; promote.py:555 refresh_main only fetch+merge --ff-only (no local commit), and run hosts may differ. So a cadence commit made in a task worktree is invisible on main/origin \u2014 the fix must name where cadence commits land (primary checkout) and how they coexist with refresh_main's --ff-only merge (a local store commit can block the ff-only refresh; needs rebase/merge handling).\n\nRequested edit vs problem: partial unless it covers (a) dirty count scoped to the four store paths incl. history and lock, (b) last-store-commit timestamp derivation, (c) no empty commit, (d) push to origin main that does not race/conflict with refresh_main and task merges, (e) knob placement consistent with project config (config/operator.example.yaml has limits/layout/budget_classes/recovery_limits keys; src/sofa/operator.py:13 allowed settings set).\n\nDeciding questions (Ask a Human if needed): 1) Should cadence commit run in the primary checkout only, and should it commit unrelated human edits under .sofa it finds? 2) On push rejection (origin moved), retry with rebase or leave for operator? These change design scope; defaults are guessable but user-visible.\n\nCoverage: read src/sofa/backup.py:195-210 (ad-hoc 'recovery point' commit, --allow-empty), promote.py:500-560, controller.py advance/refresh, planning.py:131, research.py:215-235 (.sofa/issues+history stripped from snapshot, so tracker blobs not reachable from /git), ottoman/store.py paths, .gitignore. Not checked: tests dir for any pending cadence test, config/project.json content, whether controller currently runs as single process on primary checkout only (assumed from project_root refusing linked worktrees, project.py:26-36)."
+      "problem": "Observed: .sofa store files sit uncommitted indefinitely. At revision 61d8ccf, `git status --porcelain .sofa` = 687 changes (gitignored .sofa/logs, .sofa/ledger.db*, .sofa/sofa-planning.lock excluded), and `git ls-files .sofa` = only 23 files (.sofa/memory + 3 root JSON). Only store commit is ad-hoc 56b2cb3 'Save the live work-item store: issues, state and history' (manual; msg says live checkout had never committed 434 issues/217 history), at 2026-12-13 03:03:35Z vs later code merges. Expected: store is durable on origin and a second checkout is never stale.\n\nGap: no code path commits+pushes .sofa on cadence; only ad-hoc save. Checkable sentence: after any N-file or M-minute threshold with >=1 pending store change, a commit 'Save the live work-item store \u2026' exists on origin/main; with 0 changes no commit is made.\n\nScenario class / path: the whole live tracker, not one call site. .sofa/issues/<id>.md + <id>.state.json, .sofa/memory/*.md, .sofa/history/*.jsonl (src/ottoman/store.py:84-85,133); planning lock .sofa/sofa-planning.lock (src/sofa/planning.py:131, currently gitignored .gitignore:10). Trigger must fire unattended from controller (src/sofa/controller.py advance() loop, 825+) or an equivalent executor; survives restart via `git status` count + last store-commit timestamp, no extra persisted state.\n\nSecond class the same gap breaks: commits made on feature-branch worktrees do not reach main; promote.py:555 refresh_main only fetch+merge --ff-only (no local commit), and run hosts may differ. So a cadence commit made in a task worktree is invisible on main/origin \u2014 the fix must name where cadence commits land (primary checkout) and how they coexist with refresh_main's --ff-only merge (a local store commit can block the ff-only refresh; needs rebase/merge handling).\n\nRequested edit vs problem: partial unless it covers (a) dirty count scoped to the four store paths incl. history and lock, (b) last-store-commit timestamp derivation, (c) no empty commit, (d) push to origin main that does not race/conflict with refresh_main and task merges, (e) knob placement consistent with project config (config/operator.example.yaml has limits/layout/budget_classes/recovery_limits keys; src/sofa/operator.py:13 allowed settings set).\n\nDeciding questions (Ask a Human if needed): 1) Should cadence commit run in the primary checkout only, and should it commit unrelated human edits under .sofa it finds? 2) On push rejection (origin moved), retry with rebase or leave for operator? These change design scope; defaults are guessable but user-visible.\n\nCoverage: read src/sofa/backup.py:195-210 (ad-hoc 'recovery point' commit, --allow-empty), promote.py:500-560, controller.py advance/refresh, planning.py:131, research.py:215-235 (.sofa/issues+history stripped from snapshot, so tracker blobs not reachable from /git), ottoman/store.py paths, .gitignore. Not checked: tests dir for any pending cadence test, config/project.json content, whether controller currently runs as single process on primary checkout only (assumed from project_root refusing linked worktrees, project.py:26-36).",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Tracker durability and cadence commit/push are designed, not deferred. Underlying problem in scope. Requested mechanism conflicts with design; that is a design-step question, not a scope change."
+      },
+      "research_carry": "- `read_memory` -> \n- `cd /source && ls && sed -n '1,80p' .gitignore && echo ---- && sed -n '180,220p' src/sofa/backup.py && echo ---- && sed -n '100,150p' src/sofa/planning.py` -> README.md config docs pyproject.toml requirements.txt src tests # Editor/agent state .opencode/ # Scratch *.tmp *.bak .sofa-runs/ .sofa/logs/ .sofa/ledger.db* .sofa/sofa-planning.lock __pycache__/ .venv/ # OS artifacts Thumbs.db .DS_Store ---- def _fresh_stage(stage, instance): stage = _root(stage) if stage.is_relative_to(instance) or instance.is_relative_to(stage): raise Refused(\"staging must be \n- `read_memory` -> \n- `read_memory` -> \n- `read_memory` -> \n- `read_memory` -> \n- `cd /source && wc -l src/sofa/project_config.py src/sofa/controller.py src/sofa/promote.py src/sofa/operator.py src/sofa/project.py && echo ==== && cat src/sofa/project_config.py` -> 515 src/sofa/project_config.py 1225 src/sofa/controller.py 562 src/sofa/promote.py 221 src/sofa/operator.py 315 src/sofa/project.py 2838 total ==== \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\"\"\" import getpass import hashlib import json import os import re import shutil import tempfile from pathlib import Path from urllib.parse import urlspl\n- `cd /source && ls config && echo ==== && cat config/operator.example.yaml` -> blurbs gateway models operator.example.yaml process skills workflows ==== # Copy to your private instance as operator.yaml. Replace every null before use. # Use the same USD limits as the existing Chufu ledger. soft_limit_usd: null hard_limit_usd: null strata_model: null # Local planner/verifier model ID; not the implementer. # Optional workspace layout overrides. Omit this block to use the defaul",
+      "design": "Cadence store save from controller.\n\nPARTS\n- New src/sofa/store_commit.py: SCOPE = (\".sofa/issues\", \".sofa/memory\", \".sofa/history\"), fixed literals. SUBJECT = \"Save the live work-item store\". settings(repo) reads optional `store.commit` in .sofa/project.json, defaults max_files=100, max_minutes=60. pending(repo): `git status --porcelain=v1 -z --untracked-files=all -- <SCOPE>` entry count, includes untracked/deleted. last(repo): `git log -1 --format=%ct -- <SCOPE>`, None = due. due(repo, now): pending>0 and (pending>=max_files or now-last>=max_minutes*60). save(): `git add -A -- <SCOPE>`, commit with fixed -c user.name/email, `git push origin main`, timeout 120 s each. No --allow-empty; pending>0 is the gate. sync(): on push reject `git fetch origin main`; rebase+retry once only if every ahead commit touches SCOPE; conflict -> `git rebase --abort`, log, keep local commit.\n- src/sofa/controller.py advance(): `self.store_at = 0`; 60 s-gated call beside 2 s poll gate (controller.py:849), try/except records store.committed / store.push_deferred / store.conflict, never latches self.error. Restart-safe: no persisted state, store_at=0 forces first tick.\n- src/sofa/project_config.py selection() (project_config.py:180-181): allow optional `store` key, validate ints and bounds (max_files 1..1_000_000, max_minutes 1..1440), refuse unknown keys. local_file still refuses absolute/.. (project_config.py:53-59).\n- src/sofa/promote.py refresh_main() (promote.py:554-562): keep `merge --ff-only`; on refusal call store_commit.sync(repo) instead of only logging merge.main_refresh_failed, when local commits touch store paths only; else keep today's log-and-return.\n\nBOUNDARIES\n- backup.py:199-207 ad-hoc recovery commit unchanged.\n- No new CLI verb, no new persisted state, no new dependency (stdlib subprocess).\n- Existing API: selection() still returns (cfg, source, shared); telemetry dict keys unchanged.\n- Must keep promote.refresh_main semantics for non-store local commits.\n- Planning lock excluded: .gitignore:10, planning.py:131; counting it would make store permanently dirty.\n\nREJECTED ALTERNATIVE\n- Reuse backup.snapshot commit: cold-backup only, --allow-empty, never pushes (backup.py:199-207). Drift persists.\n- Also rejected: cron/systemd timer (no controller knowledge, races merges), per-task commit on worktrees (feature branches never reach main, promote.py:496-513), persisted counter file (lost on restart), operator.yaml knobs (closed trust set operator.py:12-15,75-76).\n\nRISK: high. Public-ish config schema change, 4 files, thin coverage of new cadence, coordinated rollback (push to origin). acceptance_tests_pre_implementation=true per profile.\n\nOPEN QUESTIONS (Ask a Human)\n- Q1: unattended rebase of store commits on push rejection acceptable?\n- Q2: cadence commit may include operator hand edits under store dirs?",
+      "assessment": {
+        "basis": "git status --porcelain .sofa = 687 store changes at 61d8ccf. src/sofa/backup.py:199-207 ad-hoc recovery commit, --allow-empty, no push. grep src/tests: no cadence commit/push code. src/sofa/project_config.py:180-181 selection strict set {workflow,skills,models}. src/sofa/promote.py:554-562 refresh_main merge --ff-only. src/sofa/planning.py:131 lock gitignored (.gitignore:10). Severity major: wrong-result impact + always likelihood, workaround exists (manual ad-hoc save), boundary one criterion -> major.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "always",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Q1 unattended rebase acceptable on push rejection? Q2 cadence commits human hand edits?",
+        "reversibility": "coordinated",
+        "rollback": "git -C <checkout> push origin main documented recovery. Design: one rebase retry then conflict -> rebase --abort, leave local commit. Coordinated rollback.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Tracker durable on origin. Second checkout never stale."
+      },
+      "done_criteria": [
+        {
+          "artifact": "command: git status --porcelain .sofa",
+          "check": "cd /source && git status --porcelain -- .sofa | wc -l; git log -1 --format=%ct -- .sofa/memory .sofa/issues .sofa/history",
+          "expected": "reproduction sensor: 687 pending at 61d8ccf and last store commit older than later code merges; before fix no cadence commit exists and count stays high",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_store_commit.py (to be written)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_store_commit.DueTests -v",
+          "expected": "absent before change (test file does not exist); red then green: pending=0 -> due False; pending=N -> due True immediately; pending>0 and elapsed<M and pending<N -> False",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_store_commit.py (to be written)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_store_commit.SaveTests -v",
+          "expected": "red/absent before: commit on temp repo with 1 store change has subject 'Save the live work-item store', appears on origin main after push",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_store_commit.py (to be written)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_store_commit.SaveTests.test_no_empty_commit -v",
+          "expected": "absent before; green after: pending=0 -> save returns None, HEAD sha unchanged, no --allow-empty",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_store_commit.py (to be written)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_store_commit.ScopeTests -v",
+          "expected": "absent before; green after: code-tree file and .sofa/sofa-planning.lock change not counted, not committed",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_file.py + tests/sofa/test_store_commit.py (to be written)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_file -v && PYTHONPATH=src python -m unittest tests.sofa.test_store_commit.SettingsTests -v",
+          "expected": "green before for current strict schema; after: store.commit defaults 100/60, overrides honored, unknown key refused, non-int refused",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote -v",
+          "expected": "green before; after: ff-only refusal with store-only local commits triggers one sync/rebase retry and push; non-store local commits keep merge.main_refresh_failed log and return",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_tick.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_controller_tick -v",
+          "expected": "green before; after: push failure emits store.push_deferred/store.conflict and self.error stays unset",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full unfiltered suite passes before and after, no new failure, no skipped acceptance test",
+          "id": "C9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:323-327",
+          "check": "cd /source && python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit zero before and after, no new ruff/mypy diagnostic in changed files",
+          "id": "C10",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C9",
+            "C10"
+          ],
+          "depends_on": [],
+          "description": "New src/sofa/store_commit.py. SCOPE = ('.sofa/issues','.sofa/memory','.sofa/history') fixed literals; SUBJECT = 'Save the live work-item store'. pending(repo): `git status --porcelain=v1 -z --untracked-files=all -- <SCOPE>` entry count, counted from output only, includes untracked and deleted, excludes ignored (so .sofa/sofa-planning.lock never appears, .gitignore:10). last(repo): `git log -1 --format=%ct -- <SCOPE>`, None when no commit. due(repo, now, max_files=100, max_minutes=60): pending>0 and (pending>=max_files or last is None or now-last>=max_minutes*60). save(repo): `git add -A -- <SCOPE>`; commit with fixed -c user.name=Sofa -c user.email=runner@localhost, never --allow-empty, returns None when pending==0; then `git push origin main`, 120 s per command. sync(repo): on push refusal `git fetch origin main`; rebase+retry push once only when every ahead commit touches SCOPE; conflict -> `git rebase --abort`, return deferred reason, keep local commit. stdlib subprocess only, no new dependency, no persisted state. New tests/sofa/test_store_commit.py with DueTests, SaveTests (temp repo + bare origin), ScopeTests. Invariant: no code-tree file and no ignored lock file is ever counted or committed; zero changes never commit.",
+          "key": "T1",
+          "title": "Add store_commit module: pending, last, due, save, sync",
+          "touchpoints": [
+            "src/sofa/store_commit.py (new)",
+            "tests/sofa/test_store_commit.py (new)"
+          ]
+        },
+        {
+          "criteria": [
+            "C6",
+            "C9",
+            "C10"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "src/sofa/project_config.py:178-190 selection(): keep strict top-level set but allow optional 'store', i.e. set(cfg) - {'store'} == {'workflow','skills','models'}. Validate cfg['store'] nested shape: only key 'commit'; commit keys only max_files, max_minutes; both ints (reject bool), max_files 1..1000000, max_minutes 1..1440; unknown nested key refused with ValueError. selection() still returns (cfg, source, shared) \u2014 preserve callers src/sofa/project_config.py:233, :387, src/sofa/controller.py:568. store_commit.settings(repo) reads .sofa/project.json 'store'.'commit', applies defaults 100/60 when absent, delegates validation to the same bounds (single validator, no duplicate rule). Absent 'store' keeps today's behaviour for every existing project.json (tests/sofa/controller_conformance.py:77 fixture still valid). Extend SettingsTests in tests/sofa/test_store_commit.py: defaults 100/60, override honoured, unknown key refused, non-int refused, out-of-bounds refused. Do not touch tests/sofa/test_project_file.py.",
+          "key": "T2",
+          "title": "Allow optional store.commit knobs in project.json schema",
+          "touchpoints": [
+            "src/sofa/project_config.py:178-190",
+            "src/sofa/store_commit.py (settings)",
+            "tests/sofa/test_store_commit.py (SettingsTests)"
+          ]
+        },
+        {
+          "criteria": [
+            "C8",
+            "C9",
+            "C10"
+          ],
+          "depends_on": [
+            "T1",
+            "T2"
+          ],
+          "description": "src/sofa/controller.py:596-610 __init__: add self.store_at = 0 (restart-safe: first tick always evaluates). src/sofa/controller.py:848-856 advance(): keep the 2 s poll gate as is; after it, call a new small method store_tick() at most once per 60 s using self.store_at, wrapped in try/except. store_tick reads store_commit.settings(self.repo) and store_commit.due(self.repo, time.time()); when due calls save()/sync(). Activity events: store.committed on commit, store.push_deferred on retryable push refusal, store.conflict on rebase conflict. Never set or clear self.error; never raise out of advance. No new persisted state. Tests in tests/sofa/test_controller_tick.py: store_tick runs on first tick, skips inside 60 s, due() False -> no save, injected push failure emits store.push_deferred and self.error stays None. Keep bare() (tests/sofa/test_controller_tick.py:11-16) working by setting store_at on the instance in the new tests.",
+          "key": "T3",
+          "title": "Call the cadence save from the controller advance loop",
+          "touchpoints": [
+            "src/sofa/controller.py:596-610",
+            "src/sofa/controller.py:848-856",
+            "tests/sofa/test_controller_tick.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C7",
+            "C9",
+            "C10"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "src/sofa/promote.py:554-562 refresh_main(): keep fetch then `merge --ff-only origin/main`. On Refused, inspect local commits ahead of origin/main (`git log --format= origin/main..HEAD` and `git diff --name-only origin/main..HEAD`); when every changed path is under store_commit.SCOPE, call store_commit.sync(self.repo) once and retry the ff-only merge once; a second refusal or any non-store path keeps today's behaviour: log merge.main_refresh_failed, return. No change to integrate_main (src/sofa/promote.py:496-513) or push_branch. backup.py ad-hoc recovery commit untouched. Tests in tests/sofa/test_promote.py (new class, temp repo): store-only local commit -> sync called once then merge succeeds; non-store local commit -> merge.main_refresh_failed logged, sync not called; sync conflict -> log and return, no exception.",
+          "key": "T4",
+          "title": "Let refresh_main recover a store-only local commit",
+          "touchpoints": [
+            "src/sofa/promote.py:554-562",
+            "tests/sofa/test_promote.py (new RefreshMainTests)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-ae440a0050c01fd1dd739e6b7dc9b53c",
+        "sofa-c5993fcdffd1f3dbaddb9a030ac973bf",
+        "sofa-6471fdbda7b431c322ea3c4fff70a920",
+        "sofa-76104dd1affb96211e28a35a06ade772"
+      ]
     }
-  }
+  },
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged"
 }

@@ -1,0 +1,216 @@
+{
+  "schema": 1,
+  "id": "sofa-omaer24plpef7iga",
+  "rev": 27,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-14T04:42:20Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "958e189bd325d9640a1e8f363a103aad1aa5f8f8",
+        "entry_sha256": "4743b79d9a0253caaa226ce66853e1b01137a6434709eb5ffd2f851a4e0f3868"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-57f67c10b6e2aeb34506ee5243837643",
+        "pull_request": 105,
+        "signature": "53f81e4546499788d4a92e19a0b30181af0fcfc5cb54df779e7acbf6d63c5a9c",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "research_carry": "- `sed -n '50,70p' src/sofa/project_planner.py; echo ---; sed -n '360,375p' src/sofa/project_planner.py; echo ---; sed -n '1455,1470p' src/sofa/implement.py` -> shared_skill = path.removeprefix(\"shared:\") candidates = [k for k in files if k.endswith(\"/\"+shared_skill+\"/SKILL.md\")] if len(candidates) != 1: raise ValueError(\"unknown shared skill: \" + shared_skill) files[matches[0]] = resource(ROOT, candidates[0]) else: files[matches[0]] = local_file(repo/\".sofa\", path) versions[matches[0]] = digest(files[matches[0]].read_bytes()) processes = {proc[\"name\"] fo\n- `grep -n -A15 'BindingsDeclaredResolvedTest' tests/sofa/test_profile_declared.py | head -40` -> \n- `grep -n 'bindings\\|\\[:5\\]' src/sofa/project_planner.py src/sofa/implement.py; echo ---; grep -rn 'bindings' tests/ | head -20` -> src/sofa/project_planner.py:24:def bindings(repo, cfg, template): src/sofa/project_planner.py:66: op, p, files, versions, stamp = bindings(repo, cfg, template) src/sofa/project_planner.py:403: op, p, files, versions, stamp = bindings(repo, cfg, template) src/sofa/implement.py:1483: from .project_planner import bindings src/sofa/implement.py:1492: op, p, files, versions, stamp = bindings(repo, cfg,\n- `sed -n '24,60p' src/sofa/project_planner.py; echo ---; ls tests/sofa/ | grep profile; grep -rn 'dc-8\\|BindingsDeclared' tests/sofa/*.py | head -10` -> def bindings(repo, cfg, template): private = state_dir(repo) op = read_json(local_file(private, \"operator.json\")) validate_timing(op[\"timeout\"], op.get(\"final_answer_reserve_seconds\", 0)) models = project_models(repo, cfg[\"models\"]) if models[\"planner\"] not in (op[\"model\"], \"operator-selected\"): raise ValueError(\"project model differs from approved static binding; rerun init --workflow chufu\") if \n- `grep -n 'Bindings\\|bindings(' tests/sofa/test_profile_declared.py | head; echo ---; grep -c '' tests/sofa/test_profile_declared.py` -> --- 33",
+      "work_class": "refactoring",
+      "disposition": "clarification-needed",
+      "evidence": "- bindings() at src/sofa/project_planner.py:24, return at :62 = 5 elements: op, p, files, versions, inline digest. Item claims 7-tuple, :60. Not seen.\n- No [:5] slice anywhere in src/sofa. grep found unpack sites project_planner.py:66, :403, implement.py:1492 (item cites :64, :369, :1461).\n- tests/sofa/test_profile_declared.py = 33 lines, dc-2 guard, ProfileNameDeclaredTest only. No BindingsDeclaredResolvedTest, no bindings unpack.\n- Typing precedent exists: @dataclass at src/sofa/controller.py:584, src/sofa/triggers.py:52. No NamedTuple in src/sofa/*.py.\n- Item evidence claims mypy exit 0 and a dc-8 guard; not run here, only static read.\n- Reporter's observations disagree with the checkout; scope as stated does not match revision 958e189.",
+      "step_runs": [
+        "e0601d96538346acbe2dddca59ba76e0",
+        "1c7f4f0b0e4d492282667df4a0a3ce31",
+        "ceba4227a0954a21a882f23665f6c102",
+        "6cfd20c2f6714d229f4e3716f4636552",
+        "fbd04ebb8613481ea1573f1b5181384d"
+      ],
+      "last_step_run": "ace054ecc7bf4d6fb939ef30a6c82efc",
+      "process_version": "25e5b4e19c50688279643334d75dbf1a5e8a3eeb74e7d9c6714b8ef5338d17c7",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Search method: issue search by symbols/wording (`NamedTuple bindings() return`, `unlabeled tuple ... positional unpack`), repo grep of bindings call sites and NamedTuple, git show of base 9aa84a4.\nChecked 3 candidates of ~15 returned matches; none is same work.\n- sofa-ga2ywqyollt3yz3r (\u00a7declared vs resolved profile, bindings): touches bindings(), but adds declared/resolved behavior from orphan branch git `sofa/task-sofa-ba13e5d...`. Root problem = missing declared-vs-resolved refusal, not return-tuple typing. Different fix. Related/sequencing only: ga2 adds two fields, this item names fields; do ga2 first, then NamedTuple. Never one fix for both.\n- sofa-sy6llyqkxqbpvyzz (triggers.py kinds): unrelated module.\n- sofa-ayecarzy3dmf5g2e (test asserts local_json args): unrelated component.\nNo issue proposes NamedTuple/dataclass for bindings().\nCore defect real at revision: src/sofa/project_planner.py:62 returns unlabeled 5-tuple; positional unpacks src/sofa/project_planner.py:66, :403, src/sofa/implement.py:1492. `grep -rn NamedTuple src/sofa tests` = empty; dataclass precedent src/sofa/controller.py:584, src/sofa/triggers.py:52.\nItem's concrete claims stale at 958e189: base git show 9aa84a4:src/sofa/project_planner.py:62 = same 5-tuple (not 7), no `[:5]` in src or tests, tests/sofa/test_profile_declared.py = 33 lines, ProfileNameDeclaredTest only, no BindingsDeclaredResolvedTest. Stale citations refute nothing about the core request (name the tuple fields); they mean item should be rewritten before work, not closed as duplicate.",
+        "compared": [
+          "sofa-35qvdp5g6jhstv53",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-4eptohshrabrvsvd",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-l2ko7odxyayqmbr5",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-nculezjllgjtsh2l",
+          "sofa-qyqxfkoa6gck73b3",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-uh6rkjyzgdpjawaa",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-zhhuqxckfvmi7vcd"
+        ]
+      },
+      "assessment": {
+        "basis": "grep -rn 'bindings' src/sofa tests: return at src/sofa/project_planner.py:62 = 5 elements (op,p,files,versions,digest); unpack at project_planner.py:66, project_planner.py:403, implement.py:1492. HEAD 958e189. Item claims 7-tuple at :60, slices at :64/:369/:1461, BindingsDeclaredResolvedTest \u2014 all absent on checkout. No NamedTuple grep hit; dataclass precedent at src/sofa/controller.py:584, src/sofa/triggers.py:52. No defect density, cycle count or test kill rate statistic read.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Does NamedTuple refactor target checkout 5-tuple at src/sofa/project_planner.py:62 or item's claimed 7-tuple at :60?",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert patch; consumers project_planner.py:66, :403, implement.py:1492; no data migration; recovery evidence = mypy over src/sofa, not run here.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: item wants named fields; check finds 5-tuple, no docstring, no type alias; reader must open bindings() body; gain small. Later work cheaper: three unpack sites, project_planner.py:66, :403, implement.py:1492; named fields cut sites per arity change; gain small. Component load: bindings() called by 3 sites, one component, no cycle count read; load moderate. Confusion cost: positional slice misbind on reorder; no observed defect yet; probability rare. Spread: no duplication statistic read; copy risk unknown. Fix risk: refactor changes return type across 5 sites; no test pins bindings layout (tests/sofa/test_profile_declared.py = 33 lines, no bindings unpack); risk not low."
+      },
+      "decision": {
+        "id": "sofa-pdhlnzdg7iygdhc3",
+        "run": "21ea3b75c65a46b1aeb92da157515a0c",
+        "owner": "vscode",
+        "question": "Does NamedTuple refactor target checkout 5-tuple at src/sofa/project_planner.py:62 or item's claimed 7-tuple at :60?",
+        "deadline": "2026-12-21T02:25:52+00:00",
+        "state": "approved",
+        "queue": "refactoring",
+        "resume": "classify-indirect",
+        "actor": "vscode",
+        "answer": "Target the 7-tuple. On current main, bindings() returns op, p, files, versions, digest, declared, p[\"project\"] at src/sofa/project_planner.py:62 (7 elements), matching the item's claim. The classifier's '5-tuple at :62' came from a stale checkout revision (the reviewed-revision-anchor issue, sofa-35qvdp5g). Proceed with the 7-tuple.",
+        "at": "2026-12-14T02:41:58.159978+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-pdhlnzdg7iygdhc3",
+          "run": "21ea3b75c65a46b1aeb92da157515a0c",
+          "owner": "vscode",
+          "question": "Does NamedTuple refactor target checkout 5-tuple at src/sofa/project_planner.py:62 or item's claimed 7-tuple at :60?",
+          "deadline": "2026-12-21T02:25:52+00:00",
+          "state": "approved",
+          "queue": "refactoring",
+          "resume": "classify-indirect",
+          "actor": "vscode",
+          "answer": "Target the 7-tuple. On current main, bindings() returns op, p, files, versions, digest, declared, p[\"project\"] at src/sofa/project_planner.py:62 (7 elements), matching the item's claim. The classifier's '5-tuple at :62' came from a stale checkout revision (the reviewed-revision-anchor issue, sofa-35qvdp5g). Proceed with the 7-tuple.",
+          "at": "2026-12-14T02:41:58.159978+00:00"
+        }
+      ],
+      "operator_answer": "Target the 7-tuple. On current main, bindings() returns op, p, files, versions, digest, declared, p[\"project\"] at src/sofa/project_planner.py:62 (7 elements), matching the item's claim. The classifier's '5-tuple at :62' came from a stale checkout revision (the reviewed-revision-anchor issue, sofa-35qvdp5g). Proceed with the 7-tuple.",
+      "design": "Design: NamedTuple record replaces unlabeled return.\n- Add `class Bindings(NamedTuple)` in src/sofa/project_planner.py: fields `op, profile, files, versions, stamp` (src/sofa/project_planner.py:24-62).\n- `bindings()` returns `Bindings(op, p, files, versions, digest(...))`; stamp expression byte-identical `digest(encode([template, op, versions]).encode())` (src/sofa/project_planner.py:62).\n- Migrate 3 callers to named unpack: src/sofa/project_planner.py:66, :403, src/sofa/implement.py:1492. Full named unpack keeps diff small; attribute access optional.\n- Item claims 7-tuple incl. declared/resolved at :60, `[:5]` slices at :64/:369, and tests/sofa/test_profile_declared.py BindingsDeclaredResolvedTest. None exist on checkout 958e189 (grep: no `[:5]`, no NamedTuple, test file 33 lines, ProfileNameDeclaredTest only). Decide: build NamedTuple at checkout 5-field shape; when sofa-ga2ywqyollt3yz3r adds declared/resolved, add them as fields \u2014 mechanism unchanged, no second refactor.\nRejected alternative: docstring or comment documenting tuple order only. Rejected because arity change or same-typed reorder still misbinds silently; the item's expected outcome is machine-checkable named binding.\nBoundaries: no caller-visible behavior change; stamp value byte-identical; error messages and validation order unchanged; `bindings()` stays module-public name with same 3-arg signature; no dataclass (NamedTuple gives tuple compatibility for any unread consumer); no new dependency (typing.NamedTuple, stdlib).\nRollback: git revert; 3 call sites.\nRisk: medium (one component, 4-5 files incl. guard, internal only, no public API). acceptance_tests_pre_implementation=false at medium: no pre-implementation acceptance test written; criterion C1 red-before/absent is a checklist/executable check for the implementation step, guards are the existing suite plus a new protected test only if protect-tests adds it.\nNo reproduction sensor exists: item is refactoring, no failing test supplied, item's cited test absent on checkout.",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/project_planner.py, src/sofa/implement.py",
+          "check": "grep -rn '= bindings(' src/sofa ; and grep -n 'class Bindings\\|NamedTuple' src/sofa/project_planner.py",
+          "expected": "No positional tuple unpack at project_planner.py:66, :403, implement.py:1492; Bindings NamedTuple present with fields op, profile, files, versions, stamp",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py:62",
+          "check": "python - <<'EOF' compare digest(encode([template, op, versions]).encode()) before and after on same inputs, or assert bindings(...).stamp equals pre-change digest EOF",
+          "expected": "stamp byte-identical to pre-change digest expression; SOFA_CONFIG_PIN check at project_planner.py:404 and implement.py:1493 still passes",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.mypy]",
+          "check": "python -m mypy (pyproject [tool.mypy] files=src/sofa)",
+          "expected": "exit 0, no new diagnostic; validates named-field use at all 3 sites",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.ruff]",
+          "check": "ruff check . (pyproject [tool.ruff] select E4,E9,F)",
+          "expected": "exit 0, no new diagnostic; catches unused names left by partial unpack migration",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/",
+          "check": "python -m unittest discover -s tests -t .",
+          "expected": "Full unfiltered suite green: project_planner steps/plan tests and implement plan tests unchanged",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py",
+          "check": "Read src/sofa/project_planner.py:24-62 signature only, without body",
+          "expected": "Field names and order self-describing from Bindings definition/annotation; no function-body read needed",
+          "id": "C6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py:66, :403; src/sofa/implement.py:1492",
+          "check": "Read 3 migrated call sites",
+          "expected": "Each binds by name; adding a field cannot shift an existing name; same-typed reorder fails loudly or stays correct",
+          "id": "C7",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C2",
+            "C3",
+            "C6"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/project_planner.py add `class Bindings(NamedTuple)` (typing, stdlib) above bindings(): fields `op, profile, files, versions, stamp`. Change bindings() return at :62 to `return Bindings(op, p, files, versions, digest(encode([template, op, versions]).encode()))` \u2014 stamp subexpression byte-identical, no behavior/validation-order change. Migrate :66 and :403 to full named unpack `op, p, files, versions, stamp = bindings(...)` (attribute access optional; keep diff small). Add new test file pinning `Bindings._fields == (\"op\",\"profile\",\"files\",\"versions\",\"stamp\")` and that binding stamp equals digest of same inputs; do not edit tests/sofa/test_profile_declared.py (protected). Invariants: bindings() name, 3-arg signature, error messages, stamp value unchanged; tuple compatibility kept for any unread consumer.",
+          "key": "t1",
+          "title": "Add Bindings NamedTuple and migrate project_planner call sites",
+          "touchpoints": [
+            "src/sofa/project_planner.py:9",
+            "src/sofa/project_planner.py:24",
+            "src/sofa/project_planner.py:62",
+            "src/sofa/project_planner.py:66",
+            "src/sofa/project_planner.py:403",
+            "tests/sofa/test_bindings_named_fields.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C1",
+            "C4",
+            "C5",
+            "C7"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "In src/sofa/implement.py replace positional unpack at :1492 with full named unpack `op, p, files, versions, stamp = bindings(repo, cfg, template)`. Import line :1483 unchanged. Same file also passes values into Worker(...); do not change Worker signature or SOFA_CONFIG_PIN check at :1493. Invariant: no positional tuple unpack of bindings() remains in src/sofa; same-typed reorder cannot silently misbind.",
+          "key": "t2",
+          "title": "Migrate implement.py bindings unpack to named fields",
+          "touchpoints": [
+            "src/sofa/implement.py:1483",
+            "src/sofa/implement.py:1492",
+            "src/sofa/implement.py:1493"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-23682e9072aa6f06296eadf66e4e717c",
+        "sofa-a379f64c1e8bc49b2f1e61c5c73eddce"
+      ]
+    }
+  },
+  "master_sha256": "a8faae1329a92d1e820d64435923a1d37dd7e8a181e1fdf8ed7b742ae40fb997",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 3; no retry charged\nSofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry"
+}

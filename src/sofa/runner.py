@@ -44,11 +44,23 @@ REPORT_CONTRACT = {
 }
 
 
+def _enum_sentinel(allowed):
+    """The unknown-safe member of an enum, for a value the model did not rate: prefer a member that names
+    uncertainty, else the first. Coercing a near-miss rating is what keeps a model slip from failing a step
+    and discarding otherwise-good work (the JSON shape has already required the field itself)."""
+    for sentinel in ("unknown", "unsure", "not-applicable", "none"):
+        if sentinel in allowed:
+            return sentinel
+    return allowed[0]
+
+
 def validate_report(value):
     """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT.
 
     A free-text field the model filled with a list or object is flattened to text (a small local classifier
-    often nests a free-text answer); an enum field and a missing field stay strict."""
+    often nests a free-text answer); a missing or non-string field is refused so the model re-asks. An enum
+    field the model rated off-contract is coerced to the unknown-safe member instead of failing the step: the
+    rating is bookkeeping, and a near-miss must not discard otherwise-good work."""
     for name, fields in REPORT_CONTRACT.items():
         block = value.get(name)
         if not isinstance(block, dict):
@@ -65,7 +77,7 @@ def validate_report(value):
             if not isinstance(field, str):
                 raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
             if allowed is not None and field not in allowed:
-                raise ValueError(f"invalid {name}.{key}: expected one of {', '.join(allowed)}")
+                block[key] = _enum_sentinel(allowed)
 
 
 def _report_note():
@@ -393,19 +405,43 @@ def publish(ledger, store, traces, run, *, reopen_store=None, record=None):
     ledger.published(run)
 
 
+class SearchResults(list[dict[str, object]]):
+    """Search hits plus the envelope fields the model needs to judge coverage."""
+
+    def __init__(self, rows: list[dict[str, object]], *, total: int, truncated: bool, window_seconds: int) -> None:
+        super().__init__(rows)
+        self.total = total
+        self.truncated = truncated
+        self.window_seconds = window_seconds
+
+
 def tracker_for(context):
     """A read-only tracker search for steps whose evidence carries the open-issue pool; None otherwise.
 
     The model may name only issues it has been shown, so every search result is recorded in context["_shown"].
+    A keyword-only path or labels filter selects the pool directly instead of ranking by wording.
     """
     if "_pool" not in context:
         return None
     from .planning import shortlist
+    window = int(context.get("window_seconds") or 0)
 
-    def search(query):
-        found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
-        context["_shown"].update(r["id"] for r in found)
-        return found
+    def search(query, *, path=None, labels=None):
+        if path is None and not labels:
+            found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
+            context["_shown"].update(r["id"] for r in found)
+            return SearchResults(found, total=len(found), truncated=False, window_seconds=window)
+        wanted = set(labels or ())
+        matching = [r for r in context["_pool"]
+                    if (path is None or r.get("path") == path)
+                    and wanted <= set(r.get("labels") or [])]
+        matching.sort(key=lambda r: r["id"])
+        total = len(matching)
+        rows: list[dict[str, object]] = [
+            {"id": r["id"], "title": r["title"], "description": r["description"][:800]}
+            for r in matching[:100]]
+        context["_shown"].update(r["id"] for r in rows)
+        return SearchResults(rows, total=total, truncated=total > 100, window_seconds=window)
     return search
 
 

@@ -1,0 +1,226 @@
+{
+  "schema": 1,
+  "id": "sofa-2f56cc78550b53691aaafba025f856ca",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5a0db01b20ff410c58670d40",
+    "expires": 1797229316.22773
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-2f56cc78550b53691aaafba025f856ca",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests",
+    "sofa:retry:implement.protect-tests:1",
+    "sofa:deferred:implement.protect-tests:1"
+  ],
+  "updated": "2026-12-14T05:21:56Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "6954b044ef6b46bdbbffb3cf1c3487b5",
+      "parent": "sofa-3rtec36mp36fqzgp",
+      "base": "e76264a4797bb1cda2fab3e4cccd97db2688d92c",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Confirmed src/sofa/project_config.py:515 `if not db.exists():` guard; refusal :516-517; Ledger.create :520. tests/sofa/test_profile.py:385 reruns init twice, second run has ledger+operator.json both present (second init call), asserts success, so both-present scenario IS exercised. Mutation `elif db.exists():` would raise ValueError at :516, suite goes red \u2014 reporter's 'stays green' claim false. tests/sofa/test_project_config_pair_guard.py absent at HEAD e76264a; origin/sofa-8934a248302a346d737a656dfd5b4eea not valid revision. Only real residue: guard-table mutation entry, on unresolvable branch.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "once",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "PR #99 guards table on branch not reachable. Does guard entry belong there?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert one guard record or docstring; no data. No consumer affected.",
+        "scope_changes_cost": true,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "None, head code correct. Reporter's gap claim contradicted."
+      },
+      "pool": "chufu",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_project_config_pair_guard.py",
+          "check": "python3 -m unittest tests.sofa.test_project_config_pair_guard.GuardTests.test_both_present_init_completes",
+          "expected": "exits 0; initialize_config returns path; no ValueError; operator.json and .sofa/project.json exist",
+          "id": "c1-both-present-rerun-succeeds",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_guard.py",
+          "check": "python3 -m unittest tests.sofa.test_project_config_pair_guard.GuardTests.test_ledger_present_without_binding_completes",
+          "expected": "exits 0; refusal does not fire when binding absent",
+          "id": "c2-binding-absent-ledger-present-succeeds",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_guard.py",
+          "check": "python3 -m unittest tests.sofa.test_project_config_pair_guard.GuardTests.test_ledger_missing_with_binding_refuses",
+          "expected": "ValueError 'operator binding exists but ledger is missing; restore it before running' (project_config.py:517)",
+          "id": "c3-ledger-missing-binding-present-refuses",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py",
+          "check": "mutation proof: replace 'if (private/\"operator.json\").exists():' with 'elif db.exists():' in worktree, run full suite",
+          "expected": "suite red (mutation fails to parse / refusal path broken); guard record proof=pass",
+          "id": "c4-over-broad-mutation-kills-refusal",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:331-333",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "all exit 0, no new diagnostic",
+          "id": "c5-build-clean",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py:385",
+          "check": "python3 -m unittest tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool",
+          "expected": "exits 0 before and after change",
+          "id": "c6-existing-test-pool-guard-green",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-3rtec36mp36fqzgp",
+          "parent-child"
+        ],
+        [
+          "sofa-a0fd00f3684b6cb9795154125dacda5d",
+          "validates"
+        ],
+        [
+          "sofa-8864e33697be3c8c19559eaa4d0f83ca",
+          "validates"
+        ],
+        [
+          "sofa-c304cf495949819e01b30303e5f2ca22",
+          "validates"
+        ],
+        [
+          "sofa-75b3ecd2648d34870006d36cb3970c10",
+          "validates"
+        ],
+        [
+          "sofa-cb61471b90d7716f94e16637fbb37b51",
+          "validates"
+        ],
+        [
+          "sofa-64c79fc6533dc341bd5ea4d1ae7c57e2",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_project_config_pair_guard.py (new)",
+        "src/sofa/project_config.py:515-526 (read; mutation target only)",
+        "src/sofa/project_config.py:37-45 state_dir (read)",
+        "tests/sofa/test_profile.py:346-447 (harness reference; unchanged)",
+        "src/sofa/implement.py:653-712 guard proof consumer (read)",
+        "config/process/process.sofa.yaml:331-333 build commands (read)"
+      ],
+      "next_step": "protect-tests",
+      "released_by": "6954b044ef6b46bdbbffb3cf1c3487b5",
+      "approval_required": false,
+      "impl": {
+        "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
+        "branch": "sofa/task-sofa-2f56cc78550b53691aaafba025f856ca",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-2f56cc78550b53691aaafba025f856ca",
+        "head": "b0ad433f87247d434b7e4504c301ad21f92669f5",
+        "candidate_ids": [
+          "sofa-109f7ddc9d8534d5a0378fa963c3823d",
+          "sofa-115d64400a5dd9e97c7e6251ea638b3c",
+          "sofa-16552d871bed4febaee58b1fff18b89a",
+          "sofa-1dfcffb2a4a2df7e9a38e9a722a21821",
+          "sofa-1e28bbc50c8e9f22860f8d286c4324a8",
+          "sofa-27536c6b9bd4e9aac83395775b0a582e",
+          "sofa-27e640d214af4ce56597bee237e418a0",
+          "sofa-2c55ec4f517d38a194012b928cee76a3",
+          "sofa-2de210c854b5807dc7b2c687cfcab1cf",
+          "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+          "sofa-2f2b126dbb2ba9e3c60ab8d1c8c1083c",
+          "sofa-312847e32ce2f7e590bc03c8071bd684",
+          "sofa-36d24ddeb8d595da6d00c638df24378b",
+          "sofa-3b8159eeb2bcda1fa6bf77fed1840257",
+          "sofa-43c2428b6938e3050243bf4228e7e443",
+          "sofa-45581b963e991dafe5f64a2274f6ca7b",
+          "sofa-477f8de0d1ecf89b0882dc858a56b24e",
+          "sofa-47f35aeb199151639752103425f57bb8",
+          "sofa-4b4f1436976a9eddcb0c4566d9fda6c9",
+          "sofa-4e732f8a1310bb6864d4013583ec8285",
+          "sofa-5122e89a1450baa2d35a16bd360da4a9",
+          "sofa-516055360f372e6333ec22656cc33775",
+          "sofa-53377801dd951c86fb47fce5fe0206c7",
+          "sofa-540ffc524d2aba7290710e2f121a5624",
+          "sofa-57c4c26944f425db28f7246802539a2e",
+          "sofa-590839329aba838d02504f2dbd4b497a",
+          "sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
+          "sofa-5fccfb20e3564c38b705a24a136c2b5f",
+          "sofa-630f321bcf4be24ebc96f533fbcd3b5f",
+          "sofa-6471fdbda7b431c322ea3c4fff70a920",
+          "sofa-6cc47a584277072f95f34c670476911c",
+          "sofa-76104dd1affb96211e28a35a06ade772",
+          "sofa-77f212936f920b73f8e062788ea0dbdd",
+          "sofa-7e160c0f4121ad2eb3b1d7549c3c75f7",
+          "sofa-7fb467e13e1475e5fb7e8984e4f37039",
+          "sofa-85d7da5a48305e18e04ae5d1cb48febe",
+          "sofa-8c134e5305e97c1cc55bf548f8c85499",
+          "sofa-8e6e8b76b64e31f5df494cad387b945b",
+          "sofa-9b06dca675d87f3647fbf4dd8da18ac0",
+          "sofa-9b3a28c821dafdbade2c4e1dcb58662d",
+          "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
+          "sofa-a06fbdea76a6cdee86727382943c0775",
+          "sofa-a07d881886bc2d516e38b78e4adc4b9f",
+          "sofa-a7c2df87656c952d759acad688ac29d9",
+          "sofa-a881082dd56a16655c98c91b2564cbfe",
+          "sofa-a916d679c10d06d81fcc86f940530c4c",
+          "sofa-aafae29a01b09e2a3e62a901e02c5948",
+          "sofa-ae0171e6cbc74b9a153685910098cfbc",
+          "sofa-aef5beedd199f6352b435363a36b5735",
+          "sofa-b1975a3a75a4ef06807cf8543f79653e",
+          "sofa-b320555f9a5d4c27ed80ea31cb273519",
+          "sofa-b418262bed716c1050925149955d3ed2",
+          "sofa-b526c5c823d9953c9b4ea27ac4d2d115",
+          "sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
+          "sofa-b9249078206508255d2178ac0bd142ae",
+          "sofa-bea6c7825498d4cad751ba5a55cdf095",
+          "sofa-c26bef31259b7385b3996cc85b68ed20",
+          "sofa-c3544e9a6bf25cc05d56dde3aadb59d4",
+          "sofa-c5503e064be569c7dcac46e94f2708e1",
+          "sofa-c5993fcdffd1f3dbaddb9a030ac973bf",
+          "sofa-c5e2043ae563d45457e26940a11f2903",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d22fc151014ca853dbf0881147b6bc7e",
+          "sofa-d4433eb7a7dbc72e1dd1fee9d242cce5",
+          "sofa-d519c802c9299112ee5e2d97e62505a2",
+          "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
+          "sofa-d63b8383ba8beced5cdba58e7bb2694e",
+          "sofa-e038fc3d02808e33910742e2bfcae316",
+          "sofa-e48e6b7bd921b94bf9bfe661f17cc167",
+          "sofa-e92ca869c26c7d7f43cf5f2453b597c0",
+          "sofa-ef18a0fb01660909b7d97c903fa1aa70",
+          "sofa-efa622c0844e96ac58d9767089844c72",
+          "sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+          "sofa-f3a05307becace81fd7c8ed51bd02538",
+          "sofa-f7e9b2ab802d64b9a53a2c4100114dc7",
+          "sofa-f7ef89cefbb320d7320f5c902a28a9bb",
+          "sofa-fc225d065e1aeae275dc5a6dc10111a4",
+          "sofa-lfjry7uphwe36mra"
+        ],
+        "related": []
+      }
+    }
+  },
+  "acceptance_criteria": "python3 -m unittest tests.sofa.test_project_config_pair_guard.GuardTests.test_both_present_init_completes -> exits 0; initialize_config returns path; no ValueError; operator.json and .sofa/project.json exist\npython3 -m unittest tests.sofa.test_project_config_pair_guard.GuardTests.test_ledger_present_without_binding_completes -> exits 0; refusal does not fire when binding absent\npython3 -m unittest tests.sofa.test_project_config_pair_guard.GuardTests.test_ledger_missing_with_binding_refuses -> ValueError 'operator binding exists but ledger is missing; restore it before running' (project_config.py:517)\nmutation proof: replace 'if (private/\"operator.json\").exists():' with 'elif db.exists():' in worktree, run full suite -> suite red (mutation fails to parse / refusal path broken); guard record proof=pass\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> all exit 0, no new diagnostic\npython3 -m unittest tests.sofa.test_profile.ProfileTests.test_init_rerun_never_resizes_an_existing_ledger_pool -> exits 0 before and after change",
+  "master_sha256": "5cddc59df96b43529bb31fc6454ec765c0c9bac239a8475d94939a88071ca67b",
+  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged"
+}

@@ -32,6 +32,8 @@ links:
   target: sofa-vdl3fxzhvdqt7zt3
 - type: blocks
   target: sofa-zjjbjg2yfjecppo2
+- type: blocks
+  target: sofa-jewosr5ziwr2wp6h
 attachments: []
 ---
 
@@ -40,3 +42,15 @@ The `validate-and-merge` process integrates `origin/main` before merging (`promo
 Add a merge-conflict outcome: detect the conflicted paths, record them on the work item, route to `rework`/`implement` at the conflict-relevant point, re-run `check-build` and return to review. Never force-push over `main`.
 
 Acceptance: a branch that cannot fast-forward integrate `main` produces a machine-readable conflict outcome and re-enters the graph; a test covers the route.
+
+## Resolution design (operator, 2026-12-13)
+
+A model that can implement one of the two conflicting changes can also resolve the merge conflict. Give it a
+**3-way diff** (merge base, ours, theirs) and let it work out the resolution. If the conflict cannot be
+resolved, it should decide which of the two tasks is the easier one, **reject** that task, **rebase** it and
+**reschedule** it. A resolved merge must be **scheduled for review** (run the review/validation again), not
+merged unreviewed. Never force-push over `main`.
+
+Acceptance: a branch that cannot fast-forward-integrate `main` produces a machine-readable conflict outcome
+with the conflicted paths, is resolved by a 3-way-diff model turn or (when unresolvable) rejects+rebases+
+reschedules the easier task, and the resolved merge re-enters review; a test covers the route.

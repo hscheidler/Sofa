@@ -135,6 +135,36 @@ class DeferralCapTests(unittest.TestCase):
                          [f'sofa:deferred:{NAME}:8'])
         self.assertTrue(fake.row['notes'].endswith('deferred 8; no retry charged'))
 
+    def test_a_reserved_run_refused_by_a_paused_pool_defers_on_transcript_evidence(self):
+        # A step that reserved its run and settled its earlier requests, then hit a pool paused under it by
+        # another run's unreconciled request, must defer: its final worker error is a pre-inference refusal and
+        # it has no request pending, so nothing is unaccounted and the item is not at fault. Before this the
+        # `run is None` guard skipped the transcript for a run-backed step, so it charged a retry.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        ledger.admit([_pin()])  # the run is reserved; its earlier requests have settled (none pending)
+        ledger.pause('unreconciled provider request')
+        fake = FakeStore()
+        steps = {NAME: {'queue': 'fixture'}}
+        log = repo / 'step.jsonl'
+        log.write_text(json.dumps({'event': 'worker.error',
+                                   'error': 'Refused: run not admitted or project paused'}) + "\n",
+                       encoding='utf-8')
+        with ExitStack() as stack:
+            stack.enter_context(patch('sofa.controller.state_dir', return_value=repo))
+            stack.enter_context(patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'))
+            stack.enter_context(patch('sofa.controller.activity'))
+            stack.enter_context(patch('sofa.controller._store', lambda r: fake))
+            outcome, reason = recover_planning_attempt(repo, {}, steps, active=(ITEM, NAME), step_log=str(log))
+        self.assertEqual(outcome, 'step.deferred')
+        self.assertIn('run not admitted or project paused', reason)
+        self.assertEqual([l for l in fake.row['labels'] if l.startswith('sofa:deferred:')],
+                         [f'sofa:deferred:{NAME}:1'])
+        self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
+        self.assertNotIn('attempt 1/', fake.row['notes'])
+
 
 class DeferBackoffTests(unittest.TestCase):
     """A refused (429) request grows its wait so a lingering request's single slot is not hammered."""
@@ -200,6 +230,23 @@ class FinishProbeTests(unittest.TestCase):
         ctl, controller = self._controller(deferred)
         self._finish(controller, ctl, None)
         self.assertEqual(controller.defer_backoff, {})
+
+    def test_a_model_less_deferral_does_not_pause_the_controller(self):
+        # A compute step (the forge merge) deferred by a transient refusal has no model to defer; it must retry
+        # on the next claim without latching the controller unhealthy (which stalled dispatch for minutes).
+        deferred = []
+        ctl, controller = self._controller(deferred)
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(ctl, "recover_planning_attempt",
+                                             return_value=("step.deferred",
+                                                           "Refused: forge merge is temporarily unavailable")))
+            stack.enter_context(patch.object(ctl, "record"))
+            stack.enter_context(patch.object(ctl, "activity"))
+            controller.finish(SimpleNamespace(info={"step": NAME, "issue": ITEM, "model": None,
+                                                    "step_log": "/tmp/log"}),
+                              "Sofa step validate-and-merge.merge exited 1")
+        self.assertEqual(deferred, [])
+        self.assertIsNone(controller.error)
 
 
 class RememberResearchCarryTests(unittest.TestCase):
