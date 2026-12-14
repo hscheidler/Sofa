@@ -1552,6 +1552,49 @@ class PlanningMeteringTests(unittest.TestCase):
         self.assertTrue(self.ledger.begin_request(run, route, 1, bundle["tokens"] - 1))
 
 
+class ScopeCheckBundleGuard(unittest.TestCase):
+    """Protect-tests guards for the scope-check rebind. Each case fails for the wrong
+    change named in its guard entry: the enhancement scope-check step must bundle the
+    scope-check skill with its SKILL.md version (C2), classify must keep
+    classify-work-items (C2), and the enhancement out-of-scope gate route plus the
+    scope-check contract wording must stay byte-identical (C9). The C3 load-path
+    sensor is the existing tests.sofa.test_profile profile case."""
+
+    def test_scope_check_step_bundles_the_scope_check_skill(self):
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="enhancement", step="scope-check", gate_owner="owner")
+        self.assertEqual(bundle["skill"], "scope-check")
+        self.assertTrue(any("/scope-check/SKILL.md" in key for key in versions))
+
+    def test_classify_step_keeps_the_classify_work_items_skill(self):
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="internal-defect", step="classify", gate_owner="owner")
+        self.assertEqual(bundle["skill"], "classify-work-items")
+
+    def test_scope_check_gate_route_and_contract_stay_unchanged(self):
+        from sofa.planning import CONTRACTS
+        from sofa.profile import load_profile
+
+        p, _ = load_profile(name="sofa")
+        process = next(proc for proc in p["processes"] if proc["name"] == "enhancement")
+        self.assertEqual(process["routes"]["scope-check"], {"out-of-scope": "human-gate"})
+        self.assertEqual(
+            CONTRACTS["scope-check"],
+            "Return in_scope (boolean), reason and evidence. An internal out-of-scope item names the scope "
+            "change to ask the product owner; an external one closes with an "
+            "explanation to the reporter.")
+
+
 class LedgerRemainingTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
