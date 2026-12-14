@@ -236,7 +236,12 @@ def main():
         if name == "_controller":
             cmd.add_argument("notify_fd", type=int)
             cmd.add_argument("listener_fd", type=int)
-    actions.add_parser("list", help="list project issues")
+    listing = actions.add_parser("list", help="list project issues")
+    # Every project-scoped subcommand takes the optional project root, defaulting to the current directory. The
+    # metavar task added `list` without it, so `sofa list` crashed (the dispatch reads args.project) and
+    # `sofa list .` was an argparse error - a guard that only checked the usage metavar passed.
+    listing.add_argument("project", type=Path, nargs="?", default=Path("."),
+                         help="the project root (default: the current directory)")
     args = parser.parse_args()
     os.umask(0o077)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "BD_", "BEADS_"))}
