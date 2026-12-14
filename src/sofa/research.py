@@ -106,7 +106,7 @@ def memory_call(reader, function):
     return reader(key=args.get("key"), link=args.get("link")), args["then_answer"]
 
 
-def sandbox_command(source=None):
+def sandbox_command(source=None, *, tmp=None, python=None):
     binary = shutil.which("bwrap") or Path.home()/".local/share/sofa/tools/bubblewrap/bin/bwrap"
     if not os.access(binary, os.X_OK):
         raise Refused("offline classification needs bubblewrap (bwrap); install it before launching")
@@ -129,7 +129,13 @@ def sandbox_command(source=None):
                 argv += ["--ro-bind", str(tools/name), str(tools/name)]
         path = str(tools/"bin")+":"+path
         libraries = [str(tools/"lib"), str(tools/"lib64")]
-    argv += ["--setenv", "PATH", path, "--setenv", "LC_ALL", "C", "--setenv", "HOME", "/nonexistent"]
+    if python is not None:
+        # The step's interpreter is not guaranteed on the sandbox PATH (the tools/bin python may lack PyYAML),
+        # so its own directory goes first and wins over the shim.
+        path = str(Path(python).parent)+":"+path
+    argv += ["--setenv", "PATH", path, "--setenv", "LC_ALL", "C", "--setenv", "HOME", "/nonexistent",
+             # /source is read-only: never let Python write __pycache__ beside the tree.
+             "--setenv", "PYTHONDONTWRITEBYTECODE", "1"]
     if libraries:
         argv += ["--setenv", "LD_LIBRARY_PATH", ":".join(libraries)]
     # Debian's /usr/bin/awk points outside /usr. Recreate just its selector, not the host's /etc.
@@ -145,6 +151,12 @@ def sandbox_command(source=None):
                      "--setenv", "GIT_WORK_TREE", "/source", "--setenv", "GIT_CONFIG_NOSYSTEM", "1",
                      "--setenv", "GIT_CONFIG_GLOBAL", "/dev/null", "--setenv", "GIT_OPTIONAL_LOCKS", "0",
                      "--setenv", "GIT_PAGER", "cat"]
+        argv += ["--setenv", "PYTHONPATH", "/source/src"]
+    if tmp is not None:
+        # bwrap's /tmp is not writable unless bound rw, and the trailing --remount-ro makes the rest of /
+        # read-only; the bind must precede that remount or every write to /tmp is refused.
+        argv += ["--bind", str(tmp), "/tmp", "--setenv", "TMPDIR", "/tmp",
+                 "--setenv", "XDG_CACHE_HOME", "/tmp"]
     return [*argv, "--remount-ro", "/"]
 
 
@@ -199,7 +211,11 @@ def research_carry(path, *, limit=6000, per_output=400):
             continue
         kind = event.get("event")
         if kind == "provider.response":
-            for choice in (event.get("body") or {}).get("choices") or []:
+            body = event.get("body")
+            # `body` is normally the provider response object, but a transcript can carry a string (or other
+            # shape) there; a `.get` on it raised AttributeError and crashed `sofa launch`'s recovery, which reads
+            # every in-flight step log. Treat a non-dict body as one with no choices.
+            for choice in (body.get("choices") if isinstance(body, dict) else None) or []:
                 for call in ((choice.get("message") or {}).get("tool_calls") or []):
                     fn = call.get("function") or {}
                     calls[call.get("id")] = (fn.get("name") or "inspect_source", fn.get("arguments") or "")

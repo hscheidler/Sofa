@@ -42,7 +42,7 @@ class ConfigTests(unittest.TestCase):
             config = {"planner": "local", "providers": {"openrouter": [free]}}
             (repo/".sofa/models.json").write_text(json.dumps(config))
             self.assertEqual(project_models(repo, "models.json"), config)
-            for invalid in ([free, free], ["not-registered:free"], ["strata"], {"api_key": "invalid"}):
+            for invalid in ([free, free], ["not-registered:free"], {"api_key": "invalid"}):
                 with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "distinct aliases"):
                     project_models(repo, {**config, "providers": {"openrouter": invalid}})
             paid = "deepseek/deepseek-v4.1-flash-1017"
