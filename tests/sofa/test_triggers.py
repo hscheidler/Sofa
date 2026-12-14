@@ -445,3 +445,130 @@ class PullIntakeEdgeTests(unittest.TestCase):
         self.assertEqual(store.issue(second).get("labels"),
                          ["sofa:q-internal-issues"])
 
+
+class PullEdgeRestartTests(unittest.TestCase):
+    """The pull edge sequence survives a controller restart.
+
+    Added in rework: an in-memory edge counter reset to 1 after every restart,
+    and a fire id excludes the clock, so the replayed edge collided with the
+    already-consumed pre-restart item and the due refire was skipped. The
+    counter lives in the same triggers.json as the fired/pause state, and a
+    file written before the 'edges' key existed still reads.
+    """
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+        self.repo = Path(self._tmp.name) / "repo"
+        self.repo.mkdir()
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
+    def test_edge_sequence_continues_after_restart(self) -> None:
+        from sofa.triggers import TriggersState
+
+        first = TriggersState(self.repo)
+        self.assertEqual(first.next_edge("ready-empty"), 1)
+        first.record_edge("ready-empty", 1)
+        first.save()
+        restart = TriggersState(self.repo)
+        self.assertEqual(restart.next_edge("ready-empty"), 2)
+        restart.record_edge("ready-empty", 2)
+        restart.save()
+        self.assertEqual(TriggersState(self.repo).next_edge("ready-empty"), 3)
+        # A lower recorded value never moves the counter backwards.
+        restart.record_edge("ready-empty", 1)
+        self.assertEqual(restart.next_edge("ready-empty"), 3)
+
+    def test_state_file_without_edges_still_loads(self) -> None:
+        from sofa.project_config import state_dir
+        from sofa.triggers import TriggersState
+
+        folder = state_dir(self.repo)
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        (folder / "triggers.json").write_text(
+            '{"fired": {"interval:3": "sofa-item-1"}, '
+            '"paused": ["ktlo-producer"]}',
+            encoding="utf-8",
+        )
+        state = TriggersState(self.repo)
+        self.assertEqual(state.fired("interval:3"), "sofa-item-1")
+        self.assertTrue(state.is_paused("ktlo-producer"))
+        self.assertEqual(state.next_edge("ready-empty"), 1)
+
+
+class PullReadyLatchTests(unittest.TestCase):
+    """Pins the controller seam of the empty-ready pull.
+
+    Repeated empty polls must not refire, a non-empty observation re-arms the
+    latch, and each new empty episode takes the next durable edge id from
+    TriggersState (src/sofa/controller.py pull_ready_edge)."""
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+        self.repo = Path(self._tmp.name) / "repo"
+        self.repo.mkdir()
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
+    def test_latch_fires_once_per_empty_episode(self) -> None:
+        from unittest.mock import patch
+
+        from sofa.controller import Controller
+
+        rows: list[dict] = []
+
+        class Probe:
+            """Duck-typed Store: ready(**fields) is the only call made here."""
+
+            def ready(self, **fields: object) -> list[dict]:
+                return list(rows)
+
+        edges: list[str] = []
+
+        def fake_pull(store, parent, edge, now):
+            edges.append(edge)
+            return "sofa-item-" + edge
+
+        controller = Controller.__new__(Controller)
+        controller.repo = self.repo
+        controller.steps = {"implement": {"queue": "ready-for-implementation"}}
+        controller.ready_empty = None
+        store_patch = patch("sofa.controller._store", new=lambda repo: Probe())
+        pull_patch = patch("sofa.triggers.pull_intake", new=fake_pull)
+        with store_patch, pull_patch:
+            # Same empty queue, two ticks: one episode, one pull.
+            controller.pull_ready_edge()
+            controller.pull_ready_edge()
+            self.assertEqual(len(edges), 1)
+            # Queue refilled then emptied again: a fresh edge.
+            rows.append({"id": "work"})
+            controller.pull_ready_edge()
+            rows.clear()
+            controller.pull_ready_edge()
+            controller.pull_ready_edge()
+        self.assertEqual(edges, ["ready-empty-1", "ready-empty-2"])
+
