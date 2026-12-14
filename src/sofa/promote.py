@@ -268,7 +268,10 @@ class Promoter(Worker):
         _, template, _ = load_workflow(self.repo)
         source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
                   or {}).get("path") or "internal"
-        revision = self.git(self.repo, "rev-parse", "HEAD^{commit}")
+        base = (m.get("impl") or {}).get("base")
+        need(isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base),
+             "review has no reviewed 40-character base commit: " + repr(base))
+        revision = base
         number = (m.get("impl", {}).get("pull_request") or {}).get("number")
         body = ("Independently found by the review of %s%s and filed rather than fixed there.\n\n"
                 "severity: %s\nattribution: %s\nlocation: %s\nscenario: %s\nexpected: %s\nobserved: %s\n"
@@ -290,7 +293,7 @@ class Promoter(Worker):
         except Exception as exc:
             self.log("review.followup_link_failed", item=saved["id"], error=str(exc))
         self.log("review.followup_filed", issue=task["id"], followup=saved["id"],
-                 severity=finding.get("severity"))
+                 severity=finding.get("severity"), pr_base=revision)
         return {"id": saved["id"], "title": saved.get("title") or title}
 
     def decide(self, reports, names):
