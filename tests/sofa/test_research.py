@@ -2,10 +2,14 @@
 the next attempt of the same step, so the work is not repeated from scratch."""
 
 import json
+import os
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
+from unittest import mock
 
+from sofa import research
 from sofa.research import research_carry
 
 
@@ -69,6 +73,122 @@ class RememberResearchTests(unittest.TestCase):
         empty = self._Store({"id": "sofa-x", "metadata": {"sofa": {}}})
         _remember_research(empty, "sofa-x", handle.name.replace(".jsonl", "-missing.jsonl"))
         self.assertEqual(empty.item["metadata"]["sofa"], {})
+
+
+@unittest.skipUnless(hasattr(research, "research_python"), "activates when research_python lands in sofa.research")
+class ResearchPythonOrderTests(unittest.TestCase):
+    """C5-resolver-order: SOFA_RESEARCH_PYTHON (executable) wins, then <tools>/lib/sofa/venvs/runtime/bin/python,
+    then <tools>/pycheck/bin/python, then shutil.which("python3"); None when nothing resolves. Static os.access
+    checks only, no subprocess probe; <tools> is SOFA_TOOLS."""
+
+    ENV_KEYS = ("SOFA_TOOLS", "SOFA_RESEARCH_PYTHON")
+
+    def _exe(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/sh\n", encoding="utf-8")
+        path.chmod(0o755)
+        return str(path)
+
+    def _plain(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/sh\n", encoding="utf-8")
+        return str(path)
+
+    @contextmanager
+    def _resolver_env(self, tools=None, env_python=None, on_path=None):
+        env = {k: v for k, v in os.environ.items() if k not in self.ENV_KEYS}
+        if tools is not None:
+            env["SOFA_TOOLS"] = tools
+        if env_python is not None:
+            env["SOFA_RESEARCH_PYTHON"] = env_python
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(research.shutil, "which", return_value=on_path):
+            yield
+
+    def test_the_research_python_env_wins_over_the_tools_and_the_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp)
+            self._exe(tools / "lib/sofa/venvs/runtime/bin/python")
+            self._exe(tools / "pycheck/bin/python")
+            on_path = self._exe(tools / "path/python3")
+            chosen = self._exe(tools / "elsewhere/python")
+            with self._resolver_env(str(tools), env_python=chosen, on_path=on_path):
+                self.assertEqual(research.research_python(), chosen)
+
+    def test_a_non_executable_research_python_env_falls_through(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp)
+            venv = self._exe(tools / "lib/sofa/venvs/runtime/bin/python")
+            dead = self._plain(tools / "dead/python")
+            with self._resolver_env(str(tools), env_python=dead):
+                self.assertEqual(research.research_python(), venv)
+
+    def test_the_tools_venv_runtime_python_wins_over_pycheck_and_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp)
+            venv = self._exe(tools / "lib/sofa/venvs/runtime/bin/python")
+            self._exe(tools / "pycheck/bin/python")
+            on_path = self._exe(tools / "path/python3")
+            with self._resolver_env(str(tools), on_path=on_path):
+                self.assertEqual(research.research_python(), venv)
+
+    def test_the_tools_pycheck_python_is_the_next_choice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp)
+            pycheck = self._exe(tools / "pycheck/bin/python")
+            on_path = self._exe(tools / "path/python3")
+            with self._resolver_env(str(tools), on_path=on_path):
+                self.assertEqual(research.research_python(), pycheck)
+
+    def test_without_tools_binaries_python3_comes_from_the_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            on_path = self._exe(Path(tmp) / "path/python3")
+            with self._resolver_env(str(Path(tmp) / "empty"), on_path=on_path):
+                self.assertEqual(research.research_python(), on_path)
+
+    def test_with_nothing_resolved_anywhere_the_result_is_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self._resolver_env(str(Path(tmp) / "empty"), on_path=None):
+                self.assertIsNone(research.research_python())
+
+    def test_a_non_executable_venv_candidate_is_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp)
+            self._plain(tools / "lib/sofa/venvs/runtime/bin/python")
+            pycheck = self._exe(tools / "pycheck/bin/python")
+            with self._resolver_env(str(tools)):
+                self.assertEqual(research.research_python(), pycheck)
+
+    def test_the_resolver_probes_no_subprocess(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp)
+            venv = self._exe(tools / "lib/sofa/venvs/runtime/bin/python")
+            with self._resolver_env(str(tools)), \
+                    mock.patch.object(research.subprocess, "run",
+                                      side_effect=AssertionError("research_python stays a static check")):
+                self.assertEqual(research.research_python(), venv)
+
+
+class SandboxCommandUntouchedGuard(unittest.TestCase):
+    """Promised boundary: research_python lands beside sandbox_command without touching its bwrap selection; the
+    research interpreter never enters the sandbox argv."""
+
+    def test_sandbox_command_still_selects_bwrap_and_never_carries_the_research_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bwrap = Path(tmp) / "bwrap"
+            bwrap.write_text("#!/bin/sh\n", encoding="utf-8")
+            bwrap.chmod(0o755)
+            other = Path(tmp) / "research-python"
+            other.write_text("#!/bin/sh\n", encoding="utf-8")
+            other.chmod(0o755)
+            env = {k: v for k, v in os.environ.items() if k != "SOFA_RESEARCH_PYTHON"}
+            env["SOFA_RESEARCH_PYTHON"] = str(other)
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(research.shutil, "which", return_value=str(bwrap)):
+                argv = research.sandbox_command()
+        self.assertIn(str(bwrap), argv)
+        self.assertNotIn(str(other), argv)
+        self.assertIn("--clearenv", argv)
 
 
 if __name__ == "__main__":
