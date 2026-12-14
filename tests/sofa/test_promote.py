@@ -505,6 +505,73 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("src/sofa/x.py", m["park_reason"])
         self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
 
+    def test_unresolvable_conflict_rejects_and_reschedules_current_task(self):
+        # c3: an unresolvable turn rejects and reschedules the SAME task. The worktree and its branch are
+        # reset to origin/main (reset --hard covers both while the tree exists; a missing tree re-creates
+        # it), the conflict record carries outcome 'rejected' with the rejected head and the hunk names,
+        # and send_to_rework projects implement with priority 0 and corrections+1. Other tasks and main
+        # refs are never touched: nothing is pushed anywhere.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        turns = []
+
+        def model_turn(task, step, context, **kw):
+            turns.append((step, context))
+            return {"outcome": "unresolvable",
+                    "note": "conflicting hunks in src/sofa/x.py cannot be reconciled here"}, "run-2"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        pushed = []
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])
+        p.close_item = lambda *a, **kw: None
+        p.merge_pull_request = lambda *a, **kw: True
+        self.assertEqual(p.validate(t), "implement")
+        self.assertEqual(m["next_step"], "implement")
+        self.assertEqual(len(turns), 1)                              # exactly one resolver turn
+        self.assertEqual(turns[0][0], "merge-conflict")
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(mc.get("outcome"), "rejected")
+        self.assertEqual(mc.get("rejected_head", mc.get("ours")), "OURS0")
+        self.assertEqual(mc["paths"], ["src/sofa/x.py"])             # the hunk names stay recorded
+        resets = [a for a in log["git"] if "--hard" in a]
+        self.assertTrue(any("THEIRS0" in a or "origin/main" in a for a in resets),
+                        "worktree and branch must be reset to origin/main")
+        self.assertEqual(m["impl"]["corrections"], 1)                # send_to_rework counted the round
+        self.assertIn("unresolvable merge conflict", m["impl"]["last_correction"])
+        self.assertEqual(pushed, [])                                 # the rejected head is not pushed
+        self.assertFalse(any("push" in a for a in log["git"]))       # never touches main refs
+        args = store.calls[-1]
+        self.assertEqual(args["item"], "sofa-1")                     # only this task is touched
+        self.assertEqual(args["priority"], 0)                        # urgent rework
+        self.assertIn("sofa:q-ready-for-implementation", args["add"])
+        self.assertIn("sofa:next-implement", args["add"])
+
+    def test_a_plain_rework_outcome_keeps_the_ordinary_rework_route(self):
+        # Boundary of the reject path: only outcome 'unresolvable' resets the worktree to origin/main and
+        # records 'rejected'. A resolver that asks for plain rework keeps the ordinary route - rework with
+        # corrections+1, no reset, no 'rejected' outcome, no push.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+
+        def model_turn(task, step, context, **kw):
+            return {"outcome": "rework", "note": "fix the finding first"}, "run-2"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        pushed = []
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: pushed.append(im["impl"]["branch"])
+        p.close_item = lambda *a, **kw: None
+        p.merge_pull_request = lambda *a, **kw: True
+        self.assertEqual(p.validate(t), "implement")
+        self.assertNotIn("outcome", m["impl"]["merge_conflict"])
+        self.assertEqual(m["impl"]["corrections"], 1)
+        self.assertIn("merge conflict not resolved", m["impl"]["last_correction"])
+        self.assertFalse(any("--hard" in a for a in log["git"]))
+        self.assertFalse(any("push" in a for a in log["git"]))
+
     def test_an_out_of_scope_edit_is_refused_not_written(self):
         # The resolver may only touch the recorded conflicted paths, and the commit stages exactly those files.
         store, log = FakeStore(), {}
