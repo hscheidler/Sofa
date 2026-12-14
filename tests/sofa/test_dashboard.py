@@ -32,6 +32,15 @@ _WRITES = re.compile(
 # cannot hide a second bind literal from the case below.
 _LOOPBACK_BIND = re.compile(r'\(\s*"127\.0\.0\.1"\s*,\s*0\s*\)')
 
+# Outbound sensor (C-no-egress): the dashboard serves the loopback listener
+# and never makes an outbound request. Server-side http.server and bind( are
+# the listener itself and stay allowed; no blanket no-network claim is made.
+_OUTBOUND = re.compile(
+    r"urllib\.request|urlopen|urlretrieve"
+    r"|requests\.|http\.client|httpx\.|aiohttp"
+    r"|socket\.create_connection"
+)
+
 
 class DashboardTests(unittest.TestCase):
     def test_queue_groups_by_label(self):
@@ -175,6 +184,19 @@ class DashboardTests(unittest.TestCase):
         # exactly once; a wildcard host must fail this case.
         source = _DASHBOARD.read_text(encoding="utf-8")
         self.assertEqual(source.count('("127.0.0.1",0)'), 1)
+
+    def test_dashboard_module_makes_no_outbound_requests(self):
+        # C1/C2 (C-no-egress): the dashboard serves the loopback listener and
+        # never makes an outbound request; the _OUTBOUND sensor at module top
+        # fails the moment dashboard.py grows urllib.request/urlopen,
+        # urlretrieve, requests, http.client, httpx, aiohttp or a raw socket
+        # connect. http.server and bind( are the loopback listener itself and
+        # stay allowed: no blanket no-network claim is asserted here.
+        source = _DASHBOARD.read_text(encoding="utf-8")
+        self.assertIsNone(
+            _OUTBOUND.search(source),
+            "dashboard.py must not make outbound network requests",
+        )
 
     def test_transcript_route_confined(self):
         # Done criterion C7: /transcript/<basename> serves the known
