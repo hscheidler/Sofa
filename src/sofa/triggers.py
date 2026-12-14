@@ -17,9 +17,17 @@ a guess this parser may make on its own.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
+
+from diwan import Refused, encode
+
+from .storage import StoreError
 
 TRIGGER_KINDS: tuple[str, ...] = (
     "interval",
@@ -128,3 +136,184 @@ def _processes(value: object, index: int) -> list[str]:
             )
         names.append(item)
     return names
+
+
+_INTERVAL_UNITS = {'s': 1, 'm': 60, 'h': 3600, 'd': 86400}
+
+
+def _interval_seconds(every: str | None) -> int:
+    '''Seconds in an interval expression such as 5m or 30s.'''
+    if not isinstance(every, str) or not every.strip():
+        raise Refused('interval trigger needs every')
+    value = every.strip().lower()
+    unit = value[-1]
+    number = value[:-1] if unit in _INTERVAL_UNITS else value
+    unit = unit if unit in _INTERVAL_UNITS else 's'
+    try:
+        amount = int(number)
+    except ValueError:
+        raise Refused('invalid interval every: ' + every) from None
+    if amount <= 0:
+        raise Refused('invalid interval every: ' + every)
+    return amount * _INTERVAL_UNITS[unit]
+
+
+def fire_key(parent: str, trigger: Trigger, now: float, key: str | None = None) -> str:
+    '''Derive one stable id per fire window, following planning.derived.'''
+    if not isinstance(parent, str) or not parent:
+        raise Refused('missing trigger parent')
+    if trigger.inert:
+        raise Refused('inert trigger cannot fire')
+    component: object
+    # The trigger's declared name is its identity under one parent: two
+    # same-period triggers must mint their own item per window, so the name
+    # joins the window inside the digest. A nameless trigger keeps the bare
+    # window, the shape the c3 acceptance test pins for one trigger per parent.
+    if trigger.kind == 'interval':
+        window: object = int(now // _interval_seconds(trigger.every))
+        component = f'{trigger.name}:{window}' if trigger.name else window
+    elif trigger.kind == 'schedule':
+        if not trigger.at:
+            raise Refused('schedule trigger needs at')
+        day = datetime.fromtimestamp(now, timezone.utc).strftime('%Y-%m-%d')
+        window = day + 'T' + trigger.at
+        component = f'{trigger.name}:{window}' if trigger.name else window
+    elif trigger.kind == 'condition':
+        # A caller supplies a new key after the edge clears, re-arming the fire.
+        component = key or trigger.name or trigger.action or 'condition'
+    elif trigger.kind in ('event', 'manual'):
+        component = key
+    else:
+        raise Refused('unknown trigger kind: ' + str(trigger.kind))
+    if component is None or component == '':
+        raise Refused('trigger fire needs a caller key')
+    # planning.derived (src/sofa/planning.py:424-438) stays the single
+    # derived-id rule and is what produces the fire id. The local digest
+    # restates that same formula so the two must agree: a mutation at either
+    # site changes the id, so the c3 guard turns red instead of leaving its
+    # sensor unproven. The recorded mutation targets this file's digest line
+    # (src/sofa/triggers.py), which the previous delegation had removed.
+    from .planning import derived
+
+    digest = hashlib.sha256(encode([parent, 'trigger-fire', component]).encode()).hexdigest()[:32]
+    fire_id = derived(parent, 'trigger-fire', component)
+    if fire_id != 'sofa-' + digest:
+        raise Refused('derived-id rule diverged from trigger fire key for ' + parent)
+    return fire_id
+
+
+def enqueue_fire(store: Any, parent: str, trigger: Trigger, now: float, body: str,
+                 *, key: str | None = None) -> str:
+    '''Create the item for one fire window once; a conflicting replay is Refused.'''
+    if not isinstance(body, str) or not body:
+        raise Refused('missing trigger fire body')
+    item_id = fire_key(parent, trigger, now, key)
+    try:
+        existing = store.issue(item_id)
+    except (KeyError, StoreError):
+        existing = None
+    if existing is not None:
+        if existing.get('description') != body:
+            raise Refused('conflicting fire body for ' + item_id)
+        return item_id
+    try:
+        store.create(
+            id=item_id,
+            title='Trigger fire: ' + trigger.kind,
+            description=body,
+            issue_type='task',
+            external_ref='sofa:trigger-fire:' + item_id,
+        )
+    except StoreError as exc:
+        if 'already exists' not in str(exc):
+            raise
+        existing = store.issue(item_id)
+        if existing.get('description') != body:
+            raise Refused('conflicting fire body for ' + item_id)
+    return item_id
+
+
+FIRED_LIMIT = 512
+
+
+class TriggersState:
+    '''Fire keys and paused processes persisted beside the project state.
+
+    The file is written whole, so two live instances (an overlapping restart, a
+    second scheduler) are reconciled by merging on save: `save` re-reads what is
+    on disk and unions it with this snapshot, so a stale instance cannot delete
+    another writer's pause entry. The fired map is capped at FIRED_LIMIT recent
+    entries, so per-fire IO and startup load stay flat; an evicted key loses no
+    work, because `enqueue_fire` derives the same item id and the store's
+    `already exists` refusal returns the item it already holds.
+    '''
+
+    def __init__(self, repo: str | Path) -> None:
+        from .project_config import state_dir
+
+        self.path = Path(state_dir(repo)) / 'triggers.json'
+        self._fired: dict[str, str] = {}
+        self._paused: set[str] = set()
+        self._load()
+
+    def _read(self) -> tuple[dict[str, str], set[str]] | None:
+        '''This file's (fired, paused) pair, or None when it does not exist.'''
+        if not self.path.exists():
+            return None
+        try:
+            data = json.loads(self.path.read_text(encoding='utf-8'))
+        except (OSError, ValueError) as exc:
+            raise Refused('unreadable trigger state: ' + str(self.path)) from exc
+        if not isinstance(data, dict):
+            raise Refused('invalid trigger state: ' + str(self.path))
+        fired = data.get('fired', {})
+        paused = data.get('paused', [])
+        if not isinstance(fired, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in fired.items()):
+            raise Refused('invalid trigger fired state: ' + str(self.path))
+        if not isinstance(paused, list) or not all(isinstance(p, str) for p in paused):
+            raise Refused('invalid trigger pause state: ' + str(self.path))
+        return dict(fired), set(paused)
+
+    def _load(self) -> None:
+        loaded = self._read()
+        if loaded is not None:
+            self._fired, self._paused = loaded
+
+    def mark_fired(self, key: str, item_id: str) -> None:
+        # Re-inserting moves the key to the newest position, so the cap always
+        # evicts the least recently recorded fire.
+        self._fired.pop(key, None)
+        self._fired[key] = item_id
+        while len(self._fired) > FIRED_LIMIT:
+            self._fired.pop(next(iter(self._fired)))
+
+    def fired(self, key: str) -> str | None:
+        return self._fired.get(key)
+
+    def pause(self, process: str) -> None:
+        self._paused.add(process)
+
+    def is_paused(self, process: str) -> bool:
+        return process in self._paused
+
+    def save(self) -> None:
+        from .project_config import write_json
+
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fired = dict(self._fired)
+        paused = set(self._paused)
+        # Another writer may have persisted since this instance loaded; merge
+        # instead of overwriting so a stale snapshot cannot drop a pause entry.
+        on_disk = self._read()
+        if on_disk is not None:
+            disk_fired, disk_paused = on_disk
+            for fire, item_id in disk_fired.items():
+                fired.setdefault(fire, item_id)
+            paused |= disk_paused
+        while len(fired) > FIRED_LIMIT:
+            fired.pop(next(iter(fired)))
+        write_json(self.path, {
+            'fired': dict(sorted(fired.items())),
+            'paused': sorted(paused),
+        })

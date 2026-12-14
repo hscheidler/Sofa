@@ -179,15 +179,20 @@ def main():
                                     metavar="{init,import-chufu-todo,file,report,dashboard,"
                                             "launch,shutdown,status,gateway}")
     init = actions.add_parser("init", help="initialize project configuration and the local issue store")
-    init.add_argument("project", type=Path)
+    init.add_argument("project", type=Path, nargs="?", default=Path("."),
+                      help="the project root (default: the current directory)")
     init.add_argument("--workflow", choices=["sofa", "chufu", "none"],
                       help="select or reconfigure the project workflow")
     actions.add_parser("import-chufu-todo", help="explicitly import Chufu's working TODO.md").add_argument(
-        "project", type=Path)
+        "project", type=Path, nargs="?", default=Path("."),
+        help="the project root (default: the current directory)")
     filing = actions.add_parser("file", help="file one trusted internal issue for intake")
     filing.add_argument("project", type=Path, nargs="?", default=Path("."),
                         help="the project root (default: the current directory)")
-    filing.add_argument("--title", required=True, help="the issue title")
+    # --title is validated at dispatch rather than by argparse: the project root is resolved before
+    # any subcommand validates its own arguments, so a bare `sofa file` reports the missing title
+    # with the action prefix instead of exiting 2 before the root is known.
+    filing.add_argument("--title", help="the issue title")
     body = filing.add_mutually_exclusive_group()
     body.add_argument("--description", help="the issue body")
     body.add_argument("--body-file", help="read the issue body from a file, or - for stdin")
@@ -220,7 +225,8 @@ def main():
                           ("shutdown", "drain and stop the controller"),
                           ("status", "show controller, ready work and health"), ("_controller", None), ("_plan", None)):
         cmd = actions.add_parser(name, **({"help": summary} if summary else {}))
-        cmd.add_argument("project", type=Path)
+        cmd.add_argument("project", type=Path, nargs="?", default=Path("."),
+                         help="the project root (default: the current directory)")
         if name == "launch":
             cmd.add_argument("--step-logs", metavar="DIRECTORY", help="directory for per-attempt transcripts")
             cmd.add_argument("--controller-log", metavar="FILEPATH", help="controller log to rotate and write on startup")
@@ -246,6 +252,8 @@ def main():
             plan()
             return 0
         if args.action == "file":
+            if args.title is None:
+                raise ValueError("--title is required to file an issue")
             if not (repo/".sofa"/"issues").is_dir():
                 raise ValueError("no project issue store; run sofa init first")
             if args.description is not None:

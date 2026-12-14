@@ -250,7 +250,7 @@ def validate_profile(p, voc):
         for q, step in process.get("resume_at", {}).items():
             require(q in inputs and step in graph, f"invalid resume route: {q} -> {step}")
     routes_by_name = {proc["name"]: proc for proc in p["processes"]}
-    for proc, step, outcome, required_target in (
+    required_routes = [
         ("internal-intake", "dedupe", "duplicate", "closed-duplicate"),
         ("internal-intake", "dedupe", "unresolved", "human-gate"),
         ("internal-intake", "separate-defects", "clarification-needed", "human-gate"),
@@ -262,7 +262,16 @@ def validate_profile(p, voc):
         ("validate-and-merge", "adversarial-review", "blocked", "human-gate"),
         ("validate-and-merge", "adversarial-review", "fail", "rework"),
         ("validate-and-merge", "merge", "fail", "rework"),
-    ):
+    ]
+    if project == "sofa":
+        # A merge that conflicts with the base revision is not a pass: it is
+        # rework. Pinning the row means a profile that drops the route fails
+        # validation at load, instead of leaving the conflict outcome unrouted
+        # when the merge step reports it (c8). Scoped to the Sofa-native
+        # profile: the Chufu `mvp` profile does not declare the route, and
+        # requiring it there would reject a profile this change must not touch.
+        required_routes.append(("validate-and-merge", "merge", "conflict", "rework"))
+    for proc, step, outcome, required_target in required_routes:
         actual = routes_by_name[proc].get("routes", {}).get(step, {}).get(outcome)
         require(actual == required_target, f"invalid {step}.{outcome} route: expected {required_target}")
     require(routes_by_name["validate-and-merge"].get("before_merge") == "human-gate"

@@ -507,6 +507,9 @@ b) Pick the right model for the task
 - Output is scanned for secrets before it leaves the sandbox (commit, comment, message).
 - Dependencies that an agent wants to add are checked before installation: the package exists, is not brand new, has no known vulnerabilities, has an acceptable license, is an active project with developer support, and so on, up to and including a human review by the company's legal team. A skill for the reviewer holds the details. The review also runs on updates of a dependency, because its situation or license can have changed.
 - Gated actions, approvals, configuration changes and security violations are recorded in an audit log that agents cannot modify.
+- Research steps run untrusted repository test code inside the existing bwrap sandbox (unshare-all, no network, cap-drop ALL, prlimit).
+- Research steps bind TMPDIR read-write per attempt and grant the venv interpreter read-only.
+- bwrap 0.12.0 sets no tmpfs size cap, which is an accepted risk.
 
 ## 7. Project Memory
 

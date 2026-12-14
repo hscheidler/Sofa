@@ -605,11 +605,14 @@ class AccountingTests(unittest.TestCase):
         nested = answer()
         nested["handover"]["decided"] = ["chose A", "not B"]
         self.assertEqual(result(json.dumps(nested), bundle)["handover"]["decided"], "chose A\nnot B")
-        for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7),
-                                    ("retrospective", "cheaper", "")):
+        for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7)):
             with self.subTest(key=key), patch.dict(value[block], {key: invalid}):
                 with self.assertRaisesRegex(ValueError, rf"{block}\.{key}"):
                     result(json.dumps(value), bundle)
+        # An off-contract enum (a rating slip) is coerced to the unknown-safe member, not refused.
+        coerced = answer()
+        coerced["retrospective"]["cheaper"] = ""
+        self.assertEqual(result(json.dumps(coerced), bundle)["retrospective"]["cheaper"], "unsure")
         value.update(disposition="clarification-needed")
         value["handover"]["next"] = ""
         with self.assertRaisesRegex(ValueError, "handover.next"):
@@ -712,7 +715,7 @@ class AccountingTests(unittest.TestCase):
                              for value in update["add"] + update["remove"]))
         note = update["set"]["notes"]
         self.assertIn("Planning paused:", note)
-        self.assertIn("deferred 1/6", note)
+        self.assertIn("deferred 1;", note)
         self.assertIn("no retry charged", note)
         self.assertNotIn("attempt 1/", note)
         self.assertEqual((ledger.get(run)["state"], ledger.usage(run)), ("failed", []))
@@ -751,7 +754,7 @@ class AccountingTests(unittest.TestCase):
         # these two assertions also fail: the update targets a retry label and an "attempt 1/3" note.
         self.assertEqual(update["item"], "refused")  # the issue id this controller recovers
         note = update["set"]["notes"]
-        self.assertIn("deferred 1/6", note)
+        self.assertIn("deferred 1;", note)
         self.assertIn("no retry charged", note)
         self.assertNotIn("attempt 1/", note)
 
@@ -778,7 +781,10 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(outcome, "step.deferred")
         self.assertIn("unreconciled provider request", reason)
         update, = fake.updates
+        # A provider-side pause is not the item's fault: the item keeps its place (a deferral label records the
+        # count, and it is never held) and no retry is charged.
         self.assertEqual(update["add"], ["sofa:deferred:" + name + ":1"])
+        self.assertNotIn("sofa:needs-inspection", update["add"])
         self.assertNotIn("attempt 1/", update["set"]["notes"])
 
     def test_a_step_refused_before_it_reserved_still_fails_on_fatal_evidence(self):
