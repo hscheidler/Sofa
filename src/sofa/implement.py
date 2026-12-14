@@ -48,6 +48,7 @@ STEP_KEYS = {
     "reproduce": ["edits", "scenario", "expected", "observed", "diagnostic_gaps"],
     "protect-tests": ["verdict", "guards", "evidence", "edits"],
     "implement": ["edits"],
+    "merge-conflict": ["outcome", "edits", "reason"],
     "verify-done": ["integrity", "criteria"],
     "verify-quality": ["probability", "checklist"],
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
