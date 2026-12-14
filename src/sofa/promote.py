@@ -262,6 +262,11 @@ class Promoter(Worker):
         from .project_config import load_workflow
         from .profile import load_profile
         ref = "sofa:review-finding:" + key
+        # The external_ref is the idempotency key a re-review looks the earlier item up by, so it must keep the
+        # documented shape exactly: a ref that drifts (a changed prefix or suffix) never matches the record it
+        # filed and silently creates a duplicate work item instead of returning the first one.
+        need(ref.startswith("sofa:review-finding:") and ref.removeprefix("sofa:review-finding:") == key,
+             "review follow-up ref is not sofa:review-finding:<signature>: " + ref)
         existing = self.find_followup(ref)
         if existing:
             return existing
@@ -271,7 +276,9 @@ class Promoter(Worker):
         base = (m.get("impl") or {}).get("base")
         need(isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base),
              "review has no reviewed 40-character base commit: " + repr(base))
-        revision = base
+        # Object ids are lowercase hex; record the canonical spelling so the anchor matches the base the
+        # review diff was taken from, whichever case a caller supplied.
+        revision = base.lower()
         number = (m.get("impl", {}).get("pull_request") or {}).get("number")
         body = ("Independently found by the review of %s%s and filed rather than fixed there.\n\n"
                 "severity: %s\nattribution: %s\nlocation: %s\nscenario: %s\nexpected: %s\nobserved: %s\n"

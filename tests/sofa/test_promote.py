@@ -421,6 +421,21 @@ class FollowupMetadataShapeTests(unittest.TestCase):
         self.assertEqual(sofa_meta["origin"]["task"], "sofa-1")
 
 
+class FollowupBaseSpellingTests(unittest.TestCase):
+    def test_an_uppercase_base_is_recorded_in_the_canonical_lowercase_form(self):
+        store = FakeStore()
+        w = promoter(store)
+        task = {"id": "sofa-1", "title": "T"}
+        m = {"impl": {"base": "B" * 40, "pull_request": {"number": 7}}}
+        follow = {**finding("minor", "pre-existing-unrelated"), "location": "src/sofa/x.py",
+                  "fix": "Repair the cited file"}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile", return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                w.file_followup(task, m, "sig", follow)
+        created = next(c for c in store.calls if c["op"] == "create")
+        self.assertEqual(created["metadata"]["sofa"]["source"]["revision"], "b" * 40)
+
+
 class FollowupSnapshotTests(unittest.TestCase):
     def test_every_cited_location_is_present_at_the_recorded_revision(self):
         tmp = tempfile.TemporaryDirectory()
