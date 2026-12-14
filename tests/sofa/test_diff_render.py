@@ -151,7 +151,7 @@ class C6Tests(unittest.TestCase):
             self.assertTrue(
                 line.startswith(("diff --git ", "index ", "--- ", "+++ ",
                                  "@@ ", "diff-elided", "diff-truncated"))
-                or re.match(r"\s*\d+\| ", line)
+                or re.match(r"\s*\d+\|[+ ]", line)
                 or line.startswith("      |-"),
                 "mid-text cut leaked: %r" % line,
             )
