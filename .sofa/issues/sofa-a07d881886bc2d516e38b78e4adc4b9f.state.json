@@ -1,22 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-a07d881886bc2d516e38b78e4adc4b9f",
-  "rev": 12,
+  "rev": 16,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "3033e3f7dfd8994011ae2b68",
-    "expires": 1797201254.6020927
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a07d881886bc2d516e38b78e4adc4b9f",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests",
-    "sofa:retry:implement.protect-tests:1"
+    "sofa:retry:implement.protect-tests:1",
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-13T21:44:35Z",
+  "updated": "2026-12-14T00:07:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -134,7 +129,7 @@
         "src/sofa/gates.py",
         "src/sofa/decisions.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "parked",
       "released_by": "6831a3bd1b4e4be583f7894b085a7bdc",
       "approval_required": true,
       "decision": {
@@ -225,8 +220,79 @@
           "sofa-f7ef89cefbb320d7320f5c902a28a9bb",
           "sofa-lfjry7uphwe36mra"
         ],
-        "related": []
-      }
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 641,
+                "passed": 641
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 641,
+                "passed": 641
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "park_reason": "Baseline: green. lint exit 0, mypy exit 0, unit-tests 641/641 at head d1e9e79a (runner-injected checks). No red-baseline defect.\nSensors: only cases run by PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' count; inventory snapshot cannot be used as registry (60 _FailedTest placeholders, contradicted by green baseline).\nTouchpoint src/sofa/decisions.py: protected after additions. C7 pinned by existing case; C6 pinned by new case; no existing assertion edited, no skip added.\nTouchpoint src/sofa/gates.py: no guard possible at this step. Module absent, tests/sofa/test_gates.py absent; any import-based case added now turns the green baseline red (import error under the configured discover command); no production text exists for a literal mutation. Criteria C1, C3, C5, C8, C9 therefore carry no executable sensor yet - this is the block's 'existing test coverage thin or missing' signal, on a path that feeds human gates.\nProof method: named wrong change per touchpoint; mutation = literal production edit that must fail the named case, executed then reverted, tree confirmed unchanged. C7 proof traced statically against the supplied sources (mutation drops the prerequisite need -> no Refused -> assertRaises fails). C6 proof traced: weakened need passes -> KeyError('parent') -> case fails. Baseline execution is the runner's recorded evidence; no in-step execution environment was available.\nRisk note: per the block, thin/missing coverage around a new module feeding approval decisions keeps this change at least high; acceptance tests are born with the module in implement, not before."
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_gates.GateResolveTests.test_operator_answered_question_resolves_inline -> raise_gate returns None, no gate created, metadata.sofa.inline_answers has one entry source=operator\ntest_tracker_fact_question_resolves_inline (id-exists / duplicate) -> no gate; duplicate item closed-duplicate via duplicate_of (process.sofa.yaml:240)\ntest_gate_title_is_single_sanitized_line -> title has no newline/control chars, <=280 chars, no SECRET match (implement.py:131)\ntest_inline_answer_cannot_satisfy_approval_required -> validate_task still refuses; approval requires actor==owner approved decision (decisions.py:123-127)\nPYTHONPATH=src python -m unittest tests.sofa.test_decisions -> existing 4 manual-gate tests stay green (guards storage.py:166 wiring)\ntest_store_error_falls_through_to_gate -> resolve raising raises/drops -> raise_gate still calls open_decision, gate present\ntest_existing_open_gate_title_not_rewritten -> pre-existing gate title byte-identical after raise_gate same question",

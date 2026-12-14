@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "id": "sofa-a379f64c1e8bc49b2f1e61c5c73eddce",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-a379f64c1e8bc49b2f1e61c5c73eddce",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-14T03:42:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "ace054ecc7bf4d6fb939ef30a6c82efc",
+      "parent": "sofa-omaer24plpef7iga",
+      "base": "958e189bd325d9640a1e8f363a103aad1aa5f8f8",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "grep -rn 'bindings' src/sofa tests: return at src/sofa/project_planner.py:62 = 5 elements (op,p,files,versions,digest); unpack at project_planner.py:66, project_planner.py:403, implement.py:1492. HEAD 958e189. Item claims 7-tuple at :60, slices at :64/:369/:1461, BindingsDeclaredResolvedTest \u2014 all absent on checkout. No NamedTuple grep hit; dataclass precedent at src/sofa/controller.py:584, src/sofa/triggers.py:52. No defect density, cycle count or test kill rate statistic read.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Does NamedTuple refactor target checkout 5-tuple at src/sofa/project_planner.py:62 or item's claimed 7-tuple at :60?",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert patch; consumers project_planner.py:66, :403, implement.py:1492; no data migration; recovery evidence = mypy over src/sofa, not run here.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: item wants named fields; check finds 5-tuple, no docstring, no type alias; reader must open bindings() body; gain small. Later work cheaper: three unpack sites, project_planner.py:66, :403, implement.py:1492; named fields cut sites per arity change; gain small. Component load: bindings() called by 3 sites, one component, no cycle count read; load moderate. Confusion cost: positional slice misbind on reorder; no observed defect yet; probability rare. Spread: no duplication statistic read; copy risk unknown. Fix risk: refactor changes return type across 5 sites; no test pins bindings layout (tests/sofa/test_profile_declared.py = 33 lines, no bindings unpack); risk not low."
+      },
+      "pool": "chufu",
+      "process_version": "25e5b4e19c50688279643334d75dbf1a5e8a3eeb74e7d9c6714b8ef5338d17c7",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/project_planner.py, src/sofa/implement.py",
+          "check": "grep -rn '= bindings(' src/sofa ; and grep -n 'class Bindings\\|NamedTuple' src/sofa/project_planner.py",
+          "expected": "No positional tuple unpack at project_planner.py:66, :403, implement.py:1492; Bindings NamedTuple present with fields op, profile, files, versions, stamp",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.ruff]",
+          "check": "ruff check . (pyproject [tool.ruff] select E4,E9,F)",
+          "expected": "exit 0, no new diagnostic; catches unused names left by partial unpack migration",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/",
+          "check": "python -m unittest discover -s tests -t .",
+          "expected": "Full unfiltered suite green: project_planner steps/plan tests and implement plan tests unchanged",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py:66, :403; src/sofa/implement.py:1492",
+          "check": "Read 3 migrated call sites",
+          "expected": "Each binds by name; adding a field cannot shift an existing name; same-typed reorder fails loudly or stays correct",
+          "id": "C7",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-omaer24plpef7iga",
+          "parent-child"
+        ],
+        [
+          "sofa-472012cfbf67b0050ae828bb71530ec7",
+          "validates"
+        ],
+        [
+          "sofa-0fce34fd05f0125543cd7751d10f2d6f",
+          "validates"
+        ],
+        [
+          "sofa-d7820dc10d5d6ad856cfe34f40add0f2",
+          "validates"
+        ],
+        [
+          "sofa-417fcf103688c1ab3fb0b12f06fc234e",
+          "validates"
+        ],
+        [
+          "sofa-23682e9072aa6f06296eadf66e4e717c",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/implement.py:1483",
+        "src/sofa/implement.py:1492",
+        "src/sofa/implement.py:1493"
+      ],
+      "next_step": "worktree",
+      "released_by": "ace054ecc7bf4d6fb939ef30a6c82efc",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "grep -rn '= bindings(' src/sofa ; and grep -n 'class Bindings\\|NamedTuple' src/sofa/project_planner.py -> No positional tuple unpack at project_planner.py:66, :403, implement.py:1492; Bindings NamedTuple present with fields op, profile, files, versions, stamp\nruff check . (pyproject [tool.ruff] select E4,E9,F) -> exit 0, no new diagnostic; catches unused names left by partial unpack migration\npython -m unittest discover -s tests -t . -> Full unfiltered suite green: project_planner steps/plan tests and implement plan tests unchanged\nRead 3 migrated call sites -> Each binds by name; adding a field cannot shift an existing name; same-typed reorder fails loudly or stays correct",
+  "master_sha256": "585a6649bca325e0afaee61edee9be64ebc36382e51ef2ed77bbea8861ee95b2"
+}

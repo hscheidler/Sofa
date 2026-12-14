@@ -286,6 +286,14 @@ class RememberResearchCarryTests(unittest.TestCase):
         self.assertEqual(updates[0][0], ITEM)
         self.assertIn("`git log` -> HEAD", updates[0][1]["metadata"]["sofa"]["research_carry"])
 
+    def test_a_non_dict_response_body_does_not_crash_the_carry(self):
+        # A transcript can carry a string (not a dict) on a provider.response; research_carry must not raise, or
+        # it crashes `sofa launch`'s recovery, which reads every in-flight step log.
+        item = {"id": ITEM, "status": "in_progress", "metadata": {"sofa": {}}}
+        run = {"pin": json.dumps({"step_log": self._log(
+            json.dumps({"event": "provider.response", "body": "not-a-dict"}))})}
+        self.assertEqual(self._call(item, run, None), [])
+
     def test_a_released_item_is_left_alone(self):
         item = {"id": ITEM, "status": "open", "metadata": {"sofa": {}}}
         run = {"pin": json.dumps({"step_log": self._log(*self._tool_log())})}
