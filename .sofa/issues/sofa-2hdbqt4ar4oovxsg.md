@@ -12,6 +12,8 @@ links:
   target: sofa-40e50451b49871f9f47fcadeafe27642
 - type: blocks
   target: sofa-7ditkeogbabyef6g
+- type: duplicates
+  target: sofa-cuam2cb7r2zmde42
 attachments: []
 ---
 

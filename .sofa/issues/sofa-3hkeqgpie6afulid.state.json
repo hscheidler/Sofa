@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "id": "sofa-3hkeqgpie6afulid",
+  "rev": 23,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T15:15:35Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "2c37b7fad516e57a69a7bb8202baccc9d27a74ac",
+        "entry_sha256": "b69f90dc562de8a69768b253d1bf4792ca552a5a9a08b54dda69e4f68e9a2e3c"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Item asks new behavior: \"sofa report\" == \"sofa report .\" when <project> omitted. Behavior change requested, not broken contract, so enhancement. Reporter claim: cwd as default project. Source scan: src/sofa/__init__.py:1 docstring only, no CLI dispatch found. grep ArgumentParser hits src/install/install.py:3,156 only. src/sofa/controller.py:1118 launch(repo,...) takes repo param. grep \"ArgumentParser\" in src/sofa/__init__.py, report.py, dashboard.py returned zero hits. CLI entry parsing project arg not located. tests/sofa/* has conformance files, not read. Not run: no tests executed.",
+      "step_runs": [
+        "bf4ce335209f48418c73d0f7e850b9af",
+        "c68b10c7e833471985118d7436b2110d",
+        "4f3e536e9621471f8750a9fd94719621",
+        "4d18ee5ff5e344248f6c4f333b1290da",
+        "3efa3dc60a3841b29ec59174385c1ca0",
+        "6fa7008cbb2643ae979948ed8ea83fcf",
+        "6f1582c672e145388661a4b4b2a24b66",
+        "a392cead58304efd8830a658e650174c"
+      ],
+      "last_step_run": "5b881f1f2474495d918f3cc1c0225918",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same work. sofa-wbnrefr2htopa3iu asks new `sofa list --count` command; project arg is incidental (runner candidate list). sofa-fhenw7y652ek6pgs asks confirm `report` core/CLI landed from orphan branch; about report existence, not optional project arg. Remaining 8 candidates are runner/store/review plumbing; no CLI project-param overlap. Source: src/sofa/project.py:188,195,206 already give file/report/dashboard `nargs=\"?\", default=Path(\".\")` (this part of request landed); src/sofa/project.py:222-223 launch/shutdown/status/_controller/_plan still `cmd.add_argument(\"project\", type=Path)` required, so item stays open for those. No test pins optional launch arg: grep tests/sofa found only test_report_render_parity.py:3, test_dashboard.py:284 mentions of `sofa report`. Search method: runner candidate list (10 items) by wording + search_issues keyword query 'make project parameter optional default current directory sofa report launch' (8 matches) + source/CLI scan. Not run: no tests executed; no full tracker scan, no closed-item window query (unknown coverage).",
+        "compared": [
+          "sofa-3bm3y4vv4pjzwvv5",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-lagixay4hh4wnxij",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wpcuu5jqxpql6ss5",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-xqsytvemgepdw4wm"
+        ]
+      },
+      "problem": "Observed: `sofa launch`, `sofa status`, `sofa shutdown`, `sofa init`, `sofa import-chufu-todo` run inside project root exit 1, argparse \"the following arguments are required: project\" (src/sofa/project.py:182,186,223). `sofa report`, `sofa dashboard`, `sofa file` already default to cwd (src/sofa/project.py:188,195,206). Expected: every project-scoped subcommand treats omitted <project> as cwd. Gap in one sentence: a command with a project positional either defaults it to `Path(\".\")` or refuses to run, and today five do the latter.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "CLI argument default. Built surface. Not in Deferred list. Gap real: five subcommands still require project."
+      },
+      "design": "Mechanism: make the `project` positional optional with `default=Path(\".\")` on every project-scoped subparser in `src/sofa/project.py`.\n\nParts:\n- `src/sofa/project.py:182` init: `project` -> `nargs=\"?\", default=Path(\".\")` plus the existing help wording from `project.py:189`.\n- `src/sofa/project.py:185-186` import-chufu-todo: same shape and help.\n- `src/sofa/project.py:219-223` loop over launch/shutdown/status/_controller/_plan: `cmd.add_argument(\"project\", type=Path)` -> optional same shape and help. `_controller` and `_plan` are internal child argv from `src/sofa/controller.py` and always pass an explicit repo path, so their default never fires in normal operation.\n- Leave `file` (`project.py:188`), `report` (`project.py:195`) and `dashboard` (`project.py:206`) unchanged; they already implement the target pattern.\n- `gateway` has no project scope; untouched.\n\nData flow: `main()` parses `args.project` (now `Path(\".\")` when omitted) -> `project_root(args.project, env)` at `project.py:247` -> `path.expanduser().resolve(strict=True)` at `project.py:31` -> Git primary-worktree validation at `project.py:31-39`. Omission therefore means the process cwd, exactly as report/file/dashboard already behave. No new dispatch branch, no signature change, no persisted format change.\n\nHelp text: the visible contract gains `[project]` for the five commands and the wording `the project root (default: the current directory)`. The parent metavar `{init,import-chufu-todo,file,report,dashboard,launch,shutdown,status,gateway}` is action names only and does not change; the guard at `tests/sofa/test_dashboard.py:791-800` stays green.\n\nError behaviour unchanged: a non-Git cwd still fails `project_root` with `expected the root of a Git working tree: <resolved cwd>`; `main()` catches it at `project.py:305-306` and returns 1 with the `sofa <action>: ...` prefix. The default fills argv; it never bypasses validation.\n\nRejected alternative: split the launch/shutdown/status/_controller/_plan loop and edit only the three public commands. Rejected because it creates two argument shapes in one loop for no caller-visible gain; the internal callers pass explicit paths anyway. Also rejected: rewriting argv or intercepting dispatch before argparse; that hides the default from `--help` and duplicates argparse's job.\n\nBoundaries: report/file/dashboard behaviour, explicit-path behaviour, parent metavar, gateway parsing, Git-root validation and every documented README invocation with explicit `.` stay unchanged.\n\nRisk: high. Public CLI contract and caller-visible argv behaviour change across five subcommands; no existing test pins the optional launch/status/init arg; rollback is a simple revert (readily reversible). Cost band: m, one component and no test rewrite.\n\nAcceptance tests are specified but not written in this run. `tests/sofa/test_project_optional_arg.py` does not exist yet. The checkout cannot execute the CLI: `PYTHONPATH=src python3 -m sofa.project launch --help` fails while importing PyYAML (`src/ottoman/__init__.py:14` -> storage import chain), so no test was run. No full-suite result exists for this revision in this session.",
+      "assessment": {
+        "basis": "src/sofa/project.py:182,186,223 project arg required; :188,195,206 file/report/dashboard nargs='?', default=Path('.'). project_root validation at project.py:25-35 unchanged. controller.py internal callers pass explicit repo path. README.md:15,16,60,85 show explicit '.' usage. No test executed.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "revert project.py argument shapes; restores required-project behavior",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "operator convenience: omit project arg, cwd default"
+      },
+      "research_carry": " head -60` -> 290: import subprocess 296: subprocess.run([\"git\", \"init\", \"-q\", str(repo)], check=True, 771: \"\"\"Guards for the sofa dashboard CLI wiring (src/sofa/project.py). 788: import subprocess 816: probe = subprocess.run( 826: # Dispatch promise (src/sofa/project.py dispatch block, carried for 834: import subprocess 843: subprocess.run([\"git\", \"init\", \"-q\", str(repo)], check=True, ==== __init__.py controll\n- `read_memory` -> \n- `cd /source && sed -n '1,60p' tests/sofa/test_project_file.py; echo ====; grep -rn \"python -m unittest\\|pytest\\|check_commands\\|mypy\\|ruff\" README.md docs/design/*.md 2>/dev/null | head -30` -> \"\"\"Filing an internal issue: the recorded body digest must match the stored body. The store persists an issue body with its surrounding whitespace stripped, so a digest taken from the raw input never matched the stored description and every dispatch refused the item as \"claim or source changed\". \"\"\" import hashlib import tempfile import unittest from contextlib import contextmanager from pathlib i\n- `cd /source && ls; echo ====; grep -n \"test\\|lint\\|mypy\\|ruff\\|check\" Makefile 2>/dev/null | head -30; echo ====; cat .github/workflows/*.yml 2>/dev/null | head -80` -> README.md config docs pyproject.toml requirements.txt src tests ==== ====\n- `cd /source && grep -rn \"check\\b\\|command:\" config/process/process.sofa.yaml | head -40` -> 6:# lint, type-check and run the unit suite on the candidate revision in the Linux 24:# sparse-check into the planning worktree; the worktree stays empty and the model 40: - build-and-check-commands 45: evidence-needed: The intent is clear but a measurement, reproduction, or code check is missing. Record the check, not a speculative rating. 60: evidence_strength: {confirmed-by-check: 0, static-rea\n- `cd /source && sed -n '310,335p' config/process/process.sofa.yaml; echo ====; sed -n '1,40p' config/process/process.sofa.yaml; echo ====; cat pyproject.toml` -> graph: scan-retrospectives -> generate-retrospectives out: internal-enhancements # --- Project checks ---------------------------------------------------- # `check-build` is the project's own build with every check enabled, run in the # Linux container. Sofa is a Python project with no linter or CI configured in # the repository yet, so this profile adds ruff and mypy alongside the unit # suite. `\n- `cd /source && ls tests; sed -n '1,30p' tests/sofa/test_layout.py 2>/dev/null; python -c \"import sys; print(sys.version)\"` -> __init__.py diwan install ottoman sofa import json import os import tempfile import unittest from pathlib import Path from unittest.mock import patch from sofa.sandbox import InsideChufu, Sandbox def layout(checkout=\"/srv/proj\"): return { \"checkout\": checkout, \"devtools\": {\"destination\": \"/opt/tools\", \"volume\": \"proj-tools\"}, \"tools\": \"/opt/tools\", \"model_base\": \"http://host.docker.internal:8080/v\n- `cd /source && grep -rn \"args.project\\|add_argument(\\\"project\\\"\" src/sofa/*.py; echo ====; sed -n '260,340p' src/sofa/project.py` -> src/sofa/project.py:182: init.add_argument(\"project\", type=Path) src/sofa/project.py:188: filing.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"), src/sofa/project.py:195: reporting.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"), src/sofa/project.py:206: dashboard.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"), src/sofa/project.py:223: cmd.add_argum\n- `cd /source && grep -rn \"sofa launch\\|sofa status\\|sofa shutdown\\|sofa init\" README.md docs/design/*.md | head -30; echo ====; grep -rln \"project.py\" tests/sofa | head -20` -> README.md:13:sofa init . README.md:15:sofa status . README.md:16:sofa launch . README.md:26:`sofa init . --workflow chufu`. For a database without model work, use README.md:27:`sofa init . --workflow none`. README.md:33:a token cap saved by an older wizard, rerun `sofa init . --workflow chufu`. Defects needing README.md:60:`sofa status .` shows the resolved workflow, eligible count, active issues/\n- `cd /source && grep -n \"add_argument\\|project\" tests/sofa/test_report_regression_guard.py | head -30; echo ====; grep -n \"add_argument\\|getsource\\|project\" tests/sofa/test_dashboard_design_guard.py | head -30; echo ====; grep -rn \"getsource(project)\\|inspect.getsource\" tests/sofa/*.py | head` -> 18:from sofa import project 37: # (report_module.build -> dashboard_module.build, src/sofa/project.py:171-178). 38: source = inspect.getsource(project) 40: \"state_dir(repo), project)\", source) ==== ==== tests/sofa/test_dashboard.py:90: self.assertGreaterEqual(inspect.getsource(report).count(\"?mode=ro\"), 1) tests/sofa/test_dashboard.py:813: source = inspect.getsource(project) tests/sofa/test_dashbo\n- `which python3 python xvfb-run 2>&1; ls /home/vscode/devtools/bin | head; python3 -c \"import sys;print(sys.version)\" 2>&1 | head -3` -> /bin/sh: 1: which: not found FileCheck UnicodeNameMappingGenerator addr2line amdgpu-arch analyze-build ar as bd bugpoint c++ 3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0]\n- `cd /source && PYTHONPATH=src python3 -m sofa.project launch --help 2>&1 | head -15; echo \"exit=$?\"; echo ====; PYTHONPATH=src python3 -m sofa.project report --help 2>&1 | head -8` -> Traceback (most recent call last): File \"<frozen runpy>\", line 198, in _run_module_as_main File \"<frozen runpy>\", line 88, in _run_code File \"/source/src/sofa/project.py\", line 14, in <module> from .storage import Store, StoreError File \"/source/src/sofa/storage.py\", line 11, in <module> from ottoman import IssueError, Tracker File \"/source/src/ottoman/__init__.py\", line 14, in <module> from .stor\n- `ls /usr/bin/python* 2>/dev/null; /usr/bin/python3 -c \"import yaml,sys;print(sys.version, yaml.__version__)\" 2>&1 | head -3; echo ====; ls /home/vscode/devtools/pycheck 2>/dev/null | head; find / -maxdepth 4 -name \"yaml\" -type d 2>/dev/null | head` -> /usr/bin/python3 /usr/bin/python3.13 Traceback (most recent call last): File \"<string>\", line 1, in <module> import yaml,sys;print(sys.version, yaml.__version__) ====",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/project.py:223 (manual reproduction sensor; no prior failing test exists)",
+          "check": "In a Git root, run `PYTHONPATH=src python3 -m sofa.project status` with no project argument (the original reproduction); pre-change this exits 2 with argparse `the following arguments are required: project` from `src/sofa/project.py:223`.",
+          "expected": "After the change the command never reports `required: project`; omission reaches dispatch and behaves as `status .`.",
+          "id": "C0-repro",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_optional_arg.py (to add; mirrors `tests/sofa/test_dashboard.py:836`)",
+          "check": "`PYTHONPATH=src python3 -m sofa.project launch --help`, capture exit code and stdout; assert exit 0, regex `\\[project\\]`, and the text `default: the current directory`.",
+          "expected": "Exit 0; `[project]` present; default wording present; pre-change stdout shows bare `project`.",
+          "id": "C1-launch-help",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_optional_arg.py (to add)",
+          "check": "Repeat C1 for `status`, `shutdown`, `init`, `import-chufu-todo` invoked as `--help` through `sofa.project` with `sys.argv` patched.",
+          "expected": "Each exits 0 and its help contains bracketed `[project]` and the default wording.",
+          "id": "C2-all-commands-help",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_optional_arg.py (to add)",
+          "check": "In a temp directory that is not a Git worktree, call `project.main()` with `sys.argv = [\"sofa\", \"status\"]`; capture stderr and return code.",
+          "expected": "Returns 1 and stderr starts with `sofa status: expected the root of a Git working tree`; no argparse `required: project` and no traceback.",
+          "id": "C3-omission-reaches-dispatch",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard.py:791-836",
+          "check": "Run existing `tests/sofa/test_dashboard.py` CLI-wiring test that pins the parent metavar and dashboard help.",
+          "expected": "Passes unchanged: metavar exact, `sofa dashboard --help` exits 0, `[project]` and `--json` still present.",
+          "id": "C4-regression-metavar",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_optional_arg.py (to add)",
+          "check": "Parse `report`, `file`, `dashboard`, and the newly optional commands with no project argument; assert `args.project == Path(\".\")` in every case.",
+          "expected": "All project-scoped subcommands expose the same default; gateway parsing unchanged.",
+          "id": "C5-regression-existing-defaults",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:323-325",
+          "check": "Run project check commands from `config/process/process.sofa.yaml:323-325`: `python -m ruff check .`; `python -m mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+          "expected": "Exit 0 for lint and types; full unfiltered unit suite passes on the candidate revision; no new ruff, mypy or test diagnostic.",
+          "id": "C6-build",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C0-repro",
+            "C1-launch-help",
+            "C2-all-commands-help",
+            "C3-omission-reaches-dispatch",
+            "C4-regression-metavar",
+            "C5-regression-existing-defaults",
+            "C6-build"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/project.py:182 init and :185-186 import-chufu-todo: replace required `project` with `nargs=\"?\", default=Path(\".\")`, help `the project root (default: the current directory)`. Edit loop at :219-223: `cmd.add_argument(\"project\", type=Path, nargs=\"?\", default=Path(\".\"), help=\"the project root (default: the current directory)\")`; applies to launch, shutdown, status, _controller, _plan. Leave file :188, report :195, dashboard :206 and gateway untouched. Add tests/sofa/test_project_optional_arg.py mirroring the help-shape and sys.argv patterns at tests/sofa/test_dashboard.py:784-815 and :834-855; pin C0 reproduction as protected subprocess/argv test where runnable, else record environment failure. Must hold: omitted project reaches project_root(args.project, env) at :247; non-Git cwd still exits 1 with `sofa status: expected the root of a Git working tree`; explicit path behavior unchanged.",
+          "key": "T1",
+          "title": "Default project argument to cwd for every project-scoped subcommand",
+          "touchpoints": [
+            "src/sofa/project.py:182",
+            "src/sofa/project.py:185-186",
+            "src/sofa/project.py:219-223",
+            "src/sofa/project.py:247",
+            "tests/sofa/test_project_optional_arg.py (new)",
+            "tests/sofa/test_dashboard.py:771-845 (regression, unchanged)",
+            "config/process/process.sofa.yaml:323-325 (checks)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-9b3a28c821dafdbade2c4e1dcb58662d"
+      ]
+    }
+  },
+  "master_sha256": "c91b854a57813a09b7620399949605636de98711ea4c73d2746c035182564563",
+  "notes": "Sofa step enhancement.define-done exited 1; attempt 1/3, queued for retry"
+}

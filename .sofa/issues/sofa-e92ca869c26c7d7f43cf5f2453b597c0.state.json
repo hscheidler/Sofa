@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "id": "sofa-e92ca869c26c7d7f43cf5f2453b597c0",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-e92ca869c26c7d7f43cf5f2453b597c0",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-13T14:14:21Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "00dba4be04e54bfeba9e7d99e905d2c1",
+      "parent": "sofa-riyfvxvfcxb5gjkw",
+      "base": "d3a818ef67f59faee14b57fc5400bdf3f7c350b3",
+      "work_class": "enhancement",
+      "assessment": {
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "severity": "not-applicable",
+        "change_risk": "medium",
+        "reversibility": "readily-reversible",
+        "cost_band": "m",
+        "priority": "normal",
+        "source_trust": "confirmed-in-code",
+        "evidence_strength": "confirmed-by-check",
+        "disposition": "assessed",
+        "performance_only": false,
+        "scope_changes_cost": false,
+        "value": "A kill-and-resume fixture proves long steps resume instead of restarting after an interruption.",
+        "basis": "research_carry resume exists for planning; the delivery review step has no resume fixture.",
+        "rollback": "Revert the commit; test-only, no migration or stored data."
+      },
+      "pool": "chufu",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/delivery_conformance.py",
+          "check": "In same case, query ledger: SELECT step, perspective, state, count(*) FROM runs WHERE item=? GROUP BY 1,2,3; read metadata.sofa.delivery.review",
+          "expected": "One 'done' ledger run per perspective; d['review'] written once with reports keyed by exactly d['perspectives'] and one verdict; second advance does not rewrite review",
+          "id": "single-result",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py",
+          "check": "In same case, compare ledger.usage(run) request counts per perspective before and after relaunch",
+          "expected": "No new metered request rows for the already-finished perspective",
+          "id": "resume-no-respend",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py",
+          "check": "Same case continues after relaunch: LGTM output, approval_paths=['value.h'] as in tests/sofa/delivery_conformance.py:104",
+          "expected": "advance returns 'human-gate' once (medium risk + approval path), not 'merge' and not an exception",
+          "id": "verdict-path-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery -v",
+          "expected": "Exit 0, all existing cases pass, unchanged",
+          "id": "regression-existing-delivery",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0 on all three on candidate revision; no new ruff/mypy diagnostic; full unfiltered unit suite passed (config/process/process.sofa.yaml:322-325)",
+          "id": "build-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-riyfvxvfcxb5gjkw",
+          "parent-child"
+        ],
+        [
+          "sofa-b70719284cd331dea7dcceec9c0da977",
+          "validates"
+        ],
+        [
+          "sofa-0767d8e9e258c3fd1943c4ed70207bf8",
+          "validates"
+        ],
+        [
+          "sofa-0a26a699fcc39b8702e0055636fef91f",
+          "validates"
+        ],
+        [
+          "sofa-3c203d81711800d5689b44d21b938535",
+          "validates"
+        ],
+        [
+          "sofa-bd18543313600253f4bc8fec4cd5b0fa",
+          "validates"
+        ],
+        [
+          "sofa-5122e89a1450baa2d35a16bd360da4a9",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/delivery_conformance.py:76",
+        "src/sofa/delivery.py:604-611",
+        "src/diwan/__init__.py:603",
+        "src/sofa/delivery.py:337-341"
+      ],
+      "next_step": "worktree",
+      "released_by": "00dba4be04e54bfeba9e7d99e905d2c1",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "In same case, query ledger: SELECT step, perspective, state, count(*) FROM runs WHERE item=? GROUP BY 1,2,3; read metadata.sofa.delivery.review -> One 'done' ledger run per perspective; d['review'] written once with reports keyed by exactly d['perspectives'] and one verdict; second advance does not rewrite review\nIn same case, compare ledger.usage(run) request counts per perspective before and after relaunch -> No new metered request rows for the already-finished perspective\nSame case continues after relaunch: LGTM output, approval_paths=['value.h'] as in tests/sofa/delivery_conformance.py:104 -> advance returns 'human-gate' once (medium risk + approval path), not 'merge' and not an exception\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery -v -> Exit 0, all existing cases pass, unchanged\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Exit 0 on all three on candidate revision; no new ruff/mypy diagnostic; full unfiltered unit suite passed (config/process/process.sofa.yaml:322-325)",
+  "master_sha256": "990293d056c3a5ef59d8020e02a1df698ee869d85f7f56e2db9ac3b00e193cfc"
+}

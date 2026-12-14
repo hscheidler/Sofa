@@ -77,6 +77,33 @@ class ManualGateTests(unittest.TestCase):
             decide(self.store, w["id"], gate_id, "approved", "operator", "go")
         self.assertIn("native manual gate", str(caught.exception))
 
+    def test_a_reopened_gate_does_not_inherit_the_previous_answer(self):
+        # A second gate on the same item must not read as already answered. metadata JSON-merges recursively
+        # (RFC 7386), so a fresh decision record that omits `answer` would keep the earlier gate's answer and
+        # `at`; a waiting escalation gate then looked answered (observed on a review escalation that carried a
+        # prior high-risk approval's answer).
+        w = self.waiter(labels=["sofa:step-pending"])
+        item = self.store.issue(w["id"])
+        open_decision(self.store, item, "run-1", "Approve high risk?",
+                      {"owner": "operator", "gate_seconds": 3600}, "ready-for-implementation", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        first = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
+        decide(self.store, w["id"], first, "approved", "operator", "go")
+
+        reopened = self.store.issue(w["id"])
+        reopened["metadata"]["sofa"]["next_step"] = "human-gate"
+        open_decision(self.store, reopened, "run-2", "Review: keep reworking or merge?",
+                      {"owner": "operator", "gate_seconds": 3600}, "pull-request", "merge")
+        persist(self.store, reopened, add=["sofa:waiting"])
+
+        d = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]
+        self.assertEqual(d["state"], "waiting")
+        self.assertEqual(d["question"], "Review: keep reworking or merge?")
+        self.assertNotIn("answer", d)
+        self.assertNotIn("actor", d)
+        self.assertNotIn("at", d)
+
 
 if __name__ == "__main__":
     unittest.main()

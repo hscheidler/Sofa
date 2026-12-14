@@ -13,6 +13,8 @@ links:
   target: sofa-7145a580da365466dbfaac6efb201142
 - type: blocks
   target: sofa-d3akmduv2cbbgktm
+- type: blocks
+  target: sofa-yxeshioe5j6zu2rq
 attachments: []
 ---
 

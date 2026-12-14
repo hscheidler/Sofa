@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "id": "sofa-a881082dd56a16655c98c91b2564cbfe",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-a881082dd56a16655c98c91b2564cbfe",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-13T17:04:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "f3b2d14a87524e6988262fa8ff0e27a4",
+      "parent": "sofa-arcoq7lqqwvtksp6",
+      "base": "1db780461b14d018809e350a028fae7898d35495",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "reconcile src/ottoman/store.py:391-404 checks id, state existence, state id. no hash read, no compare branch. _write src/ottoman/store.py:129-134 writes master then state, records no sha256. grep master_sha256/state_sha256 src/ottoman/store.py, tests/ottoman/test_store.py: zero hits, producer absent too. HEAD 1db7804 (PR #93 merge), git log --oneline shows no 75fea972c03b commit, reporter premise unverified. tests/ottoman/test_store.py:158-162 holds test_reconcile_reports_a_missing_state only, no hash test. Impact indirect: reconcile is maintenance path, no customer workflow blocked, workaround = commit discipline, single writer (docs/design/issue-tracker-design.md:231-236). Likelihood rare: crash between os.replace or foreign edit, rare path, whole path via _write, all issues. Severity boundary: wrong results never minor, but wrong-result here belongs to torn-write item; this item is detection gap only, one component, rare. Reporter metadata severity minor/enhancement is input, not a rating. Risk medium: one component, reconcile signature unchanged list[str], tests extended not rewritten. Boundary: readily reversible never lowers risk, kept medium. Cost m: producer + consumer + test file, tests extended beyond local coverage, exceeds s criteria. Priority low: optional improvement, one secondary path, workaround exists. Backlog performance rule not applied: capability, not a speedup claim. Relations: candidates sofa-vf5nmg5yvlqluwwp (fsync), sofa-66s4zyrdyuavd7x7 (torn tail), sofa-dlr2g4hy4gusqyqs (repair policy), duplicate_source sofa-jyvvbaxgsde6nqca, origin sofa-666403d64b43e6c993e2b6f5c66c2230 PR #91.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does origin branch of PR #91 commit 75fea972c03b record master_sha256/state_sha256? If yes gap is consumer-only, if no producer needed too.",
+        "reversibility": "readily-reversible",
+        "rollback": "revert patch restores prior state; legacy records exempt, no migration, no data rewrite; evidence grep shows no consumer of recorded hashes",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "reconcile gains divergence detection: torn pair, foreign edit visible, problem string per mismatch"
+      },
+      "pool": "chufu",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "done_criteria": [
+        {
+          "artifact": "src/ottoman/store.py:13",
+          "check": "git diff --stat on candidate; allowed paths only src/ottoman/store.py tests/ottoman/test_store.py",
+          "expected": "no other source file touched; no dependency added (hashlib imported at store.py:13)",
+          "id": "c1-diff-scope",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/ottoman/store.py:391",
+          "check": "git diff src/ottoman/store.py; inspect reconcile() and _read signatures",
+          "expected": "reconcile(self) still returns list[str]; _read unchanged (store.py:121-127); no new parameter",
+          "id": "c2-api-shape",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py:160",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full unfiltered suite passes, including tests/ottoman/test_store.py:160 test_reconcile_reports_a_missing_state",
+          "id": "c4-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:330-338",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit 0; no new ruff or mypy diagnostic",
+          "id": "c5-lint-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "new test test_reconcile_is_clean_after_a_write: create issue, update it, call tracker.reconcile()",
+          "expected": "returns [] (no false problem on a healthy record)",
+          "id": "c6-reconcile-clean",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "new test: after create, rewrite issues/<id>.md master bytes by hand, then reconcile()",
+          "expected": "exactly one problem naming the iid and master hash mismatch; other records unaffected",
+          "id": "c8-tampered-master-reported",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "new test: after create, edit issues/<id>.state.json field bytes (keep recorded keys) and reconcile()",
+          "expected": "history state hash mismatch problem naming the iid",
+          "id": "c9-tampered-state-reported",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "new test: create issue, rewrite state JSON and history without master_sha256/state_sha256, then reconcile()",
+          "expected": "returns [] (no problem, no rewrite, no migration)",
+          "id": "c10-legacy-exempt",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/ottoman/store.py:132-136",
+          "check": "new test: after create, delete history/<id>.jsonl, reconcile(); recreate with a non-JSON trailing line, reconcile()",
+          "expected": "both return [] and never raise OSError/ValueError",
+          "id": "c11-bad-history-tolerated",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/ottoman/store.py:399-400",
+          "check": "existing test tests/ottoman/test_store.py:160 plus a new assertion that a deleted state reports the missing-state text, not a hash problem",
+          "expected": "problem contains 'missing state for <iid>' and no hash mismatch for that iid",
+          "id": "c12-missing-state-precedence",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-arcoq7lqqwvtksp6",
+          "parent-child"
+        ],
+        [
+          "sofa-afb45967d6ad6e7b175e5b8129e6406d",
+          "validates"
+        ],
+        [
+          "sofa-217b93dbcc7d8954efad7610371608c8",
+          "validates"
+        ],
+        [
+          "sofa-b231e03e346b78e4f64607f35bd787b8",
+          "validates"
+        ],
+        [
+          "sofa-4a889fcba87abcc0c8d309de60bdb13c",
+          "validates"
+        ],
+        [
+          "sofa-719273702d3aeff97b1fa3e56824e3b7",
+          "validates"
+        ],
+        [
+          "sofa-ddac65234a986832109e4534c23684c1",
+          "validates"
+        ],
+        [
+          "sofa-d522b8c51a3b559d4fb6ac940699e5fd",
+          "validates"
+        ],
+        [
+          "sofa-9f8cae911f1e1a7ad96e60ba771d2df7",
+          "validates"
+        ],
+        [
+          "sofa-d66a52dbd8b0fbff9ffdc1aef0ab9ad4",
+          "validates"
+        ],
+        [
+          "sofa-b920200cfc6e0bb6ee9f10bc0d0dfdb3",
+          "validates"
+        ],
+        [
+          "sofa-2de210c854b5807dc7b2c687cfcab1cf",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/ottoman/store.py:391-404",
+        "src/ottoman/store.py:212-216",
+        "tests/ottoman/test_store.py:160-163",
+        "tests/ottoman/test_store.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "f3b2d14a87524e6988262fa8ff0e27a4",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "git diff --stat on candidate; allowed paths only src/ottoman/store.py tests/ottoman/test_store.py -> no other source file touched; no dependency added (hashlib imported at store.py:13)\ngit diff src/ottoman/store.py; inspect reconcile() and _read signatures -> reconcile(self) still returns list[str]; _read unchanged (store.py:121-127); no new parameter\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite passes, including tests/ottoman/test_store.py:160 test_reconcile_reports_a_missing_state\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> both exit 0; no new ruff or mypy diagnostic\nnew test test_reconcile_is_clean_after_a_write: create issue, update it, call tracker.reconcile() -> returns [] (no false problem on a healthy record)\nnew test: after create, rewrite issues/<id>.md master bytes by hand, then reconcile() -> exactly one problem naming the iid and master hash mismatch; other records unaffected\nnew test: after create, edit issues/<id>.state.json field bytes (keep recorded keys) and reconcile() -> history state hash mismatch problem naming the iid\nnew test: create issue, rewrite state JSON and history without master_sha256/state_sha256, then reconcile() -> returns [] (no problem, no rewrite, no migration)\nnew test: after create, delete history/<id>.jsonl, reconcile(); recreate with a non-JSON trailing line, reconcile() -> both return [] and never raise OSError/ValueError\nexisting test tests/ottoman/test_store.py:160 plus a new assertion that a deleted state reports the missing-state text, not a hash problem -> problem contains 'missing state for <iid>' and no hash mismatch for that iid",
+  "master_sha256": "d3c1ea9a38488f697afb7fffb19e371b7c576868e42fc045e6dcd6afde204348"
+}
