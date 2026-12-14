@@ -503,7 +503,7 @@ class Promoter(Worker):
         than written, and `git add -- <written>` replaces `commit -am` so the commit carries only what the
         checks then validate — an unrelated tracked modification or a dropped new file cannot ride along."""
         allowed = {str(p) for p in paths}
-        written = []
+        usable = []
         for edit in edits or []:
             if not isinstance(edit, dict) or not edit.get("path"):
                 continue
@@ -511,10 +511,14 @@ class Promoter(Worker):
             if path not in allowed:
                 self.log("implement.merge_conflict_edit_refused", path=path, paths=sorted(allowed))
                 continue
-            self.write(tree, path, str(edit.get("old") or ""), str(edit.get("new") or ""))
-            written.append(path)
-        if written:
-            self.git(tree, "add", "--", *written)
+            usable.append({"path": path, "old": str(edit.get("old") or ""), "new": str(edit.get("new") or "")})
+        if not usable:
+            return []
+        # Worker.write takes one list of {path, old, new} edits. Calling it per path as (tree, path, old, new) is
+        # the old per-file signature and raised TypeError, so the resolver's first write killed every step.
+        self.write(tree, usable)
+        written = [edit["path"] for edit in usable]
+        self.git(tree, "add", "--", *written)
         return written
 
     def send_to_polish(self, task, m):

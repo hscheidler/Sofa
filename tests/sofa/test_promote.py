@@ -441,6 +441,11 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(p.validate(t), "adversarial-review")
         self.assertEqual(len(turns), 1)                              # exactly one resolver turn
         self.assertEqual(len(writes), 1)                             # its edits were applied
+        # Pin the call shape Worker.write actually takes: (tree, [edits]). A per-path (tree, path, old, new)
+        # call is the old per-file signature and raised TypeError at runtime, killing the resolver on its
+        # first write while the stubbed write(*a) kept every test green.
+        self.assertEqual(len(writes[0]), 2)
+        self.assertEqual([e["path"] for e in writes[0][1]], ["src/sofa/x.py"])
         self.assertTrue(any("commit" in a for a in log["git"]))      # ...and committed
         self.assertEqual(len(checks), 1)                             # the project checks re-ran
         self.assertEqual(pushed, ["sofa/task-sofa-1"])               # HEAD:refs/heads/sofa/task-sofa-1
@@ -518,7 +523,7 @@ class MergeConflictTests(unittest.TestCase):
 
         p.model_turn = model_turn
         p.finalize = lambda run, out: None
-        p.write = lambda tree, path, old, new: writes.append(path)
+        p.write = lambda tree, edits: writes.extend(e["path"] for e in edits)
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
         self.assertEqual(p.validate(t), "adversarial-review")
