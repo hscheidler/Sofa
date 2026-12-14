@@ -1,23 +1,26 @@
 # Operator-owned LiteLLM deployment. Run on the same host as Strata.
 model_list:
+  # The classification route. Hosted on OpenRouter (qwen4-35b-a3b) rather than the operator's local qwen host:
+  # the local model was too heavy for the machine and returned empty bodies under load (LiteLLM 502). Same model
+  # family as the local `qwen4-35b-a3b-compact`, so the classification prompts/skills keep behaving the same.
   - model_name: strata
     litellm_params:
-      model: openai/qwen4-35b-a3b-compact
-      api_base: http://localhost:8080/v1
-      # The OpenAI SDK expects a value. Never inherit a real OPENAI_API_KEY for this route.
-      api_key: unused-local-placeholder
-      input_cost_per_token: 0
-      output_cost_per_token: 0
-      # The local qwen host is slow and single-slot: one request at a time keeps each roundtrip short instead of
-      # several classify turns contending for the same model and each running to its deadline. LiteLLM does NOT
-      # queue an extra request — it refuses it with 429 — so Sofa holds the model unavailable for `request_timeout`
-      # after it kills a step mid-request, and the next claim waits for that lingering request instead of colliding
-      # with it. A hung upstream must not hold the single slot forever: cap the upstream call so the slot is
-      # released and the step fails with a timeout instead of wedging every later classification.
-      max_parallel_requests: 1
-      request_timeout: 600
+      model: openrouter/qwen/qwen4-35b-a3b
+      api_key: os.environ/OPENROUTER_API_KEY
+      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Equal to the routing cap
+      # below (0.03 / 0.18 per million tokens), so a reservation never under-covers the settled cost.
+      input_cost_per_token: 2.4e-8
+      output_cost_per_token: 1.44e-7
+      # A hosted route: the provider's own parallel limit is the real ceiling, so the single-slot cap is gone.
+      max_parallel_requests: 8
+      extra_body:
+        provider:
+          allow_fallbacks: false
+          # USD per million tokens; just above the model's list price ($0.024/$0.144) so routing is capped but
+          # not blocked when the provider's price rises.
+          max_price: {prompt: 0.03, completion: 0.18}
     model_info:
-      id: strata-qwen4-35b-a3b-compact
+      id: openrouter-qwen4-35b-a3b
 
   - model_name: deepseek/deepseek-v4.1-flash-1017
     litellm_params:
@@ -44,14 +47,17 @@ model_list:
     litellm_params:
       model: openrouter/z-ai/glm-5.3-flash
       api_key: os.environ/OPENROUTER_API_KEY
-      # USD per token, declared for Sofa's ledger reserve/settle. Equal to the routing cap below.
-      input_cost_per_token: 4.0e-8
-      output_cost_per_token: 8.0e-8
+      # USD per token, declared for Sofa's ledger reserve/settle. This rate (0.08 / 0.26 per million) sits at
+      # or above the model's real list price ($0.074/$0.24), so a reservation covers the list price. The routing
+      # cap below (0.09 / 0.28) stays above both the rate and the list price, so routing is capped but not
+      # blocked; cap above rate is configured headroom and does not extend reservation coverage to the cap.
+      input_cost_per_token: 8.0e-8
+      output_cost_per_token: 2.6e-7
       max_parallel_requests: 8
       extra_body:
         provider:
           allow_fallbacks: false
-          max_price: {prompt: 0.04, completion: 0.08}  # USD per million tokens
+          max_price: {prompt: 0.09, completion: 0.28}  # USD per million tokens
     model_info:
       id: openrouter-z-ai-glm-5.3-flash
 

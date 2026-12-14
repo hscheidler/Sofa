@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "id": "sofa-109855f97936e074ecc0e1e80b10e0e6",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-109855f97936e074ecc0e1e80b10e0e6",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-13T23:05:42Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "b89b17e8b90c410fbbeae77c2a33c657",
+      "parent": "sofa-lfjry7uphwe36mra",
+      "base": "82c97b11c687b5b485384e76110a009194572079",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "src/sofa/controller.py:573-578 steps[::-1] when queue in spec. grep planning_order zero hits at 82c97b1. config/process/process.mvp.yaml:373 selection.order only. config/process/process.sofa.yaml:399 selection.order only. config/process/README.md:1-20 concurrency only. tests/sofa/test_runner.py:613-618 reversal pinned. src/sofa/project_planner.py:77 key = process.name + '.' + step. src/sofa/profile.py:183-229 validate_profile graph check. git log --all --grep planning_order no commit. origin/sofa/task-sofa-a916b9ebba27522424da0c2c887f9fef rev-parse fails, ref absent.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Verify branch against main. Ref absent; supersession unverified.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch, drop planning_order keys. No migration. No consumers. Readily reversible.",
+        "scope_changes_cost": true,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Declared planning order. Config clarity. README section."
+      },
+      "pool": "chufu",
+      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_runner.py",
+          "check": "python -m unittest tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order",
+          "expected": "project_planner.steps emits planning keys in `scheduling.planning_order` order (mock profile with declared list `[p.plan-tasks, p.dedupe, p.intake]` yields that dict order); a key emitted but not declared raises ValueError at load. Absent before change -> new test, currently red.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py",
+          "check": "python -m unittest tests.sofa.test_runner.TestPlanning.test_controller_keeps_the_declared_step_order",
+          "expected": "Controller.ordered_steps() returns `list(self.steps.items())` unchanged for a queue map and for a command map: planning input order preserved, no reversal. Fails on candidate before change (`controller.py:578` reverses queue maps).",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py:29-41",
+          "check": "python -m unittest tests.sofa.test_profile.ProfileTests.test_sofa_native_template_extends_the_default",
+          "expected": "template subset filter still applies: `planning_order` keys not emitted by the resolved template are dropped, not rejected. Green before and after (regression guard).",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:616-618",
+          "check": "python -m unittest tests.sofa.test_runner.TestPlanning.test_controller_serves_commands_in_map_order",
+          "expected": "command workflows (no `queue`) keep configured order, unchanged from `tests/sofa/test_runner.py:616-618`. Green before; guard against the reversal removal changing command order.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml:12-27; config/process/process.sofa.yaml:319-329",
+          "check": "python -m ruff check . && python -m mypy sofa && python -m unittest discover -s tests -p 'test_*.py'",
+          "expected": "exit 0; no new ruff/mypy diagnostic; full unfiltered unit suite passes on candidate revision (`process.sofa.yaml:319-329`). Observe failure mode: target env lacks ruff/mypy (verified absent); fall back to full suite only and say so.",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "README.md:64-66",
+          "check": "git diff base..candidate -- config/process/process.mvp.yaml config/process/process.sofa.yaml",
+          "expected": "served order equals today's reversal: delivery keys before planning keys, `plan-tasks` before `define-done`, intake last. Compare against `README.md:64-66` claim.",
+          "id": "C8",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-lfjry7uphwe36mra",
+          "parent-child"
+        ],
+        [
+          "sofa-9d1f68eabbab6e7f2dc42ed78071a7f0",
+          "validates"
+        ],
+        [
+          "sofa-d570420386e8891913e5e3cf358d5a54",
+          "validates"
+        ],
+        [
+          "sofa-77a75392d8ef31d14d01609890385253",
+          "validates"
+        ],
+        [
+          "sofa-ca70e7221e188bdce487deb4a89b8690",
+          "validates"
+        ],
+        [
+          "sofa-1f72de4faec7de4324d9098fd8bb799f",
+          "validates"
+        ],
+        [
+          "sofa-0d7d4a6e519d7e14551ec06c9bc519eb",
+          "validates"
+        ],
+        [
+          "sofa-876882f29bee5d112c0b57ccdcece77e",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/project_planner.py:71-131",
+        "src/sofa/controller.py:573-578",
+        "tests/sofa/test_runner.py:612-618"
+      ],
+      "next_step": "worktree",
+      "released_by": "b89b17e8b90c410fbbeae77c2a33c657",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "python -m unittest tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order -> project_planner.steps emits planning keys in `scheduling.planning_order` order (mock profile with declared list `[p.plan-tasks, p.dedupe, p.intake]` yields that dict order); a key emitted but not declared raises ValueError at load. Absent before change -> new test, currently red.\npython -m unittest tests.sofa.test_runner.TestPlanning.test_controller_keeps_the_declared_step_order -> Controller.ordered_steps() returns `list(self.steps.items())` unchanged for a queue map and for a command map: planning input order preserved, no reversal. Fails on candidate before change (`controller.py:578` reverses queue maps).\npython -m unittest tests.sofa.test_profile.ProfileTests.test_sofa_native_template_extends_the_default -> template subset filter still applies: `planning_order` keys not emitted by the resolved template are dropped, not rejected. Green before and after (regression guard).\npython -m unittest tests.sofa.test_runner.TestPlanning.test_controller_serves_commands_in_map_order -> command workflows (no `queue`) keep configured order, unchanged from `tests/sofa/test_runner.py:616-618`. Green before; guard against the reversal removal changing command order.\npython -m ruff check . && python -m mypy sofa && python -m unittest discover -s tests -p 'test_*.py' -> exit 0; no new ruff/mypy diagnostic; full unfiltered unit suite passes on candidate revision (`process.sofa.yaml:319-329`). Observe failure mode: target env lacks ruff/mypy (verified absent); fall back to full suite only and say so.\ngit diff base..candidate -- config/process/process.mvp.yaml config/process/process.sofa.yaml -> served order equals today's reversal: delivery keys before planning keys, `plan-tasks` before `define-done`, intake last. Compare against `README.md:64-66` claim.",
+  "master_sha256": "eb1447d9dd342caf62f6081dba7296909db010c8e0de9dd42ee857414e46694f"
+}

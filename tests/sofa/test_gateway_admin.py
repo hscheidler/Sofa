@@ -13,8 +13,10 @@ class ConfigTests(unittest.TestCase):
     def test_config_rebases_only_the_local_routes_onto_local_base(self):
         config = gw.build_config({"local_base": "http://host.docker.internal:8080/v1"})
         base = {r["model_name"]: r["litellm_params"] for r in config["model_list"]}
-        self.assertEqual(base["strata"]["model"], "openai/qwen4-35b-a3b-compact")
-        self.assertEqual(base["strata"]["api_base"], "http://host.docker.internal:8080/v1")
+        # `strata` (the classification route) is now a hosted openrouter route too, so it is not rebased onto the
+        # local base; a local `openai/` route would be. The one shipped catalog now has no local route.
+        self.assertEqual(base["strata"]["model"], "openrouter/qwen/qwen4-35b-a3b")
+        self.assertNotIn("api_base", base["strata"])
         self.assertEqual(base["deepseek/deepseek-v4.1-flash-1017"]["model"],
                          "openrouter/deepseek/deepseek-v4.1-flash-1017")
         self.assertNotIn("api_base", base["deepseek/deepseek-v4.1-flash-1017"])

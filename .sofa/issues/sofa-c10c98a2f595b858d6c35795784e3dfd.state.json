@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "id": "sofa-c10c98a2f595b858d6c35795784e3dfd",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-c10c98a2f595b858d6c35795784e3dfd",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-13T21:58:40Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "ee17833bd0834bee906d77b61446b52a",
+      "parent": "sofa-vf5nmg5yvlqluwwp",
+      "base": "040d2404e4b6526051e31017e1dfb97089cdc41e",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/ottoman/store.py:59-73 no flush/fsync; health() at store.py:103 returns only tracker/root/issues/schema; project.py:45 calls health() and discards it; component-store memory note says 'atomic (temp + os.replace)' only. Operator answer sofa-6oixxpcelakn44hf: host-interruption durability in scope.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "always",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the added constant, health key, docstring paragraph and progress text; no file format or stored state changes.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "A customer report of a lost write can be classified as contract limit or violation without reading the source."
+      },
+      "pool": "chufu",
+      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests",
+          "check": "In tests/ottoman/test_store.py, construct a Tracker on a temp dir and call tracker.health(); assert the returned dict carries a write-durability key whose value is the module constant.",
+          "expected": "health()['write_durability'] == ottoman.store.<constant>; key present for a freshly initialised store",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests",
+          "check": "Fault condition: patch os.fsync to count calls and os.replace to record order; call _atomic_write on a temp path; also assert the same constant and the _atomic_write docstring name both steps.",
+          "expected": "one os.fsync on the temp fd before os.replace, one os.fsync on the parent directory after; constant and docstring mention both steps",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project.py",
+          "check": "Call sofa.project.project_store(repo, env, initialize=True, progress=collect) on a fresh repo and inspect the collected messages.",
+          "expected": "at least one progress line contains the durability level taken from Tracker.health()",
+          "id": "c3",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-vf5nmg5yvlqluwwp",
+          "discovered-from"
+        ],
+        [
+          "sofa-86568eed0de22603cf10c5265e9f2199",
+          "validates"
+        ],
+        [
+          "sofa-80ee371f4a59c2b49b9a1bd155343e6d",
+          "validates"
+        ],
+        [
+          "sofa-34d9674d98bee5d6cb10f6ef2165ab6b",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "ee17833bd0834bee906d77b61446b52a",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "In tests/ottoman/test_store.py, construct a Tracker on a temp dir and call tracker.health(); assert the returned dict carries a write-durability key whose value is the module constant. -> health()['write_durability'] == ottoman.store.<constant>; key present for a freshly initialised store\nFault condition: patch os.fsync to count calls and os.replace to record order; call _atomic_write on a temp path; also assert the same constant and the _atomic_write docstring name both steps. -> one os.fsync on the temp fd before os.replace, one os.fsync on the parent directory after; constant and docstring mention both steps\nCall sofa.project.project_store(repo, env, initialize=True, progress=collect) on a fresh repo and inspect the collected messages. -> at least one progress line contains the durability level taken from Tracker.health()",
+  "master_sha256": "d0fc843a04667b712d89e265c2bac81a556f9ec11cbe7bc3f91bb4fe86b1dd28"
+}

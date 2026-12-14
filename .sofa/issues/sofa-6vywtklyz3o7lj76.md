@@ -8,6 +8,8 @@ author: sofa
 source: null
 external_ref: null
 links:
+- type: blocks
+  target: sofa-il3j4ptlwewem3xy
 - type: duplicates
   target: sofa-qr4wly2ib2sjzw63
 attachments: []

@@ -33,6 +33,9 @@ INSPECT = {"type": "function", "function": {
                    "sed -n 'START,ENDp' FILE, and count lines or matches first with wc -l or grep -c. "
                    "Read-only Git history up to that revision works too (git log, blame, show, diff, grep, "
                    "rev-parse, ls-tree); there is no other branch, remote or network. "
+                   "The command runs with the working directory (cwd) /source under a 10 s wall clock; stdout and "
+                   "stderr are merged into the result and the exit code is reported. python is available, and "
+                   "PYTHONPATH=/source/src is set when /source is mounted, so project modules import. "
                    "Set then_answer to true to answer the work item after reading the result; "
                    "otherwise you can inspect again.",
     "parameters": {"type": "object", "properties": {"command": {"type": "string"},
@@ -40,24 +43,69 @@ INSPECT = {"type": "function", "function": {
                    "additionalProperties": False}}}
 SEARCH = {"type": "function", "function": {
     "name": "search_issues",
-    "description": "Search the other open issues in this tracker, ranked by shared wording, and return up to 8 "
-                   "{id, title, description} matches. Query with the distinctive names an issue would share (file, "
-                   "function and type names, error text), not generic words. The candidates you were given are only "
-                   "the closest matches, so search before concluding that nothing else describes the same work. "
-                   "Set then_answer to true to answer after reading the result; otherwise you can search or "
-                   "inspect again.",
+    "description": "Search this tracker's issues and return {matches, total, truncated, window_seconds}. "
+                   "Without path, labels or closed, matches are ranked by shared wording and limited to the 8 "
+                   "closest. With path, every issue whose source path equals it is returned; with labels, every "
+                   "issue holding all of them; with closed=only every closed issue inside the recent window; "
+                   "with closed=exclude every open issue. closed_within_seconds narrows the window only for "
+                   "closed=only and never widens it beyond the project policy; with closed=exclude or without "
+                   "closed it is ignored, and window_seconds reports the window actually used (the policy "
+                   "window whenever no recency filter ran). "
+                   "A filtered search returns up to 100 matches sorted by id, with description cut at 800 "
+                   "characters; total is the full filtered count before that cap and truncated says whether the "
+                   "cap hid rows. Query with distinctive names (file, function, type or error text), not generic "
+                   "words. Set then_answer to true to answer after reading the result; otherwise you can search "
+                   "or inspect again.",
     "parameters": {"type": "object", "properties": {"query": {"type": "string"},
-                   "then_answer": {"type": "boolean"}}, "required": ["query", "then_answer"],
+                   "path": {"type": "string"},
+                   "labels": {"type": "array", "items": {"type": "string"}},
+                   "closed": {"type": "string", "enum": ["only", "exclude"]},
+                   "closed_within_seconds": {"type": "integer", "minimum": 0},
+                   "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
                    "additionalProperties": False}}}
 
 
 def search(tracker, function):
     args = json.loads(function["arguments"])
-    if (not isinstance(args, dict) or set(args) != {"query", "then_answer"} or type(args["then_answer"]) is not bool
-            or not isinstance(args["query"], str) or not 0 < len(args["query"].strip()) <= 2000
-            or "\0" in args["query"]):
+    allowed = {"query", "then_answer", "path", "labels", "closed", "closed_within_seconds"}
+    if (not isinstance(args, dict) or "then_answer" not in args or set(args) - allowed
+            or type(args["then_answer"]) is not bool):
         raise Refused("invalid search_issues arguments")
-    return {"matches": tracker(args["query"])}, args["then_answer"]
+    query = args.get("query")
+    if query is not None and (not isinstance(query, str) or len(query) > 2000 or "\0" in query):
+        raise Refused("invalid search_issues arguments")
+    path = args.get("path")
+    if path is not None and (not isinstance(path, str) or not path.strip() or "\0" in path
+                             or len(path) > 4096):
+        raise Refused("invalid search_issues arguments")
+    labels = args.get("labels")
+    if labels is not None and (not isinstance(labels, list) or len(labels) > 8
+                               or any(not isinstance(label, str) or not label.strip() or len(label) > 128
+                                      or "\0" in label or not re.fullmatch(r"[A-Za-z0-9_.:-]+", label)
+                                      for label in labels)):
+        raise Refused("invalid search_issues arguments")
+    closed = args.get("closed")
+    if closed is not None and closed not in ("only", "exclude"):
+        raise Refused("invalid search_issues arguments")
+    closed_within_seconds = args.get("closed_within_seconds")
+    if closed_within_seconds is not None and (type(closed_within_seconds) is not int
+                                             or closed_within_seconds < 0):
+        raise Refused("invalid search_issues arguments")
+    if query is None:
+        query = ""
+    if (not query.strip() and path is None and not labels and closed is None
+            and closed_within_seconds is None):
+        raise Refused("invalid search_issues arguments")
+    if closed is None:
+        # closed_within_seconds alone selects no recency filter, so dispatch the base query: a narrowing that
+        # filtered nothing must never be reported in window_seconds.
+        found = tracker(query) if path is None and labels is None else tracker(query, path=path, labels=labels)
+    else:
+        found = tracker(query, path=path, labels=labels, closed=closed,
+                        closed_within_seconds=closed_within_seconds)
+    return {"matches": list(found), "total": getattr(found, "total", len(found)),
+            "truncated": getattr(found, "truncated", False),
+            "window_seconds": getattr(found, "window_seconds", 0)}, args["then_answer"]
 
 
 MEMORY = {"type": "function", "function": {
@@ -86,7 +134,7 @@ def memory_call(reader, function):
     return reader(key=args.get("key"), link=args.get("link")), args["then_answer"]
 
 
-def sandbox_command(source=None):
+def sandbox_command(source=None, *, tmp=None, python=None):
     binary = shutil.which("bwrap") or Path.home()/".local/share/sofa/tools/bubblewrap/bin/bwrap"
     if not os.access(binary, os.X_OK):
         raise Refused("offline classification needs bubblewrap (bwrap); install it before launching")
@@ -109,7 +157,13 @@ def sandbox_command(source=None):
                 argv += ["--ro-bind", str(tools/name), str(tools/name)]
         path = str(tools/"bin")+":"+path
         libraries = [str(tools/"lib"), str(tools/"lib64")]
-    argv += ["--setenv", "PATH", path, "--setenv", "LC_ALL", "C", "--setenv", "HOME", "/nonexistent"]
+    if python is not None:
+        # The step's interpreter is not guaranteed on the sandbox PATH (the tools/bin python may lack PyYAML),
+        # so its own directory goes first and wins over the shim.
+        path = str(Path(python).parent)+":"+path
+    argv += ["--setenv", "PATH", path, "--setenv", "LC_ALL", "C", "--setenv", "HOME", "/nonexistent",
+             # /source is read-only: never let Python write __pycache__ beside the tree.
+             "--setenv", "PYTHONDONTWRITEBYTECODE", "1"]
     if libraries:
         argv += ["--setenv", "LD_LIBRARY_PATH", ":".join(libraries)]
     # Debian's /usr/bin/awk points outside /usr. Recreate just its selector, not the host's /etc.
@@ -125,7 +179,32 @@ def sandbox_command(source=None):
                      "--setenv", "GIT_WORK_TREE", "/source", "--setenv", "GIT_CONFIG_NOSYSTEM", "1",
                      "--setenv", "GIT_CONFIG_GLOBAL", "/dev/null", "--setenv", "GIT_OPTIONAL_LOCKS", "0",
                      "--setenv", "GIT_PAGER", "cat"]
+        argv += ["--setenv", "PYTHONPATH", "/source/src"]
+    if tmp is not None:
+        # bwrap's /tmp is not writable unless bound rw, and the trailing --remount-ro makes the rest of /
+        # read-only; the bind must precede that remount or every write to /tmp is refused.
+        argv += ["--bind", str(tmp), "/tmp", "--setenv", "TMPDIR", "/tmp",
+                 "--setenv", "XDG_CACHE_HOME", "/tmp"]
     return [*argv, "--remount-ro", "/"]
+
+
+def research_python(tools=None):
+    """The interpreter a research step runs, resolved by preference and checked without running it.
+
+    The sandbox binds the operator toolchain read-only, but neither the sandbox PATH nor the system python3 is
+    guaranteed to carry the project's dependencies; the runtime venv is the one prepared for this. A probe
+    (`python -c ...`) would execute whatever a path names just to answer a path question, so every candidate is a
+    static os.access check and the first executable one wins; None means no interpreter was found."""
+    # An empty SOFA_TOOLS or an empty tools argument must not resolve to the current directory (Path("")); fall
+    # back to the operator default instead, so a misconfigured environment still names a real toolchain root.
+    root = Path(tools or os.environ.get("SOFA_TOOLS") or "/home/vscode/devtools")
+    candidates = [os.environ.get("SOFA_RESEARCH_PYTHON"),
+                  root/"lib/sofa/venvs/runtime/bin/python",
+                  root/"pycheck/bin/python"]
+    for candidate in candidates:
+        if candidate and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return shutil.which("python3")
 
 
 def check_sandbox():
@@ -160,7 +239,11 @@ def research_carry(path, *, limit=6000, per_output=400):
             continue
         kind = event.get("event")
         if kind == "provider.response":
-            for choice in (event.get("body") or {}).get("choices") or []:
+            body = event.get("body")
+            # `body` is normally the provider response object, but a transcript can carry a string (or other
+            # shape) there; a `.get` on it raised AttributeError and crashed `sofa launch`'s recovery, which reads
+            # every in-flight step log. Treat a non-dict body as one with no choices.
+            for choice in (body.get("choices") if isinstance(body, dict) else None) or []:
                 for call in ((choice.get("message") or {}).get("tool_calls") or []):
                     fn = call.get("function") or {}
                     calls[call.get("id")] = (fn.get("name") or "inspect_source", fn.get("arguments") or "")
@@ -251,19 +334,24 @@ def inspect(source, function, deadline):
         raise Refused("invalid inspect_source arguments")
     # A private regular file bounds captured output even when a command writes faster than we can read.
     cap = CAP
-    argv = [*sandbox_command(source), "/usr/bin/prlimit", "--as=536870912", "--cpu=5",
-            "--nofile=64", "--nproc=256", f"--fsize={cap+1}", "--", "/bin/sh", "-c", args["command"]]
     timeout = min(deadline - time.monotonic(), 10)
     if timeout <= 0:
         return {"skipped": "research deadline reached; command was not run"}, True
-    with tempfile.TemporaryFile() as out:
-        try:
-            p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=timeout)
-            status = {"exit_code": p.returncode}
-        except subprocess.TimeoutExpired:
-            status = {"timeout_seconds": timeout}
-        out.seek(0)
-        data = out.read(cap+1)
+    # A per-attempt scratch directory beside the snapshot, never the host /tmp: bwrap binds it read-write at /tmp
+    # and the trailing --remount-ro keeps the rest of / read-only. TemporaryDirectory removes it with the attempt.
+    with tempfile.TemporaryDirectory(prefix="sofa-tmp-", dir=Path(source).parent) as scratch:
+        argv = [*sandbox_command(source, tmp=scratch, python=research_python()),
+                "/usr/bin/prlimit", "--as=536870912", "--cpu=5",
+                "--nofile=64", "--nproc=256", f"--fsize={cap+1}", "--", "/bin/sh", "-c", args["command"]]
+        with tempfile.TemporaryFile() as out:
+            try:
+                p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                   timeout=timeout)
+                status = {"exit_code": p.returncode}
+            except subprocess.TimeoutExpired:
+                status = {"timeout_seconds": timeout}
+            out.seek(0)
+            data = out.read(cap+1)
     truncated = len(data) > cap
     data = data[:cap]
     if truncated and b"\n" in data:

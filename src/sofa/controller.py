@@ -36,6 +36,9 @@ MAX_ATTEMPTS = 3
 # The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
 # lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
+# How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
+# launch path reconciles once; a runtime requeue or crash can drift them again).
+CURSOR_RECONCILE_SECONDS = 120
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
 SHUTDOWN_IN_PROGRESS = "shutdown in progress"
@@ -337,6 +340,10 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
         run = db.execute(query+" AND item=?", (active[0],)).fetchone() if active else db.execute(query).fetchone()
         paused, = db.execute("SELECT paused FROM pool").fetchone()
         held = db.execute("SELECT key FROM holds LIMIT 1").fetchone()
+        # A reserved run that settled every request is not the one holding the pool: its refusal was
+        # pre-inference, so its transcript can defer it. Only a run with a request still pending owns the pause.
+        run_pending = bool(run and db.execute("SELECT 1 FROM requests WHERE run=? AND state='pending'",
+                                              (run["id"],)).fetchone())
     if run:
         pin = json.loads(run["pin"])
         iid, name = run["item"], pin.get("process", "")+"."+pin["step"]
@@ -367,12 +374,14 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     else:
         return
     unavailable = run["report"] if run and (run["report"] or "").startswith(MODEL_UNAVAILABLE) else None
-    if unavailable is None and run is None and step_log:
-        # The worker was refused before it reserved anything (the delivery worker's `admit` refuses a paused
-        # pool), so the run a deferral would be recorded on never existed. The pause that caused it is usually
-        # already cleared by the time the controller recovers it, so read the step transcript instead: a
+    if unavailable is None and not run_pending and step_log:
+        # The worker was refused before inference: either before it reserved anything (the delivery worker's
+        # `admit` refuses a paused pool, so no run exists) or after it reserved and settled its earlier requests,
+        # when the pool was paused under it by another run's unreconciled request. The pause that caused it is
+        # usually already cleared by the time the controller recovers it, so read the step transcript instead: a
         # transient pre-inference refusal is a deferral, not a step failure, and must not charge a retry — one
-        # paused pool otherwise cascaded into holds across every other in-flight step.
+        # paused pool otherwise cascaded into holds across every other in-flight step. A run with a request still
+        # pending IS the unreconciled one, so it keeps the failure path instead.
         from .failure import classify, read_worker_error
         refusal = read_worker_error(step_log)
         if refusal and classify(refusal) == "transient":
@@ -614,9 +623,13 @@ class Controller:
         self.error = None
         self.draining = False
         self.idle = False
+        self.ready_empty = None
         self.poll_at = 0
         self.last_blocker = None
         self.awake_at = 0
+        # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
+        # step with the recorded next_step again, so also reconcile on a slow timer during the run.
+        self.cursor_at = 0
         self.awake = []
         self.force = False
         # The listener is served from a second thread (see serve()): a long advance() must not make a
@@ -643,11 +656,38 @@ class Controller:
             deferred = list(self.unavailable.items())
         unavailable = {model: "%s (retry in %ds)" % (reason, max(0, int(until - now)))
                        for model, (until, reason) in deferred if until > now}
+        triggers = self.trigger_status()
         return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
                     log=self.env["SOFA_CONTROLLER_LOG"], step_logs=self.env["SOFA_STEP_LOG_DIR"],
                     uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
                     active_steps=[w.info for w in workers],
-                    **({"unavailable_models": unavailable} if unavailable else {}))
+                    **({"unavailable_models": unavailable} if unavailable else {}),
+                    **({"triggers": triggers} if triggers else {}))
+
+    def trigger_status(self):
+        '''Read declared triggers and their persisted fire/pause state for status.'''
+        try:
+            from .project_config import load_workflow
+            from .triggers import TriggersState, parse_triggers
+            cfg, _template, _shared = load_workflow(self.repo)
+            entries = ((cfg.get("scheduling") or {}).get("triggers") or [])
+            parsed, _diagnostics = parse_triggers(entries)
+            state = TriggersState(self.repo)
+            rows = []
+            for trigger in parsed:
+                name = trigger.name or trigger.action or trigger.kind
+                rows.append({
+                    "name": name,
+                    "last_fired": state.fired(name),
+                    "next_due": None,
+                    "paused": any(state.is_paused(process) for process in trigger.processes),
+                })
+            return rows
+        except ERRORS as exc:
+            # An unreadable trigger state must be distinguishable from "no
+            # triggers configured": record it instead of reporting silence.
+            activity("trigger.status_unavailable", reason=str(exc))
+            return []
 
     def cancel(self):
         for worker in self.workers.values():
@@ -689,9 +729,9 @@ class Controller:
             # window. It does not fail the item or pause the whole controller.
             if info.get("model"):
                 self.defer_model(info["model"], failure)
-            else:
-                self.error = failure
-                activity("controller.paused", error=failure, active=info)
+            # A model-less step (e.g. the forge merge, deferred by a momentarily busy forge) has no model to
+            # defer; it retries on the next claim. The generic step.deferred activity below records it. Do not
+            # latch the controller unhealthy for it -- doing so paused dispatch for two minutes on a busy forge.
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)
@@ -785,6 +825,72 @@ class Controller:
             if spent:
                 with self.lock:
                     self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
+
+    def maybe_reconcile_cursors(self):
+        """Self-heal delivery cursor drift on a slow timer.
+
+        Launch reconciles once, but a runtime operator requeue or a crash can leave a label missing or
+        disagreeing with the recorded next_step again; the controller then claims the wrong step and the worker
+        refuses it as a lost claim until the item is held. The scan reads every open item, so pace it rather than
+        run on the 2 s tick."""
+        now = time.monotonic()
+        if now < self.cursor_at:
+            return
+        self.cursor_at = now + CURSOR_RECONCILE_SECONDS
+        if reconcile_cursors(self.repo, self.env, self.steps):
+            activity("cursors.reconciled", reason="cursor labels realigned with recorded next_step")
+
+    def pull_ready_edge(self):
+        '''Fire one intake pull per empty episode of the ready-for-implementation queue.
+
+        The ready_empty latch fires one pull per empty episode; each new episode
+        (queue refilled and emptied again) mints the next durable edge id through
+        TriggersState, and the pull_intake per-id idempotency remains the safety
+        net for a crash-window replay. The edge sequence lives in the trigger
+        state, not in this instance: a fire id excludes the clock, so a counter
+        reset on restart would replay an edge whose item the store already holds
+        and the refire would be skipped.
+        '''
+        if not any(spec.get("queue") == "ready-for-implementation" for spec in self.steps.values()):
+            return
+        try:
+            offers = _store(self.repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
+        except ERRORS as exc:
+            # An unreadable probe is not evidence the queue is non-empty: drop the
+            # latch so the next good observation counts as a fresh empty edge.
+            self.ready_empty = None
+            activity("trigger.ready_query_failed", reason=str(exc))
+            return
+        if offers is None:
+            self.ready_empty = None
+            activity("trigger.ready_query_unknown", reason="ready() returned no result")
+            return
+        rows = offers if isinstance(offers, list) else offers.get("issues", [])
+        if rows:
+            self.ready_empty = False
+            return
+        if self.ready_empty:
+            return
+        from .triggers import TriggersState, pull_intake
+        try:
+            state = TriggersState(self.repo)
+            edge = state.next_edge("ready-empty")
+            state.record_edge("ready-empty", edge)
+            # Persist the consumed edge before the write: a crash between the two
+            # costs one pull the next tick re-issues under the next edge, instead
+            # of replaying an occupied edge and losing the pull for good.
+            state.save()
+        except ERRORS as exc:
+            activity("trigger.pull_state_failed", reason=str(exc))
+            return
+        try:
+            pull_intake(_store(self.repo), str(self.repo), f"ready-empty-{edge}", time.time())
+        except ERRORS as exc:
+            # No item exists for that edge, so leave the episode un-fired and let
+            # the next tick retry under the next unoccupied edge id.
+            activity("trigger.pull_failed", reason=str(exc))
+            return
+        self.ready_empty = True
 
     def ledger_gate(self):
         """A paused (or otherwise blocked) ledger is a normal "stop dispatching" state, not a controller fault:
@@ -891,6 +997,7 @@ class Controller:
                 self.enforce_daily_budgets()
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
+        self.pull_ready_edge()
         if not self.ledger_gate():
             return
         remaining = self.provider_budget()
@@ -902,6 +1009,7 @@ class Controller:
             return
         self.budget_blocked = False
         self.reconcile_budget(remaining)
+        self.maybe_reconcile_cursors()
         from .research import CLASSIFIERS as CLASSIFIERS_SET
         delivery_cap = self.max_workers
         for name, spec in self.ordered_steps():
