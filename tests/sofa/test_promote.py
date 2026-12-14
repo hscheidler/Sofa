@@ -590,6 +590,34 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("sofa:q-pull-request", args["add"])
         self.assertNotIn("sofa:q-pull-request", args["remove"])
         self.assertEqual(args["remove"], ["sofa:next-merge"])
+
+    def test_a_missing_pull_request_number_is_reopened_not_refused(self):
+        # A record with opened=True and number=None made merge refuse "no pull request to merge" on every attempt
+        # until the item was held (sofa-e796460b). merge must adopt a forge pull request for the branch if one
+        # exists, else re-open it, and only refuse what it still cannot open.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["pull_request"] = {"branch": "sofa/task-sofa-1", "opened": True, "number": None}
+        p.find_pull_request = lambda branch: None
+        reopened = []
+
+        def push_and_open(task, mm, tree, head):
+            reopened.append(head)
+            return {"branch": "sofa/task-sofa-1", "opened": True, "number": 143, "url": "u"}
+
+        p.push_and_open = push_and_open
+        p.integrate_main = lambda tree: (False, [])
+        p.run_checks = lambda tree: {"passed": True}
+        p.merge_pull_request = lambda task, number: True
+        p.refresh_main = lambda: None
+        p.cleanup = lambda mm: None
+        p.close_item = lambda *a, **kw: None
+        self.assertEqual(p.merge(t, m), "closed-successful")
+        self.assertEqual(reopened, ["OURS0"])                      # HEAD from the git fake
+        self.assertEqual(m["impl"]["pull_request"]["number"], 143)
+
+
 class FollowupRevisionAnchorTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

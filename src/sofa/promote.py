@@ -368,16 +368,25 @@ class Promoter(Worker):
     def merge(self, task, m):
         impl = m.setdefault("impl", {})
         pull = impl.get("pull_request") or {}
-        if not pull.get("number") and pull.get("opened") and pull.get("branch"):
-            existing = self.find_pull_request(pull["branch"]) or {}
-            if existing.get("number"):
-                pull = impl["pull_request"] = {**pull, "number": existing["number"],
-                                               "url": existing.get("html_url")}
-        number = pull.get("number")
         # The resolver turn and the post-integration push both read impl["branch"]; a resumed task can carry
-        # the branch only on the pull request record, so normalize it here instead of letting push_branch refuse.
+        # the branch only on the pull request record, so normalize it before re-opening or pushing.
         if pull.get("branch"):
             impl["branch"] = pull["branch"]
+        if not pull.get("number") and pull.get("opened") and pull.get("branch"):
+            # The record claims a pull request but names no number. Adopt a forge pull request for the branch if
+            # one exists; otherwise the open was lost (or the forge closed it), so re-open it rather than refuse
+            # every attempt and hold the item. push_and_open re-pushes under a lease and opens the pull request.
+            existing = (self.find_pull_request(pull["branch"]) or {}) if pull.get("opened") else {}
+            if existing.get("number"):
+                pull = impl["pull_request"] = {**pull, "number": existing["number"],
+                                               "url": existing.get("html_url"), "opened": True}
+            else:
+                if not self.tree_exists(m):
+                    self.ensure_worktree(task, m)
+                tree = self.tree_of(m)
+                pull = impl["pull_request"] = self.push_and_open(task, m, tree,
+                                                                 self.git(tree, "rev-parse", "HEAD"))
+        number = pull.get("number")
         if pull and not pull.get("opened") and pull.get("note"):
             # A missing forge credential is a configuration fault, not a transient one: park with the reason
             # so the operator configures it instead of retrying until the item is held for inspection.
