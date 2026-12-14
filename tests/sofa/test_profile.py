@@ -685,6 +685,59 @@ class ModelInventoryUrlGuardTests(unittest.TestCase):
                 self.assertEqual(fetch.call_args[0][0], "http://127.0.0.1:4000/v1/models")
 
 
+class ModelInventoryWiringTests(unittest.TestCase):
+    """c1-new-direct-test: the real `model_inventory` must drive `local_json`.
+
+    Every init case mocks `model_inventory` wholesale, so no existing case
+    reaches the wiring at src/sofa/project_config.py:271: the
+    `_local_v1_models_url(base)` fetch and its (url, headers, None, 10)
+    positional arguments. These cases patch only `local_json` (bound at
+    src/sofa/project_config.py:13) and assert the full four-argument call
+    tuple, so the named wrong changes fail instead of passing silently:
+    an altered or dropped timeout (c2), a discarded `headers` mapping
+    (c2, c4) and a base whose trailing slash is not stripped (c3).
+    """
+
+    def test_model_inventory_passes_the_exact_local_json_tuple(self):
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        with mock.patch("sofa.project_config.local_json",
+                        return_value=({"data": [{"id": "m"}]}, {})) as fetch:
+            models = model_inventory("http://127.0.0.1:4123/v1")
+        self.assertEqual(models, {"m": {"id": "m"}})
+        self.assertEqual(fetch.call_args[0],
+                         ("http://127.0.0.1:4123/v1/models", {}, None, 10))
+
+    def test_trailing_slash_base_and_headers_reach_local_json_unharmed(self):
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        with mock.patch("sofa.project_config.local_json",
+                        return_value=({"data": [{"id": "m"}]}, {})) as fetch:
+            model_inventory("http://127.0.0.1:4123/v1/",
+                            headers={"Authorization": "Bearer x"})
+        self.assertEqual(
+            fetch.call_args[0],
+            ("http://127.0.0.1:4123/v1/models",
+             {"Authorization": "Bearer x"}, None, 10))
+
+    def test_plain_headers_are_forwarded_not_dropped(self):
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        with mock.patch("sofa.project_config.local_json",
+                        return_value=({"data": [{"id": "m"}]}, {})) as fetch:
+            model_inventory("http://127.0.0.1:4123/v1",
+                            headers={"Authorization": "x"})
+        self.assertEqual(
+            fetch.call_args[0],
+            ("http://127.0.0.1:4123/v1/models", {"Authorization": "x"}, None, 10))
+
+
 if __name__ == "__main__":
 
     unittest.main()
