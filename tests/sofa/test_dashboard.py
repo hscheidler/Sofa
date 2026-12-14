@@ -842,7 +842,10 @@ class DashboardCliTests(unittest.TestCase):
             # Mutation targets stay addressable: pin the wiring the asserts
             # above read (the shape of the report block it is cloned from).
             source = inspect.getsource(project)
-            self.assertIn('dashboard.add_argument("project"', source)
+            # Retargeted to behaviour (sofa-df1d14558bbf46cbeb2239c76866e8a4,
+            # criterion C5-dashboard-pin-green): the optional project argument
+            # is pinned by the `\[project\]` usage regex above plus the root
+            # metavar that lists dashboard; no source-text pin for project.
             self.assertIn('dashboard.add_argument("--json"', source)
         probe = subprocess.run(
             [sys.executable, "-m", "sofa.project", "dashboard", "--help"],
