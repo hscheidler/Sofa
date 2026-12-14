@@ -486,6 +486,18 @@ def tracker_for(context):
     return search
 
 
+def referenced_branch_text(title, description, metadata):
+    """The text a research snapshot searches for the item's carried task branch.
+
+    Only the item's own impl.branch is appended: searching whole metadata would fetch any `sofa/task-*` token
+    the record happens to carry (least privilege), and `research.referenced_branches` still returns [] for a
+    branch with no refs/remotes/origin ref, so an absent carried branch fetches nothing.
+    """
+    impl = (metadata or {}).get("impl")
+    carried = impl.get("branch") if isinstance(impl, dict) else None
+    return title + "\n" + description + "\n" + str(carried or "")
+
+
 def _remember_research(store, item_id, step_log):
     """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it."""
     from .research import research_carry
@@ -624,8 +636,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         from .research import CLASSIFIERS, referenced_branches
         data = {k: item[k] for k in ("id", "title", "description", "metadata")}
         # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
-        # diff it against the revision.
-        refs = referenced_branches(checkout, data["title"] + "\n" + data["description"]) if research else []
+        # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose.
+        refs = (referenced_branches(checkout, referenced_branch_text(
+            data["title"], data["description"], data["metadata"])) if research else [])
         memory = None
         if research and store.memory_keys():
             # Offer the memory graph only when the project keeps notes: read one by key, or the notes linking to a key.
