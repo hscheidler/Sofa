@@ -531,9 +531,17 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(m["next_step"], "implement")
         self.assertEqual(len(turns), 1)                              # exactly one resolver turn
         self.assertEqual(turns[0][0], "merge-conflict")
+        # The resolver is actually offered the new outcome: without it the reject branch is unreachable
+        # dead code and every unresolvable conflict falls back into paid rework cycling.
+        self.assertEqual(turns[0][1]["outcomes"], ["resolved", "rework", "unresolvable"])
+        self.assertIn("unresolvable", turns[0][1]["contract"])
+        # The two give-up outcomes must be distinguishable from the contract text alone: 'rework' keeps the
+        # change and retries it after corrections, 'unresolvable' abandons it and reschedules from origin/main.
+        self.assertIn("kept and retried after corrections", turns[0][1]["contract"])
+        self.assertIn("abandoned", turns[0][1]["contract"])
         mc = m["impl"]["merge_conflict"]
         self.assertEqual(mc.get("outcome"), "rejected")
-        self.assertEqual(mc.get("rejected_head", mc.get("ours")), "OURS0")
+        self.assertEqual(mc["rejected_head"], "OURS0")                # a dropped key fails here
         self.assertEqual(mc["paths"], ["src/sofa/x.py"])             # the hunk names stay recorded
         resets = [a for a in log["git"] if "--hard" in a]
         self.assertTrue(any("THEIRS0" in a or "origin/main" in a for a in resets),
@@ -542,11 +550,50 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("unresolvable merge conflict", m["impl"]["last_correction"])
         self.assertEqual(pushed, [])                                 # the rejected head is not pushed
         self.assertFalse(any("push" in a for a in log["git"]))       # never touches main refs
+        # The isolation promise covers the whole flow, not the last call: no other item is ever written.
+        self.assertTrue(store.calls)
+        self.assertTrue(all(c.get("item") == "sofa-1" for c in store.calls), store.calls)
         args = store.calls[-1]
-        self.assertEqual(args["item"], "sofa-1")                     # only this task is touched
         self.assertEqual(args["priority"], 0)                        # urgent rework
         self.assertIn("sofa:q-ready-for-implementation", args["add"])
         self.assertIn("sofa:next-implement", args["add"])
+
+    def test_the_reject_record_is_persisted_before_the_worktree_reset(self):
+        # c3 ordering: the durable reject record and the rework transition are written BEFORE the destructive
+        # reset. A crash between them must leave a rescheduled task that still names the rejected head, never a
+        # branch already discarded with no durable record of what was discarded.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        trace = []
+        update = store.update
+
+        def recording_update(*a, **kw):
+            trace.append("store")
+            return update(*a, **kw)
+
+        store.update = recording_update
+        fake = p.git
+
+        def recording_git(tree, *a):
+            if "--hard" in [str(x) for x in a]:
+                trace.append("reset")
+            return fake(tree, *a)
+
+        p.git = recording_git
+
+        def model_turn(task, step, context, **kw):
+            return {"outcome": "unresolvable", "note": "cannot reconcile the hunks"}, "run-2"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.run_checks = lambda tree: {"passed": True}
+        p.merge_pull_request = lambda *a, **kw: True
+        p.close_item = lambda *a, **kw: None
+        self.assertEqual(p.validate(t), "implement")
+        self.assertIn("store", trace)                                # the transition was persisted
+        self.assertIn("reset", trace)                                # and the branch was reset
+        self.assertLess(trace.index("store"), trace.index("reset"))  # write-ahead, not reset-first
+        self.assertEqual(m["impl"]["merge_conflict"]["rejected_head"], "OURS0")
 
     def test_a_plain_rework_outcome_keeps_the_ordinary_rework_route(self):
         # Boundary of the reject path: only outcome 'unresolvable' resets the worktree to origin/main and
