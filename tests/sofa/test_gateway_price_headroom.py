@@ -93,9 +93,11 @@ class CatalogBoundaryGuardTest(unittest.TestCase):
         self.assertFalse(deepseek_provider["allow_fallbacks"])
         self.assertEqual(deepseek_provider["max_price"], {"prompt": 0.05, "completion": 0.30})
         strata = rows["strata"]["litellm_params"]
-        self.assertEqual(strata["model"], "openai/qwen4-35b-a3b-compact")
-        self.assertEqual(strata["max_parallel_requests"], 1)
-        self.assertEqual(strata["request_timeout"], 600)
+        # `strata` is now a hosted openrouter route (moved off the operator's local qwen host), so the
+        # single-slot cap and the upstream request_timeout no longer apply.
+        self.assertEqual(strata["model"], "openrouter/qwen/qwen4-35b-a3b")
+        self.assertEqual(strata["max_parallel_requests"], 8)
+        self.assertNotIn("request_timeout", strata)
         self.assertEqual(catalog["router_settings"], {"num_retries": 0, "fallbacks": []})
         self.assertEqual(catalog["litellm_settings"], {"num_retries": 0, "cache": False})
 

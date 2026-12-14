@@ -4,6 +4,7 @@ the next attempt of the same step, so the work is not repeated from scratch."""
 import json
 import os
 import tempfile
+import time
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
@@ -189,6 +190,152 @@ class SandboxCommandUntouchedGuard(unittest.TestCase):
         self.assertIn(str(bwrap), argv)
         self.assertNotIn(str(other), argv)
         self.assertIn("--clearenv", argv)
+
+
+class SandboxTmpAndInterpreterGuard(unittest.TestCase):
+    """Sensors for the tmp bind and the interpreter prepend in sandbox_command
+    (src/sofa/research.py:89-128). Each case fails for the wrong change named in its guard
+    entry: a dropped or read-only /tmp bind, a lost interpreter PATH prepend, PYTHONPATH
+    leaking outside the source branch, or a dropped PYTHONDONTWRITEBYTECODE=1."""
+
+    def _argv(self, tmp=None, python=None, source=None):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bwrap = Path(tmpdir) / "bwrap"
+            bwrap.write_text("#!/bin/sh\n", encoding="utf-8")
+            bwrap.chmod(0o755)
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("SOFA_TOOLS", "SOFA_RESEARCH_PYTHON")}
+            env["SOFA_TOOLS"] = str(Path(tmpdir) / "absent-tools")
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(research.shutil, "which", return_value=str(bwrap)):
+                return research.sandbox_command(source=source, tmp=tmp, python=python)
+
+    @staticmethod
+    def _env(argv):
+        return {argv[i + 1]: argv[i + 2] for i, part in enumerate(argv) if part == "--setenv"}
+
+    def test_tmp_binds_a_writable_tmp_before_remount_ro(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            scratch = Path(tmpdir) / "scratch"
+            scratch.mkdir()
+            argv = self._argv(tmp=scratch, python=Path(tmpdir) / "runtime/bin/python",
+                              source=Path(tmpdir) / "src")
+        self.assertIn("--bind", argv)
+        at = argv.index("--bind")
+        self.assertEqual((argv[at + 1], argv[at + 2]), (str(scratch), "/tmp"))
+        # C1: the bind must sit before the final --remount-ro.
+        self.assertLess(at, argv.index("--remount-ro"))
+        env = self._env(argv)
+        self.assertEqual(env.get("TMPDIR"), "/tmp")
+        self.assertEqual(env.get("XDG_CACHE_HOME"), "/tmp")
+        self.assertEqual(env.get("PYTHONDONTWRITEBYTECODE"), "1")
+
+    def test_without_tmp_there_is_no_tmp_bind_and_the_default_argv_holds(self):
+        argv = self._argv()
+        env = self._env(argv)
+        self.assertNotIn("--bind", argv)
+        self.assertNotIn("TMPDIR", env)
+        self.assertNotIn("PYTHONPATH", env)
+        self.assertEqual(env["PATH"], "/usr/bin:/bin")
+        self.assertEqual(env.get("PYTHONDONTWRITEBYTECODE"), "1")
+
+    def test_python_prepends_its_directory_ahead_of_the_path(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            python = Path(tmpdir) / "runtime/bin/python"
+            argv = self._argv(python=python)
+        parts = self._env(argv)["PATH"].split(":")
+        self.assertEqual(parts[0], str(python.parent))
+        self.assertLess(parts.index(str(python.parent)), parts.index("/usr/bin"))
+
+    def test_pythonpath_is_set_only_inside_the_source_branch(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bound = self._argv(source=Path(tmpdir) / "src")
+            plain = self._argv()
+            decorated = self._argv(tmp=Path(tmpdir) / "s", python=Path(tmpdir) / "p/bin/python")
+        self.assertEqual(self._env(bound).get("PYTHONPATH"), "/source/src")
+        for argv in (plain, decorated):
+            self.assertNotIn("PYTHONPATH", self._env(argv))
+
+    def test_bytecode_writing_is_disabled_in_every_sandbox(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            argvs = (self._argv(), self._argv(source=Path(tmpdir) / "src"),
+                     self._argv(tmp=Path(tmpdir) / "s", python=Path(tmpdir) / "p/bin/python"))
+        for argv in argvs:
+            self.assertEqual(self._env(argv).get("PYTHONDONTWRITEBYTECODE"), "1")
+
+
+class InspectDescriptionContractGuard(unittest.TestCase):
+    """C11-description-updated. The inspect_source description keeps the promises it already
+    documents and, once the runtime contract lands, must state it: python available,
+    PYTHONPATH=/source/src when /source is mounted, cwd /source, a 10 s wall, merged stderr
+    and a reported exit code."""
+
+    def test_the_inspect_description_states_the_documented_runtime_contract(self):
+        text = research.INSPECT["function"]["description"]
+        # Kept boundary: the update must not drop what the description documents today.
+        self.assertIn("/source", text)
+        self.assertIn("Git revision", text)
+        self.assertIn("truncated", text)
+        self.assertIn("no other branch, remote or network", text)
+        self.assertIn("then_answer", text)
+        # C11: the documented runtime contract, asserted unconditionally. A conditional guard
+        # stayed green when the sentences were deleted from src/sofa/research.py:33-38, so every
+        # promised token is required here and removing any one of them turns this guard red.
+        low = text.lower()
+        self.assertIn("python is available", low)
+        self.assertIn("PYTHONPATH=/source/src", text)
+        self.assertTrue("cwd" in low or "working directory" in low)
+        self.assertTrue("10 s" in text or "10-second" in text or "10 seconds" in low)
+        self.assertIn("stderr", low)
+        self.assertTrue("exit code" in low or "exit status" in low)
+
+
+class InspectTmpWiringGuard(unittest.TestCase):
+    """C8-tmp-cleanup. Whatever per-attempt tmp inspect() passes to the sandbox is a sibling
+    of the source tree (never inside the read-only /source, never the host /tmp), exists
+    before the argv is built, and is gone when inspect() returns; host /tmp stays untouched.
+    The 10 s wall and the result shape are kept."""
+
+    def test_inspect_wiring_keeps_the_wall_and_passes_a_per_attempt_sibling_tmp(self):
+        call = {"name": "inspect_source",
+                "arguments": json.dumps({"command": "true", "then_answer": False})}
+        seen = {}
+
+        def fake_sandbox(_source=None, **kwargs):
+            seen.update(kwargs)
+            if seen.get("tmp") is not None:
+                seen["tmp_existed_at_call"] = Path(seen["tmp"]).is_dir()
+            return ["/bin/true"]
+
+        def fake_run(_argv, **kwargs):
+            seen["run_timeout"] = kwargs.get("timeout")
+            return mock.Mock(returncode=0)
+
+        with tempfile.TemporaryDirectory() as base:
+            source = Path(base) / "source"
+            source.mkdir()
+            before = frozenset(os.listdir("/tmp"))
+            with mock.patch.object(research, "sandbox_command", fake_sandbox), \
+                    mock.patch.object(research.subprocess, "run", fake_run):
+                result, answer = research.inspect(source, call, time.monotonic() + 60)
+            self.assertEqual(frozenset(os.listdir("/tmp")), before)
+            # Kept boundary: the run stays on a 10 s wall and the result shape stays.
+            self.assertGreater(seen["run_timeout"], 0)
+            self.assertLessEqual(seen["run_timeout"], 10)
+            self.assertEqual(result.get("exit_code"), 0)
+            self.assertFalse(answer)
+            self.assertLessEqual({"exit_code", "output", "lines", "truncated"}, set(result))
+            self.assertLessEqual(set(result), {"exit_code", "output", "lines", "truncated", "note"})
+            # C8: the tmp wiring, asserted unconditionally: dropping the scratch dir or the
+            # resolved interpreter from the sandbox call turns this guard red.
+            self.assertIsNotNone(seen.get("tmp"), "inspect() must pass a per-attempt tmp")
+            tmp = Path(seen["tmp"])
+            self.assertEqual(tmp.parent, source.parent)
+            self.assertTrue(seen["tmp_existed_at_call"])
+            self.assertFalse(tmp.exists())
+            resolved = research.research_python()
+            if resolved is not None:
+                self.assertEqual(seen.get("python"), resolved)
 
 
 if __name__ == "__main__":
