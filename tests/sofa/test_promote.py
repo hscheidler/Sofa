@@ -617,6 +617,115 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(reopened, ["OURS0"])                      # HEAD from the git fake
         self.assertEqual(m["impl"]["pull_request"]["number"], 143)
 
+    def test_forge_refusal_with_local_conflict_uses_conflict_outcome(self):
+        # c6: a 405 refusal whose local trial merge of origin/main conflicts routes to the merge-conflict
+        # outcome with the conflicting paths — never to the generic rework reason "pull request could not
+        # be merged (conflict or checks)".
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.integrate_main = lambda tree: (False, [])
+        p.run_checks = lambda tree: {"passed": True}
+        p.comment = lambda number, body: log.setdefault("comments", []).append(body)
+
+        def fake(tree, *args):
+            a = [str(x) for x in args]
+            log.setdefault("git", []).append(a)
+            if "fetch" in a:
+                return ""
+            if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
+                raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
+            if a[0].startswith("diff") and "--diff-filter=U" in a:
+                return "src/sofa/x.py\n"
+            if a[0] == "rev-parse":
+                return "OURS0" if a[-1] == "HEAD" else "THEIRS0"
+            if a[0] == "merge-base":
+                return "BASE0"
+            return "SHA0"
+
+        p.git = fake
+        exc = HTTPError("u", 405, "not mergeable", {}, io.BytesIO(b'{"message":"Merge conflict"}'))
+        with patch("sofa.promote.local_json", side_effect=exc):
+            result = p.merge(t, m)
+        self.assertEqual(result, "merge-conflict")             # the conflict outcome, not rework
+        self.assertEqual(m["next_step"], "merge-conflict")
+        self.assertNotIn("park_reason", m)
+        mc = m["impl"].get("merge_conflict") or {}
+        self.assertEqual(mc.get("paths"), ["src/sofa/x.py"])   # the trial merge's conflicting paths
+        self.assertNotIn("could not be merged",
+                         str(m["impl"].get("last_correction") or ""))  # not the generic rework reason
+        adds = store.calls[-1]["add"] if store.calls else []
+        self.assertNotIn("sofa:next-implement", adds)          # never routed back to implementation
+
+    def test_conflict_paths_never_push_or_force_push_main(self):
+        # c4: across the resolver (resolve) and rework (reject) turns every push targets the task branch
+        # only — never refs/heads/main, never --force onto main; the only refspecs are
+        # HEAD:refs/heads/sofa/task-*.
+        argvs = []
+
+        def fake(conflicting):
+            state = {"merged": False}
+
+            def git(tree, *args):
+                a = [str(x) for x in args]
+                argvs.append(a)
+                if "fetch" in a:
+                    return ""
+                if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
+                    if conflicting:
+                        raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
+                    state["merged"] = True
+                    return "MERGED0"
+                if a[0].startswith("diff"):
+                    if "--diff-filter=U" in a:
+                        return "src/sofa/x.py\n"
+                    if "--" in a:
+                        i = a.index("--")
+                        return " ".join("DIFF(%s)" % q for q in a[i + 1:] if not q.startswith("-"))
+                    return "src/sofa/x.py\nsrc/sofa/y.py\n"
+                if a[0] == "rev-parse":
+                    if a[-1] == "HEAD" and state["merged"]:
+                        return "AFTER0"
+                    return "OURS0" if a[-1] == "HEAD" else "THEIRS0"
+                if a[0] == "merge-base":
+                    return "BASE0"
+                return "SHA0"
+            return git
+
+        # resolve turn: the recorded conflict is resolved and the real push_branch pushes the branch
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+
+        def model_turn(task, step, context, **kw):
+            return {"outcome": "resolved", "edits": [{"path": "src/sofa/x.py", "old": "ours",
+                                                      "new": "theirs"}], "note": "ok"}, "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.write = lambda *a, **kw: None
+        p.run_checks = lambda tree: {"passed": True}
+        p.git = fake(True)
+        self.assertEqual(p.validate(t), "adversarial-review")
+
+        # reject turn: a clean integration, then the forge refuses; the task returns to implement
+        store2, log2 = FakeStore(), {}
+        p2, t2 = self.worker(store2, log2)
+        m2 = t2["metadata"]["sofa"]
+        p2.run_checks = lambda tree: {"passed": True}
+        p2.merge_pull_request = lambda task, number: False
+        p2.git = fake(False)
+        self.assertEqual(p2.merge(t2, m2), "implement")
+
+        pushes = [a for a in argvs if "push" in a]
+        self.assertTrue(pushes)                    # real pushes recorded: not a vacuous pass
+        for a in pushes:
+            specs = [x for x in a if "refs/" in x]
+            self.assertTrue(specs, a)              # every push names a refspec...
+            for s in specs:
+                self.assertTrue(s.startswith("HEAD:refs/heads/sofa/task-"), a)  # ...task branch only
+            self.assertNotIn("refs/heads/main", a)  # never main
+        self.assertFalse(any("refs/heads/main" in x for a in argvs for x in a))
+
 
 class PullRequestLookupTests(unittest.TestCase):
     def test_find_pull_request_walks_the_forge_pages(self):
