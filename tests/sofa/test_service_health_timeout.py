@@ -49,3 +49,8 @@ class ServiceHealthTimeoutGuard(unittest.TestCase):
                 remedy = result["remedy"]
                 self.assertTrue(remedy)
                 self.assertTrue(remedy.startswith("start the model server at"))
+                # The remedy must name the endpoint the caller passed, not a
+                # generic hint: a copy-paste base in the else branch
+                # (project_config.py:318-320) would send the operator to the
+                # wrong port.
+                self.assertIn(BASE, remedy)
