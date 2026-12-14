@@ -726,6 +726,106 @@ class MergeConflictTests(unittest.TestCase):
             self.assertNotIn("refs/heads/main", a)  # never main
         self.assertFalse(any("refs/heads/main" in x for a in argvs for x in a))
 
+    def test_no_forge_credentials_report_non_mergeable_and_keep_the_rework_route(self):
+        # The forge-access guard: with no remote or token merge_pull_request reports False and logs
+        # merge.forge_unavailable, never building an API URL from a None remote. merge() then keeps the
+        # rework route because the local probe could not run, and no conflict is claimed.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.remote = lambda: None
+        p.forge_token = lambda: ""
+        with patch("sofa.promote.local_json", side_effect=AssertionError("forge called")):
+            self.assertFalse(p.merge_pull_request(t, 9))
+        self.assertIn("merge.forge_unavailable", log["logs"])
+        p.integrate_main = lambda tree: (False, [])
+        p.run_checks = lambda tree: {"passed": True}
+        p.trial_merge_conflicts = lambda tree: None
+        self.assertEqual(p.merge(t, m), "implement")
+        self.assertIn("could not be merged", m["impl"]["last_correction"])
+        self.assertNotIn("merge_conflict", m["impl"])
+
+    def test_a_conflict_routes_even_without_forge_access(self):
+        # comment() returns early when remote/token are absent, so the forge-free route still records the
+        # conflict and reaches the resolver instead of dying before project_validate persists an outcome.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.remote = lambda: None
+        p.forge_token = lambda: ""
+        p.comment = Promoter.comment.__get__(p)
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        self.assertEqual(m["impl"]["merge_conflict"]["paths"], ["src/sofa/x.py"])
+
+    def test_probe_failures_are_unknown_never_a_conflict(self):
+        # Every probe call failure (worktree add, fetch, unmerged-path diff, worktree remove) leaves the
+        # trial unknown: no conflict record, no resolver turn, and the original rework reason survives.
+        events, calls = [], []
+
+        def probe_git(log, failing):
+            def git(tree, *args):
+                a = [str(x) for x in args]
+                log.setdefault("git", []).append((str(tree), a))
+                if a[0] == "rev-parse":
+                    return "OURS0" if a[-1] == "HEAD" else "THEIRS0"
+                if a[0] == "worktree" and "add" in a and failing == "worktree":
+                    raise Refused("worktree add refused")
+                if a[0] == "worktree" and "remove" in a and failing == "remove":
+                    raise Refused("worktree remove refused")
+                if "fetch" in a and failing == "fetch":
+                    raise Refused("fetch refused")
+                if failing in ("diff", "remove") and "merge" in a and "--abort" not in a:
+                    # The unmerged-path diff is reached only after a conflicted trial merge, so these cases
+                    # must conflict first. Without it the clean-trial [] return answered assertIsNone and
+                    # the diff-failure branch stayed unexecuted (previous round's red). 'remove' needs the
+                    # same conflict: its cleanup failure is only reached from inside the unknown path.
+                    raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
+                if a[0] == "diff" and failing in ("diff", "remove"):
+                    # 'remove' refuses the unmerged-path diff too, so trial_merge_conflicts returns None
+                    # while its finally still tries the cleanup and logs merge.trial_merge_cleanup_failed.
+                    raise Refused("diff refused")
+                return "SHA0"
+            return git
+
+        for failing in ("worktree", "fetch", "remove", "diff"):
+            store, log = FakeStore(), {}
+            p, t = self.worker(store, log)
+            m = t["metadata"]["sofa"]
+            p.integrate_main = lambda tree: (False, [])
+            p.run_checks = lambda tree: {"passed": True}
+            p.merge_pull_request = lambda task, number: False
+            p.git = probe_git(log, failing)
+            self.assertIsNone(p.trial_merge_conflicts("/wt"))
+            self.assertEqual(p.merge(t, m), "implement")
+            self.assertNotIn("merge_conflict", m["impl"])
+            self.assertIn("could not be merged", m["impl"]["last_correction"])
+            events.extend(log.get("logs", []))
+            calls.extend(log.get("git", []))
+        self.assertIn("merge.trial_merge_unavailable", events)
+        self.assertIn("merge.trial_merge_cleanup_failed", events)
+        # The probe reads origin/main in its own scratch worktree, never in the task tree.
+        self.assertTrue([c for c in calls if "fetch" in c[1] and c[0] != "/wt"])
+        for tree, a in calls:
+            if "fetch" in a:
+                self.assertEqual(a[-2:], ["origin", "main"])   # pins the refspec the fakes ignore
+            if "merge" in a and "worktree" not in a:
+                self.assertEqual(a[-1], "origin/main")
+
+    def test_a_parked_conflict_records_the_latest_attempts_provenance(self):
+        # The park branch must not pair this attempt's paths with an earlier round's base/ours/theirs.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["merge_conflict"] = {"paths": ["src/sofa/x.py"], "base": "OLD0", "ours": "OLD1",
+                                       "theirs": "OLD2", "round": 2}
+        p.integrate_main = lambda tree: (False, ["src/sofa/z.py"])
+        self.assertEqual(p.merge(t, m), "parked")
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(mc["paths"], ["src/sofa/z.py"])
+        self.assertEqual((mc["base"], mc["ours"], mc["theirs"]), ("BASE0", "OURS0", "THEIRS0"))
+        self.assertEqual(mc["round"], 2)
+
 
 class PullRequestLookupTests(unittest.TestCase):
     def test_find_pull_request_walks_the_forge_pages(self):

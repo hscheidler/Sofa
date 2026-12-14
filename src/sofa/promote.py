@@ -9,6 +9,8 @@ to ``implement`` (rework) on its existing worktree; a correction limit parks it 
 
 import json
 import re
+import shutil
+import tempfile
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -403,33 +405,9 @@ class Promoter(Worker):
             # merged, and a blind rework on the same base would keep the conflict forever.
             integrated, conflicts = self.integrate_main(tree)
             if conflicts:
-                # A conflict is a state, not a dead end: record it machine-readably and hand the conflicted
-                # paths to the resolver turn, whose resolution re-enters review. Parking here threw away a
-                # whole implement/review cycle for a conflict the next integration would reproduce.
-                prior_round = int((impl.get("merge_conflict") or {}).get("round") or 0)
-                if prior_round >= CONFLICT_ROUNDS:
-                    # The same conflict survived the resolver's rounds: no further turn can reconcile it, so
-                    # stop with the conflict named instead of spending another merge/review cycle. The record
-                    # stays so the operator (and a resumed run) can read what actually conflicted.
-                    impl["merge_conflict"] = {**(impl.get("merge_conflict") or {}), "paths": list(conflicts)}
-                    m["park_reason"] = ("unresolvable merge conflict with main after %d round(s): %s"
-                                        % (prior_round, ", ".join(conflicts)))
-                    self.comment(number, "Sofa could not reconcile the conflict with main in "
-                                 + ", ".join(conflicts) + " after %d resolution round(s). A person must decide."
-                                 % prior_round)
-                    self.log("implement.merge_conflict_parked", issue=task["id"], paths=list(conflicts),
-                             round=prior_round)
-                    return self.project_validate(task, m, None, parked=True)
-                impl["merge_conflict"] = {"paths": list(conflicts),
-                                          "base": self.git(tree, "merge-base", "HEAD", "origin/main"),
-                                          "ours": self.git(tree, "rev-parse", "HEAD"),
-                                          "theirs": self.git(tree, "rev-parse", "origin/main"),
-                                          "round": prior_round + 1}
-                self.comment(number, "Sofa hit a merge conflict with main in " + ", ".join(conflicts)
-                             + ". A resolution turn reconciles these paths and the result returns for review.")
-                self.log("implement.merge_conflict", issue=task["id"], paths=list(conflicts),
-                         round=prior_round + 1)
-                return self.project_validate(task, m, CONFLICT)
+                # One writer records the conflict: conflict_cursor keeps the record keys, the round cap and the
+                # park behaviour identical for the integration path and the forge-refusal probe.
+                return self.conflict_cursor(task, m, tree, conflicts, number)
             report = self.run_checks(tree)
             impl["merge_check"] = report
             if not report["passed"]:
@@ -442,6 +420,13 @@ class Promoter(Worker):
             if state.get("state") != "open":
                 return self.send_to_rework(task, m, "pull request is closed without a merge")
             if not self.merge_pull_request(task, number):
+                # A 405/423 refusal does not say which it is: a red required check or a real conflict. Sending
+                # a conflict back to implementation reproduces it on the same base forever, so probe the merge
+                # locally and route a conflicting trial to the same merge-conflict outcome integrate_main uses.
+                probed = self.trial_merge_conflicts(tree)
+                if probed:
+                    self.log("merge.trial_merge_conflicted", issue=task["id"], paths=probed)
+                    return self.conflict_cursor(task, m, tree, probed, number)
                 self.comment(number, "Sofa did not merge this pull request: the forge could not merge it "
                              "(a conflict or an unmet requirement). It is returned to implementation.")
                 return self.send_to_rework(task, m, "pull request could not be merged (conflict or checks)")
@@ -451,6 +436,89 @@ class Promoter(Worker):
         self.close_item(task, m, f"Merged pull request #{number}: {task['title']}")
         self.log("implement.merged", issue=task["id"], number=number)
         return "closed-successful"
+
+    def trial_merge_conflicts(self, tree):
+        """Whether origin/main really conflicts with the head, probed in a scratch worktree of that head.
+
+        A forge 405/423 refusal does not say which it is: a red required check or a real conflict. Sending a
+        conflict back to implementation reproduces it on the same base forever, so probe the merge locally
+        instead of guessing from the refusal. Returns the conflicting paths, [] for a clean trial merge, or
+        None when the probe itself could not run — an unknown trial is never reported as a conflict, and the
+        task tree is never touched."""
+        scratch = ""
+        added = False
+        try:
+            head = self.git(tree, "rev-parse", "HEAD")
+            scratch = tempfile.mkdtemp(prefix="sofa-trial-merge-")
+            self.git(self.repo, "worktree", "add", "--detach", scratch, head)
+            added = True
+            # The probe reads origin/main in its own scratch worktree, never in the task tree: the fetch and
+            # the trial merge below cannot move the head the pull request points at.
+            self.git(scratch, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet",
+                     "origin", "main")
+            try:
+                self.git(scratch, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                         "merge", "--no-edit", "origin/main")
+            except Refused:
+                conflicts = [p for p in self.git(scratch, "diff", "--name-only", "--diff-filter=U").splitlines()
+                             if p.strip()]
+                try:
+                    self.git(scratch, "merge", "--abort")
+                except Refused:
+                    pass
+                return conflicts
+            return []
+        except (Refused, OSError) as exc:
+            # Every probe call sits inside this guard, not just the fetch: a worktree that cannot be added, a
+            # rev-parse or unmerged-path diff that fails, or a full disk has observed nothing, so it reports
+            # unknown (None) instead of a conflict the probe never saw.
+            self.log("merge.trial_merge_unavailable", error=str(exc))
+            return None
+        finally:
+            if scratch and not added:
+                shutil.rmtree(scratch, ignore_errors=True)
+            elif scratch:
+                try:
+                    self.git(self.repo, "worktree", "remove", "--force", scratch)
+                except Refused as exc:
+                    self.log("merge.trial_merge_cleanup_failed", tree=scratch, error=str(exc))
+                    shutil.rmtree(scratch, ignore_errors=True)
+
+    def conflict_cursor(self, task, m, tree, conflicts, number):
+        """Record a conflict with main and route to the resolver turn, or park it at the round cap.
+
+        A conflict is a state, not a dead end: record it machine-readably and hand the conflicted paths to
+        the resolver turn, whose resolution re-enters review. Parking here threw away a whole implement/review
+        cycle for a conflict the next integration would reproduce. This is the single writer of
+        impl["merge_conflict"]: merge()'s integration path and the forge-refusal probe both route through it,
+        so the record keys, the round cap and the park behaviour have one definition."""
+        impl = m.setdefault("impl", {})
+        prior_round = int((impl.get("merge_conflict") or {}).get("round") or 0)
+        # Provenance is read fresh on every attempt, so a parked record never pairs this attempt's paths with
+        # an earlier round's base/ours/theirs.
+        record = {"paths": list(conflicts),
+                  "base": self.git(tree, "merge-base", "HEAD", "origin/main"),
+                  "ours": self.git(tree, "rev-parse", "HEAD"),
+                  "theirs": self.git(tree, "rev-parse", "origin/main")}
+        if prior_round >= CONFLICT_ROUNDS:
+            # The same conflict survived the resolver's rounds: no further turn can reconcile it, so stop with
+            # the conflict named instead of spending another merge/review cycle. The record stays so the
+            # operator (and a resumed run) can read what actually conflicted.
+            impl["merge_conflict"] = {**record, "round": prior_round}
+            m["park_reason"] = ("unresolvable merge conflict with main after %d round(s): %s"
+                                % (prior_round, ", ".join(conflicts)))
+            self.comment(number, "Sofa could not reconcile the conflict with main in "
+                         + ", ".join(conflicts) + " after %d resolution round(s). A person must decide."
+                         % prior_round)
+            self.log("implement.merge_conflict_parked", issue=task["id"], paths=list(conflicts),
+                     round=prior_round)
+            return self.project_validate(task, m, None, parked=True)
+        impl["merge_conflict"] = {**record, "round": prior_round + 1}
+        self.comment(number, "Sofa hit a merge conflict with main in " + ", ".join(conflicts)
+                     + ". A resolution turn reconciles these paths and the result returns for review.")
+        self.log("implement.merge_conflict", issue=task["id"], paths=list(conflicts),
+                 round=prior_round + 1)
+        return self.project_validate(task, m, CONFLICT)
 
     def resolve_conflict(self, task, m):
         """Resolve the conflict main brought in, then return the change to review.
@@ -674,6 +742,12 @@ class Promoter(Worker):
 
     def merge_pull_request(self, task, number):
         remote, token = self.remote(), self.forge_token()
+        if not (remote and token):
+            # No forge access is not a transient merge refusal. Report non-mergeable so merge()'s
+            # local trial-merge probe still classifies a real conflict, and never build an API URL
+            # from a None remote (that raised TypeError before the refusal was read).
+            self.log("merge.forge_unavailable", issue=task["id"], number=number)
+            return False
         try:
             local_json(self.api(remote) + f"/pulls/{number}/merge",
                        {"Authorization": "token " + token, "Accept": "application/json"},
