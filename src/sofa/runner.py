@@ -416,32 +416,62 @@ class SearchResults(list[dict[str, object]]):
 
 
 def tracker_for(context):
-    """A read-only tracker search for steps whose evidence carries the open-issue pool; None otherwise.
+    """A read-only tracker search for steps whose evidence carries the issue pool; None otherwise.
 
     The model may name only issues it has been shown, so every search result is recorded in context["_shown"].
-    A keyword-only path or labels filter selects the pool directly instead of ranking by wording.
+    A path or labels filter selects the pool directly instead of ranking by wording. A closed filter narrows
+    that already-windowed pool: closed_within_seconds may shrink the policy window but never widen it, and
+    window_seconds reports the window actually used.
     """
     if "_pool" not in context:
         return None
     from .planning import shortlist
     window = int(context.get("window_seconds") or 0)
 
-    def search(query, *, path=None, labels=None):
-        if path is None and not labels:
+    def closed_recent(row, seconds):
+        stamp = row.get("closed_at")
+        if stamp is None:
+            return False
+        if isinstance(stamp, datetime):
+            when = stamp.timestamp()
+        elif isinstance(stamp, (int, float)) and not isinstance(stamp, bool):
+            when = float(stamp)
+        elif isinstance(stamp, str):
+            try:
+                when = datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                return False
+        else:
+            return False
+        return 0 <= time.time() - when <= seconds
+
+    def search(query, *, path=None, labels=None, closed=None, closed_within_seconds=None):
+        if closed is not None and closed not in ("only", "exclude"):
+            raise Refused("invalid search_issues arguments")
+        if closed_within_seconds is not None and (type(closed_within_seconds) is not int
+                                                 or closed_within_seconds < 0):
+            raise Refused("invalid search_issues arguments")
+        effective = window
+        if closed_within_seconds is not None:
+            effective = closed_within_seconds if window <= 0 else min(window, closed_within_seconds)
+        if path is None and not labels and closed is None and closed_within_seconds is None:
             found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
             context["_shown"].update(r["id"] for r in found)
-            return SearchResults(found, total=len(found), truncated=False, window_seconds=window)
+            return SearchResults(found, total=len(found), truncated=False, window_seconds=effective)
         wanted = set(labels or ())
         matching = [r for r in context["_pool"]
                     if (path is None or r.get("path") == path)
-                    and wanted <= set(r.get("labels") or [])]
+                    and wanted <= set(r.get("labels") or [])
+                    and (closed != "only" or (r.get("status") == "closed"
+                                              and closed_recent(r, effective)))
+                    and (closed != "exclude" or r.get("status") != "closed")]
         matching.sort(key=lambda r: r["id"])
         total = len(matching)
         rows: list[dict[str, object]] = [
             {"id": r["id"], "title": r["title"], "description": r["description"][:800]}
             for r in matching[:100]]
         context["_shown"].update(r["id"] for r in rows)
-        return SearchResults(rows, total=total, truncated=total > 100, window_seconds=window)
+        return SearchResults(rows, total=total, truncated=total > 100, window_seconds=effective)
     return search
 
 
