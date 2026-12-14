@@ -536,7 +536,7 @@ class Promoter(Worker):
         try:
             local_json(self.api(remote) + f"/pulls/{number}/merge",
                        {"Authorization": "token " + token, "Accept": "application/json"},
-                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 60)
+                       {"Do": "merge", "DeleteBranchAfterMerge": True}, 60, allow_empty=True)
         except HTTPError as exc:
             body = refusal_body(exc)
             self.log("merge.refused", issue=task["id"], number=number, code=exc.code, body=body[:200])

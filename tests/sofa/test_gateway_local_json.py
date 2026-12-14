@@ -3,6 +3,7 @@ JSONDecodeError that reads like a code bug."""
 
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from sofa import gateway
 from diwan import Refused
@@ -53,10 +54,34 @@ class Recording:
         return self.response
 
 
-def local_json_with(body, status=200):
+def local_json_with(body, status=200, **kw):
     opener = Recording(FakeResponse(status, body))
     with patch.object(gateway, "build_opener", lambda *a, **k: opener):
+        return gateway.local_json("http://127.0.0.1:1/x", {}, None, 5, **kw)
+
+
+class Raising:
+    def __init__(self, error):
+        self.error = error
+
+    def open(self, request, timeout=None):
+        raise self.error
+
+
+def local_json_raising(error):
+    with patch.object(gateway, "build_opener", lambda *a, **k: Raising(error)):
         return gateway.local_json("http://127.0.0.1:1/x", {}, None, 5)
+
+
+class GatewayLocalJsonTransportTests(unittest.TestCase):
+    def test_http_error_is_reraised_so_the_caller_can_name_it(self):
+        # service_health classifies an HTTPError as a gateway fault; that
+        # classification rests on local_json re-raising it (gateway.py:96-101)
+        # instead of folding it into a generic Refused the caller cannot read.
+        error = HTTPError("http://127.0.0.1:1/x", 500, "Internal Server Error", None, None)
+        with self.assertRaises(HTTPError) as caught:
+            local_json_raising(error)
+        self.assertEqual(caught.exception.code, 500)
 
 
 class GatewayLocalJsonTests(unittest.TestCase):
@@ -64,6 +89,12 @@ class GatewayLocalJsonTests(unittest.TestCase):
         with self.assertRaises(Refused) as caught:
             local_json_with(b"")
         self.assertIn("empty response", str(caught.exception))
+
+    def test_an_empty_200_is_accepted_when_the_caller_opts_in(self):
+        # The forge merge API answers 200 with an empty body on success, so that caller opts in; every other
+        # caller still treats an empty body as a named refusal.
+        data, _headers = local_json_with(b"", allow_empty=True)
+        self.assertEqual(data, {})
 
     def test_non_json_body_is_a_named_refusal(self):
         with self.assertRaises(Refused) as caught:

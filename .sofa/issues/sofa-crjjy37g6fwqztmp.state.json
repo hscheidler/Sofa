@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-crjjy37g6fwqztmp",
-  "rev": 15,
-  "status": "open",
+  "rev": 29,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "afc0915219f8fd87bab5f1e0",
-    "expires": 1797155117.9174473
-  },
+  "lease": null,
   "priority": 2,
-  "labels": [
-    "sofa:step-pending",
-    "sofa:waiting"
-  ],
-  "updated": "2026-12-13T08:47:28Z",
-  "closed": null,
+  "labels": [],
+  "updated": "2026-12-13T09:44:27Z",
+  "closed": {
+    "at": "2026-12-13T09:44:27Z",
+    "reason": "duplicate: the init pool-limits finding is already filed (sofa-qtejj6bf4rnsen2a / sofa-rishqutmfcvxpjmg, both closed as duplicates of the canonical sofa-co5m7v7pdqeqwmwv) \u2014 this item says so in its own title"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -33,18 +29,19 @@
         "attribution": "pre-existing-unrelated"
       },
       "work_class": "defect",
-      "disposition": "context-only",
+      "disposition": "assessed",
       "evidence": "Read /source/src/sofa/project_config.py:475-482 and :490-512. Line 476 `pool = {}`, 479 `pool = dict(classifier_gateway=..., classifier_deployments=...)` \u2014 pool built only from classifier slots, no soft/hard keys; line 500 `limits = dict(soft_limit_usd=soft, hard_limit_usd=hard)`, 504 `if not db.exists()` then 505 `Ledger.create(db, soft, hard)`, 512 `write_json(private/operator.json, ..., **limits, ...)` \u2014 one answered pair feeds both ledger pool and operator.json, per comment at 496-498. Reporter claims first init pool = 1/1 while operator.json holds answered limits; that claim is theirs, not re-executed here. Tests: tests/sofa/test_profile.py:71 globs operator.json, :73-75 asserts base/model/verifier fields only, no soft/hard or pool assertion near first-init; tests/sofa/test_chufu_init_budget_guard.py:4-6 pins conformance fixtures, asserts operator.json glob stays. Missing: diwan.Ledger.create source is not in the checkout, so the 1/1 default pool is unverified; `ls /source/.sofa/issues` and grep for sofa-qtejj6bf4rnsen2a/sofa-rishqutmfcvxpjmg returned nothing, so the two tracking items are absent at this revision. Tests were read, not run.",
       "step_runs": [
         "5655645f3013431690982d206381e48e",
         "b54018f9b249416f9b9ff80c58847a3b",
         "b577325eff0546079007b2c7cb653df6",
         "039a47ddd9f4431a896e5212825dbbf7",
-        "c5f15cd80db249fe90cd0952b3045bcc"
+        "c5f15cd80db249fe90cd0952b3045bcc",
+        "0fe97ba458014f4ea799f3061ea91eb9"
       ],
-      "last_step_run": "1898b6da694543e2acd12d1f7e9bb135",
+      "last_step_run": "a5453c52c0b94c3f9177a7f204c64392",
       "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
-      "next_step": "human-gate",
+      "next_step": "define-done",
       "dedupe": {
         "decision": "unique",
         "evidence": "Reporter claim contradicted at head. src/sofa/project_config.py:502 builds `limits = dict(soft_limit_usd=soft, hard_limit_usd=hard)` from the answered pair. :509 calls `Ledger.create(db, soft, hard)` inside `if not db.exists():` (:508). src/diwan/__init__.py:84-85 `create` converts `soft, hard = units(soft), units(hard)`; :106 `db.execute(\"INSERT INTO pool VALUES(?,?,1,NULL,NULL)\", (soft, hard))`. Fresh-init pool therefore carries answered limits, not 1/1. Introduced by commit 3aa39de \"chore: Size ledger and operator binding from limits\"; source tree at 0223d84 still holds it. Item metadata said diwan source absent; found at src/diwan/__init__.py, so the 1/1 premise is falsified, not merely unverified. Candidates checked, all rejected: sofa-dh4ktp5errzwjqdy (\"Size the ledger from operator budget binding at sofa init\") requests exactly the head behaviour `Ledger.create(db, soft, hard)` already gives, so item not same defect - item asserts a divergence that does not exist; sofa-co5m7v7pdqeqwmwv (add pool-assertion test on fresh init) is same area but asks for a test, not this reported divergence; sofa-qlepp77dop25ytjw (kill between Ledger.create and operator.json write) different failure mode - interrupted pair, not wrong pair; sofa-xinrwos4rj77w4xv (empty-answer prompt path) different path. No item reports first-init pool 1/1 while operator.json records answers. Search: search_issues keyword queries for \"first init pool 1/1 operator.json answered limits\" and \"diwan Ledger.create default pool 1 1\"; 8 matches each; plus deps (dh4ktp5, co5m7, qlepp, xinrw). The two ids the item names as trackers, sofa-qtejj6bf4rnsen2a and sofa-rishqutmfcvxpjmg, did not appear in search; metadata's own grep also found them absent. Unknowns: whether those two ids exist in a tracker state this search cannot see.",
@@ -158,34 +155,67 @@
         "sofa-bf901c0c1629d1a78e33ad3a5ac30246"
       ],
       "assessment": {
-        "basis": "Reporter claim falsified at head: src/sofa/project_config.py:509 passes answered pair to Ledger.create(db, soft, hard); src/diwan/__init__.py:105 INSERT INTO pool VALUES(?,?,1,...) with (soft, hard). git show 47a07b2 diff: `-Ledger.create(db, 1, 1)` replaced `+Ledger.create(db, soft, hard)`. Tracking items sofa-qtejj6bf4rnsen2a, sofa-rishqutmfcvxpjmg absent at checkout.",
+        "basis": "Reporter claim 1/1 pool falsified. project_config.py:500 limits=soft/hard pair, :505 Ledger.create(db, soft, hard), :512 same pair to operator.json. diwan/__init__.py:83 create(path,soft,hard), :97 INSERT INTO pool VALUES(?,?,1,NULL,NULL) with answered pair. git show 47a07b2: `-Ledger.create(db, 1, 1)` \u2192 `+Ledger.create(db, soft, hard)`. b450841 added limits, kept 1/1; window closed. operator answer binding: sofa-qtejj6bf4rnsen2a closed dup of sofa-rishqutmfcvxpjmg, that closed dup of sofa-co5m7v7pdqeqwmwv, tracker absent from checkout. Severity pair: wrong-result + rare path (fresh repo init, once per repo). Boundary rule applied: wrong-result never minor; critical needs both criteria, neither holds. Impact on spending authority wrong, one path. No change in item, so risk/cost/reversibility/priority not-applicable.",
         "change_risk": "not-applicable",
-        "cost_band": "not-applicable",
-        "disposition": "context-only",
+        "cost_band": "s",
+        "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "wrong-result",
-        "likelihood": "unknown",
+        "likelihood": "once",
         "measurement": "tests/sofa/test_first_init_pool_limits.py",
         "performance_only": false,
         "priority": "unknown",
-        "question": "Do tracker ids sofa-qtejj6bf4rnsen2a and sofa-rishqutmfcvxpjmg exist in a store this revision cannot see?",
+        "question": "",
         "reversibility": "not-applicable",
-        "rollback": "none",
+        "rollback": "none. No change dispatched, nothing to undo. Ledger.create signature (diwan/__init__.py:83) and pool schema unchanged; fresh-ledger guard project_config.py:503-508 unchanged.",
         "scope_changes_cost": false,
         "severity": "major",
         "source_trust": "reported-only",
-        "value": "none"
+        "value": "no change owned. Premise dead at head. Tracker items closed. Record only."
       },
       "decision": {
-        "id": "sofa-d3akmduv2cbbgktm",
-        "run": "1898b6da694543e2acd12d1f7e9bb135",
+        "id": "sofa-yxeshioe5j6zu2rq",
+        "run": "a5453c52c0b94c3f9177a7f204c64392",
         "owner": "vscode",
-        "question": "Do tracker ids sofa-qtejj6bf4rnsen2a and sofa-rishqutmfcvxpjmg exist in a store this revision cannot see?",
-        "deadline": "2026-12-20T08:47:28+00:00",
-        "state": "waiting",
+        "question": "Supply the missing classification evidence: Reporter claim 1/1 pool falsified. project_config.py:500 limits=soft/hard pair, :505 Ledger.create(db, soft, hard), :512 same pair to operator.json. diwan/__init__.py:83 create(path,soft,hard), :97 INSERT INTO pool VALUES(?,?,1,NULL,NULL) with answered pair. git show 47a07b2: `-Ledger.create(db, 1, 1)` \u2192 `+Ledger.create(db, soft, hard)`. b450841 added limits, kept 1/1; window closed. operator answer binding: sofa-qtejj6bf4rnsen2a closed dup of sofa-rishqutmfcvxpjmg, that closed dup of sofa-co5m7v7pdqeqwmwv, tracker absent from checkout. Severity pair: wrong-result + rare path (fresh repo init, once per repo). Boundary rule applied: wrong-result never minor; critical needs both criteria, neither holds. Impact on spending authority wrong, one path. No change in item, so risk/cost/reversibility/priority not-applicable.",
+        "deadline": "2026-12-20T09:31:31+00:00",
+        "state": "approved",
         "queue": "internal-defects",
-        "resume": "classify"
-      }
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Confirmed: both tracker ids exist (sofa-qtejj6bf4rnsen2a closed as a duplicate of sofa-rishqutmfcvxpjmg). Classify as assessed.",
+        "at": "2026-12-13T09:44:06.895892+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-d3akmduv2cbbgktm",
+          "run": "1898b6da694543e2acd12d1f7e9bb135",
+          "owner": "vscode",
+          "question": "Do tracker ids sofa-qtejj6bf4rnsen2a and sofa-rishqutmfcvxpjmg exist in a store this revision cannot see?",
+          "deadline": "2026-12-20T08:47:28+00:00",
+          "state": "approved",
+          "queue": "internal-defects",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Yes \u2014 both ids exist in the live store: sofa-qtejj6bf4rnsen2a is closed (duplicate of sofa-rishqutmfcvxpjmg) and sofa-rishqutmfcvxpjmg is closed (duplicate of sofa-co5m7v7pdqeqwmwv). The revision cannot see them because the tracker is not in the checkout.",
+          "at": "2026-12-13T09:00:08.465289+00:00"
+        },
+        {
+          "id": "sofa-yxeshioe5j6zu2rq",
+          "run": "a5453c52c0b94c3f9177a7f204c64392",
+          "owner": "vscode",
+          "question": "Supply the missing classification evidence: Reporter claim 1/1 pool falsified. project_config.py:500 limits=soft/hard pair, :505 Ledger.create(db, soft, hard), :512 same pair to operator.json. diwan/__init__.py:83 create(path,soft,hard), :97 INSERT INTO pool VALUES(?,?,1,NULL,NULL) with answered pair. git show 47a07b2: `-Ledger.create(db, 1, 1)` \u2192 `+Ledger.create(db, soft, hard)`. b450841 added limits, kept 1/1; window closed. operator answer binding: sofa-qtejj6bf4rnsen2a closed dup of sofa-rishqutmfcvxpjmg, that closed dup of sofa-co5m7v7pdqeqwmwv, tracker absent from checkout. Severity pair: wrong-result + rare path (fresh repo init, once per repo). Boundary rule applied: wrong-result never minor; critical needs both criteria, neither holds. Impact on spending authority wrong, one path. No change in item, so risk/cost/reversibility/priority not-applicable.",
+          "deadline": "2026-12-20T09:31:31+00:00",
+          "state": "approved",
+          "queue": "internal-defects",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Confirmed: both tracker ids exist (sofa-qtejj6bf4rnsen2a closed as a duplicate of sofa-rishqutmfcvxpjmg). Classify as assessed.",
+          "at": "2026-12-13T09:44:06.895892+00:00"
+        }
+      ],
+      "operator_answer": "Confirmed: both tracker ids exist (sofa-qtejj6bf4rnsen2a closed as a duplicate of sofa-rishqutmfcvxpjmg). Classify as assessed."
     }
-  }
+  },
+  "notes": "Sofa step interrupted: forced shutdown; attempt 1/3, held for inspection"
 }

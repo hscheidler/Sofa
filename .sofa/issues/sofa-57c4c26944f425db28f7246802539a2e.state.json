@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "sofa-57c4c26944f425db28f7246802539a2e",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-57c4c26944f425db28f7246802539a2e",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-13T15:27:28Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "15cdc88234c84d30b352631eb7539bed",
+      "parent": "sofa-wpcuu5jqxpql6ss5",
+      "base": "d3a818ef67f59faee14b57fc5400bdf3f7c350b3",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Class new capability, not defect. src/sofa/research.py:89-113 sandbox_command clearenv, HOME=/nonexistent, ro-binds tools bin/lib/lib64/libexec/include/share; PATH=tools/bin:/usr/bin:/bin. grep of research.py for TMPDIR/PYTHONPATH/python: zero hits (exit 1, empty output). No TMPDIR setenv, no python grant. check_sandbox runs sed/awk/git only, research.py:131. RESEARCH_STEPS excludes reproduce, research.py:21. config/process/process.sofa.yaml:322-325 checks call python -m ruff/mypy and PYTHONPATH=src unittest; :334 sandbox write_scope workspace-only; :344 grant tools workspace-fs,sandbox-shell. grep TMPDIR repo-wide: only src/sofa/opencode.py:161. /tmp absent here: ls -ld /tmp -> No such file or directory. python3 -c 'import yaml' -> ModuleNotFoundError. tools/lib/sofa/venvs/runtime/bin has python, python3, ruff, mypy; tools/lib already ro-bound, research.py:107, so no new bind needed. candidate_checks tmpfs /tmp exists for delivery path, candidate_checks.py:72-110. Impact=degraded, likelihood=always, severity=major: primary research workflow degraded, static-read fallback stands in, occurs every research step. Boundary: wrong-result/cosmetic never minor. Risk=medium: one component, no public API/wire change, coverage in tests/sofa/test_research.py plus test_runner.py:1342/1348/1382 patched. Reversibility=readily-reversible: revert patch, per-attempt tmp dir dies with snapshot TemporaryDirectory, research.py:203. Cost=m: 4 touchpoints (research.py, test_research.py, config comment, docs), tests extended not rewritten, no API change. Priority=normal: impact degraded raises, effort m lowers, risk medium lowers; balance lands normal, not high, because no workflow is blocked and item does not unblock high-impact work. Performance rule not applied: capability, not a speed claim, so no backlog override. Source trust confirmed-in-code: /tmp absence and missing python grant confirmed by check. Evidence strength confirmed-by-check: ls, grep, import probe ran. Disposition evidence-needed: intent clear, but rw-bind /tmp after trailing --remount-ro / and venv site-packages exposure under bwrap unverified; bwrap unstartable here (unshare failed No space left on device).",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "always",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Does rw-bind /tmp survive trailing --remount-ro / at research.py:128, and does tools/lib ro-bind expose venv site-packages? Requires bwrap run, not static read. Which research steps get python without PYTHONPATH: classifier steps only, or source-bearing steps too?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch to src/sofa/research.py, restore argv to clearenv-only, PATH=/usr/bin:/bin. Per-attempt tmp dir removed with snapshot TemporaryDirectory, research.py:203, so leftover writes vanish with snapshot. Consumers unaffected: tests/sofa/test_runner.py:1342,1348,1382 patch sandbox_command, unchanged argv keeps them green. Limits: no verified recovery for writes into tmp if bind survives remount; tmpfs size cap absent, bwrap 0.12.0 --size not found.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "enhancement"
+      },
+      "pool": "chufu",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/research.py:203 snapshot lifetime",
+          "check": "after inspect()/snapshot exits, stat the snapshot tmp dir; host /tmp untouched",
+          "expected": "per-attempt tmp dir removed with TemporaryDirectory; no file written to host /tmp",
+          "id": "C8-tmp-cleanup",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/research.py:29-37",
+          "check": "read inspect_source description",
+          "expected": "states python available, PYTHONPATH=/source/src when /source mounted, cwd /source, 10 s wall, stderr merged, exit code reported",
+          "id": "C11-description-updated",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-wpcuu5jqxpql6ss5",
+          "parent-child"
+        ],
+        [
+          "sofa-db6398de91ae310d381702fcc2850d4d",
+          "validates"
+        ],
+        [
+          "sofa-d67773b7aede2292799a73206febb52f",
+          "validates"
+        ],
+        [
+          "sofa-efa622c0844e96ac58d9767089844c72",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/research.py:29-37",
+        "src/sofa/research.py:204",
+        "src/sofa/research.py:244-260",
+        "tests/sofa/test_research.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "15cdc88234c84d30b352631eb7539bed",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "after inspect()/snapshot exits, stat the snapshot tmp dir; host /tmp untouched -> per-attempt tmp dir removed with TemporaryDirectory; no file written to host /tmp\nread inspect_source description -> states python available, PYTHONPATH=/source/src when /source mounted, cwd /source, 10 s wall, stderr merged, exit code reported",
+  "master_sha256": "80f6eac0550465a061b17f819d615daa48296f32abe8d9709c91bf824d6a6bf2"
+}

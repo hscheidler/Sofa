@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-13T12:58:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "8c34bc17f3da42659ae3190aded47a29",
+      "parent": "sofa-owfetryv5ezy3rbc",
+      "base": "61d8ccfac1180209d84c67dfd50bc4585ad02240",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/sofa/project.py:76-88 computes digest then conditionally store.update\nsrc/sofa/promote.py:281 hashes raw body, same latent mismatch\nsrc/ottoman/store.py:55-56 strips body on write\nsrc/ottoman/store.py:129-134 master write is atomic; create history event\ntests/sofa/test_project_file.py:35-48 pins digest of stored body\nsrc/sofa/alarm.py absent at HEAD; alarm path unverified",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "['git revert restores prior two-write idiom; existing records unaffected (no migration)', 'stored digest of past records stays valid because digest stays sha256 of stored body']",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "corrupt trusted record from interrupted create becomes impossible; no manual metadata repair"
+      },
+      "pool": "chufu",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_project_file.py::SingleWriteDigestTests::test_no_corrective_update_needed",
+          "check": "patch Store.update to raise; call file_issue with description 'Body text with a trailing newline\\n'",
+          "expected": "file_issue returns; no update call; stored metadata.sofa.source.entry_sha256 == sha256(stored description)",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_file.py::SingleWriteDigestTests::test_interrupted_create_keeps_matching_digest",
+          "check": "patch Store.issue to raise immediately after create returns; read persisted record from a fresh Store",
+          "expected": "persisted entry_sha256 == sha256(stored description); store history holds one 'created' event",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_followup.py::FollowupDigestTests::test_digest_is_of_stored_body",
+          "check": "file_followup equivalent with trailing-whitespace body",
+          "expected": "created record digest equals sha256(stored description)",
+          "id": "C3",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-owfetryv5ezy3rbc",
+          "discovered-from"
+        ],
+        [
+          "sofa-0d2af937eb1335a5257b060624b83a8c",
+          "validates"
+        ],
+        [
+          "sofa-8b526f0f96092d3cfcb5aea65bc5c7e8",
+          "validates"
+        ],
+        [
+          "sofa-ecd78ed983a562098bf82f6a579c72ac",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "8c34bc17f3da42659ae3190aded47a29",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "patch Store.update to raise; call file_issue with description 'Body text with a trailing newline\\n' -> file_issue returns; no update call; stored metadata.sofa.source.entry_sha256 == sha256(stored description)\npatch Store.issue to raise immediately after create returns; read persisted record from a fresh Store -> persisted entry_sha256 == sha256(stored description); store history holds one 'created' event\nfile_followup equivalent with trailing-whitespace body -> created record digest equals sha256(stored description)"
+}
