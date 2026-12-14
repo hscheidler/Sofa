@@ -30,3 +30,24 @@ class MergeConflictRegistrationGuard(unittest.TestCase):
                              set(STEP_KEYS["merge-conflict"]))
         for word in ("outcome", "resolved", "unresolvable", "edits", "reason"):
             self.assertIn(word, DELIVERY_CONTRACTS["merge-conflict"])
+
+    def test_the_merge_conflict_step_is_declared_and_dispatchable(self):
+        # A contract with no declared step is dead: `promote.merge` routes a conflict to a `merge-conflict`
+        # step, so unless the profile declares it every conflicted item strands with a cursor no step can
+        # claim. It must also be a model step, or the emitted step is never given a model to run.
+        from sofa.implement import VALIDATE_MODEL
+        from sofa.profile import ROOT, load_profile
+        p, _versions = load_profile(ROOT, "sofa")
+        proc, = [q for q in p["processes"] if q["name"] == "validate-and-merge"]
+        graph = [s.strip() for s in proc["graph"].split("->")]
+        self.assertIn("merge-conflict", graph)
+        self.assertIn("merge-conflict", p["steps"])
+        self.assertIn("merge-conflict", VALIDATE_MODEL)
+
+    def test_the_dispatcher_accepts_every_validate_cursor(self):
+        # `plan()` refuses a validate-and-merge cursor absent from VALIDATE_STEPS, while `promote.validate`
+        # routes exactly REVIEW/MERGE/CONFLICT. A cursor in one set but not the other strands the step with
+        # "unknown validation step" the moment the profile declares it, so the two must name the same steps.
+        from sofa.implement import VALIDATE_STEPS
+        from sofa.promote import CONFLICT, MERGE, REVIEW
+        self.assertEqual(VALIDATE_STEPS, {REVIEW, MERGE, CONFLICT})
