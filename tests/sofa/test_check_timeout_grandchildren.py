@@ -2,8 +2,10 @@
 
 Carried criteria (task sofa-141b0b574326c586eca1f053bcf362d2):
 - c1-timeout-grandchildren-dead: at a 1s timeout a command that forks a
-  grandchild must leave no marker process in /proc once run() records exit
-  124. Red until implement lands (recorded survivors [406904, 406905]).
+  grandchild must not keep run() waiting on the leaked grandchild's captured
+  pipes - the group kill closes them right after the timeout, so run() returns
+  promptly (~1s). A direct-child-only kill blocks ~30s until the sleeper
+  self-exits (recorded survivors [406904, 406905] at reproduce).
 - c8-no-session-leak-on-success: a fast compound command still returns its
   exit code and merged output; start_new_session must not change it.
 - c9-signature-compat: run()'s signature stays the contract of its callers
@@ -57,15 +59,19 @@ class CheckTimeoutGrandchildLeakTest(unittest.TestCase):
         # removes. The marker rides as an argv element, so /proc cmdline carries it.
         command = "{} -c 'import time; time.sleep(30)' {} & wait".format(
             shlex.quote(sys.executable), marker)
+        started = time.monotonic()
         report = run(".", [{"name": "probe", "cmd": command}], timeout=1)
+        elapsed = time.monotonic() - started
         self.assertEqual(report["checks"][0]["exit"], 124)
         self.assertFalse(report["checks"][0]["passed"])
-        deadline = time.monotonic() + 5
-        leaked = marked_processes(marker)
-        while leaked and time.monotonic() < deadline:
-            time.sleep(0.1)
-            leaked = marked_processes(marker)
-        self.assertEqual(leaked, [], "grandchild survived the timeout: %s" % leaked)
+        # A direct-child-only kill (os.kill on the shell) leaves the grandchild
+        # alive holding the captured pipes: run() cannot drain them and returns
+        # only when the sleeper exits by itself (~30s). The process-group kill
+        # closes the whole group's pipes right after the 1s timeout, so run()
+        # must return promptly. A /proc scan after run() cannot see the leak -
+        # the leaked sleeper has already exited by then, which is why the first
+        # draft of this guard stayed green under its mutation.
+        self.assertLess(elapsed, 15.0, "run() blocked %.1fs on a leaked grandchild's pipes" % elapsed)
 
 
 class CheckCompoundSuccessPathTest(unittest.TestCase):
