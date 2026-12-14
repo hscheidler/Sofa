@@ -83,6 +83,23 @@ class PendingStaleDropTests(unittest.TestCase):
         self.assertEqual([(p["case"], p["proof"]) for p in out],
                          [("tests.t.Guard.test_pass", "pass"), ("tests.t.Guard.test_weak", "weak")])
 
+    def test_a_pending_fail_with_another_detail_is_kept(self):
+        # C6. The drop matches only a fail whose detail says the mutation did not apply. A pending case that
+        # stayed green under its mutation is a real failed proof, not a stale one, and must stay in the
+        # recorded proofs so the reviewer can see the guard is not a sensor (src/sofa/implement.py:703-708).
+        w = worker()
+        w.p = unit_config()
+
+        def fake(tree, guard, unit):
+            return {"case": guard["case"], "proof": "fail",
+                    "detail": "the guard stayed green under the mutation"}
+        w.prove_guard = fake
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_green"}],
+                      "pending_guard_cases": ["test_green"]}}
+        out = w.prove_guards(".", m)
+        self.assertEqual([(p["case"], p["proof"]) for p in out],
+                         [("tests.t.Guard.test_green", "fail")])
+
 
 if __name__ == "__main__":
     unittest.main()
