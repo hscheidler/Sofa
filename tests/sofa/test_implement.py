@@ -205,6 +205,58 @@ class ProveGuardsTests(unittest.TestCase):
         self.assertEqual([p["case"] for p in out],
                          ["tests.t.Guard.test_applies", "tests.t.Guard.test_green"])
 
+    def test_prove_guards_resumes_after_carried_proof(self):
+        # An interrupted pass keeps every proof put before it: the retry skips the already carried
+        # case and re-proves at most the guard that was in flight (loss <= one guard).
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.git = lambda tree, *args: "c" * 40   # same head across the interrupted pass and its retry
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two", "tests.t.Guard.test_three"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            if g["case"].endswith("test_two") and len(calls) == 2:
+                raise InterruptedError("operator interruption mid-pass")
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        with self.assertRaises(InterruptedError):
+            w.prove_guards(".", m)
+        self.assertEqual(calls, ["tests.t.Guard.test_one", "tests.t.Guard.test_two"])
+        out = w.prove_guards(".", m)
+        # the carried proof for test_one is reused, not re-proved; test_two and test_three are proved
+        self.assertEqual(calls, ["tests.t.Guard.test_one", "tests.t.Guard.test_two",
+                                 "tests.t.Guard.test_two", "tests.t.Guard.test_three"])
+        self.assertEqual([p["case"] for p in out], cases)
+        self.assertEqual(calls.count("tests.t.Guard.test_two"), 2)   # loss bounded by one guard
+
+    def test_guard_proofs_keyed_by_head(self):
+        # The proof carry is keyed by the tree HEAD: same head carries the proofs, a new head
+        # discards them so every guard is proved again against the code it must fail.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        head = {"value": "a" * 40}
+        w.git = lambda tree, *args: head["value"]
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two", "tests.t.Guard.test_three"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        w.prove_guards(".", m)                    # head a: proves all three
+        self.assertEqual(calls, cases)
+        w.prove_guards(".", m)                    # same head: proofs carried, nothing re-proved
+        self.assertEqual(calls, cases)
+        head["value"] = "b" * 40
+        moved = w.prove_guards(".", m)            # new HEAD discards the carried proofs
+        self.assertEqual(calls, cases + cases)    # every guard re-proved
+        self.assertEqual([p["case"] for p in moved], cases)
+
 
 class StepTests(unittest.TestCase):
     def test_verdict_of_folds_model_spellings(self):
