@@ -1553,12 +1553,16 @@ class PlanningMeteringTests(unittest.TestCase):
 
 
 class ScopeCheckBundleGuard(unittest.TestCase):
-    """Protect-tests guards for the scope-check rebind. Each case fails for the wrong
-    change named in its guard entry: the enhancement scope-check step must bundle the
-    scope-check skill with its SKILL.md version (C2), classify must keep
-    classify-work-items (C2), and the enhancement out-of-scope gate route plus the
-    scope-check contract wording must stay byte-identical (C9). The C3 load-path
-    sensor is the existing tests.sofa.test_profile profile case."""
+    """Protect-tests guards for the scope-check rebind: four cases, one per guarded fact.
+    test_scope_check_step_bundles_the_scope_check_skill guards C2: the enhancement
+    scope-check step bundles the scope-check skill with its SKILL.md version.
+    test_classify_step_keeps_the_classify_work_items_skill guards C2: classify keeps
+    classify-work-items. test_the_sofa_profile_binds_the_scope_check_skill guards C3:
+    load_profile resolves exactly one scope-check/SKILL.md whose metadata name matches
+    the skill id; the pre-existing tests.sofa.test_profile profile case also fails
+    under the same C3 mutation and is left untouched.
+    test_scope_check_gate_route_and_contract_stay_unchanged guards C9: the enhancement
+    out-of-scope gate route and the scope-check contract wording stay byte-identical."""
 
     def test_scope_check_step_bundles_the_scope_check_skill(self):
         from sofa.profile import ROOT, load_profile, resource
@@ -1566,6 +1570,9 @@ class ScopeCheckBundleGuard(unittest.TestCase):
 
         p, versions = load_profile(name="sofa")
         self.assertEqual(p["steps"]["scope-check"]["skill"], "scope-check")
+        # The rebind keeps the step's inputs and cost band: config/process/process.sofa.yaml:140-141.
+        self.assertEqual(p["steps"]["scope-check"]["requires"], ["item", "item.problem"])
+        self.assertEqual(p["steps"]["scope-check"]["cost"], "s")
         bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
                                  lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
                                  process="enhancement", step="scope-check", gate_owner="owner")

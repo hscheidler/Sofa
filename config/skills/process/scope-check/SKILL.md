@@ -13,8 +13,9 @@ is not this step's job; the classify step owns those.
 
 - The item: its title, description and source.
 - `item.problem`: the problem statement the understand-problem step returned.
-- Project memory: what the project is for. A request that serves that purpose is
-  in scope.
+- The project's purpose, as the item text and `item.problem` state it. This step's
+  bundle carries no project memory, so the decision rests on those two inputs. A
+  request that serves the project's purpose is in scope.
 
 ## Decide
 
@@ -22,8 +23,10 @@ Return exactly:
 
 - `in_scope`: boolean.
 - `reason`: one short paragraph saying why the item is, or is not, in scope.
-- `evidence`: the item text, the problem statement, or the memory entry the
-  decision rests on.
+- `evidence`: the item text or the problem statement the decision rests on.
+
+No other key is returned. Severity, likelihood, change risk, cost band and
+priority belong to the classify step, not here.
 
 In scope: the work changes behaviour this project owns, or removes a defect from
 it. Out of scope: the work belongs to another project or product, or needs a
