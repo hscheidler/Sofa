@@ -160,8 +160,11 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     budget = settings["budget_classes"][band["budget_class"]]
     contract = ("Mode: category-only. Return work_class, disposition, evidence (nonempty text)."
                 if step == "separate-defects" else (DELIVERY_CONTRACTS if delivery else CONTRACTS)[step])
+    # dedupe compares wording and scope-check decides scope; neither assigns a class, rank or band, and neither
+    # gets the classification vocabulary, whose ratings their step contracts forbid.
+    unrated = ("dedupe", "scope-check")
     vocabulary = ([encode(p["classification"]["dispositions"])] if step == "separate-defects"
-                  else [] if step == "dedupe"  # Compares wording; it never assigns a class, rank or band.
+                  else [] if step in unrated
                   else [encode(p["classification"]), *vocab.values()])
     style = internal_style(step)
     prompt = "\n\n".join((pinned(skill), contract, *((style,) if style else ()),
