@@ -4,7 +4,9 @@ One answered soft/hard pair sizes the fresh ledger and records the operator
 binding, so the two cannot disagree: a ledger without its binding is refused
 before any write, the binding-without-ledger refusal keeps its reviewed text,
 the carried pair still reaches the prompts on a rerun, and a fresh init sizes
-the ledger from the answered amounts.
+the ledger from the answered amounts. The pair-guard cases below pin which
+refusal fires for each ledger/binding pair, so an over-broad edit to one
+branch cannot silence the other.
 """
 
 import json
