@@ -23,7 +23,7 @@ from .research import RESEARCH_STEPS, check_sandbox
 
 
 class Bindings(NamedTuple):
-    '''Named result of bindings(): approved profile, its files and config stamp.'''
+    '''Named result of bindings(): approved profile, files, config stamp; positions kept for [:5] callers.'''
 
     op: Any
     profile: Any
