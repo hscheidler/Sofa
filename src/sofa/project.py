@@ -292,8 +292,10 @@ def main():
             dashboard_module.serve(snapshot, state, port=args.port)
             return 0
         if args.action == "list":
+            # Read-only listing: initialize=False refuses a missing store instead of creating one,
+            # so `sofa list` cannot mutate a project it only reports on.
             project_store(repo, env, initialize=False)
-            for path in sorted((repo/'.sofa'/'issues').glob("*.md")):
+            for path in sorted((repo/".sofa"/"issues").glob("*.md")):
                 print(path.stem)
             return 0
         if args.action not in ("init", "import-chufu-todo"):
