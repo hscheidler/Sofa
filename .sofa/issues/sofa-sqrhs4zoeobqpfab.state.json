@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "id": "sofa-sqrhs4zoeobqpfab",
+  "rev": 30,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.define-done:4"
+  ],
+  "updated": "2026-12-13T19:34:58Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "3a952e40743b73e4360b4551c3ac9fcfc45171db",
+        "entry_sha256": "cdd68352a127b449d9fd6a68d2326b96114f5a6b8ce29f23e72ad40e5fd43268"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Requested behavior change: runner should execute each done-criterion's `check` command. Checked source: src/sofa/checks.py:1-8 docstring \u2014 runs profile `project_checks.<project>.commands` (ruff, mypy, unittest) only, \"never executes a command from a work item or a model\". config/skills/process/verify-done/SKILL.md:7-9 \u2014 verifier sees only \"project checks, each guard's mutation proof, and the bound cases\"; no criterion check commands. src/sofa/planning.py:58 \u2014 define-done schema `{id,kind,check,expected,artifact}`; :51 \"executable\" kind. src/sofa/delivery.py:189-197 \u2014 prove_guards mutation proofs only. Reporter's parked items (sofa-ae440a0050c, sofa-f16bd2a539d, sofa-d5bda8ca) unverified by me. Unknown: runner.py sandbox command dispatch not read; whether arbitrary git/log commands are runnable in the revision-bound sandbox.",
+      "step_runs": [
+        "b16376ddee274fa6a06d3a505c0ba4fd",
+        "4d2f604d66f14526957a4fedb6b2ae5d",
+        "91c8af2794bd44a2a99bbf9e2a812f0d",
+        "6924d3eef2a54efd9da3b025bcb59718",
+        "e28c6d27798b47bab63591de4b760f89",
+        "4159eb7360d84a209f0136d670ecb334",
+        "1d004594041a4581be17871d406a4126",
+        "00dd59f3eff84233a2c0e3a42772aa79"
+      ],
+      "last_step_run": "fe2d135740b34816bad4815481763910",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates reject on component and root problem. sofa-6soail7ayfjkvuuh and sofa-myis5k7mnyjmsu2v ask runner to execute guard mutation proofs (`{path,old,new}` apply, run case, revert); item asks execute each criterion's own `check` shell command. Different input field, different proof type, different verifier fix. src/sofa/checks.py:1-8 runs only profile commands, never work-item command \u2014 confirms item's gap, not shared with guard proofs. src/sofa/delivery.py:189 prove_guards handles mutations only. sofa-6soail7ayfjkvuuh is at most related (same execution channel, different mechanism). sofa-wpcuu5jqxpql6ss5 wants writable TMPDIR + interpreter in research sandbox; item wants revision-bound runner execution for verify-done, different step and component. sofa-k4nhlqzykaayiquv wants cited source bodies in step input; not command execution. sofa-gmpjdtdpiurs7bbv is a single artifact-pointer typo; item is runner capability. Searched 12 candidates by wording, then tracker query for \"runner executes done-criterion check command\".",
+        "compared": [
+          "sofa-3bm3y4vv4pjzwvv5",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-d774efsxreeleyef",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-myis5k7mnyjmsu2v",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wpcuu5jqxpql6ss5",
+          "sofa-z44uaorgrpg3vokw"
+        ]
+      },
+      "problem": "**Wanted:** runner executes each executable done-criterion's own `check` command, records command/exit/output, verify-done scores against that evidence.\n**Today:** verify-done receives only profile checks (ruff/mypy/unittest), guard mutation proofs, collected case inventory (implement.py:912-914; config/skills/process/verify-done/SKILL.md:11-12). No per-criterion execution exists: checks.py:5-8 \"never executes a command from a work item or a model\"; implement.py:11 repeats the invariant; implement.py:649-651 `run_checks` runs only profile commands; implement.py:682-690 `prove_guard` runs only the profile unit command.\n**Gap:** any executable criterion whose evidence is not the profile's three commands or a guard mutation is deterministically unverifiable. SKILL.md:50-53 makes that a failed round; implement.py:1210-1216 parks the item. Not an occasional failure \u2014 no code path can ever produce that evidence.\n\n**Evidence**\n- define-done permits exactly such checks: \"a test, a build warning, a static analyzer diagnostic, a command with its exit status, or a diff property\" (config/skills/process/define-done/SKILL.md:36-40). Contract promises evidence runner cannot produce.\n- planning.py:292-295 and runner.py:259-260 validate `check` as free text, no runnability rule.\n- In-tree workaround: tests/sofa/test_report_regression_guard.py:24-38 wraps a criterion's own command in a unittest case, comment \"C-report-regression, leg 1: the criterion's declared check command\". Operators must smuggle shell checks into the suite because runner will not run them.\n- Reporter's three parks (sofa-ae440a0050c, sofa-f16bd2a539d, sofa-d5bda8ca) unchecked: no item state reachable in checkout. Mechanism is source-confirmed regardless; the individual park instances are reporter-only.\n\n**Scenario class and path**\nAll criteria on the verify-done evidence path, both delivery channels:\n- implement.py check-build -> verify-done (implement.py:978-990, :1104-1121).\n- Delivery channel delivery.py:572 `prove_guards` then verifier (delivery.py:530-560).\n- Subclasses: arbitrary shell command (git status/log/wc/grep), diff property, run at named base revision (C9), checklist-kind criterion with a prose check.\n- Also starves adversarial-review, which gets only guard proofs and inventory (implement.py:435-437).\n- Stop at shell-command checks; diff-property and named-revision classes are same family but separate evidence sources.\n\n**Full or partial fix**\nPartial. Requested edit closes runnable shell-command criteria only. Leaves:\n- named-revision criteria (C9): executing the criterion command does not make an older commit addressable; existing prompt already substitutes recorded baseline (implement.py:409-415).\n- diff-property checks that are not a command.\n- criteria whose check is prose; request says \"report plainly\", undefined between park and rework.\n- trust policy: executing model/work-item-authored shell reverses stated invariant implement.py:11; needs deliberate decision, not a side effect.\n\n**Deciding questions (Ask a Human)**\n1. Trust boundary: run criterion commands in delivery worktree with project-check env (`subprocess.run(..., shell=True, cwd=tree)`, checks.py:66-69) or separate bwrap sandbox (research.py:89-129, read-only /source, no network)? Decides safety and whether a writable TMPDIR exists.\n2. Verdict authority: runner computes pass from exit status (like check_verification overriding labels, delivery.py:174-185) or passes command/exit/output as evidence the verifier judges? Decides whether nonzero exit can still be \"pass with explanation\".\n3. Non-runnable check: park as unverifiable infrastructure gap, or route back to define-done as a criterion defect? Request says reserve unverifiable for runner-unproducible evidence but does not say where a prose check goes.\n4. C9 named revision: treat as covered (recorded baseline is the answer) or require runner to stand up the named revision? Decides whether C9 is in this item.\n\n**Coverage**\nRead: checks.py 1-130; implement.py 1-40, 360-450, 640-700, 900-1000, 1104-1122, 1180-1235; delivery.py 150-260, 530-600; planning.py 1-120, 279-320, 400-415; research.py 1-40, 85-140, 240-270; runner.py 250-300; verify-done/define-done/protect-tests SKILL.md; tests/sofa/test_report_regression_guard.py. No item state for parked ids; no tracker query; runner.py sandbox dispatch for delivery not fully read.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Asked capability in milestone. requirements.md:197: each done criterion is its own sensor. process-definition.md:99,127: verify-done emits one signal per criterion and `unverifiable` names the check that could not run. Gap real: no runner path executes a criterion `check`. Not in Deferred list (scope note). Security rule requirements.md:505 (`repo config cannot define commands; commands come only from operator config`) conflicts with runner running criterion text, but that is a design/trust-boundary trade-off, not a scope exclusion."
+      },
+      "design": "CHOSEN: add one runner capability, not a new verdict rule.\n- checks.py: new `run_criteria(tree, criteria, *, timeout, budget, execute=_subprocess)`. Only `kind == \"executable\"`.\n- Reuse `_subprocess` (checks.py:63-67): cwd=tree, shell=True, captured stdout+stderr, scrubbed env (drop SOFA_FORGE_TOKEN, ledger/gateway vars, operator HOME).\n- One record per criterion: `{id, command, exit, output, truncated, status, reason}`. `status` is `executed` (process reached an exit code) or `not-run` (empty/prose check, timeout exit 124, OSError, budget exhausted) with `reason` naming what is missing.\n- Output capped 16384 bytes at a line boundary (same bound as research.py:23 CAP). Per-criterion timeout plus total wall budget; over-budget remainder gets `not-run: budget-exhausted`, recorded not skipped.\n- Order: after configured checks and guard proofs, before the verify-done model turn.\n- implement.py check-build success branch: after `impl[\"guard_proofs\"] = self.prove_guards(...)`, set `impl[\"criterion_checks\"] = run_criteria(tree, m[\"done_criteria\"], ...)`.\n- implement.py verify-done context branch (checks/guards/baseline block): add `ctx[\"criterion_checks\"] = impl.get(\"criterion_checks\", [])`.\n- delivery.py: after `d[\"proofs\"] = prove_guards(...)` set `d[\"criterion_checks\"]`, and build the verify-done context through one small helper `verification_context(d)` so the key is testable without the whole delivery state machine.\n- Verdict authority stays with the verifier: `check_verification` (delivery.py:173-182) still reads `{id,verdict,evidence}`; runner supplies evidence, never overwrites pass|fail|unverifiable.\n- Prompts: verify-done contract (delivery.py:38-41 DELIVERY_CONTRACTS, implement.py:397-414 prompt) states the executed per-criterion command/exit/output is supplied and that `unverifiable` must quote the `not-run` reason; an `executed` record forbids `unverifiable`.\n- Docs: config/skills/process/verify-done/SKILL.md:5-13 and :47-56 name per-criterion execution; config/skills/process/define-done/SKILL.md:36-40 says an executable check must be a shell command the worktree can run.\n- Amend invariant docstrings that now lie: checks.py:5, implement.py:11.\n\nREJECTED ALTERNATIVES\n- Operator allow-list of commands (baseline.py): criteria use arbitrary git/grep/wc; enumerating recreates the gap.\n- Declarative typed checks: does not close arbitrary shell checks; larger contract change.\n- Research bwrap sandbox: read-only, stripped state, cannot express `git status -- .sofa`.\n- Runner computes pass from exit status: `git status | wc -l` exits 0 while printing 3; expected value is text.\n- New module: checks.py is the existing command executor; consistency over novelty.\n\nBOUNDARIES (unchanged behaviour)\n- Profile checks unchanged: `run` and its three commands stay as pinned by tests/sofa/test_process_check_commands_guard.py:17-31.\n- `check_verification` schema and routing unchanged; `criteria()` (planning.py:289-297) keeps `{id,kind,check,expected,artifact}`.\n- Guard mutation proofs unchanged; checklist criteria take the existing path.\n- A criterion that names a unittest case still verifies through inventory + full suite.\n\nTRUST BOUNDARY (accepted, carries the human gate)\n- `check` text is model-authored (planning.py:292-295, runner.py:259-260); it is now executed in the disposable task worktree, not the operator checkout. This reverses the invariant asserted at checks.py:5 and implement.py:11 and the operator-config-only rule the assessment cites at docs/design/requirements.md:505.\n- Mitigation: fixed cwd, scrubbed env, timeout, output cap, no interpolation (command is one string).\n- Residual: no network deny in the task worktree, so a criterion can exfiltrate; same trust as implementer edits. Rollback: revert commit; worktree disposable.\n\nDEFERRED (recorded, not silently dropped)\n- Criteria naming an older base commit (C9): existing recorded-baseline substitution stays (implement.py:409-415).\n- Diff-property and checklist criteria: unchanged evidence path.\n- A prose `kind: executable` check is a criterion defect, not hidden: `not-run` with reason, then the existing unverifiable\u2192implement routing applies; it is not silently passed.\n\nKEY EVIDENCE\n- Gap: checks.py:5 \"never executes a command from a work item or a model\"; checks.py:69 `run` takes only profile commands; `grep -r criterion_checks src` empty; `grep -rn run_criteria src` empty.\n- Verifier sees no per-criterion execution: config/skills/process/verify-done/SKILL.md:8-11 \"the runner ran the project checks, each guard's mutation proof, and the bound cases\"; :51 a check the runner did not execute is unverifiable.\n- Requirement: docs/design/requirements.md:195 \"Each criterion is a sensor of its own.\"; docs/design/process-definition.md:127 unverifiable names the check that could not run and why.\n- Two channels: implement.py:909-916 verify-done ctx (checks/guards/baseline) and delivery.py:572,592 (proofs then context.update(checks=..., guards=...)).\n- In-tree workaround proving operator need: tests/sofa/test_report_regression_guard.py:24-39 wraps a criterion's own command in a unittest case.",
+      "assessment": {
+        "basis": "Gap confirmed. checks.py:1-8: 'never executes a command from a work item'. checks.py:53-57 runs profile commands only. delivery.py:189-217 prove_guards: mutation proofs only. implement.py:649-651 run_checks: profile commands only. define-done SKILL.md:36-40 allows command+exit-status checks. Workaround exists: test_report_regression_guard.py:24-38 smuggles check via unittest case. Three reporter parks unverified: sofa-ae440a0050c, sofa-f16bd2a539d, sofa-d5bda8ca reported-only. Severity major: primary verify path degraded, workaround exists, regular frequency (3 parks/hour, two channels implement.py+delivery.py). Critical rejected: no data corruption, workaround holds. Risk high: wire-format field criterion_checks added, several components touched (checks.py, implement.py:909-914, delivery.py:578-580), new behavior coverage thin. Boundary rule: public contract change + thin coverage -> high; readily-reversible patch never reduces it. Cost l: several components, new tests, API-compatible record field. Priority high: impact first \u2014 primary verification workflow degraded; effort l lowers; risk high lowers; balance keeps high (unblocks parked items). Performance backlog override not applied: capability, new evidence channel, performance_only false. Runner evidence empty: measurement null.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "high",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch commit. Task worktree disposable (git worktree add/remove pattern delivery.py:189-217). criterion_checks records die with commit. No migration, no consumer data. Evidence: delivery.py worktree lifecycle; design trust-boundary block. Residual: none observed.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Runner executes each executable criterion's check command. verify-done scores from executed evidence. Unverifiable reserved for genuinely unproducible checks."
+      },
+      "research_carry": "- `read_memory` -> \n- `cd /source && sed -n '1,140p' src/sofa/checks.py` -> \"\"\"Revision-bound project checks: run the profile's `project_checks.<project>.commands` in a candidate worktree and judge the result \u2014 the evidence the local merge metric needs. Chufu's Catch2 path stays in candidate_checks; this runs any project's declared commands (for Sofa: ruff, mypy, the unittest suite) and reads their output. It never executes a command from a work item or a model. \"\"\" impor\n- `cd /source && sed -n '1,40p' src/sofa/implement.py && echo ===BUILD=== && sed -n '930,1010p' src/sofa/implement.py && echo ===CTX=== && sed -n '890,930p' src/sofa/implement.py && echo ===PR=== && sed -n '1240,1290p' src/sofa/implement.py` -> \"\"\"Run one implementation step (Requirements \u00a71f) for a project-owned task. One transition per worker, like the planning steps: the controller claims a task from ``ready-for-implementation`` (its ``sofa:next-<step>`` cursor label), this module runs the step and records the new cursor and releases the claim. Model steps are one plain JSON turn against the operator-owned gateway, metered and reserve\n- `cd /source && sed -n '150,240p' src/sofa/delivery.py && echo ===CH=== && sed -n '520,600p' src/sofa/delivery.py && echo ===VERIFY=== && sed -n '20,60p' src/sofa/delivery.py` -> import tempfile with tempfile.TemporaryDirectory(dir=tree.parent) as tmp: env = {**os.environ, \"GIT_INDEX_FILE\": str(Path(tmp) / \"index\")} def index(*args): return subprocess.check_output([\"git\", \"-C\", tree, *args], env=env, text=True).strip() index(\"read-tree\", head) for path, (mode, blob) in updates.items(): index(\"update-index\", \"--add\", \"--cacheinfo\", mode, blob, path) snapshot = index(\"write-",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_criterion_checks.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_criterion_checks.DocInvariantTests.test_no_doc_denies_criterion_execution",
+          "expected": "no source contains 'never executes a command from a work item' (src/sofa/checks.py) or 'Nothing here runs a command named by a work item' (src/sofa/implement.py); config/skills/process/verify-done/SKILL.md contains 'criterion_checks'",
+          "id": "C1-docstrings-and-skill",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/checks.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_criterion_checks.ExecutionTests.test_executable_check_runs_in_tree_and_records",
+          "expected": "run_criteria returns one record with status=executed, exit=0, output containing the marker the command printed, and command equal to the declared check; pre-change the test is absent (AttributeError: no run_criteria)",
+          "id": "C2-executes-check",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/checks.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason",
+          "expected": "an empty or prose check yields status=not-run with a nonempty reason naming the missing shell command; the injected executor is called zero times; never status=executed",
+          "id": "C3-prose-is-not-run",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/checks.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
+          "expected": "TimeoutExpired and OSError each yield status=not-run with a reason naming timeout/error (timeout exit recorded as 124); neither is recorded as pass or fail",
+          "id": "C4-timeout-and-oserror-not-run",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/checks.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_criterion_checks.ExecutionTests.test_output_capped_at_line_boundary",
+          "expected": "a 20000-byte output yields len(output)<=16384, truncated=True, and the output ends on a complete line (no partial last line)",
+          "id": "C5-output-capped",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/checks.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_criterion_checks.ExecutionTests.test_budget_exhaustion_records_not_run_for_remaining",
+          "expected": "with a spent wall budget, every remaining criterion gets status=not-run and reason containing 'budget'; no criterion is silently omitted (record count equals criterion count)",
+          "id": "C6-budget-exhaustion-recorded",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_criterion_checks.WiringTests.test_verify_done_context_carries_criterion_checks",
+          "expected": "implement.context(..., 'verify-done') returns ctx['criterion_checks'] equal to metadata impl.criterion_checks; pre-change red with KeyError",
+          "id": "C7-verify-done-context",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_criterion_checks.WiringTests.test_verification_context_carries_criterion_checks",
+          "expected": "delivery.verification_context(d) includes criterion_checks from d alongside checks and guards; pre-change red (ImportError: no verification_context)",
+          "id": "C8-delivery-context",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_criterion_checks.CheckBuildTests.test_check_build_records_criterion_checks_end_to_end",
+          "expected": "a worker task whose executable criterion check is `echo ok` ends check-build with impl.criterion_checks[0].status==executed and exit==0, so the later verify-done turn sees executed evidence for that id; 'Runner executed no <id> command' cannot occur for it",
+          "id": "C9-end-state-no-unexecuted-runnable-check",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_process_check_commands_guard.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_process_check_commands_guard tests.sofa.test_checks",
+          "expected": "existing guard pins lint/types/full-unfiltered-unit commands unchanged and all run() parsing tests stay green (regression guard; state before change not observed here, see gaps)",
+          "id": "C10-profile-checks-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py",
+          "check": "TMPDIR=<writable-tmp> PYTHONPATH=src python3 -m unittest tests.sofa.test_delivery",
+          "expected": "check_verification still accepts {id,verdict,evidence} rows, refuses a missing/duplicate criterion, and knows nothing of criterion_checks (regression guard; state before change not observed here, see gaps)",
+          "id": "C11-verdict-schema-unchanged",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C2-executes-check",
+            "C3-prose-is-not-run",
+            "C4-timeout-and-oserror-not-run",
+            "C5-output-capped",
+            "C6-budget-exhaustion-recorded",
+            "C10-profile-checks-unchanged"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/checks.py add run_criteria(tree, criteria, *, timeout, budget, execute=_subprocess). Only kind==executable. One record per criterion {id,command,exit,output,truncated,status,reason}. status executed when process reached exit; not-run on empty/prose check, TimeoutExpired (exit 124), OSError, or spent wall budget, with nonempty reason. Output capped 16384 bytes at line boundary. Reuse _subprocess (src/sofa/checks.py:63-67). Add tests to tests/sofa/test_criterion_checks.py: ExecutionTests.test_executable_check_runs_in_tree_and_records, test_prose_or_empty_check_is_not_run_with_reason, test_timeout_and_oserror_are_not_run, test_output_capped_at_line_boundary, test_budget_exhaustion_records_not_run_for_remaining. Keep run() and its three-command parsing untouched.",
+          "key": "t1-run-criteria",
+          "title": "Execute executable done-criteria checks and record status",
+          "touchpoints": [
+            "src/sofa/checks.py",
+            "tests/sofa/test_criterion_checks.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C1-docstrings-and-skill",
+            "C7-verify-done-context",
+            "C8-delivery-context",
+            "C9-end-state-no-unexecuted-runnable-check",
+            "C11-verdict-schema-unchanged"
+          ],
+          "depends_on": [
+            "t1-run-criteria"
+          ],
+          "description": "implement.py: after impl['guard_proofs']=self.prove_guards(...) (src/sofa/implement.py:978) set impl['criterion_checks']=run_criteria(tree, m['done_criteria'], ...); in context() verify-done branch (src/sofa/implement.py:908-914) add ctx['criterion_checks']=impl.get('criterion_checks',[]). delivery.py: add verification_context(d) returning checks/guards/baseline/criterion_checks; set d['criterion_checks'] after d['proofs']=prove_guards (src/sofa/delivery.py:572); use helper in verify-done context update (src/sofa/delivery.py:592). Do not change check_verification (src/sofa/delivery.py:173-182). Prompts: DELIVERY_CONTRACTS verify-done (src/sofa/delivery.py:38-41) and implement.py verify-done prompt (src/sofa/implement.py:397-415) state executed command/exit/output supplied; unverifiable must quote not-run reason; executed record forbids unverifiable. Amend docstrings src/sofa/checks.py:5 and src/sofa/implement.py:11. config/skills/process/verify-done/SKILL.md:7-13,:47-56 name per-criterion execution and criterion_checks; config/skills/process/define-done/SKILL.md:36-40 require runnable shell command. Add tests: DocInvariantTests.test_no_doc_denies_criterion_execution, WiringTests.test_verify_done_context_carries_criterion_checks, WiringTests.test_verification_context_carries_criterion_checks, CheckBuildTests.test_check_build_records_criterion_checks_end_to_end (criterion check `echo ok` yields impl.criterion_checks[0].status==executed, exit==0). Keep tests/sofa/test_delivery.py green.",
+          "key": "t2-wire-and-docs",
+          "title": "Wire criterion_checks into both verify-done channels and align docs",
+          "touchpoints": [
+            "src/sofa/implement.py",
+            "src/sofa/delivery.py",
+            "src/sofa/checks.py",
+            "config/skills/process/verify-done/SKILL.md",
+            "config/skills/process/define-done/SKILL.md",
+            "tests/sofa/test_criterion_checks.py",
+            "tests/sofa/test_delivery.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-c0465ca47568594345d8f5f8493c79b3",
+        "sofa-3989c70a43b07fbf9cc53c1a40b39eae"
+      ]
+    }
+  },
+  "master_sha256": "cea9942921e7501519625a3294e06cdd4eb3a8473b8b01df7d5fcf64239c53f7",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged"
+}

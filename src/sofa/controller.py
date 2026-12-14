@@ -33,10 +33,12 @@ from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, pr
 PREFIX = "sofa:step:"
 HOLD = "sofa:needs-inspection"
 MAX_ATTEMPTS = 3
-MAX_DEFERRALS = 6
-# The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes before the
-# deferral cap, so a lingering request (bounded by the route's request_timeout) clears well inside it.
+# The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
+# lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
+# How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
+# launch path reconciles once; a runtime requeue or crash can drift them again).
+CURSOR_RECONCILE_SECONDS = 120
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
 SHUTDOWN_IN_PROGRESS = "shutdown in progress"
@@ -338,6 +340,10 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
         run = db.execute(query+" AND item=?", (active[0],)).fetchone() if active else db.execute(query).fetchone()
         paused, = db.execute("SELECT paused FROM pool").fetchone()
         held = db.execute("SELECT key FROM holds LIMIT 1").fetchone()
+        # A reserved run that settled every request is not the one holding the pool: its refusal was
+        # pre-inference, so its transcript can defer it. Only a run with a request still pending owns the pause.
+        run_pending = bool(run and db.execute("SELECT 1 FROM requests WHERE run=? AND state='pending'",
+                                              (run["id"],)).fetchone())
     if run:
         pin = json.loads(run["pin"])
         iid, name = run["item"], pin.get("process", "")+"."+pin["step"]
@@ -368,12 +374,14 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     else:
         return
     unavailable = run["report"] if run and (run["report"] or "").startswith(MODEL_UNAVAILABLE) else None
-    if unavailable is None and run is None and step_log:
-        # The worker was refused before it reserved anything (the delivery worker's `admit` refuses a paused
-        # pool), so the run a deferral would be recorded on never existed. The pause that caused it is usually
-        # already cleared by the time the controller recovers it, so read the step transcript instead: a
+    if unavailable is None and not run_pending and step_log:
+        # The worker was refused before inference: either before it reserved anything (the delivery worker's
+        # `admit` refuses a paused pool, so no run exists) or after it reserved and settled its earlier requests,
+        # when the pool was paused under it by another run's unreconciled request. The pause that caused it is
+        # usually already cleared by the time the controller recovers it, so read the step transcript instead: a
         # transient pre-inference refusal is a deferral, not a step failure, and must not charge a retry — one
-        # paused pool otherwise cascaded into holds across every other in-flight step.
+        # paused pool otherwise cascaded into holds across every other in-flight step. A run with a request still
+        # pending IS the unreconciled one, so it keeps the failure path instead.
         from .failure import classify, read_worker_error
         refusal = read_worker_error(step_log)
         if refusal and classify(refusal) == "transient":
@@ -398,22 +406,24 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     remember_research(repo, row, run)
     if row["status"] == "in_progress" and row.get("assignee") == ACTOR:
         if blocker and not forced:
-            # A transient refusal does not consume a corrective attempt, but it is bounded: a request that
-            # repeatedly trips a limit (for example a token-per-minute cap scaled by the request's own size)
-            # is held for inspection instead of retrying for ever.
+            # A transient refusal does not consume a corrective attempt, and it does not hold the item either.
+            # A deferral is the provider or gateway being unavailable — a rate-limit on the shared key, a
+            # routing 404, an upstream 5xx, a credit reset, or a lingering unreconciled request: nothing was
+            # generated, the item is not at fault, the model backoff paces the retry, and the unavailable model
+            # is surfaced on the controller status. Holding the item for a provider outage blamed healthy items
+            # for something they did not do; the item keeps its place in the queue. A refusal that IS the item's
+            # fault (a reservation or model-cap breach) takes the failure path below instead, where MAX_ATTEMPTS
+            # bounds it.
             prefix = f"sofa:deferred:{name}:"
             previous = [l for l in row.get("labels", []) if l.startswith(prefix)]
             match = re.search(r"(\d+)$", previous[0]) if previous else None
             count = (int(match[1]) if match else 0) + 1
-            add = [HOLD] if count >= MAX_DEFERRALS else [prefix + str(count)]
-            outcome = (f"held after {count} deferrals" if count >= MAX_DEFERRALS
-                       else f"deferred {count}/{MAX_DEFERRALS}")
-            note = f"Planning paused: {blocker}; {outcome}; no retry charged"
+            note = f"Planning paused: {blocker}; deferred {count}; no retry charged"
             current = row.get("notes") or ""
             _store(repo).update(iid, guard={"assignee": ACTOR, "status": "in_progress"},
                                 set={"assignee": None, "status": "open",
                                      "notes": (current + "\n" + note).strip("\n") if current else note},
-                                remove=previous, add=add)
+                                remove=previous, add=[prefix + str(count)])
         else:
             failed_issue(repo, env, row, name, reason, forced=forced)
     elif (not active and row["status"] == "open" and not row.get("assignee") and HOLD in row.get("labels", [])
@@ -616,6 +626,9 @@ class Controller:
         self.poll_at = 0
         self.last_blocker = None
         self.awake_at = 0
+        # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
+        # step with the recorded next_step again, so also reconcile on a slow timer during the run.
+        self.cursor_at = 0
         self.awake = []
         self.force = False
         # The listener is served from a second thread (see serve()): a long advance() must not make a
@@ -688,9 +701,9 @@ class Controller:
             # window. It does not fail the item or pause the whole controller.
             if info.get("model"):
                 self.defer_model(info["model"], failure)
-            else:
-                self.error = failure
-                activity("controller.paused", error=failure, active=info)
+            # A model-less step (e.g. the forge merge, deferred by a momentarily busy forge) has no model to
+            # defer; it retries on the next claim. The generic step.deferred activity below records it. Do not
+            # latch the controller unhealthy for it -- doing so paused dispatch for two minutes on a busy forge.
         if planner:
             record(Path(info["step_log"]), outcome, reason=failure)
         activity(outcome, **info, reason=failure)
@@ -784,6 +797,20 @@ class Controller:
             if spent:
                 with self.lock:
                     self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
+
+    def maybe_reconcile_cursors(self):
+        """Self-heal delivery cursor drift on a slow timer.
+
+        Launch reconciles once, but a runtime operator requeue or a crash can leave a label missing or
+        disagreeing with the recorded next_step again; the controller then claims the wrong step and the worker
+        refuses it as a lost claim until the item is held. The scan reads every open item, so pace it rather than
+        run on the 2 s tick."""
+        now = time.monotonic()
+        if now < self.cursor_at:
+            return
+        self.cursor_at = now + CURSOR_RECONCILE_SECONDS
+        if reconcile_cursors(self.repo, self.env, self.steps):
+            activity("cursors.reconciled", reason="cursor labels realigned with recorded next_step")
 
     def ledger_gate(self):
         """A paused (or otherwise blocked) ledger is a normal "stop dispatching" state, not a controller fault:
@@ -901,6 +928,7 @@ class Controller:
             return
         self.budget_blocked = False
         self.reconcile_budget(remaining)
+        self.maybe_reconcile_cursors()
         from .research import CLASSIFIERS as CLASSIFIERS_SET
         delivery_cap = self.max_workers
         for name, spec in self.ordered_steps():
