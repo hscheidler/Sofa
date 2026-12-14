@@ -1,16 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-laip7hjwm4kkoin2",
-  "rev": 153,
+  "rev": 163,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
-    "sofa:step-pending",
-    "sofa:waiting"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-13T07:40:11Z",
+  "updated": "2026-12-13T12:17:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -29,18 +28,21 @@
         "attribution": "pre-existing-unrelated"
       },
       "work_class": "defect",
-      "disposition": "clarification-needed",
+      "disposition": "assessed",
       "evidence": "Checked checkout at revision dc2735b35ff0cce932129b5cd269b56c0ce3b907.\n- `_read_only` absent whole repo, grep exit 1. Item names it as PR63 new code.\n- PR63 branch absent checkout, `git diff origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6` exit 128 bad revision.\n- `_ledger` idiom present, src/sofa/report.py:101, `Path(path).as_uri() + '?mode=ro', uri=True` after `is_file()` guard.\n- `build()` passes ledger_path to `_ledger`, src/sofa/report.py:156.\n- pathlib.as_uri raises ValueError on relative paths, stdlib contract. Reporter's own claim.\n- tests/sofa/test_report.py:52 passes absolute `Path(tmp)/'ledger.db'`. No relative case there.\n- tests/sofa/test_dashboard.py:59 shows `build(store, Path('ledger.jsonl'), ...)` relative path, read via grep, not run. Contradicts reporter's 'all callers absolute' claim.\nMissing checks: run the test_dashboard.py:59 build case to see ValueError fires, inspect PR63 branch diff for `_read_only` opener, confirm whether that example executes or sits in docstring.",
       "step_runs": [
         "84a456cc713b4aa9b5ec29cda37f46be",
         "8e87f25953a64dd8832836ae6c3bf160",
         "1de08ea9394a4cce9fff98dae6e50e09",
         "442611f23319480986d2dcc45347754d",
-        "707465c927344ce78df1f0f0c78187b0"
+        "707465c927344ce78df1f0f0c78187b0",
+        "591fc6d719084187b7c467c962e99fe0",
+        "b79f13833af4462a8f809713b56db462",
+        "d65c182867af44db8363f7bd43e95a90"
       ],
-      "last_step_run": "549117d3735c4838afec9dafcd97eff2",
+      "last_step_run": "b30b9fedd5474d98a54d9e7c68039650",
       "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
-      "next_step": "human-gate",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate same work. Closest sofa-wrtn4bvemhq7qhqx: same file/opener, different root problem \u2014 missing/foreign `runs` table vs relative-path `as_uri()` ValueError; fix one, other persists. Link: related.\nOther candidates: project_config.py init/ledger issues (sofa-pprwloesqpgrnyce, sofa-qtejj6bf4rnsen2a, sofa-rishqutmfcvxpjmg, sofa-qlepp77dop25ytjw, sofa-co5m7v7pdqeqwmwv), test-inventory loader failures (sofa-smxm3movxa5cghvl, sofa-cuam2cb7r2zmde42, sofa-gppu2gfcykrpraj3, sofa-nmy7jrgkh7lmu6kq), dashboard design task sofa-qr4wly2ib2sjzw63 \u2014 different components/defects.\nItem's own code claim unverified: `_read_only` absent at dc2735b, grep exit 1; only inline `Path(path).as_uri()` in `_ledger` at src/sofa/report.py:101.\nPR63 branch absent checkout: `git branch -a` shows only `(no branch)`; HEAD dc2735b.\nPre-existing half is real in source: src/sofa/report.py:101 `sqlite3.connect(path.as_uri() + \"?mode=ro\", uri=True)` after is_file guard; build() passes ledger_path, src/sofa/report.py:156.\nOther as_uri call sites with same shape: src/sofa/backup.py:146,213; src/sofa/controller.py:438; src/sofa/project_planner.py:184; src/sofa/project_gc.py:78. Counterexample that resolves first: src/sofa/experiment.py:123, src/diwan/__init__.py:610.\nNo relative-ledger test: tests/sofa/test_report.py uses `Path(tmp)/\"ledger.db\"`; tests/sofa/test_dashboard.py `_build` passes relative `Path(\"ledger.jsonl\")` but file absent, so is_file guard returns before as_uri \u2014 no ValueError.\npathlib.as_uri ValueError-on-relative is stdlib contract; not executed this step.",
@@ -156,24 +158,25 @@
         "sofa-5da9a0210dff4adecad4ef77410e523e"
       ],
       "assessment": {
-        "basis": "src/sofa/report.py:101 confirmed, as_uri after is_file guard. report.py:156 build() passes ledger_path to _ledger. report.py:97-108 opener, one component. _read_only/recent_runs absent checkout, grep exit 1. PR63 branch absent, git diff exit 128. Repro metadata: ValueError fired, status reproduced. Latent, callers pass absolute paths. Boundary rule: broken secondary path rare -> minor. No public wire format change, patch reverts, no migration -> medium risk, readily reversible. Band m: two opener touchpoints plus new test file beyond local coverage. Priority factors: impact degraded rare, no blocked workflow lowers urgency; cost m lowers; risk medium lowers -> low. Scope widens past PR63: shared opener plus new test, raises cost from item's filed severity context to m.",
+        "basis": "report.py:99 is_file guard passes. report.py:101 as_uri()+?mode=ro. Relative path -> ValueError. report.py:156 build() passes ledger_path. _read_only absent checkout, grep exit 1. Operator answer: branch origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6 (9a9e945) exists, _read_only introduced there. Checkout rev-parse exit 128, so code claim reported-only. Repro status reproduced, ValueError on relative ledger. Severity pair degraded+rare -> minor. Boundary: wrong-result never minor, crash is not wrong-result. Risk: two openers one component, new test pins behavior, patch reverts -> medium. Cost m: report.py openers + new test module, tests extended not rewritten, no API change. Priority: impact degraded rare, no blocked workflow lowers urgency; cost m lowers; risk medium lowers -> low. performance_only false, defect not speedup, backlog rule not applied. scope_changes_cost false, answer settled scope. No performance measurement.",
         "change_risk": "medium",
-        "cost_band": "unknown",
+        "cost_band": "m",
         "coverage": "read report.py:90-125,150-171 via nl; grep report.py, src callers; ls tests/sofa. Missing: PR63 branch diff, test_report_relative_ledger.py in checkout.",
-        "disposition": "clarification-needed",
+        "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "degraded",
         "likelihood": "rare",
         "performance_only": false,
         "priority": "low",
-        "question": "Confirm _read_only introduction on PR63 branch origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6; branch absent checkout.",
+        "question": "",
         "relationships": "related: sofa-wrtn4bvemhq7qhqx (same file/opener, different root problem). derived-from: review of sofa-b22abe8d1ad4b68500bf9a1d268425f6, PR63. candidate: operations diagnostic sofa-5da9a0210dff4adecad4ef77410e523e.",
         "reversibility": "readily-reversible",
-        "rollback": "revert opener patch restores src/sofa/report.py:97-108 behavior. No data migration, ledger db untouched. Evidence: patch scope confined to report.py + new test module.",
-        "scope_changes_cost": true,
+        "rollback": "Revert opener patch, report.py:97-108 behavior restored. Ledger db untouched, no migration, no consumer coordination. Evidence: patch scope report.py plus new test module.",
+        "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "reported-only",
-        "value": "defect/minor/medium/m/low"
+        "value": "defect/minor/medium/m/low",
+        "measurement": "tests/sofa/test_report_relative_ledger.py:ExistingRelativeLedgerPathTest.test_existing_relative_ledger_opens_read_only"
       },
       "decision": {
         "id": "sofa-67lnxizsolkoxw3s",
@@ -181,10 +184,118 @@
         "owner": "vscode",
         "question": "Confirm _read_only introduction on PR63 branch origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6; branch absent checkout.",
         "deadline": "2026-12-20T06:42:20+00:00",
-        "state": "waiting",
+        "state": "approved",
         "queue": "internal-defects",
-        "resume": "classify"
-      }
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "The branch exists: origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6 (9a9e945) is present (the checkout just does not carry it). _read_only is introduced on that branch; diff it against the revision.",
+        "at": "2026-12-13T09:00:08.840964+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-67lnxizsolkoxw3s",
+          "run": "549117d3735c4838afec9dafcd97eff2",
+          "owner": "vscode",
+          "question": "Confirm _read_only introduction on PR63 branch origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6; branch absent checkout.",
+          "deadline": "2026-12-20T06:42:20+00:00",
+          "state": "approved",
+          "queue": "internal-defects",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "The branch exists: origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6 (9a9e945) is present (the checkout just does not carry it). _read_only is introduced on that branch; diff it against the revision.",
+          "at": "2026-12-13T09:00:08.840964+00:00"
+        }
+      ],
+      "operator_answer": "The branch exists: origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6 (9a9e945) is present (the checkout just does not carry it). _read_only is introduced on that branch; diff it against the revision.",
+      "design": "One shared read-only opener in src/sofa/report.py resolves the path before as_uri.\nOpen pattern: sqlite3.connect(Path(path).resolve(strict=True).as_uri() + '?mode=ro', uri=True).\nPrecedent already in tree: src/sofa/experiment.py:123 does exactly this.\nAn existing relative ledger opens read-only and answers SELECT 1.\nMissing ledger keeps returning {} (src/sofa/report.py:99-100 is_file guard order unchanged).\n_read_only(path) introduced on PR63 branch is the same opener; recent_runs uses it.\nBranch origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6 is absent from /source (git diff exit 128), so _read_only text is unread here; design covers both openers.\nFix applied once, not copied per call site.\nTouched: src/sofa/report.py opener(s); tests/sofa/test_report_relative_ledger.py (already exists from reproduce, leave as is).",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_report_relative_ledger.py (from reproduce step; observed ValueError pre-change)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_relative_ledger.ExistingRelativeLedgerPathTest.test_existing_relative_ledger_opens_read_only -v",
+          "expected": "pass; existing relative 'ledger.db' opens read-only and SELECT 1 returns a row",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_protection.py:129, tests/sofa/test_report.py:52, tests/sofa/test_report_render_parity.py:52",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_protection tests.sofa.test_report tests.sofa.test_report_render_parity -v",
+          "expected": "all pass; absolute-path ledger still groups runs/cost identically",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_relative_ledger.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_relative_ledger -v in a temp cwd",
+          "expected": "no 'relative path can't be expressed as a file URI' anywhere in output",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/report.py opener; pattern at src/sofa/experiment.py:123",
+          "check": "diff property: the string passed to as_uri in src/sofa/report.py is a resolved Path; no bare Path(path).as_uri() left in the openers",
+          "expected": "resolve(strict=True) (or resolve()) applied once in the shared opener; _ledger and _read_only both route through it",
+          "id": "C4",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:323-325",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0; 0 failures; no new ruff/mypy diagnostic on the candidate revision",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/report.py:_read_only/recent_runs on origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6 (unread here; absent checkout)",
+          "check": "diff property: recent_runs path reaches the same resolved opener",
+          "expected": "recent_runs('ledger.db', 5) yields rows, not ValueError",
+          "id": "C6",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/report.py add one opener: sqlite3.connect(Path(path).resolve(strict=True).as_uri() + '?mode=ro', uri=True), following precedent src/sofa/experiment.py:123. Route _ledger (src/sofa/report.py:97-108) through it; keep is_file() guard at :99 returning {}. If reproduction test imports report._read_only, expose that name as the opener wrapper without duplicating connect. No bare Path(path).as_uri() left. build() at :156 unchanged. Invariant: absolute-path ledgers group runs/cost identically.",
+          "key": "t1",
+          "title": "Resolve ledger path in shared read-only opener",
+          "touchpoints": [
+            "src/sofa/report.py:97-108",
+            "src/sofa/report.py:156",
+            "tests/sofa/test_report_relative_ledger.py",
+            "tests/sofa/test_report_protection.py:129",
+            "tests/sofa/test_report.py:52",
+            "tests/sofa/test_report_render_parity.py:52",
+            "src/sofa/experiment.py:123"
+          ]
+        },
+        {
+          "criteria": [
+            "C6"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "On the PR63 change, make _read_only/recent_runs call the t1 opener so recent_runs('ledger.db',5) yields rows, not ValueError. No new test: C1 module is protected and must not change. If origin/sofa/task-sofa-b22abe8d1ad4b68500bf9a1d268425f6 still unresolvable, stop and report C6 provisional.",
+          "key": "t2",
+          "title": "Route recent_runs opener through resolved path",
+          "touchpoints": [
+            "src/sofa/report.py:_read_only",
+            "src/sofa/report.py:recent_runs",
+            "src/sofa/report.py:97-108"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-396b547206e8b13883de055530227ab0",
+        "sofa-c5e2043ae563d45457e26940a11f2903"
+      ]
     }
   },
   "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nSofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step internal-defect.bisect-blame exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.bisect-blame exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.bisect-blame exited 1; attempt 3/3, held for inspection\nSofa step internal-defect.bisect-blame exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.bisect-blame exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.bisect-blame exited 1; attempt 3/3, held for inspection\nSofa step internal-defect.bisect-blame exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.bisect-blame exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.bisect-blame exited 1; attempt 3/3, held for inspection\nSofa step internal-defect.bisect-blame exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 3/3, held for inspection\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 3/3, held for inspection\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 3/3, held for inspection\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 3/3, held for inspection\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 3/3, held for inspection\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 2/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 3/3, held for inspection\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 1/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 2/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 1/3, queued for retry"

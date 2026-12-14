@@ -1,0 +1,248 @@
+{
+  "schema": 1,
+  "id": "sofa-arcoq7lqqwvtksp6",
+  "rev": 23,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T18:03:51Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "1db780461b14d018809e350a028fae7898d35495",
+        "entry_sha256": "67d42fa1891acd49fbf3726b5bff80430d7d6f80e821b138d45fa13228d3150d"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-666403d64b43e6c993e2b6f5c66c2230",
+        "pull_request": 91,
+        "signature": "48b69dc841ca18a132b2e7ce1373a3eba19b2bfa3212cbc8beb3efbe6d0535c7",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "duplicate_sources": {
+        "sofa-jyvvbaxgsde6nqca": "Independently found by the review of sofa-666403d64b43e6c993e2b6f5c66c2230 (pull request #91) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/ottoman/store.py _write two-write sequence (master then state), present identically at base c7e2e3e8\nscenario: The process dies after os.replace of the master file and before os.replace of the state file; readers of the record then get new master content with the previous state until the next successful write. The same sequence also loses the history line if the append fails after both writes.\nexpected: A detection or repair path should flag the torn pair \u2014 this is the foreign-write design that recording the hashes starts.\nobserved: Base had the same window with no detection; head adds the hashes that would enable detection but no consumer compares them, so a torn pair still serves inconsistent data silently. Behavior and window width are unchanged from base; this change neither caused nor widened it.\nevidence: Diff vs base shows write order and partial-failure behavior unchanged; reconcile has no hash comparison (see the comment finding); no criterion in this task covers crash-between-writes, and the verify handover marks hash consumption as later work.\nsuggested fix: New work item: teach reconcile() to compare the state's master_sha256 against the current master bytes (and history state_sha256 against the state file), reporting mismatches; this change deliberately only records the hashes."
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "reconcile() src/ottoman/store.py:391-404 checks existence, id mismatch; reads no hashes.\n_write src/ottoman/store.py:131-140 writes master+state atomically; records no sha at this revision.\ngrep master_sha256/state_sha256 in src/ottoman/store.py: empty result.\ngrep test_writes_record_content_hashes /source/tests: empty result.\ngit log --all grep 75fea972c03b, sofa-666403 task, PR 91: no commits found.\ncheckout revision 1db780461b14d018809e350a028fae7898d35495; HEAD merges PR #93.\nitem claims base c7e2e3e8d889, head 75fea972c03b, suite 572/572; none reproducible here.\nPR #91 recording half absent at this checkout; reconcile() gap confirmed.",
+      "step_runs": [
+        "0e981cf609444a4693497f8e00ec3e45",
+        "079d4f63318e4a0180afc8e6fa9c8e6b",
+        "c390ac224f3a4599a829c0bdd47344f0",
+        "9d1eb9aa1cbc4733a262ef521d97f0bb",
+        "52bfa79c76784cb0b2f473982b764cd1",
+        "f5de25e5a06641b4bf0706d6b089140f",
+        "72a01c9b234149abb6bb413d5c303669",
+        "de34566f38de43e8b80704e710138177"
+      ],
+      "last_step_run": "f3b2d14a87524e6988262fa8ff0e27a4",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "planned",
+      "research_carry": "- `cd /source && sed -n '1,60p' src/ottoman/store.py; echo ---; sed -n '100,180p' src/ottoman/store.py; echo ---; sed -n '360,420p' src/ottoman/store.py` -> \"\"\"The git-plain-files adapter. Issues are text: stable master data in ``issues/<id>.md`` (YAML front matter plus a Markdown body) and operational state in ``issues/<id>.state.json``. Memory notes are ``memory/<key>.md`` and attachments are content-addressed under ``attachments/``. Everything lives under the project's ``.sofa/`` directory and is meant to be committed; the service owns the git oper\n- `search_issues` -> \n- `search_issues` -> \n- `cd /source && grep -n \"def reconcile\\|master_sha256\\|state_sha256\\|def _atomic_write\\|def _write\" src/ottoman/store.py; echo ---; git rev-parse HEAD; git log --oneline -3` -> 59:def _atomic_write(path, text): 129: def _write(self, iid, front, state, body, *, event=None): 391: def reconcile(self): --- 1db780461b14d018809e350a028fae7898d35495 1db7804 Merge pull request 'Correct dashboard docstring to loopback-only serving' (#93) from sofa/task-sofa-783143ba45b6562b89f80430de74ef19 into main 8158070 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-783143ba45",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "reconcile() src/ottoman/store.py:391-403 checks master id, state existence, state id only.\ngrep master_sha256/state_sha256 across src/ at checkout 1db7804: no hits.\n_write src/ottoman/store.py:129-134 writes master then state, hashes absent at this revision.\nClosest candidates share files, not work:\nsofa-66s4zyrdyuavd7x7 torn history JSONL tail; fix = recognize malformed tail, different code path.\nsofa-vf5nmg5yvlqluwwp missing fsync durability; fix = fsync temp + parent dir.\nsofa-dlr2g4hy4gusqyqs launch-wide import/repair policy; fix = broader than hash compare.\nThis item's fix = add hash compare branch inside reconcile(); none of candidates needs it.\nsofa-jyvvbaxgsde6nqca already listed as duplicate_source of this item: merged in, not original.\nItem premise (recorded hashes from PR #91) absent at checkout; premise unverifiable, still not duplicate.",
+        "compared": [
+          "sofa-2o5jswaavfo35xoa",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-am6ekicxa3mu2sig",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-d774efsxreeleyef",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gi2qradecz3dmace",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-ryb333yz22or23mn",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-zf22fou3j2acqw6h"
+        ]
+      },
+      "problem": "Goal: reconcile() detects divergence between master bytes and state bytes per issue. Today reconcile() src/ottoman/store.py:391-404 checks only master-id, state existence, state-id; never hashes. Gap: torn pair or foreign edit (state.master_sha256 != actual master bytes) passes reconcile silently, empty problem list. -- Second gap at this checkout: producer absent too. _write src/ottoman/store.py:129-133 writes master then state atomically, records no master_sha256/state_sha256; grep src/ottoman/store.py for master_sha256: no hits. Request premise 'recording half complete in PR #91 head 75fea972c03b' unverified here: commit 75fea972c03b not in local history; HEAD is 1db7804 (PR #93). -- Scenario class: any record whose master and state come from different writes (crash between os.replace calls, foreign writer). Whole path, not one call site: every write via _write, all issues. -- Fix scope: consumer-only edit (add hash compare branch in reconcile) is PARTIAL at this revision \u2014 it compares hashes that are never written. Full fix needs producer (record sha in state + history) plus consumer (compare, exempt legacy records with no recorded hash). At PR #91 head the consumer-only edit may be full; decide after checking that revision. -- Ambiguities: none needing a human; deciding check is code fact: does origin branch of PR #91/75fea972c03b record sha256? If yes, current gap is consumer-only; if no, producer missing too. Determination routes to evidence check, not Ask a Human. -- Coverage: read src/ottoman/store.py:59-77 (_atomic_write), :129-133 (_write), :212-216 (history), :376-380 (attach sha), :391-404 (reconcile); tests/ottoman/test_store.py:91-167 (only test_reconcile_reports_a_missing_state:160; no hash test); git log src/ottoman/store.py. Missing checks: PR #91 branch diff, reproduction run, test_writes_record_content_hashes presence (absent).",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Ottoman tracker is built and in scope. Design declares per-file content hash + reconcile mismatch detection. No deferred-list entry. Gap real at checkout: producer hashes absent, consumer compare absent. Reporter premise (hashes recorded at head 75fea972c03b) unverified; commit not in local history. Scope is full producer+consumer fix, not consumer-only. Internal item, so scope change not needed."
+      },
+      "design": "Producer + consumer, both in this item.\nProducer absent at checkout 1db7804: grep master_sha256/state_sha256 src/ = empty; _write src/ottoman/store.py:129-136 writes master then state, records no hash. So consumer-only fix would compare hashes never written and pass every torn pair silently. Rejected.\nChosen: _write serializes master text once (_dump_master, store.py:46-48). Computes master_sha256 = sha256(master text). Sets state['master_sha256'] before json.dumps. Dumps state text once, computes state_sha256 = sha256(state text), writes exactly that text. History line appends master_sha256 and state_sha256 (with existing at/rev/event, store.py:132-136).\nConsumer: reconcile() src/ottoman/store.py:391-404 gains hash branch after id/existence checks. Read master bytes, hash. Read state bytes, hash. Compare state['master_sha256'] vs master digest. Compare newest history line master_sha256/state_sha256 vs actual digests. One problem string per mismatch: 'master hash mismatch for <iid>', 'history state hash mismatch for <iid>'. Return type list[str] unchanged.\nLegacy exempt: missing hash key = skip, no migration, no rewrite. Old trees stay quiet.\nHistory best-effort (store.py:132-136 runs after both replaces): newest-line lookup wrapped in try/except (OSError, ValueError); skip when absent or unparsable; never raise for a bad tail.\nMissing-state branch keeps precedence: deleted state reports 'missing state for <iid>', not a hash problem (store.py:399-400).\nRejected: _read verifies and raises on mismatch. Turns one foreign edit into outage for every reader; breaks direct state edits (tests/sofa/project_planner_conformance.py:325-331).\nRejected: git blob id as recorded hash (docs/design/issue-tracker-design.md:233-236). Store does not run git (store.py:1-11); sha256 of exact bytes gives same guarantee, matches attachments (store.py:376-381).\nRejected: consumer-only edit from review's suggested fix. Premise (PR #91 commit 75fea972c03b) not in local history; producer missing here.\nBoundaries: _read unchanged (store.py:121-127). reconcile signature and list[str] unchanged. Existing test tests/ottoman/test_store.py:160-163 must stay green. No new dependency: hashlib already imported (store.py:13).\nAccepted trade-off: get()/_record now exposes extra top-level key master_sha256 (state merge at store.py:138-139). Assumed in-repo consumers copy fields, do not exhaustively assert keys (src/sofa/storage.py:57-90). Unverified for out-of-repo tooling.\nAccepted trade-off: reconcile hashes every master and state file, one pass, on demand; not in write path. Any formatting-only foreign edit reported as drift; intended.\nScope split out, not folded: torn-write prevention (sofa-66s4zyrdyuavd7x7), fsync durability (sofa-vf5nmg5yvlqluwwp), repair policy (sofa-dlr2g4hy4gusqyqs).",
+      "assessment": {
+        "basis": "reconcile src/ottoman/store.py:391-404 checks id, state existence, state id. no hash read, no compare branch. _write src/ottoman/store.py:129-134 writes master then state, records no sha256. grep master_sha256/state_sha256 src/ottoman/store.py, tests/ottoman/test_store.py: zero hits, producer absent too. HEAD 1db7804 (PR #93 merge), git log --oneline shows no 75fea972c03b commit, reporter premise unverified. tests/ottoman/test_store.py:158-162 holds test_reconcile_reports_a_missing_state only, no hash test. Impact indirect: reconcile is maintenance path, no customer workflow blocked, workaround = commit discipline, single writer (docs/design/issue-tracker-design.md:231-236). Likelihood rare: crash between os.replace or foreign edit, rare path, whole path via _write, all issues. Severity boundary: wrong results never minor, but wrong-result here belongs to torn-write item; this item is detection gap only, one component, rare. Reporter metadata severity minor/enhancement is input, not a rating. Risk medium: one component, reconcile signature unchanged list[str], tests extended not rewritten. Boundary: readily reversible never lowers risk, kept medium. Cost m: producer + consumer + test file, tests extended beyond local coverage, exceeds s criteria. Priority low: optional improvement, one secondary path, workaround exists. Backlog performance rule not applied: capability, not a speedup claim. Relations: candidates sofa-vf5nmg5yvlqluwwp (fsync), sofa-66s4zyrdyuavd7x7 (torn tail), sofa-dlr2g4hy4gusqyqs (repair policy), duplicate_source sofa-jyvvbaxgsde6nqca, origin sofa-666403d64b43e6c993e2b6f5c66c2230 PR #91.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does origin branch of PR #91 commit 75fea972c03b record master_sha256/state_sha256? If yes gap is consumer-only, if no producer needed too.",
+        "reversibility": "readily-reversible",
+        "rollback": "revert patch restores prior state; legacy records exempt, no migration, no data rewrite; evidence grep shows no consumer of recorded hashes",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "reconcile gains divergence detection: torn pair, foreign edit visible, problem string per mismatch"
+      },
+      "done_criteria": [
+        {
+          "artifact": "src/ottoman/store.py:13",
+          "check": "git diff --stat on candidate; allowed paths only src/ottoman/store.py tests/ottoman/test_store.py",
+          "expected": "no other source file touched; no dependency added (hashlib imported at store.py:13)",
+          "id": "c1-diff-scope",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/ottoman/store.py:391",
+          "check": "git diff src/ottoman/store.py; inspect reconcile() and _read signatures",
+          "expected": "reconcile(self) still returns list[str]; _read unchanged (store.py:121-127); no new parameter",
+          "id": "c2-api-shape",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/storage.py:57-90",
+          "check": "grep -rn 'set(record)\\|keys() ==\\|== {.schema.' src/sofa tests/sofa for exhaustive key assertions on tracker records or state",
+          "expected": "no consumer rejects an extra top-level state key, so get() gaining master_sha256 stays compatible",
+          "id": "c3-record-key-tolerance",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py:160",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full unfiltered suite passes, including tests/ottoman/test_store.py:160 test_reconcile_reports_a_missing_state",
+          "id": "c4-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:330-338",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit 0; no new ruff or mypy diagnostic",
+          "id": "c5-lint-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "new test test_reconcile_is_clean_after_a_write: create issue, update it, call tracker.reconcile()",
+          "expected": "returns [] (no false problem on a healthy record)",
+          "id": "c6-reconcile-clean",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "new test test_writes_record_content_hashes: after create+update read state JSON and newest history line, compare with hashlib.sha256 of the exact master and state file bytes",
+          "expected": "state['master_sha256'] == sha256(master bytes); newest history line has equal master_sha256 and state_sha256 == sha256(state bytes)",
+          "id": "c7-producer-records-hashes",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "new test: after create, rewrite issues/<id>.md master bytes by hand, then reconcile()",
+          "expected": "exactly one problem naming the iid and master hash mismatch; other records unaffected",
+          "id": "c8-tampered-master-reported",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "new test: after create, edit issues/<id>.state.json field bytes (keep recorded keys) and reconcile()",
+          "expected": "history state hash mismatch problem naming the iid",
+          "id": "c9-tampered-state-reported",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "new test: create issue, rewrite state JSON and history without master_sha256/state_sha256, then reconcile()",
+          "expected": "returns [] (no problem, no rewrite, no migration)",
+          "id": "c10-legacy-exempt",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/ottoman/store.py:132-136",
+          "check": "new test: after create, delete history/<id>.jsonl, reconcile(); recreate with a non-JSON trailing line, reconcile()",
+          "expected": "both return [] and never raise OSError/ValueError",
+          "id": "c11-bad-history-tolerated",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/ottoman/store.py:399-400",
+          "check": "existing test tests/ottoman/test_store.py:160 plus a new assertion that a deleted state reports the missing-state text, not a hash problem",
+          "expected": "problem contains 'missing state for <iid>' and no hash mismatch for that iid",
+          "id": "c12-missing-state-precedence",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c3-record-key-tolerance",
+            "c7-producer-records-hashes"
+          ],
+          "depends_on": [],
+          "description": "In src/ottoman/store.py change _write (:129-135): serialize master once via _dump_master(front, body); compute master_sha256 = hashlib.sha256(master_text.encode()). Compute state['master_sha256'] before json.dumps; dump state text once; compute state_sha256 = sha256(state_text bytes); write that exact text with _atomic_write. Append master_sha256 and state_sha256 to the history line (existing fields at/rev/event). Keep write order master-then-state and history best-effort semantics unchanged. Add tests in tests/ottoman/test_store.py: test_writes_record_content_hashes reads state JSON and newest history line, compares against sha256 of exact master/state file bytes. Invariant after change: every new record carries both hashes; get()/_record (:136-137) may expose extra top-level master_sha256 key; _read (:121-127) unchanged; legacy records untouched.",
+          "key": "t1-producer-hashes",
+          "title": "Record master and state sha256 in _write",
+          "touchpoints": [
+            "src/ottoman/store.py:129-137",
+            "src/ottoman/store.py:46-48",
+            "src/ottoman/store.py:59-77",
+            "tests/ottoman/test_store.py",
+            "src/sofa/storage.py:57-90"
+          ]
+        },
+        {
+          "criteria": [
+            "c1-diff-scope",
+            "c2-api-shape",
+            "c4-full-suite",
+            "c5-lint-types",
+            "c6-reconcile-clean",
+            "c8-tampered-master-reported",
+            "c9-tampered-state-reported",
+            "c10-legacy-exempt",
+            "c11-bad-history-tolerated",
+            "c12-missing-state-precedence"
+          ],
+          "depends_on": [
+            "t1-producer-hashes"
+          ],
+          "description": "In reconcile() src/ottoman/store.py:391-404 add hash branch after id and existence checks, preserving missing-state precedence branch (:399-400). Read master bytes and state bytes; compute sha256 each. If state carries master_sha256 and differs from master digest, append 'master hash mismatch for <iid>'. Look up newest history line in history/<iid>.jsonl; wrap read/parse in try/except (OSError, ValueError); skip absent/unparsable/nonexistent history; if newest line carries master_sha256 or state_sha256 and differs from actual digests, append one history hash mismatch problem for the iid. Skip records without recorded hashes (legacy exempt, no rewrite, no migration). Return list[str] unchanged; _read unchanged; no new dependency (hashlib store.py:13). Add tests in tests/ottoman/test_store.py: clean after create+update; tampered master reported exactly once naming iid; tampered state reported via history state hash; legacy record without hashes returns []; deleted history and non-JSON tail return [] without raising; deleted state reports 'missing state for <iid>' and no hash problem. Deliberately not done: verify hashes in _read or raise (rejected, would turn foreign edit into reader outage).",
+          "key": "t2-reconcile-hash-compare",
+          "title": "Compare recorded hashes in reconcile and report mismatches",
+          "touchpoints": [
+            "src/ottoman/store.py:391-404",
+            "src/ottoman/store.py:212-216",
+            "tests/ottoman/test_store.py:160-163",
+            "tests/ottoman/test_store.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-2de210c854b5807dc7b2c687cfcab1cf",
+        "sofa-a881082dd56a16655c98c91b2564cbfe"
+      ]
+    }
+  },
+  "master_sha256": "61fd0eea4d8fb6a794651e3bb067ae4c524509f968e71373e27e633c9015de1f",
+  "notes": "Sofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry"
+}

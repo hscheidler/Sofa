@@ -48,6 +48,7 @@ STEP_KEYS = {
     "reproduce": ["edits", "scenario", "expected", "observed", "diagnostic_gaps"],
     "protect-tests": ["verdict", "guards", "evidence", "edits"],
     "implement": ["edits"],
+    "merge-conflict": ["outcome", "edits", "reason"],
     "verify-done": ["integrity", "criteria"],
     "verify-quality": ["probability", "checklist"],
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
@@ -1489,7 +1490,7 @@ def plan(repo, private, log, path, process, step):
     else:
         need(step in ("adversarial-review", "merge"), "unknown validation step: " + step)
     cfg, template, _ = load_workflow(repo)
-    op, p, files, versions, stamp = bindings(repo, cfg, template)
+    op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     iid = os.environ["SOFA_ISSUE_ID"]
