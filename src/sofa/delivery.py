@@ -176,7 +176,12 @@ def builtin_sensor(path):
             or path in (".clang-tidy", "CMakePresets.json"))
 
 
-def check_verification(output, defined):
+def check_verification(output, defined, records=None):
+    """Gate the verify-done reply, optionally cross-checked against executed criterion records.
+
+    ``records`` maps a criterion id to ``{id, status, exit}``; ``None`` means the caller holds no
+    run records, so only the reply's own shape decides.
+    """
     # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
     # KeyError, if it ever reaches this projection without being re-asked first.
     need(output.get("integrity") in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
@@ -185,7 +190,17 @@ def check_verification(output, defined):
     for r in rows:
         need(r["verdict"] in ("pass", "fail", "unverifiable") and text(r["evidence"], "criterion evidence"),
              "invalid criterion verdict")
-    return output["integrity"] == "sensors-intact" and all(r["verdict"] == "pass" for r in rows)
+    # A verdict is only as good as the run behind it: an executed record with a nonzero exit contradicts a
+    # ``pass`` or ``unverifiable`` verdict. A ``not-run`` record contradicts nothing, so it adds no rule, and the
+    # two-argument call keeps today's shape check for a caller that has no records to compare against.
+    contradicted = set()
+    if records is not None:
+        for r in rows:
+            rec = records.get(r["id"]) or {}
+            if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
+                contradicted.add(r["id"])
+    return (output["integrity"] == "sensors-intact"
+            and all(r["verdict"] == "pass" and r["id"] not in contradicted for r in rows))
 
 
 def inventory(report):
