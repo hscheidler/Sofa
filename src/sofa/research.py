@@ -211,7 +211,11 @@ def research_carry(path, *, limit=6000, per_output=400):
             continue
         kind = event.get("event")
         if kind == "provider.response":
-            for choice in (event.get("body") or {}).get("choices") or []:
+            body = event.get("body")
+            # `body` is normally the provider response object, but a transcript can carry a string (or other
+            # shape) there; a `.get` on it raised AttributeError and crashed `sofa launch`'s recovery, which reads
+            # every in-flight step log. Treat a non-dict body as one with no choices.
+            for choice in (body.get("choices") if isinstance(body, dict) else None) or []:
                 for call in ((choice.get("message") or {}).get("tool_calls") or []):
                     fn = call.get("function") or {}
                     calls[call.get("id")] = (fn.get("name") or "inspect_source", fn.get("arguments") or "")
