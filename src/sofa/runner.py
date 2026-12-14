@@ -405,19 +405,43 @@ def publish(ledger, store, traces, run, *, reopen_store=None, record=None):
     ledger.published(run)
 
 
+class SearchResults(list[dict[str, object]]):
+    """Search hits plus the envelope fields the model needs to judge coverage."""
+
+    def __init__(self, rows: list[dict[str, object]], *, total: int, truncated: bool, window_seconds: int) -> None:
+        super().__init__(rows)
+        self.total = total
+        self.truncated = truncated
+        self.window_seconds = window_seconds
+
+
 def tracker_for(context):
     """A read-only tracker search for steps whose evidence carries the open-issue pool; None otherwise.
 
     The model may name only issues it has been shown, so every search result is recorded in context["_shown"].
+    A keyword-only path or labels filter selects the pool directly instead of ranking by wording.
     """
     if "_pool" not in context:
         return None
     from .planning import shortlist
+    window = int(context.get("window_seconds") or 0)
 
-    def search(query):
-        found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
-        context["_shown"].update(r["id"] for r in found)
-        return found
+    def search(query, *, path=None, labels=None):
+        if path is None and not labels:
+            found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
+            context["_shown"].update(r["id"] for r in found)
+            return SearchResults(found, total=len(found), truncated=False, window_seconds=window)
+        wanted = set(labels or ())
+        matching = [r for r in context["_pool"]
+                    if (path is None or r.get("path") == path)
+                    and wanted <= set(r.get("labels") or [])]
+        matching.sort(key=lambda r: r["id"])
+        total = len(matching)
+        rows: list[dict[str, object]] = [
+            {"id": r["id"], "title": r["title"], "description": r["description"][:800]}
+            for r in matching[:100]]
+        context["_shown"].update(r["id"] for r in rows)
+        return SearchResults(rows, total=total, truncated=total > 100, window_seconds=window)
     return search
 
 
