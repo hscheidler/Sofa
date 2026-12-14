@@ -744,6 +744,31 @@ class ProfileTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing sofa project checks"):
                     project_check_commands(profile, "sofa")
 
+    def test_validate_and_merge_conflict_route_pins_rework(self):
+        """c8-guard: validate-and-merge declares `merge.conflict: rework` and
+        the required-route check rejects a profile missing that route. Red
+        until the profile gains the route and src/sofa/profile.py pins the
+        ("validate-and-merge", "merge", "conflict", "rework") row; green
+        after. Catches dropping the route, retargeting it away from rework,
+        or dropping the required-route row so a missing route validates."""
+        import yaml
+
+        from sofa.profile import validate_profile
+
+        voc = {}
+        for name in ("estimate-bands", "risk", "severity", "priority"):
+            doc = yaml.safe_load(
+                (ROOT / "config" / "process" / f"{name}.yaml").read_text())
+            voc[name] = doc["bands" if name == "estimate-bands" else "levels"]
+        p, _ = load_profile(name="sofa")
+        proc = next(
+            proc for proc in p["processes"]
+            if proc["name"] == "validate-and-merge")
+        self.assertEqual(proc["routes"]["merge"].get("conflict"), "rework")
+        del proc["routes"]["merge"]["conflict"]
+        with self.assertRaises(ValueError):
+            validate_profile(p, voc)
+
 
 class ModelInventoryUrlGuardTests(unittest.TestCase):
     """c7 guards: the local /models URL guard inside `model_inventory`.
@@ -781,6 +806,39 @@ class ModelInventoryUrlGuardTests(unittest.TestCase):
                             return_value=({"data": [{"id": "m1"}]}, None)) as fetch:
                 self.assertEqual(model_inventory(base), {"m1": {"id": "m1"}})
                 self.assertEqual(fetch.call_args[0][0], "http://127.0.0.1:4000/v1/models")
+
+    def test_model_inventory_rejects_non_list_data(self):
+        """c1/c2: a 200 response whose `data` value is not a list still
+        raises the reviewed `model server returned no data inventory`
+        message. Runs the real `model_inventory`; only `local_json` is
+        patched, so a weakened rows guard, a changed message or a
+        renamed fetch call fails here."""
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        with mock.patch("sofa.project_config.local_json",
+                        return_value=({"data": "oops"}, None)):
+            with self.assertRaisesRegex(
+                    ValueError, "model server returned no data inventory"):
+                model_inventory("http://127.0.0.1:8080/v1")
+
+    def test_model_inventory_rejects_other_missing_data_shapes(self):
+        """c1/c2: the same reviewed message covers a `data` mapping, an absent
+        `data` key and an explicit null; only `local_json` is patched, so a
+        rows guard widened to accept any truthy value fails here while the
+        neighbouring case still passes."""
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        for payload in ({"data": {"id": "m1"}}, {}, {"data": None}):
+            with self.subTest(payload=payload):
+                with mock.patch("sofa.project_config.local_json",
+                                return_value=(payload, None)):
+                    with self.assertRaisesRegex(
+                            ValueError, "model server returned no data inventory"):
+                        model_inventory("http://127.0.0.1:8080/v1")
 
 
 if __name__ == "__main__":

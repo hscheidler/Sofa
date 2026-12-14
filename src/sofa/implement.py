@@ -48,11 +48,12 @@ STEP_KEYS = {
     "reproduce": ["edits", "scenario", "expected", "observed", "diagnostic_gaps"],
     "protect-tests": ["verdict", "guards", "evidence", "edits"],
     "implement": ["edits"],
+    "merge-conflict": ["outcome", "edits", "reason"],
     "verify-done": ["integrity", "criteria"],
     "verify-quality": ["probability", "checklist"],
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
 }
-VALIDATE_MODEL = frozenset({"adversarial-review"})
+VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict"})
 # The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
 # tells a reader what the change is.
 COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
@@ -608,6 +609,11 @@ class Worker:
         tree = self.state / "work" / task["id"]
         branch = "sofa/task-" + task["id"]
         impl = m.setdefault("impl", {})
+        if tree.exists() and not self.worktree_ok(tree):
+            # A `git worktree prune` run from the other namespace that also reaches this `.git` cannot resolve
+            # these container-local paths, so it deletes the admin dir while leaving the directory. Re-link in
+            # place rather than recreate, so an uncommitted edit survives.
+            self.relink_worktree(tree, branch)
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
             base = self.git(self.repo, "rev-parse", "HEAD")
@@ -617,6 +623,37 @@ class Worker:
                 self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), base)
             impl["base"] = base
         impl.update(branch=branch, tree=str(tree), head=self.git(tree, "rev-parse", "HEAD"))
+        return tree
+
+    def worktree_ok(self, tree):
+        """True only when `tree` is a usable linked worktree: the directory exists AND its git link resolves.
+
+        The task worktrees live in this container's state dir while their admin dirs live under the repo's
+        `.git/worktrees`; the same `.git` is reachable from a host that cannot resolve those container paths, so a
+        host-side `git worktree prune` removes every admin dir and leaves the directories behind. `Path.is_dir()`
+        cannot see that, and the first git call then fails ("not a git repository: (null)")."""
+        if not Path(tree).is_dir():
+            return False
+        proc = subprocess.run(["git", "-C", str(tree), "rev-parse", "--git-dir"],
+                              capture_output=True, text=True, errors="replace")
+        return proc.returncode == 0
+
+    def relink_worktree(self, tree, branch):
+        """Rebuild the admin dir of a linked worktree whose `.git` file outlived an external prune.
+
+        The `.git` file still points at `<repo>/.git/worktrees/<name>`; only that directory is gone. Rebuild its
+        `gitdir`/`HEAD`/`commondir` and repopulate the index from the branch head, leaving the working files
+        exactly as they are (an uncommitted edit stays an uncommitted edit)."""
+        link = Path(tree) / ".git"
+        text = link.read_text(encoding="utf-8", errors="replace").strip() if link.is_file() else ""
+        need(text.startswith("gitdir:"), "worktree has no git link: " + str(tree))
+        admin = Path(text.split(":", 1)[1].strip())
+        admin.mkdir(parents=True, exist_ok=True)
+        (admin / "gitdir").write_text(str(link) + "\n", encoding="utf-8")
+        (admin / "HEAD").write_text("ref: refs/heads/" + branch + "\n", encoding="utf-8")
+        # A linked worktree resolves its object database through the common dir two levels up.
+        (admin / "commondir").write_text("../..\n", encoding="utf-8")
+        self.git(tree, "read-tree", "HEAD")
         return tree
 
     @staticmethod
@@ -634,7 +671,7 @@ class Worker:
 
     def tree_exists(self, m):
         tree = (m.get("impl") or {}).get("tree")
-        return bool(tree) and Path(tree).is_dir()
+        return bool(tree) and self.worktree_ok(tree)
 
     def write(self, tree, edits, *, allow_ambiguous=False):
         existing = {}

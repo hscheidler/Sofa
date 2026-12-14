@@ -219,13 +219,23 @@ def step_context(store, item, pin, observation):
             text(gap, "diagnostic gap")
     if pin["step"] == "dedupe":
         since = utcnow() - timedelta(seconds=pin["policy"]["recent_seconds"])
-        pool = [{k: r[k] for k in ("id", "title", "description")} for r in rows(store, "--all")
-                if r["id"] != item["id"] and
-                r.get("metadata", {}).get("sofa", {}).get("source", {}).get("path") == pin.get("source_path", "TODO.md")
-                and not r["metadata"]["sofa"].get("untrusted") and not r["metadata"]["sofa"].get("duplicate_of")
-                and (r["status"] != "closed" or
-                     datetime.fromisoformat(r["closed_at"].replace("Z", "+00:00")) >= since)]
+        pool: list[dict[str, object]] = []
+        for r in rows(store, "--all"):
+            sofa = r.get("metadata", {}).get("sofa", {})
+            closed_at = r.get("closed_at")
+            if (r["id"] == item["id"] or
+                    (sofa.get("source") or {}).get("path") != pin.get("source_path", "TODO.md") or
+                    sofa.get("untrusted") or sofa.get("duplicate_of") or
+                    (r["status"] == "closed" and
+                     (not closed_at or
+                      datetime.fromisoformat(closed_at.replace("Z", "+00:00")) < since))):
+                continue
+            pool.append({"id": r["id"], "title": r["title"], "description": r["description"],
+                         "path": (sofa.get("source") or {}).get("path"),
+                         "labels": list(r.get("labels") or []), "status": r["status"],
+                         "closed_at": closed_at})
         ctx["candidates"] = shortlist(item, pool)
+        ctx["window_seconds"] = pin["policy"]["recent_seconds"]
         # Not sent to the model: the pool backs its tracker search, and the IDs it has been shown are the only
         # ones it may name as an original.
         ctx["_pool"] = pool
@@ -267,6 +277,15 @@ def assessment(policy, cls, data):
         need(a["impact"] == "indirect", "expected evidenced indirect value")
     elif cls == "defect":
         need(a["severity"] != "not-applicable", "defect severity is applicable")
+    if a["severity"] == "unknown":
+        # "unknown" is never plannable, so an "assessed" assessment carrying it is forwarded to define-done
+        # only to be refused there ("unassessed work cannot define done") and wedge. Severity rates a defect;
+        # for any other class an unrated severity is the not-applicable sentinel. A defect whose severity is
+        # genuinely unrated is not a completed assessment, so it routes to clarification instead.
+        if cls == "defect":
+            a.update(disposition="clarification-needed", cost_band="unknown")
+        else:
+            a["severity"] = "not-applicable"
     risk = a["change_risk"]
     floor = {"coordinated": "high", "one-way": "extreme"}.get(a["reversibility"])
     if floor and ranks["change_risk"][floor] < ranks["change_risk"][risk]:
@@ -405,7 +424,13 @@ def checked_output(pin, item, output, ctx):
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
         sensor = m.get("reproduction", {}).get("test_ref")
-        need(not sensor or any(c["artifact"] == sensor for c in defined.values()), "missing regression sensor")
+        if sensor:
+            # The criterion artifact and the reproduction sensor name the same file; a model naturally appends a
+            # `:line` suffix or a trailing "(...)" note to the artifact, so compare them as paths, not raw
+            # strings, or an annotated artifact is refused "missing regression sensor" for the wrong reason.
+            from .implement import touchpoint_path
+            need(any(touchpoint_path(c["artifact"]) == touchpoint_path(sensor) for c in defined.values()),
+                 "missing regression sensor")
     elif step == "plan-tasks":
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
         plan(output.get("tasks"), criteria(m["done_criteria"]))

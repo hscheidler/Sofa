@@ -145,7 +145,7 @@ steps:
                          emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s }
   # §1e/§1h enhancement design
   understand-problem:  { mechanism: model, role: work, skill: understand-problem, requires: [item], cost: m }
-  scope-check:         { mechanism: model, role: route, skill: classify-work-items,
+  scope-check:         { mechanism: model, role: route, skill: scope-check,
                          requires: [item, item.problem], cost: s }
   design:              { mechanism: model, role: work, skill: design,
                          requires: [item, item.problem, project_memory], cost: l }
@@ -224,6 +224,10 @@ steps:
   merge:               { mechanism: compute, role: work, commands_ref: project_checks.sofa,
                          requires: [candidate_revision, project_checks.sofa],
                          signals: [pass, fail], output: tested revision and results }
+  merge-conflict:      { mechanism: model, role: work, skill: merge-conflict,
+                         requires: [merge_conflict.paths, merge_conflict.base, merge_conflict.ours,
+                                    merge_conflict.theirs, workspace],
+                         cost: m }
 
 # --- Review configuration -----------------------------------------------
 review_skills: [review-behavior, review-test-evidence, review-readability, review-error-handling,
@@ -297,11 +301,15 @@ processes:
       on_exhaustion: failed-work
   - name: validate-and-merge           # §1g
     in: pull-request
-    graph: adversarial-review -> merge
+    # The graph lists every step the process can dispatch, in the order `bundle_for_step` reads as each
+    # step's default `next`. `merge-conflict` is entered on a merge conflict and returns to review (its code
+    # cursor), so it is listed first: that makes its default next `adversarial-review`, leaves
+    # `adversarial-review`'s next `merge`, and leaves `merge`'s next the terminal `out`.
+    graph: merge-conflict -> adversarial-review -> merge
     out: closed-successful
     routes:
       adversarial-review: { fail: rework, blocked: human-gate }
-      merge: { fail: rework }
+      merge: { fail: rework, conflict: rework }
     before_merge: human-gate
     on_correction_limit: failed-work
     merge_queue: absent
@@ -339,6 +347,7 @@ project_checks:
 # --- Sandbox, grants, credential broker, per-platform isolation ---------
 # Machine-readable encoding of Requirements §6 Security. Operator-controlled: a
 # project repository may not name a command, credential source or tool endpoint.
+# Research checks may now execute python inside the sandbox.
 sandbox:
   per_task: create-per-task-and-discard-on-close
   platform_isolation: linux-in-container
