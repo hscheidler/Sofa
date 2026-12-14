@@ -605,11 +605,14 @@ class AccountingTests(unittest.TestCase):
         nested = answer()
         nested["handover"]["decided"] = ["chose A", "not B"]
         self.assertEqual(result(json.dumps(nested), bundle)["handover"]["decided"], "chose A\nnot B")
-        for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7),
-                                    ("retrospective", "cheaper", "")):
+        for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7)):
             with self.subTest(key=key), patch.dict(value[block], {key: invalid}):
                 with self.assertRaisesRegex(ValueError, rf"{block}\.{key}"):
                     result(json.dumps(value), bundle)
+        # An off-contract enum (a rating slip) is coerced to the unknown-safe member, not refused.
+        coerced = answer()
+        coerced["retrospective"]["cheaper"] = ""
+        self.assertEqual(result(json.dumps(coerced), bundle)["retrospective"]["cheaper"], "unsure")
         value.update(disposition="clarification-needed")
         value["handover"]["next"] = ""
         with self.assertRaisesRegex(ValueError, "handover.next"):
@@ -1553,6 +1556,72 @@ class PlanningMeteringTests(unittest.TestCase):
                                   "tokens": bundle["tokens"], "iterations": bundle["iterations"]}])
         # The dearest worst case (the whole token budget billed at the output rate) fits the reserve.
         self.assertTrue(self.ledger.begin_request(run, route, 1, bundle["tokens"] - 1))
+
+
+class ScopeCheckBundleGuard(unittest.TestCase):
+    """Protect-tests guards for the scope-check rebind: four cases, one per guarded fact.
+    test_scope_check_step_bundles_the_scope_check_skill guards C2: the enhancement
+    scope-check step bundles the scope-check skill with its SKILL.md version.
+    test_classify_step_keeps_the_classify_work_items_skill guards C2: classify keeps
+    classify-work-items. test_the_sofa_profile_binds_the_scope_check_skill guards C3:
+    load_profile resolves exactly one scope-check/SKILL.md whose metadata name matches
+    the skill id; the pre-existing tests.sofa.test_profile profile case also fails
+    under the same C3 mutation and is left untouched.
+    test_scope_check_gate_route_and_contract_stay_unchanged guards C9: the enhancement
+    out-of-scope gate route and the scope-check contract wording stay byte-identical."""
+
+    def test_scope_check_step_bundles_the_scope_check_skill(self):
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        self.assertEqual(p["steps"]["scope-check"]["skill"], "scope-check")
+        # The rebind keeps the step's inputs and cost band: config/process/process.sofa.yaml:140-141.
+        self.assertEqual(p["steps"]["scope-check"]["requires"], ["item", "item.problem"])
+        self.assertEqual(p["steps"]["scope-check"]["cost"], "s")
+        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="enhancement", step="scope-check", gate_owner="owner")
+        self.assertEqual(bundle["skill"], "scope-check")
+        self.assertTrue(any("/scope-check/SKILL.md" in key for key in versions))
+
+    def test_classify_step_keeps_the_classify_work_items_skill(self):
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="internal-defect", step="classify", gate_owner="owner")
+        self.assertEqual(bundle["skill"], "classify-work-items")
+
+    def test_the_sofa_profile_binds_the_scope_check_skill(self):
+        # C3 sensor: the sofa profile loads with the scope-check skill bound; its
+        # SKILL.md resolves exactly once and the metadata name matches the skill id.
+        from sofa.profile import ROOT, load_profile, resource
+
+        p, versions = load_profile(name="sofa")
+        self.assertEqual(p["steps"]["scope-check"]["skill"], "scope-check")
+        keys = [key for key in versions if key.endswith("/scope-check/SKILL.md")]
+        self.assertEqual(len(keys), 1)
+        raw = resource(ROOT, keys[0]).read_bytes().decode("utf-8-sig")
+        lines = raw.splitlines()
+        self.assertEqual(lines[0], "---")
+        closing = lines.index("---", 1)
+        self.assertIn("name: scope-check", "\n".join(lines[1:closing]))
+
+    def test_scope_check_gate_route_and_contract_stay_unchanged(self):
+        from sofa.planning import CONTRACTS
+        from sofa.profile import load_profile
+
+        p, _ = load_profile(name="sofa")
+        process = next(proc for proc in p["processes"] if proc["name"] == "enhancement")
+        self.assertEqual(process["routes"]["scope-check"], {"out-of-scope": "human-gate"})
+        self.assertEqual(
+            CONTRACTS["scope-check"],
+            "Return in_scope (boolean), reason and evidence. An internal out-of-scope item names the scope "
+            "change to ask the product owner; an external one closes with an "
+            "explanation to the reporter.")
 
 
 class LedgerRemainingTests(unittest.TestCase):

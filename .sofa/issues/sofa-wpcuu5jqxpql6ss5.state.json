@@ -1,0 +1,301 @@
+{
+  "schema": 1,
+  "id": "sofa-wpcuu5jqxpql6ss5",
+  "rev": 24,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T16:27:07Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "d3a818ef67f59faee14b57fc5400bdf3f7c350b3",
+        "entry_sha256": "2c4005db3ab78be1c7a789a528e4cf65b596bf9db82e5f6971910d92773670e4"
+      },
+      "work_class": "enhancement",
+      "disposition": "clarification-needed",
+      "evidence": "Item asks new capability: writable TMPDIR + runnable python. Not defect, not refactor.\nsrc/sofa/research.py:30 inspect_source = read-only shell, /source at revision.\nsrc/sofa/research.py:212 snapshot mounts source read-only.\nsrc/sofa/research.py:138 offline shell check, Bubblewrap + prlimit.\ngrep found no TMPDIR export, no python grant in src/sofa/research.py.\nconfig/process/process.sofa.yaml:334 sandbox block, :336 write_scope workspace-only.\nconfig/process/process.sofa.yaml:338 credential_broker broker-outside-sandbox.\nconfig/process/process.sofa.yaml:344 grant_default tools workspace-fs, sandbox-shell.\nconfig/process/process.sofa.yaml:323-325 project checks already call python -m ruff/mypy/unittest, PYTHONPATH=src.\nsrc/sofa/candidate_checks.py:82 mount tmpfs /tmp exists for candidate checks, not research snapshot.\nReporter retro: '/tmp nonexistent', 'no shell' \u2014 reporter claim, not my measurement.\nUnknown: whether research snapshot shell lacks TMPDIR/python at revision d3a818ef.",
+      "step_runs": [
+        "c1c0f99b19d0437fa6db60746fc73a14",
+        "4e675aa25d28428c969dd416d569cc38",
+        "205e8c625e7c45e8a2bfbce73372bf96",
+        "d22cfb980dff4cd288aed3fa0cd0508f",
+        "da1290612f0744639aa09840b6af0d08",
+        "aba665d035a44cf9a173de423e02e216",
+        "f22a581d8b1f40b59357ecb097a66e36",
+        "7b17e57e0aec4fb68a74d464fbf31672"
+      ],
+      "last_step_run": "15cdc88234c84d30b352631eb7539bed",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidate 6soail7ayfjkvuuh: runner executes guard mutations for protect-tests. Candidate sqrhs4zoeobqpfab: runner executes done-criterion checks. Both add runner-side execution; this item asks the research sandbox (inspect_source shell) for writable TMPDIR + python on PYTHONPATH=src. Different component, different fix (src/sofa/research.py:98-113 sandbox argv, not runner). Candidate myis5k7mnyjmsu2v same guard-proof family. Candidates d774efsxreeleyef, rycwtqfezjdp5gk7, cuam2cb7r2zmde42 all test-inventory loader-failure artifacts; unrelated to sandbox env.\n\nSource facts: sandbox argv clearenv, HOME=/nonexistent, ro-binds /usr,/bin,/usr/local toolchain (src/sofa/research.py:98-113); source ro-bind /source (src/sofa/research.py:128-131); check_sandbox needs only sed/awk/git (src/sofa/research.py:134-140). No tmpfs /tmp, no TMPDIR setenv, no PYTHONPATH in research sandbox. grep src/sofa/*.py: /tmp tmpfs exists only for candidate checks (src/sofa/candidate_checks.py:82); TMPDIR set only for opencode turn (src/sofa/opencode.py:161).\n\nNot measured: whether python binary reachable in research sandbox at revision d3a818ef. Static read only; no execution of check_sandbox.",
+        "compared": [
+          "sofa-3hkeqgpie6afulid",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-d774efsxreeleyef",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-lagixay4hh4wnxij",
+          "sofa-myis5k7mnyjmsu2v",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-pg75axy7v37mht2v",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-rycwtqfezjdp5gk7",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "problem": "Research steps cannot execute the project's checks, so they answer from static reading.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Internal enhancement to a built component. The planning pipeline and its research tool are in scope; no deferred item covers sandbox execution. The request extends the research shell's environment, not a deferred process. Caveat for the next step: the item's premise is partly unsupported \u2014 `reproduce` is not a research step and already gets `workspace` plus `project_checks`; only planning/research steps use the read-only shell. Whether python is already reachable is unmeasured."
+      },
+      "design": "CHOSEN APPROACH\n- Two defects, one patch: src/sofa/research.py:89 sandbox_command, :131 check_sandbox.\n- Measured here: /tmp absent; `<tools>/bin/python` is shim `exec <tools>/pycheck/bin/python`, pycheck not bound; `python3` system interpreter has no PyYAML.\n- Measured by operator: venv `<tools>/lib/sofa/venvs/runtime/bin/python` runs in sandbox, imports PyYAML; tools/lib ro-bind at research.py:107 already exposes it.\n- Fix 1: `sandbox_command(source=None, *, tmp=None, python=None)`. When tmp given, `--bind <tmp> /tmp` + `--setenv TMPDIR=/tmp`, `XDG_CACHE_HOME=/tmp`, `PYTHONDONTWRITEBYTECODE=1` (source is ro, research.py:128).\n- Order: tmp bind before trailing `--remount-ro /` (research.py:128); operator ran bwrap 0.12.0 and write+read /tmp/probe exited 0, absent /tmp without bind.\n- Fix 2: prepend `<tools>/lib/sofa/venvs/runtime/bin` to PATH ahead of `<tools>/bin:/usr/bin:/bin` (research.py:112). No new bind needed.\n- `research_python(tools)` helper: SOFA_RESEARCH_PYTHON override, then venv bin/python, then `<tools>/pycheck/bin/python`, then shutil.which('python3'). Static resolution, no probe at argv build.\n- `--setenv PYTHONPATH=/source/src` only when source bound (research.py:119-127); checks already use PYTHONPATH=src (config/process/process.sofa.yaml:323-325).\n- inspect() passes tmp=Path(source).parent/'tmp' (sibling of source, same TemporaryDirectory lifetime, research.py:203).\n- check_sandbox(): add `test -w \"$TMPDIR\"` and `python -c 'import yaml'`; Refused names missing piece. Called once at start (src/sofa/planner check_research src/sofadummy:0; actual src/sofa/project_planner.py:406-415).\n- inspect_source description (research.py:29-37): python available, PYTHONPATH=/source/src when mounted, cwd /source, 10 s wall, stderr merged, exit code reported.\n\nBOUNDARIES\n- argv unchanged when tmp and python are None.\n- sandbox_command stays positional-source only; patched tests stay green (tests/sofa/test_runner.py:1342,1348,1382).\n- inspect() result shape unchanged: exit_code|timeout_seconds, output, lines, truncated.\n- No public API, no wire change, no new dependency, no network, no credential, HOME stays /nonexistent.\n- tmp is per-attempt, outside host /tmp, removed with snapshot; / stays ro elsewhere.\n\nREJECTED ALTERNATIVE\n- Bind host /tmp: cross-task leakage, unbounded, not per-attempt.\n- `--tmpfs /tmp` alone: no leftovers to inspect, no accounting; kept only as fallback if rw-bind after remount ever proves ro (operator measured it does not).\n- Install/repoint pycheck: build-time provisioning outside diff, still no TMPDIR.\n- No-op / tell model checks unavailable: fails item.\n\nSCOPE CORRECTIONS\n- `reproduce` not in RESEARCH_STEPS (research.py:21) and already gets workspace+project_checks; this change scopes to RESEARCH_STEPS shell only.\n- Full unfiltered suite exceeds 10 s wall per command; out of scope, targeted module/test case only.\n- tmpfs size cap unavailable in bwrap 0.12.0 (no --size); disk growth bounded by host free space, named accepted risk.\n- Security decision: research steps now execute untrusted repo test code inside existing bwrap (unshare-all, no network, cap-drop ALL, prlimit). Accepted by operator; product-owner approval still worth recording.\n\nRISK / COST\n- Risk medium: one component, no public API, existing tests pin argv, local revert restores clearenv argv.\n- Cost m: 4 touchpoints (research.py, test_research.py, config comment, docs/design).\n- acceptance_tests_pre_implementation false at medium; no tests written in this step, criteria below bind to implement/validate.\n- plan-and-tasks not run: task binding pending.\n\nQUESTIONS ROUTED TO ASK A HUMAN\n- Approve research steps executing untrusted repo tests and configured python checks inside bwrap (no network, no credentials, 512 MiB, 5 s CPU, 10 s wall)? Product-owner security acceptance.\n- Everything else resolved by operator decision sofa-trdt4ubcnjsexv6w.",
+      "assessment": {
+        "basis": "Class new capability, not defect. src/sofa/research.py:89-113 sandbox_command clearenv, HOME=/nonexistent, ro-binds tools bin/lib/lib64/libexec/include/share; PATH=tools/bin:/usr/bin:/bin. grep of research.py for TMPDIR/PYTHONPATH/python: zero hits (exit 1, empty output). No TMPDIR setenv, no python grant. check_sandbox runs sed/awk/git only, research.py:131. RESEARCH_STEPS excludes reproduce, research.py:21. config/process/process.sofa.yaml:322-325 checks call python -m ruff/mypy and PYTHONPATH=src unittest; :334 sandbox write_scope workspace-only; :344 grant tools workspace-fs,sandbox-shell. grep TMPDIR repo-wide: only src/sofa/opencode.py:161. /tmp absent here: ls -ld /tmp -> No such file or directory. python3 -c 'import yaml' -> ModuleNotFoundError. tools/lib/sofa/venvs/runtime/bin has python, python3, ruff, mypy; tools/lib already ro-bound, research.py:107, so no new bind needed. candidate_checks tmpfs /tmp exists for delivery path, candidate_checks.py:72-110. Impact=degraded, likelihood=always, severity=major: primary research workflow degraded, static-read fallback stands in, occurs every research step. Boundary: wrong-result/cosmetic never minor. Risk=medium: one component, no public API/wire change, coverage in tests/sofa/test_research.py plus test_runner.py:1342/1348/1382 patched. Reversibility=readily-reversible: revert patch, per-attempt tmp dir dies with snapshot TemporaryDirectory, research.py:203. Cost=m: 4 touchpoints (research.py, test_research.py, config comment, docs), tests extended not rewritten, no API change. Priority=normal: impact degraded raises, effort m lowers, risk medium lowers; balance lands normal, not high, because no workflow is blocked and item does not unblock high-impact work. Performance rule not applied: capability, not a speed claim, so no backlog override. Source trust confirmed-in-code: /tmp absence and missing python grant confirmed by check. Evidence strength confirmed-by-check: ls, grep, import probe ran. Disposition evidence-needed: intent clear, but rw-bind /tmp after trailing --remount-ro / and venv site-packages exposure under bwrap unverified; bwrap unstartable here (unshare failed No space left on device).",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "always",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Does rw-bind /tmp survive trailing --remount-ro / at research.py:128, and does tools/lib ro-bind expose venv site-packages? Requires bwrap run, not static read. Which research steps get python without PYTHONPATH: classifier steps only, or source-bearing steps too?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch to src/sofa/research.py, restore argv to clearenv-only, PATH=/usr/bin:/bin. Per-attempt tmp dir removed with snapshot TemporaryDirectory, research.py:203, so leftover writes vanish with snapshot. Consumers unaffected: tests/sofa/test_runner.py:1342,1348,1382 patch sandbox_command, unchanged argv keeps them green. Limits: no verified recovery for writes into tmp if bind survives remount; tmpfs size cap absent, bwrap 0.12.0 --size not found.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "enhancement"
+      },
+      "decision": {
+        "id": "sofa-trdt4ubcnjsexv6w",
+        "run": "efaa5bbfd8cc4cf6afc885d77e91e398",
+        "owner": "vscode",
+        "question": "Does rw-bind /tmp survive trailing --remount-ro / at research.py:128, and does tools/lib ro-bind expose venv site-packages? Requires bwrap run, not static read. Which research steps get python without PYTHONPATH: classifier steps only, or source-bearing steps too?",
+        "deadline": "2026-12-20T14:57:23+00:00",
+        "state": "approved",
+        "queue": "internal-enhancements",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "bwrap 0.12.0 is available in the container, so I ran the sandbox directly. (a) A rw-bind of /tmp added before the trailing `--remount-ro /` SURVIVES: `bwrap ... --bind /tmp/bwtest /tmp ... --remount-ro / -- sh -c 'echo x > /tmp/probe'` wrote and read the file (exit 0); without the bind /tmp is absent ('No such file or directory'). (b) The tools/lib ro-bind does expose the venv, but PATH does not reach it: `/home/vscode/devtools/lib/sofa/venvs/runtime/bin/python` runs in the sandbox (prints its prefix and imports PyYAML), while the `python` on PATH is a shim exec'ing /home/vscode/devtools/pycheck/bin/python (not bound) and `python3` resolves to the system interpreter (no PyYAML). So grant the venv's own bin on PATH (or bind tools/pycheck), not tools/bin/python. (c) python is reachable from EVERY sandbox step that binds tools (classifier and source-bearing alike; sandbox_command binds tools regardless of `source`); importing the project still needs PYTHONPATH=src, which the profile's checks already set (process.sofa.yaml:322-325).",
+        "at": "2026-12-13T15:20:42.979722+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-trdt4ubcnjsexv6w",
+          "run": "efaa5bbfd8cc4cf6afc885d77e91e398",
+          "owner": "vscode",
+          "question": "Does rw-bind /tmp survive trailing --remount-ro / at research.py:128, and does tools/lib ro-bind expose venv site-packages? Requires bwrap run, not static read. Which research steps get python without PYTHONPATH: classifier steps only, or source-bearing steps too?",
+          "deadline": "2026-12-20T14:57:23+00:00",
+          "state": "approved",
+          "queue": "internal-enhancements",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "bwrap 0.12.0 is available in the container, so I ran the sandbox directly. (a) A rw-bind of /tmp added before the trailing `--remount-ro /` SURVIVES: `bwrap ... --bind /tmp/bwtest /tmp ... --remount-ro / -- sh -c 'echo x > /tmp/probe'` wrote and read the file (exit 0); without the bind /tmp is absent ('No such file or directory'). (b) The tools/lib ro-bind does expose the venv, but PATH does not reach it: `/home/vscode/devtools/lib/sofa/venvs/runtime/bin/python` runs in the sandbox (prints its prefix and imports PyYAML), while the `python` on PATH is a shim exec'ing /home/vscode/devtools/pycheck/bin/python (not bound) and `python3` resolves to the system interpreter (no PyYAML). So grant the venv's own bin on PATH (or bind tools/pycheck), not tools/bin/python. (c) python is reachable from EVERY sandbox step that binds tools (classifier and source-bearing alike; sandbox_command binds tools regardless of `source`); importing the project still needs PYTHONPATH=src, which the profile's checks already set (process.sofa.yaml:322-325).",
+          "at": "2026-12-13T15:20:42.979722+00:00"
+        }
+      ],
+      "operator_answer": "bwrap 0.12.0 is available in the container, so I ran the sandbox directly. (a) A rw-bind of /tmp added before the trailing `--remount-ro /` SURVIVES: `bwrap ... --bind /tmp/bwtest /tmp ... --remount-ro / -- sh -c 'echo x > /tmp/probe'` wrote and read the file (exit 0); without the bind /tmp is absent ('No such file or directory'). (b) The tools/lib ro-bind does expose the venv, but PATH does not reach it: `/home/vscode/devtools/lib/sofa/venvs/runtime/bin/python` runs in the sandbox (prints its prefix and imports PyYAML), while the `python` on PATH is a shim exec'ing /home/vscode/devtools/pycheck/bin/python (not bound) and `python3` resolves to the system interpreter (no PyYAML). So grant the venv's own bin on PATH (or bind tools/pycheck), not tools/bin/python. (c) python is reachable from EVERY sandbox step that binds tools (classifier and source-bearing alike; sandbox_command binds tools regardless of `source`); importing the project still needs PYTHONPATH=src, which the profile's checks already set (process.sofa.yaml:322-325).",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_research.py (new case); src/sofa/research.py:89-128",
+          "check": "new unittest on sandbox_command(source=fake, tmp=tmpdir, python=venv_python): assert `--bind <tmpdir> /tmp` present and index before `--remount-ro`; assert `--setenv TMPDIR /tmp` present",
+          "expected": "both assertions pass; no `--bind` to /tmp when tmp=None",
+          "id": "C1-tmp-bind-argv",
+          "kind": "executable"
+        },
+        {
+          "artifact": "operator decision sofa-trdt4ubcnjsexv6w (already run, bwrap 0.12.0)",
+          "check": "`bwrap ... --bind <dir> /tmp --remount-ro / -- sh -c 'echo x >/tmp/probe'` then read probe",
+          "expected": "exit 0 and probe content 'x'; without bind /tmp absent",
+          "id": "C2-tmp-writable-live",
+          "kind": "executable"
+        },
+        {
+          "artifact": "<tools>/lib/sofa/venvs/runtime/bin/python (operator measured yaml import); src/sofa/research.py PATH",
+          "check": "inside sandbox PATH: `python -c 'import yaml; print(yaml.__version__)'`; then `python -c 'import sofa.research'` with PYTHONPATH=/source/src",
+          "expected": "both exit 0; yaml version printed; sofa.research imports from /source",
+          "id": "C3-interpreter-yaml",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research.py; src/sofa/research.py:119-127",
+          "check": "argv unit test for sandbox_command(source=None) vs sandbox_command(source=fake)",
+          "expected": "PYTHONPATH=/source/src set only in the source-bound argv; absent otherwise",
+          "id": "C4-pythonpath-only-with-source",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research.py; src/sofa/research.py research_python()",
+          "check": "unittest for research_python: SOFA_RESEARCH_PYTHON wins; then venv bin/python; then pycheck/bin/python; else python3 from PATH",
+          "expected": "preference order honoured with tmp dirs; missing all returns None",
+          "id": "C5-resolver-order",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/research.py:131-139; src/sofa/project_planner.py:406-415",
+          "check": "run check_sandbox against an argv with no tmp bind / broken python",
+          "expected": "diwan Refused naming TMPDIR or interpreter path, not generic sed/awk/git message",
+          "id": "C6-check-sandbox-fails-fast",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/research.py sandbox env",
+          "check": "inspect command `python -c 'import sofa.research'; find /source -name '*.pyc' -o -name __pycache__`",
+          "expected": "no .pyc and no __pycache__ under ro /source (PYTHONDONTWRITEBYTECODE=1)",
+          "id": "C7-bytecode-not-written",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/research.py:203 snapshot lifetime",
+          "check": "after inspect()/snapshot exits, stat the snapshot tmp dir; host /tmp untouched",
+          "expected": "per-attempt tmp dir removed with TemporaryDirectory; no file written to host /tmp",
+          "id": "C8-tmp-cleanup",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:1342,1348,1382; state before change: unverified, no runnable interpreter in this sandbox",
+          "check": "`PYTHONPATH=src python -m unittest tests.sofa.test_runner` (cases at test_runner.py:1342,1348,1382 patch sandbox_command)",
+          "expected": "full file passes unchanged; output shape exit_code/timeout_seconds/output/lines/truncated preserved",
+          "id": "C9-existing-callers-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:322-325 (projects checks; applies every risk level)",
+          "check": "`python -m ruff check .`; `python -m mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`",
+          "expected": "all exit 0, full unfiltered suite passes, no new ruff/mypy diagnostic",
+          "id": "C10-project-build",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/research.py:29-37",
+          "check": "read inspect_source description",
+          "expected": "states python available, PYTHONPATH=/source/src when /source mounted, cwd /source, 10 s wall, stderr merged, exit code reported",
+          "id": "C11-description-updated",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "docs/design/requirements.md:496-506; docs/design/process-definition.md",
+          "check": "read added paragraph in docs/design/requirements.md Security or process-definition.md",
+          "expected": "records rw per-attempt TMPDIR bind and read-only venv interpreter grant for research steps, with accepted no-size-cap risk",
+          "id": "C12-doc-recorded",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C5-resolver-order"
+          ],
+          "depends_on": [],
+          "description": "Add research_python(tools=None) to src/sofa/research.py near sandbox_command (research.py:89). Order: SOFA_RESEARCH_PYTHON env if executable, then <tools>/lib/sofa/venvs/runtime/bin/python, then <tools>/pycheck/bin/python, then shutil.which('python3'); None if none. Static os.access check, no subprocess probe. Add unittest to tests/sofa/test_research.py with temp dirs and patched environ/which; cover missing-all returns None. After: sandbox_command untouched; full suite green.",
+          "key": "T1-research-python-resolver",
+          "title": "Add research_python interpreter resolver",
+          "touchpoints": [
+            "src/sofa/research.py:89",
+            "tests/sofa/test_research.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C1-tmp-bind-argv",
+            "C2-tmp-writable-live",
+            "C3-interpreter-yaml",
+            "C4-pythonpath-only-with-source",
+            "C7-bytecode-not-written",
+            "C9-existing-callers-green"
+          ],
+          "depends_on": [
+            "T1-research-python-resolver"
+          ],
+          "description": "Change sandbox_command(source=None, *, tmp=None, python=None) at research.py:89. When tmp given add --bind <tmp> /tmp and --setenv TMPDIR=/tmp, XDG_CACHE_HOME=/tmp; argv append must sit before the final --remount-ro (research.py:128). When python given prepend Path(python).parent to PATH ahead tools/bin (research.py:112); always set PYTHONDONTWRITEBYTECODE=1 (source ro, research.py:128). Set PYTHONPATH=/source/src only inside source branch (research.py:119-127). Default callers keep identical argv. Add tests/sofa/test_research.py cases: bind index < remount-ro index, TMPDIR setenv present, no /tmp bind when tmp=None, PYTHONPATH only with source. Run tests.sofa.test_runner unchanged for C9; re-run live bwrap probe for C2/C3 where bwrap available.",
+          "key": "T2-sandbox-command-tmp-python",
+          "title": "Bind per-attempt TMPDIR and prepend project interpreter in sandbox_command",
+          "touchpoints": [
+            "src/sofa/research.py:89-128",
+            "src/sofa/research.py:107",
+            "src/sofa/research.py:112",
+            "tests/sofa/test_research.py",
+            "tests/sofa/test_runner.py:1342",
+            "tests/sofa/test_runner.py:1348",
+            "tests/sofa/test_runner.py:1382"
+          ]
+        },
+        {
+          "criteria": [
+            "C8-tmp-cleanup",
+            "C11-description-updated"
+          ],
+          "depends_on": [
+            "T2-sandbox-command-tmp-python"
+          ],
+          "description": "inspect() (research.py:244-260) creates tmp = Path(source).parent/'tmp', mkdir before argv, passes tmp= and python=research_python(tools) to sandbox_command. Result shape unchanged; 10 s wall unchanged. Update INSPECT description (research.py:29-37): python available, PYTHONPATH=/source/src when /source mounted, cwd /source, 10 s wall, stderr merged, exit code reported. Add unittest: after inspect/snapshot context exits tmp dir gone and host /tmp gets no file (C8); argv carries tmp sibling. Suite green.",
+          "key": "T3-inspect-tmp-and-description",
+          "title": "Pass per-attempt tmp and resolved interpreter from inspect()",
+          "touchpoints": [
+            "src/sofa/research.py:29-37",
+            "src/sofa/research.py:204",
+            "src/sofa/research.py:244-260",
+            "tests/sofa/test_research.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C6-check-sandbox-fails-fast",
+            "C10-project-build"
+          ],
+          "depends_on": [
+            "T3-inspect-tmp-and-description"
+          ],
+          "description": "Extend probe at research.py:131-139: create TemporaryDirectory tmp, call sandbox_command(tmp=tmp, python=research_python(tools)); probe `test -w \"$TMPDIR\"` and `python -c 'import yaml'` beside existing sed/awk/git. Separate Refused messages naming TMPDIR or interpreter path, not the generic sed/awk/git text. check_research (project_planner.py:406-415) signature unchanged. Add unittest with stubbed subprocess.run asserting distinct message for missing TMPDIR vs missing interpreter. Then run full project checks for C10.",
+          "key": "T4-check-sandbox-fail-fast",
+          "title": "Probe writable TMPDIR and python yaml in check_sandbox",
+          "touchpoints": [
+            "src/sofa/research.py:131-139",
+            "src/sofa/project_planner.py:406-415",
+            "tests/sofa/test_research.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C12-doc-recorded"
+          ],
+          "depends_on": [],
+          "description": "Add paragraph to docs/design/requirements.md \u00a76 Security (around :496-506) or docs/design/process-definition.md: rw per-attempt TMPDIR bind plus ro venv interpreter for research steps, no tmpfs size cap in bwrap 0.12.0 as accepted risk, untrusted repo test code runs inside existing bwrap (unshare-all, no network, cap-drop ALL, prlimit). Update config/process/process.sofa.yaml:315-319 comment to note research checks may now execute python. Docs only, no code.",
+          "key": "T5-docs-security-note",
+          "title": "Record research sandbox TMPDIR and interpreter grant",
+          "touchpoints": [
+            "docs/design/requirements.md:496-506",
+            "docs/design/process-definition.md",
+            "config/process/process.sofa.yaml:315-325"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-d22fc151014ca853dbf0881147b6bc7e",
+        "sofa-efa622c0844e96ac58d9767089844c72",
+        "sofa-57c4c26944f425db28f7246802539a2e",
+        "sofa-aafae29a01b09e2a3e62a901e02c5948",
+        "sofa-1dfcffb2a4a2df7e9a38e9a722a21821"
+      ]
+    }
+  },
+  "master_sha256": "012ac78ae915625df60e851e83ca6e64899664bede7c3b65234a522952455aee"
+}

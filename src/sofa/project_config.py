@@ -498,7 +498,11 @@ def initialize_config(repo, choice=None):
                        input_usd_per_token=rates[implementer][0], output_usd_per_token=rates[implementer][1],
                        verifier_input_usd_per_token=rates[verifier][0],
                        verifier_output_usd_per_token=rates[verifier][1],
-                       classifier_input_usd_per_token=0, classifier_output_usd_per_token=0)
+                       classifier_input_usd_per_token=0, classifier_output_usd_per_token=0,
+                       # Ask the approved routes for structured output where the provider supports it; a route
+                       # that refuses the parameter degrades to an unconstrained request (StaticModel.infer), so
+                       # enabling it cannot turn into a new failure on a provider without structured outputs.
+                       json_mode=True)
         if bearer:
             binding["gateway_headers"] = bearer
         announced = (f"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications "

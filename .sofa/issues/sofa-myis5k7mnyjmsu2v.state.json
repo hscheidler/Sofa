@@ -1,0 +1,264 @@
+{
+  "schema": 1,
+  "id": "sofa-myis5k7mnyjmsu2v",
+  "rev": 27,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.classify:1"
+  ],
+  "updated": "2026-12-13T15:29:23Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "d3a818ef67f59faee14b57fc5400bdf3f7c350b3",
+        "entry_sha256": "b032cf8c8f39d2e30ec23dcd6526c3fd0d7f89c5e36b597b115b7c3df60aa984"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Requested new capability: runner executes guard mutations, records guard_proofs per criterion, verifies old matches head before accepting proof. Observed gaps (reporter's retro text): executed C2 guard_proofs absent, stale guards[C2].mutation old text. My checks in /source at revision d3a818ef67f59faee14b57fc5400bdf3f7c350b3: src/sofa/implement.py:653 prove_guards exists, executes each declared mutation in disposable worktree; :688 rejects guards lacking {path,old,new}; :700 records 'the declared mutation did not apply' for stale mutations; :785 mutation_hint reads preimage lines at current revision; :978 impl['guard_proofs'] = self.prove_guards(tree, m); propagated via promote.py:118, implement.py:912. Guard tests exist: tests/sofa/test_implement.py, test_route_protection.py, test_shortlist_guards.py; not run. Cited src/sofa/tasklist.py absent from checkout \u2014 find and ls /source/src/sofa show no tasklist.py, so tasklist.py:53-54, :24-26, _priority claims unverified. Deciding check: whether the runner-side acceptance gate (old-matches-head before proof acceptance) exists, and where the item's tasklist.py lives (metadata source path says 'internal').",
+      "step_runs": [
+        "29ae17249d1a478ca727a2d711b6df6e",
+        "dfd679b1691e4125976ff69a2c6ae6cb",
+        "649642b7d4f041daae30d1dd855400b4",
+        "904455cd4418498c90bf4abffc51c8b5",
+        "de2146e93d1f4c6abf1d8c58a8b4e0a9",
+        "9e00f56bd4a443d79f26ff3c6474622d",
+        "6b09523378334af194bb224d491bbd22",
+        "713669f08a834e27806016c2f624a664",
+        "ee5dc784ffcc40a281e45b88dbebf25f"
+      ],
+      "last_step_run": "282b7a8f0b47476ca27117a1b368dc95",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates by wording: sofa-6soail7ayfjkvuuh, sofa-rfllymf7vvyjsagt, sofa-zf22fou3j2acqw6h.\nhead src/sofa/implement.py:653 prove_guards executes each declared mutation in disposable worktree; :700 records 'the declared mutation did not apply'; :785 mutation_hint reads preimage at current revision; :978 stores guard_proofs; promoted via promote.py:118, implement.py:912. Candidate 6soail7ayfjkvuuh says proof absent because protect-tests verifier has no shell (delivery.py:166 prove_guards is runner-executed) \u2014 capability exists at head, so not same root problem.\nCandidate rfllymf7vvyjsagt is narrower: refresh one task's C1/C2 guard declarations against head (metadata edit for PR #80). Item asks for every criterion plus acceptance gate; different scope and fix.\nCandidate zf22fou3j2acqw6h is previous-finding line re-anchoring for rework rounds; different component/artifact.\nItem cited src/sofa/tasklist.py is absent from head (git ls-files 247 files, no tasklist.py; grep tasklist in src/tests empty), so its cited evidence cannot be checked.\nExisting stale handling observed: prove_guards:673-675 silently drops a pending guard whose mutation did not apply; test_implement.py:181-205 asserts that drop for pending cases. Item's acceptance demands stale old fails loudly; no such gate seen in supplied lines, but no full read of acceptance path.",
+        "compared": [
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-am6ekicxa3mu2sig",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-l27wmg7otilrauas",
+          "sofa-ogvqoqyz4yuwpenp",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-rycwtqfezjdp5gk7",
+          "sofa-spcrepkntj2bdbhm",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-zf22fou3j2acqw6h"
+        ]
+      },
+      "problem": "Observed at head: guard proof covers only guards that still apply, not every criterion. prove_guards records one record per guard, and silently drops a pending guard whose mutation did not apply (src/sofa/implement.py:671-677, tests/sofa/test_implement.py:181-205). A stale mutation.old on a non-pending guard yields a 'fail' record and a protect-tests rework loop, not an explicit 'old no longer occurs at head' rejection (implement.py:688, 698-704). No check asserts every done criterion has a guard_proofs record in this Worker path; Delivery.accept:388 enforces coverage only on its own delivery path (src/sofa/delivery.py:388).\nExpected: every done criterion has an executed guard_proofs record whose mutation.old matched the head revision when applied; a stale old is rejected loudly with its reason and never recorded or dropped silently.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Enhancement to in-scope factory internals: implement runner guard proofs + verify-done sensor. Not on deferred list. Project scope note: in-scope = intake, planning, implement, review, merge. Guard mutation proof part of protect-tests/verify-done. Evidence-needed on exact gap: capability partly exists at head. Propose scope confirmed now; evidence check stays with classify/disposition evidence-needed."
+      },
+      "design": "DESIGN kept from prior pass; changed field: criteria + acceptance-test record.\n\nCHOSEN (unchanged core, src/sofa/implement.py:653 prove_guards).\n- Add mutation_occurs(tree, mutation): read (tree/path) text, True iff mutation.old substring present. Missing file, symlink or absent old -> False. Mirrors sources() symlink guard implement.py:753-769. safe_path implement.py:96.\n- prove_guard: precheck before worktree add. False -> {proof:'rejected', reason:'stale-old', detail names HEAD sha + path + head_excerpt from mutation_hint implement.py:785}. No full-suite run spent.\n- prove_guards returns {'proofs': [...], 'rejections': [...]}; stale pending guard no longer silently dropped (drop is implement.py:671-677, pinned by tests/sofa/test_implement.py:181-205).\n- impl['guard_proofs']=proofs; impl['guard_rejections']=rejections. Rejected never enters guard_proofs.\n- New guard_gaps(m, proofs, rejections): missing criterion ids vs m['done_criteria'] plus stale text. Same set predicate as src/sofa/delivery.py:388, reused not re-invented.\n- check-build implement.py:975-983: gaps or fail/weak -> correct(nxt='protect-tests') with gaps + proof_failures implement.py:719.\n- verify-done: gate on guard_gaps empty before check_verification; else correct or park.\n- protect-tests context gets guard_rejections + head excerpt.\n- dedupe_guards(guards, applies=None) optional callable; no-arg keeps first-wins (implement.py:260), pinned tests/sofa/test_implement.py:135-145 stay green.\n- promote.py:118 also forwards guard_rejections.\n- No new deps. Boundary unchanged: delivery.accept contract delivery.py:388, check_verification delivery.py:150, ORDER, proof_failures text.\n\nREJECTED: record stale as proof='fail' (delivery.py:388 counts presence as coverage, stale record would satisfy gate while proving nothing). Silent drop stays (the symptom). Reject all non-applying mutations (blocks legitimate pending TDD guards). Delivery-only gate (Worker path is where rounds lose proof). Prompt-wording-only fix (no deterministic gate).\n\nCORRECTED: item cites src/sofa/tasklist.py:53-54,:24,:25-26; file absent at revision d3a818e, live mechanism is implement.prove_guards. Scope in worker path, not Delivery.\n\nRESIDUAL: guard_gaps compares criterion ids only, not mutation text; a guard edited after check-build goes stale silently. Accepted, recorded.\n\nTESTS NOT WRITTEN: /source read-only; acceptance cases below are specified with target path, state unobserved. Prior pass had no executed reproduction sensor; retro text is not a test.",
+      "assessment": {
+        "basis": "- class enhancement: new runner gate capability, not defect.\n- operator binding: tasklist.py absent at d3a818e; anchors stale; drift real; classify assessed.\n- consumers confirmed: implement.py:978 stores guard_proofs; read at implement.py:912 verify-done, promote.py:118 review.\n- gap confirmed: stale pending guard silently dropped, implement.py:671-677.\n- test pins drop: tests/sofa/test_implement.py:181-205.\n- coverage predicate exists: delivery.py:385-390, Delivery path only.\n- impact wrong-result: stale record masquerades as coverage; likelihood regular: rounds repeatedly lose proof. wrong result never minor -> major.\n- risk high: return-shape change, test rewrite, thin coverage. coordinated rollback: consumers promote.py:118/storage consumers. not extreme: no format change, no boundary change.\n- cost l: implement.py+promote.py+test rewrite, compatible additions. not xl.\n- priority high: blocked verify-done workflow; l effort lowers; high risk lowers. large change alone not urgent.\n- performance_only false: gate is evidence capability, speedup secondary.\n- scope_changes_cost false: answer keeps scope in implement path.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "high",
+        "question": "",
+        "reversibility": "coordinated",
+        "rollback": "- patch revert restores prove_guards list shape. - worktree remove --force, implement.py finally block, restores prior state. - metadata shape change needs consumers adapted; coordinated, not one-way.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "enhancement. major severity. high risk. l cost. high priority. assessed."
+      },
+      "decision": {
+        "id": "sofa-uzjoiv6cq22kqbw7",
+        "run": "1a4f1c11993f4da6b0b5661957ebecb8",
+        "owner": "vscode",
+        "question": "Does tasklist.py exist anywhere, or is reporter's cited evidence stale? Which consumers read impl metadata guard_proofs shape?",
+        "deadline": "2026-12-20T14:16:13+00:00",
+        "state": "approved",
+        "queue": "internal-enhancements",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Evidence: `src/sofa/tasklist.py` exists at head but NOT at this item's source revision d3a818e (`git cat-file -e d3a818e:src/sofa/tasklist.py` fails), so the cited `tasklist.py:53-54`/`:24`/`:25-26` anchors are stale relative to the item revision and must be re-anchored to head \u2014 the guard-proof drift the item describes is real. Consumers of `impl.guard_proofs`: produced at src/sofa/implement.py:1009 (`prove_guards`), read into the verify-done context at src/sofa/implement.py:943 and the review context at src/sofa/promote.py:118. Classify as assessed.",
+        "at": "2026-12-13T14:20:08.255090+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-uzjoiv6cq22kqbw7",
+          "run": "1a4f1c11993f4da6b0b5661957ebecb8",
+          "owner": "vscode",
+          "question": "Does tasklist.py exist anywhere, or is reporter's cited evidence stale? Which consumers read impl metadata guard_proofs shape?",
+          "deadline": "2026-12-20T14:16:13+00:00",
+          "state": "approved",
+          "queue": "internal-enhancements",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Evidence: `src/sofa/tasklist.py` exists at head but NOT at this item's source revision d3a818e (`git cat-file -e d3a818e:src/sofa/tasklist.py` fails), so the cited `tasklist.py:53-54`/`:24`/`:25-26` anchors are stale relative to the item revision and must be re-anchored to head \u2014 the guard-proof drift the item describes is real. Consumers of `impl.guard_proofs`: produced at src/sofa/implement.py:1009 (`prove_guards`), read into the verify-done context at src/sofa/implement.py:943 and the review context at src/sofa/promote.py:118. Classify as assessed.",
+          "at": "2026-12-13T14:20:08.255090+00:00"
+        }
+      ],
+      "operator_answer": "Evidence: `src/sofa/tasklist.py` exists at head but NOT at this item's source revision d3a818e (`git cat-file -e d3a818e:src/sofa/tasklist.py` fails), so the cited `tasklist.py:53-54`/`:24`/`:25-26` anchors are stale relative to the item revision and must be re-anchored to head \u2014 the guard-proof drift the item describes is real. Consumers of `impl.guard_proofs`: produced at src/sofa/implement.py:1009 (`prove_guards`), read into the verify-done context at src/sofa/implement.py:943 and the review context at src/sofa/promote.py:118. Classify as assessed.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_implement.py (ProveGuardsTests; existing test at :179-205 must be rewritten)",
+          "check": "New case ProveGuardsTests.test_stale_mutation_old_is_rejected_before_worktree: guard mutation.old absent from head; fake prove_guard or real helper. Run: PYTHONPATH=src python -m unittest tests.sofa.test_implement.ProveGuardsTests.test_stale_mutation_old_is_rejected_before_worktree",
+          "expected": "Record has proof='rejected', reason='stale-old', path and head_excerpt; guard still attempted; case absent from returned proofs list. Red/absent before change (current code drops it, tests/sofa/test_implement.py:181-205).",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py (new GuardGapsTests) calling src/sofa/implement.py guard_gaps",
+          "check": "Case test_guard_gaps_reports_each_criterion_without_a_proof: done_criteria C1/C2, proofs only C1. Run same unittest module.",
+          "expected": "guard_gaps returns exactly ['criterion C2 has no executed guard proof']; returns [] when every criterion id appears in proofs.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py (new MutationOccursTests) against src/sofa/implement.py mutation_occurs",
+          "check": "Cases test_mutation_occurs_true_at_head, _false_when_absent, _false_for_symlink, _false_for_missing_file over a tempfile tree.",
+          "expected": "True only when exact old substring present; all other inputs False; symlink not followed (matches implement.py:753-769).",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py (new CheckBuildGuardGateTests)",
+          "check": "Case test_check_build_routes_stale_guard_to_protect_tests: guard with absent old, check-build branch implement.py:975-983 with fake report passed.",
+          "expected": "correct called with nxt='protect-tests', message names criterion, case, path, HEAD sha, excerpt; impl['guard_proofs'] holds no rejected record; guard_rejections populated.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py (new VerifyDoneGuardGateTests) against verify-done branch",
+          "check": "Case test_verify_done_refuses_when_a_criterion_has_no_proof: impl.guard_proofs covers C1 only, done_criteria C1/C2.",
+          "expected": "verify-done does not reach check_verification; correct(nxt='protect-tests') with missing-criterion text, or park when corrections exhausted.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py:96-120, :179-205, :627-653",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.GuardPendingTests tests.sofa.test_implement.ProveGuardsTests tests.sofa.test_implement.MutationHintTests",
+          "expected": "dedupe_guards() no-arg keeps current first-wins behaviour; legible stale drop test updated to C1 semantics; all green before and after. Existing state not run this pass.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:323-325",
+          "check": "config/process/process.sofa.yaml:323-325: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit zero each; full unfiltered suite passed; no new ruff/mypy diagnostic. Applies every task at every risk level. Not run this pass.",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py:150,388; src/sofa/promote.py:118",
+          "check": "Existing Delivery tests plus grep that delivery.py:388 predicate text unchanged; review context test for promote.py:118 forwards guard_rejections.",
+          "expected": "delivery.accept set-equality coverage and check_verification(delivery.py:150) unchanged; review context still receives guard_proofs plus new guard_rejections. Not run this pass.",
+          "id": "C8",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C3",
+            "C6"
+          ],
+          "depends_on": [],
+          "description": "Add mutation_occurs(tree, path, old) in src/sofa/implement.py near proof_failures: read tree/path text; True only when exact old substring present; False for missing file, symlink, absent old. In prove_guard (src/sofa/implement.py:675) precheck before worktree add; on False return {criterion, case, path, proof:'rejected', reason:'stale-old', head_excerpt: mutation_hint(tree, guard, mutation)}; skip run_checks. prove_guards (src/sofa/implement.py:653) no longer continues on the pending stale drop (implement.py:671-677); it appends rejected records into an optional caller-supplied list and keeps returning the proofs list. Rewrite tests/sofa/test_implement.py:180-205 to assert rejected for stale pending, passed remaining cases. Add MutationOccursTests over a tempfile tree (true, absent, symlink, missing file) and ProveGuardsTests.test_stale_mutation_old_is_rejected_before_worktree. After: guard attempted, rejected absent from proofs.",
+          "key": "T1",
+          "title": "Reject a stale mutation old before running the guard proof",
+          "touchpoints": [
+            "src/sofa/implement.py:653",
+            "src/sofa/implement.py:675",
+            "src/sofa/implement.py:671-677",
+            "src/sofa/implement.py:785",
+            "src/sofa/implement.py:96",
+            "src/sofa/implement.py:753-769",
+            "tests/sofa/test_implement.py:180-205",
+            "tests/sofa/test_implement.py:96-120",
+            "tests/sofa/test_implement.py:627-653"
+          ]
+        },
+        {
+          "criteria": [
+            "C2",
+            "C4"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Add guard_gaps(m, proofs, rejections) in src/sofa/implement.py: missing criterion ids vs m['done_criteria'] plus stale rejection text. Reuse the set-equality predicate shape at src/sofa/delivery.py:388, do not modify delivery.py. check-build branch src/sofa/implement.py:975-986 passes a rejections list to prove_guards, stores impl['guard_proofs']=proofs and impl['guard_rejections']=rejections; stale rejection or fail/weak proof or nonempty gaps -> correct(nxt='protect-tests') with criterion, case, path, HEAD sha, head excerpt; proof_failures (implement.py:719) wording reused for fail/weak. Add GuardGapsTests.test_guard_gaps_reports_each_criterion_without_a_proof and CheckBuildGuardGateTests.test_check_build_routes_stale_guard_to_protect_tests. After: route correct with nxt='protect-tests'; guard_proofs holds no rejected record; guard_rejections populated.",
+          "key": "T2",
+          "title": "Gate check-build on a proof for every criterion",
+          "touchpoints": [
+            "src/sofa/implement.py:975-986",
+            "src/sofa/implement.py:912",
+            "src/sofa/implement.py:719",
+            "src/sofa/delivery.py:388",
+            "tests/sofa/test_implement.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C5"
+          ],
+          "depends_on": [
+            "T2"
+          ],
+          "description": "In the verify-done branch src/sofa/implement.py:1097-1116, compute guard_gaps before check_verification; nonempty gaps -> correct(nxt='protect-tests') with missing-criterion text, park via m['park_reason'] when correct returns None. Keep verification_unverifiable and integrity reconciliation order intact. Add VerifyDoneGuardGateTests.test_verify_done_refuses_when_a_criterion_has_no_proof with guard_proofs covering C1 of C1/C2. After: check_verification not reached; correct called with nxt='protect-tests' or parked.",
+          "key": "T3",
+          "title": "Refuse verify-done when a criterion has no executed proof",
+          "touchpoints": [
+            "src/sofa/implement.py:1097-1116",
+            "src/sofa/implement.py:1138",
+            "src/sofa/delivery.py:150",
+            "tests/sofa/test_implement.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C7",
+            "C8"
+          ],
+          "depends_on": [
+            "T3"
+          ],
+          "description": "src/sofa/promote.py:118 add guard_rejections=impl.get('guard_rejections', []). src/sofa/implement.py:908 protect-tests context adds ctx['guard_rejections']=impl.get('guard_rejections', []) with head excerpt available via guard record. Extend tests/sofa/test_promote.py review-context coverage to assert guard_proofs and guard_rejections both forwarded; confirm delivery.accept and check_verification predicate text unchanged. Run full profile checks: ruff, mypy, unfiltered unittest discover. After: review context carries both keys; no existing consumer broken.",
+          "key": "T4",
+          "title": "Forward guard rejections to review and protect-tests context",
+          "touchpoints": [
+            "src/sofa/promote.py:118",
+            "src/sofa/implement.py:908",
+            "src/sofa/delivery.py:150",
+            "src/sofa/delivery.py:388",
+            "tests/sofa/test_promote.py",
+            "config/process/process.sofa.yaml:323-325"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-b404d1d3989c8a5264e270e25a5b2112",
+        "sofa-47f35aeb199151639752103425f57bb8",
+        "sofa-c5503e064be569c7dcac46e94f2708e1",
+        "sofa-5eca74dca2125d31b6e2c8cc5147c9c5"
+      ]
+    }
+  },
+  "master_sha256": "a017497e8bb89218d2475509e423375e5d64ae126e3178638f6dee55a24493a5",
+  "notes": "Planning paused: Refused: unreconciled provider request; deferred 1/6; no retry charged"
+}

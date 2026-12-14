@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "id": "sofa-ayecarzy3dmf5g2e",
+  "rev": 19,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-13T17:31:49Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "a195fde3c109ba351dc6d8038fa7b47273f5da65",
+        "entry_sha256": "a91569d0a0143d4052c016bee7d33250a436ad0ba2fe9727dd2be5e58aea01f8"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-294c5310b0bd3341bac4121534b61abc",
+        "pull_request": 90,
+        "signature": "4940c665cec58b563e8ead0a901f51ac6f72aec58c1363d5761b7826dfa65c6f",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "- src/sofa/project_config.py:254 `def model_inventory(base, *, headers=None)`.\n- src/sofa/project_config.py:271 `local_json(base.rstrip(\"/\")+\"/models\", headers or {}, None, 10)`.\n- Wiring matches item: positional 1-3 = headers dict, None timeout, 10.\n- tests/sofa/test_profile.py at revision a195fde is 652 lines.\n- Cited line 688-694 out of range. No `ModelInventoryUrlGuardTests` symbol found.\n- grep for `rstripped`/`UrlGuard`/`call_args` in tests/src finds none for model_inventory URL.\n- All seven model_inventory sites mock it whole: test_profile.py:61,134,185,266,320,357,417.\n- Reporter observation (single assertion on call_args[0][0]) unconfirmed at this checkout.\n- origin/<task-sofa-294c5310...> branch not present; `git branch -r` empty.\n- Needed check: diff the PR 90 branch to confirm the good-path case exists.",
+      "step_runs": [
+        "8f484ffadb284f179256e7a6a1cb7966",
+        "6ac6c10103cc4c3f8c8a521cb7e4a52c",
+        "ac0b60b47fe74aff8d92ba608bb9f2cc",
+        "db42235a20524e84a2df5b85811a4590",
+        "9acaffbe5bb348af94461a296db5081c",
+        "a404150efe4d497cb6ebb36c679572f8",
+        "0495571c01924db7baa15b8eaba55144",
+        "971f72e3d7ed408383a82d397b9f3887"
+      ],
+      "last_step_run": "02b96746320c4de093cb13268721284d",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "- src/sofa/project_config.py:271: single local_json call `local_json(base.rstrip(\"/\")+\"/models\", headers or {}, None, 10)`; wiring present.\n- src/sofa/gateway.py:85: local_json(url, headers, data, timeout) \u2014 positional order matches.\n- tests/sofa/test_profile.py is 652 lines at a195fde; cited lines 688-694 out of range. Good-path case absent.\n- grep model_inventory in tests: 7 hits, all `mock.patch(...model_inventory...)` at test_profile.py:61,134,185,266,320,357,417; all mock whole function.\n- grep local_json in test_profile.py: none; local_json only patched in tests/sofa/test_runner.py for planner/gateway paths.\n- Closest candidate sofa-ignyxymwnsxatktf: same file, different lines 272-274 (rows shape / no-inventory ValueError). Different missing test, different fix; not same work.\n- Other 11 candidates: other PRs, other components (init ledger, delivery, report ledger, reconcile) \u2014 rejected on component.\n- Search method: tracker wording search + candidate list + repo grep.\n- Unknown: origin/sofa-294c5310b0bd3341bac4121534b61abc not obtained; PR 90 branch unchecked, so good-path case existence unconfirmed.",
+        "compared": [
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-am6ekicxa3mu2sig",
+          "sofa-arcoq7lqqwvtksp6",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xinrwos4rj77w4xv"
+        ]
+      },
+      "problem": "Goal: pin the full call contract extracting model_inventory's fetch, so a future edit changing local_json's arguments fails a direct test. Observed: no test calls real model_inventory. All 7 sites mock the whole function (tests/sofa/test_profile.py:61,134,185,266,320,357,417). The wiring lives only at src/sofa/project_config.py:271: local_json(base.rstrip(\"/\")+\"/models\", headers or {}, None, 10), matching signature src/sofa/gateway.py:85. Expected: a test fails when headers/None/10 replace, drop, or reorder.\n\nGap in one testable sentence: model_inventory passes (headers or {}, None, 10) to local_json, and no test asserts it.\n\nScenario class: argument fidelity between model_inventory and local_json. Path: callers src/sofa/project_config.py:417 (bearer), :448 (no headers), :492 (classifier_headers), src/sofa/project_planner.py:173 (gateway_headers). Stop there; wider guessing unjustified.\n\nRequest accuracy: cited tests/sofa/test_profile.py:688-694 is out of range. File is 652 lines at a195fde (git show a195fde:tests/sofa/test_profile.py). No ModelInventoryUrlGuardTests symbol; grep finds no rstrip/UrlGuard/call_args case for model_inventory. Claimed good-path case unconfirmed; probably absent at this revision.\n\nFix scope: partial. Asserting args 1-3 pins wiring but not URL construction or headerless default. If the good-path case exists on PR #90, extend it; if absent, write full case asserting URL plus args. Superset covers both readings, so no human gate needed; branch origin/sofa-294c5310b0bd3341bac4121534b61abc unavailable (/git/refs/heads empty, git cat-file fails), so PR #90 state is an assumption.\n\nVerdict: real defect is a test-evidence gap, not runtime behaviour. Behaviour correct today; change should add a direct test only.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Test-evidence gap inside this repo's test suite. Not on the Deferred list. Planning/delivery pipeline in scope."
+      },
+      "design": "Test-only pin of model_inventory's local_json call wiring.\n\nChosen: add one direct test case (new class `ModelInventoryWiringTests` in tests/sofa/test_profile.py). Patch the bare name at the import site: `mock.patch(\"sofa.project_config.local_json\", return_value=({\"data\": [{\"id\": \"m\"}]}, {}))`. Call real `model_inventory`. Assert whole positional tuple `fetch.call_args[0]`: headerless base + \"/models\" (single slash after rstrip), `{}`, `None`, `10`; second case with `headers={\"Authorization\": \"Bearer x\"}` asserts same URL, header dict, `None`, `10`. Optionally a base passed without trailing slash and with one slash both yield one slash.\n\nWhy patch project_config.local_json: project_config binds local_json at import (src/sofa/project_config.py:13), so patching sofa.gateway.local_json would not intercept.\n\nWhy new case, not extend: cited tests/sofa/test_profile.py:688-694 is out of range (file 652 lines at a195fde); no ModelInventoryUrlGuardTests symbol; all 7 model_inventory sites mock it whole (:61,:134,:185,:266,:320,:357,:417).\n\nRejected: (a) leave gap, rely on caller tests \u2014 no test calls real model_inventory, that is the defect; (b) add injectable fetcher param to model_inventory \u2014 production signature change for a test gap, rejected; (c) patch build_opener end-to-end \u2014 duplicates tests/sofa/test_gateway_local_json.py, couples HTTP layer; (d) extend cited case \u2014 does not exist at this revision.\n\nTouched files: tests/sofa/test_profile.py only. src/sofa/project_config.py:254-271 unchanged; src/sofa/gateway.py:85 signature unchanged. Boundary: model_inventory signature, return shape dict[id->row], validation errors (:255-259 bad URL, :261-263 non-list data) stay untouched. Callers :417 (bearer), :448 (no headers), :492 (classifier_headers), src/sofa/project_planner.py:173 unchanged. No user surface, no network in test, no schema change.\n\nRisk low: one test file, no API change, runtime untouched, rollback = revert test addition. Severity minor (test-evidence gap only). Cost s (one file, no test rewrite beyond addition).\n\nUnresolved: none blocking. PR #90 branch absent from checkout, so its good-path case is an assumption; superset test covers both readings.",
+      "assessment": {
+        "basis": "src/sofa/project_config.py:271 wiring confirmed by direct read: local_json(base.rstrip(\"/\")+\"/models\", headers or {}, None, 10). src/sofa/gateway.py:85 signature matches positional order. tests/sofa/test_profile.py 652 lines; all 7 model_inventory sites mock whole (61,134,185,266,320,357,417); no call_args case for model_inventory. origin/sofa-294c5310b0bd3341bac4121534b61abc branch absent \u2014 git rev-parse fails.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "always",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does guard case exist on sofa-294c5310b0bd3341bac4121534b61abc branch? origin/sofa-294c5310b0bd3341bac4121534b61abc not present in checkout \u2014 cannot verify. Superset fix (write new case) covers both interpretations.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert test addition in tests/sofa/test_profile.py. Runtime unchanged. No data affected. local_json signature at src/sofa/gateway.py:85 unchanged.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Pins model_inventory call contract: headers/None/10 wiring + URL rstrip. Future edits fail direct test."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_profile.py ModelInventoryWiringTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile.ModelInventoryWiringTests -v",
+          "expected": "OK, new case(s) run; real model_inventory reached with local_json patched (exit zero)",
+          "id": "c1-new-direct-test",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:271",
+          "check": "temporarily edit src/sofa/project_config.py:271: `10`\u2192`5`, then `headers or {}`\u2192`{}`; run c1 command; restore file",
+          "expected": "new case FAILS for each mutation; green after restore",
+          "id": "c2-wiring-mutation-fails",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:271",
+          "check": "temporarily replace `base.rstrip(\"/\")` with `base` at src/sofa/project_config.py:271 and pass a trailing-slash base; run c1 command; restore",
+          "expected": "new case FAILS (double slash / different URL); green after restore",
+          "id": "c3-url-mutation-fails",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py",
+          "check": "read new case: asserts fetch.call_args[0] == (url, {}, None, 10), plus headers variant (url, {\"Authorization\": \"Bearer x\"}, None, 10); not call_args[0][0] alone",
+          "expected": "all four positional args asserted in both cases",
+          "id": "c4-full-tuple-asserted",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:333",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit zero, OK, total \u2265 571 + new cases, zero failures/errors",
+          "id": "c5-full-suite-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:331-332",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit zero, no new ruff/mypy diagnostic",
+          "id": "c6-no-new-diagnostics",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff",
+          "check": "git diff --name-only vs base revision",
+          "expected": "only tests/sofa/test_profile.py changed; no src/ file touched",
+          "id": "c7-production-unchanged",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-new-direct-test",
+            "c2-wiring-mutation-fails",
+            "c3-url-mutation-fails",
+            "c4-full-tuple-asserted",
+            "c5-full-suite-green",
+            "c6-no-new-diagnostics",
+            "c7-production-unchanged"
+          ],
+          "depends_on": [],
+          "description": "In tests/sofa/test_profile.py add class ModelInventoryWiringTests. Import model_inventory from sofa.project_config. Patch \"sofa.project_config.local_json\" (bound at src/sofa/project_config.py:13) with mock.patch, return_value=({'data':[{'id':'m'}]}, {}). Case A: model_inventory('http://127.0.0.1:4123/v1') asserts fetch.call_args[0] == ('http://127.0.0.1:4123/v1/models', {}, None, 10). Case B: base with trailing slash plus headers={'Authorization':'Bearer x'}; assert URL has single slash and tuple ('http://127.0.0.1:4123/v1/models', {'Authorization':'Bearer x'}, None, 10). Case C: headers={'Authorization':'x'}; assert tuple (same URL, {'Authorization':'x'}, None, 10). Assert full 4-tuple via assertEqual(fetch.call_args[0], ...), never call_args[0][0] alone. Do not edit src/sofa/project_config.py or tests/sofa/test_profile.py pre-existing cases.",
+          "key": "t1",
+          "title": "Add direct model_inventory local_json wiring test",
+          "touchpoints": [
+            "tests/sofa/test_profile.py (new class ModelInventoryWiringTests)",
+            "src/sofa/project_config.py:254-271 (read only; model_inventory, local_json call site)",
+            "src/sofa/gateway.py:85 (read only; local_json(url, headers, data, timeout) signature)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-4e732f8a1310bb6864d4013583ec8285"
+      ]
+    }
+  },
+  "master_sha256": "bd0bfc7535ce675d636b9b3d64daa2c2e149fcd4a2c34ddd27a00253a10c3c56"
+}

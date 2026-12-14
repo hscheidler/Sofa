@@ -1,0 +1,204 @@
+{
+  "schema": 1,
+  "id": "sofa-vf5nmg5yvlqluwwp",
+  "rev": 17,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "54242d7f31f25afb47461549",
+    "expires": 1797200581.722288
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:q-internal-defects",
+    "sofa:next-diagnostic-coverage"
+  ],
+  "updated": "2026-12-13T21:24:02Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "040d2404e4b6526051e31017e1dfb97089cdc41e",
+        "entry_sha256": "4d16e338488e7969aab8b63369bbaaa9be0dba952cf022f8e6a01009337a4708"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-666403d64b43e6c993e2b6f5c66c2230",
+        "pull_request": 91,
+        "signature": "446dbc71cc423a9877cec3b5e0bd07c62cb91a7c7e9f89051e1a48b9c8b3db45",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "duplicate_sources": {
+        "sofa-spcrepkntj2bdbhm": "Independently found by the review of sofa-666403d64b43e6c993e2b6f5c66c2230 (pull request #91) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/ottoman/store.py _atomic_write_bytes, head approx :59-74 (same semantics as base _atomic_write)\nscenario: Power loss or host crash in the window between the temp-file write and os.replace durability; on filesystems that reorder data blocks behind metadata the renamed master/state file can hold partial or empty content while the recorded hashes reference bytes that never persisted.\nexpected: Either the temp file is fsync'd before os.replace (and the directory after), or the store documents the accepted last-write loss window as part of its durability contract.\nobserved: No fsync of the temp file or the containing directory anywhere in the write path; rename is atomic but content durability is not forced.\nevidence: Direct read of _atomic_write_bytes in the head diff (mkstemp, write, os.replace, no fsync); the gap exists identically at base c7e2e3e8 under the old name; this change only switched text to bytes and did not cause it.\nsuggested fix: File as its own work item, never part of this pull request: fsync the temp file before os.replace (and the directory after) in _atomic_write_bytes, or record the accepted power-loss window in the store's durability contract."
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Own read at revision 040d240: src/ottoman/store.py:55-67 _atomic_write does tempfile.mkstemp -> os.fdopen -> stream.write -> os.replace, no flush, no os.fsync, no directory fsync; docstring claims only \"os.replace is atomic within a directory\". Pattern exists elsewhere: src/sofa/project_gc.py:238 _fsync_dir (os.fsync on directory fd), :258-263 flush+os.fsync(fh.fileno()) before os.replace, :269 _fsync_dir(path.parent); src/sofa/backup.py:66,76 os.fsync(f.fileno()). grep over /source/tests: durability/fsync assertions appear only in tests/sofa (test_runner.py:904, test_project_gc.py:167 summaries-durable-before-deletion); no ottoman durability test found. Not verified: operator's citations requirements.md:461 and issue-tracker-design.md:31 are absent from this checkout (/source has no requirements.md or issue-tracker-design.md); item's base claim at c7e2e3e8 and PR #91 not confirmed in git log (HEAD 040d240). No crash/power-loss reproduction run. Binding answer settles scope: host-interruption durability in scope, fsync addition accepted.",
+      "step_runs": [
+        "2afef5a1968c45b899a1a237df967594",
+        "66b0cd9a840241f2bdb47d4cb52f7134",
+        "81aa96571ba44558bb9e4e58303c38be",
+        "96d91c789fee40c898ab4a24f6ddf089"
+      ],
+      "last_step_run": "d9658de571034e588ea2f2114c46d41e",
+      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "decision": {
+        "id": "sofa-6oixxpcelakn44hf",
+        "run": "ffddb4f6b6794ca4848bdce1c2e34e61",
+        "owner": "vscode",
+        "question": "Ask owner: store promises power-loss durability, or process-crash atomicity only.",
+        "deadline": "2026-12-20T17:03:53+00:00",
+        "state": "approved",
+        "queue": "internal-issues",
+        "resume": "separate-defects",
+        "actor": "vscode",
+        "answer": "The store should be durable across a host interruption, not just process-crash atomic. The requirements say so: requirements.md:461 (\"after a runner, Coordinator or host interruption, recover to a consistent state from durable records\") and issue-tracker-design.md:31 (\"Durability: operational state survives crashes and is recoverable\"). The project already implements the pattern elsewhere -- project_gc.py:238 _fsync_dir flushes the temp file and the directory, backup.py:66,76 fsync copies -- so ottoman _atomic_write is the one gap. The component-store memory note (\"atomic (temp + os.replace)\") describes the current implementation, not the intended contract. Treat the fsync addition as in scope.",
+        "at": "2026-12-13T17:17:41.722343+00:00"
+      },
+      "next_step": "diagnostic-coverage",
+      "decisions": [
+        {
+          "id": "sofa-6oixxpcelakn44hf",
+          "run": "ffddb4f6b6794ca4848bdce1c2e34e61",
+          "owner": "vscode",
+          "question": "Ask owner: store promises power-loss durability, or process-crash atomicity only.",
+          "deadline": "2026-12-20T17:03:53+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "separate-defects",
+          "actor": "vscode",
+          "answer": "The store should be durable across a host interruption, not just process-crash atomic. The requirements say so: requirements.md:461 (\"after a runner, Coordinator or host interruption, recover to a consistent state from durable records\") and issue-tracker-design.md:31 (\"Durability: operational state survives crashes and is recoverable\"). The project already implements the pattern elsewhere -- project_gc.py:238 _fsync_dir flushes the temp file and the directory, backup.py:66,76 fsync copies -- so ottoman _atomic_write is the one gap. The component-store memory note (\"atomic (temp + os.replace)\") describes the current implementation, not the intended contract. Treat the fsync addition as in scope.",
+          "at": "2026-12-13T17:17:41.722343+00:00"
+        }
+      ],
+      "operator_answer": "The store should be durable across a host interruption, not just process-crash atomic. The requirements say so: requirements.md:461 (\"after a runner, Coordinator or host interruption, recover to a consistent state from durable records\") and issue-tracker-design.md:31 (\"Durability: operational state survives crashes and is recoverable\"). The project already implements the pattern elsewhere -- project_gc.py:238 _fsync_dir flushes the temp file and the directory, backup.py:66,76 fsync copies -- so ottoman _atomic_write is the one gap. The component-store memory note (\"atomic (temp + os.replace)\") describes the current implementation, not the intended contract. Treat the fsync addition as in scope.",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Read src/ottoman/store.py:55-67 _atomic_write: mkstemp -> fdopen('w') -> write -> os.replace; no flush, no os.fsync, no directory fsync; docstring claims only within-directory atomicity. _write at store.py:133-138 calls it for master and state. Every write path in src/ottoman/store.py and src/sofa/storage.py lacks fsync (grep 'fsync|durab|power' = no hits). Pattern exists elsewhere: src/sofa/project_gc.py:238 _fsync_dir (os.open dir + os.fsync), project_gc.py atomic write does fh.flush + os.fsync before os.replace then _fsync_dir; src/sofa/backup.py:64-76 flush+fsync on archive and receipt. tests/ottoman/test_store.py has no fsync/durability case. Candidates rejected: sofa-arcoq7lqqwvtksp6 same PR #91 \u2014 reconcile() does not compare recorded hashes; different component (reader check), different fix (hash comparison), so related not duplicate; sofa-66s4zyrdyuavd7x7 same PR #91 \u2014 torn history append tail; different write (append-mode jsonl), different fix (single-write/tolerant reader); sofa-qlepp77dop25ytjw \u2014 ledger/operator.json two-write ordering in project_config; different component and fix; sofa-owfetryv5ezy3rbc \u2014 entry_sha256 recompute idiom in alarm/project; different code and fix; sofa-dlr2g4hy4gusqyqs \u2014 launch reconcile of on-disk files; broader different work. None is the missing fsync in the ottoman write path. Search coverage unknown: search_issues is coarse text only (no path/label filter, no closed-window control; see sofa-7yxswncpy6ufu2ft); ran queries for error text 'fsync/os.replace/durability/power loss', exact phrase 'same semantics as base _atomic_write', phrase 'rename is atomic but content durability is not forced', and path terms store.py/_atomic_write. No crash/power-loss reproduction run; static read only. The item's duplicate_sources entry sofa-spcrepkntj2bdbhm is the same finding filed from the same PR, not a distinct work item, so no merge needed. Operator decision already settled scope: host-interruption durability in scope, fsync accepted.",
+        "compared": [
+          "sofa-3bm3y4vv4pjzwvv5",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-7yxswncpy6ufu2ft",
+          "sofa-arcoq7lqqwvtksp6",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-gi2qradecz3dmace",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-myis5k7mnyjmsu2v",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-pg75axy7v37mht2v",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-ryb333yz22or23mn",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-zx72oqbvfux2oeii"
+        ]
+      },
+      "impl": {
+        "base": "958e189bd325d9640a1e8f363a103aad1aa5f8f8",
+        "branch": "sofa/task-sofa-vf5nmg5yvlqluwwp",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-vf5nmg5yvlqluwwp",
+        "head": "958e189bd325d9640a1e8f363a103aad1aa5f8f8",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_atomic_write_fsyncs_temp_file_and_directory (tests.ottoman.test_atomic_write_fsync.AtomicWriteDurabilityTest.test_atomic_write_fsyncs_temp_file_and_directory)",
+                "FileNotFoundError: [Errno 2] No such file or directory: '/fast/tmp/tmp7k7m1osy/state.json'",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 644,
+                "passed": 643,
+                "failed": 1
+              },
+              "failures": [
+                "test_atomic_write_fsyncs_temp_file_and_directory"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/ottoman/test_atomic_write_fsync.py",
+        "observation": "the added test module fails: test_atomic_write_fsyncs_temp_file_and_directory",
+        "scenario": "tests/ottoman/test_atomic_write_fsync.py::AtomicWriteDurabilityTest::test_atomic_write_fsyncs_temp_file_and_directory \u2014 spy on os.fsync and os.replace, call ottoman.store._atomic_write_bytes(tmp/state.json, bytes); models host power loss right after os.replace (rename durable only if temp file fsynced before and parent dir fsynced after). Command: PYTHONPATH=src python -m unittest tests.ottoman.test_atomic_write_fsync -v. One build config, no external inputs.",
+        "expected": "Per contract cited in operator_answer: requirements.md:461 (recover to consistent state from durable records after runner/Coordinator/host interruption) and issue-tracker-design.md:31 (operational state survives crashes). A completed write is durable across power loss: os.fsync on the temp file fd before os.replace, os.fsync on the parent directory fd after. Pattern already exists in repo: src/sofa/project_gc.py:238 _fsync_dir, src/sofa/backup.py:66,76.",
+        "observed": "No os.fsync anywhere in the src/ottoman/store.py write path: mkstemp -> fdopen('wb') -> os.replace; in-code comment claims only within-directory atomicity. Sensor red: zero fsync events recorded, 'before' assertion fails. Power loss after os.replace can revert the write or drop newest bytes, with no error to callers.",
+        "diagnostic_gaps": [
+          "Reproduction needed no reporter-provided artifact; static read sufficed \u2014 explicitly: no operations trigger from this reproduction.",
+          "src/ottoman/store.py write path emits no log field or metric stating durability level; callers cannot tell crash-atomic from power-durable.",
+          "In-code comment in _atomic_write_bytes claims only within-directory atomicity; does not state the host-loss limit nor the fsync contract.",
+          "No pre-existing test pinned fsync ordering, so the gap survived base c7e2e3e8 and PR #91 review as a static finding only.",
+          "component-store memory note ('atomic (temp + os.replace)') describes implementation, not contract; memory notes can drift from requirements.md.",
+          "No crash-rig harness exists; power-loss outcome is observable only via the fsync-call sensor, not via the system's own output."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed:-revision-74e4f75-(\"add-ottoman,-a-git-plain-files-issue-tracker\"),-attribution-`introduced`-for-non-durable-store-writes.-relative-to-pr-#91-the-finding-is-`pre-existing-unrelated`-(matches-origin).-retention-change:-efb4a01-rewrote-write-path-into-_atomic_write-and-kept-the-same-no-fsync-semantics.",
+        "evidence": "Write path first appears at 74e4f75:src/ottoman/store.py:108-110 as plain `write_text` for master+state; zero fsync. efb4a01 (ancestor of base c7e2e3e8, which is ancestor of HEAD 040d240) replaced that block with _atomic_write at store.py:59-69: mkstemp -> fdopen('w') -> write -> os.replace; no flush, no fsync, no parent-dir fsync; docstring claims only within-directory rename atomicity. `git blame -L 55,75` attributes lines 59-69 to efb4a01. `grep -c fsync src/ottoman/store.py` = 0 at HEAD. c7e2e3e8 store.py is byte-identical in this region, confirming PR #91 did not cause the gap. Pattern elsewhere: src/sofa/project_gc.py:238 _fsync_dir plus flush+fsync before replace; src/sofa/backup.py:66,76 fsync. tests/ottoman/test_store.py has no durability/fsync case; repo test_atomic_write_fsync.py lives only on impl branch, absent in /source. Operator answer (sofa-6oixxpcelakn44hf, approved) settled scope: host-interruption durability required, fsync addition in scope.",
+        "handover": {
+          "assumed": "Power-loss failure mode not reproduced on a crash rig (no storage-stress authorization). Did not execute the failing test at each bisect revision (test module absent outside impl branch), so bisect is diff/blame based, not run-based. Operator citations requirements.md:461 and issue-tracker-design.md:31 not present in /source checkout.",
+          "decided": "Blamed 74e4f75 over efb4a01: durability absence originates where the write path first exists; efb4a01 only changed mechanism, so it retained rather than introduced. Rejected blaming only efb4a01 because its diff shows no fsync before or after. Rejected not-determinable: revision predates neither history nor testability; store exists at 74e4f75.",
+          "done": "Blame resolved statically. Defect = missing fsync in ottoman write path; introducing change 74e4f75; retaining rewrite efb4a01; base c7e2e3e8 unaffected; PR #91 unrelated. Operator scope answer sofa-6oixxpcelakn44hf recorded in item.",
+          "invariants": "Do not alter os.replace single-writer semantics or issue/state file formats (md front matter, .state.json). Keep one atomic write per master/state file. Do not touch PR #91 code. Branch origin/sofa/task-sofa-vf5nmg5yvlqluwwp is impl tree, not blame target.",
+          "next": "Open src/ottoman/store.py:59-69 and add flush+os.fsync(stream.fileno()) before os.replace plus a parent-directory fsync helper, mirroring src/sofa/project_gc.py:238,258-269; run `PYTHONPATH=src python -m unittest tests.ottoman.test_atomic_write_fsync -v`.",
+          "remains": "Mark revision 74e4f75 defective in store (this record, not a comment), attributing step runs/cost to it. Then implement: fsync temp fd before os.replace, fsync parent dir after, extend _atomic_write docstring; make tests/ottoman/test_atomic_write_fsync.py pass (currently FileNotFoundError in impl last check).",
+          "verified": "git rev-parse HEAD=040d240; git merge-base --is-ancestor efb4a01 c7e2e3e8 true; c7e2e3e8 ancestor of HEAD true; git show 74e4f75 store.py write path has no fsync; git blame lines 59-69 = efb4a01; grep fsync count 0; no test_atomic_write_fsync.py in /source; no fsync/durability test in tests/ottoman/test_store.py."
+        },
+        "retrospective": {
+          "cheaper": "yes",
+          "cost": "Most effort went to reconstructing commit graph and proving base c7e2e3e8 vs HEAD; partly guessing PR #91 viewpoint from item text.",
+          "fit": "Right-sized: small write path, one blame question.",
+          "friction": "Item named branch origin/sofa/task-sofa-vf5nmg5yvlqluwwp but no such remote ref; PR #91 merge absent from git log.",
+          "missing": "Oracle test absent from /source; no crash-rig harness; operator-referenced requirements docs missing from checkout.",
+          "notes": "Bisect here is attribution over history, not executed tests; record that limit for later agents.",
+          "wanted": "Ship the reproduction test on base revision or provide a runnable revision matrix so bisect uses the real oracle, not diff reading."
+        }
+      }
+    }
+  },
+  "master_sha256": "ee2d389c05254c315bc8cf1245250f7aa827246a4d55ff9de4e6a2bdff8704e3"
+}
