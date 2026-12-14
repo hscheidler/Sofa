@@ -40,24 +40,44 @@ INSPECT = {"type": "function", "function": {
                    "additionalProperties": False}}}
 SEARCH = {"type": "function", "function": {
     "name": "search_issues",
-    "description": "Search the other open issues in this tracker, ranked by shared wording, and return up to 8 "
-                   "{id, title, description} matches. Query with the distinctive names an issue would share (file, "
-                   "function and type names, error text), not generic words. The candidates you were given are only "
-                   "the closest matches, so search before concluding that nothing else describes the same work. "
-                   "Set then_answer to true to answer after reading the result; otherwise you can search or "
-                   "inspect again.",
+    "description": "Search this tracker's open issues and return {matches, total, truncated, window_seconds}. "
+                   "Without path or labels, matches are ranked by shared wording and limited to the 8 closest. "
+                   "With path, every issue whose source path equals it is returned; with labels, every issue "
+                   "holding all of them. A filtered search returns up to 100 matches sorted by id, with "
+                   "description cut at 800 characters; total is the full filtered count before that cap and "
+                   "truncated says whether the cap hid rows. Query with distinctive names (file, function, type "
+                   "or error text), not generic words. Set then_answer to true to answer after reading the result; "
+                   "otherwise you can search or inspect again.",
     "parameters": {"type": "object", "properties": {"query": {"type": "string"},
+                   "path": {"type": "string"},
+                   "labels": {"type": "array", "items": {"type": "string"}},
                    "then_answer": {"type": "boolean"}}, "required": ["query", "then_answer"],
                    "additionalProperties": False}}}
 
 
 def search(tracker, function):
     args = json.loads(function["arguments"])
-    if (not isinstance(args, dict) or set(args) != {"query", "then_answer"} or type(args["then_answer"]) is not bool
+    allowed = {"query", "then_answer", "path", "labels"}
+    if (not isinstance(args, dict) or not {"query", "then_answer"} <= set(args) or set(args) - allowed
+            or type(args["then_answer"]) is not bool
             or not isinstance(args["query"], str) or not 0 < len(args["query"].strip()) <= 2000
             or "\0" in args["query"]):
         raise Refused("invalid search_issues arguments")
-    return {"matches": tracker(args["query"])}, args["then_answer"]
+    path = args.get("path")
+    if path is not None and (not isinstance(path, str) or not path.strip() or "\0" in path):
+        raise Refused("invalid search_issues arguments")
+    labels = args.get("labels")
+    if labels is not None and (not isinstance(labels, list)
+                               or any(not isinstance(label, str) or not label.strip() or "\0" in label
+                                      for label in labels)):
+        raise Refused("invalid search_issues arguments")
+    if path is None and labels is None:
+        found = tracker(args["query"])
+    else:
+        found = tracker(args["query"], path=path, labels=labels)
+    return {"matches": list(found), "total": getattr(found, "total", len(found)),
+            "truncated": getattr(found, "truncated", False),
+            "window_seconds": getattr(found, "window_seconds", 0)}, args["then_answer"]
 
 
 MEMORY = {"type": "function", "function": {

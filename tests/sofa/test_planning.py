@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from sofa.decisions import classification_report, validate_task
 from diwan import Refused
-from sofa.planning import assessment, checked_output, criteria, diagnostic_fallback, plan
+from sofa.planning import assessment, checked_output, criteria, diagnostic_fallback, plan, plannable
 from sofa.profile import load_profile
 
 
@@ -31,6 +31,17 @@ class PlanningRules(unittest.TestCase):
                          ("not-applicable", "low", "prospective-benefit"))
         with self.assertRaisesRegex(Refused, "invalid classification: severity"):
             assessment(self.policy, "enhancement", {**self.base, "severity": "severe"})
+
+    def test_an_unrated_severity_normalises_so_assessed_work_is_plannable(self):
+        # "unknown" severity is never plannable, so an "assessed" assessment carrying it was forwarded to
+        # define-done only to be refused there ("unassessed work cannot define done") and wedge the item. A
+        # non-defect takes the not-applicable sentinel (severity rates a defect).
+        a = assessment(self.policy, "enhancement", {**self.base, "severity": "unknown"})
+        self.assertEqual(a["severity"], "not-applicable")
+        self.assertTrue(plannable(a))
+        # A defect cannot take the sentinel, so an unrated severity is not a completed assessment: clarify.
+        d = assessment(self.policy, "defect", {**self.base, "severity": "unknown"})
+        self.assertEqual(d["disposition"], "clarification-needed")
 
     def test_rollback_can_only_raise_risk(self):
         for ordinary, rollback, expected in (("low", "readily-reversible", "low"), ("low", "coordinated", "high"),
@@ -65,6 +76,22 @@ class PlanningRules(unittest.TestCase):
                                          "rejected": "a daemon"}}, {})
         self.assertEqual(out["design"],
                          "chosen: serve the existing read paths\nchosen: no new store\nrejected: a daemon")
+
+    def test_a_define_done_artifact_matches_the_sensor_through_an_annotation(self):
+        # The criterion artifact and the reproduction sensor name the same file, but a model appends a line
+        # suffix or a trailing note to the artifact; the sensor check compares them as paths, so an annotated
+        # artifact is not refused "missing regression sensor" for the wrong reason.
+        def review(artifact):
+            m = {"assessment": self.base, "reproduction": {"test_ref": "tests/sofa/test_x.py"}}
+            return checked_output({"step": "define-done", "policy": self.policy},
+                                  {"metadata": {"sofa": m}},
+                                  {"design": "d", "criteria": [
+                                      {"id": "C1", "kind": "executable", "check": "run it",
+                                       "expected": "green", "artifact": artifact}]}, {})
+        review("tests/sofa/test_x.py (present after the change; absent before)")
+        review("tests/sofa/test_x.py:12")
+        with self.assertRaisesRegex(Refused, "missing regression sensor"):
+            review("tests/sofa/test_other.py")
 
     def test_a_paraphrased_diagnostic_gap_binds_to_the_recorded_text(self):
         gap = "sofa status does not surface the model route per step"

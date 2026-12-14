@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "id": "sofa-sy6llyqkxqbpvyzz",
+  "rev": 29,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "bb164b7de1572175bdbc5637",
+    "expires": 1797198842.774579
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:deferred:internal-defect.reproduce:2",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
+  ],
+  "updated": "2026-12-13T21:47:09Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "d3a818ef67f59faee14b57fc5400bdf3f7c350b3",
+        "entry_sha256": "e299ef228b7d48f26cfce8afc4e1b43dd7b36ef5ec71c30b8d1c79f8a6e4ebd0"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-8864f9bae27286bfd112f77b5fbfc3f4",
+        "pull_request": 83,
+        "signature": "3b4a2dc35a186760c9d3c9aa48bbc00064093e5c33c31cba2b699f3c24a5a4a7",
+        "severity": "major",
+        "attribution": "pre-existing-unrelated"
+      },
+      "duplicate_sources": {
+        "sofa-opvt446fvpgtknvk": "Independently found by the review of sofa-8864f9bae27286bfd112f77b5fbfc3f4 (pull request #83) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: config/process/process.sofa.yaml scheduling.triggers (kinds ready-work, gate-resolved-or-expired per implementer handover) vs src/sofa/triggers.py:16-22\nscenario: When a later task wires parse_triggers to the live profile, the first entry with kind ready-work or gate-resolved-or-expired hits the unknown-kind branch and raises TriggerConfigError at profile load.\nexpected: Before wiring, either TRIGGER_KINDS covers every kind the profile declares or the profile is migrated to the declared five kinds.\nobserved: TRIGGER_KINDS is exactly {interval, schedule, condition, event, manual} (pinned by test_parses_interval_schedule_condition_event_manual); the live profile reportedly declares kinds outside that set.\nevidence: The mismatch is stated in the implementer handover; the supplied diff does not include the profile's triggers block, so it is unconfirmed by this review.\nsuggested fix: Next investigation: list the declared kind values under scheduling.triggers in config/process/process.sofa.yaml, then either extend TRIGGER_KINDS or migrate the profile; record the check before scheduling the wiring task.",
+        "sofa-vllkrzyb2eu3n43n": "Independently found by the review of sofa-8864f9bae27286bfd112f77b5fbfc3f4 (pull request #83) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: config/process/process.sofa.yaml scheduling.triggers (pre-existing entries) vs src/sofa/triggers.py:16-22 (TRIGGER_KINDS); rejection raised at src/sofa/triggers.py:55-58\nscenario: A future change wires parse_triggers to the live profile's scheduling.triggers, the module's declared purpose, and the profile is parsed as-is.\nexpected: Every trigger kind the live profile declares parses without error into a record with its declared fields.\nobserved: TRIGGER_KINDS holds only interval, schedule, condition, event, manual; the profile reportedly declares kinds ready-work and gate-resolved-or-expired (verify-done handover for this task), so parsing the live profile raises TriggerConfigError 'unknown trigger kind' for each such entry. parse_triggers has no caller in head, so nothing fails today. Folded into this item's scope because no consumer exists and the pinned contract scoped inert to missing keys: non-Mapping entries raise AttributeError at :49 instead of TriggerConfigError, and blank every/at strings ('') parse as configured at :66-73, bypassing the inert rule the module docstring promises ('would let it fire').\nevidence: Confirmed in the reviewed diff: TRIGGER_KINDS = (interval, schedule, condition, event, manual) at src/sofa/triggers.py:16-22 and TriggerConfigError for kinds outside it at :55-58. Not confirmed by me: the profile's declared kinds come from the verify-done handover (remains field); I had no file access. Check to run: grep -n -A4 'triggers:' config/process/process.sofa.yaml and list the declared kinds.\nsuggested fix: Before wiring parse_triggers to the live profile: (1) run the check above and reconcile the vocabulary - extend TRIGGER_KINDS or map ready-work/gate-resolved-or-expired onto supported kinds; (2) add a guard test that parses the live profile's scheduling.triggers without raising; (3) pin the invalid-input surface (non-mapping entries, blank every/at strings) with explicit TriggerConfigError or inert semantics. Not part of this PR: the change is unwired and its pinned contract (five kinds, missing-key inert rule, unknown-kind rejection, config keys 3/60) is met."
+      },
+      "research_carry": "- `git rev-parse HEAD; echo ---; find . -name 'triggers*' 2>/dev/null | head; echo ---; git ls-files src | grep -i trigger; echo ---; sed -n '405,420p' config/process/process.sofa.yaml` -> d3a818ef67f59faee14b57fc5400bdf3f7c350b3 --- ./.sofa/memory/triggers.md --- --- classifier: 1 per_queue: 8 per_provider: { strata: 4, copilot: 1 } per_resource: { git_host: 8 } agent_pool: { min: 0, max: 9 } triggers: - { kind: ready-work, processes: all, also_on_startup: true } - { kind: gate-resolved-or-expired, action: reevaluate-waiters } - { kind: schedule, processes: [ktlo-producer, refactor\n- `read_memory` -> \n- `cat .sofa/memory/triggers.md | head -40; echo ---; git log --all --oneline -- '*triggers.py' | head; echo ---; grep -rn 'trigger' docs 2>/dev/null | head -10; echo ---; ls docs/design 2>/dev/null | head -30` -> --- schema: 1 key: triggers created: '2026-12-13T06:23:43Z' expires: null status: active source: - sofa-ngg7pgy3c4wipkvn links: - process - architecture - component-controller - scope supersedes: [] --- The trigger / schedule engine (planned; requirements \u00a75, process-definition \u00a75). NOT built yet \u2014 this is the agreed design from work item sofa-ngg7pgy3 (\"Add process triggers\"), kept so a later age\n- `git grep -n 'TriggerConfigError' $(git rev-list --all) | head -20; echo ---; git log --all --oneline -- '*triggers.py' | head -10; echo ---; git rev-list --count HEAD; echo ---; git grep -rn 'ready-work' docs/design | head -5` -> error: 'd3a818ef67f59faee14b57fc5400bdf3f7c350b3:.sofa/history/sofa-00d152231019987ac1a9832088b3124c.jsonl': unable to read 4e8d970b126cf93974268eecc1be62a055870be0 error: 'd3a818ef67f59faee14b57fc5400bdf3f7c350b3:.sofa/history/sofa-01414abe85a0adc16d139f59ab11a32e.jsonl': unable to read f38859794c3507e12d3d76dd5e912bd940d3e5b1 error: 'd3a818ef67f59faee14b57fc5400bdf3f7c350b3:.sofa/history/sofa-01\n- `sed -n '40,60p' .sofa/memory/triggers.md; echo ---; git log --all --oneline | grep -i 'trigger\\|8864f9' | head -10; echo ---; git cat-file -t 3b4a2dc35a186760c9d3c9aa48bbc00064093e5c33c31cba2b699f3c24a5a4a7 2>/dev/null; echo ---; git show 3b4a2dc35a186760c9d3c9aa48bbc00064093e5c33c31cba2b699f3c24a5a4a7 --stat 2>/dev/null | head -20` -> Manual/event requests arrive as socket dicts in serve_clients(), are appended under the controller lock, and are drained in advance(); the reply is accepted, not fired synchronously. Why it matters: the scheduled producers (ktlo-producer, refactoring-producer, self-improvement) all depend on this engine (see the scope note). The measured-threshold records (requirements \u00a76.16) are part of the same ",
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Verified by inspect_source. config/process/process.sofa.yaml:409-413 declares triggers: ready-work, gate-resolved-or-expired, schedule, event. git ls-files src | grep trigger returned nothing; src/sofa/triggers.py absent at checkout HEAD, so TRIGGER_KINDS=(interval,schedule,condition,event,manual) claim is reporter-only, not read here. .sofa/memory/triggers.md lists seven engine kinds including ready-work and gate-resolved-or-expired. parse_triggers has no caller at head. Operator answer binding: reconcile TRIGGER_KINDS/REQUIRED_TIME to the seven-kind design list, raise only for genuinely malformed entries.",
+      "step_runs": [
+        "236cf60c478848f79873b91d40e3b840",
+        "29e13c8755d94dea8fd2a282cbc0cfbb",
+        "cbc0050a96df478a84f3745ac355f617"
+      ],
+      "last_step_run": "16b575cdfc0a4f9bae3acf4bee51b4bd",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "decision": {
+        "id": "sofa-72bej2xubdc6najb",
+        "run": "83a83f0901db4b09a837719e15729450",
+        "owner": "vscode",
+        "question": "Decide kind vocabulary using .sofa/memory/triggers.md:22 (design note lists ready-work/gate-resolved-or-expired as engine kinds), then scope the dedicated reconciliation task.",
+        "deadline": "2026-12-20T15:16:45+00:00",
+        "state": "approved",
+        "queue": "internal-issues",
+        "resume": "separate-defects",
+        "actor": "vscode",
+        "answer": "The authority is the agreed design in .sofa/memory/triggers.md (from sofa-ngg7pgy3): the engine kinds are ready-work, gate-resolved-or-expired, interval {every}, schedule {at}, condition {queue, test, value}, event {name}, manual {name}. Reconcile src/sofa/triggers.py TRIGGER_KINDS/REQUIRED_TIME and the profile's scheduling.triggers entries to that list before wiring parse_triggers; raise only for a genuinely malformed entry.",
+        "at": "2026-12-13T15:20:40.138470+00:00"
+      },
+      "next_step": "protect-tests",
+      "decisions": [
+        {
+          "id": "sofa-72bej2xubdc6najb",
+          "run": "83a83f0901db4b09a837719e15729450",
+          "owner": "vscode",
+          "question": "Decide kind vocabulary using .sofa/memory/triggers.md:22 (design note lists ready-work/gate-resolved-or-expired as engine kinds), then scope the dedicated reconciliation task.",
+          "deadline": "2026-12-20T15:16:45+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "separate-defects",
+          "actor": "vscode",
+          "answer": "The authority is the agreed design in .sofa/memory/triggers.md (from sofa-ngg7pgy3): the engine kinds are ready-work, gate-resolved-or-expired, interval {every}, schedule {at}, condition {queue, test, value}, event {name}, manual {name}. Reconcile src/sofa/triggers.py TRIGGER_KINDS/REQUIRED_TIME and the profile's scheduling.triggers entries to that list before wiring parse_triggers; raise only for a genuinely malformed entry.",
+          "at": "2026-12-13T15:20:40.138470+00:00"
+        }
+      ],
+      "operator_answer": "The authority is the agreed design in .sofa/memory/triggers.md (from sofa-ngg7pgy3): the engine kinds are ready-work, gate-resolved-or-expired, interval {every}, schedule {at}, condition {queue, test, value}, event {name}, manual {name}. Reconcile src/sofa/triggers.py TRIGGER_KINDS/REQUIRED_TIME and the profile's scheduling.triggers entries to that list before wiring parse_triggers; raise only for a genuinely malformed entry.",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Two search_issues queries: kind vocabulary; TriggerConfigError. Candidates: sofa-ngg7pgy3c4wipkvn (build trigger engine), sofa-opvt446fvpgtknvk and sofa-vllkrzyb2eu3n43n (same finding, already recorded as duplicate_sources). Profile at config/process/process.sofa.yaml:411-414 declares kinds ready-work, gate-resolved-or-expired, schedule, event. .sofa/memory/triggers.md lists seven engine kinds incl. ready-work, gate-resolved-or-expired. git grep parse_triggers in src/tests/config: no hits. ls src/sofa | grep trig: no hits; triggers.py absent at HEAD d3a818e, so TRIGGER_KINDS=(interval,schedule,condition,event,manual) claim is reporter-only. sofa-ngg7pgy3 is engine building; this item scopes kind reconciliation first. Different work, rejects duplicate. Missing check: no src/sofa/triggers.py at HEAD to confirm five-kind table.",
+        "compared": [
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-am6ekicxa3mu2sig",
+          "sofa-arcoq7lqqwvtksp6",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-d774efsxreeleyef",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gi2qradecz3dmace",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-jyvvbaxgsde6nqca",
+          "sofa-l27wmg7otilrauas",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-ngg7pgy3c4wipkvn",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-z44uaorgrpg3vokw",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "impl": {
+        "branch": "sofa/task-sofa-sy6llyqkxqbpvyzz",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-sy6llyqkxqbpvyzz",
+        "head": "f09bf8b5a57b97e77f9278474c7cd8e09e209e68",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_launcher_still_runs (tests.install.test_install.InstallTests.test_launcher_still_runs)",
+                "PermissionError: [Errno 13] Permission denied: '/fast/tmp/tmpd4n5w3q0/prefix/bin/sofa'",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 642,
+                "passed": 641,
+                "failed": 1
+              },
+              "failures": [
+                "test_launcher_still_runs"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "park_reason": "baseline checks failed: unit-tests: ERROR: test_launcher_still_runs (tests.install.test_install.InstallTests.test_launcher_still_runs) | PermissionError: [Errno 13] Permission denied: '/fast/tmp/tmpd4n5w3q0/prefix/bin/sofa' | FAILED (errors=1)"
+    }
+  },
+  "master_sha256": "f18f1ee8703dfa0b0fd504b873df0cbae78159a5cccb6e33bbecf028c767457b",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2/6; no retry charged\nPlanning paused: model unavailable before inference: gateway refused the request before inference: HTTP 404; deferred (provider unavailable; not counted against the item); no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged"
+}
