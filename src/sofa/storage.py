@@ -209,6 +209,11 @@ class Store:
     def resolve_gate(self, gate_id, reason=None):
         return _shape(self.tracker.close(gate_id, reason))
 
+    def history(self, item):
+        """The item's event log (created/claimed/updated/closed/open/linked), oldest first. Read by the
+        reversed-action guard, which needs the sequence, not just the current state."""
+        return list(self.tracker.history(item))
+
     # --- memory --------------------------------------------------------------------------
     def remember(self, key, text, task, step_run):
         self.tracker.memory_put(key, text, source=[task])
