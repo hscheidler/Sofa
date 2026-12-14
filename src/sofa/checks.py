@@ -2,11 +2,14 @@
 worktree and judge the result — the evidence the local merge metric needs.
 
 Chufu's Catch2 path stays in candidate_checks; this runs any project's declared commands (for Sofa: ruff,
-mypy, the unittest suite) and reads their output. It never executes a command from a work item or a model.
+mypy, the unittest suite) and reads their output. run() never executes a command from a work item or a
+model; run_criteria() runs only the `check` strings of kind=executable done criteria in the candidate tree
+under `timeout` and the wall `budget`, and never an empty or prose check (see _is_shell_command).
 """
 
 import re
 import subprocess
+import time
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 # Lines that fail a check even when the process exits zero: a compiler/linter/type diagnostic, a unittest
@@ -91,3 +94,100 @@ def run(tree, commands, *, timeout=1800, execute=_subprocess):
     report["passed"] = bool(report["checks"]) and len(report["checks"]) == len(commands) and all(
         c["passed"] for c in report["checks"])
     return report
+
+
+OUTPUT_LIMIT = 16384
+
+# Shell operators that make a string a command whatever its words look like. Natural-language punctuation
+# ( ) ? [ ] is deliberately absent: prose such as "Check the report (docs/x.md)." must not borrow command status
+# from its own sentences and be handed to the shell.
+_SHELL_SYNTAX = (";", "&", "|", "<", ">", "$", "`", "{", "}", "*", "\n")
+
+# The head of a real command is a program name: one of these, a path, or a flag. Anything else at the head of a
+# multi-word string is natural language, and a criterion nobody can run must never be executed.
+_COMMANDS = frozenset({
+    "bash", "cat", "cd", "cp", "curl", "echo", "env", "false", "find", "git", "grep", "head", "ls",
+    "make", "mkdir", "mv", "node", "npm", "printf", "pytest", "python", "python3", "rm", "sed", "sh",
+    "sleep", "sort", "tail", "tee", "test", "touch", "true", "wc", "xargs"})
+
+
+def _is_shell_command(check):
+    """A criterion's `check` runs only when it reads like a command, never on a guess.
+
+    Prose such as "Confirm by hand that the marker file exists." would exit 0 by accident and be recorded as a
+    passing check, and a shell would happily run the first word of "touch the marker file". So a sentence — a
+    closing period, question mark or exclamation mark, or a multi-word string whose head is not a program, flag
+    or path — is prose. When the shape is not clearly a command the answer is False: a skipped criterion is
+    reported with a reason, a wrongly executed one is not, and no prose reaches the shell.
+    """
+    text = (check or "").strip()
+    if not text:
+        return False
+    if text[-1] in ".?!":
+        return False
+    if any(char in text for char in _SHELL_SYNTAX):
+        return True
+    words = text.split()
+    first = words[0]
+    if any(char in first for char in "./-=_:"):
+        return True
+    if len(words) == 1:
+        return True
+    return first in _COMMANDS
+
+
+def _capped(output):
+    """Cap output at OUTPUT_LIMIT bytes on a line boundary: a report never carries a half line."""
+    if not output:
+        return "", False
+    if len(output) <= OUTPUT_LIMIT:
+        return output, False
+    cut = output[:OUTPUT_LIMIT]
+    boundary = cut.rfind("\n")
+    if boundary >= 0:
+        cut = cut[:boundary + 1]
+    return cut, True
+
+
+def run_criteria(tree, criteria, *, timeout=1800, budget=1800, execute=_subprocess):
+    """Run each executable done criterion in `tree` and record the result, one record per criterion.
+
+    A criterion that cannot be run (empty or prose check, timeout, spawn error, spent wall budget) is recorded as
+    `not-run` with a reason, never as a pass or a fail: a silent skip hides a criterion nobody verified.
+    """
+    records = []
+    started = time.monotonic()
+    for criterion in criteria:
+        if criterion.get("kind") != "executable":
+            continue
+        command = criterion.get("check") or ""
+        record = {"id": criterion.get("id"), "command": command, "exit": None, "output": "",
+                  "truncated": False, "status": "not-run", "reason": ""}
+        if not _is_shell_command(command):
+            record["reason"] = "no shell command to run: check is empty or prose, a human must confirm it"
+            records.append(record)
+            continue
+        remaining = budget - (time.monotonic() - started)
+        if remaining <= 0:
+            record["reason"] = "wall budget exhausted before this criterion ran (budget %ss)" % budget
+            records.append(record)
+            continue
+        limit = min(timeout, remaining)
+        try:
+            exit_code, output = execute(tree, command, limit)
+        except subprocess.TimeoutExpired:
+            record.update(exit=124, reason="timeout after %ss: the check did not finish" % limit)
+            records.append(record)
+            continue
+        except OSError as exc:
+            record.update(reason="could not start the check: OSError: %s" % exc)
+            records.append(record)
+            continue
+        except Exception as exc:  # contained per criterion: one bad check must not void the other records
+            record.update(reason="check failed to run: %s: %s" % (type(exc).__name__, exc))
+            records.append(record)
+            continue
+        output, truncated = _capped(output)
+        record.update(exit=exit_code, output=output, truncated=truncated, status="executed")
+        records.append(record)
+    return records

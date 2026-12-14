@@ -44,6 +44,22 @@ def merge_refusal_transient(code, body):
 
 REVIEW = "adversarial-review"
 MERGE = "merge"
+# A conflicted integration is its own cursor: the resolver turn runs between the failed merge and the
+# re-review, so a conflict never parks the change and never forges the merge.
+CONFLICT = "merge-conflict"
+CONFLICT_CONTRACT = (
+    "You resolve a merge conflict with main. For each conflicted path you are given the three-way diff "
+    "(base..ours, base..theirs, ours..theirs). Answer with outcome 'resolved' and an edits list of "
+    "{path, old, new} substring replacements that leave the file free of conflict markers, or with outcome "
+    "'rework' and a note naming why the conflict cannot be resolved here in this turn: the change is kept "
+    "and retried after corrections - choose this when a retry could still succeed; or with outcome "
+    "'unresolvable' when the hunks cannot be reconciled here at all and the change should be abandoned: it "
+    "is then rejected, reset and rescheduled from origin/main.")
+# A conflict the resolver cannot clear after this many rounds is not text to reconcile: park it for a person
+# with the reason, so a conflict that survived every resolution round stops mechanically instead of cycling paid
+# merge/review rounds. Parking is for rounds exhausted only: a resolver that itself answers outcome
+# 'unresolvable' (CONFLICT_CONTRACT) instead rejects and reschedules the task from the main tip.
+CONFLICT_ROUNDS = 2
 GATE_SECONDS = 7 * 86400
 ATTRIBUTION = ("introduced", "newly-exposed", "pre-existing-unrelated")
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
@@ -103,6 +119,8 @@ class Promoter(Worker):
             return self.review(task, m)
         if step == MERGE:
             return self.merge(task, m)
+        if step == CONFLICT:
+            return self.resolve_conflict(task, m)
         raise Refused("not a validate-and-merge cursor: " + repr(step))
 
     def review(self, task, m):
@@ -262,13 +280,23 @@ class Promoter(Worker):
         from .project_config import load_workflow
         from .profile import load_profile
         ref = "sofa:review-finding:" + key
+        # The external_ref is the idempotency key a re-review looks the earlier item up by, so it must keep the
+        # documented shape exactly: a ref that drifts (a changed prefix or suffix) never matches the record it
+        # filed and silently creates a duplicate work item instead of returning the first one.
+        need(ref.startswith("sofa:review-finding:") and ref.removeprefix("sofa:review-finding:") == key,
+             "review follow-up ref is not sofa:review-finding:<signature>: " + ref)
         existing = self.find_followup(ref)
         if existing:
             return existing
         _, template, _ = load_workflow(self.repo)
         source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
                   or {}).get("path") or "internal"
-        revision = self.git(self.repo, "rev-parse", "HEAD^{commit}")
+        base = (m.get("impl") or {}).get("base")
+        need(isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base),
+             "review has no reviewed 40-character base commit: " + repr(base))
+        # Object ids are lowercase hex; record the canonical spelling so the anchor matches the base the
+        # review diff was taken from, whichever case a caller supplied.
+        revision = base.lower()
         number = (m.get("impl", {}).get("pull_request") or {}).get("number")
         body = ("Independently found by the review of %s%s and filed rather than fixed there.\n\n"
                 "severity: %s\nattribution: %s\nlocation: %s\nscenario: %s\nexpected: %s\nobserved: %s\n"
@@ -290,7 +318,7 @@ class Promoter(Worker):
         except Exception as exc:
             self.log("review.followup_link_failed", item=saved["id"], error=str(exc))
         self.log("review.followup_filed", issue=task["id"], followup=saved["id"],
-                 severity=finding.get("severity"))
+                 severity=finding.get("severity"), pr_base=revision)
         return {"id": saved["id"], "title": saved.get("title") or title}
 
     def decide(self, reports, names):
@@ -345,11 +373,24 @@ class Promoter(Worker):
     def merge(self, task, m):
         impl = m.setdefault("impl", {})
         pull = impl.get("pull_request") or {}
+        # The resolver turn and the post-integration push both read impl["branch"]; a resumed task can carry
+        # the branch only on the pull request record, so normalize it before re-opening or pushing.
+        if pull.get("branch"):
+            impl["branch"] = pull["branch"]
         if not pull.get("number") and pull.get("opened") and pull.get("branch"):
-            existing = self.find_pull_request(pull["branch"]) or {}
+            # The record claims a pull request but names no number. Adopt a forge pull request for the branch if
+            # one exists; otherwise the open was lost (or the forge closed it), so re-open it rather than refuse
+            # every attempt and hold the item. push_and_open re-pushes under a lease and opens the pull request.
+            existing = (self.find_pull_request(pull["branch"]) or {}) if pull.get("opened") else {}
             if existing.get("number"):
                 pull = impl["pull_request"] = {**pull, "number": existing["number"],
-                                               "url": existing.get("html_url")}
+                                               "url": existing.get("html_url"), "opened": True}
+            else:
+                if not self.tree_exists(m):
+                    self.ensure_worktree(task, m)
+                tree = self.tree_of(m)
+                pull = impl["pull_request"] = self.push_and_open(task, m, tree,
+                                                                 self.git(tree, "rev-parse", "HEAD"))
         number = pull.get("number")
         if pull and not pull.get("opened") and pull.get("note"):
             # A missing forge credential is a configuration fault, not a transient one: park with the reason
@@ -367,10 +408,33 @@ class Promoter(Worker):
             # merged, and a blind rework on the same base would keep the conflict forever.
             integrated, conflicts = self.integrate_main(tree)
             if conflicts:
-                self.comment(number, "Sofa could not merge this pull request: the branch conflicts with main in "
-                             + ", ".join(conflicts) + ". A person must reconcile the conflicting files.")
-                m["park_reason"] = "merge conflict with main: " + ", ".join(conflicts)
-                return self.project_validate(task, m, None, parked=True)
+                # A conflict is a state, not a dead end: record it machine-readably and hand the conflicted
+                # paths to the resolver turn, whose resolution re-enters review. Parking here threw away a
+                # whole implement/review cycle for a conflict the next integration would reproduce.
+                prior_round = int((impl.get("merge_conflict") or {}).get("round") or 0)
+                if prior_round >= CONFLICT_ROUNDS:
+                    # The same conflict survived the resolver's rounds: no further turn can reconcile it, so
+                    # stop with the conflict named instead of spending another merge/review cycle. The record
+                    # stays so the operator (and a resumed run) can read what actually conflicted.
+                    impl["merge_conflict"] = {**(impl.get("merge_conflict") or {}), "paths": list(conflicts)}
+                    m["park_reason"] = ("unresolvable merge conflict with main after %d round(s): %s"
+                                        % (prior_round, ", ".join(conflicts)))
+                    self.comment(number, "Sofa could not reconcile the conflict with main in "
+                                 + ", ".join(conflicts) + " after %d resolution round(s). A person must decide."
+                                 % prior_round)
+                    self.log("implement.merge_conflict_parked", issue=task["id"], paths=list(conflicts),
+                             round=prior_round)
+                    return self.project_validate(task, m, None, parked=True)
+                impl["merge_conflict"] = {"paths": list(conflicts),
+                                          "base": self.git(tree, "merge-base", "HEAD", "origin/main"),
+                                          "ours": self.git(tree, "rev-parse", "HEAD"),
+                                          "theirs": self.git(tree, "rev-parse", "origin/main"),
+                                          "round": prior_round + 1}
+                self.comment(number, "Sofa hit a merge conflict with main in " + ", ".join(conflicts)
+                             + ". A resolution turn reconciles these paths and the result returns for review.")
+                self.log("implement.merge_conflict", issue=task["id"], paths=list(conflicts),
+                         round=prior_round + 1)
+                return self.project_validate(task, m, CONFLICT)
             report = self.run_checks(tree)
             impl["merge_check"] = report
             if not report["passed"]:
@@ -392,6 +456,108 @@ class Promoter(Worker):
         self.close_item(task, m, f"Merged pull request #{number}: {task['title']}")
         self.log("implement.merged", issue=task["id"], number=number)
         return "closed-successful"
+
+    def resolve_conflict(self, task, m):
+        """Resolve the conflict main brought in, then return the change to review.
+
+        The turn sees a three-way diff per recorded conflicted path only, so a resolver cannot "fix" a file main
+        never touched. A resolution is written, committed, re-checked and pushed before the review re-runs:
+        merging it directly would ship a change no reviewer has seen."""
+        impl = m.setdefault("impl", {})
+        conflict = impl.get("merge_conflict") or {}
+        paths = [str(p) for p in conflict.get("paths") or [] if p]
+        need(paths, "no conflicted paths recorded to resolve")
+        tree = self.tree_of(m)
+        base, ours, theirs = conflict.get("base"), conflict.get("ours"), conflict.get("theirs")
+        diffs = {p: {"base_ours": self.git(tree, "diff", base, ours, "--", p),
+                     "base_theirs": self.git(tree, "diff", base, theirs, "--", p),
+                     "ours_theirs": self.git(tree, "diff", ours, theirs, "--", p)} for p in paths}
+        context = dict(task=task["id"], title=task["title"], description=task["description"],
+                       round=conflict.get("round"), base=base, ours=ours, theirs=theirs,
+                       conflicts=paths, diffs=diffs, outcomes=["resolved", "rework", "unresolvable"],
+                       contract=CONFLICT_CONTRACT)
+        head = self.git(tree, "rev-parse", "HEAD")
+        if ours and head != ours:
+            # A prior run already committed the resolution and only the cursor write was lost: replaying the turn
+            # would apply stale 'old' substrings to a tree that no longer matches them, so resume at the checks.
+            # HEAD != ours alone identifies that commit: the conflicted merge is aborted in integrate_main and no
+            # other step holds this cursor, so also requiring a written impl["head"] missed the earlier crash.
+            self.log("implement.merge_conflict_resume", issue=task["id"], head=head, ours=ours)
+        else:
+            out, run = self.model_turn(task, CONFLICT, context, process="validate-and-merge")
+            self.finalize(run, out)
+            self.log("implement.merge_conflict_turn", issue=task["id"], outcome=out.get("outcome"), paths=paths)
+            if out.get("outcome") == "unresolvable":
+                # The resolver cannot reconcile this conflict here: reject the change and reschedule the SAME
+                # task, with the record keeping the hunks and naming the rejected head. Nothing is pushed, so no
+                # other task's branch and no main ref moves. Write-ahead order matters: the reject record and the
+                # rework transition are persisted BEFORE the destructive reset, so a crash in the window leaves a
+                # rescheduled task that still names the rejected head instead of a discarded branch with no
+                # durable record. The reset then moves the worktree and its branch to the main tip we tried to
+                # merge (theirs; the origin/main ref when it is unavailable) so the next rework starts from a
+                # mergeable base; it is best-effort for that same reason - a failed reset is logged, and re-entry
+                # still finds the rejected record with next_step 'implement', which is what resumes the rework.
+                rejected = ours or head
+                impl["merge_conflict"] = {**conflict, "paths": list(paths), "outcome": "rejected",
+                                          "rejected_head": rejected, "round": conflict.get("round")}
+                self.log("implement.merge_conflict_rejected", issue=task["id"], rejected_head=rejected,
+                         paths=paths)
+                step = self.send_to_rework(task, m, "unresolvable merge conflict: "
+                                           + str(out.get("note") or "resolver could not reconcile the hunks")[:400])
+                if step == "implement":
+                    # A parked task has had its worktree removed by cleanup; resetting it would refuse.
+                    try:
+                        self.git(tree, "reset", "--hard", theirs or "origin/main")
+                    except Refused as exc:
+                        self.log("implement.merge_conflict_reset_failed", issue=task["id"], error=str(exc))
+                return step
+            if out.get("outcome") != "resolved":
+                return self.send_to_rework(task, m, "merge conflict not resolved: "
+                                           + str(out.get("note") or "resolver asked for rework")[:400])
+            edited = self.apply_resolution(tree, paths, out.get("edits") or [])
+            if edited:
+                self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost", "commit", "-m",
+                         "Resolve the conflict with main in " + ", ".join(edited))
+            else:
+                # No edit landed on a recorded conflicted path: an empty commit would hide that, so the round
+                # cap in merge() is what stops a resolver that keeps changing nothing.
+                self.log("implement.merge_conflict_no_edit", issue=task["id"], paths=paths)
+        report = self.run_checks(tree)
+        impl["merge_check"] = report
+        if not report["passed"]:
+            self.comment((impl.get("pull_request") or {}).get("number"),
+                         "Sofa resolved the conflict with main but the checks failed: "
+                         + self.diagnostics(report) + ". It is returned to implementation.")
+            return self.send_to_rework(task, m, "checks failed after resolving the conflict: "
+                                       + self.diagnostics(report))
+        impl["head"] = self.git(tree, "rev-parse", "HEAD")
+        self.push_branch(tree, m)
+        return self.project_validate(task, m, REVIEW)
+
+    def apply_resolution(self, tree, paths, edits):
+        """Write the resolver's edits, confined to the recorded conflicted paths, and stage exactly those files.
+
+        The turn's output is untrusted: an edit naming a path main never touched is refused and logged rather
+        than written, and `git add -- <written>` replaces `commit -am` so the commit carries only what the
+        checks then validate — an unrelated tracked modification or a dropped new file cannot ride along."""
+        allowed = {str(p) for p in paths}
+        usable = []
+        for edit in edits or []:
+            if not isinstance(edit, dict) or not edit.get("path"):
+                continue
+            path = str(edit["path"])
+            if path not in allowed:
+                self.log("implement.merge_conflict_edit_refused", path=path, paths=sorted(allowed))
+                continue
+            usable.append({"path": path, "old": str(edit.get("old") or ""), "new": str(edit.get("new") or "")})
+        if not usable:
+            return []
+        # Worker.write takes one list of {path, old, new} edits. Calling it per path as (tree, path, old, new) is
+        # the old per-file signature and raised TypeError, so the resolver's first write killed every step.
+        self.write(tree, usable)
+        written = [edit["path"] for edit in usable]
+        self.git(tree, "add", "--", *written)
+        return written
 
     def send_to_polish(self, task, m):
         """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review."""
@@ -430,7 +596,6 @@ class Promoter(Worker):
         return self.project_validate(task, m, None, gated=True)
 
     def project_validate(self, task, m, nxt, *, parked=False, gated=False):
-        remove = set(cursor_labels(task))
         if gated:
             m["next_step"], add = "human-gate", {"sofa:waiting"}
         elif parked or nxt is None:
@@ -439,6 +604,11 @@ class Promoter(Worker):
             m["next_step"], add = "implement", {"sofa:q-ready-for-implementation", "sofa:next-implement"}
         else:
             m["next_step"], add = nxt, {"sofa:q-pull-request", "sofa:next-" + nxt}
+        # The add set is authoritative: a cursor label absent from it is removed, and a label present in both is
+        # named in the add payload again (an idempotent re-add). Both formulas send the set difference, so the net
+        # label state is the same — the old line left such a label untouched only because it appeared in neither
+        # payload; this one names it, which is equivalent and states the projection's intent.
+        remove = set(cursor_labels(task)) - add
         task["metadata"]["sofa"] = m
         self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
@@ -495,8 +665,8 @@ class Promoter(Worker):
 
     def integrate_main(self, tree):
         """Bring the branch up to date with main before merging. Returns (changed, conflicting paths). A clean
-        integration is re-checked and pushed; a conflict is reported for a person, because a rework on the old
-        base cannot remove it."""
+        integration is re-checked and pushed; a conflict is aborted and its paths returned, so the resolver
+        turn can reconcile them — a rework on the old base would reproduce the same conflict."""
         self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
         before = self.git(tree, "rev-parse", "HEAD")
         try:

@@ -7,7 +7,7 @@ from sofa.baseline import CRC_BLOB, CRC_CASE, CRC_PATH, CRC_REASON, allowed_crc_
 from sofa.candidate_checks import COMMANDS, checks_pass
 from unittest import mock
 
-from sofa.delivery import Delivery, check_verification, review_result
+from sofa.delivery import DELIVERY_CONTRACTS, Delivery, check_verification, review_result
 from diwan import CorrectionLimit, Refused
 
 
@@ -187,3 +187,20 @@ class DeliveryCorrectionPolicy(unittest.TestCase):
                     self.assertEqual(m["delivery"]["round"], 2)
                     self.assertEqual(delivery.ledger.calls[-1], ("sofa-test-loop", "3", 2))
                     self.assertEqual(m["delivery"]["history"][-1]["cap_source"], "delivery")
+
+
+class MergeConflictContract(unittest.TestCase):
+    """The merge-conflict step is registered in both lookups the runner consults.
+
+    freeze_delivery builds one bundle per DELIVERY_CONTRACTS key and model_turn reads STEP_KEYS[step]
+    when it shapes the answer schema; a contract without a STEP_KEYS entry is a KeyError at dispatch.
+    """
+
+    def test_contract_and_answer_shape_are_registered_together(self):
+        from sofa.implement import STEP_KEYS
+
+        contract = DELIVERY_CONTRACTS["merge-conflict"]
+        self.assertEqual(STEP_KEYS["merge-conflict"], ["outcome", "edits", "reason"])
+        for word in ("outcome", "resolved", "unresolvable", "edits", "reason"):
+            self.assertIn(word, contract)
+        self.assertIn("edits is an array of {path,old,new}", contract)
