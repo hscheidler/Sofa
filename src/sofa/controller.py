@@ -39,6 +39,26 @@ DEFER_BACKOFF_CAP = 300
 # How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
 # launch path reconciles once; a runtime requeue or crash can drift them again).
 CURSOR_RECONCILE_SECONDS = 120
+# The pool pause a live controller clears on its own: `ledger_gate` retires every worker-less reservation and
+# then clears this pause once no request is pending. While the controller is running and every pending request
+# belongs to one of its active steps it is a wait, not a fault, so `sofa status` must not report it as one.
+RECONCILED_PAUSE = "unreconciled provider request"
+
+
+def planner_blocker(*, paused, hold, reservation, current, pending):
+    """What the planner health must report as a fault, or a falsey value when it must not.
+
+    A pause the controller clears on its own is a wait, not a fault: `ledger_gate` retires every worker-less
+    reservation and then clears the pause once nothing is pending. While the controller runs and every pending
+    request belongs to one of its active steps, the pause is deliberate - the factory is not dispatching new work
+    - and no operator action is needed. A pending request whose item is not an active step is a reservation the
+    reconciler has not cleared, and stays a fault. `sofa status` must name what is wrong for every `ok: false`,
+    and this is what decides whether there is anything wrong to name.
+    """
+    active = {s.get("issue") for s in (current or {}).get("active_steps", [])}
+    if paused == RECONCILED_PAUSE and current and all(item in active for item in pending):
+        paused = None
+    return hold or (reservation and not current) or paused
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
 SHUTDOWN_IN_PROGRESS = "shutdown in progress"
@@ -498,10 +518,17 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                 "SELECT soft, hard, period, paused, reset_at FROM pool").fetchone()
             runs = dict(conn.execute("SELECT state, count(*) FROM runs GROUP BY state").fetchall())
             holds = [row[0] for row in conn.execute("SELECT key FROM holds")]
+            # A pending request is spend the provider may have charged but Sofa has not settled. Which items own
+            # them is what distinguishes a live in-flight call from a wedged reservation (see the planner block).
+            pending = [row[0] for row in conn.execute(
+                "SELECT DISTINCT runs.item FROM requests JOIN runs ON runs.id = requests.run "
+                "WHERE requests.state='pending'")]
         health["diwan"] = {"ok": True, "path": str(db), "soft": soft, "hard": hard, "period": period,
-                           "paused": paused, "reset_at": reset_at, "runs": runs, "holds": holds}
+                           "paused": paused, "reset_at": reset_at, "runs": runs, "holds": holds,
+                           "pending_items": pending}
     except ERRORS as exc:
         health["diwan"] = {"ok": False, "error": str(exc)}
+        pending = []
     if steps and any("queue" in spec for spec in steps.values()):
         try:
             from .project_planner import InventoryUnavailable, health as planner_health
@@ -526,9 +553,18 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                     availability[model] = {"ok": True}
             if not any(m["ok"] for m in availability.values()):
                 raise Refused("no available classification slots: " + json.dumps(availability))
-            if paused or hold or (reservation and not current):
-                raise Refused(f"inspect planning ledger: {paused or hold or reservation}")
+            # A pause with no orphaned request is the controller's own to clear: `ledger_gate` retires every
+            # worker-less reservation and then clears the pause once nothing is pending. Report it, but do not
+            # fail the planner health for a wait nobody must inspect; a pending request whose item is not an
+            # active step is a wedge the reconciler has not cleared, and stays a fault.
+            if blocked := planner_blocker(paused=paused, hold=hold, reservation=reservation,
+                                          current=current, pending=pending):
+                raise Refused(f"inspect planning ledger: {blocked}")
             health["planner"] = {"ok": True, "model": pool[0] if pool else model}
+            if paused:
+                health["planner"]["paused"] = paused
+                health["planner"]["note"] = ("the controller reconciles this pause on its own; "
+                                             "no operator action is needed")
             if pool:
                 health["planner"]["classification_pool"] = availability
             providers = dict(project_models(repo, read_json(path)["models"]).get("providers") or {})
