@@ -20,6 +20,11 @@ import yaml
 
 REGISTRY = "config/models/models.yaml"
 REQUIRED_POOLS = ("classification", "decision", "implementation", "verification")
+# A hosted provider's key_ref is `env:NAME`; NAME becomes litellm's
+# `os.environ/NAME` api_key, so the catalog carries an environment name and
+# never a secret. A value outside this scheme is refused, not silently unkeyed.
+KEY_REF_SCHEME = "env:"
+_PROVIDER_KINDS = ("local", "hosted")
 _NUMERIC_KEYS = (
     "input_rate",
     "output_rate",
@@ -30,6 +35,16 @@ _NUMERIC_KEYS = (
 
 Document = dict[str, Any]
 Entry = dict[str, Any]
+
+__all__ = [
+    "load",
+    "validate",
+    "providers",
+    "local_ids",
+    "upstream",
+    "resolve",
+    "litellm_catalog",
+]
 
 
 def _refused(problem: str) -> ValueError:
@@ -42,9 +57,12 @@ def load(path: str | pathlib.Path) -> Document:
     registry = pathlib.Path(path)
     try:
         text = registry.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise _refused(f"cannot read registry: {exc}") from exc
-    data = yaml.safe_load(text)
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise _refused(f"cannot parse registry: {exc}") from exc
     if not isinstance(data, dict):
         raise _refused("registry document must be a mapping")
     return data
@@ -58,6 +76,34 @@ def _check_numbers(model_id: str, settings: Mapping[str, Any]) -> None:
             continue
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise _refused(f"model {model_id} has a non-numeric {key}: {value!r}")
+
+
+def _check_provider(name: str, settings: Any) -> None:
+    """A provider entry must be the shape its kind documents.
+
+    A hosted provider is metered, so it carries an endpoint and an `env:NAME`
+    key reference; a local provider binds neither. Refusing here keeps a bad
+    entry from surfacing as a keyless request at the gateway.
+    """
+    if not isinstance(settings, dict):
+        raise _refused(f"provider {name} must be a mapping")
+    kind = settings.get("kind")
+    if kind not in _PROVIDER_KINDS:
+        raise _refused(f"provider {name} has unknown kind {kind!r}")
+    base_url = settings.get("base_url")
+    key_ref = settings.get("key_ref")
+    if kind == "hosted":
+        if not isinstance(base_url, str) or not base_url:
+            raise _refused(f"hosted provider {name} needs a non-empty `base_url`")
+        if not isinstance(key_ref, str) or not key_ref.startswith(KEY_REF_SCHEME):
+            raise _refused(f"hosted provider {name} needs a key_ref of form env:NAME")
+        if not key_ref[len(KEY_REF_SCHEME):]:
+            raise _refused(f"hosted provider {name} needs a key_ref of form env:NAME")
+    else:
+        if base_url is not None:
+            raise _refused(f"local provider {name} must bind base_url: null")
+        if key_ref is not None:
+            raise _refused(f"local provider {name} must bind key_ref: null")
 
 
 def validate(doc: Document) -> None:
@@ -79,12 +125,18 @@ def validate(doc: Document) -> None:
         if not isinstance(members, list) or not members:
             raise _refused(f"pool {pool} must be a non-empty list of model ids")
         for member in members:
+            if not isinstance(member, str):
+                raise _refused(f"pool {pool} has a non-string member {member!r}")
             if member not in models:
                 raise _refused(f"pool {pool} names undeclared model {member}")
+    for name, settings in providers_table.items():
+        _check_provider(name, settings)
     for model_id, settings in models.items():
         if not isinstance(settings, dict):
             raise _refused(f"model {model_id} must be a mapping")
         provider = settings.get("provider")
+        if not isinstance(provider, str):
+            raise _refused(f"model {model_id} needs a string `provider`")
         if provider not in providers_table:
             raise _refused(f"model {model_id} names unknown provider {provider!r}")
         upstream_model = settings.get("upstream")
@@ -101,6 +153,7 @@ def providers(doc: Document) -> dict[str, Entry]:
 
 def local_ids(doc: Document) -> list[str]:
     """Model ids served by a local provider, in registry order."""
+    validate(doc)
     local = {
         name
         for name, settings in providers(doc).items()
@@ -153,14 +206,21 @@ def litellm_catalog(binding: Mapping[str, Any]) -> Entry:
     """One litellm `model_list` entry for a `resolve` record.
 
     `model_name` stays the ledger-visible id; a local provider binds no base
-    URL, so `api_base` is omitted rather than guessed. The key reference becomes
-    an environment name, never a secret written into the catalog.
+    URL, so `api_base` is omitted rather than guessed. A `key_ref` of the form
+    `env:NAME` becomes litellm's `os.environ/NAME` api_key - an environment name
+    the gateway resolves, never a secret written into the catalog. A key_ref
+    outside that scheme is refused here as well as in `validate`, so the
+    catalog is never built keyless by accident.
     """
     params: Entry = {"model": binding["upstream"]}
     if binding.get("base"):
         params["api_base"] = binding["base"]
-    key_ref = binding.get("key_ref") or ""
-    env_name = key_ref.partition(":")[2]
-    if env_name:
+    key_ref = binding.get("key_ref")
+    if key_ref is not None:
+        if not isinstance(key_ref, str) or not key_ref.startswith(KEY_REF_SCHEME):
+            raise _refused(f"key_ref {key_ref!r} must have form env:NAME")
+        env_name = key_ref[len(KEY_REF_SCHEME):]
+        if not env_name:
+            raise _refused(f"key_ref {key_ref!r} must have form env:NAME")
         params["api_key"] = f"os.environ/{env_name}"
     return {"model_name": binding["model"], "litellm_params": params}
