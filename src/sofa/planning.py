@@ -219,13 +219,23 @@ def step_context(store, item, pin, observation):
             text(gap, "diagnostic gap")
     if pin["step"] == "dedupe":
         since = utcnow() - timedelta(seconds=pin["policy"]["recent_seconds"])
-        pool = [{k: r[k] for k in ("id", "title", "description")} for r in rows(store, "--all")
-                if r["id"] != item["id"] and
-                r.get("metadata", {}).get("sofa", {}).get("source", {}).get("path") == pin.get("source_path", "TODO.md")
-                and not r["metadata"]["sofa"].get("untrusted") and not r["metadata"]["sofa"].get("duplicate_of")
-                and (r["status"] != "closed" or
-                     datetime.fromisoformat(r["closed_at"].replace("Z", "+00:00")) >= since)]
+        pool: list[dict[str, object]] = []
+        for r in rows(store, "--all"):
+            sofa = r.get("metadata", {}).get("sofa", {})
+            closed_at = r.get("closed_at")
+            if (r["id"] == item["id"] or
+                    (sofa.get("source") or {}).get("path") != pin.get("source_path", "TODO.md") or
+                    sofa.get("untrusted") or sofa.get("duplicate_of") or
+                    (r["status"] == "closed" and
+                     (not closed_at or
+                      datetime.fromisoformat(closed_at.replace("Z", "+00:00")) < since))):
+                continue
+            pool.append({"id": r["id"], "title": r["title"], "description": r["description"],
+                         "path": (sofa.get("source") or {}).get("path"),
+                         "labels": list(r.get("labels") or []), "status": r["status"],
+                         "closed_at": closed_at})
         ctx["candidates"] = shortlist(item, pool)
+        ctx["window_seconds"] = pin["policy"]["recent_seconds"]
         # Not sent to the model: the pool backs its tracker search, and the IDs it has been shown are the only
         # ones it may name as an original.
         ctx["_pool"] = pool
