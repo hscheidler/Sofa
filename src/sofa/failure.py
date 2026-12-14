@@ -46,6 +46,14 @@ TRANSIENT_SIGNALS = (
     # A pool paused by an unreconciled request is transient: the controller retires the worker-less
     # reservation and clears the pause, so a step refused by it should defer, not fail and charge a retry.
     "unreconciled provider request",
+    # The same pause, refused at request time: `begin_request` raises this when the pool it reads is paused (or
+    # the run is no longer reserved), which is a pre-inference refusal — nothing was generated — so it must
+    # defer like the pause itself instead of charging the item a retry for a provider-side stall.
+    "run not admitted or project paused",
+    # A worker pins the workflow stamp at launch and refuses when the config on disk changed under it (e.g. a
+    # deploy syncs config before draining). report.failure_class already calls this transient; the retirement
+    # path must agree, so the step defers until the relaunch instead of charging the item a retry.
+    "project settings changed",
 )
 
 # Bare status numbers are matched on token boundaries, so an incidental 4290 is not a rate limit.

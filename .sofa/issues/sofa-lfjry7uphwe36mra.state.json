@@ -1,16 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-lfjry7uphwe36mra",
-  "rev": 67,
+  "rev": 85,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-enhancements",
-    "sofa:q-ready-for-implementation"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-12T19:58:31Z",
+  "updated": "2026-12-14T00:04:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,18 +20,21 @@
         "entry_sha256": "47636e4cf218a2e53dcdb3f6cf7eb235ca5215ac45c95943d4e5b0f9a35aaea5"
       },
       "work_class": "enhancement",
-      "disposition": "evidence-needed",
+      "disposition": "clarification-needed",
       "evidence": "Reporter's reconstruction: declare scheduling.planning_order as explicit data instead of implicit reversal; add to both shipped profiles and README. My checks at revision 82c97b1: grep planning_order found zero hits in src, config, docs, README.md, tests. config/process/process.mvp.yaml:373 and config/process/process.sofa.yaml:399 declare scheduling.selection.order [priority, oldest-first-within-priority]; no planning_order key exists there. config/process/README.md documents concurrency knobs, no planning-order section. git rev-parse origin/sofa/task-sofa-a916b9ebba27522424da0c2c887f9fef failed \u2014 branch absent at this checkout, so the item's stated check (diff branch against main, superseded-or-not) cannot be run here. New declared field is a capability request, hence enhancement.",
       "step_runs": [
         "c73dd9f910d34c489f11fdd24b14443b",
         "8782fd40723149a484ff47af8aeb0b04",
         "8328f7711411428dbf37ad3a130b929f",
         "eebfd6e54a424691b7057382c3c2c80e",
-        "6ad3f7af2d724c2da2db4d75138e52fa"
+        "6ad3f7af2d724c2da2db4d75138e52fa",
+        "c1b260cdb7f5431fb88591626bb01db8",
+        "bea23e226a244bb88a453ae0764d553e",
+        "866fde2a91a7496da11425c52b03fb87"
       ],
-      "last_step_run": "4ffea46d531b49dfb32fe4a94232d1e5",
-      "process_version": "f9a13c24a9e03d42f7ef37c03c4ec19bbe67db579ae7746a00663437034b8084",
-      "next_step": "classify",
+      "last_step_run": "b89b17e8b90c410fbbeae77c2a33c657",
+      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No same-work candidate. Runner's 12 candidates all distinct orphan branches.\ngrep planning_order at 82c97b1: zero hits; config/process/process.mvp.yaml:373 and config/process/process.sofa.yaml:399 carry only scheduling.selection.order [priority, oldest-first-within-priority].\nconfig/process/README.md:3 documents concurrency knobs only; no planning-order section.\nsofa-ga2ywqyollt3yz3r: declared vs resolved profile mismatch; different root, reject.\nsofa-w7fny54otsw4vghv: once-per-poll pre-claim test; shared scheduling area, different fix, reject.\nsofa-qr4wly2ib2sjzw63 dashboard; sofa-n5nedv3sm6ddlu6l merge-conflict outcome; unrelated, reject.\nRemaining candidates unrelated by component and wording.",
@@ -55,11 +57,175 @@
         "in_scope": true,
         "reason": "Internal Sofa scheduling/config item. Touches shipped profiles and controller step order. Tools that evolve with project are in scope (requirements tenet 4). Not in the Out of Scope list: only multi-tenancy and human-model pairing."
       },
-      "design": "Add `scheduling.planning_order` as an ordered list of served step keys (`<process>.<step>`) to both shipped profiles, and make the served order that declared list rather than a reversal.\n\nMechanism:\n- Profile data: `config/process/process.mvp.yaml` and `config/process/process.sofa.yaml`, under `scheduling:` (mvp:372, sofa:398), gain `planning_order: [...]`. Entries are the exact keys `project_planner.steps()` emits (`process.name + \".\" + step`, project_planner.py:77), in served order: delivery keys first, then planning keys nearest `ready-for-implementation` first. Full key list, because the current reversal (controller.py:578) reverses inside a process graph too, not only across processes.\n- Validation: `profile.validate_profile` (profile.py:183) requires a nonempty list of unique strings shaped `proc.step`, process in `p[\"processes\"]`, step in that process graph (note the graph check already there, profile.py:229).\n- Binding: `project_planner.steps()` orders the `result` dict by the declared list, filtered to keys it actually emits. An emitted schedulable key absent from the declared list raises `ValueError` at workflow load. Subset workflow templates (e.g. `sofa-native.json` extends `default.json`) only exclude, so filtering is correct; a template cannot add a key bindings() did not validate (project_planner.py:56-58).\n- Served order: `Controller.ordered_steps()` (controller.py:573-578) becomes `return list(self.steps.items())`; it no longer inspects `queue`. The order responsibility moves to the planner binding, which is the only place that has profile access.\n- Docs: `config/process/README.md:3` gains a planning-order section naming the key, its read path (`project_planner.steps`), and the fallback.\n- Fallback for profiles lacking the key: map order, no reversal. Shipped profiles declare it; a project-local profile that does not still loads.\n\nWhy this meets the problem: the served order equals declared data; the structural test `any(\"queue\" in spec)` at controller.py:578 is gone; both profiles declare the order and the README documents it. Follows the project convention that runner behaviour is profile data, the same pattern as `scheduling.concurrency` (profile.py:208-212).",
+      "design": "Declare `scheduling.planning_order` in both shipped profiles and drive served order from it.\n\nData:\n- `config/process/process.mvp.yaml:372` and `config/process/process.sofa.yaml:398` gain `planning_order: [...]` beside `selection`.\n- Entries are served step keys `process.step`, exact shape `project_planner.py:77` builds.\n- Both profiles' planning+delivery keys in served order (near `ready-for-implementation` first, intake last):\n  mvp: `implement.worktree, implement.related-tasks, implement.protect-tests, implement.implement, implement.check-build, implement.verify-done, implement.verify-quality, implement.review-prepare, validate-and-merge.adversarial-review, validate-and-merge.merge, internal-defect.reproduce, internal-defect.classify, internal-defect.define-done, internal-defect.plan-tasks, internal-defect.diagnostic-coverage, enhancement.*, imported-refactoring.*, imported-ktlo.*, unreproducible.diagnostic-coverage, internal-intake.separate-defects, internal-intake.dedupe`.\n  sofa adds `internal-defect.bisect-blame`, `enhancement.understand-problem/scope-check/design`, `imported-ktlo.assess-finding`; replace each `*` with its graph steps in reverse (`process.mvp.yaml:209-268`, `process.sofa.yaml:234-308`).\n- Model steps only: `project_planner.steps()` skips compute steps with no `skill` (`project_planner.py:84-90`); list exactly emitted keys, filter for templates.\n\nBinding:\n- `project_planner.bindings()` (`project_planner.py:56-58`) already validates the template; `steps()` returns `result` reordered by `planning_order`, keeping only emitted keys.\n- `Controller.ordered_steps()` (`controller.py:573-578`) becomes `return list(self.steps.items())`; delete the `any(\"queue\"...)` reversal.\n- Command workflows (no `queue` spec) keep map order: same result at `controller.py:578` today; `tests/sofa/test_runner.py:616-618` still passes.\n- Fallback: no `planning_order` key -> current planner emission order, no reversal (project-local profiles keep loading).\n\nValidation:\n- `profile.validate_profile` (`profile.py:183`, graph check `profile.py:229`) requires `scheduling.planning_order` when present to be a nonempty list of unique strings `proc.step`, process in `p[\"processes\"]`, step in its graph.\n- Not made required for load: a project-local profile without the key still loads (fallback above).\n\nDocs:\n- `config/process/README.md:3` gains a planning-order section: key name, read path (`project_planner.steps`), fallback, why the reversal exists today.\n\nRejected alternative (a): add the key + README only, leave `controller.py:578` reversing. Rejected: operator decision of 2026-12-13 explicitly says drive `ordered_steps` from the key; (a) changes no served order and leaves the structural inference.\nRejected alternative (c): keep reversal, document it as intended. Rejected: it is the symptom the item reports; comment at `controller.py:575-577` already calls it intentional, so data must replace it.\n\nBoundaries kept:\n- Command workflows untouched (no `queue`, map order).\n- Same served order for shipped workflows as today's reversal, so `README.md` behaviour text stays true.\n- `version(steps)` hash changes once (dict order); `controller.py:115-117` already treats order as significant.\n- Public API `Controller.ordered_steps()` signature unchanged; returned order source changes.\n\nComponents/files: `src/sofa/controller.py`, `src/sofa/project_planner.py`, `src/sofa/profile.py`, `config/process/process.mvp.yaml`, `config/process/process.sofa.yaml`, `config/process/README.md`, plus tests.\n\nRisk: medium. Two components (controller + planner), internal behaviour correction, existing pinned test at `tests/sofa/test_runner.py:613` covers the area. No public wire format, no architecture change. Rollback: revert patch, drop keys; no migration, no consumers. Acceptance tests pre-implementation: false at medium -> no pre-implementation acceptance tests written; the pinned test is the existing sensor.\n\nBuild rule (all tasks): `config/process/process.sofa.yaml:319-329`: `python -m ruff check .` (E4,E9,F per `pyproject.toml:15-16`), `python -m mypy sofa` (untyped defaults, `pyproject.toml:22-27`), `python -m unittest discover -s tests -p 'test_*.py'` full unfiltered suite. No new ruff/mypy diagnostic, no test failure.",
       "impl": {
         "corrections": 0
-      }
+      },
+      "assessment": {
+        "basis": "src/sofa/controller.py:573-578 steps[::-1] when queue in spec. grep planning_order zero hits at 82c97b1. config/process/process.mvp.yaml:373 selection.order only. config/process/process.sofa.yaml:399 selection.order only. config/process/README.md:1-20 concurrency only. tests/sofa/test_runner.py:613-618 reversal pinned. src/sofa/project_planner.py:77 key = process.name + '.' + step. src/sofa/profile.py:183-229 validate_profile graph check. git log --all --grep planning_order no commit. origin/sofa/task-sofa-a916b9ebba27522424da0c2c887f9fef rev-parse fails, ref absent.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Verify branch against main. Ref absent; supersession unverified.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch, drop planning_order keys. No migration. No consumers. Readily reversible.",
+        "scope_changes_cost": true,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Declared planning order. Config clarity. README section."
+      },
+      "decision": {
+        "id": "sofa-km7lvqnfrjc3cqu3",
+        "run": "09f6926e9f184856aa56f2775d3a4759",
+        "owner": "vscode",
+        "question": "Verify branch against main. Ref absent; supersession unverified.",
+        "deadline": "2026-12-20T22:12:33+00:00",
+        "state": "approved",
+        "queue": "internal-enhancements",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "The orphan branch sofa/task-sofa-a916b9ebba27522424da0c2c887f9fef is absent locally and on the forge (deleted/pruned), so it cannot be diffed -- but supersession is verifiable from content: `planning_order` has ZERO hits on main (git grep over src/config/docs/README/tests), and the profiles declare only `scheduling.selection.order: [priority, oldest-first-within-priority]` (process.mvp.yaml:373, process.sofa.yaml:399); controller.ordered_steps still does an implicit steps[::-1] reversal. So the change is NOT in main and is not superseded: implement it -- declare scheduling.planning_order in both shipped profiles and the README, and drive ordered_steps from it.",
+        "at": "2026-12-13T22:18:39.634267+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-km7lvqnfrjc3cqu3",
+          "run": "09f6926e9f184856aa56f2775d3a4759",
+          "owner": "vscode",
+          "question": "Verify branch against main. Ref absent; supersession unverified.",
+          "deadline": "2026-12-20T22:12:33+00:00",
+          "state": "approved",
+          "queue": "internal-enhancements",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "The orphan branch sofa/task-sofa-a916b9ebba27522424da0c2c887f9fef is absent locally and on the forge (deleted/pruned), so it cannot be diffed -- but supersession is verifiable from content: `planning_order` has ZERO hits on main (git grep over src/config/docs/README/tests), and the profiles declare only `scheduling.selection.order: [priority, oldest-first-within-priority]` (process.mvp.yaml:373, process.sofa.yaml:399); controller.ordered_steps still does an implicit steps[::-1] reversal. So the change is NOT in main and is not superseded: implement it -- declare scheduling.planning_order in both shipped profiles and the README, and drive ordered_steps from it.",
+          "at": "2026-12-13T22:18:39.634267+00:00"
+        }
+      ],
+      "operator_answer": "The orphan branch sofa/task-sofa-a916b9ebba27522424da0c2c887f9fef is absent locally and on the forge (deleted/pruned), so it cannot be diffed -- but supersession is verifiable from content: `planning_order` has ZERO hits on main (git grep over src/config/docs/README/tests), and the profiles declare only `scheduling.selection.order: [priority, oldest-first-within-priority]` (process.mvp.yaml:373, process.sofa.yaml:399); controller.ordered_steps still does an implicit steps[::-1] reversal. So the change is NOT in main and is not superseded: implement it -- declare scheduling.planning_order in both shipped profiles and the README, and drive ordered_steps from it.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_profile.py",
+          "check": "python -m unittest tests.sofa.test_profile.ProfileTests.test_planning_order_declares_served_keys",
+          "expected": "both shipped profiles load; every key in `scheduling.planning_order` is a string `proc.step` with proc in `processes` and step in that process graph; no duplicate; nonempty. RED before code: key absent -> test fails `AttributeError/KeyError`.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py",
+          "check": "python -m unittest tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order",
+          "expected": "project_planner.steps emits planning keys in `scheduling.planning_order` order (mock profile with declared list `[p.plan-tasks, p.dedupe, p.intake]` yields that dict order); a key emitted but not declared raises ValueError at load. Absent before change -> new test, currently red.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py",
+          "check": "python -m unittest tests.sofa.test_runner.TestPlanning.test_controller_keeps_the_declared_step_order",
+          "expected": "Controller.ordered_steps() returns `list(self.steps.items())` unchanged for a queue map and for a command map: planning input order preserved, no reversal. Fails on candidate before change (`controller.py:578` reverses queue maps).",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.mvp.yaml:372; config/process/process.sofa.yaml:398; config/process/README.md:3",
+          "check": "git grep -n 'planning_order' config/process/process.mvp.yaml config/process/process.sofa.yaml config/process/README.md",
+          "expected": "one planning_order block in each profile and one README section naming key, read path and fallback.",
+          "id": "C4",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py:29-41",
+          "check": "python -m unittest tests.sofa.test_profile.ProfileTests.test_sofa_native_template_extends_the_default",
+          "expected": "template subset filter still applies: `planning_order` keys not emitted by the resolved template are dropped, not rejected. Green before and after (regression guard).",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:616-618",
+          "check": "python -m unittest tests.sofa.test_runner.TestPlanning.test_controller_serves_commands_in_map_order",
+          "expected": "command workflows (no `queue`) keep configured order, unchanged from `tests/sofa/test_runner.py:616-618`. Green before; guard against the reversal removal changing command order.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml:12-27; config/process/process.sofa.yaml:319-329",
+          "check": "python -m ruff check . && python -m mypy sofa && python -m unittest discover -s tests -p 'test_*.py'",
+          "expected": "exit 0; no new ruff/mypy diagnostic; full unfiltered unit suite passes on candidate revision (`process.sofa.yaml:319-329`). Observe failure mode: target env lacks ruff/mypy (verified absent); fall back to full suite only and say so.",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "README.md:64-66",
+          "check": "git diff base..candidate -- config/process/process.mvp.yaml config/process/process.sofa.yaml",
+          "expected": "served order equals today's reversal: delivery keys before planning keys, `plan-tasks` before `define-done`, intake last. Compare against `README.md:64-66` claim.",
+          "id": "C8",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1"
+          ],
+          "depends_on": [],
+          "description": "Add optional `scheduling.planning_order` validation in `profile.validate_profile` (src/sofa/profile.py:183-229, beside the concurrency requires): when present it must be a nonempty list of unique strings `proc.step`, `proc` in `p[\"processes\"]`, `step` in that process graph (profile.py:224-229 builds graph lists). Absent key stays legal; project-local profiles keep loading.\nDeclare the key in config/process/process.mvp.yaml:372 and config/process/process.sofa.yaml:398, beside `selection`.\nValue rule: exact reverse of today's `project_planner.steps` emission (src/sofa/project_planner.py:71-131), so served behaviour is unchanged (criteria C8). That reversal is: internal-defect.reproduce first (emitted last at project_planner.py:124-131), then validate-and-merge.merge, validate-and-merge.adversarial-review, implement.review-prepare, implement.verify-quality, implement.verify-done, implement.check-build, implement.implement, implement.protect-tests, implement.related-tasks, implement.worktree, then process groups imported-ktlo, imported-refactoring, enhancement, unreproducible, internal-defect, internal-intake, each graph reversed. Sofa extras: imported-ktlo.assess-finding, enhancement.understand-problem/scope-check/design, internal-defect.bisect-blame, each in its reversed position.\nThis differs from the design sketch (which placed merge/adversarial-review/reproduce after implement): the sketch is not today's reversal, and C8 requires equality with today's served order.\nAdd `tests/sofa/test_profile.py::ProfileTests.test_planning_order_declares_served_keys`: both profiles load; every key valid per rule; no duplicates; nonempty. Red before change (key absent).\nInvariants: no served-order change in this task; bad entry rejected at load.",
+          "key": "t1-declare-planning-order",
+          "title": "Declare planning_order in both profiles and validate it",
+          "touchpoints": [
+            "src/sofa/profile.py:183-229",
+            "config/process/process.mvp.yaml:372",
+            "config/process/process.sofa.yaml:398",
+            "tests/sofa/test_profile.py:16-41"
+          ]
+        },
+        {
+          "criteria": [
+            "C2",
+            "C3",
+            "C5",
+            "C6",
+            "C7",
+            "C8"
+          ],
+          "depends_on": [
+            "t1-declare-planning-order"
+          ],
+          "description": "In `project_planner.steps` (src/sofa/project_planner.py:71-131): after building `result`, when the profile declares `scheduling.planning_order`, return `result` reordered by that list, keeping only keys actually emitted (template subset filter, criterion C5). Raise `ValueError` when an emitted key is absent from the declared list. Without the key, return emission order unchanged (no reversal).\nIn `Controller.ordered_steps` (src/sofa/controller.py:573-578): return `list(self.steps.items())`; delete the `steps[::-1] if any(\"queue\" ...)` inference. Keep docstring honest about declared order and command map order.\nRewrite `tests/sofa/test_runner.py:612-618`: `test_planning_serves_the_step_nearest_ready_for_implementation_first` asserts the reversal and must be replaced, because the controller no longer infers it (enhancement, not a protected reproduction test). Add `test_planning_steps_follow_the_declared_order` (C2) and `test_controller_keeps_the_declared_step_order` (C3); keep the command-map assertion as `TestPlanning.test_controller_serves_commands_in_map_order` (C6).\nInvariants: command workflows (no `queue`) keep map order; `ordered_steps()` signature unchanged; `version(steps)` changes once because order changes (controller.py:115-117).\nFalsifiers: emitted key not in list does not raise; list order not applied; command map reordered.",
+          "key": "t2-drive-order-from-key",
+          "title": "Drive planner and controller order from planning_order",
+          "touchpoints": [
+            "src/sofa/project_planner.py:71-131",
+            "src/sofa/controller.py:573-578",
+            "tests/sofa/test_runner.py:612-618"
+          ]
+        },
+        {
+          "criteria": [
+            "C4"
+          ],
+          "depends_on": [
+            "t1-declare-planning-order"
+          ],
+          "description": "Add a planning-order section to config/process/README.md (after line 3 concurrency paragraph): key name `scheduling.planning_order`, read path `project_planner.steps`, fallback when absent (planner emission order, no reversal), controller path `Controller.ordered_steps` returning that map unchanged, and why the old implicit `queue`-presence reversal existed. State that entries are `process.step` model keys and that the shipped lists reproduce today's served order.\nKeep the existing concurrency documentation intact.\nFalsifier: `git grep planning_order config/process/README.md` finds no section naming key, read path and fallback.",
+          "key": "t3-document-planning-order",
+          "title": "Document planning_order in config/process/README.md",
+          "touchpoints": [
+            "config/process/README.md:1-5"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-876882f29bee5d112c0b57ccdcece77e",
+        "sofa-109855f97936e074ecc0e1e80b10e0e6",
+        "sofa-85a08c042d157b0811a29ac1442c143c"
+      ]
     }
   },
-  "notes": "Sofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 3/3, held for inspection\nSofa step enhancement.scope-check exited 1; attempt 1/3, queued for retry\nSofa step enhancement.design exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step enhancement.design exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 5/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection"
+  "notes": "Sofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 2/3, queued for retry\nSofa step internal-intake.dedupe exited 1; attempt 3/3, held for inspection\nSofa step enhancement.scope-check exited 1; attempt 1/3, queued for retry\nSofa step enhancement.design exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step enhancement.design exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 5/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3/6; no retry charged\nSofa step enhancement.classify exited 1; attempt 2/3, queued for retry\nSofa step enhancement.classify exited 1; attempt 3/3, held for inspection\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 3; no retry charged",
+  "master_sha256": "fa6bc4d84bd1ec8a49a12b5a428689baa234f38c1634ae5cf9ed0a7149a27596"
 }

@@ -14,6 +14,7 @@ and bands.
 |---|---|
 | 1b/1h: route one intake item before deduplication | [route-work-item](route-work-item/SKILL.md) |
 | Classify, prioritize, estimate after deduplication | [classify-work-items](classify-work-items/SKILL.md) |
+| 1e: is the problem within project scope | [scope-check](scope-check/SKILL.md) |
 | 1b/1h: identify duplicates | [identify-duplicates](identify-duplicates/SKILL.md) |
 | 1c: reproduce the defect (sensor) | [reproduce-defect](reproduce-defect/SKILL.md) |
 | 1c/1e: create an implementation plan and generate tasks (guide) | [plan-and-tasks](plan-and-tasks/SKILL.md) |

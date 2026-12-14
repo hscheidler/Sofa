@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "id": "sofa-hlieuqcvjqmzky5r",
+  "rev": 25,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3d60829b546dafc1a9ab1e7e",
+    "expires": 1797227246.7532136
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.classify:2"
+  ],
+  "updated": "2026-12-14T04:47:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "958e189bd325d9640a1e8f363a103aad1aa5f8f8",
+        "entry_sha256": "e9edf4848639bade51206ddbab0afd46f44bc5729f84da682bd53418ace20150"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-1e28bbc50c8e9f22860f8d286c4324a8",
+        "pull_request": 108,
+        "signature": "b9dba78f996547cf5919ff898f072e781541552f8d2365bb79a5b730360ae2fb",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "- Read src/sofa/project_config.py:286-320, service_health exists at HEAD.\n- except clause project_config.py:305 covers (ValueError, Refused, HTTPError, HTTPException, OSError).\n- TimeoutError is OSError subclass; timeout lands in that clause, returns structured ok False.\n- tests/sofa/test_service_health.py C3 (test:67-73) injects URLError, C4 (75-82) HTTPError 500, C5 (84-95) empty/non-JSON bodies.\n- C9 (101-118) fault list holds empty body, HTTPError, URLError only; no TimeoutError case.\n- FakeOpener.open test:46-47 raises any Exception result; timeout case addable without new fixture.\n- gateway.py:85-101 local_json re-raises HTTPError only; timeout propagates raw to service_health.\n- No timeout criterion in C1-C6; reporter's 'gap likely but not confirmed' resolved: behavior conforms, coverage missing.\n- Not run: no pytest/unittest invocation; only source reads.",
+      "step_runs": [
+        "58910f80d28e4bc6b2a26cc590f01e79",
+        "e6c09f0591234fa4bf7161ffdb539a9c",
+        "e89d01ddd0f149e496227ccbbe5dbccf",
+        "08b5e549fd714fb1a043a30799a0a09a",
+        "8a58628d4d6048b3afc8fb52e832a3c9",
+        "e1689e3417c043e28dd86f16130a16ab",
+        "30d4bc143f7644ecb097b0663886a04d",
+        "c620480ad83641df90e10df7eb483475"
+      ],
+      "last_step_run": "c01315ae7a62436fb2eab17a34957f64",
+      "process_version": "b4499a1628b28b8af3cbd7d9d00303528e15e5653face3fcb01762dc6e17d9ec",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item: service_health timeout case missing.\nBehavior conforms: TimeoutError is OSError subclass; OSError named in except tuple src/sofa/project_config.py:305. Returns ok False via else remedy src/sofa/project_config.py:318-320.\nCoverage gap confirmed: C3 URLError tests/sofa/test_service_health.py:89, C4 HTTPError :99, C5 bodies :112. C9 fault list empty/HTTPError/URLError only tests/sofa/test_service_health.py:140-142. No TimeoutError anywhere in src/sofa/project_config.py or tests/sofa/test_service_health.py (grep).\nNot run: probe with TimeoutError opener; env python3 lacks yaml, import failed. Source read only.\nCandidate sofa-q5ecq3cxieec6m6l rejected: same file, different fault (200 wrong-shape JSON). Fix adds wrong-shape case, not timeout case. Related coverage gaps, separate fixes.\nCandidate sofa-w3fgkhww3vocl32f rejected: add service_health helper; helper exists at src/sofa/project_config.py:286. Umbrella, not same work.\nCandidate sofa-ignyxymwnsxatktf rejected: model_inventory rows shape src/sofa/project_config.py:272-274; different function, different fix.\nSearched: test_service_health.py full read, test_service_health_http_exception.py full read, grep TimeoutError/timeout across project_config.py and gateway.py, 2 search_issues queries.",
+        "compared": [
+          "sofa-2xsdg4orugader5w",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-ed25knsfycleszsf",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-nculezjllgjtsh2l",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-pxljybqnzopflcut",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-qyqxfkoa6gck73b3",
+          "sofa-sqsy2kyhtnogbmmo",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xeypc4c3eykcpnta",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-zgc4tvzorx2lp5sc",
+          "sofa-zx72oqbvfux2oeii",
+          "sofa-zya3cijxklmosko7"
+        ]
+      },
+      "problem": "Request asks: add a service_health timeout test. Real problem is a test-coverage gap, not a behavior defect.\n\nWanted behaviour: service_health returns ok False, nonempty error and remedy, never raises, for every transport fault.\nToday: behaviour is correct for timeouts; no test pins it.\nGap in one sentence: TimeoutError from the opener produces a structured ok False report but no test exercises it, so a future narrow except tuple would silently regress to raising.\n\nEvidence:\n- `except (ValueError, Refused, HTTPError, HTTPException, OSError)` at src/sofa/project_config.py:305; TimeoutError is an OSError subclass.\n- Checked by running: opener raising TimeoutError(\"timed out\") gives {ok: False, error: 'timed out', remedy: nonempty} at HEAD; no raise.\n- Pinned faults: C3 URLError tests/sofa/test_service_health.py:67-73, C4 HTTPError 500 :75-82, C5 empty/non-JSON bodies :84-95, C9 fault list :140-142.\n- gateway.py:99-101 re-raises only HTTPError; timeout passes raw to service_health, caught there.\n\nScenario class: whole transport-fault path of the probe \u2014 every opener/OSError fault (timeout, DNS, reset) reaches the same except clause; the class is `service_health` fault classification, not a single input.\n\nFix kind: full fix for the timeout instance and for the uncovered OSError-subclass class; partial for the probe's \"never raises\" umbrella, which also has other separately filed gaps (e.g. wrong-shape JSON 200, sofa-q5ecq3cxieec6m6l).\n\nRequested change (mirror of C3 with TimeoutError('timed out'), assert ok False with timeout text, nonempty remedy, no raise) does remove the coverage gap it names. Keep as its own item: confirmed not fixed in PR #108.\n\nAmbiguity: none left requiring a human. Reporter's \"gap likely but not confirmed\" is resolved by code read plus one run.\n\nCoverage: read src/sofa/project_config.py:270-320, src/sofa/gateway.py:60-101, tests/sofa/test_service_health.py, tests/sofa/test_service_health_http_exception.py. Ran one probe with a stubbed opener (yaml stubbed, source tree PYTHONPATH=src). Did not run the pytest suite (env lacks yaml). No gate question needed.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "In scope. service_health is built code (src/sofa/project_config.py:286). Not on deferred list.\n\nclass: enhancement (test-coverage pin, no behavior change). Ambiguity: also reads as refactoring/quality change; chose enhancement because item adds a new acceptance case, not a restructure. Reporter's own metadata agrees.\nseverity: minor. Criteria: missing test coverage (diagnostics defect). Impact indirect \u2014 no workflow damage today; behavior conforms. Likelihood once \u2014 regression only if except tuple narrows later. Boundary: no wrong result, so minor allowed. Reporter severity minor matches.\nrisk: low. One file (tests/sofa/test_service_health.py), one test mirroring C3. No public API. Fixture already supports any exception (tests/sofa/test_service_health.py:46-48). Reversibility readily-reversible: revert the test commit. Constraint: do not edit protected C1-C6 cases (conventions); add new case.\ncost: s. One touchpoint, one test, no test rewrite, no API change.\npriority: normal. Impact: protects documented never-raise guarantee for preflight/operator probe. Effort: s. Risk: low. No blocked workflow, so not high; real beneficiary, so not backlog.\nsource-trust: confirmed-in-code. evidence-strength: static-reasoning (prior step ran stub probe; this step read only).\nchecks: except covers OSError at src/sofa/project_config.py:305; TimeoutError is OSError subclass, so caught, ok False returned at :318-320. No TimeoutError in service_health tests (grep). gateway.py:99-101 re-raises HTTPError only.\nuntested here: pytest suite not run; env lacks yaml.\nquestions: none blocking.\nrelations: related sofa-q5ecq3cxieec6m6l (same file, other coverage gap); born from review of sofa-1e28bbc50c8e9f22860f8d286c4324a8 / PR #108."
+      },
+      "design": "**Chosen approach**\n- Test-only change. New guard `tests/sofa/test_service_health_timeout.py`, mirroring `tests/sofa/test_service_health_http_exception.py:1-53` (same seam, same FaultOpener shape).\n- No edit to `src/sofa/*`. Behaviour already conforms: `except (ValueError, Refused, HTTPError, HTTPException, OSError)` at `src/sofa/project_config.py:305`, transport remedy else-branch `:318-320`; `TimeoutError` is an `OSError` subclass so it lands there. `gateway.local_json` re-raises only `HTTPError` (`src/sofa/gateway.py:99-101`), timeout passes raw to the probe, which converts it.\n- No edit to protected acceptance set `tests/sofa/test_service_health.py` (C1-C6, C9) or `tests/sofa/test_service_health_http_exception.py`.\n- Cases: inject `TimeoutError(\"timed out\")` and `URLError(TimeoutError(\"timed out\"))` at `gateway.build_opener` (`src/sofa/gateway.py:89`); assert no raise, `ok` False, `\"timed out\"` in `error`, `remedy` nonempty and starting `start the model server at` (pins the else-branch, not just nonemptiness), `endpoint == BASE`.\n- `BASE = \"http://127.0.0.1:4100/v1\"` passes `_local_v1_models_url` (`src/sofa/project_config.py:266-273`). Stdlib only: `unittest`, `mock`, `urllib.error.URLError`.\n\n**Rejected alternative**\n- Append a timeout fault to the C9 list at `tests/sofa/test_service_health.py:140-142` or add a case to `ServiceHealthAcceptance`: rejected, those are protected acceptance tests (conventions: never edit a protected acceptance test); precedent is a sibling file.\n- Assert only nonempty `error`: rejected, a generic refusal text would pass and the timeout text would go unpinned.\n\n**Boundaries**\n- `project_config.service_health(base, *, headers=None, timeout=10)` signature, return shape `{ok, endpoint, error, remedy}`, and remedy wording unchanged.\n- `model_inventory` and its `local_json(..., 10)` call unchanged; C9's source-pin stays green.\n- Caller-visible operator output unchanged: timeout already reads as a down gateway with a remedy. Benefit is future regression signal only.\n- Only the timeout instance is pinned. DNS failure and connection reset (other raw `OSError` subclasses) stay unpinned: out of scope, separate work.\n\n**Risk, cost, switch**\n- risk low: one new file, no public API or caller-visible behaviour change, rollback is deleting one file. `acceptance_tests_pre_implementation=false` for low, so this step writes no test file; the criteria below are the checks the implement step must satisfy.\n- cost s: one touchpoint, one test file, no test rewrite.\n\n**Assumptions**\n- Runtime Python makes `TimeoutError` an `OSError` subclass (check c1 runs it).\n- `mock.patch.object(gateway, \"build_opener\")` intercepts because `local_json` resolves the module global, same seam existing cases use.\n- Suite discovery picks `test_*.py` under `tests/sofa`.\n\n**Wrong-change the guard must catch**\n- except tuple narrows (drops `OSError`/`TimeoutError`) so the probe raises a traceback; behaviour is correct today so the new test is green at HEAD, which is why criterion c5 runs a mutation to prove red-under-wrong-change.\n\n**Questions to human**\n- None. Classify's open question (cover DNS/reset too) answered from scope: reporter scoped to timeout; the rest is separate work, related to `sofa-q5ecq3cxieec6m6l` (same file, wrong-shape JSON gap).",
+      "research_carry": "- `sed -n '260,330p' /source/src/sofa/project_config.py; echo ---; sed -n '85,101p' /source/src/sofa/gateway.py; echo ---; sed -n '60,145p' /source/tests/sofa/test_service_health.py` -> The guard lives in one place so a caller (a health probe as well as the inventory read) cannot fetch a remote or credentialed base by accident, and so a bad base is named before any request is made. The message is the reviewed text an operator sees. \"\"\" u = urlsplit(base) if (u.scheme != \"http\" or u.hostname not in (\"host.docker.internal\", \"127.0.0.1\", \"localhost\", \"::1\") or not u.port or u.path.r\n- `read_memory` -> \n- `sed -n '95,176p' /source/tests/sofa/test_service_health.py; echo ---; sed -n '1,55p' /source/tests/sofa/test_service_health_http_exception.py` -> def test_c4_http_500_reported_as_a_result_not_an_exception(self): # Wrong change: HTTPError escapes the probe, or local_json stops # re-raising it (gateway.py:96-101) so a failing gateway looks healthy. opener = FakeOpener(HTTPError(BASE + \"/models\", 500, \"Internal Server Error\", None, None)) with opened(opener): result = project_config.service_health(BASE) self.assertFalse(result[\"ok\"]) self.asse",
+      "assessment": {
+        "basis": "except tuple catches OSError src/sofa/project_config.py:305. TimeoutError subclass of OSError, so caught. else remedy src/sofa/project_config.py:318-320. No TimeoutError case in tests/sofa grep. FakeOpener.open raises any Exception tests/sofa/test_service_health.py:46-47. gateway.py:99-101 re-raises HTTPError only, timeout passes raw.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "once",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Does reporter want DNS/reset OSError subclasses covered here too, or only timeout instance?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert one commit, delete tests/sofa/test_service_health_timeout.py. No source or data touched.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Coverage gap real. Timeout already converted to ok False. No test pins timeout path. Fix is one new test file. No behavior change."
+      },
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/project_config.py:305",
+          "check": "python3 -c 'assert issubclass(TimeoutError, OSError)'",
+          "expected": "exit 0: TimeoutError is an OSError subclass in the runtime, so the except tuple at src/sofa/project_config.py:305 catches it. Nonzero invalidates the design and forces a source fix.",
+          "id": "sofa-hlieuqcvjqmzky5r-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_service_health.py",
+          "check": "git diff <base_revision> -- tests/sofa/test_service_health.py tests/sofa/test_service_health_http_exception.py",
+          "expected": "empty diff: the protected acceptance set and its sibling guard are untouched (conventions: never edit a protected acceptance test).",
+          "id": "sofa-hlieuqcvjqmzky5r-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/",
+          "check": "git diff --stat <base_revision> -- src/",
+          "expected": "empty: no source change. Timeout is already converted (project_config.py:305,318-320); a src edit means the premise changed and the item is re-scoped.",
+          "id": "sofa-hlieuqcvjqmzky5r-c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_service_health_timeout.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_service_health_timeout -v",
+          "expected": "exit 0: file tests/sofa/test_service_health_timeout.py exists (absent today, verified) and both subTests pass: opener raising TimeoutError('timed out') and URLError(TimeoutError('timed out')) each give ok False, 'timed out' in error, remedy starting 'start the model server at', endpoint == 'http://127.0.0.1:4100/v1', and no exception. Check cites src/sofa/project_config.py:305,318-320 and src/sofa/gateway.py:99-101.",
+          "id": "sofa-hlieuqcvjqmzky5r-c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_service_health_timeout.py",
+          "check": "delete 'OSError' from the except tuple at src/sofa/project_config.py:305, rerun the c4 command, restore the file, then git diff -- src/sofa/project_config.py",
+          "expected": "with the mutation the c4 test fails with TimeoutError escaping (exit nonzero); after restore it is green and the diff is empty. Proves the guard is red under the wrong change, not merely green at HEAD.",
+          "id": "sofa-hlieuqcvjqmzky5r-c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_service_health.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_service_health tests.sofa.test_service_health_http_exception -v",
+          "expected": "exit 0: existing C1-C6/C9 and the HTTPException guard still pass; remedy wording and service_health shape unchanged.",
+          "id": "sofa-hlieuqcvjqmzky5r-c6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:48 (build-and-check-commands); conventions memory (Checks)",
+          "check": "ruff check . && mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"",
+          "expected": "all exit 0, full unfiltered suite green, no new compiler, analyzer or lint diagnostic. Build rule for every risk level.",
+          "id": "sofa-hlieuqcvjqmzky5r-c7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_service_health_timeout.py",
+          "check": "read tests/sofa/test_service_health_timeout.py: each case names the wrong change in a comment (narrowed except tuple drops OSError, probe raises instead of reporting) and the module docstring names the coverage gap it closes.",
+          "expected": "comment states the failure it prevents, per conventions (Docstrings: say why).",
+          "id": "sofa-hlieuqcvjqmzky5r-c8",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "sofa-hlieuqcvjqmzky5r-c1",
+            "sofa-hlieuqcvjqmzky5r-c2",
+            "sofa-hlieuqcvjqmzky5r-c3",
+            "sofa-hlieuqcvjqmzky5r-c4",
+            "sofa-hlieuqcvjqmzky5r-c5",
+            "sofa-hlieuqcvjqmzky5r-c6",
+            "sofa-hlieuqcvjqmzky5r-c7",
+            "sofa-hlieuqcvjqmzky5r-c8"
+          ],
+          "depends_on": [],
+          "description": "Add tests/sofa/test_service_health_timeout.py, one module, no src edit. Mirror tests/sofa/test_service_health_http_exception.py:1-53: FaultOpener whose open() raises the injected fault, patched in via mock.patch.object(gateway, \"build_opener\", lambda *a, **k: FaultOpener(fault)), BASE = \"http://127.0.0.1:4100/v1\". Two subTests: TimeoutError(\"timed out\") and URLError(TimeoutError(\"timed out\")). Each asserts no raise, ok False, endpoint == BASE, \"timed out\" in error, remedy nonempty and starting \"start the model server at\" (pins the else-branch at src/sofa/project_config.py:318-320, not mere nonemptiness). Module docstring names the gap (no timeout case in C1-C6/C9); each case comment names the prevented wrong change (except tuple at src/sofa/project_config.py:305 narrows, drops OSError, probe raises). Do not touch tests/sofa/test_service_health.py or tests/sofa/test_service_health_http_exception.py; do not edit src/. Behaviour already conforms: TimeoutError is OSError, OSError named in except tuple, gateway local_json (src/sofa/gateway.py:99-101) re-raises HTTPError only so timeout reaches the probe raw. Run c1 precheck first: if it fails, stop and report the premise changed rather than editing src. Then run the mutation check c5 transiently and restore the file.",
+          "key": "t1",
+          "title": "Pin service_health timeout classification in a sibling guard test",
+          "touchpoints": [
+            "tests/sofa/test_service_health_timeout.py (new)",
+            "tests/sofa/test_service_health.py (read-only, protected)",
+            "tests/sofa/test_service_health_http_exception.py (read-only, protected)",
+            "src/sofa/project_config.py:305,318-320 (read-only; transient mutation for c5 then restored)",
+            "src/sofa/gateway.py:99-101 (read-only)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-2125dcd55cb710c63a18dbe424adc828"
+      ]
+    }
+  },
+  "master_sha256": "6a54c4ed394ec993c594c85c4a3e88c120cbb320dcd192bc64ec18fec2e8df06",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
+}

@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "id": "sofa-4hfm7td35koicl3l",
+  "rev": 17,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.dedupe:1",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
+  ],
+  "updated": "2026-12-13T22:11:23Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "040d2404e4b6526051e31017e1dfb97089cdc41e",
+        "entry_sha256": "3c70c3b29283db93fd559dbd4738621685982ba9b64a5b6b2b99aec719097c1b"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-36e7a5970b95de0df9bcb56dff57e91c",
+        "pull_request": 92,
+        "signature": "5af90e1831dddcfd4f66756d01768c08ffc6aec91a5b374c2d688fdfd523374e",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "duplicate_sources": {
+        "sofa-xqsytvemgepdw4wm": "Independently found by the review of sofa-36e7a5970b95de0df9bcb56dff57e91c (pull request #92) and filed rather than fixed there.\n\nseverity: trivial\nattribution: pre-existing-unrelated\nlocation: src/sofa/runner.py:532 (unowned no-eligible-route cancel); label convention inherited from the base health loop\nscenario: An unowned dispatch finds every route health-refused (provider 429); the ledger records the cancel reason and the controller pauses.\nexpected: A provider refusal is reported as such, not as a metering fault.\nobserved: The cancel reason is 'metering unavailable: NotDispatched' and the pause 'metering unavailable'. The base code labelled any health-loop exception this way; this change carries the label into the new branch unchanged and makes the path less reachable, so it is not caused by this PR.\nevidence: Removed diff lines of the base health loop show the same labels applied to any exception including NotDispatched; the new branch reuses them verbatim.\nsuggested fix: Separate item: report the refusal type for unowned all-refused cancellation (e.g., 'no eligible route: NotDispatched') instead of 'metering unavailable'.",
+        "sofa-l27wmg7otilrauas": "Independently found by the review of sofa-36e7a5970b95de0df9bcb56dff57e91c (pull request #92) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/runner.py dispatch(), no-eligible-route branch, not-owned path: ledger.cancel(run, \"metering unavailable: \" + type(refusal).__name__) and ledger.pause(\"metering unavailable\")\nscenario: A non-owned dispatch attempt finds every configured route health-refused (provider-wide 429 or unavailable deployments); the run is cancelled and the controller pauses, and an operator reads the pause reason to decide what to do.\nexpected: The pause reason names the actual cause: every route was refused before inference by the provider.\nobserved: This branch can only reach the not-owned path with refusal being a NotDispatched (any other failure raises inside the walk), yet it writes 'metering unavailable: NotDispatched', sending the operator to metering. The same mislabel for the same situation already existed on main via the old catch-all except-block; this change preserved it verbatim while narrowing when the path triggers, so it is pre-existing and must not hold this pull request.\nevidence: Diff of src/sofa/runner.py at head: the walk filters NotDispatched into `refusal`, so the else-branch refusal is always NotDispatched; the old code produced the identical label for a NotDispatched health failure on a non-owned run. Cancel-plus-pause-on-refusal semantics for non-owned runs are pre-existing and preserved.\nsuggested fix: As its own work item: label the cancellation and pause with the refusal itself (for example ledger.pause(str(refusal)) or 'no eligible route: provider refused') and keep the metering label for genuine non-NotDispatched metering failures."
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Verified src/sofa/runner.py:432 dispatch() signature; health loop at runner.py:518-521 `for route in routes: gateway.health(route)` with `except Exception as exc:`. Unowned branch writes `ledger.cancel(run, \"metering unavailable: \" + type(exc).__name__)` (runner.py:519) and `ledger.pause(\"metering unavailable\")` (runner.py:520). Reporter claims string inherited from base health loop; I verified strings only, not inheritance. grep tests for 'metering unavailable' returned zero hits; grep 'no eligible' found only src/sofa/controller.py:989 and src/sofa/decisions.py:259, no all-refused branch test. git diff origin/sofa/task-sofa-36e7a5970b95de0df9bcb56dff57e91c returned empty (exit 0, no output), so branch absent; attribution 'pre-existing-unrelated' unverified. Misleading reason text is a behavior difference from the expected refusal-naming contract; scope is one file.",
+      "step_runs": [
+        "216454c05ee946b0a1c4d61232d1f544",
+        "6984c6da8916430a993cd72113e8b6c3"
+      ],
+      "last_step_run": "2c09adb7b8044a0b8a67cfa5913259ac",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "protect-tests",
+      "research_carry": "- `cd /source && sed -n '500,545p' src/sofa/runner.py && echo ---- && git log --oneline -3 -- src/sofa/runner.py` -> record(\"run.admitted\", run=run, session=pin[\"session\"], base=pin[\"base\"], skill=pin[\"skill\"], skill_version=pin[\"skill_version\"], workflow=pin[\"version\"]) actor = owned[1] if owned else \"sofa-\" + run context = {} if planning: from .planning import step_context try: item = next(i for i in ready if i[\"id\"] == pin[\"item\"]) context = step_context(store, item, pin, (observations or {}).get(item[\"id\"]))\n- `search_issues` -> \n- `cd /source && grep -rn \"metering unavailable\" --include=*.py . | head -20; echo ----; ls -a; echo ----; git log --oneline -3` -> ./src/sofa/runner.py:519: ledger.cancel(run, \"metering unavailable: \" + type(exc).__name__) ./src/sofa/runner.py:520: ledger.pause(\"metering unavailable\") ---- . .. .gitattributes .gitignore .sofa README.md config docs pyproject.toml requirements.txt src tests ---- 040d240 Refresh the source digest when an issue body is edited 41ec323 Merge pull request 'Trigger parser and config values' (#83) fro\n- `search_issues` -> \n- `cd /source && ls .sofa 2>/dev/null; grep -rn \"xqsytvemgepdw4wm\" .sofa 2>/dev/null | head; echo ----; grep -rn \"l27wmg7otilrauas\" .sofa 2>/dev/null | head` -> memory project.json sofa-native.json tracker.json ----\n- `search_issues` -> \n- `cd /source && grep -n \"l27wmg\\|xqsytvem\\|4hfm7td\" .sofa/tracker.json .sofa/sofa-native.json .sofa/project.json 2>/dev/null | head -20; echo ----; head -c 500 .sofa/tracker.json; echo; echo ----; git diff --stat HEAD` -> ---- { \"schema\": 1, \"id_prefix\": \"sofa\", \"attributes\": {}, \"link_types\": [] } ---- fatal: unable to read 4e8d970b126cf93974268eecc1be62a055870be0\n- `search_issues` -> \n- `read_memory` -> \n- `cd /source && grep -o \"xqsytvemgepdw4wm\\|l27wmg7otilrauas\" -r .sofa | sort | uniq -c; echo ----; ls .sofa/memory; echo ----; grep -rl \"xqsytvem\" .sofa 2>/dev/null` -> ---- architecture.md budget-model.md component-config.md component-controller.md component-delivery.md component-gateway.md component-ledger.md component-planner.md component-runner.md component-store.md conventions.md design-decisions.md documentation.md inventory.md labels-and-cursors.md process.md project.md schema-diwan.md schema-ottoman.md scope.md triggers.md ----\n- `search_issues` -> \n- `cd /source && grep -n \"def dispatch\\|for route in routes\\|NotDispatched\\|no eligible\" src/sofa/runner.py | head -20; echo ----; grep -rn \"metering unavailable\" tests | head -5; echo ----; grep -c \"\" src/sofa/runner.py` -> 14:from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge 432:def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport, 443: or route[\"output_usd_per_token\"] != 0 for route in routes): 513: for route in routes: 617: except NotDispatched as exc: ---- ---- 634",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates rejected on component/fix. sofa-o4xkfuwwyu2tzogf: per-step model fallback when provider errors (routing behavior); fix is retry on another model, not the cancel/pause reason string at runner.py:519-520. sofa-54lguil6sz54jkaz: failed-step retry policy; no overlap with pause label. sofa-gi2qradecz3dmace: reserved-run wedge after begin_request; different failure site. sofa-jntlntozpo5bjbyq: gateway max-price routing config; symptom source (429/404) but different component (config/gateway/strata.yaml), not ledger reason text. Others (project_config pair guards, report ledger tests, dashboard artifacts) unrelated. Item under test is the misleading label: runner.py:519 `ledger.cancel(run, \"metering unavailable: \" + type(exc).__name__)` and runner.py:520 `ledger.pause(\"metering unavailable\")`. grep -rn 'metering unavailable' --include=*.py . returns only those two lines; tests hits 0. NotDispatched defined gateway.py:30 'only this permits fallback'. Branch origin/sofa/task-sofa-36e7a5970b95de0df9bcb56dff57e91c absent from /source (git diff fatal: unknown revision), so pre-existing attribution unverified here. No open item names the same pause-label defect.",
+        "compared": [
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-am6ekicxa3mu2sig",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "impl": {
+        "base": "cef2c9b7a6cba7ad37a4da57897a9502eb35de59",
+        "branch": "sofa/task-sofa-4hfm7td35koicl3l",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-4hfm7td35koicl3l",
+        "head": "cef2c9b7a6cba7ad37a4da57897a9502eb35de59",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_launcher_still_runs (tests.install.test_install.InstallTests.test_launcher_still_runs)",
+                "PermissionError: [Errno 13] Permission denied: '/fast/tmp/tmpqlln2g2t/prefix/bin/sofa'",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 643,
+                "passed": 642,
+                "failed": 1
+              },
+              "failures": [
+                "test_launcher_still_runs"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "park_reason": "baseline checks failed: unit-tests: ERROR: test_launcher_still_runs (tests.install.test_install.InstallTests.test_launcher_still_runs) | PermissionError: [Errno 13] Permission denied: '/fast/tmp/tmpqlln2g2t/prefix/bin/sofa' | FAILED (errors=1)"
+    }
+  },
+  "master_sha256": "a9f0f01b3a3f0ee1b43d2d27ca6a24066fdd50828e7e185dbb16a1672e0da312",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
+}
