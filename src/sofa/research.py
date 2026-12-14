@@ -40,24 +40,44 @@ INSPECT = {"type": "function", "function": {
                    "additionalProperties": False}}}
 SEARCH = {"type": "function", "function": {
     "name": "search_issues",
-    "description": "Search the other open issues in this tracker, ranked by shared wording, and return up to 8 "
-                   "{id, title, description} matches. Query with the distinctive names an issue would share (file, "
-                   "function and type names, error text), not generic words. The candidates you were given are only "
-                   "the closest matches, so search before concluding that nothing else describes the same work. "
-                   "Set then_answer to true to answer after reading the result; otherwise you can search or "
-                   "inspect again.",
+    "description": "Search this tracker's open issues and return {matches, total, truncated, window_seconds}. "
+                   "Without path or labels, matches are ranked by shared wording and limited to the 8 closest. "
+                   "With path, every issue whose source path equals it is returned; with labels, every issue "
+                   "holding all of them. A filtered search returns up to 100 matches sorted by id, with "
+                   "description cut at 800 characters; total is the full filtered count before that cap and "
+                   "truncated says whether the cap hid rows. Query with distinctive names (file, function, type "
+                   "or error text), not generic words. Set then_answer to true to answer after reading the result; "
+                   "otherwise you can search or inspect again.",
     "parameters": {"type": "object", "properties": {"query": {"type": "string"},
+                   "path": {"type": "string"},
+                   "labels": {"type": "array", "items": {"type": "string"}},
                    "then_answer": {"type": "boolean"}}, "required": ["query", "then_answer"],
                    "additionalProperties": False}}}
 
 
 def search(tracker, function):
     args = json.loads(function["arguments"])
-    if (not isinstance(args, dict) or set(args) != {"query", "then_answer"} or type(args["then_answer"]) is not bool
+    allowed = {"query", "then_answer", "path", "labels"}
+    if (not isinstance(args, dict) or not {"query", "then_answer"} <= set(args) or set(args) - allowed
+            or type(args["then_answer"]) is not bool
             or not isinstance(args["query"], str) or not 0 < len(args["query"].strip()) <= 2000
             or "\0" in args["query"]):
         raise Refused("invalid search_issues arguments")
-    return {"matches": tracker(args["query"])}, args["then_answer"]
+    path = args.get("path")
+    if path is not None and (not isinstance(path, str) or not path.strip() or "\0" in path):
+        raise Refused("invalid search_issues arguments")
+    labels = args.get("labels")
+    if labels is not None and (not isinstance(labels, list)
+                               or any(not isinstance(label, str) or not label.strip() or "\0" in label
+                                      for label in labels)):
+        raise Refused("invalid search_issues arguments")
+    if path is None and labels is None:
+        found = tracker(args["query"])
+    else:
+        found = tracker(args["query"], path=path, labels=labels)
+    return {"matches": list(found), "total": getattr(found, "total", len(found)),
+            "truncated": getattr(found, "truncated", False),
+            "window_seconds": getattr(found, "window_seconds", 0)}, args["then_answer"]
 
 
 MEMORY = {"type": "function", "function": {
@@ -126,6 +146,25 @@ def sandbox_command(source=None):
                      "--setenv", "GIT_CONFIG_GLOBAL", "/dev/null", "--setenv", "GIT_OPTIONAL_LOCKS", "0",
                      "--setenv", "GIT_PAGER", "cat"]
     return [*argv, "--remount-ro", "/"]
+
+
+def research_python(tools=None):
+    """The interpreter a research step runs, resolved by preference and checked without running it.
+
+    The sandbox binds the operator toolchain read-only, but neither the sandbox PATH nor the system python3 is
+    guaranteed to carry the project's dependencies; the runtime venv is the one prepared for this. A probe
+    (`python -c ...`) would execute whatever a path names just to answer a path question, so every candidate is a
+    static os.access check and the first executable one wins; None means no interpreter was found."""
+    # An empty SOFA_TOOLS or an empty tools argument must not resolve to the current directory (Path("")); fall
+    # back to the operator default instead, so a misconfigured environment still names a real toolchain root.
+    root = Path(tools or os.environ.get("SOFA_TOOLS") or "/home/vscode/devtools")
+    candidates = [os.environ.get("SOFA_RESEARCH_PYTHON"),
+                  root/"lib/sofa/venvs/runtime/bin/python",
+                  root/"pycheck/bin/python"]
+    for candidate in candidates:
+        if candidate and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return shutil.which("python3")
 
 
 def check_sandbox():
