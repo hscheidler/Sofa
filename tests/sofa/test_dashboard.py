@@ -499,6 +499,48 @@ class BacklogTests(unittest.TestCase):
         self.assertNotIn("test_dashboard_module_has" "_no_network_code", source)
         self.assertIn("test_dashboard_module_serves" "_loopback_only", source)
 
+    def test_outbound_sensor_is_retargeted_add_only(self):
+        # C6-retarget-add-only: the retarget adds the outbound sensor, never
+        # keeps stale and new side by side: the stale blanket pattern name
+        # and its core must stay out of this module, and the loopback sensor
+        # case must stay beside the outbound one. Split tokens keep this case
+        # from matching its own greps, as in the stale-claim case above.
+        source = Path(__file__).read_text(encoding="utf-8")
+        self.assertNotIn(
+            "_NET" "WORK",
+            source,
+            "the stale blanket pattern must not return beside _OUTBOUND",
+        )
+        self.assertNotIn(
+            "http\\.server|bind\\(",
+            source,
+            "the blanket socket|http.server|bind( claim must not return",
+        )
+        self.assertIn("test_dashboard_module_serves" "_loopback_only", source)
+        self.assertIn(
+            "test_dashboard_module_makes" "_no_outbound_requests", source
+        )
+
+    def test_outbound_sensor_matches_each_outbound_needle(self):
+        # C2-pattern-strength: the _OUTBOUND sensor must fire on every
+        # outbound needle, so a weakened pattern (an alternative dropped)
+        # fails here even though the tree itself carries no outbound call
+        # yet; the absence case above pins the serving module, this one the
+        # sensor's own strength.
+        for needle in (
+            "import urllib.request",
+            "from urllib.request import urlopen",
+            "urlopen('http://x')",
+            "urlretrieve('http://x')",
+            "requests.get('http://x')",
+            "import http.client",
+            "httpx.get('http://x')",
+            "import aiohttp",
+            "socket.create_connection(('h', 80))",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIsNotNone(_OUTBOUND.search(needle), needle)
+
     def test_dashboard_module_never_writes(self):
         # C-readonly-diff: no store.create/update/close, no sqlite open
         # without mode=ro, no Path.write_text/write_bytes.
