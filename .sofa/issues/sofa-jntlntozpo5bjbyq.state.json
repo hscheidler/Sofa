@@ -1,22 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-jntlntozpo5bjbyq",
-  "rev": 13,
+  "rev": 39,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "5b8c8fc67e9344e36b0ca90b",
-    "expires": 1797200692.2413583
-  },
-  "priority": 2,
+  "lease": null,
+  "priority": 1,
   "labels": [
     "sofa:step-pending",
     "sofa:deferred:internal-intake.dedupe:1",
-    "sofa:q-internal-defects",
-    "sofa:next-bisect-blame"
+    "sofa:deferred:internal-defect.classify:3"
   ],
-  "updated": "2026-12-13T21:30:27Z",
+  "updated": "2026-12-14T03:19:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -27,15 +22,20 @@
         "entry_sha256": "6ed52d79ea6bf90e74fbee9b2b77c1fa63049436327580181b9339d0c4d4341d"
       },
       "work_class": "defect",
-      "disposition": "evidence-needed",
+      "disposition": "assessed",
       "evidence": "config/gateway/strata.yaml:43-56 glm route input 4.0e-8, output 8.0e-8, max_price 0.04/0.08; cap equals declared rate exactly. config/gateway/strata.yaml:32-37 sibling comment says \"keep just above the model's list price\", cap 0.05/0.30 over list 0.045/0.25. So glm has no margin; routing filter can empty. grep tests for max_price: no assertion ties cap to declared rate, only src/sofa/project_config.py:374 zero-price classifier check. Reporter observed 404 and 13 model.deferred events; not verified here.",
       "step_runs": [
         "827a1b91bf114282b9f2b722c2b6a3e3",
-        "e4b9042ec93d40afa834a1bda1e9ed48"
+        "e4b9042ec93d40afa834a1bda1e9ed48",
+        "4b23c1fb3c8d41979ec2bece18b383d2",
+        "5f52d7a430ac44a0b014023a969be20c",
+        "1989ef45960d4a11839db2399eba4bbb",
+        "f06265043f8b4962ada1acc8cf1d1aeb",
+        "2b29726ae1c24416bc45b97d9f363b2c"
       ],
-      "last_step_run": "450dfbaab737440690809b220688ef99",
-      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
-      "next_step": "bisect-blame",
+      "last_step_run": "d3b09bf253754ee4b1c6b84f5b661bab",
+      "process_version": "25e5b4e19c50688279643334d75dbf1a5e8a3eeb74e7d9c6714b8ef5338d17c7",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate is same work. All 10 candidates concern other subsystems. sofa-o4xkfuwwyu2tzogf: per-step fallback to another model on provider error/rate limit (src/sofa/controller.py deferral), different fix; this item is config headroom in config/gateway/strata.yaml:43-56. sofa-wkliv32a26dkcr2z: token-vs-byte context window in gateway._completion, different component, its own fix. sofa-4hfm7td35koicl3l and sofa-o4xkfuwwyu2tzogf touch routing refusal, but fix reason string / model fallback, not max_price margin. sofa-gi2qradecz3dmace: ledger wedge on die between begin_request/settle; different fix (run retirement), not the routing 404. Others (context compaction, failure policy, guard proofs, trigger kinds, store location, self-improvement scan, init precondition, CLI metavar) unrelated. Source confirms cap==declared rate: strata.yaml:51-54 input 4.0e-8 output 8.0e-8 max_price 0.04/0.08; sibling strata.yaml:32-37 has margin (list 0.045/0.25 under cap 0.05/0.30) with comment 'keep just above the model's list price'. Config history (git log config/gateway/strata.yaml) shows no earlier commit that already gave glm headroom, so no prior fix to merge into. Only a grep of the issue tracker (search_issues query on 'max_price routing cap headroom No endpoints found that satisfy the max price'); did not exhaustively search closed items or deferral-hold items beyond those returned.",
@@ -125,9 +125,151 @@
           "Headroom convention existed only as a comment on one route, no guard pinned it; this edit adds that sensor (operations step owns further diagnostics)."
         ],
         "attempts": 0
-      }
+      },
+      "blame": {
+        "decision": "blamed:-commit-798de3c-(`add-a-profile-driven-project-check-runner-and-bind-the-glm-verifier`)-\u2014-attribution-`introduced`;-the-ledger-side-equality-was-`newly-exposed`-by-a2a4cc6",
+        "evidence": "Oracle = cap vs declared per-token rate \u00d71e6, applied statically per revision (could not run the test; see handover.assumed).\n- Lower bound: 4dcb40f (798de3c^): `git grep glm 798de3c^ -- gateway config` empty \u2192 no glm route, scenario not applicable.\n- Introducing change 798de3c (2026-12-07): adds `gateway/strata.yaml` glm route with `max_price: {prompt: 0.04, completion: 0.08}` and no per-token rate; 0.04 = model list price, so no headroom. Deepseek sibling already had the same defect in this commit (`max_price: {prompt: 0.02, completion: 0.20}`), fixed later by c4155be (2026-12-10, `Raise the deepseek routing price cap above its current list price`, src `config/gateway/strata.yaml:34-37`) \u2014 glm was left out of that fix.\n- a2a4cc6 (2026-12-11) adds `input_cost_per_token: 4.0e-8`, `output_cost_per_token: 8.0e-8` with comment `Equal to the routing cap below` (`config/gateway/strata.yaml:47-54`). 4.0e-8\u00d71e6 = 0.04, 8.0e-8\u00d71e6 = 0.08 \u2192 cap equals declared rate exactly. Guard red from here (needs a declared rate to compare).\n- Red through: 4027440, 6175da6, 06a5d21, d8e90a7 (R100 rename gateway/\u2192config/), d1e9e79 (HEAD) \u2014 glm block identical in all; `config/gateway/strata.yaml:43-54`.\n- Sibling convention: `config/gateway/strata.yaml:37` cap 0.05/0.30 over list 0.045/0.25 with comment 'keep just above the model's list price'.\n- `git grep max_price -- .` \u2192 only strata.yaml:37,54 and src/sofa/project_config.py:374 (zero-price classifier rule); no guard ties cap to rate in any revision.\n- Runtime 404 (`Filter by Max Price`, 46\u219244\u21920) is reporter/session artifact; not rerun here.",
+        "handover": {
+          "assumed": "Did not run the failing test at any revision: sandbox python3 lacks PyYAML, /home/vscode/devtools/pycheck/bin/python missing, /tmp unwritable. tests/sofa/test_gateway_price_headroom.py is not tracked in /source or any ref; item base 958e189 and origin/sofa/task-sofa-jntlntozpo5bjbyq unavailable. Revisions 95deecb, f61fd66, 0e4eda2, c185c8b not individually inspected for the glm block (assumed unchanged; `--follow` log shows no glm/max_price edits there). Runtime 404 and 13 model.deferred events taken from the report, not reproduced.",
+          "decided": "Blamed 798de3c over a2a4cc6: cap value vs list price is what empties the LiteLLM max-price filter; a2a4cc6 only declared ledger rates equal to that cap and adds no margin, so its effect is newly-exposed, not the origin. Rejected: blaming a2a4cc6 as introduced, since the runtime 404 is driven by cap vs live endpoint price, not by the ledger rate. Rejected: not-determinable, since the config alone reproduces the equality at every revision from 798de3c.",
+          "done": "Bisected glm-5.3-flash cap defect on /source (HEAD d1e9e79). Blamed 798de3c (introduced: cap 0.04/0.08 = list price, no margin). Named a2a4cc6 as newly-exposing ledger equality (declared 4.0e-8/8.0e-8 = cap). File history: 798de3c \u2192 4dcb40f \u2192 95deecb \u2192 f61fd66 \u2192 0e4eda2 \u2192 c185c8b \u2192 c4155be (deepseek headroom only) \u2192 d8e90a7 \u2192 a2a4cc6 \u2192 4027440 \u2192 6175da6 \u2192 06a5d21 \u2192 d1e9e79.",
+          "invariants": "Config path is config/gateway/strata.yaml (renamed from gateway/strata.yaml at d8e90a7). Route `z-ai/glm-5.3-flash`, model_info id openrouter-z-ai-glm-5.3-flash, max_parallel_requests 8, allow_fallbacks false must stay. Cap units are USD per million tokens; per-token rates USD per token. Reservation must cover settled cost (rate \u2265 list). Materialized $SOFA_GATEWAY_HOME/litellm.yaml is inert until gateway restart.",
+          "next": "Open config/gateway/strata.yaml:43-54 on branch sofa/task-sofa-jntlntozpo5bjbyq and raise the glm block: keep cap strictly above declared per-token rate (e.g. rate 5.0e-8/1.0e-7, cap 0.05/0.10), then run PYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom -v.",
+          "remains": "1) Record defect on 798de3c in the store (this step's marking; not done \u2014 no store tool here). 2) Fix step raises `input_cost_per_token`/`output_cost_per_token` and `max_price` together at config/gateway/strata.yaml:48-54, mirroring :37. 3) Gateway restart (`sofa gateway down && sofa gateway up`) applied by operator. 4) Task branch tests/sofa/test_gateway_price_headroom.py must pass.",
+          "verified": "`git grep glm 798de3c^` empty (no glm before introduction). `git show` of glm block at 798de3c, a2a4cc6, 4027440, 6175da6, 06a5d21, d1e9e79 identical cap 0.04/0.08. `git show c4155be` touched deepseek only. `git show d8e90a7 --name-status` R100 gateway/strata.yaml \u2192 config/gateway/strata.yaml. Arithmetic: 4.0e-8\u00d71e6=0.04, 8.0e-8\u00d71e6=0.08. `git ls-files | grep headroom` empty."
+        },
+        "retrospective": {
+          "cheaper": "yes",
+          "cost": "Effort went to environment probing (python, /tmp, branch refs), then reading the glm block at each revision by hand.",
+          "fit": "Right-sized: one config invariant, 6 commits inspected.",
+          "friction": "Skill asks to bisect with the reproduction as oracle, but /source has no test file and no interpreter with yaml.",
+          "missing": "Runnable test environment: no PyYAML, broken devtools python, no writable /tmp; reproduction test not present in /source.",
+          "notes": "Oracle reduced to arithmetic cap > rate\u00d71e6 once per revision; a weaker model suffices given the config diff.",
+          "wanted": "A devtools shell with the project deps plus the task branch's test module checked out, so the oracle could be run instead of re-derived statically."
+        }
+      },
+      "diagnostics": [
+        "sofa-ec9818824346d4ea82d7ccd915669a78",
+        "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+        "sofa-70327299c59557a13dfc85911e2e4238"
+      ],
+      "research_carry": "- `sed -n '32,63p' /source/config/gateway/strata.yaml` -> extra_body: provider: allow_fallbacks: false # USD per million tokens; keep just above the model's list price ($0.045/$0.25) so routing is capped # but not blocked when the provider's price rises. max_price: {prompt: 0.05, completion: 0.30} model_info: id: openrouter-deepseek-v4.1-flash-1017 # Independent verifier for the implementation workflow (check-build/verify-done/verify-quality/review): # a\n- `git diff origin/sofa/task-sofa-jntlntozpo5bjbyq -- config/gateway/strata.yaml 2>/dev/null | head -80; echo ---; ls /source/tests/sofa 2>/dev/null` -> --- __init__.py controller_conformance.py delivery_conformance.py experiment_conformance.py m12_sandbox.py m13_sandbox.py m14_real_probe.py m14_sandbox.py m15_sandbox.py m16_sandbox.py opencode_conformance.py planning_conformance.py project_conformance.py project_planner_conformance.py recovery_conformance.py step_conformance.py store_conformance.py test_alarm.py test_candidate_checks.py test_chec\n- `read_memory` -> ",
+      "assessment": {
+        "basis": "config/gateway/strata.yaml:43-54 glm cap 0.04/0.08, rates 4.0e-8/8.0e-8, cap equals rate. Sibling :32-37 comment 'keep just above list price', cap 0.05/0.30. Sed read confirmed both. Runner last_check: 2 guard failures, tests.sofa.test_gateway_price_headroom. Runtime 404 + 13 model.deferred from report, not rerun. Severity major: primary verifier path blocked, regular occurrence; critical withheld, runtime unverified, deferral path partial. Risk high: rollback needs gateway restart coordination (config edit inert in $SOFA_GATEWAY_HOME/litellm.yaml). Band m: one file, guard test added beyond local coverage. Priority high: verifier workflow blocked; small change prefers higher. Candidate links: sofa-o4xkfuwwyu2tzogf, sofa-4hfm7td35koicl3l (routing refusal, different fix); diagnostics sofa-ec9818824346d4ea82d7ccd915669a78.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "regular",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "high",
+        "question": "Guard test module present on branch origin/sofa/task-sofa-jntlntozpo5bjbyq? Checkout lacks it.",
+        "reversibility": "coordinated",
+        "rollback": "Restore: edit config/gateway/strata.yaml, then operator run 'sofa gateway down && sofa gateway up' re-materializes litellm.yaml. Prior cap 0.04/0.08 restorable. No data migration. Consumers: LiteLLM proxy, verifier steps.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Verifier route served, not 404. Items stop held for model-route faults."
+      },
+      "design": "Fix config/gateway/strata.yaml:43-56 glm route headroom.\n\nChosen: raise both axes, cap strictly above declared rate, mirroring sibling shape at :22-39.\n- `input_cost_per_token: 5.0e-8`, `output_cost_per_token: 1.0e-7` (config/gateway/strata.yaml:48-49) \u2014 declared rate \u2265 glm list price $0.04/$0.08 per million.\n- `max_price: {prompt: 0.06, completion: 0.12}` (:54) \u2014 strictly above list price and strictly above rate\u00d71e6 (0.05/0.10), satisfying the item's acceptance wording.\n- Rewrite stale comment `Equal to the routing cap below` (:47) to state the margin, same form as :33-37.\n- Keep model_name z-ai/glm-5.3-flash (:43), model openrouter/z-ai/glm-5.3-flash (:45), max_parallel_requests 8 (:50), allow_fallbacks false (:53), model_info id openrouter-z-ai-glm-5.3-flash (:56), router_settings/litellm_settings (:58-63).\n- Apply: operator `sofa gateway down && sofa gateway up` re-materializes $SOFA_GATEWAY_HOME/litellm.yaml from installed catalog; catalog-only edit is inert (`src/sofa/gateway_admin.py:40-67`).\n\nRejected A: raise max_price only, leave rates 4.0e-8/8.0e-8. Item's fix note asks rates and cap together so a reservation still covers settled cost; also fails the item's cap>rate acceptance.\nRejected B: large cap (e.g. 1.0/1.0). Removing the cost ceiling lets a provider price spike settle far above reserve.\nRejected C: code change in gateway_admin. Catalog is the only source of the cap; no code path needs touching.\n\nBoundaries: deepseek route :22-39 unchanged; strata zero-cost route :3-10 unchanged; zero-price classifier rule `src/sofa/project_config.py:374` unchanged; wire shape of litellm.yaml unchanged; all other routes unchanged.\n\nKnown conflict, needs human answer before values are final: sibling deepseek has rate\u00d71e6 == cap exactly (5.0e-8\u21940.05, 3.0e-7\u21940.30, comment 'Equal to the routing cap below', :26-37). Cap>rate and full reservation coverage are mathematically incompatible (cap per million = rate\u00d71e6). This design chooses cap>rate per the item's Acceptance line; reservation then covers list price, not the cap ceiling. If cap==rate is canonical, use cap 0.05/0.10 with rate 5.0e-8/1.0e-7 and criterion C2 must be rewritten.\n\nSensor defect: reproduction test tests/sofa/test_gateway_price_headroom.py is not in /source and not tracked (`git ls-files | grep headroom` empty; no refs). Last check ran it and it failed with 'glm-5.3-flash route not found', i.e. a parse failure, not the price assertion. That guard must be repaired to fail on the price comparison (red) before it can gate the fix; editing it is a protected-test change and needs the review step's note.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom.VerifierRoutePriceHeadroomTest.test_glm_route_is_present_in_catalog -v",
+          "expected": "PASS after fix; now FAILS with AssertionError 'glm-5.3-flash route not found' (config/gateway/strata.yaml:43 exists, so the guard's parser is wrong and must be repaired, not the route added)",
+          "id": "C1-guard-passes",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom.VerifierRoutePriceHeadroomTest.test_glm_route_cap_is_strictly_above_list_price -v",
+          "expected": "PASS after fix; before fix RED via price assertion (cap 0.04/0.08 == rate 4.0e-8/8.0e-8 x1e6, config/gateway/strata.yaml:48-54), never via route-not-found",
+          "id": "C2-cap-above-rate",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "645/645 pass, 0 failures; current 643 pass / 2 fail (both C1/C2 guard tests)",
+          "id": "C3-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml:8-32",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit 0, no new diagnostic (no-new-diagnostic rule applies to every task at every risk level)",
+          "id": "C4-build-clean",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/gateway/strata.yaml",
+          "check": "git diff -- config/gateway/strata.yaml",
+          "expected": "only the glm block lines 43-56 changed: rates raised, max_price strictly above rate, comment updated; deepseek :22-39 and strata :3-10 byte-identical; no other file in diff",
+          "id": "C5-diff-scope",
+          "kind": "executable"
+        },
+        {
+          "artifact": "$SOFA_GATEWAY_HOME/litellm.yaml",
+          "check": "operator runs 'sofa gateway down && sofa gateway up', then reads $SOFA_GATEWAY_HOME/litellm.yaml glm route",
+          "expected": "max_price equals new catalog cap ({prompt: 0.06, completion: 0.12} per chosen values) and rates equal catalog; stale 0.04/0.08 gone",
+          "id": "C6-materialized-cap",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "runtime gateway log / session model.deferred events",
+          "check": "issue a request to the z-ai/glm-5.3-flash route with a live endpoint at list price; inspect routing error and session transcript",
+          "expected": "request served (no litellm.NotFoundError 'No endpoints found that satisfy the max price', failed_routing_step 'Filter by Max Price' not ending 0 endpoints); model.deferred no longer caused by this route",
+          "id": "C7-live-served",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-guard-passes",
+            "C2-cap-above-rate",
+            "C3-full-suite",
+            "C4-build-clean",
+            "C5-diff-scope"
+          ],
+          "depends_on": [],
+          "description": "One task, two commits-worth of work in order; the guard stays with the change that makes it pass.\n\nA. Repair the guard at tests/sofa/test_gateway_price_headroom.py. That module is absent from /source (git ls-files | grep headroom empty; no origin/sofa/task-* ref) but the last_check ran it and got 'glm-5.3-flash route not found' from both tests, i.e. its parser fails on a catalog that does contain the route. Locate it on the task branch; if truly missing, recreate it from reproduction.scenario. Parse config/gateway/strata.yaml with yaml.safe_load (or gateway_admin.installed_catalog, src/sofa/gateway_admin.py:40-42) instead of a hand parser; select the entry whose model_name ends with 'glm-5.3-flash'; compare with Decimal: max_price.prompt > input_cost_per_token*1e6 and max_price.completion > output_cost_per_token*1e6. Run the guard: it must be RED on the strict-greater assertion only (0.04 == 4.0e-8*1e6), never on route-not-found.\n\nB. Edit config/gateway/strata.yaml:47-54 (glm block). Raise declared rates to 5.0e-8 / 1.0e-7 and cap to {prompt: 0.06, completion: 0.12} (cap strictly above rate*1e6 = 0.05/0.10, and above list $0.04/$0.08). Replace comment 'Equal to the routing cap below' with the sibling form at :33-37 ('keep just above the model's list price ... so routing is capped but not blocked'). Keep model_name z-ai/glm-5.3-flash (:44), model openrouter/z-ai/glm-5.3-flash (:46), max_parallel_requests 8 (:51), allow_fallbacks false (:53), model_info id openrouter-z-ai-glm-5.3-flash (:56).\n\nInvariants after: guard green; deepseek block :19-39 byte-identical; strata :2-18, router_settings, litellm_settings unchanged; diff touches only the two files.\n\nDesign decision already made (do not reopen): cap>rate wins over full reservation coverage; reservation then covers list price, not the cap ceiling. Rejected: raise cap only (fails C2), huge cap 1.0/1.0 (removes ceiling), code change in gateway_admin (catalog is the only source).",
+          "key": "glm-cap-headroom",
+          "title": "Repair the price-headroom guard, then raise the glm route cap above its declared rate",
+          "touchpoints": [
+            "tests/sofa/test_gateway_price_headroom.py",
+            "config/gateway/strata.yaml:47-54",
+            "config/gateway/strata.yaml:33-37 (comment form to mirror)",
+            "src/sofa/gateway_admin.py:40-42 (catalog loader)",
+            "src/sofa/project_config.py:374 (zero-price rule \u2014 must stay untouched)"
+          ]
+        },
+        {
+          "criteria": [
+            "C6-materialized-cap",
+            "C7-live-served"
+          ],
+          "depends_on": [
+            "glm-cap-headroom"
+          ],
+          "description": "Operator action, no source edit. The catalog edit is inert until the running proxy reloads: src/sofa/gateway_admin.py:56-102 builds $SOFA_GATEWAY_HOME/litellm.yaml from the installed catalog only when the gateway is brought up.\n\nRun, from the repo root with the edited catalog installed: `sofa gateway down && sofa gateway up`. Then read $SOFA_GATEWAY_HOME/litellm.yaml glm route and confirm max_price is {prompt: 0.06, completion: 0.12} and rates 5.0e-8/1.0e-7; the stale 0.04/0.08 must be gone. Then issue a request to route z-ai/glm-5.3-flash and inspect the gateway log and the session transcript.\n\nInvariants: only the glm route in litellm.yaml changes; other routes keep their caps; deepseek cap stays 0.05/0.30; no litellm.NotFoundError 'No endpoints found that satisfy the max price' and failed_routing_step 'Filter by Max Price' no longer ends at 0 endpoints.\n\nRollback: restore the catalog block to 4.0e-8/8.0e-8 with max_price 0.04/0.08 and restart again; no data migration. Human gate applies (risk high).",
+          "key": "materialize-and-restart",
+          "title": "Materialize the new cap into litellm.yaml and prove the glm route is served",
+          "touchpoints": [
+            "$SOFA_GATEWAY_HOME/litellm.yaml (generated)",
+            "src/sofa/gateway_admin.py:56-80",
+            "config/gateway/strata.yaml:47-54 (installed copy)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-157e9fd2824f26611808bdcdd55124c4",
+        "sofa-e9dcab448e2c4c8a7c83e30c850c79ce"
+      ]
     }
   },
   "master_sha256": "1b5ff6da44b100832a4937a43f8af75f67ff50353d5726509fb09c66abb27955",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nSofa step internal-defect.classify exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nSofa step internal-defect.define-done exited 1; attempt 1/3, queued for retry"
 }

@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-e3ef1be7a5dfc91abc0f65402a916355",
-  "rev": 41,
-  "status": "open",
+  "rev": 47,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "d76532f42ad97838df90ac52",
-    "expires": 1797200617.4487517
-  },
+  "lease": null,
   "priority": 4,
   "labels": [
     "sofa:task-sofa-e3ef1be7a5dfc91abc0f65402a916355",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request",
     "sofa:deferred:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-13T21:45:58Z",
-  "closed": null,
+  "updated": "2026-12-13T23:03:04Z",
+  "closed": {
+    "at": "2026-12-13T23:03:04Z",
+    "reason": "Merged pull request #107: Add keyed per-step carry store"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -91,7 +88,7 @@
         "tests/sofa/test_carry.py (new)",
         "src/sofa/storage.py:80 (update shape, read only)"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "c5f4d697d29c41b988426b8cb8af713e",
       "approval_required": true,
       "decision": {
@@ -126,8 +123,7 @@
       "impl": {
         "base": "1db780461b14d018809e350a028fae7898d35495",
         "branch": "sofa/task-sofa-e3ef1be7a5dfc91abc0f65402a916355",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e3ef1be7a5dfc91abc0f65402a916355",
-        "head": "bedd658f9da359c33ac78e4f296a6f0168f9d7af",
+        "head": "8dc2a8eb70b08e329bc41cf7af2c9ecfc315023f",
         "candidate_ids": [
           "sofa-006a1887f74d9596be2c789af4d77310",
           "sofa-1e28bbc50c8e9f22860f8d286c4324a8",
@@ -670,6 +666,178 @@
           "opened": true,
           "number": 107,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/107"
+        },
+        "adversarial_review": {
+          "head": "bedd658f9da359c33ac78e4f296a6f0168f9d7af",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling",
+            "review-component-design",
+            "review-state-resources",
+            "review-data-durability",
+            "review-architecture"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-readability": "LGTM",
+            "review-error-handling": "LGTM",
+            "review-component-design": "LGTM",
+            "review-state-resources": "LGTM",
+            "review-data-durability": "LGTM",
+            "review-architecture": "LGTM"
+          },
+          "findings": {
+            "5dc82d91ed3cff2d2321a14571455b1a39566c75208a3762d54c909ba39d7cec": {
+              "attribution": "introduced",
+              "location": "src/sofa/carry.py, function put(), entry-replacement branch ('if not isinstance(entry, dict) or entry.get(\"key\") != key: entry = _blank(key)'); write-side twin of tests/sofa/test_carry.py::LoadTests.test_mismatched_key_discards_parts",
+              "scenario": "A later round of a step runs with a moved input set (base, head, names, checks or test_inventory changed) and calls put() with the new key on an item whose metadata still carries the prior round's entry under the old key.",
+              "expected": "Module-docstring guarantee: 'A key that moved replaces the entry' \u2014 put() must reset the entry to _blank(key) (parts, input, complete, posted_head, stamped all fresh) so stale parts can never survive under a new key.",
+              "observed": "Behavior is correct as written, but no case or guard exercises it: PutTests only puts under one stable key from clean metadata, and none of the three recorded mutations targets this branch. A future mutation that drops the key-mismatch condition \u2014 keeping the prior entry and merely overwriting its key field \u2014 would leave the whole 596-case suite green while stale parts and a stale posted_head survive under the new key.",
+              "evidence": "Supplied diff read line by line: the replacement branch is present and correct; tests/sofa/test_carry.py PutTests contains only same-key puts from well-formed metadata; guard_proofs cover c1-c3 only, none touches this branch. Static reasoning by this reviewer; not executed (no shell available).",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned \u2014 to be filed as its own test-coverage work item for the carry store",
+              "fix": "Add PutTests.test_put_replaces_entry_when_key_moves to tests/sofa/test_carry.py: seed item metadata with a 'k-old' entry holding parts {'summary': 'stale'} and posted_head 'old'; call put(store, item, 'implement', 'k-new', 'summary', 'fresh'); assert the stored entry equals _blank('k-new') plus {'summary': 'fresh'} (input None, complete False, posted_head None, stamped None) and that store.update was called with the healed metadata.",
+              "signature": "5dc82d91ed3cff2d2321a14571455b1a39566c75208a3762d54c909ba39d7cec"
+            },
+            "6063070cf58f6dcdaf532f25e3cecef0ff4fbe5ab0cf04bc747762e39958a038": {
+              "attribution": "introduced",
+              "location": "src/sofa/carry.py, function put(), healing branches normalizing non-dict metadata, metadata['sofa'] and sofa['step_carry']",
+              "scenario": "put() reaches an item whose stored metadata is a non-dict (a record written by an older shape or hand-edited, per the in-code comment) and must still record a part instead of failing.",
+              "expected": "In-code guarantee: 'Healing the containers keeps one bad record from failing every later put on that item' \u2014 each non-dict container is replaced by {} and the put persists normally.",
+              "observed": "Healing is implemented at all three levels but untested: every PutTests case starts from well-formed metadata ({'sofa': {}}), and no recorded mutation targets the isinstance-healing branches, so a regression removing one would crash put() for such items while the suite stays green.",
+              "evidence": "Supplied diff read line by line: healing branches present and correct; test_carry.py PutTests exercises only the well-formed path; guard_proofs list no mutation on these lines. Static reasoning; not executed (no shell available).",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned \u2014 to be filed as its own test-coverage work item for the carry store",
+              "fix": "Add one PutTests case driving put() against the misshapen shapes: item with metadata='legacy', then metadata={'sofa': 'legacy'}, then metadata={'sofa': {'step_carry': 'legacy'}}; assert each ends with normalized dict containers, the part stored under the step, and store.update called once.",
+              "signature": "6063070cf58f6dcdaf532f25e3cecef0ff4fbe5ab0cf04bc747762e39958a038"
+            },
+            "9330648bcb4a9aab6d90bb5843712a17dc4de7827bb0f3dbe9954dba2cd50883": {
+              "attribution": "introduced",
+              "location": "src/sofa/carry.py:58-60 (load, no-entry branch)",
+              "scenario": "First round of any multi-round step (or any item with no step_carry entry yet) calls load(sofa_meta, step, key) to ask what it already holds before spending a model call - the routine read path the module docstring (:11-12) exists for.",
+              "expected": "A cold start is a valid empty result, not a discard: nothing was thrown away, so it must not be emitted through the same WARNING carry_discarded event that signals genuine stale-part loss.",
+              "observed": "load logs WARNING '<step>.carry_discarded reason=no_entry key=...' and returns {} on every cold start (carry.py:59-60).",
+              "evidence": "src/sofa/carry.py:58-60 read in the head diff; criterion c2 pins the carry_discarded log only for the stored-key-mismatch path (tests/sofa/test_carry.py LoadTests wraps only the mismatch call in assertLogs), so the no-entry WARNING is unspecified extra behavior; the true discard event is :61-64 reason=key_moved.",
+              "impact": "indirect: no wrong result (the returned {} is correct), but every multi-round step's first round emits a warning-level discard event, so anything grepping or alerting on carry_discarded cannot separate routine cold starts from genuine key_moved loss; the warning stream fills with false positives.",
+              "likelihood": "always: fires on the guaranteed first round of every carried step.",
+              "evidence-strength": "static-reasoning: branch behavior determined by reading the verbatim diff; runtime trace unnecessary for a logging call.",
+              "source-trust": "confirmed-in-code: read directly in the supplied head diff.",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned - filed as its own diagnostics work item (sofa operations backlog)",
+              "fix": "Log the no-entry path at DEBUG with a non-discard event such as '<step>.carry_cold reason=no_entry' (or drop the line); keep WARNING plus carry_discarded exclusively for reasons that actually discard parts (key_moved, and parts_misshapen if added per F2). One-line change, no contract impact.",
+              "signature": "9330648bcb4a9aab6d90bb5843712a17dc4de7827bb0f3dbe9954dba2cd50883"
+            },
+            "25f5b2c6697e6ff161df247ff789b6a543bf7c7c63ed37910debd012d4a8e4dc": {
+              "attribution": "introduced",
+              "location": "src/sofa/carry.py:65-66 (load, parts return)",
+              "scenario": "A stored step_carry entry exists with the matching key but its parts value is not a dict - hand-edited metadata or an older writer's shape, exactly the corruption class put documents at :78-80 and heals on write.",
+              "expected": "The third of load's empty outcomes reports itself with a reason like the other two, so a caller that got {} while expecting parts can distinguish corruption from 'nothing carried yet' (:58-60) and from 'key moved' (:61-64).",
+              "observed": "load returns {} with no log when parts is not a dict (:65-66) - the only silent branch on load's discard paths.",
+              "evidence": "src/sofa/carry.py:65-66 contrasted with the logged branches at :58-64; put's healing comment (:78-80) states misshapen stored records are an anticipated input, so the read side will encounter them.",
+              "impact": "indirect: a corrupted entry silently reads as empty carry, so a step re-pays a model call with no diagnostic trail pointing at the corrupted record; no wrong results, the {} return is safe.",
+              "likelihood": "rare: requires a stored record written outside put's healing path.",
+              "evidence-strength": "static-reasoning: branch behavior determined by reading the verbatim diff.",
+              "source-trust": "confirmed-in-code: read directly in the supplied head diff.",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned - filed as its own diagnostics work item (sofa operations backlog)",
+              "fix": "Add a log line on the non-dict parts branch, e.g. log.warning('%s.carry_discarded reason=parts_misshapen', step) (or DEBUG), completing the reason= discipline across load's three empty outcomes. One-line change, no contract impact.",
+              "signature": "25f5b2c6697e6ff161df247ff789b6a543bf7c7c63ed37910debd012d4a8e4dc"
+            },
+            "7f18e00064c6641dd4e579a7cca927453e98d5b202b99d8445157039f6fead36": {
+              "attribution": "introduced",
+              "location": "src/sofa/carry.py:59 (load, reason=no_entry branch, lines 58-60)",
+              "scenario": "A step starts its first round for an item and calls load() before any put() has stored an entry: nothing exists to discard, yet the module emits WARNING '<step>.carry_discarded reason=no_entry'. Every fresh round of every consuming step takes this path.",
+              "expected": "A cold start with no carry yet is a normal silent path (debug/info at most); the warning-level carry_discarded event is reserved for reason=key_moved where parts really were thrown away, and the event text stays a static name with the step as a field so dashboards and greps can separate routine cold starts from real discards.",
+              "observed": "src/sofa/carry.py:59 logs WARNING with the same dynamic '<step>.carry_discarded' event text for reason=no_entry as the genuine key_moved discard at lines 62-63, so the documented discard signal is diluted by routine cold starts.",
+              "evidence": "Read of src/sofa/carry.py:55-66. tests/sofa/test_carry.py LoadTests pins the mismatch warning via assertLogs around the key-moved call and its comment calls a missing entry 'a discard too, not a crash' for the return value only; the missing-entry call runs outside assertLogs, so nothing pins or requires a warning there. No criterion or promise in the task description requires the no_entry warning.",
+              "impact": "indirect",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "Log the no_entry case at debug (or a distinct static event such as sofa.carry.miss with the step as a field) and keep WARNING '<step>.carry_discarded' for reason=key_moved only; file as its own diagnostics item, it does not hold this merge.",
+              "signature": "7f18e00064c6641dd4e579a7cca927453e98d5b202b99d8445157039f6fead36"
+            },
+            "2d86bf6c3056303169b252adcb646f83dd6ecf82bf3581037bae1a3f1cfb9995": {
+              "attribution": "introduced",
+              "location": "src/sofa/carry.py:96 (put, return entry)",
+              "scenario": "A future consumer calls put() to record a part and receives the raw stored entry; to answer 'is the carry complete' it can read entry['complete'] or entry['parts'] directly instead of going through load()/complete(), coupling the consumer to the stored representation the module is supposed to hide.",
+              "expected": "put's documented contract ends at 'truncates value, adds one part, keeps prior parts, calls store.update(item id, metadata=item metadata)'; the entry shape {key,input,parts,complete,posted_head,stamped} stays module-private and callers read through load()/complete(), which load already serves as a copied parts dict.",
+              "observed": "src/sofa/carry.py:96 returns the full entry dict including the complete flag and posted_head/stamped bookkeeping, leaking the representation to every caller. No consumer exists yet (runner untouched), so the leak is latent, not active.",
+              "evidence": "Read of src/sofa/carry.py:69-96; the task description specifies no return value for put; load() deliberately returns a copied parts mapping, so the raw entry return is the one path around that hiding.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "Have put() return None (or a copied parts mapping) so the entry shape stays private; file as its own cleanup item, it does not hold this merge.",
+              "signature": "2d86bf6c3056303169b252adcb646f83dd6ecf82bf3581037bae1a3f1cfb9995"
+            }
+          },
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 673,
+                "passed": 673
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }

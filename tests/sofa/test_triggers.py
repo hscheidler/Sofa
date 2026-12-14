@@ -372,3 +372,203 @@ class TriggersStateBoundsTests(unittest.TestCase):
         self.assertTrue(restart.is_paused("refactoring-producer"))
         self.assertTrue(restart.is_paused("ktlo-producer"))
 
+
+class PullIntakeEdgeTests(unittest.TestCase):
+    """Done criterion c4 (sofa-45581b963e991dafe5f64a2274f6ca7b): the
+    empty-ready pull fires one intake item per empty edge.
+
+    Added before the seam exists: the pre-implementation acceptance guard the
+    implement step is measured against, so it is red until the change lands.
+    Pinned contract (requirements.md:187; controller.py:938 idle edge;
+    process.sofa.yaml:425-431):
+
+    - sofa.triggers exports pull_intake(store, parent, edge, now) -> str.
+      Controller.advance calls it after the poll gate and before the ledger
+      gate, passing a fresh edge id per ready-for-implementation empty edge.
+    - the fire id follows the derived-id rule through fire_key, so every edge
+      mints its own item:
+      "sofa-" + sha256(encode([parent, "trigger-fire", edge]))[:32]
+    - the created item carries the label sofa:q-internal-issues so the intake
+      step's ready() claim finds it; writes go through the controller's Store.
+    - repeating the same edge id never creates a second item; a refire needs
+      a new edge (queue refilled and emptied again).
+    """
+
+    def test_empty_ready_queue_pulls_intake_once_per_edge(self) -> None:
+        import hashlib
+
+        from diwan import encode
+        from sofa.triggers import Trigger, fire_key, pull_intake
+
+        class Recorder:
+            """Duck-typed Store: create(**fields), issue(id), refuse dupe."""
+
+            def __init__(self) -> None:
+                self.items: dict[str, dict] = {}
+                self.creates = 0
+
+            def create(self, **fields: object) -> None:
+                self.creates += 1
+                if fields["id"] in self.items:
+                    from sofa.storage import StoreError
+
+                    raise StoreError(f"item {fields['id']} already exists")
+                self.items[fields["id"]] = dict(fields)
+
+            def issue(self, item_id: str) -> dict:
+                return dict(self.items[item_id])
+
+        parent = "sofa-test-project"
+        store = Recorder()
+        first = pull_intake(store, parent, "edge-1", 1000.0)
+        self.assertIsNotNone(first)
+        expected = "sofa-" + hashlib.sha256(
+            encode([parent, "trigger-fire", "edge-1"]).encode()
+        ).hexdigest()[:32]
+        self.assertEqual(first, expected)
+        # The pull mints its id through fire_key, not a private restatement.
+        self.assertEqual(
+            first,
+            fire_key(parent, Trigger(kind="condition", action="pull"),
+                     1000.0, "edge-1"),
+        )
+        item = store.issue(first)
+        self.assertEqual(item.get("labels"), ["sofa:q-internal-issues"])
+        # The edge holds: the same edge id re-issues the one item.
+        self.assertEqual(pull_intake(store, parent, "edge-1", 1100.0), first)
+        self.assertEqual(store.creates, 1)
+        # Queue refilled and emptied again: a new edge fires a new item.
+        second = pull_intake(store, parent, "edge-2", 1200.0)
+        self.assertIsNotNone(second)
+        self.assertNotEqual(second, first)
+        self.assertEqual(store.creates, 2)
+        self.assertEqual(store.issue(second).get("labels"),
+                         ["sofa:q-internal-issues"])
+
+
+class PullEdgeRestartTests(unittest.TestCase):
+    """The pull edge sequence survives a controller restart.
+
+    Added in rework: an in-memory edge counter reset to 1 after every restart,
+    and a fire id excludes the clock, so the replayed edge collided with the
+    already-consumed pre-restart item and the due refire was skipped. The
+    counter lives in the same triggers.json as the fired/pause state, and a
+    file written before the 'edges' key existed still reads.
+    """
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+        self.repo = Path(self._tmp.name) / "repo"
+        self.repo.mkdir()
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
+    def test_edge_sequence_continues_after_restart(self) -> None:
+        from sofa.triggers import TriggersState
+
+        first = TriggersState(self.repo)
+        self.assertEqual(first.next_edge("ready-empty"), 1)
+        first.record_edge("ready-empty", 1)
+        first.save()
+        restart = TriggersState(self.repo)
+        self.assertEqual(restart.next_edge("ready-empty"), 2)
+        restart.record_edge("ready-empty", 2)
+        restart.save()
+        self.assertEqual(TriggersState(self.repo).next_edge("ready-empty"), 3)
+        # A lower recorded value never moves the counter backwards.
+        restart.record_edge("ready-empty", 1)
+        self.assertEqual(restart.next_edge("ready-empty"), 3)
+
+    def test_state_file_without_edges_still_loads(self) -> None:
+        from sofa.project_config import state_dir
+        from sofa.triggers import TriggersState
+
+        folder = state_dir(self.repo)
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        (folder / "triggers.json").write_text(
+            '{"fired": {"interval:3": "sofa-item-1"}, '
+            '"paused": ["ktlo-producer"]}',
+            encoding="utf-8",
+        )
+        state = TriggersState(self.repo)
+        self.assertEqual(state.fired("interval:3"), "sofa-item-1")
+        self.assertTrue(state.is_paused("ktlo-producer"))
+        self.assertEqual(state.next_edge("ready-empty"), 1)
+
+
+class PullReadyLatchTests(unittest.TestCase):
+    """Pins the controller seam of the empty-ready pull.
+
+    Repeated empty polls must not refire, a non-empty observation re-arms the
+    latch, and each new empty episode takes the next durable edge id from
+    TriggersState (src/sofa/controller.py pull_ready_edge)."""
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+        self.repo = Path(self._tmp.name) / "repo"
+        self.repo.mkdir()
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
+    def test_latch_fires_once_per_empty_episode(self) -> None:
+        from unittest.mock import patch
+
+        from sofa.controller import Controller
+
+        rows: list[dict] = []
+
+        class Probe:
+            """Duck-typed Store: ready(**fields) is the only call made here."""
+
+            def ready(self, **fields: object) -> list[dict]:
+                return list(rows)
+
+        edges: list[str] = []
+
+        def fake_pull(store, parent, edge, now):
+            edges.append(edge)
+            return "sofa-item-" + edge
+
+        controller = Controller.__new__(Controller)
+        controller.repo = self.repo
+        controller.steps = {"implement": {"queue": "ready-for-implementation"}}
+        controller.ready_empty = None
+        store_patch = patch("sofa.controller._store", new=lambda repo: Probe())
+        pull_patch = patch("sofa.triggers.pull_intake", new=fake_pull)
+        with store_patch, pull_patch:
+            # Same empty queue, two ticks: one episode, one pull.
+            controller.pull_ready_edge()
+            controller.pull_ready_edge()
+            self.assertEqual(len(edges), 1)
+            # Queue refilled then emptied again: a fresh edge.
+            rows.append({"id": "work"})
+            controller.pull_ready_edge()
+            rows.clear()
+            controller.pull_ready_edge()
+            controller.pull_ready_edge()
+        self.assertEqual(edges, ["ready-empty-1", "ready-empty-2"])
+

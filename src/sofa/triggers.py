@@ -233,11 +233,44 @@ def enqueue_fire(store: Any, parent: str, trigger: Trigger, now: float, body: st
     return item_id
 
 
+def pull_intake(store: Any, parent: str, edge: str, now: float) -> str:
+    '''Create one intake item for an empty ready-queue edge, idempotently.'''
+    if not isinstance(edge, str) or not edge:
+        raise Refused('missing pull edge')
+    trigger = Trigger(kind='condition', action='pull')
+    item_id = fire_key(parent, trigger, now, edge)
+    try:
+        existing = store.issue(item_id)
+    except (KeyError, StoreError):
+        existing = None
+    if existing is not None:
+        return item_id
+    try:
+        store.create(
+            id=item_id,
+            title='Pull intake: ready queue empty',
+            description='The ready-for-implementation queue is empty; pull the next intake item.',
+            issue_type='task',
+            external_ref='sofa:trigger-fire:' + item_id,
+            labels=['sofa:q-internal-issues'],
+        )
+    except StoreError as exc:
+        # Duplicate detection keys on the id, not on the store's error wording:
+        # after a failed create only a record present by id proves the item
+        # exists, so a localised message cannot turn a benign replay into a
+        # raised failure that consumes the pull.
+        try:
+            store.issue(item_id)
+        except (KeyError, StoreError):
+            raise exc from None
+    return item_id
+
+
 FIRED_LIMIT = 512
 
 
 class TriggersState:
-    '''Fire keys and paused processes persisted beside the project state.
+    '''Fire keys, paused processes and edge counters persisted beside the project state.
 
     The file is written whole, so two live instances (an overlapping restart, a
     second scheduler) are reconciled by merging on save: `save` re-reads what is
@@ -254,10 +287,11 @@ class TriggersState:
         self.path = Path(state_dir(repo)) / 'triggers.json'
         self._fired: dict[str, str] = {}
         self._paused: set[str] = set()
+        self._edges: dict[str, int] = {}
         self._load()
 
-    def _read(self) -> tuple[dict[str, str], set[str]] | None:
-        '''This file's (fired, paused) pair, or None when it does not exist.'''
+    def _read(self) -> tuple[dict[str, str], set[str], dict[str, int]] | None:
+        '''This file's (fired, paused, edges) triple, or None when it does not exist.'''
         if not self.path.exists():
             return None
         try:
@@ -268,17 +302,24 @@ class TriggersState:
             raise Refused('invalid trigger state: ' + str(self.path))
         fired = data.get('fired', {})
         paused = data.get('paused', [])
+        # A state file written before the edge counters existed has no 'edges'
+        # key; it must still read, or every upgrade would refuse the project's
+        # own trigger state and stall the pull it carries.
+        edges = data.get('edges', {})
         if not isinstance(fired, dict) or not all(
                 isinstance(k, str) and isinstance(v, str) for k, v in fired.items()):
             raise Refused('invalid trigger fired state: ' + str(self.path))
         if not isinstance(paused, list) or not all(isinstance(p, str) for p in paused):
             raise Refused('invalid trigger pause state: ' + str(self.path))
-        return dict(fired), set(paused)
+        if not isinstance(edges, dict) or not all(
+                isinstance(k, str) and type(v) is int and v >= 0 for k, v in edges.items()):
+            raise Refused('invalid trigger edge state: ' + str(self.path))
+        return dict(fired), set(paused), dict(edges)
 
     def _load(self) -> None:
         loaded = self._read()
         if loaded is not None:
-            self._fired, self._paused = loaded
+            self._fired, self._paused, self._edges = loaded
 
     def mark_fired(self, key: str, item_id: str) -> None:
         # Re-inserting moves the key to the newest position, so the cap always
@@ -297,23 +338,49 @@ class TriggersState:
     def is_paused(self, process: str) -> bool:
         return process in self._paused
 
+    def next_edge(self, key: str) -> int:
+        '''The next unused sequence number for key, one past the persisted one.
+
+        The number is durable because a fire id excludes the clock: replaying
+        edge numbers after a restart would collide with items the store already
+        holds, and the refire would be skipped instead of minted.
+        '''
+        if not isinstance(key, str) or not key:
+            raise Refused('missing trigger edge key')
+        return self._edges.get(key, 0) + 1
+
+    def record_edge(self, key: str, value: int) -> None:
+        '''Remember value as consumed for key; never move the counter backwards.'''
+        if not isinstance(key, str) or not key:
+            raise Refused('missing trigger edge key')
+        if type(value) is not int or value <= 0:
+            raise Refused('invalid trigger edge: ' + str(value))
+        if value > self._edges.get(key, 0):
+            self._edges[key] = value
+
     def save(self) -> None:
         from .project_config import write_json
 
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         fired = dict(self._fired)
         paused = set(self._paused)
+        edges = dict(self._edges)
         # Another writer may have persisted since this instance loaded; merge
-        # instead of overwriting so a stale snapshot cannot drop a pause entry.
+        # instead of overwriting so a stale snapshot cannot drop a pause entry
+        # or move an edge counter backwards.
         on_disk = self._read()
         if on_disk is not None:
-            disk_fired, disk_paused = on_disk
+            disk_fired, disk_paused, disk_edges = on_disk
             for fire, item_id in disk_fired.items():
                 fired.setdefault(fire, item_id)
             paused |= disk_paused
+            for key, value in disk_edges.items():
+                if value > edges.get(key, 0):
+                    edges[key] = value
         while len(fired) > FIRED_LIMIT:
             fired.pop(next(iter(fired)))
         write_json(self.path, {
             'fired': dict(sorted(fired.items())),
             'paused': sorted(paused),
+            'edges': dict(sorted(edges.items())),
         })
