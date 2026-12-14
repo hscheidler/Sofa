@@ -40,41 +40,66 @@ INSPECT = {"type": "function", "function": {
                    "additionalProperties": False}}}
 SEARCH = {"type": "function", "function": {
     "name": "search_issues",
-    "description": "Search this tracker's open issues and return {matches, total, truncated, window_seconds}. "
-                   "Without path or labels, matches are ranked by shared wording and limited to the 8 closest. "
-                   "With path, every issue whose source path equals it is returned; with labels, every issue "
-                   "holding all of them. A filtered search returns up to 100 matches sorted by id, with "
-                   "description cut at 800 characters; total is the full filtered count before that cap and "
-                   "truncated says whether the cap hid rows. Query with distinctive names (file, function, type "
-                   "or error text), not generic words. Set then_answer to true to answer after reading the result; "
-                   "otherwise you can search or inspect again.",
+    "description": "Search this tracker's issues and return {matches, total, truncated, window_seconds}. "
+                   "Without path, labels or closed, matches are ranked by shared wording and limited to the 8 "
+                   "closest. With path, every issue whose source path equals it is returned; with labels, every "
+                   "issue holding all of them; with closed=only every closed issue inside the recent window; "
+                   "with closed=exclude every open issue. closed_within_seconds narrows the window only for "
+                   "closed=only and never widens it beyond the project policy; with closed=exclude or without "
+                   "closed it is ignored, and window_seconds reports the window actually used (the policy "
+                   "window whenever no recency filter ran). "
+                   "A filtered search returns up to 100 matches sorted by id, with description cut at 800 "
+                   "characters; total is the full filtered count before that cap and truncated says whether the "
+                   "cap hid rows. Query with distinctive names (file, function, type or error text), not generic "
+                   "words. Set then_answer to true to answer after reading the result; otherwise you can search "
+                   "or inspect again.",
     "parameters": {"type": "object", "properties": {"query": {"type": "string"},
                    "path": {"type": "string"},
                    "labels": {"type": "array", "items": {"type": "string"}},
-                   "then_answer": {"type": "boolean"}}, "required": ["query", "then_answer"],
+                   "closed": {"type": "string", "enum": ["only", "exclude"]},
+                   "closed_within_seconds": {"type": "integer", "minimum": 0},
+                   "then_answer": {"type": "boolean"}}, "required": ["then_answer"],
                    "additionalProperties": False}}}
 
 
 def search(tracker, function):
     args = json.loads(function["arguments"])
-    allowed = {"query", "then_answer", "path", "labels"}
-    if (not isinstance(args, dict) or not {"query", "then_answer"} <= set(args) or set(args) - allowed
-            or type(args["then_answer"]) is not bool
-            or not isinstance(args["query"], str) or not 0 < len(args["query"].strip()) <= 2000
-            or "\0" in args["query"]):
+    allowed = {"query", "then_answer", "path", "labels", "closed", "closed_within_seconds"}
+    if (not isinstance(args, dict) or "then_answer" not in args or set(args) - allowed
+            or type(args["then_answer"]) is not bool):
+        raise Refused("invalid search_issues arguments")
+    query = args.get("query")
+    if query is not None and (not isinstance(query, str) or len(query) > 2000 or "\0" in query):
         raise Refused("invalid search_issues arguments")
     path = args.get("path")
-    if path is not None and (not isinstance(path, str) or not path.strip() or "\0" in path):
+    if path is not None and (not isinstance(path, str) or not path.strip() or "\0" in path
+                             or len(path) > 4096):
         raise Refused("invalid search_issues arguments")
     labels = args.get("labels")
-    if labels is not None and (not isinstance(labels, list)
-                               or any(not isinstance(label, str) or not label.strip() or "\0" in label
+    if labels is not None and (not isinstance(labels, list) or len(labels) > 8
+                               or any(not isinstance(label, str) or not label.strip() or len(label) > 128
+                                      or "\0" in label or not re.fullmatch(r"[A-Za-z0-9_.:-]+", label)
                                       for label in labels)):
         raise Refused("invalid search_issues arguments")
-    if path is None and labels is None:
-        found = tracker(args["query"])
+    closed = args.get("closed")
+    if closed is not None and closed not in ("only", "exclude"):
+        raise Refused("invalid search_issues arguments")
+    closed_within_seconds = args.get("closed_within_seconds")
+    if closed_within_seconds is not None and (type(closed_within_seconds) is not int
+                                             or closed_within_seconds < 0):
+        raise Refused("invalid search_issues arguments")
+    if query is None:
+        query = ""
+    if (not query.strip() and path is None and not labels and closed is None
+            and closed_within_seconds is None):
+        raise Refused("invalid search_issues arguments")
+    if closed is None:
+        # closed_within_seconds alone selects no recency filter, so dispatch the base query: a narrowing that
+        # filtered nothing must never be reported in window_seconds.
+        found = tracker(query) if path is None and labels is None else tracker(query, path=path, labels=labels)
     else:
-        found = tracker(args["query"], path=path, labels=labels)
+        found = tracker(query, path=path, labels=labels, closed=closed,
+                        closed_within_seconds=closed_within_seconds)
     return {"matches": list(found), "total": getattr(found, "total", len(found)),
             "truncated": getattr(found, "truncated", False),
             "window_seconds": getattr(found, "window_seconds", 0)}, args["then_answer"]
