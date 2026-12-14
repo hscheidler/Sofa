@@ -44,8 +44,10 @@ SEARCH = {"type": "function", "function": {
                    "Without path, labels or closed, matches are ranked by shared wording and limited to the 8 "
                    "closest. With path, every issue whose source path equals it is returned; with labels, every "
                    "issue holding all of them; with closed=only every closed issue inside the recent window; "
-                   "with closed=exclude every open issue. closed_within_seconds narrows that window and never "
-                   "widens it beyond the project policy; window_seconds reports the effective window used. "
+                   "with closed=exclude every open issue. closed_within_seconds narrows the window only for "
+                   "closed=only and never widens it beyond the project policy; with closed=exclude or without "
+                   "closed it is ignored, and window_seconds reports the window actually used (the policy "
+                   "window whenever no recency filter ran). "
                    "A filtered search returns up to 100 matches sorted by id, with description cut at 800 "
                    "characters; total is the full filtered count before that cap and truncated says whether the "
                    "cap hid rows. Query with distinctive names (file, function, type or error text), not generic "
@@ -91,7 +93,9 @@ def search(tracker, function):
     if (not query.strip() and path is None and not labels and closed is None
             and closed_within_seconds is None):
         raise Refused("invalid search_issues arguments")
-    if closed is None and closed_within_seconds is None:
+    if closed is None:
+        # closed_within_seconds alone selects no recency filter, so dispatch the base query: a narrowing that
+        # filtered nothing must never be reported in window_seconds.
         found = tracker(query) if path is None and labels is None else tracker(query, path=path, labels=labels)
     else:
         found = tracker(query, path=path, labels=labels, closed=closed,

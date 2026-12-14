@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 from contextlib import nullcontext
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
@@ -419,9 +419,11 @@ def tracker_for(context):
     """A read-only tracker search for steps whose evidence carries the issue pool; None otherwise.
 
     The model may name only issues it has been shown, so every search result is recorded in context["_shown"].
-    A path or labels filter selects the pool directly instead of ranking by wording. A closed filter narrows
-    that already-windowed pool: closed_within_seconds may shrink the policy window but never widen it, and
-    window_seconds reports the window actually used.
+    A path or labels filter selects the pool directly instead of ranking by wording. closed=only keeps closed
+    rows inside the window; closed=exclude drops closed rows by pool status. Only closed=only runs the recency
+    filter, so only it narrows the window: closed_within_seconds may shrink the policy window but never widen
+    it. closed_within_seconds without closed, or with closed=exclude, is ignored and window_seconds reports the
+    policy window actually used.
     """
     if "_pool" not in context:
         return None
@@ -433,16 +435,20 @@ def tracker_for(context):
         if stamp is None:
             return False
         if isinstance(stamp, datetime):
-            when = stamp.timestamp()
+            # A store may write a naive stamp in UTC; treat it as UTC so the window boundary does not
+            # depend on the host clock's local offset.
+            when = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).timestamp()
         elif isinstance(stamp, (int, float)) and not isinstance(stamp, bool):
             when = float(stamp)
         elif isinstance(stamp, str):
             try:
-                when = datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+                parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
             except ValueError:
                 return False
+            when = (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).timestamp()
         else:
             return False
+        # Reject a forged or clock-skewed closed_at: a future stamp is inside no window.
         return 0 <= time.time() - when <= seconds
 
     def search(query, *, path=None, labels=None, closed=None, closed_within_seconds=None):
@@ -452,9 +458,11 @@ def tracker_for(context):
                                                  or closed_within_seconds < 0):
             raise Refused("invalid search_issues arguments")
         effective = window
-        if closed_within_seconds is not None:
+        # Only closed=only consults closed_recent, so only it may narrow the window: exclude returns rows of any
+        # age and must report the policy window, not a narrowing that filtered nothing.
+        if closed == "only" and closed_within_seconds is not None:
             effective = closed_within_seconds if window <= 0 else min(window, closed_within_seconds)
-        if path is None and not labels and closed is None and closed_within_seconds is None:
+        if path is None and not labels and closed is None:
             found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
             context["_shown"].update(r["id"] for r in found)
             return SearchResults(found, total=len(found), truncated=False, window_seconds=effective)
