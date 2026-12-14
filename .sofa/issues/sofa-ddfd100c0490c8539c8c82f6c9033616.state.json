@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "id": "sofa-ddfd100c0490c8539c8c82f6c9033616",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-ddfd100c0490c8539c8c82f6c9033616",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-14T15:33:27Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "8429630843d8419398680b7095c029ca",
+      "parent": "sofa-ve5ec4ibu23xegn4",
+      "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Parsed /source config/gateway/strata.yaml:28-29 rates 5.0e-8/3.0e-7. - Cap :37 max_price {prompt:0.05,completion:0.30} equals rate*1e6 both sides. Comment :26-27 calls equality deliberate. List price $0.045/$0.25 only in comment :35-36. - Reporter cap==rate claim confirmed in code at 0b0c935. - Guard pin test not checkable here: tests/sofa/test_gateway_price_headroom.py absent, b07455a 'Not a valid object name', no origin/sofa/task-sofa-157e... ref. - Operator answer binding: distinct pre-existing defect, route from intake, guard landed with PR #122. Wider guard generalization out of this item; scope stays deepseek block only. - Impact degraded not blocked: reservation exactly covers declared rate; under-coverage bites only if provider price rises. Repro test at impl head fails on lookup ('entry not found'), so no live failure observed. - Severity minor: secondary planner path, localized to one block, workaround = operator re-price per 958e189 note. - Risk medium: config plus pinned guard test change; price decision still open; guard test not inspectable. - Cost s: strata.yaml block + one pin file, <=3 touchpoints. - Priority low: rare impact, small cheap change, no blocked workflow.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert config/gateway/strata.yaml deepseek max_price and guard pins. No data or consumer migration. Reverting cap alone restores prior state; no residual.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Ledger reserve covers deepseek settle with headroom. Routing stays capped, not blocked."
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_deepseek_headroom.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_deepseek_headroom -v (original reproduction sensor, tests/sofa/test_gateway_deepseek_headroom.py CatalogDeepseekHeadroomTest.test_max_price_strictly_above_declared_rate)",
+          "expected": "Passes. Observed red at impl head 78a8565: 'deepseek-v4.1-flash-1017 entry not found' - test-side lookup failure; block present at config/gateway/strata.yaml:22, so fix lookup first, then assert the operator-confirmed rule (cap==declared rate, both above confirmed list price). If operator confirms cap>rate, assert strict.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom -v",
+          "expected": "CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned and catalog-wide headroom guard pass with updated deepseek pins; no pin asserts a value the change did not re-derive. File absent at 0b0c935 (ls fails) - check runs on branch only.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Full suite green. Baseline at impl head 78a8565: 771 passed, 1 failed (C1 test only). Target 772/772.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Both exit 0, no new diagnostic vs impl head 78a8565 baseline (both were exit 0).",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/gateway/strata.yaml",
+          "check": "Read config/gateway/strata.yaml:26-27 and :35-36 after edit",
+          "expected": "Comments state the applied rule and the confirmed list price; no 'Equal ... so a reservation never under-covers' claim that contradicts the numbers; stale $0.045/$0.25 claim removed or re-sourced.",
+          "id": "C6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_admin.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_admin -v",
+          "expected": "Still green (baseline run now: 22/22 OK). Rebases only local routes, deepseek and glm aliases present; unchanged by price edit.",
+          "id": "C7",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ve5ec4ibu23xegn4",
+          "parent-child"
+        ],
+        [
+          "sofa-1ce02a9782861b8c8a42a7e37413bfd9",
+          "validates"
+        ],
+        [
+          "sofa-c48c163059f0fa3238ef7eb08c48ffa3",
+          "validates"
+        ],
+        [
+          "sofa-6240a1ce17c031450489640d1c574056",
+          "validates"
+        ],
+        [
+          "sofa-60867e741f07f3c743014692f95f64a2",
+          "validates"
+        ],
+        [
+          "sofa-bb91c31899ed5c8268e20532b51f65e7",
+          "validates"
+        ],
+        [
+          "sofa-9a3733189ecec06562a1eb651ef2bae0",
+          "validates"
+        ],
+        [
+          "sofa-c242917b4c70e60c8a2e7fcae6395a45",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "config/gateway/strata.yaml:26-37",
+        "tests/sofa/test_gateway_price_headroom.py",
+        "tests/sofa/test_gateway_deepseek_headroom.py",
+        "src/sofa/project_config.py:67-80 (read only)"
+      ],
+      "next_step": "worktree",
+      "released_by": "8429630843d8419398680b7095c029ca",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_deepseek_headroom -v (original reproduction sensor, tests/sofa/test_gateway_deepseek_headroom.py CatalogDeepseekHeadroomTest.test_max_price_strictly_above_declared_rate) -> Passes. Observed red at impl head 78a8565: 'deepseek-v4.1-flash-1017 entry not found' - test-side lookup failure; block present at config/gateway/strata.yaml:22, so fix lookup first, then assert the operator-confirmed rule (cap==declared rate, both above confirmed list price). If operator confirms cap>rate, assert strict.\nPYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom -v -> CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned and catalog-wide headroom guard pass with updated deepseek pins; no pin asserts a value the change did not re-derive. File absent at 0b0c935 (ls fails) - check runs on branch only.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Full suite green. Baseline at impl head 78a8565: 771 passed, 1 failed (C1 test only). Target 772/772.\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> Both exit 0, no new diagnostic vs impl head 78a8565 baseline (both were exit 0).\nRead config/gateway/strata.yaml:26-27 and :35-36 after edit -> Comments state the applied rule and the confirmed list price; no 'Equal ... so a reservation never under-covers' claim that contradicts the numbers; stale $0.045/$0.25 claim removed or re-sourced.\nPYTHONPATH=src python -m unittest tests.sofa.test_gateway_admin -v -> Still green (baseline run now: 22/22 OK). Rebases only local routes, deepseek and glm aliases present; unchanged by price edit.",
+  "master_sha256": "8ce07e246f21d137ec0f2fdc529e5068bf12a79956ae96576171e63b6f5b5060"
+}

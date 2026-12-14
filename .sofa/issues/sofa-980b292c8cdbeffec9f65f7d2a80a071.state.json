@@ -1,0 +1,322 @@
+{
+  "schema": 1,
+  "id": "sofa-980b292c8cdbeffec9f65f7d2a80a071",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-980b292c8cdbeffec9f65f7d2a80a071",
+    "sofa:q-failed-work"
+  ],
+  "updated": "2026-12-14T15:11:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "67a6616bcac44125ac3ae6050f4eae3e",
+      "parent": "sofa-6764k5xc62aquuti",
+      "base": "3b7a95991745356e5bdd93d46339260f875904cd",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Confirmed in code: `SEVERITY = (\"trivial\",\"minor\",\"major\",\"critical\",\"unknown\")` src/sofa/delivery.py:226.\n- Merge compare src/sofa/delivery.py:252, key digest(attribution,location,scenario) src/sofa/delivery.py:251.\n- `unknown` index 4 beats `critical` index 3. Later unknown overwrites stored critical.\n- Contract text: `unknown` = severity while likelihood unknown, docs/design/process-definition.md:166. Missing rating, not a level.\n- Impact measurement: stored label and critical evidence text lost. Review gate reads wrong severity. No data loss, no caller crash.\n- Likelihood measurement: needs two reviewer reports colliding on one key with divergent severity. Rare path.\n- Severity boundary applied: secondary path, rare occurrence -> minor. Reporter label minor. Wrong-result is not customer-facing wrong output.\n- Operator answer binding: known-level ordering intentional. Fix compares known severities only. Tuple order at :226 stays.\n- Risk factors: one file, one function group `review_result` src/sofa/delivery.py:228-254. No public API change. Existing coverage thin: `grep -rn severity tests/sofa/test_delivery.py` -> 0 hits; repro module absent from /source HEAD. Thin protection + behavior change -> medium, not low.\n- Rollback floor: code-only revert, no data or consumer state written by merge. Readily reversible. Does not lower medium.\n- Cost factors: touchpoints src/sofa/delivery.py:252 plus one new test module. Tests extended not rewritten. No signature change -> s.\n- Priority rationale: impact \u2014 internal review record, no blocked workflow, keeps it off high. Cost \u2014 s touchpoints, cheap to land. Risk \u2014 medium, one component, no coordination.\n- Same ordering reused at src/sofa/delivery.py:654-656 `worse` gate. Item's fix names review_result merge; gate noted as same-rule site, not re-scoped.\n- No runner observation supplied. Reproduction status `reproduced` with test_ref tests/sofa/test_review_result_severity_merge.py, red both orders; not re-run in this step.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the known-only compare at src/sofa/delivery.py:252. No stored data, ledger entry or on-disk format touched by review_result merge. Consumers of findings dict unaffected. Git revert restores prior state.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Internal review-record integrity. Merged finding keeps worst confirmed severity."
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_review_result_severity_merge.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_result_severity_merge.ReviewResultSeverityMerge.test_unknown_report_second_keeps_confirmed_critical",
+          "expected": "Red before fix (stored severity 'unknown'), green after (stored 'critical'). Existing acceptance test named in reproduction test_ref.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_review_result_severity_merge.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_result_severity_merge.ReviewResultSeverityMerge.test_critical_report_second_over_unknown_stays_critical",
+          "expected": "Red before fix, green after: both orders store 'critical'.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py",
+          "check": "New unit case in tests/sofa/test_delivery.py (or same module, non-protected add): review_result two reports, identical attribution+location+scenario key, severities critical then unknown; assert findings[key]['severity']=='critical' AND findings[key]['scenario'] and ['evidence'] equal the critical report's text.",
+          "expected": "Merged record keeps critical label and critical report's scenario/evidence text; unknown report's text absent.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py",
+          "check": "Unit case: same key, severities unknown then critical; assert stored severity 'critical', proof that 'unknown' rank -1 never blocks a later known level. Also case major-then-minor keeps major, minor-then-major becomes major.",
+          "expected": "Known-only ordering holds in both directions; stored severity equals worst known level.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py",
+          "check": "Unit case on the foundational rule: review_result merge preserves legacy tuple order for known levels \u2014 SEVERITY = (trivial, minor, major, critical, unknown) unchanged, and SEVERITY.index('unknown')==4 while sev_rank('unknown') < 0. Assert tuple unchanged.",
+          "expected": "Operator invariant: tuple text and order untouched at src/sofa/delivery.py:226.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py",
+          "check": "Guard: existing refusal tests in tests/sofa/test_delivery.py CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review plus all other cases in that file still pass.",
+          "expected": "review_result({},[p]) still Refused; missing-perspective and malformed-report refusals unchanged. Green before and after.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml",
+          "check": "python -m ruff check .",
+          "expected": "Exit 0, no new diagnostics.",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Exit 0, no new type diagnostics (helper return type annotated int).",
+          "id": "C9",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-6764k5xc62aquuti",
+          "parent-child"
+        ],
+        [
+          "sofa-a132bcf8187464fd5a898dda11606183",
+          "validates"
+        ],
+        [
+          "sofa-9c032be6e910f29e97f3df36705f7cf7",
+          "validates"
+        ],
+        [
+          "sofa-e9255bdd9967e52950d8b6ac18b4f2c2",
+          "validates"
+        ],
+        [
+          "sofa-5deb7a0291ded1869a201a2146a7ce51",
+          "validates"
+        ],
+        [
+          "sofa-6f93ef7cfa05b4e31440f0efe8d4f447",
+          "validates"
+        ],
+        [
+          "sofa-e23b234154ed6fb223263a6c29ee799a",
+          "validates"
+        ],
+        [
+          "sofa-d54d7af506ce61cb83a28e66ae8bd77c",
+          "validates"
+        ],
+        [
+          "sofa-feeb18e3db4c412d074e017b2bf7948d",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py:226-252",
+        "tests/sofa/test_delivery.py",
+        "tests/sofa/test_review_result_severity_merge.py"
+      ],
+      "next_step": "parked",
+      "released_by": "67a6616bcac44125ac3ae6050f4eae3e",
+      "approval_required": false,
+      "impl": {
+        "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
+        "branch": "sofa/task-sofa-980b292c8cdbeffec9f65f7d2a80a071",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-980b292c8cdbeffec9f65f7d2a80a071",
+        "head": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
+        "candidate_ids": [
+          "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
+          "sofa-109855f97936e074ecc0e1e80b10e0e6",
+          "sofa-141b0b574326c586eca1f053bcf362d2",
+          "sofa-1a8254a1b72deb6a595f476d6ec9c54d",
+          "sofa-1e213293e390433cc166df3070a46ab6",
+          "sofa-23682e9072aa6f06296eadf66e4e717c",
+          "sofa-27536c6b9bd4e9aac83395775b0a582e",
+          "sofa-27e640d214af4ce56597bee237e418a0",
+          "sofa-2de210c854b5807dc7b2c687cfcab1cf",
+          "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+          "sofa-312847e32ce2f7e590bc03c8071bd684",
+          "sofa-36d24ddeb8d595da6d00c638df24378b",
+          "sofa-3b8159eeb2bcda1fa6bf77fed1840257",
+          "sofa-47f35aeb199151639752103425f57bb8",
+          "sofa-4e732f8a1310bb6864d4013583ec8285",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-516055360f372e6333ec22656cc33775",
+          "sofa-53377801dd951c86fb47fce5fe0206c7",
+          "sofa-540ffc524d2aba7290710e2f121a5624",
+          "sofa-541da4d1d292a5eb0e978e368d10b5f8",
+          "sofa-54b8ee6313db7ccf802aa4b49075add1",
+          "sofa-57b4edd026ce4a1c21f846122cfefbe9",
+          "sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
+          "sofa-5fccfb20e3564c38b705a24a136c2b5f",
+          "sofa-630f321bcf4be24ebc96f533fbcd3b5f",
+          "sofa-6471fdbda7b431c322ea3c4fff70a920",
+          "sofa-65a1fd51d479b8db7cadeda667ce895d",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-69edae4f1f48cee4848c64552c77f110",
+          "sofa-6cc47a584277072f95f34c670476911c",
+          "sofa-75067ee1f8781e92e77e04004f7ca65f",
+          "sofa-76104dd1affb96211e28a35a06ade772",
+          "sofa-7fb467e13e1475e5fb7e8984e4f37039",
+          "sofa-7fcbb3ba129c9cd00424df69bb22c5f8",
+          "sofa-844099d9a3e32210793f05d6f0c60899",
+          "sofa-85a08c042d157b0811a29ac1442c143c",
+          "sofa-85d7da5a48305e18e04ae5d1cb48febe",
+          "sofa-876882f29bee5d112c0b57ccdcece77e",
+          "sofa-8a9ea1e7fb21829d6d4de639a6f02177",
+          "sofa-8c134e5305e97c1cc55bf548f8c85499",
+          "sofa-8e6e8b76b64e31f5df494cad387b945b",
+          "sofa-9383fbb46debe74ef3e61850bc2a1769",
+          "sofa-987fbfefa2ecbe5128ddbb57871c4e44",
+          "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
+          "sofa-a379f64c1e8bc49b2f1e61c5c73eddce",
+          "sofa-a6defba3751fc87a05dadc63d0a2db62",
+          "sofa-a7218960dd9682ca3fffaa06c3d9e7e4",
+          "sofa-a7c2df87656c952d759acad688ac29d9",
+          "sofa-a881082dd56a16655c98c91b2564cbfe",
+          "sofa-a916d679c10d06d81fcc86f940530c4c",
+          "sofa-ae0171e6cbc74b9a153685910098cfbc",
+          "sofa-b1975a3a75a4ef06807cf8543f79653e",
+          "sofa-b320555f9a5d4c27ed80ea31cb273519",
+          "sofa-b418262bed716c1050925149955d3ed2",
+          "sofa-b526c5c823d9953c9b4ea27ac4d2d115",
+          "sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
+          "sofa-b9249078206508255d2178ac0bd142ae",
+          "sofa-c3544e9a6bf25cc05d56dde3aadb59d4",
+          "sofa-c3767cbba31fb7031565304c3c72c6dd",
+          "sofa-c5503e064be569c7dcac46e94f2708e1",
+          "sofa-c5993fcdffd1f3dbaddb9a030ac973bf",
+          "sofa-c5e2043ae563d45457e26940a11f2903",
+          "sofa-ca2aaa141a7b577934abeea61104f32b",
+          "sofa-ca3aeca83227b1655c6df5fdc20da9ae",
+          "sofa-ce147b7be0354fc3212c26815e261e38",
+          "sofa-cede739212007b0dc07c3f90c99ef362",
+          "sofa-ceebfabc358d02d5f3557fa37c25a0bc",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d43bcd064cec07d8de2ebf13ca81ee5a",
+          "sofa-d4433eb7a7dbc72e1dd1fee9d242cce5",
+          "sofa-d519c802c9299112ee5e2d97e62505a2",
+          "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
+          "sofa-d63b8383ba8beced5cdba58e7bb2694e",
+          "sofa-dd696d22d037446bd6c427dbb61b2d91",
+          "sofa-dde4e475d544f00402b8546f4b760ccc",
+          "sofa-df1d14558bbf46cbeb2239c76866e8a4",
+          "sofa-e038fc3d02808e33910742e2bfcae316",
+          "sofa-e48e6b7bd921b94bf9bfe661f17cc167",
+          "sofa-ecb934ee744538b4f42898fe43e6902b",
+          "sofa-ef18a0fb01660909b7d97c903fa1aa70",
+          "sofa-ef4a9f6cab769159d5b60312130db2e0",
+          "sofa-f0fe467098edb52c2e0022a0a642a4c2",
+          "sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+          "sofa-f3a05307becace81fd7c8ed51bd02538",
+          "sofa-f7e9b2ab802d64b9a53a2c4100114dc7",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sy6llyqkxqbpvyzz"
+        ],
+        "related": [
+          "sofa-dde4e475d544f00402b8546f4b760ccc"
+        ],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 768,
+                "passed": 768
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 768,
+                "passed": 768
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "park_reason": "Proof method: static trace of the existing test set against named wrong changes; baseline taken from runner last_check. No scratch mutation executed: no guard can be registered to observe one (reason below), so a mutation run would prove nothing the runner can consume. No tree edits; nothing weakened.\n\nBaseline: green. lint exit 0. mypy exit 0. unit-tests 768/768 (base f8a4a0a5). Commands: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.\n\nTouchpoint src/sofa/delivery.py:226-252. Wrong changes named: (a) compare at :252 flipped from > to >= (equal severity overwrites: major-then-minor stores minor); (b) SEVERITY tuple at :226 reordered (index compare flips known ordering). Existing tests failing for either: none. Zero existing cases exercise merge severity ranking; only refusal paths are covered (tests/sofa/test_delivery.py:14-63). Touchpoint unprotected.\n\nTouchpoint tests/sofa/test_review_result_severity_merge.py. Module absent at base: not in supplied test set, not in unit inventory. last_check: both repro cases error diwan.Refused 'missing required perspective' (review_result perspectives need, src/sofa/delivery.py:243), not an assertion failure. Well-formed payload would fail with AssertionError on severity; Refused means payload malformed, merge logic never sensed. Module protected, edit forbidden. No possible guard. Per task text: stop and report.\n\nC3-C5 new cases (critical-then-unknown keeps 'critical' plus critical scenario/evidence text; unknown-then-critical stores 'critical'; major/minor orderings; SEVERITY tuple unchanged + sev_rank('unknown')<0) unaddable, two reasons. (a) red-before-fix: unknown-ordering and sev_rank assertions fail on current code, so committing them breaks the green baseline the runner requires after edits. (b) machinery refuses every tests/ path: builtin_sensor (src/sofa/delivery.py) accepts only 'test/' prefix plus .sh/.cmake/CMakeLists.txt/'Suppressions' endings; 'tests/sofa/test_delivery.py'.startswith('test/') is False; commit_edits guards=True branch applies the same startswith('test/') rule and refuses 'protection may only add new tests'; _advance then fails 'guard does not resolve to committed sensor'. Guard defect item filed.\n\nC6: existing refusal cases (tests/sofa/test_delivery.py:48-63) green, pinned by the full-suite command; per-case guard impossible by the same tests/ path refusal. Left untouched.\n\nC8/C9: no possible guard of the required shape. prove_guards requires lint and types exit 0 on the mutant, so any mutation demonstrating a ruff/mypy failure is rejected before a case can fail. Real sensors: check-build baseline gate, profile baseline [lint, types] (config/process/process.sofa.yaml). Recorded here, not skipped quietly.\n\nCoverage: ran nothing locally; relied on runner last_check (3 commands, 768 cases). Could not reach: bd store (no tool access from this step), so items are recorded below for the runner to file. Static unit-inventory list carries unittest.loader._FailedTest entries absent from the 768/768 pass; treated as stale snapshot artifact, not a red baseline. Red-baseline defect: none."
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_review_result_severity_merge.ReviewResultSeverityMerge.test_unknown_report_second_keeps_confirmed_critical -> Red before fix (stored severity 'unknown'), green after (stored 'critical'). Existing acceptance test named in reproduction test_ref.\nPYTHONPATH=src python -m unittest tests.sofa.test_review_result_severity_merge.ReviewResultSeverityMerge.test_critical_report_second_over_unknown_stays_critical -> Red before fix, green after: both orders store 'critical'.\nNew unit case in tests/sofa/test_delivery.py (or same module, non-protected add): review_result two reports, identical attribution+location+scenario key, severities critical then unknown; assert findings[key]['severity']=='critical' AND findings[key]['scenario'] and ['evidence'] equal the critical report's text. -> Merged record keeps critical label and critical report's scenario/evidence text; unknown report's text absent.\nUnit case: same key, severities unknown then critical; assert stored severity 'critical', proof that 'unknown' rank -1 never blocks a later known level. Also case major-then-minor keeps major, minor-then-major becomes major. -> Known-only ordering holds in both directions; stored severity equals worst known level.\nUnit case on the foundational rule: review_result merge preserves legacy tuple order for known levels \u2014 SEVERITY = (trivial, minor, major, critical, unknown) unchanged, and SEVERITY.index('unknown')==4 while sev_rank('unknown') < 0. Assert tuple unchanged. -> Operator invariant: tuple text and order untouched at src/sofa/delivery.py:226.\nGuard: existing refusal tests in tests/sofa/test_delivery.py CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review plus all other cases in that file still pass. -> review_result({},[p]) still Refused; missing-perspective and malformed-report refusals unchanged. Green before and after.\npython -m ruff check . -> Exit 0, no new diagnostics.\npython -m mypy src/sofa src/ottoman src/diwan -> Exit 0, no new type diagnostics (helper return type annotated int).",
+  "master_sha256": "0c80a9706871f063ebb7cd991acee1e1b3a6fb1426f8ea9b29419928c1e8e98c"
+}
