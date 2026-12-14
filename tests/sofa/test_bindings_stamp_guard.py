@@ -82,6 +82,11 @@ class BindingsStampGuard(unittest.TestCase):
         for names in unpacks:
             self.assertEqual(names, ["op", "p", "files", "versions", "stamp"])
 
+    def test_bindings_return_keeps_all_seven_positions(self):
+        # Tuple-compatibility promise: the return keeps all seven positions,
+        # so an unread consumer slicing or indexing it sees the same shape.
+        self.assertEqual(len(_positional_elements(_return_expression())), 7)
+
 
 if __name__ == "__main__":
     unittest.main()
