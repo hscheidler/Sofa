@@ -1687,6 +1687,53 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
         self.assertEqual(schema["properties"]["in_scope"], {"type": "boolean"})
         self.assertEqual(schema["properties"]["reason"], {"type": "string"})
 
+    def test_classify_indirect_keeps_the_full_project_vocabulary(self):
+        # C1/C2/C6 guard: classify-indirect must keep the full classification
+        # vocabulary exactly like classify, so sweeping it into the empty-vocabulary
+        # branch shared by dedupe and scope-check fails loudly. The dedupe and
+        # classify assertions re-pin the unrated routing boundary in
+        # src/sofa/runner.py that this change promises to leave unchanged; the
+        # classify-indirect assertions are the sensor the reproduction asked for
+        # (tests/sofa/test_classify_indirect_vocabulary_repro.py) and no registered
+        # case provided.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile()
+
+        def pinned(name):
+            return resource(ROOT, name).read_bytes().decode("utf-8-sig")
+
+        def bundle(step, process):
+            return bundle_for_step(_planning_settings(131072), p, versions, "fixture", pinned,
+                                   process=process, step=step, gate_owner="owner")
+
+        indirect = bundle("classify-indirect", "imported-refactoring")
+        self.assertIn("Project vocabulary:", indirect["prompt"])
+        self.assertIn("dispositions", indirect["prompt"])
+        self.assertIn("report_ranks", indirect["prompt"])
+        dedupe = bundle("dedupe", "internal-intake")
+        self.assertNotIn("Project vocabulary:", dedupe["prompt"])
+        classify = bundle("classify", "internal-defect")
+        self.assertIn("Project vocabulary:", classify["prompt"])
+        self.assertIn("report_ranks", classify["prompt"])
+
+    def test_the_guard_docstring_claims_stay_backed_by_an_assertion(self):
+        # C3 guard, ScopeCheckBundleGuard docstring pattern: the class docstring may
+        # name the classify-indirect vocabulary condition only once the guard case
+        # that pins it exists in this class. Naming the condition while
+        # test_dedupe_and_classify_keep_their_vocabulary builds no classify-indirect
+        # bundle claims protection the set does not have.
+        import inspect
+
+        text = inspect.getsource(type(self))
+        doc = text.split("\n    def ", 1)[0]
+        case = text.split("def test_dedupe_and_classify_keep_their_vocabulary(self)", 1)[-1]
+        case = case.split("\n    def ", 1)[0]
+        backed = "classify-indirect" in case
+        self.assertFalse("classify-indirect" in doc and not backed,
+                         "docstring claims classify-indirect coverage without a backing assertion")
+
 
 class LedgerRemainingTests(unittest.TestCase):
     def setUp(self):
