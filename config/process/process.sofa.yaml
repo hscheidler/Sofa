@@ -404,7 +404,7 @@ budgets:
     strata:
       kind: flat-rate
       metering: [tokens, iterations]
-      concurrency_max: 1
+      concurrency_max: 4
       model: operator.strata_model
     copilot:
       kind: subscription
@@ -420,15 +420,18 @@ scheduling:
   pull_period_seconds: 60
   selection: { eligible: unblocked and within budget and resource limits, order: [priority, oldest-first-within-priority] }
   # A hosted, metered planner (1f/1h/1i/1j/2a) reaches many parallel requests; the runner may hold several
-  # planning and delivery steps in flight at once. The provider's own concurrency is the real ceiling: the
-  # OpenRouter aliases allow 8 each, the local classifier is single-slot and serialized by the runner.
+  # planning and delivery steps in flight at once. per_project and classifier are the only limits the
+  # controller reads (`concurrency_limits`); the rest are declared ceilings the full factory enforces (5).
+  # The classifier is no longer the operator's single-slot local model: it is a hosted, multi-slot route
+  # (gateway max_parallel_requests 8), so several classifications run at once and a deferral on one item no
+  # longer stalls the whole intake queue. Delivery parallelism is bounded by the two delivery aliases (8 each).
   concurrency:
-    per_project: 8
-    classifier: 1
-    per_queue: 8
+    per_project: 12
+    classifier: 4
+    per_queue: 12
     per_provider: { strata: 4, copilot: 1 }
-    per_resource: { git_host: 8 }
-  agent_pool: { min: 0, max: 9 }
+    per_resource: { git_host: 12 }
+  agent_pool: { min: 0, max: 16 }
   # Kinds in this block are dispatch kinds the runner owns. src/sofa/triggers.py
   # parses interval/schedule/condition/event/manual only; ready-work and
   # gate-resolved-or-expired stay out of its scope (see UNPARSED_PROFILE_KINDS)
