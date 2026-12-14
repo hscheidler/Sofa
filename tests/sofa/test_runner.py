@@ -1624,6 +1624,70 @@ class ScopeCheckBundleGuard(unittest.TestCase):
             "explanation to the reporter.")
 
 
+class ScopeCheckVocabularyGuard(unittest.TestCase):
+    """protect-tests guards for the scope-check vocabulary narrowing (sofa-477f8de0d1ecf89b0882dc858a56b24e).
+    test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary guards C1:
+    the scope-check prompt carries the scope-check skill text and no classification
+    vocabulary. test_dedupe_and_classify_keep_their_vocabulary pins the promise that dedupe
+    keeps its empty vocabulary and classify keeps the full one. Both cases fail while
+    src/sofa/runner.py:156 still treats scope-check like the classify steps.
+    test_scope_check_answer_schema_requires_only_in_scope_and_reason guards C4: the
+    scope-check output schema keeps exactly in_scope (boolean) and reason (string)."""
+
+    def test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary(self):
+        # C1 sensor: bundle_for_step(process="enhancement", step="scope-check") must carry
+        # the scope-check skill text and inject neither the Project vocabulary heading nor
+        # any classify/severity/risk/cost/priority rating block. Fails while the dedupe-only
+        # empty branch at src/sofa/runner.py:156 has not been extended to scope-check,
+        # because the classification vocabulary is then appended after that heading.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="enhancement", step="scope-check", gate_owner="owner")
+        self.assertIn("Scope-check", bundle["prompt"])
+        for heading in ("Project vocabulary:", "Classify severity", "Classify risk",
+                        "Estimate implementation cost", "Derive priority"):
+            self.assertNotIn(heading, bundle["prompt"])
+
+    def test_dedupe_and_classify_keep_their_vocabulary(self):
+        # Boundary the change promises to keep: the exemption stays on dedupe (its prompt
+        # still gets no Project vocabulary block) and classify keeps the full classification
+        # vocabulary. Fails if the branch is rewritten instead of extended (dedupe loses the
+        # exemption) or if classify/classify-indirect are swept into the exemption.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        dedupe = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="internal-intake", step="dedupe", gate_owner="owner")
+        self.assertNotIn("Project vocabulary:", dedupe["prompt"])
+        classify = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                   lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                   process="internal-defect", step="classify", gate_owner="owner")
+        self.assertIn("Project vocabulary:", classify["prompt"])
+
+    def test_scope_check_answer_schema_requires_only_in_scope_and_reason(self):
+        # C4 sensor: answer_schema(bundle) for scope-check requires exactly in_scope
+        # (boolean) and reason (string) beside the common retrospective and hand-over
+        # blocks. Fails if the schema gains a key (e.g. evidence) or a field type changes.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import answer_schema, bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="enhancement", step="scope-check", gate_owner="owner")
+        schema = answer_schema(bundle)
+        self.assertEqual(set(schema["properties"]) - {"handover", "retrospective"}, {"in_scope", "reason"})
+        self.assertEqual(set(schema["required"]) - {"handover", "retrospective"}, {"in_scope", "reason"})
+        self.assertEqual(schema["properties"]["in_scope"], {"type": "boolean"})
+        self.assertEqual(schema["properties"]["reason"], {"type": "string"})
+
+
 class LedgerRemainingTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
