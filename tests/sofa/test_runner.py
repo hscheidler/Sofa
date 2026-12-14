@@ -1565,6 +1565,7 @@ class ScopeCheckBundleGuard(unittest.TestCase):
         from sofa.runner import bundle_for_step
 
         p, versions = load_profile(name="sofa")
+        self.assertEqual(p["steps"]["scope-check"]["skill"], "scope-check")
         bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
                                  lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
                                  process="enhancement", step="scope-check", gate_owner="owner")
@@ -1580,6 +1581,21 @@ class ScopeCheckBundleGuard(unittest.TestCase):
                                  lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
                                  process="internal-defect", step="classify", gate_owner="owner")
         self.assertEqual(bundle["skill"], "classify-work-items")
+
+    def test_the_sofa_profile_binds_the_scope_check_skill(self):
+        # C3 sensor: the sofa profile loads with the scope-check skill bound; its
+        # SKILL.md resolves exactly once and the metadata name matches the skill id.
+        from sofa.profile import ROOT, load_profile, resource
+
+        p, versions = load_profile(name="sofa")
+        self.assertEqual(p["steps"]["scope-check"]["skill"], "scope-check")
+        keys = [key for key in versions if key.endswith("/scope-check/SKILL.md")]
+        self.assertEqual(len(keys), 1)
+        raw = resource(ROOT, keys[0]).read_bytes().decode("utf-8-sig")
+        lines = raw.splitlines()
+        self.assertEqual(lines[0], "---")
+        closing = lines.index("---", 1)
+        self.assertIn("name: scope-check", "\n".join(lines[1:closing]))
 
     def test_scope_check_gate_route_and_contract_stay_unchanged(self):
         from sofa.planning import CONTRACTS
