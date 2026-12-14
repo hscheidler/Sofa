@@ -472,6 +472,52 @@ def restates(text, recorded, threshold=0.6):
     return any(_similar(text, r) >= threshold for r in recorded)
 
 
+def already_filed(store, title, description, *, location=None, threshold=0.6):
+    """The open intake item that already records this problem, or None, so a new filing can be skipped or merged
+    into it instead of creating a second item.
+
+    Two signals, either sufficient: the same cited location (the strongest - a review finding points at the same
+    code path), or a title *and* a description that both read as the same problem. Only open intake items
+    (`sofa:q-internal-issues`, no parent) count: a closed item is not "already in the system" for a new filing -
+    its recurrence is a new problem, which `project`'s dedupe branch keeps and routes - and a task is a plan, not
+    an intake report.
+    """
+    for r in _list_intake(store):
+        sofa = (r.get("metadata") or {}).get("sofa") or {}
+        if sofa.get("parent"):
+            continue
+        origin = sofa.get("origin") or {}
+        if location and origin.get("location") and _similar(location, origin["location"]) >= 0.9:
+            return r
+        if (_similar(title, r.get("title") or "") >= threshold
+                and _similar(description, r.get("description") or "") >= threshold):
+            return r
+    return None
+
+
+def _list_intake(store):
+    """The open intake items, or none when the store cannot be listed. The lookup is an optimisation: a store
+    that cannot answer it (a lite caller, a transient read failure) must not break a filing, so it fails open."""
+    try:
+        return store.list(labels=["sofa:q-internal-issues"], status="open")
+    except AttributeError:
+        return []
+
+
+def add_occurrence(store, item_id, detail):
+    """Append a later occurrence's detail to an existing item's notes.
+
+    The body is the item's trusted, digested source (`entry_sha256`), so a second filing must not rewrite it -
+    the runner would refuse the record as a changed source. `notes` carries the added context instead.
+    """
+    item = store.issue(item_id)
+    prior = item.get("notes") or ""
+    detail = str(detail).strip()
+    note = (prior.strip() + "\n\n" + detail) if prior.strip() else detail
+    store.update(item_id, set={"notes": note})
+    return item_id
+
+
 def derived(parent, kind, key):
     return "sofa-" + hashlib.sha256(encode([parent, kind, key]).encode()).hexdigest()[:32]
 
@@ -598,9 +644,22 @@ def project(store, iid, run, actor, trace, pin, out):
                     question = out["handover"]["next"]
             elif step == "dedupe":
                 m["dedupe"] = {k: out[k] for k in ("decision", "evidence", "compared")}
-                if out["decision"] == "duplicate":
+                decision = out["decision"]
+                if decision == "duplicate":
                     original = store.issue(out["original"])
                     need(not original["metadata"]["sofa"].get("duplicate_of"), "original itself is a duplicate")
+                    if original["status"] == "closed":
+                        # A duplicate of a *closed* issue is not a duplicate to close. The problem is either
+                        # still unfixed or it recurred, so exactly one of the two must be processed: closing this
+                        # one too would leave nothing to fix and no regression guard. Keep this item - route it
+                        # as if it were unique - and record what it recurs from, with a link so the closed
+                        # original's history is reachable.
+                        decision = "unique"
+                        m["dedupe"]["kept_for_closed_original"] = original["id"]
+                        m["recurrence_of"] = original["id"]
+                        if (original["id"], "duplicates") not in edges(store, iid):
+                            store.link(iid, original["id"], "duplicates")
+                if decision == "duplicate":
                     # The source entries are bookkeeping an earlier projection persisted. Validate every one
                     # before the first write, so a stale id surfaces as a named refusal with the item left
                     # parked and retryable, not as an unnamed error after part of the chain has moved.
@@ -628,7 +687,7 @@ def project(store, iid, run, actor, trace, pin, out):
                     persist(store, original)
                     m["duplicate_of"] = original["id"]
                     reason = "Duplicate of " + original["id"] + ": " + out["evidence"]
-                elif out["decision"] == "unresolved":
+                elif decision == "unresolved":
                     question = out["question"]
                 else:
                     q = policy["class_queues"].get(m["work_class"])
