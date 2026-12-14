@@ -7,7 +7,9 @@ model; run_criteria() runs only the `check` strings of kind=executable done crit
 under `timeout` and the wall `budget`, and never an empty or prose check (see _is_shell_command).
 """
 
+import os
 import re
+import signal
 import subprocess
 import time
 
@@ -64,9 +66,21 @@ def failures(text):
 
 
 def _subprocess(tree, command, timeout):
-    p = subprocess.run(command, cwd=tree, shell=True, capture_output=True, text=True, errors="replace",
-                       timeout=timeout)
-    return p.returncode, p.stdout + p.stderr
+    # start_new_session makes the shell a session and process-group leader, so everything it forks (a compiler,
+    # a test runner, a backgrounded helper) can be killed together. A bare subprocess.run timeout kills the
+    # direct child only: the grandchildren keep running, hold the captured pipes and outlive the check.
+    p = subprocess.Popen(command, cwd=tree, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, errors="replace", start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass   # the group exited between the timeout and the kill; nothing left to signal
+        p.communicate()   # reap the leader and drain the pipes so the caller is never left waiting on them
+        raise
+    return p.returncode, (out or "") + (err or "")
 
 
 def run(tree, commands, *, timeout=1800, execute=_subprocess):
