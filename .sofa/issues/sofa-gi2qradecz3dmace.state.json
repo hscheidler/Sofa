@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-gi2qradecz3dmace",
-  "rev": 2,
+  "rev": 25,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 1,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:deferred:internal-defect.reproduce:1",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-13T08:24:51Z",
+  "updated": "2026-12-13T14:16:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -18,7 +20,233 @@
         "path": "internal",
         "revision": "1cbdbd38756b54517512d671152158a79732f741",
         "entry_sha256": "c2c817c0450465077cf67d932ce1887c313fd5a347a403549838dc432b129221"
-      }
+      },
+      "research_carry": "- `ls; grep -rn \"retire_local_attempt\\|clear_reconciled_pause\\|clear_unreconciled_pause\" --include=* -l | head -50` -> \n- `ls /source; grep -rn \"retire_local_attempt\" /source | head -50` -> README.md config docs pyproject.toml requirements.txt src tests /source/tests/sofa/test_runner.py:999: self.ledger.retire_local_attempt(run, \"interrupted\") /source/tests/sofa/test_runner.py:1005: # Guard: retire_local_attempt/cancel accept keyword-only error/error_class and store them durably, and an /source/tests/sofa/test_runner.py:1008: self.ledger.retire_local_attempt(retired, \"worker exited\",\n- `grep -n \"queue\\|failed_issue\\|finish\\|recover_planning_attempt\" /source/src/sofa/controller.py | head -60; wc -l /source/src/sofa/controller.py /source/src/diwan/__init__.py` -> 95: if \"queue\" in spec: 96: labels = [\"--label\", \"sofa:q-\"+spec[\"queue\"]] 98: # An entry step matches the queue alone: no next-cursor label exists yet, and any stale one means 166: # The old listener can exit with a status/stop request still in its accept queue. 244:def failed_issue(repo, env, row, name, reason, *, forced=False, legacy=False): 267: outcome = \"queued for retry\" 276: \"\"\"The first de\n- `sed -n 640,700p /source/src/sofa/controller.py; grep -n \"clear_reconciled_pause\\|clear_unreconciled_pause\\|reserved\\|pending\\|begin_request\\|settle\" /source/src/diwan/__init__.py | head -40` -> def cancel(self): for worker in self.workers.values(): worker.cancel() for keepalive in self.awake: keepalive.kill() keepalive.wait() self.awake = [] def finish(self, worker, failure=None, *, forced=False, killed=False): info = worker.info name, iid = info[\"step\"], info[\"issue\"] planner = \"queue\" in self.steps[name] outcome = \"step.failed\" if failure else \"step.completed\" if failure: if planner: r\n- `sed -n 835,845p /source/src/sofa/controller.py; sed -n 244,275p /source/src/sofa/controller.py` -> interrupted = force killed = True else: continue try: self.finish(worker, failure, forced=interrupted, killed=killed) except Exception as exc: # This child has exited; retain durable state for relaunch and keep supervising its peers. # A bug here must not kill the controller and orphan every in-flight claim and reservation. self.error = f\"{type(exc).__name__}: {exc}\" activity(\"controller.paused\", ",
+      "work_class": "defect",
+      "disposition": "clarification-needed",
+      "evidence": "Reporter observations (2026-12-13): run 6c28c79bea stayed state='reserved' with one pending request, factory blocked, only operator ledger.retire_local_attempt cleared it.\nOwn source check: /source/src/sofa/controller.py:655 finish() calls recover_planning_attempt only when \"queue\" in self.steps[name]; non-planner path hits failed_issue (/source/src/sofa/controller.py:244) which releases claim and records retry, never touches ledger run.\nfinish() ends with `del self.workers[iid]` (controller.py, ~line 690) and deletes workers on finish() exceptions without retiring the run.\nLedger guards confirmed in /source/src/diwan/__init__.py: clear_unreconciled_pause (:273) requires no pending request AND no active run; clear_reconciled_pause (:294) requires no pending request; defer_local_attempt (:365) refuses when a pending request exists for the run; retire_local_attempt (:371) only acts on state='reserved'; (:543) requires last request settled.\nNo ledger.recovered sweep exists for a reserved run whose worker is gone; controller.py:777 ledger_gate emits ledger.recovered (:784) only on reconciled pause.\nTests reference retire_local_attempt at /source/tests/sofa/test_runner.py:999 and :1008 with keyword-only error/error_class, so a guarded retire path exists but no test seen covering a killed delivery step. No test run; no reproduction attempted.",
+      "step_runs": [
+        "014907a2d7ad47f490401e855affe31a",
+        "3eeabe1ef56048888008e6d43322d8fc",
+        "a244f5a24c6944f18f79b7c9f36862a9",
+        "c738d82be62648e2b4a24419ae01c310",
+        "6f4599b16ac847358ce7313f5c3a4833"
+      ],
+      "last_step_run": "97b57ecd61594fedace453e016670cb9",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "define-done",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched open+recent issues by ledger/run/reconcile wording: two sweeps returned 10 matches each, none about a reserved ledger run left behind by a killed delivery step. Closest candidates rejected: sofa-z3jmvabws5to4qsi (failure class on failed-run writers \u2014 same writers, different defect), sofa-54lguil6sz54jkaz (step-failure policy: retries/backoff \u2014 adjacent, not the unreconciled reservation), sofa-riyfvxvfcxb5gjkw / sofa-jepavbh3xeqw4vg3 (kill-and-resume of long steps \u2014 resumability, not ledger reconciliation), sofa-4hfm7td35koicl3l / sofa-l27wmg7otilrauas / sofa-xqsytvemgepdw4wm (pause/cancel label for route refusal \u2014 different pause cause). Source confirms reported mechanism: controller.py:655 `planner = \"queue\" in self.steps[name]`; only planner failure calls recover_planning_attempt (controller.py:657), non-planner calls failed_issue (controller.py:664, def at :244) with no ledger run retirement; workers deleted at controller.py:690, and controller.py:837 finish() wearer try/except keeps going without retiring. ledger_gate (controller.py:777) only calls clear_reconciled_pause (:779) and ledger.recovered (:784); no sweep of reserved runs with dead workers. clear_unreconciled_pause requires no pending request AND no run not done/failed/cancelled (diwan/__init__.py:273-287), so it cannot clear the reported state; retire_local_attempt (:371) is the only actor. No candidate has same component (controller finish/ledger_gate) and same fix (sweep-reserved-runs).",
+        "compared": [
+          "sofa-2o5jswaavfo35xoa",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-am6ekicxa3mu2sig",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-kkbozpdk5i3kjhb3",
+          "sofa-l27wmg7otilrauas",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-ngg7pgy3c4wipkvn",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-vllkrzyb2eu3n43n",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wpcuu5jqxpql6ss5",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xqsytvemgepdw4wm",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-z44uaorgrpg3vokw",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "impl": {
+        "branch": "sofa/task-sofa-gi2qradecz3dmace",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-gi2qradecz3dmace",
+        "head": "7997834a72575d9345f198ee881301f273fe3ca5",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: tests.sofa.test_ledger_wedge_repro (unittest.loader._FailedTest.tests.sofa.test_ledger_wedge_repro)",
+                "ImportError: Failed to import test module: tests.sofa.test_ledger_wedge_repro",
+                "ImportError: cannot import name 'Gateway' from 'sofa.gateway' (/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-gi2qradecz3dmace/src/sofa/gateway.py). Did you mean: 'gateway'?",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 625,
+                "passed": 624,
+                "failed": 1
+              },
+              "failures": [
+                "tests.sofa.test_ledger_wedge_repro"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_ledger_wedge_repro.py",
+        "observation": "the added test module fails: tests.sofa.test_ledger_wedge_repro",
+        "scenario": "tests.sofa.test_ledger_wedge_repro.DeadDeliveryLedgerWedgeRepro.test_advance_reconciles_reserved_run_without_live_worker \u2014 one store, one gateway, one controller; delivery run begins a provider request, worker gone before settle (reserved run + 1 pending request, no live worker); 10 controller.advance() ticks.",
+        "expected": "Report contract (report \u00a7Expected + \u00a7Acceptance): with no live worker the unreconciled-request pause clears by itself within bounded ticks; run retired via retire_local_attempt-equivalent; item retried; no operator action.",
+        "observed": "Report incident 2026-12-13: run 6c28c79bea stayed state='reserved', one pending request 10+ min; ledger.blocked 'unreconciled provider request' 08:17:47; no ledger.recovered; clear_reconciled_pause refuses (pending request), clear_unreconciled_pause refuses (pending request AND active run); relaunch did not clear; only operator ledger.retire_local_attempt(run, ...) unwedged. Root cause per report: controller.finish retires ledger runs only for planner steps ('queue' in self.steps[name]); non-planner path failed_issue never touches the ledger run; worker loop deletes worker on finish() exception without retiring.",
+        "diagnostic_gaps": [
+          "No event distinguishes 'reserved run with live worker' from 'reserved run, worker gone'; controller logs ledger.blocked but no liveness/supervision field, so wedge sits silent 10+ min (report \u00a7Observed).",
+          "No ledger.recovered (or equivalent) event emitted on any non-planner reconciliation path; operator intervention invisible in ledger trail.",
+          "clear_reconciled_pause / clear_unreconciled_pause refusals do not name which precondition failed per run; operator must inspect store manually.",
+          "No API contract assertion that every reserved run has a live worker or gets retired in bounded time; nothing in the suite pins finish/worker-death against the ledger run.",
+          "Reproducing from the report needs reporter controller logs and .sofa/history/sofa-193cbe48382f64d86911f0d8830ddf6a.jsonl; code base does not itself record worker-death vs reserved-run linkage \u2014 this triggers the operations/diagnostic-improvements step even though the defect is reproduced."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "attribution": "introduced",
+        "bisected": [
+          {
+            "outcome": "no controller exists; below lower bound",
+            "rev": "57998e7"
+          },
+          {
+            "outcome": "defect present (introducing change); planner-only retirement, no sweep",
+            "rev": "41aca3e"
+          },
+          {
+            "outcome": "still present; adds ledger_gate with clear_reconciled_pause only",
+            "rev": "b6e89cc"
+          },
+          {
+            "outcome": "still present; only guards None return of recovery",
+            "rev": "1a29a9e"
+          },
+          {
+            "outcome": "still present at HEAD",
+            "rev": "1cbdbd3"
+          }
+        ],
+        "bounds": {
+          "lower": "41aca3e (first controller)",
+          "predates_history": false,
+          "upper": "1cbdbd3 HEAD"
+        },
+        "change": "41aca3edbb6d4c0496b5c16302a6d04fd6a56a89",
+        "coverage": "Could not run the reproduction at revisions: tests/sofa/test_ledger_wedge_repro.py exists only in branch commit 7997834, absent from /source and unobtainable (`git cat-file` fatal bad object). No build per revision. Findings are from source history, not oracle runs.",
+        "decision": "blamed",
+        "evidence": "41aca3e added controller finish() with `planner = \"queue\" in self.steps[name]` and retires a ledger run only on the planner branch; non-planner failure calls failed_issue. recover_planning_attempt is planner-only by construction.",
+        "handover": {
+          "assumed": "41aca3e is on the work item's ancestry (checked: ancestor of HEAD; not independently per item revision). No run of the unit suite.",
+          "decided": "Blamed 41aca3e over b6e89cc: b6e89cc only added a gate that had no sweep to begin with; the missing non-planner retirement is original to 41aca3e. Blamed over not-determinable: introducing line is unambiguous in history and all later revisions preserve it; oracle re-run recorded as missing, not as evidence.",
+          "done": "Decision blamed on 41aca3e (introduced). Source evidence read in /source at HEAD 1cbdbd3. History located: recover_planning_attempt planner-only, finish planner-only retirement, ledger_gate reconciled-only.",
+          "invariants": "Reproduction id tests.sofa.test_ledger_wedge_repro.DeadDeliveryLedgerWedgeRepro.test_advance_reconciles_reserved_run_without_live_worker stays the sensor. Branch sofa/task-sofa-gi2qradecz3dmace head 7997834. /source is read-only.",
+          "next": "Record defect on change 41aca3e, then open src/sofa/controller.py:651 and :777 for the fix step.",
+          "remains": "1) Mark 41aca3e defective in the store so step runs and cost attribute to it. 2) Optionally re-run the oracle once branch 7997834/test_ledger_wedge_repro.py is reachable. 3) Fix step owns sweep/retire for non-planner runs.",
+          "verified": "git log/blame/show in /source: 41aca3e controller.py:330 planner gate, finish planner-only; b6e89cc adds ledger_gate/clear_reconciled_pause; 1a29a9e guards None. git cat-file 7997834 fails; test file absent from checkout."
+        },
+        "line": "src/sofa/controller.py:651 planner gate; src/sofa/controller.py:654-657 retire only for planner; src/sofa/controller.py:332-333 recovery returns unless a queue step exists; src/sofa/controller.py:777-793 ledger_gate clears only reconciled pauses; src/diwan/__init__.py:273 clear_unreconciled_pause needs no pending request and no active run",
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "mostly git history search across renames (sofa/ -> src/sofa/)",
+          "fit": "right-sized, but oracle unavailable made it archaeology",
+          "friction": "step requires bisecting with the oracle while branch object was absent, forcing static attribution",
+          "missing": "branch commit 7997834 and tests/sofa/test_ledger_wedge_repro.py in the checkout; runnable per-revision build command",
+          "notes": "`git log -S` hit a missing object (4e8d970), so some history queries aborted.",
+          "wanted": "reproduction test body exposed in /source plus a cached venv to run it at each revision"
+        }
+      },
+      "diagnostics": [
+        "sofa-d7649f3e7c4738e0a2f761e44a133b47",
+        "sofa-b33d1d128d59fdcf615773507217dd39"
+      ],
+      "assessment": {
+        "basis": "controller.py:655 planner gate; :657 recover_planning_attempt planner-only; :664 failed_issue no ledger retire; :837 finish() exception keeps workers, no retire. diwan/__init__.py:273 clear_unreconciled_pause needs no pending + no active run; :294 clear_reconciled_pause needs no pending; :371 retire_local_attempt only reserved. controller.py:777-793 ledger_gate clears reconciled only, no reserved sweep. tests/sofa/test_runner.py:999,1008 retire guard exists; no kill-vs-retire pin. Severity boundary: workaround (operator retire) exists, one criterion unheld -> major, not critical. Risk boundary: no test pins behavioral change, coordinated rollback -> high floor. Cost: controller + ledger + gateway components, new sweep, test rewrite likely -> l. Priority: impact blocked raises, l effort lowers, high risk lowers, net high.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "high",
+        "question": "Does sweep retire reserved runs holding pending requests, or only worker-less ones? Repro test module tests/sofa/test_ledger_wedge_repro.py fails import (Gateway missing from sofa.gateway) \u2014 is that import fix reachable?",
+        "reversibility": "coordinated",
+        "rollback": "git revert controller/ledger patch restores prior code; reserved rows already retired stay failed, no schema migration. Evidence: retire_local_attempt diwan/__init__.py:371 same actor; store format unchanged.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "class=defect. One killed delivery step halts factory dispatch."
+      },
+      "decision": {
+        "id": "sofa-a6op3rhrvr2fi2nu",
+        "run": "97b57ecd61594fedace453e016670cb9",
+        "owner": "vscode",
+        "question": "Does sweep retire reserved runs holding pending requests, or only worker-less ones? Repro test module tests/sofa/test_ledger_wedge_repro.py fails import (Gateway missing from sofa.gateway) \u2014 is that import fix reachable?",
+        "deadline": "2026-12-20T13:17:14+00:00",
+        "state": "approved",
+        "queue": "internal-defects",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "The controller sweep (reconcile_orphaned_reservations) retires a reserved run whose pending request has no live worker \u2014 i.e. worker-less ones; a run with a live worker is left alone. The tests/sofa/test_ledger_wedge_repro.py module is not part of this change and its import failure (Gateway missing) is unrelated; ignore it. Classify as assessed.",
+        "at": "2026-12-13T13:27:21.644455+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-a6op3rhrvr2fi2nu",
+          "run": "97b57ecd61594fedace453e016670cb9",
+          "owner": "vscode",
+          "question": "Does sweep retire reserved runs holding pending requests, or only worker-less ones? Repro test module tests/sofa/test_ledger_wedge_repro.py fails import (Gateway missing from sofa.gateway) \u2014 is that import fix reachable?",
+          "deadline": "2026-12-20T13:17:14+00:00",
+          "state": "approved",
+          "queue": "internal-defects",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "The controller sweep (reconcile_orphaned_reservations) retires a reserved run whose pending request has no live worker \u2014 i.e. worker-less ones; a run with a live worker is left alone. The tests/sofa/test_ledger_wedge_repro.py module is not part of this change and its import failure (Gateway missing) is unrelated; ignore it. Classify as assessed.",
+          "at": "2026-12-13T13:27:21.644455+00:00"
+        }
+      ],
+      "operator_answer": "The controller sweep (reconcile_orphaned_reservations) retires a reserved run whose pending request has no live worker \u2014 i.e. worker-less ones; a run with a live worker is left alone. The tests/sofa/test_ledger_wedge_repro.py module is not part of this change and its import failure (Gateway missing) is unrelated; ignore it. Classify as assessed."
     }
-  }
+  },
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged",
+  "master_sha256": "681913b1548c0b40949ed91dc8ea080218339618cbac740ad81d436589ef223b"
 }

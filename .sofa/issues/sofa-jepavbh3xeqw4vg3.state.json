@@ -1,20 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-jepavbh3xeqw4vg3",
-  "rev": 15,
+  "rev": 33,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "2f26f782b2750b70d583207f",
-    "expires": 1797154537.6635368
-  },
+  "lease": null,
   "priority": 4,
   "labels": [
-    "sofa:step-pending",
-    "sofa:waiting"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-13T08:36:52Z",
+  "updated": "2026-12-13T12:17:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -33,11 +28,14 @@
         "062c5cfaa12b433ea6fb8e8700814161",
         "8e538cc3ecdf4cc4b5a21528ab9c1591",
         "1e097b1812804d7bb8bac55c6eae6a34",
-        "ca311287743d4e988b1994a096b2844d"
+        "ca311287743d4e988b1994a096b2844d",
+        "909dacfc48a74dd08ce7fca811028446",
+        "ed71de59751146399abffe40d4a9b4c6",
+        "0464ac5862ec4977a62e083c91734051"
       ],
-      "last_step_run": "86cedbb3af734f7b82fb1bf76a161d42",
+      "last_step_run": "c5f4d697d29c41b988426b8cb8af713e",
       "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
-      "next_step": "human-gate",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Candidates from wording search: sofa-54lguil6sz54jkaz (step-failure policy), sofa-pg75axy7v37mht2v (context compaction), sofa-gi2qradecz3dmace (ledger wedge). None is same work.\n- sofa-54lguil6sz54jkaz: failure classification, backoff, model/budget rerun. Mentions pickup at req 457 for waste accounting only. Different fix: controller policy. This item supplies resume mechanism; at most related.\n- sofa-pg75axy7v37mht2v: compaction/handover on context size. Trigger is context fullness, not interruption. Different fix.\n- sofa-gi2qradecz3dmace: ledger reservation stuck after delivery step death. Fix is ledger retirement. Different component and fix.\nCurrent code confirms the gap this item names: perspectives run in one loop with results held in local `reports` (`src/sofa/promote.py:126-131`) and written to `impl[\"adversarial_review\"]` only after the full loop (`src/sofa/promote.py:134`). Review deadline is 10x per-turn timeout (`src/sofa/project_planner.py:115`). Only research evidence is carried: `_remember_research` (`src/sofa/runner.py:412-425`) and carry injection gated on `research` (`src/sofa/runner.py:567-572`). No per-perspective persistence keyed by head found.\nSearch coverage: grep over `src/sofa` for carry/research_carry/adversarial; issue search on resumable/persist/restart wording; limited to `src/sofa`, not `tests/` for resume.",
@@ -67,35 +65,242 @@
         "in_scope": true,
         "reason": "Requirement states resume before M2. Not in deferred list. Code confirms gap. Item is enhancement: new carry mechanism, not broken documented behavior."
       },
-      "design": "## Approach\n- Generic carry store, one module, two call sites. Persist completed sub-parts on work-item metadata; reload on restart; discard on input-key change.\n- New module `src/sofa/carry.py`:\n  - `input_key(step, **parts) -> str`: stable digest (sha256 over ordered json) of the input the carried state was computed against.\n  - `load(sofa, step, key) -> dict`: `{}` unless `sofa[\"step_carry\"][step][\"key\"] == key`; mismatch discards and logs.\n  - `put(store, item, step, key, part, value, *, cap=4000)`: writes one completed part under `sofa[\"step_carry\"][step][\"parts\"][part]`, then `store.update(item[\"id\"], metadata=item[\"metadata\"])` (same shape as `src/sofa/runner.py:427`). Truncates value to `cap`; total per step capped ~40KB, oldest parts evicted only when every part is not needed (evict never for perspective sets \u2264 reviewers_max).\n  - `done(sofa, step, key) -> bool` when all expected parts present.\n- Persisted schema (additive, inside existing sofa metadata):\n  `sofa.step_carry[step] = {\"key\": str, \"input\": {...}, \"parts\": {name: value}, \"complete\": bool, \"stamped\": iso}`.\n\n## Call site 1: adversarial review (`src/sofa/promote.py:109-131`)\n- Key = `input_key(REVIEW, base=base, head=head, perspectives=names)`; `head` is re-read by `git rev-parse HEAD` (`promote.py:114`), so rework or new head changes the key and drops carry.\n- Before loop: `carried = carry.load(impl.get(\"step_carry\") or m.setdefault(\"step_carry\", {}), REVIEW, key)`; for each `name in names`, if present use carried report, else `model_turn` + `finalize` then `carry.put(...)` immediately (`store.update`).\n- Store carry under `impl[\"review_carry\"]` (impl is the item's own bag and is already carried into context at `promote.py:118-124`).\n- Final write `impl[\"adversarial_review\"] = ...` (`promote.py:134`) unchanged, only when `set(reports) == set(names)`; never from a partial set.\n- Comment exactly once: set `impl[\"review_carry\"][\"posted_head\"] = head` immediately after `self.comment(...)` (`promote.py:144`); on resume with complete parts and no `adversarial_review`, recompute `decide(...)` from carried reports (no model turns), skip comment if `posted_head == head`.\n- Decision/gate/escalation path (`promote.py:144-179`) runs once, off carried reports; escalation state `survived` (`promote.py:165`) recomputed deterministically from `previous`.\n\n## Call site 2: protect-tests guard proofs (`src/sofa/implement.py:638-666`, assigned at `:957`)\n- Key = `input_key(PROTECT, head=self.git(tree,\"rev-parse\",\"HEAD\"))`; new commit discards proofs.\n- `prove_guards` loop: load carried `impl[\"guard_proofs\"]` for key, run only guards without a proof, `put(..., part=guard case name, value=record)` after each proof, return the merged ordered list.\n- Partial run never written to `impl[\"guard_proofs\"]` as authoritative: `impl[\"guard_proofs\"]` assigned only from a full per-guard result (`:957`); in-flight guard re-runs (loss \u2264 one guard, accepts acceptance 3).\n- The `protect-tests` model turn (`:931`) stays single-turn; `research_carry` already covers its inspection evidence (`src/sofa/runner.py:412-430`, `src/sofa/research.py:142-200`).\n\n## Alternatives considered (rejected)\n- Reuse `research_carry` transcript digest for every step: rejected \u2014 digest is lossy prose, cannot reconstruct structured perspective reports (`src/sofa/research.py:142-186`), and re-injection still costs a fresh turn. Keep it for inspection evidence only.\n- Raise the 600s step timeout / retry: rejected \u2014 measurement says max 2101s vs 600s; raises cost per attempt, does not converge under repeated interruption.\n- In-process resume after defer/timeout: rejected \u2014 controller kills the worker subprocess (`src/sofa/controller.py:573-580`), no live state survives.\n- Persist each perspective as a final verdict: rejected \u2014 item forbids; partial verdict would drive rework/merge on incomplete review.\n- Separate carry file per step: rejected \u2014 worse durability/atomicity than `store.update`; metadata already travels into every attempt's prompt.\n\n## Alternatives/second-order\n- Reviewer fan-out parallelized: rejected within this change \u2014 budget and rate model per turn; out of scope.\n\n## Risks / trade-offs accepted\n- Metadata growth: reports up to 4000 chars \u00d7 reviewers_max 4, plus guard records; risk on tracker size limits (unverified). Mitigation: caps + drop on key change.\n- Extra `store.update` per sub-part: more writes, more failure points; a failed write loses \u2264 one part (same as no carry).\n- A carried report is model text re-injected into a later prompt (prompt-injection inheritance): marked as data, same trust as the live review turn; no new external input.\n- Correctness depends on the key covering every input that changes a report: base, head, perspective set, and the diff derived from base/head. Checks/guards are included in context (`promote.py:118-124`) but not in the key \u2014 a carried report computed with older `last_check` could be stale if checks change without a new head; accept, since checks are re-run at merge; record as open risk.\n\n## Security\n- No new external surface, no new paths, no secrets read. Untrusted inputs: PR diff, reviewer output. Validation: existing JSON parse in `finalize` (`src/sofa/implement.py:541`); carry stores only post-validation values.\n- Resource exhaustion: size caps; part names bounded by perspective/guard lists.\n\n## Performance budget\n- 4 perspectives, 4000 chars each: \u2264 ~16KB per step key; \u2264 4 metadata writes per review start; resume cost = remaining turns only. Worst observed 45-147 review runs \u2192 bounded by perspective count after carry.\n\n## UX (operator)\n- Log events: `implement.review_perspective` with `cached` bool, `implement.carry_discarded` on key change. Dashboard reads existing activity stream.\n- States: fresh (all turns run), resume (k cached, m run), complete (0 turns, one comment), stale (discard, log, restart).\n\n## Requirement reconciliation\n- Persist per sub-part on impl (met, `promote.py:126-134`, `implement.py:638-666`).\n- Key + discard on change (met, carry.input_key).\n- Skip carried (met).\n- Never partial verdict (met; final write gated on full set).\n- Priorities 3-4 (classify decision turn, reproduce/verify-done/verify-quality/design/diagnostic-coverage) deferred: each needs its own sub-part decomposition; generic module enables them incrementally; acceptance names only 1-2. Reason recorded, not dropped.\n- Acceptance 1-3 met by design above.\n\n## Risk / cost\n- change_risk: high \u2014 several components (`promote.py`, `implement.py`, new `carry.py`), new persisted metadata key, thin existing coverage for resume; rollback requires cleaning written metadata.\n- cost_band: l \u2014 several components, tests extended, compatible metadata addition.\n- Human gate required per high level.",
+      "design": "Approach: one carry module, two call sites, keyed by inputs. Extend classify design.\n\nModule `src/sofa/carry.py` (new, ~80 lines):\n- `input_key(step, **parts)`: sha256 over ordered json of `parts`. Stable across processes.\n- `load(sofa_meta, step, key) -> dict`: `{}` unless `step_carry[step][\"key\"] == key`; on mismatch drop and log `implement.carry_discarded` with both keys. Never mutate on read.\n- `put(store, item, step, key, part, value, cap=4000)`: write one complete part, truncate to `cap`, then `store.update(item[\"id\"], metadata=item[\"metadata\"])` (same shape as `src/sofa/runner.py:427`, `src/sofa/storage.py:80`).\n- `complete(meta, step, key, expected) -> bool`: every expected part present.\n\nSchema (additive, one key):\n`sofa.step_carry[step] = {key, input:{...}, parts:{name:value}, complete:bool, posted_head:str|None, stamped:iso}`.\n\nDecision: store at `sofa.step_carry`, not `impl[...]`. Rejected: classify design's `impl[\"review_carry\"]` (`src/sofa/promote.py:134` neighbourhood) \u2014 two carry shapes for one feature, duplicate stale-key logic, and review report text mixed into the bag whose keys are replayed into prompts. `impl` is itself metadata, so durability is equal.\n\nCall site 1, adversarial review `src/sofa/promote.py:109-144`:\n- `names` from `perspectives` (`promote.py:90-105`), unchanged.\n- `head = self.git(tree, \"rev-parse\", \"HEAD\")` (`promote.py:114`), already re-read each attempt.\n- Key inputs per operator answer `sofa-fqxp5r55czxkslv5`: `head`, `base`, `names`, digest of `checks` and `test_inventory` (both already in review context `promote.py:118-124`). Checks or inventory change without new head now invalidates carry.\n- Loop `promote.py:126-131`: load carry; for each name present use carried report, else `model_turn` + `finalize` (`implement.py:372`, `implement.py:541`) then `put` immediately. Persist after each perspective, not after the loop.\n- Final write `impl[\"adversarial_review\"]` (`promote.py:134`) only when `set(reports) == set(names)`. Partial set never becomes a verdict.\n- Comment once: persist `impl[\"adversarial_review\"]` plus carry `complete` and `posted_head` via explicit `store.update` **before** `self.comment(...)` (`promote.py:144`). On restart with all parts: recompute `decide(reports, names)` with zero model turns, skip comment when `posted_head == head`, then run the same projection. Duplicate comment closed.\n- Convergence/escalation stay deterministic off `previous` (`promote.py:164-179`); no model text carried into `survived`.\n\nCall site 2, protect-tests `src/sofa/implement.py:637-666`:\n- Key = tree HEAD read at the `guard_proofs` assignment (`implement.py:957`); a new commit discards proofs.\n- `prove_guards` loop: skip guards whose case already has a carried proof, `put` after each returned record, return merged ordered list.\n- `impl[\"guard_proofs\"] = ...` assigned only from a full pass (`implement.py:957`); an interrupted guard is re-proved (loss \u2264 one guard, meets acceptance 3).\n- Pending/stale-mutation rule unchanged (`implement.py:658-663`).\n\nBoundaries: `perspectives`, `decide`, `review_report`, `review_convergence`, `project_validate` unchanged in signature and output. No new label, no cursor, no ledger change. Existing green tests `tests/sofa/test_promote.py`, `tests/sofa/test_implement.py::...pending_guard...`, `tests/sofa/test_research.py` must stay green. `research_carry` path untouched (`src/sofa/runner.py:412-425`, `:567-572`).\n\nRollback: delete `sofa.step_carry` per item (one store.update shape, `src/sofa/storage.py:80`), revert module and two call sites. No migration. Coordinated because tracker writes exist on live items.\n\nDeferred, recorded not dropped: priorities 3-4 (classify decision turn, reproduce, verify-done, verify-quality, design, diagnostic-coverage). Item acceptance names only review and protect-tests; generic module enables each later. Filed as follow-on scope note in plan step, not this change.\n\nRisk high: several components, new persisted metadata key, thin resume coverage (no test calls `.review`; only `tests/sofa/test_implement.py:694` exercises `model_turn`). Cost l: several components, tests extended, compatible metadata addition.",
       "assessment": {
-        "basis": "Reporter: max 2101s vs 600s timeout. Confirmed promote.py:126-134 loop into local reports, write after full loop, comment at :144. implement.py:654-666 whole proofs. runner.py:412-425 research_carry only. No src/sofa/carry.py; grep found no step_carry/review_carry.",
+        "basis": "- Reporter timing: adversarial-review max 2101s vs 600s timeout, n=233. - Item states 100+ turns, ~14 restarts, no comment, one PR. - promote.py:109-134 loop holds reports in local dict; impl['adversarial_review'] written only after whole loop (promote.py:134); comment at :144. - implement.py:654-666 prove_guards returns whole list, no per-guard persistence. - runner.py:412-425 carries research only; carry injected when research (runner.py:567-572). No step_carry/review_carry in src/sofa (grep). - project_planner.py:115 review deadline 10x per-turn timeout, 600s floor. - Operator answer binding: carry key covers head plus checks/inventory digest. Stale-evidence risk closed. Checks/inventory not in key previously; now named. So scope stays inside this item.",
         "change_risk": "high",
-        "cost_band": "unknown",
-        "disposition": "clarification-needed",
+        "cost_band": "l",
+        "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "blocked",
         "likelihood": "regular",
         "performance_only": true,
         "priority": "backlog",
-        "question": "Do checks changing without new head make carried review stale?",
+        "question": "",
         "reversibility": "coordinated",
-        "rollback": "Delete sofa.step_carry metadata keys per item. store.update shape at runner.py:427. Coordinated: tracker writes plus consumer impl keys.",
+        "rollback": "Delete sofa.step_carry/review_carry metadata keys per item; store.update shape at runner.py:423. Coordinated: tracker writes plus impl consumer keys.",
         "scope_changes_cost": true,
         "severity": "major",
         "source_trust": "confirmed-in-code",
-        "value": "Restart re-runs unfinished sub-parts only. Cuts wasted review turns."
+        "value": "Restart skips carried sub-parts. Wasted review turns cut. One comment per full pass."
       },
       "decision": {
-        "id": "sofa-zijdagl5ephtzzuc",
-        "run": "86cedbb3af734f7b82fb1bf76a161d42",
+        "id": "sofa-fqxp5r55czxkslv5",
+        "run": "8ae5f7a4888b48dda55bacd97c446e4c",
         "owner": "vscode",
-        "question": "Do checks changing without new head make carried review stale?",
-        "deadline": "2026-12-20T08:36:52+00:00",
-        "state": "waiting",
+        "question": "Supply the missing classification evidence: - Reporter timing: adversarial-review max 2101s vs 600s timeout, n=233. - Item states 100+ turns, ~14 restarts, no comment, one PR. - promote.py:109-134 loop holds reports in local dict; impl['adversarial_review'] written only after whole loop (promote.py:134); comment at :144. - implement.py:654-666 prove_guards returns whole list, no per-guard persistence. - runner.py:412-425 carries research only; carry injected when research (runner.py:567-572). No step_carry/review_carry in src/sofa (grep). - project_planner.py:115 review deadline 10x per-turn timeout, 600s floor. - Operator answer binding: carry key covers head plus checks/inventory digest. Stale-evidence risk closed. Checks/inventory not in key previously; now named. So scope stays inside this item.",
+        "deadline": "2026-12-20T09:19:18+00:00",
+        "state": "approved",
         "queue": "internal-enhancements",
-        "resume": "classify"
-      }
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Confirmed: key the carried state by the review head AND the checks/inventory digest, so evidence that changes without a new head invalidates it. Classify as assessed.",
+        "at": "2026-12-13T09:44:07.045819+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-zijdagl5ephtzzuc",
+          "run": "86cedbb3af734f7b82fb1bf76a161d42",
+          "owner": "vscode",
+          "question": "Do checks changing without new head make carried review stale?",
+          "deadline": "2026-12-20T08:36:52+00:00",
+          "state": "approved",
+          "queue": "internal-enhancements",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Yes: key the carried review state by the review head AND the checks/inventory digest, so evidence that changes without a new head invalidates the carried reports. A carried report must never be reused against evidence it was not computed for.",
+          "at": "2026-12-13T09:00:09.070228+00:00"
+        },
+        {
+          "id": "sofa-fqxp5r55czxkslv5",
+          "run": "8ae5f7a4888b48dda55bacd97c446e4c",
+          "owner": "vscode",
+          "question": "Supply the missing classification evidence: - Reporter timing: adversarial-review max 2101s vs 600s timeout, n=233. - Item states 100+ turns, ~14 restarts, no comment, one PR. - promote.py:109-134 loop holds reports in local dict; impl['adversarial_review'] written only after whole loop (promote.py:134); comment at :144. - implement.py:654-666 prove_guards returns whole list, no per-guard persistence. - runner.py:412-425 carries research only; carry injected when research (runner.py:567-572). No step_carry/review_carry in src/sofa (grep). - project_planner.py:115 review deadline 10x per-turn timeout, 600s floor. - Operator answer binding: carry key covers head plus checks/inventory digest. Stale-evidence risk closed. Checks/inventory not in key previously; now named. So scope stays inside this item.",
+          "deadline": "2026-12-20T09:19:18+00:00",
+          "state": "approved",
+          "queue": "internal-enhancements",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Confirmed: key the carried state by the review head AND the checks/inventory digest, so evidence that changes without a new head invalidates it. Classify as assessed.",
+          "at": "2026-12-13T09:44:07.045819+00:00"
+        }
+      ],
+      "operator_answer": "Confirmed: key the carried state by the review head AND the checks/inventory digest, so evidence that changes without a new head invalidates it. Classify as assessed.",
+      "done_criteria": [
+        {
+          "artifact": "work item measurement (sofa-jepavbh3xeqw4vg3); no test file",
+          "check": "Original reproduction sensor: per-run wall clock vs 600s step timeout, adversarial-review max 2101s / p90 985s, n=233; one PR: 100+ perspective turns, ~14 restarts, no comment",
+          "expected": "Not a failing test artifact; stands as the measured symptom. A restart re-runs only unfinished perspectives and comment count per head is 1.",
+          "id": "c0",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_carry.py (to write)",
+          "check": "tests/sofa/test_carry.py::test_key_covers_every_input",
+          "expected": "input_key stable across calls; differs when base, head, names, checks or test_inventory changes",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_carry.py (to write)",
+          "check": "tests/sofa/test_carry.py::test_mismatched_key_discards_parts",
+          "expected": "load returns {} and logs implement.carry_discarded when stored key differs; returns parts when equal",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_carry.py (to write)",
+          "check": "tests/sofa/test_carry.py::test_put_truncates_and_persists_one_part",
+          "expected": "value truncated to cap; store.update called with metadata holding exactly the new part; prior parts kept",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_resume.py (to write; red before change)",
+          "check": "tests/sofa/test_promote_resume.py::test_review_resumes_at_first_unfinished_perspective",
+          "expected": "carry pre-seeded for 2 of 4 perspectives; model_turn called only for the 2 absent ones; result uses carried reports",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_resume.py (to write; red before change)",
+          "check": "tests/sofa/test_promote_resume.py::test_interrupted_review_posts_exactly_one_comment",
+          "expected": "first attempt raises after 2 perspectives; second attempt calls comment once total, impl['adversarial_review'] has all 4 verdicts and no partial set along the way",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_resume.py (to write)",
+          "check": "tests/sofa/test_promote_resume.py::test_new_head_discards_carried_reports",
+          "expected": "carry stored under head A; HEAD B causes every perspective to run; no carried report reused",
+          "id": "c6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_resume.py (to write)",
+          "check": "tests/sofa/test_promote_resume.py::test_checks_or_inventory_change_invalidates_carry",
+          "expected": "same head, different impl last_check or test_inventory -> key differs, all perspectives re-run (operator decision sofa-fqxp5r55czxkslv5)",
+          "id": "c7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote_resume.py (to write)",
+          "check": "tests/sofa/test_promote_resume.py::test_a_partial_pass_never_writes_a_verdict",
+          "expected": "interruption after 2 perspectives leaves impl['adversarial_review'] untouched; stored carry marked complete=false",
+          "id": "c8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py (extend; red before change)",
+          "check": "tests/sofa/test_implement.py::test_prove_guards_resumes_after_carried_proof",
+          "expected": "3 guards, 1 carried; prove_guard called for the other 2 only; interruption during guard 2 re-proves guard 2 and 3 on retry, loss <= one guard",
+          "id": "c9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py (extend)",
+          "check": "tests/sofa/test_implement.py::test_guard_proofs_keyed_by_head",
+          "expected": "new HEAD discards carried proofs; all guards re-proved",
+          "id": "c10",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py:65-334, tests/sofa/test_implement.py:180-204",
+          "check": "tests/sofa/test_promote.py and tests/sofa/test_implement.py unchanged tests (perspectives, decide, review_report, convergence, pending-guard)",
+          "expected": "all pass before and after; guards are not edited",
+          "id": "c11",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:319-327",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0 each; full unfiltered suite passed; no new ruff, mypy or test diagnostic on the candidate revision",
+          "id": "c12",
+          "kind": "executable"
+        }
+      ],
+      "research_carry": "ation\", \"scenario\", \"expected\", \"observed\", \"evidence\", \"impact\", \"likelihood\", \"evidence-strength\", \"source-trust\", \"severity\", \"disposition\", \"status\", \"owner\", \"fix\") class Promoter(Worker): def perspectives(self, m): \"\"\"The review perspectives the task's risk and severity select, and the reviewer cap.\"\"\" assessment = m.get(\"assessment\") or {} risk = self.ri\n- `cd /source && sed -n '400,435p' src/sofa/runner.py && echo --- && sed -n '555,580p' src/sofa/runner.py && echo --- && sed -n '630,675p' src/sofa/implement.py && echo --- && sed -n '940,970p' src/sofa/implement.py` -> \"\"\" if \"_pool\" not in context: return None from .planning import shortlist def search(query): found = shortlist({\"title\": query, \"description\": \"\"}, context[\"_pool\"], limit=8, cap=800) context[\"_shown\"].update(r[\"id\"] for r in found) return found return search def _remember_research(store, item_id, step_log): \"\"\"Persist the source-inspection evidence this attempt gathered, so the next attempt resu\n- `cd /source && ls tests/sofa | head -60 && echo --- && sed -n '1,60p' tests/sofa/test_carry.py 2>/dev/null; echo ---; sed -n '60,100p' src/sofa/storage.py; echo ---; sed -n '1,40p' src/sofa/research.py; echo ---; sed -n '130,150p' src/sofa/research.py` -> __init__.py controller_conformance.py delivery_conformance.py experiment_conformance.py m12_sandbox.py m13_sandbox.py m14_real_probe.py m14_sandbox.py m15_sandbox.py m16_sandbox.py opencode_conformance.py planning_conformance.py project_conformance.py project_planner_conformance.py recovery_conformance.py step_conformance.py store_conformance.py test_candidate_checks.py test_checks.py test_chufu_i\n- `cd /source && grep -n \"def test\\|class \\|Promoter\\|model_turn\\|def m\\b\\|promote\" tests/sofa/test_promote.py | head -50; echo ---; sed -n '1,80p' tests/sofa/test_promote.py` -> 8:from sofa.promote import FINDING_KEYS, Promoter, finding_status, merge_refusal_transient, refusal_body 15:class FakeStore: 33:def promoter(store=None): 34: return Promoter(\".\", \".\", store or FakeStore(), None, OP, {}, {}, {}, \"stamp\", \"x\", None) 41:class RefusalBodyTests(unittest.TestCase): 42: def test_a_bytes_error_body_never_reaches_the_json_log(self): 43: p = Promoter.__new__(Promoter) 50: w\n- `cd /source && grep -n \"prove_guard\\|guard_proofs\\|def test_.*guard\\|class \" tests/sofa/test_implement.py | head -40; echo ---; sed -n '170,215p' tests/sofa/test_implement.py; echo ---; grep -n \"def model_turn\\|def finalize\\|def log\\|def tree_of\" src/sofa/implement.py src/sofa/worker.py src/diwan/*.py 2>/dev/null | head` -> 17:class FakeStore: 39:class EditTests(unittest.TestCase): 87: def test_guard_edits_stay_in_the_test_tree(self): 96:class GuardPendingTests(unittest.TestCase): 97: def test_only_the_added_guards_own_failures_are_a_pending_guard(self): 110: def test_guards_are_deduped_by_case_keeping_the_first(self): 122:class TestInventoryTests(unittest.TestCase): 134: \"class SampleTests(unittest.TestCase):\\n\" 141\n- `cd /source && grep -n \"def project\\b\\|store.update\\|def review_report\\|def comment\\|def open_gate\\|def git\" src/sofa/promote.py src/sofa/implement.py src/sofa/worker.py | head -30; echo ---; sed -n '1,80p' src/sofa/promote.py` -> grep: src/sofa/worker.py: No such file or directory src/sofa/promote.py:191: def review_report(self, m, decision): src/sofa/promote.py:224: def comment(self, number, body): src/sofa/promote.py:427: def open_gate(self, task, m, question, run): src/sofa/promote.py:443: self.store.update(task[\"id\"], metadata=task[\"metadata\"], add=sorted(add - remove), src/sofa/promote.py:454: self.store.update(task[\"\n- `cd /source && sed -n '360,395p' src/sofa/implement.py; echo ---; sed -n '530,600p' src/sofa/implement.py` -> # implementer's cap so a long deliberation cannot truncate the JSON the step must return. output = op.get(\"verifier_output\") or max(op[\"output\"], DEFAULT_VERIFIER_OUTPUT_TOKENS) else: model, rates = op[\"model\"], (op.get(\"input_usd_per_token\", 0), op.get(\"output_usd_per_token\", 0)) output = op[\"output\"] return dict(provider=\"strata\", model=model, version=model, options={}, input_usd_per_token=rates\n- `cd /source && sed -n '185,240p' src/sofa/promote.py; echo ---; sed -n '425,470p' src/sofa/promote.py; echo ---; sed -n '1390,1440p' src/sofa/implement.py` -> parts = [] for f in findings.values(): fix = \" \".join(str(f.get(\"fix\") or f.get(\"scenario\") or \"\").split())[:300] parts.append(\"%s %s: %s\" % (f.get(\"severity\"), f.get(\"location\"), fix)) return \"review rejected: \" + \" | \".join(parts) if parts else \"review rejected\" def review_report(self, m, decision): \"\"\"The review as Markdown, posted onto the pull request so a reader sees what the reviewers found\n- `cd /source && sed -n '1,40p' tests/sofa/test_implement.py; echo ---; sed -n '654,700p' tests/sofa/test_implement.py; echo ---; grep -rn \"class Worker\" src/sofa/implement.py; grep -n \"def __init__\" src/sofa/implement.py | head -3` -> \"\"\"The implementation worker: edit application, model routing, the step machine's cursor projection.\"\"\" import tempfile import unittest from pathlib import Path from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope, guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt, next_step, normalized_verdict, output_cap, reproducti\n- `cd /source && grep -n \"def review\\|for name in names\\|impl\\[\\\"adversarial_review\\\"\\]\\|self.comment((impl\\|def prove_guards\\|for guard in guards\\|guard_proofs\\\"\\] = \\|def prove_guard\\b\" src/sofa/promote.py src/sofa/implement.py; echo ---; grep -n \"step_carry\\|impl\\b\" src/sofa/promote.py | head` -> src/sofa/promote.py:108: def review(self, task, m): src/sofa/promote.py:123: for name in names: src/sofa/promote.py:134: impl[\"adversarial_review\"] = dict(head=head, decision=decision, reviewers=names, src/sofa/promote.py:140: self.comment((impl.get(\"pull_request\") or {}).get(\"number\"), self.review_report(m, decision)) src/sofa/promote.py:148: impl[\"adversarial_review\"][\"survived\"] = survived src/",
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c3"
+          ],
+          "depends_on": [],
+          "description": "New src/sofa/carry.py. input_key(step, **parts) returns sha256 over ordered json; stable across processes. load(sofa_meta, step, key) returns {} on key mismatch, logs implement.carry_discarded, never mutates on read. put(store, item, step, key, part, value, cap=4000) truncates value, adds one part, keeps prior parts, calls store.update(item['id'], metadata=item['metadata']). complete(meta, step, key, expected) true when every expected part present. Schema key sofa.step_carry[step]={key,input,parts,complete,posted_head,stamped}. Add tests/sofa/test_carry.py for all three behaviours. Must not change research_carry path (src/sofa/runner.py:412-425, :567-572).",
+          "key": "carry-module",
+          "title": "Add keyed per-step carry store",
+          "touchpoints": [
+            "src/sofa/carry.py (new)",
+            "tests/sofa/test_carry.py (new)",
+            "src/sofa/storage.py:80 (update shape, read only)"
+          ]
+        },
+        {
+          "criteria": [
+            "c0",
+            "c4",
+            "c5",
+            "c6",
+            "c7",
+            "c8"
+          ],
+          "depends_on": [
+            "carry-module"
+          ],
+          "description": "src/sofa/promote.py review(): compute key from head (promote.py:114), base, names, checks digest and test_inventory digest (context at promote.py:118-124). Load carry; reuse carried report per perspective; for each absent perspective run model_turn+finalize (promote.py:126-131) then put immediately. Call decide(reports, names) (promote.py:296) over merged set. Write impl['adversarial_review'] only when set(reports)==set(names) (promote.py:134). Persist complete and posted_head before self.comment (promote.py:140); skip comment when posted_head==head. Convergence stays deterministic off previous (promote.py:164-179). Add tests/sofa/test_promote_resume.py (red before change) for resume, one comment, new head discard, checks/inventory discard, no partial verdict.",
+          "key": "review-resume",
+          "title": "Resume adversarial review per perspective",
+          "touchpoints": [
+            "src/sofa/promote.py:108-148",
+            "src/sofa/promote.py:296 (decide, read only)",
+            "tests/sofa/test_promote_resume.py (new)"
+          ]
+        },
+        {
+          "criteria": [
+            "c9",
+            "c10"
+          ],
+          "depends_on": [
+            "carry-module"
+          ],
+          "description": "src/sofa/implement.py prove_guards (implement.py:638-666): key = tree HEAD at guard_proofs assignment (implement.py:957). Load carry; skip guards whose case already has a carried proof; put each returned proof immediately; return merged ordered list. impl['guard_proofs'] assigned only from a full pass (implement.py:957). Pending/stale-mutation skip rule unchanged (implement.py:658-663). Extend tests/sofa/test_implement.py (red before change) for resume after carried proof and head-keyed discard.",
+          "key": "guards-resume",
+          "title": "Resume protect-tests per guard proof",
+          "touchpoints": [
+            "src/sofa/implement.py:638-666",
+            "src/sofa/implement.py:957",
+            "tests/sofa/test_implement.py (extend)"
+          ]
+        },
+        {
+          "criteria": [
+            "c11",
+            "c12"
+          ],
+          "depends_on": [
+            "review-resume",
+            "guards-resume"
+          ],
+          "description": "No source edits. Run unchanged review/guard regression tests and the full gates on this revision. Record exit codes and suite counts.",
+          "key": "full-regression",
+          "title": "Run unchanged tests, build and lint",
+          "touchpoints": [
+            "tests/sofa/test_promote.py:65-334 (read only)",
+            "tests/sofa/test_implement.py:180-204 (read only)",
+            "config/process/process.sofa.yaml:319-327 (read only)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-e3ef1be7a5dfc91abc0f65402a916355",
+        "sofa-e038fc3d02808e33910742e2bfcae316",
+        "sofa-516055360f372e6333ec22656cc33775",
+        "sofa-d219d5c090860b3241232f55a1497a25"
+      ]
     }
-  }
+  },
+  "notes": "Sofa step enhancement.plan-tasks exited 1; attempt 1/3, queued for retry"
 }
