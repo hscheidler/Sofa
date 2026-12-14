@@ -23,6 +23,29 @@ class ShapeTests(unittest.TestCase):
             self.assertEqual(rows[made["id"]]["description"], "the body text")
             self.assertEqual(store.update(made["id"], set={"status": "open"})["description"], "the body text")
 
+    def test_ready_from_matches_ready_for_one_scan_counting(self):
+        # `health` counts every step's ready set from ONE store read (`records` + `ready_from`) instead of one
+        # full scan per step (`ready`), which made `sofa status` take minutes. The in-memory filter must agree
+        # with `ready`, blocks included.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Store(repo)
+            labels = ["sofa:q-ready-for-implementation"]
+            a = store.create(title="A", description="a", issue_type="task", labels=list(labels))
+            b = store.create(title="B", description="b", issue_type="task", labels=list(labels))
+            c = store.create(title="C", description="c", issue_type="task", labels=list(labels))
+            store.link(b["id"], c["id"], "blocks")          # b waits on open c
+            one = sorted(r["id"] for r in store.ready(type="task", labels=labels))
+            many = sorted(r["id"] for r in store.ready_from(store.records(), labels=labels, type="task"))
+            self.assertEqual(one, many)
+            self.assertIn(a["id"], many)                    # a has no prerequisite
+            self.assertNotIn(b["id"], many)
+            store.close(c["id"])
+            after = sorted(r["id"] for r in store.ready_from(store.records(), labels=labels, type="task"))
+            self.assertEqual(after, sorted(r["id"] for r in store.ready(type="task", labels=labels)))
+            self.assertIn(b["id"], after)                   # a closed prerequisite no longer blocks
+
     def test_links_returns_typed_edges(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)

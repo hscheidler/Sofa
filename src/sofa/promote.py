@@ -131,7 +131,7 @@ class Promoter(Worker):
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
-                       diff=self.git(tree, "diff", base, head),
+                       diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
                        implementer_responses=impl.get("review_responses"),
@@ -285,9 +285,6 @@ class Promoter(Worker):
         # filed and silently creates a duplicate work item instead of returning the first one.
         need(ref.startswith("sofa:review-finding:") and ref.removeprefix("sofa:review-finding:") == key,
              "review follow-up ref is not sofa:review-finding:<signature>: " + ref)
-        existing = self.find_followup(ref)
-        if existing:
-            return existing
         _, template, _ = load_workflow(self.repo)
         source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
                   or {}).get("path") or "internal"
@@ -309,8 +306,23 @@ class Promoter(Worker):
             "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
             "origin": {"kind": "review-finding", "task": task["id"], "pull_request": number,
                        "signature": key, "severity": finding.get("severity"),
-                       "attribution": finding.get("attribution")}}}
+                       "attribution": finding.get("attribution"),
+                       "location": finding.get("location")}}}
         title = self.followup_title(finding, task)
+        # Same finding signature -> the exact item a re-review filed. A different signature describing the same
+        # problem at the same place, or the same problem in the same words (a review across several pull requests
+        # re-finds one defect) -> an existing item too: add this occurrence's evidence to it instead of filing a
+        # second copy that intake would only close as a duplicate later.
+        existing = self.find_followup(ref)
+        if existing:
+            return existing
+        from .planning import add_occurrence, already_filed
+        problem = already_filed(self.store, title, body, location=finding.get("location"))
+        if problem:
+            add_occurrence(self.store, problem["id"], body)
+            self.log("review.followup_reused", issue=task["id"], followup=problem["id"],
+                     severity=finding.get("severity"))
+            return {"id": problem["id"], "title": problem.get("title") or title}
         saved = self.store.create(title=title[:200], description=body, issue_type="chore", external_ref=ref,
                                   labels=["sofa:q-internal-issues"], metadata=metadata)
         try:

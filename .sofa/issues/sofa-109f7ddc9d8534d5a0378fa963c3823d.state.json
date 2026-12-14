@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-109f7ddc9d8534d5a0378fa963c3823d",
-  "rev": 21,
-  "status": "open",
+  "rev": 28,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "58846f24325ed37647c40076",
-    "expires": 1797229280.0315275
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-109f7ddc9d8534d5a0378fa963c3823d",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-review-prepare",
     "sofa:deferred:implement.review-prepare:1"
   ],
-  "updated": "2026-12-14T05:21:56Z",
-  "closed": null,
+  "updated": "2026-12-14T06:18:31Z",
+  "closed": {
+    "at": "2026-12-14T06:18:31Z",
+    "reason": "Merged pull request #128: Pin model_inventory no-inventory error with a direct test"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -139,14 +136,13 @@
         "src/sofa/project_config.py:261-264 rows guard and ValueError (read-only)",
         "config/process/process.sofa.yaml:331-335 checks"
       ],
-      "next_step": "review-prepare",
+      "next_step": "closed-successful",
       "released_by": "7a4405399d0c4e5e86abb2f5bccdf154",
       "approval_required": false,
       "impl": {
         "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
         "branch": "sofa/task-sofa-109f7ddc9d8534d5a0378fa963c3823d",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-109f7ddc9d8534d5a0378fa963c3823d",
-        "head": "3bdff60780a658847890157c057944676616e9d3",
+        "head": "6da8a88104740542e2c74a42d8b66d6eecd83c14",
         "candidate_ids": [
           "sofa-115d64400a5dd9e97c7e6251ea638b3c",
           "sofa-16552d871bed4febaee58b1fff18b89a",
@@ -617,6 +613,269 @@
             "verified": "Diff text vs C1/C2 wording. Regex literal has no metacharacters, so assertRaisesRegex matches exact message. Import pattern matches tests/sofa/test_profile.py:45,:47.",
             "assumed": "local_json returns (payload, etag) tuple. Guard covers data-map, data-absent, data-null shapes with same message. Raise happens pre-fetch, no network. Unexecuted."
           }
+        },
+        "review": {
+          "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
+          "head": "3bdff60780a658847890157c057944676616e9d3",
+          "stat": "tests/sofa/test_profile.py | 33 +++++++++++++++++++++++++++++++++\n 1 file changed, 33 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 644,
+                  "passed": 644
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "integrity_evidence": "diff b0ad433..3bdff60 additive only | no existing acceptance test edited or deleted | 2 new methods appended inside ModelInventoryUrlGuardTests, tests/sofa/test_profile.py",
+            "scope": {
+              "verdict": "within-touchpoints",
+              "outside": [],
+              "note": "implementer added second case test_model_inventory_rejects_other_missing_data_shapes beyond 'one method' | same file, same class, same guard intent | review decides"
+            },
+            "criteria": [
+              {
+                "id": "C1",
+                "verdict": "pass",
+                "evidence": "case ModelInventoryUrlGuardTests.test_model_inventory_rejects_non_list_data in head tests/sofa/test_profile.py:687 | head suite 644/644 exit 0 vs baseline 642/642 | diff adds exactly 2 methods -> both discovered and green | guard executed module command -v: case failed under raise->pass mutation ('model server advertised no usable model IDs', regex miss), unmutated green | supplied test_inventory lists module as loader._FailedTest \u2014 stale/limited snapshot, contradicted by executed head check; not deciding"
+              },
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "head case patches only sofa.project_config.local_json to ({'data':'oops'},None) | real model_inventory runs, not mocked | assertRaisesRegex(ValueError, 'model server returned no data inventory') around model_inventory('http://127.0.0.1:8080/v1'), tests/sofa/test_profile.py:699-703 | production raise intact src/sofa/project_config.py:262 | mutation proof: mutated run raised different message, regex failed -> assertion message-sensitive, not any-ValueError"
+              },
+              {
+                "id": "C3",
+                "verdict": "pass",
+                "evidence": "all pre-existing module cases green in head 644/644 | guard proof: rstrip mutation src/sofa/project_config.py:245 failed test_good_base_fetches_the_rstripped_v1_models_url on fetch.call_args URL assert -> existing sensor live | diff touches no pre-existing case"
+              },
+              {
+                "id": "C4",
+                "verdict": "pass",
+                "evidence": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 644/644 passed, unfiltered | baseline 642/642 exit 0 | delta +2 = the two added cases | no error, failure or skip"
+              },
+              {
+                "id": "C5",
+                "verdict": "pass",
+                "evidence": "head lint 'python -m ruff check .' exit 0, zero diagnostics | head types 'python -m mypy src/sofa src/ottoman src/diwan' exit 0, zero diagnostics | baseline same commands, same zero | build config unchanged; change test-only; no new diagnostic"
+              },
+              {
+                "id": "C6",
+                "verdict": "pass",
+                "evidence": "supplied diff base..head: single file tests/sofa/test_profile.py, additive only | no src/ hunk | guard mutations applied on scratch copies, reverted, 'tree unchanged' | guard lines src/sofa/project_config.py:261-263 unchanged in head source"
+              }
+            ],
+            "reproduction": "before base b0ad433: no case exercised non-list 'data' (init tests mock model_inventory wholesale) -> defect = unpinned guard | after head 3bdff60: case green | red-equivalent = mutation proof, raise->pass fails the case | production raise pre-existed (PR #90 merged); task is test-only pin | second case covers mapping/absent/null shapes",
+            "diagnostics": "before (b0ad433): lint 0 diag exit 0; mypy 0 diag exit 0; suite 642/642 | after (3bdff60): same commands, 0 diag exit 0; suite 644/644 | build configuration identical; no flag or suppression change; no new diagnostic",
+            "promises": [
+              {
+                "promise": "public API and caller-visible behavior unchanged",
+                "kept_by": "diff touches no src/ file; test additions only"
+              },
+              {
+                "promise": "reviewed message text stays exact",
+                "kept_by": "src/sofa/project_config.py:262 still raises 'model server returned no data inventory'; guard regex pins it"
+              },
+              {
+                "promise": "implementation confined to planned touchpoint file",
+                "kept_by": "single-file diff tests/sofa/test_profile.py; C6"
+              }
+            ],
+            "coverage": {
+              "read": "diff b0ad433..3bdff60 | head tests/sofa/test_profile.py | src/sofa/project_config.py (model_inventory, _local_v1_models_url) | config/process/process.sofa.yaml checks block | guard proofs and mutations",
+              "runner_checks": "lint exit 0, 0 diag | types exit 0, 0 diag | unit-tests 644/644 exit 0 | baseline lint/types exit 0, suite 642/642 | two guard mutation runs (raise->pass; rstrip->base), each failed its case and reverted",
+              "not_reached": "no shell: no independent diff --stat, no fresh inventory run | supplied test_inventory stale: dozens of _FailedTest entries incl. tests.sofa.test_profile, conflicts with executed 644/644; reconciled in favor of executed checks | unmutated module -v listing not supplied beyond guard evidence"
+            },
+            "unverifiable": [],
+            "retrospective": {
+              "fit": "Right-sized: single test-file addition, one pass sufficed.",
+              "missing": "Current-run test inventory: supplied snapshot marks tests.sofa.test_profile as _FailedTest, contradicting executed 644/644.",
+              "wanted": "Inventory collected with the head checks, same environment; reconciliation would vanish.",
+              "cost": "Reading diff, guard proofs, head file; reconciling stale inventory against executed checks.",
+              "friction": "Stale inventory input forced cross-checking before scoring C1.",
+              "cheaper": "yes",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "Task sofa-109f7ddc9d8534d5a0378fa963c3823d implemented: 2 guard cases in tests/sofa/test_profile.py ModelInventoryUrlGuardTests (test_model_inventory_rejects_non_list_data, test_model_inventory_rejects_other_missing_data_shapes); head 3bdff60; C1-C6 all pass; lint/types/644-644 green; both guard mutation proofs pass.",
+              "remains": "verify-quality -> review-prepare -> adversarial-review -> merge; reviewer must look at second case beyond 'one method' description.",
+              "next": "Reviewer: open diff b0ad433..3bdff60, single file tests/sofa/test_profile.py; judge the extra shapes case.",
+              "decided": "C1 scored from executed head suite plus guard run, not supplied inventory (stale _FailedTest snapshot); rejected unverifiable because executed evidence exists.",
+              "invariants": "src/sofa/project_config.py byte-identical; message 'model server returned no data inventory' at project_config.py:262; only local_json patched in guard cases, never model_inventory.",
+              "verified": "Runner executed head checks (lint, mypy, suite 644/644) and baseline (642/642); guard mutations ran on scratch copies, each failed its case, reverted, tree unchanged.",
+              "assumed": "Supplied test_inventory _FailedTest entries are an environment-limited snapshot, not candidate-run state."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "Diff touches tests/sofa/test_profile.py only; C6 demands src/sofa/project_config.py byte-identical. Tests pin already-reviewed error path src/sofa/project_config.py:261-264. No production behavior change. No caller-visible change. Risk low boundary met: one file, existing tests pin behavior (C3).",
+              "review-test-evidence": "C1/C2 bind: assertRaisesRegex pins exact message `model server returned no data inventory`, not any ValueError. Real model_inventory runs; only sofa.project_config.local_json patched (src/sofa/project_config.py:260). Weakened guard, changed message, renamed fetch all fail per docstring. subTest adds data-map, data-absent, data-null shapes. Regression guard C3; full suite C4.",
+              "review-readability": "Local imports match existing pattern tests/sofa/test_profile.py:45,:47. Docstrings state intent plus failure modes. Names descriptive, follow description test_model_inventory_rejects_non_list_data. ruff gate C5 expected clean given same pattern nearby.",
+              "review-error-handling": "Tests assert error type plus message regex, not bare exception. No new error paths added; production guard unchanged and pinned against widening. Failure modes localized: bad payload shape, localhost port, fast deterministic raise."
+            },
+            "retrospective": {
+              "fit": "Small diff, one file. Right-sized.",
+              "missing": "No C1-C6 run output supplied. Tests unexecuted this step.",
+              "wanted": "Attached unittest plus ruff/mypy results. Probability then firm.",
+              "cost": "Read diff twice. Cross-checked project_config.py:261-264.",
+              "friction": "none",
+              "cheaper": "yes",
+              "notes": "Prediction step. No LGTM issued. Extra second test beyond C1/C2 kept; same reviewed message."
+            },
+            "handover": {
+              "done": "Static review complete, task sofa-109f7ddc9d8534d5a0378fa963c3823d. Diff base b0ad433f vs head 3bdff607 checked against C1-C6. No findings against contract. Probability 0.85.",
+              "remains": "Execute C1-C6 (criteria in task input). Verdict step issues LGTM or reject; this step issues none.",
+              "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_profile -v. Covers C1, C2, C3.",
+              "decided": "Second added test (shape variants) kept in scope: asserts same reviewed message, src/sofa/project_config.py:261-264. Rejected alternative: flag as scope creep \u2014 first case alone satisfies C2; extra shapes strengthen the pin without weakening it.",
+              "invariants": "src/sofa/project_config.py untouched (C6). Patch target only sofa.project_config.local_json (src/sofa/project_config.py:260). model_inventory must run unmocked.",
+              "verified": "Diff text vs C1/C2 wording. Regex literal has no metacharacters, so assertRaisesRegex matches exact message. Import pattern matches tests/sofa/test_profile.py:45,:47.",
+              "assumed": "local_json returns (payload, etag) tuple. Guard covers data-map, data-absent, data-null shapes with same message. Raise happens pre-fetch, no network. Unexecuted."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_profile.py",
+              "binding": "the implementation task itself; absent/present state before change not captured (see coverage)",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile -v",
+              "expected": "new test case for the non-list 'data' shape is discovered and passes; exit 0",
+              "id": "C1",
+              "kind": "executable",
+              "source": "item reproduction; src/sofa/project_config.py:261-263"
+            },
+            {
+              "artifact": "tests/sofa/test_profile.py",
+              "binding": "implementation task; end-state check",
+              "check": "same command; the new case uses self.assertRaisesRegex(ValueError, 'model server returned no data inventory') around model_inventory('http://127.0.0.1:8080/v1') with local_json patched to ({'data': 'oops'}, None)",
+              "expected": "exactly that ValueError; message match, not any ValueError",
+              "id": "C2",
+              "kind": "executable",
+              "source": "src/sofa/project_config.py:262-263; item decision sofa-7pg7gyz2z5i3jarg"
+            },
+            {
+              "artifact": "tests/sofa/test_profile.py",
+              "binding": "end-state only",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_profile -v",
+              "expected": "all pre-existing ProfileTests still pass after the addition (regression guard on the same test module)",
+              "id": "C3",
+              "kind": "executable",
+              "source": "tests/sofa/test_profile.py:17; risk low boundary 'existing test pins behavior'"
+            },
+            {
+              "artifact": "tests/",
+              "binding": "end-state only",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "full unfiltered suite passes; reporter figure 571/571 baseline not re-verified here",
+              "id": "C4",
+              "kind": "executable",
+              "source": "config/process/process.sofa.yaml:333"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:331-332",
+              "binding": "end-state only",
+              "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "both exit-zero; no new diagnostic on the candidate revision",
+              "id": "C5",
+              "kind": "executable",
+              "source": "config/process/process.sofa.yaml:331-332, verification_diagnostics :335"
+            },
+            {
+              "artifact": "src/sofa/project_config.py",
+              "binding": "end-state only",
+              "check": "git diff --stat shows only tests/sofa/test_profile.py",
+              "expected": "empty diff under src/; project_config.py byte-identical",
+              "id": "C6",
+              "kind": "checklist",
+              "source": "design boundary; item attribution pre-existing-unrelated"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-109f7ddc9d8534d5a0378fa963c3823d",
+          "head": "3bdff60780a658847890157c057944676616e9d3",
+          "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
+          "opened": true,
+          "number": 128,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/128"
+        },
+        "adversarial_review": {
+          "head": "3bdff60780a658847890157c057944676616e9d3",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 733,
+                "passed": 733
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }

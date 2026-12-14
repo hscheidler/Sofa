@@ -61,7 +61,6 @@ def _close_reason(issue):
 # A closed entry is reported by what it became, not by the fact that it closed. First match wins; a reason that
 # matches nothing is shown as itself so the operator can still see why the item left.
 OUTCOMES = (
-    ("duplicate", ("duplicate",)),
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
     ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
@@ -69,17 +68,29 @@ OUTCOMES = (
                     "already does", "already done", "obsolete", "no longer needed", "no candidate")),
     ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
 )
+GATE_STATES = ("approved", "denied", "expired")
 
 
 def outcome(issue):
-    """Why a closed entry left the backlog: a short category, or the reason text itself — never a bare 'closed'."""
+    """Why a closed entry left the backlog: a short category, or the reason text itself — never a bare 'closed'.
+
+    A gate record is not work: it records a decision, so it is reported by that decision and never by the free
+    text of the operator's answer (which can contain any word, "duplicate" included). A work item is a duplicate
+    because its metadata names the original (`duplicate_of`); a close reason that *leads* with "duplicate" (a
+    manual or legacy close) is one too, but a bare mention of the word is not.
+    """
     meta = _meta(issue)
+    if issue.get("type") == "gate":
+        state = str(meta.get("state") or "").strip().lower()
+        return "gate-" + (state if state in GATE_STATES else "closed")
     if meta.get("duplicate_of"):
         return "duplicate"
     reason = _close_reason(issue)
     if not reason:
         return "closed-without-reason"
     low = reason.lower()
+    if low.startswith("duplicate"):
+        return "duplicate"
     for name, needles in OUTCOMES:
         if any(n in low for n in needles):
             return name

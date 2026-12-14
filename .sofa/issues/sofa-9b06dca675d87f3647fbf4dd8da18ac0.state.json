@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-9b06dca675d87f3647fbf4dd8da18ac0",
-  "rev": 50,
+  "rev": 64,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-9b06dca675d87f3647fbf4dd8da18ac0",
+    "sofa:retry:validate-and-merge.merge-conflict:1",
     "sofa:q-failed-work"
   ],
-  "updated": "2026-12-14T04:40:37Z",
+  "updated": "2026-12-14T12:37:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -140,7 +141,7 @@
         "base": "f09bf8b5a57b97e77f9278474c7cd8e09e209e68",
         "branch": "sofa/task-sofa-9b06dca675d87f3647fbf4dd8da18ac0",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-9b06dca675d87f3647fbf4dd8da18ac0",
-        "head": "fb9d8214bf11aae15cb6fb92499cc3c6d2782e17",
+        "head": "67ed5a483444cbb0a200c1f8bc35f162a0a2c1a4",
         "candidate_ids": [
           "sofa-115d64400a5dd9e97c7e6251ea638b3c",
           "sofa-1e28bbc50c8e9f22860f8d286c4324a8",
@@ -232,17 +233,25 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_contract_and_answer_shape_are_registered_together (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together)",
+                "KeyError: 'merge-conflict'",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
-                "total": 647,
-                "passed": 647
+                "total": 648,
+                "passed": 647,
+                "failed": 1
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_contract_and_answer_shape_are_registered_together"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -493,7 +502,7 @@
             "evidence": "Existing registered case, green at baseline: tests/sofa/test_delivery.py CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review. Referenced, not duplicated. Mutation drops the perspective refusal in review_result; review_result({}, ['review-behavior']) returns LGTM; assertRaises(Refused) gets no exception; case fails by assertion. Mutation shaped as early return, lint/mypy clean. Old matches exactly once. Probe expect {total:1, failed:1}; revert restores."
           }
         ],
-        "implement_head": "fb9d8214bf11aae15cb6fb92499cc3c6d2782e17",
+        "implement_head": "67ed5a483444cbb0a200c1f8bc35f162a0a2c1a4",
         "guard_proofs": [
           {
             "criterion": "C1",
@@ -524,8 +533,8 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 3,
-        "last_correction": "guard proof failed: C3 (tests.sofa.test_delivery.FindingKeyMerge.test_finding_without_cause_keeps_legacy_digest, src/sofa/delivery.py): the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/delivery.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\"\n2: \n3: import fnmatch\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import subprocess\n9: import sys\n10: import uuid\n11: import xml.etree.ElementTree as ET\n12: from pathlib import Path, PurePosixPath\n13: \n14: from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace\n15: from .decisions import offers, open_decision, validate_task\n16: from .gateway import bridge\n17: from diwan import CorrectionLimit, Refused, encode\n18: from .planning import criteria, cursor_labels, edges, need, persist, seq, text\n19: from .sandbox import CAPACITY_PROBE\n20:  | C4 (tests.sofa.test_delivery.FindingCauseAcceptance.test_merged_finding_keeps_worst_severity_and_open_status, src/sofa/delivery.py): the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/delivery.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\"\n2: \n3: import fnmatch\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import subprocess\n9: import sys\n10: impo",
+        "corrections": 5,
+        "last_correction": "check-build failed: unit-tests: ERROR: test_contract_and_answer_shape_are_registered_together (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together) | KeyError: 'merge-conflict' | FAILED (errors=1)",
         "verification": {
           "integrity": "sensors-intact",
           "criteria": [
@@ -883,12 +892,64 @@
               "title": "In the merge, rank 'unknown' as not-worse than any known severity (compare\u2026"
             }
           ]
+        },
+        "merge_conflict": {
+          "paths": [
+            "tests/sofa/test_delivery.py"
+          ],
+          "base": "f09bf8b5a57b97e77f9278474c7cd8e09e209e68",
+          "ours": "fb9d8214bf11aae15cb6fb92499cc3c6d2782e17",
+          "theirs": "4e750c016b3bbd632e9b2c6ccd6878fd7cd0dbf7",
+          "round": 1
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_contract_and_answer_shape_are_registered_together (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together)",
+                "KeyError: 'merge-conflict'",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 648,
+                "passed": 647,
+                "failed": 1
+              },
+              "failures": [
+                "test_contract_and_answer_shape_are_registered_together"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
         }
       },
-      "park_reason": "merge conflict with main: tests/sofa/test_delivery.py"
+      "park_reason": "Correction limit 4 reached: check-build failed: unit-tests: ERROR: test_contract_and_answer_shape_are_registered_together (tests.sofa.test_delivery.MergeConflictContract.test_contract_and_answer_shape_are_registered_together) | KeyError: 'merge-conflict' | FAILED (errors=1)"
     }
   },
   "acceptance_criteria": "new unittest in tests/sofa/test_delivery.py: test_near_duplicate_cause_merges_to_one_finding calls review_result twice-report same attribution+path+cause with different location ranges and scenario prose -> len(findings)==1\nnew unittest tests/sofa/test_delivery.py: test_finding_without_cause_keeps_legacy_digest; finding with no cause field -> signature == digest([attribution,location,scenario])\nnew unittest tests/sofa/test_delivery.py: test_merged_finding_keeps_worst_severity_and_open_status; two reports same cause, statuses open/addressed, severities minor/major -> one finding; severity major; status open\nexisting tests/sofa/test_delivery.py:50-57 test_failed_criterion_or_prediction_cannot_stand_in_for_review still passes -> clean-LGTM and malformed-finding refusals unchanged",
   "master_sha256": "929fd641af873880e995867485410fd0e53cbeaff79de639b3a2368b20298dbb",
-  "notes": "Sofa step implement.implement exited 1; attempt 1/3, queued for retry"
+  "notes": "Sofa step implement.implement exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge-conflict exited 1; attempt 1/3, queued for retry"
 }
