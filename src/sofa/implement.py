@@ -53,7 +53,7 @@ STEP_KEYS = {
     "verify-quality": ["probability", "checklist"],
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
 }
-VALIDATE_MODEL = frozenset({"adversarial-review"})
+VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict"})
 # The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
 # tells a reader what the change is.
 COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
