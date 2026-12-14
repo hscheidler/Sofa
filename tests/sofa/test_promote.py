@@ -466,6 +466,112 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("resolved", text)                          # the outcome contract is named
         self.assertIn("rework", text)
 
+    def test_a_first_conflict_round_reaches_the_resolver(self):
+        # Under the cap the conflict is not a park: round increments and the resolver turn is the next step.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        self.assertEqual(m["impl"]["merge_conflict"]["round"], 1)
+        self.assertNotIn("park_reason", m)
+
+    def test_a_repeated_conflict_parks_at_the_round_cap(self):
+        # The cap is the mechanical stop the removed park-on-conflict provided: a conflict that survived the
+        # resolver's rounds parks with the reason, keeping the record, instead of cycling merge/review forever.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["merge_conflict"] = {"paths": ["src/sofa/x.py"], "base": "BASE0", "ours": "OURS0",
+                                       "theirs": "THEIRS0", "round": 2}
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "parked")
+        self.assertEqual(m["impl"]["merge_conflict"]["round"], 2)   # capped, not incremented again
+        self.assertIn("merge conflict", m["park_reason"])
+        self.assertIn("src/sofa/x.py", m["park_reason"])
+        self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
+
+    def test_an_out_of_scope_edit_is_refused_not_written(self):
+        # The resolver may only touch the recorded conflicted paths, and the commit stages exactly those files.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        writes = []
+
+        def model_turn(task, step, context, **kw):
+            return {"outcome": "resolved", "edits": [{"path": "src/sofa/y.py", "old": "a", "new": "b"},
+                                                      {"path": "src/sofa/x.py", "old": "ours",
+                                                       "new": "theirs"}]}, "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.write = lambda tree, path, old, new: writes.append(path)
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: None
+        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(writes, ["src/sofa/x.py"])                       # never the unconflicted path
+        self.assertIn("implement.merge_conflict_edit_refused", log["logs"])
+        self.assertTrue(any(a[:2] == ["add", "--"] for a in log["git"]))  # staged explicitly
+        self.assertFalse(any("-am" in a for a in log["git"]))             # never a blanket commit
+
+    def test_a_committed_resolution_is_not_replayed_on_reentry(self):
+        # A crash after the commit leaves the cursor at merge-conflict; re-entry must resume at the checks
+        # instead of re-running the turn against the pre-resolution revisions.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        m["impl"]["head"] = "RESOLVED1"
+        fake = p.git
+        p.git = lambda tree, *a: ("RESOLVED1" if [str(x) for x in a] == ["rev-parse", "HEAD"]
+                                  else fake(tree, *a))
+        turns = []
+
+        def model_turn(task, step, context, **kw):
+            turns.append(step)
+            return {"outcome": "resolved", "edits": []}, "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: None
+        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(turns, [])                                       # no stale replay
+        self.assertIn("implement.merge_conflict_resume", log["logs"])
+
+    def test_a_resolution_committed_before_the_head_write_is_not_replayed(self):
+        # The resume guard must not depend on impl["head"]: merge() never writes it, so a crash between the
+        # resolution commit and the impl["head"] write re-entered with a bare merge_conflict record. HEAD differs
+        # from the recorded ours there, and that alone identifies the resolution commit, so the turn is skipped.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        self.assertNotIn("head", m["impl"])                              # merge() records the conflict only
+        fake = p.git
+        p.git = lambda tree, *a: ("RESOLVED1" if [str(x) for x in a] == ["rev-parse", "HEAD"]
+                                  else fake(tree, *a))
+        turns = []
+
+        def model_turn(task, step, context, **kw):
+            turns.append(step)
+            return {"outcome": "resolved", "edits": []}, "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: None
+        self.assertEqual(p.validate(t), "adversarial-review")
+        self.assertEqual(turns, [])                                       # resumed at the checks, not replayed
+        self.assertIn("implement.merge_conflict_resume", log["logs"])
+
+    def test_a_return_to_review_keeps_the_pull_request_queue_label(self):
+        # The projection re-adds a label present in both the add set and the item's cursor labels; that re-add is
+        # how a return to review stays in the pull-request queue instead of relying on the label being untouched.
+        store = FakeStore()
+        t = item("merge", ["sofa:q-pull-request", "sofa:next-merge"])
+        self.assertEqual(promoter(store).project_validate(t, t["metadata"]["sofa"], "adversarial-review"),
+                         "adversarial-review")
+        args = store.calls[-1]
+        self.assertIn("sofa:q-pull-request", args["add"])
+        self.assertNotIn("sofa:q-pull-request", args["remove"])
+        self.assertEqual(args["remove"], ["sofa:next-merge"])
+
 
 if __name__ == "__main__":
     unittest.main()
