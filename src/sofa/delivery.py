@@ -73,7 +73,9 @@ def freeze_delivery(settings, capacity, *, owner, local_models=()):
     from .runner import freeze
     bundles = {}
     for step in DELIVERY_CONTRACTS:
-        b = freeze(settings, capacity, process="validate-and-merge" if step == "adversarial-review" else "implement",
+        b = freeze(settings, capacity,
+                   process="validate-and-merge" if step in ("adversarial-review", "merge-conflict")
+                   else "implement",
                    step=step, gate_owner=text(owner, "decision owner"))
         local, = [r for r in b["routes"] if r["provider"] == "strata"]
         b["routes"] = [local] + [{**local, "model": text(m, "local model"), "version": m}

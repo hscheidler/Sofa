@@ -441,6 +441,11 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(p.validate(t), "adversarial-review")
         self.assertEqual(len(turns), 1)                              # exactly one resolver turn
         self.assertEqual(len(writes), 1)                             # its edits were applied
+        # Pin the call shape Worker.write actually takes: (tree, [edits]). A per-path (tree, path, old, new)
+        # call is the old per-file signature and raised TypeError at runtime, killing the resolver on its
+        # first write while the stubbed write(*a) kept every test green.
+        self.assertEqual(len(writes[0]), 2)
+        self.assertEqual([e["path"] for e in writes[0][1]], ["src/sofa/x.py"])
         self.assertTrue(any("commit" in a for a in log["git"]))      # ...and committed
         self.assertEqual(len(checks), 1)                             # the project checks re-ran
         self.assertEqual(pushed, ["sofa/task-sofa-1"])               # HEAD:refs/heads/sofa/task-sofa-1
@@ -518,7 +523,7 @@ class MergeConflictTests(unittest.TestCase):
 
         p.model_turn = model_turn
         p.finalize = lambda run, out: None
-        p.write = lambda tree, path, old, new: writes.append(path)
+        p.write = lambda tree, edits: writes.extend(e["path"] for e in edits)
         p.run_checks = lambda tree: {"passed": True}
         p.push_branch = lambda tree, im: None
         self.assertEqual(p.validate(t), "adversarial-review")
@@ -585,6 +590,54 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("sofa:q-pull-request", args["add"])
         self.assertNotIn("sofa:q-pull-request", args["remove"])
         self.assertEqual(args["remove"], ["sofa:next-merge"])
+
+    def test_a_missing_pull_request_number_is_reopened_not_refused(self):
+        # A record with opened=True and number=None made merge refuse "no pull request to merge" on every attempt
+        # until the item was held (sofa-e796460b). merge must adopt a forge pull request for the branch if one
+        # exists, else re-open it, and only refuse what it still cannot open.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["pull_request"] = {"branch": "sofa/task-sofa-1", "opened": True, "number": None}
+        p.find_pull_request = lambda branch: None
+        reopened = []
+
+        def push_and_open(task, mm, tree, head):
+            reopened.append(head)
+            return {"branch": "sofa/task-sofa-1", "opened": True, "number": 143, "url": "u"}
+
+        p.push_and_open = push_and_open
+        p.integrate_main = lambda tree: (False, [])
+        p.run_checks = lambda tree: {"passed": True}
+        p.merge_pull_request = lambda task, number: True
+        p.refresh_main = lambda: None
+        p.cleanup = lambda mm: None
+        p.close_item = lambda *a, **kw: None
+        self.assertEqual(p.merge(t, m), "closed-successful")
+        self.assertEqual(reopened, ["OURS0"])                      # HEAD from the git fake
+        self.assertEqual(m["impl"]["pull_request"]["number"], 143)
+
+
+class PullRequestLookupTests(unittest.TestCase):
+    def test_find_pull_request_walks_the_forge_pages(self):
+        # The forge caps a page at 50 regardless of the asked limit, so an old pull request for a long-lived
+        # branch is not on page 1. A single-page lookup returned None, and push_and_open's 409 fallback then
+        # recorded opened=True with no number, so merge held (sofa-e796460b's PR #80 was on page 2).
+        import sofa.implement as impl_mod
+        p = promoter()
+        p.remote = lambda: {"host": "codeberg.org", "owner": "o", "repo": "r"}
+        p.forge_token = lambda: "t"
+        pages = {1: [{"number": i, "head": {"ref": "someone-else"}} for i in range(50)],
+                 2: [{"number": 80, "head": {"ref": "sofa/task-x"}}]}
+        original = impl_mod.local_json
+        impl_mod.local_json = lambda url, *a: (pages[1 if "page=1" in url else 2], None)
+        try:
+            self.assertEqual(p.find_pull_request("sofa/task-x")["number"], 80)
+            self.assertIsNone(p.find_pull_request("absent"))
+        finally:
+            impl_mod.local_json = original
+
+
 class FollowupRevisionAnchorTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
