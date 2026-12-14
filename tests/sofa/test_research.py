@@ -278,16 +278,16 @@ class InspectDescriptionContractGuard(unittest.TestCase):
         self.assertIn("truncated", text)
         self.assertIn("no other branch, remote or network", text)
         self.assertIn("then_answer", text)
-        # C11: the documented runtime contract. Asserted once the description mentions the
-        # interpreter, i.e. from the change that writes it; until then the contract is not
-        # in the file and this guard pins only the kept boundary above.
-        if "python" in text.lower():
-            low = text.lower()
-            self.assertIn("PYTHONPATH=/source/src", text)
-            self.assertTrue("cwd" in low or "working directory" in low)
-            self.assertTrue("10 s" in text or "10-second" in text or "10 seconds" in low)
-            self.assertIn("stderr", low)
-            self.assertTrue("exit code" in low or "exit status" in low)
+        # C11: the documented runtime contract, asserted unconditionally. A conditional guard
+        # stayed green when the sentences were deleted from src/sofa/research.py:33-38, so every
+        # promised token is required here and removing any one of them turns this guard red.
+        low = text.lower()
+        self.assertIn("python is available", low)
+        self.assertIn("PYTHONPATH=/source/src", text)
+        self.assertTrue("cwd" in low or "working directory" in low)
+        self.assertTrue("10 s" in text or "10-second" in text or "10 seconds" in low)
+        self.assertIn("stderr", low)
+        self.assertTrue("exit code" in low or "exit status" in low)
 
 
 class InspectTmpWiringGuard(unittest.TestCase):
@@ -326,17 +326,16 @@ class InspectTmpWiringGuard(unittest.TestCase):
             self.assertFalse(answer)
             self.assertLessEqual({"exit_code", "output", "lines", "truncated"}, set(result))
             self.assertLessEqual(set(result), {"exit_code", "output", "lines", "truncated", "note"})
-            # C8: the tmp wiring. Active from the change that passes it; before that the
-            # boundary asserts above are the pin.
-            tmp = seen.get("tmp")
-            if tmp is not None:
-                tmp = Path(tmp)
-                self.assertEqual(tmp.parent, source.parent)
-                self.assertTrue(seen["tmp_existed_at_call"])
-                self.assertFalse(tmp.exists())
-                resolved = research.research_python()
-                if resolved is not None:
-                    self.assertEqual(seen.get("python"), resolved)
+            # C8: the tmp wiring, asserted unconditionally: dropping the scratch dir or the
+            # resolved interpreter from the sandbox call turns this guard red.
+            self.assertIsNotNone(seen.get("tmp"), "inspect() must pass a per-attempt tmp")
+            tmp = Path(seen["tmp"])
+            self.assertEqual(tmp.parent, source.parent)
+            self.assertTrue(seen["tmp_existed_at_call"])
+            self.assertFalse(tmp.exists())
+            resolved = research.research_python()
+            if resolved is not None:
+                self.assertEqual(seen.get("python"), resolved)
 
 
 if __name__ == "__main__":

@@ -33,6 +33,9 @@ INSPECT = {"type": "function", "function": {
                    "sed -n 'START,ENDp' FILE, and count lines or matches first with wc -l or grep -c. "
                    "Read-only Git history up to that revision works too (git log, blame, show, diff, grep, "
                    "rev-parse, ls-tree); there is no other branch, remote or network. "
+                   "The command runs with the working directory (cwd) /source under a 10 s wall clock; stdout and "
+                   "stderr are merged into the result and the exit code is reported. python is available, and "
+                   "PYTHONPATH=/source/src is set when /source is mounted, so project modules import. "
                    "Set then_answer to true to answer the work item after reading the result; "
                    "otherwise you can inspect again.",
     "parameters": {"type": "object", "properties": {"command": {"type": "string"},
@@ -302,19 +305,24 @@ def inspect(source, function, deadline):
         raise Refused("invalid inspect_source arguments")
     # A private regular file bounds captured output even when a command writes faster than we can read.
     cap = CAP
-    argv = [*sandbox_command(source), "/usr/bin/prlimit", "--as=536870912", "--cpu=5",
-            "--nofile=64", "--nproc=256", f"--fsize={cap+1}", "--", "/bin/sh", "-c", args["command"]]
     timeout = min(deadline - time.monotonic(), 10)
     if timeout <= 0:
         return {"skipped": "research deadline reached; command was not run"}, True
-    with tempfile.TemporaryFile() as out:
-        try:
-            p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=timeout)
-            status = {"exit_code": p.returncode}
-        except subprocess.TimeoutExpired:
-            status = {"timeout_seconds": timeout}
-        out.seek(0)
-        data = out.read(cap+1)
+    # A per-attempt scratch directory beside the snapshot, never the host /tmp: bwrap binds it read-write at /tmp
+    # and the trailing --remount-ro keeps the rest of / read-only. TemporaryDirectory removes it with the attempt.
+    with tempfile.TemporaryDirectory(prefix="sofa-tmp-", dir=Path(source).parent) as scratch:
+        argv = [*sandbox_command(source, tmp=scratch, python=research_python()),
+                "/usr/bin/prlimit", "--as=536870912", "--cpu=5",
+                "--nofile=64", "--nproc=256", f"--fsize={cap+1}", "--", "/bin/sh", "-c", args["command"]]
+        with tempfile.TemporaryFile() as out:
+            try:
+                p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                   timeout=timeout)
+                status = {"exit_code": p.returncode}
+            except subprocess.TimeoutExpired:
+                status = {"timeout_seconds": timeout}
+            out.seek(0)
+            data = out.read(cap+1)
     truncated = len(data) > cap
     data = data[:cap]
     if truncated and b"\n" in data:
