@@ -700,6 +700,23 @@ class ModelInventoryUrlGuardTests(unittest.TestCase):
                     ValueError, "model server returned no data inventory"):
                 model_inventory("http://127.0.0.1:8080/v1")
 
+    def test_model_inventory_rejects_other_missing_data_shapes(self):
+        """c1/c2: the same reviewed message covers a `data` mapping, an absent
+        `data` key and an explicit null; only `local_json` is patched, so a
+        rows guard widened to accept any truthy value fails here while the
+        neighbouring case still passes."""
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        for payload in ({"data": {"id": "m1"}}, {}, {"data": None}):
+            with self.subTest(payload=payload):
+                with mock.patch("sofa.project_config.local_json",
+                                return_value=(payload, None)):
+                    with self.assertRaisesRegex(
+                            ValueError, "model server returned no data inventory"):
+                        model_inventory("http://127.0.0.1:8080/v1")
+
 
 if __name__ == "__main__":
 
