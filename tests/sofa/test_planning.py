@@ -77,6 +77,22 @@ class PlanningRules(unittest.TestCase):
         self.assertEqual(out["design"],
                          "chosen: serve the existing read paths\nchosen: no new store\nrejected: a daemon")
 
+    def test_a_define_done_artifact_matches_the_sensor_through_an_annotation(self):
+        # The criterion artifact and the reproduction sensor name the same file, but a model appends a line
+        # suffix or a trailing note to the artifact; the sensor check compares them as paths, so an annotated
+        # artifact is not refused "missing regression sensor" for the wrong reason.
+        def review(artifact):
+            m = {"assessment": self.base, "reproduction": {"test_ref": "tests/sofa/test_x.py"}}
+            return checked_output({"step": "define-done", "policy": self.policy},
+                                  {"metadata": {"sofa": m}},
+                                  {"design": "d", "criteria": [
+                                      {"id": "C1", "kind": "executable", "check": "run it",
+                                       "expected": "green", "artifact": artifact}]}, {})
+        review("tests/sofa/test_x.py (present after the change; absent before)")
+        review("tests/sofa/test_x.py:12")
+        with self.assertRaisesRegex(Refused, "missing regression sensor"):
+            review("tests/sofa/test_other.py")
+
     def test_a_paraphrased_diagnostic_gap_binds_to_the_recorded_text(self):
         gap = "sofa status does not surface the model route per step"
         m = {"reproduction": {"diagnostic_gaps": [gap]}, "diagnostics": []}

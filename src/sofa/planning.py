@@ -414,7 +414,13 @@ def checked_output(pin, item, output, ctx):
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
         sensor = m.get("reproduction", {}).get("test_ref")
-        need(not sensor or any(c["artifact"] == sensor for c in defined.values()), "missing regression sensor")
+        if sensor:
+            # The criterion artifact and the reproduction sensor name the same file; a model naturally appends a
+            # `:line` suffix or a trailing "(...)" note to the artifact, so compare them as paths, not raw
+            # strings, or an annotated artifact is refused "missing regression sensor" for the wrong reason.
+            from .implement import touchpoint_path
+            need(any(touchpoint_path(c["artifact"]) == touchpoint_path(sensor) for c in defined.values()),
+                 "missing regression sensor")
     elif step == "plan-tasks":
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
         plan(output.get("tasks"), criteria(m["done_criteria"]))
