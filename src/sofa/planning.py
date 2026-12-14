@@ -124,6 +124,25 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
+def _fresh_closed(closed_at, since):
+    """Whether a closed row's flat stamp falls inside the recency window.
+
+    A closed row can carry a missing, None, malformed or naive ``closed_at``. Parsing it unguarded raised
+    inside the dedupe pool projection, so one bad row failed the step for every item in the queue. Fail
+    closed: an unparseable, missing or naive stamp is treated as stale and kept out of the pool instead of
+    crashing the step.
+    """
+    if not closed_at:
+        return False
+    try:
+        parsed = datetime.fromisoformat(str(closed_at).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    if parsed.tzinfo is None:
+        return False
+    return parsed >= since
+
+
 @contextmanager
 def writer(store):
     # One writer per Linux Store workspace, including gate decisions and deadline recovery.
@@ -226,9 +245,7 @@ def step_context(store, item, pin, observation):
             if (r["id"] == item["id"] or
                     (sofa.get("source") or {}).get("path") != pin.get("source_path", "TODO.md") or
                     sofa.get("untrusted") or sofa.get("duplicate_of") or
-                    (r["status"] == "closed" and
-                     (not closed_at or
-                      datetime.fromisoformat(closed_at.replace("Z", "+00:00")) < since))):
+                    (r["status"] == "closed" and not _fresh_closed(closed_at, since))):
                 continue
             pool.append({"id": r["id"], "title": r["title"], "description": r["description"],
                          "path": (sofa.get("source") or {}).get("path"),

@@ -27,7 +27,9 @@ class MalformedClosedAtTests(unittest.TestCase):
         return row["id"]
 
     def _pool_ids(self, store, item_id):
-        ctx = step_context(store, {"id": item_id}, PIN, None)
+        # step_context projects the item it is handed; a bare {"id": ...} has no title or description, which
+        # shortlist reads (src/sofa/planning.py:203), so pass the stored record the real caller passes.
+        ctx = step_context(store, store.issue(item_id), PIN, None)
         return {r["id"] for r in ctx["_pool"]}
 
     def test_a_malformed_closed_at_row_is_kept_out_of_the_pool(self):
@@ -66,7 +68,7 @@ class MalformedClosedAtTests(unittest.TestCase):
             item = self._row(store, "the item")
             fresh = self._closed_row(store, "fresh stamp", "2099-01-01T00:00:00Z")
             stale = self._closed_row(store, "stale stamp", "2000-01-01T00:00:00Z")
-            open_row = self._row(store, "still open")
+            open_row = self._row(store, "still open")["id"]
             pool = self._pool_ids(store, item["id"])
             self.assertIn(fresh, pool)
             self.assertNotIn(stale, pool)
