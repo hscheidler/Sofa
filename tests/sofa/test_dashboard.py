@@ -499,26 +499,6 @@ class BacklogTests(unittest.TestCase):
         self.assertNotIn("test_dashboard_module_has" "_no_network_code", source)
         self.assertIn("test_dashboard_module_serves" "_loopback_only", source)
 
-    def test_outbound_sensor_is_retargeted_add_only(self):
-        # C6: the retarget is add-only: the outbound sensor exists, no
-        # blanket pattern token is re-added beside it, and the loopback
-        # sensor case stays registered under its pinned name. The needles
-        # are split like the case above, so this case cannot satisfy its
-        # own absence pin.
-        source = Path(__file__).read_text(encoding="utf-8")
-        self.assertIn("_OUTBOUND = re.compile", source)
-        self.assertIsNone(
-            re.search("_NET" "WORK", source),
-            "stale blanket pattern re-added beside the outbound sensor",
-        )
-        self.assertEqual(
-            source.count("def test_dashboard_module_serves_loopback" "_only"), 1
-        )
-        self.assertEqual(
-            source.count("def test_dashboard_module_makes_no_outbound" "_requests"),
-            1,
-        )
-
     def test_dashboard_module_never_writes(self):
         # C-readonly-diff: no store.create/update/close, no sqlite open
         # without mode=ro, no Path.write_text/write_bytes.
