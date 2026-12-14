@@ -520,6 +520,17 @@ class BacklogTests(unittest.TestCase):
         self.assertIn(
             "test_dashboard_module_makes" "_no_outbound_requests", source
         )
+        # C6-mutation-addressable: the retargeted sensor must fire on an
+        # outbound-appended copy of the serving module and stay quiet on the
+        # tree itself, so an outbound call added beside this case turns it red
+        # instead of leaving this add-only guard green under the mutation.
+        dashboard = _DASHBOARD.read_text(encoding="utf-8")
+        outbound_copy = (
+            dashboard + "\nimport urllib.request\n"
+            "urllib.request.urlopen('http://x')\n"
+        )
+        self.assertIsNotNone(_OUTBOUND.search(outbound_copy))
+        self.assertIsNone(_OUTBOUND.search(dashboard))
 
     def test_outbound_sensor_matches_each_outbound_needle(self):
         # C2-pattern-strength: the _OUTBOUND sensor must fire on every
