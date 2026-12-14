@@ -1385,17 +1385,27 @@ class Worker:
         parts = match[2].split("/")
         return dict(host=match[1], owner="/".join(parts[:-1]), repo=parts[-1])
 
+    # The forge caps a pull-request page at 50 regardless of the `limit` asked, so an old pull request for a
+    # long-lived branch is not on page 1: walk the pages, or a 409 "already exists" is read as "none" and the
+    # pull-request number is lost (sofa-e796460b's PR #80 sat on page 2 and merge held).
+    PR_PAGE_LIMIT = 20
+
     def find_pull_request(self, branch):
         """The open or merged pull request whose head is this branch, or None."""
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        data, _ = local_json(f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
-                             "/pulls?state=all&limit=100",
-                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 30)
-        for pr in data if isinstance(data, list) else []:
-            if (pr.get("head") or {}).get("ref") == branch:
-                return pr
+        api = (f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+               "/pulls?state=all&limit=50")
+        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        for page in range(1, self.PR_PAGE_LIMIT + 1):
+            data, _ = local_json(f"{api}&page={page}", headers, None, 30)
+            rows = data if isinstance(data, list) else []
+            for pr in rows:
+                if (pr.get("head") or {}).get("ref") == branch:
+                    return pr
+            if len(rows) < 50:
+                break
         return None
 
     def forge_token(self):

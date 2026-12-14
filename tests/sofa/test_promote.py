@@ -618,6 +618,26 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(m["impl"]["pull_request"]["number"], 143)
 
 
+class PullRequestLookupTests(unittest.TestCase):
+    def test_find_pull_request_walks_the_forge_pages(self):
+        # The forge caps a page at 50 regardless of the asked limit, so an old pull request for a long-lived
+        # branch is not on page 1. A single-page lookup returned None, and push_and_open's 409 fallback then
+        # recorded opened=True with no number, so merge held (sofa-e796460b's PR #80 was on page 2).
+        import sofa.implement as impl_mod
+        p = promoter()
+        p.remote = lambda: {"host": "codeberg.org", "owner": "o", "repo": "r"}
+        p.forge_token = lambda: "t"
+        pages = {1: [{"number": i, "head": {"ref": "someone-else"}} for i in range(50)],
+                 2: [{"number": 80, "head": {"ref": "sofa/task-x"}}]}
+        original = impl_mod.local_json
+        impl_mod.local_json = lambda url, *a: (pages[1 if "page=1" in url else 2], None)
+        try:
+            self.assertEqual(p.find_pull_request("sofa/task-x")["number"], 80)
+            self.assertIsNone(p.find_pull_request("absent"))
+        finally:
+            impl_mod.local_json = original
+
+
 class FollowupRevisionAnchorTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
