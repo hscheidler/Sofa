@@ -684,6 +684,22 @@ class ModelInventoryUrlGuardTests(unittest.TestCase):
                 self.assertEqual(model_inventory(base), {"m1": {"id": "m1"}})
                 self.assertEqual(fetch.call_args[0][0], "http://127.0.0.1:4000/v1/models")
 
+    def test_model_inventory_rejects_non_list_data(self):
+        """c1/c2: a 200 response whose `data` value is not a list still
+        raises the reviewed `model server returned no data inventory`
+        message. Runs the real `model_inventory`; only `local_json` is
+        patched, so a weakened rows guard, a changed message or a
+        renamed fetch call fails here."""
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        with mock.patch("sofa.project_config.local_json",
+                        return_value=({"data": "oops"}, None)):
+            with self.assertRaisesRegex(
+                    ValueError, "model server returned no data inventory"):
+                model_inventory("http://127.0.0.1:8080/v1")
+
 
 if __name__ == "__main__":
 
