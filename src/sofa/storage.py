@@ -164,6 +164,25 @@ class Store:
                  if all(edge.get("type") != "blocks" or edge["target"] in closed for edge in (row.get("links") or []))]
         return sorted((_shape(r) for r in ready), key=lambda r: (r.get("priority", 2), r.get("created", "")))
 
+    def records(self):
+        """Every raw store record, read once. A caller that counts many selectors (status health) reads this
+        once and filters with `ready_from`, instead of one full scan per selector - 33 scans took 3+ minutes."""
+        return list(self.tracker.list())
+
+    def ready_from(self, records, *, labels=(), exclude=(), type=None):
+        """The ready rows for one selector, from preloaded `records`: the same filter as `_ready` (open,
+        unassigned, the required labels, no excluded label, and no open `blocks` prerequisite)."""
+        wanted, excluded = set(labels), set(exclude)
+        by_id = {r["id"]: r for r in records}
+        candidates = [r for r in records
+                      if r.get("status") == "open" and not r.get("assignee")
+                      and (type is None or r.get("type") == type)
+                      and wanted <= set(r.get("labels") or []) and not (excluded & set(r.get("labels") or []))]
+        return [r for r in candidates if all(
+            edge.get("type") != "blocks"
+            or by_id.get(edge["target"], {"status": "closed"}).get("status") == "closed"
+            for edge in (r.get("links") or []))]
+
     def _claim_first(self, actor, rows, priority):
         # Claim the specific row the caller selected. Filtering the claim by the row's labels alone would let the
         # tracker re-select by label and claim a different, excluded record that happens to sort first.

@@ -91,27 +91,33 @@ def _store(repo):
     return Store(repo)
 
 
-def ready(repo, env, steps, name, claim=False):
+def step_selector(steps, name):
+    """The (labels, exclude, type) a step's ready query uses. Shared by `ready` and the health count so a
+    report and the dispatcher can never disagree about which items a step has."""
     spec = steps[name]
     excluded = [HOLD, "sofa:waiting"]
     if "queue" in spec:
-        labels = ["--label", "sofa:q-"+spec["queue"]]
+        labels = ["sofa:q-"+spec["queue"]]
         if spec.get("first"):
             # An entry step matches the queue alone: no next-cursor label exists yet, and any stale one means
             # the item already advanced (or is a released task whose cursor the previous process reset).
             excluded.append("sofa:step-pending")
             excluded += ["sofa:next-"+s["cursor"] for s in steps.values() if s.get("cursor")]
         else:
-            labels += ["--label", "sofa:next-"+spec["cursor"]]
+            labels.append("sofa:next-"+spec["cursor"])
     else:
-        labels = ["--label", PREFIX+name]
+        labels = [PREFIX+name]
         excluded += [PREFIX+n for n in steps if n != name]
+    return labels, excluded, spec["type"]
+
+
+def ready(repo, env, steps, name, claim=False):
+    labels, excluded, type_ = step_selector(steps, name)
     store = _store(repo)
-    wanted = labels[1::2]
     if claim:
-        row = store.claim_ready(ACTOR, labels=wanted, exclude=excluded, type=spec["type"])
+        row = store.claim_ready(ACTOR, labels=labels, exclude=excluded, type=type_)
         return [row] if row else []
-    return store.ready(labels=wanted, exclude=excluded, type=spec["type"])
+    return store.ready(labels=labels, exclude=excluded, type=type_)
 
 
 def address(repo):
@@ -536,9 +542,16 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
     if steps and health["ottoman"]["ok"]:
         try:
             progress("Checking eligible Store issues, controller claims and inspection holds")
-            count = sum(len(ready(repo, env, steps, n)) for n in steps)
-            claims = _store(repo).list(status="in_progress", assignee=ACTOR)
-            held = _store(repo).list(labels=[HOLD])
+            store = _store(repo)
+            records = store.records()
+            # One scan answers every count below. `ready` per step re-read the whole store each time (33 scans,
+            # ~194s on the 9p-mounted store), which is what made `sofa status` take minutes.
+            count = 0
+            for name in steps:
+                labels, excluded, type_ = step_selector(steps, name)
+                count += len(store.ready_from(records, labels=labels, exclude=excluded, type=type_))
+            claims = [r for r in records if r.get("status") == "in_progress" and r.get("assignee") == ACTOR]
+            held = [r for r in records if HOLD in (r.get("labels") or [])]
             health["queue"] = {"ok": True}
             if not current and claims:
                 ids = [r["id"] for r in claims]
@@ -571,10 +584,9 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         # `ready` counts every step's eligible issues; the report counts the implementation queue's label.
         # Expose the queue-wide breakdown so the two numbers cannot be read as a contradiction.
         try:
-            queued = _store(repo).list(labels=["sofa:q-ready-for-implementation"])
+            queued = [r for r in records if "sofa:q-ready-for-implementation" in (r.get("labels") or [])]
             claimed = sum(1 for r in queued if r["status"] == "in_progress")
-            offered = _store(repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
-            claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
+            claimable = len(store.ready_from(records, labels=["sofa:q-ready-for-implementation"], type="task"))
             result["ready_detail"] = {"eligible_across_steps": count,
                                       "ready_for_implementation": {
                                           "labeled": len(queued), "in_progress": claimed,
