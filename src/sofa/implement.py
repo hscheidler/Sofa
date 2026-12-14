@@ -1312,21 +1312,32 @@ class Worker:
             return info
         api = f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
         headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        number = url = None
         try:
             data, _ = local_json(api + "/pulls", headers,
                                  {"head": branch, "base": self.op.get("forge_base_branch", "main"),
                                   "title": task["title"], "body": self.review_body(task, m)}, 30)
-            info.update(opened=True, number=data.get("number"), url=data.get("html_url"))
+            number, url = data.get("number"), data.get("html_url")
         except HTTPError as exc:
             if exc.code == 409:  # a retry of a round that already opened the pull request
                 existing = self.find_pull_request(branch) or {}
-                info.update(opened=True, number=existing.get("number"), url=existing.get("html_url"),
-                            note="pull request already open")
+                number, url = existing.get("number"), existing.get("html_url")
+                info["note"] = "pull request already open"
             else:
                 # A misconfigured or under-scoped token must be visible, not a silently pushed branch.
                 raw = exc.read()
                 body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
                 raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, body[:200])) from exc
+        if not number:
+            # `merge` refuses when the record claims an open pull request but names none, so a create that named
+            # no number must never be recorded as opened. Adopt a forge pull request for the branch if one exists;
+            # otherwise leave opened=False with a note, which parks the item for a person instead of holding it.
+            existing = self.find_pull_request(branch) or {}
+            number, url = existing.get("number"), existing.get("html_url") or url
+        if number:
+            info.update(opened=True, number=number, url=url)
+        else:
+            info["note"] = "the forge returned no pull-request number for branch " + branch
         return info
 
     def review_body(self, task, m):
@@ -1374,17 +1385,27 @@ class Worker:
         parts = match[2].split("/")
         return dict(host=match[1], owner="/".join(parts[:-1]), repo=parts[-1])
 
+    # The forge caps a pull-request page at 50 regardless of the `limit` asked, so an old pull request for a
+    # long-lived branch is not on page 1: walk the pages, or a 409 "already exists" is read as "none" and the
+    # pull-request number is lost (sofa-e796460b's PR #80 sat on page 2 and merge held).
+    PR_PAGE_LIMIT = 20
+
     def find_pull_request(self, branch):
         """The open or merged pull request whose head is this branch, or None."""
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        data, _ = local_json(f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
-                             "/pulls?state=all&limit=100",
-                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 30)
-        for pr in data if isinstance(data, list) else []:
-            if (pr.get("head") or {}).get("ref") == branch:
-                return pr
+        api = (f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+               "/pulls?state=all&limit=50")
+        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        for page in range(1, self.PR_PAGE_LIMIT + 1):
+            data, _ = local_json(f"{api}&page={page}", headers, None, 30)
+            rows = data if isinstance(data, list) else []
+            for pr in rows:
+                if (pr.get("head") or {}).get("ref") == branch:
+                    return pr
+            if len(rows) < 50:
+                break
         return None
 
     def forge_token(self):

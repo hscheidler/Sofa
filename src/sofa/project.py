@@ -177,7 +177,7 @@ def main():
     parser = argparse.ArgumentParser(prog="sofa", description="Manage a project's issue store and workflow.")
     actions = parser.add_subparsers(dest="action", required=True,
                                     metavar="{init,import-chufu-todo,file,report,dashboard,"
-                                            "launch,shutdown,status,gateway}")
+                                            "launch,shutdown,status,gateway,list}")
     init = actions.add_parser("init", help="initialize project configuration and the local issue store")
     init.add_argument("project", type=Path, nargs="?", default=Path("."),
                       help="the project root (default: the current directory)")
@@ -236,6 +236,7 @@ def main():
         if name == "_controller":
             cmd.add_argument("notify_fd", type=int)
             cmd.add_argument("listener_fd", type=int)
+    actions.add_parser("list", help="list project issues")
     args = parser.parse_args()
     os.umask(0o077)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "BD_", "BEADS_"))}
@@ -289,6 +290,13 @@ def main():
             with serving(repo, env) as store:
                 snapshot = dashboard_module.build(store, ledger, state, project_view, repo=repo)
             dashboard_module.serve(snapshot, state, port=args.port)
+            return 0
+        if args.action == "list":
+            # Read-only listing: initialize=False refuses a missing store instead of creating one,
+            # so `sofa list` cannot mutate a project it only reports on.
+            project_store(repo, env, initialize=False)
+            for path in sorted((repo/".sofa"/"issues").glob("*.md")):
+                print(path.stem)
             return 0
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle
