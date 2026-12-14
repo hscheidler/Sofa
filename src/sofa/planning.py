@@ -267,6 +267,15 @@ def assessment(policy, cls, data):
         need(a["impact"] == "indirect", "expected evidenced indirect value")
     elif cls == "defect":
         need(a["severity"] != "not-applicable", "defect severity is applicable")
+    if a["severity"] == "unknown":
+        # "unknown" is never plannable, so an "assessed" assessment carrying it is forwarded to define-done
+        # only to be refused there ("unassessed work cannot define done") and wedge. Severity rates a defect;
+        # for any other class an unrated severity is the not-applicable sentinel. A defect whose severity is
+        # genuinely unrated is not a completed assessment, so it routes to clarification instead.
+        if cls == "defect":
+            a.update(disposition="clarification-needed", cost_band="unknown")
+        else:
+            a["severity"] = "not-applicable"
     risk = a["change_risk"]
     floor = {"coordinated": "high", "one-way": "extreme"}.get(a["reversibility"])
     if floor and ranks["change_risk"][floor] < ranks["change_risk"][risk]:

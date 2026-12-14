@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from sofa.decisions import classification_report, validate_task
 from diwan import Refused
-from sofa.planning import assessment, checked_output, criteria, diagnostic_fallback, plan
+from sofa.planning import assessment, checked_output, criteria, diagnostic_fallback, plan, plannable
 from sofa.profile import load_profile
 
 
@@ -31,6 +31,17 @@ class PlanningRules(unittest.TestCase):
                          ("not-applicable", "low", "prospective-benefit"))
         with self.assertRaisesRegex(Refused, "invalid classification: severity"):
             assessment(self.policy, "enhancement", {**self.base, "severity": "severe"})
+
+    def test_an_unrated_severity_normalises_so_assessed_work_is_plannable(self):
+        # "unknown" severity is never plannable, so an "assessed" assessment carrying it was forwarded to
+        # define-done only to be refused there ("unassessed work cannot define done") and wedge the item. A
+        # non-defect takes the not-applicable sentinel (severity rates a defect).
+        a = assessment(self.policy, "enhancement", {**self.base, "severity": "unknown"})
+        self.assertEqual(a["severity"], "not-applicable")
+        self.assertTrue(plannable(a))
+        # A defect cannot take the sentinel, so an unrated severity is not a completed assessment: clarify.
+        d = assessment(self.policy, "defect", {**self.base, "severity": "unknown"})
+        self.assertEqual(d["disposition"], "clarification-needed")
 
     def test_rollback_can_only_raise_risk(self):
         for ordinary, rollback, expected in (("low", "readily-reversible", "low"), ("low", "coordinated", "high"),
