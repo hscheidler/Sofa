@@ -5,9 +5,11 @@ Written from the documented contract, not from current output:
 - the verifier route (model_name ending in glm-5.3-flash) stays present in the
   installed catalog, keeps the openrouter z-ai/glm-5.3-flash route and no-fallback
   routing;
-- its routing cap stays strictly above its declared per-token rate (x1e6 per
-  million, compared with Decimal), so a reservation never under-covers the
-  settled cost;
+- its declared rate stays at or above the documented list price, so a
+  reservation covers the list price, and its routing cap stays strictly above
+  both the rate and the list price (x1e6 per million, compared with Decimal),
+  so routing is capped but not blocked; cap above rate is only configured
+  headroom and does not extend reservation coverage to the cap;
 - the blocks this change must not touch (deepseek, strata, router_settings,
   litellm_settings) stay pinned to their documented values;
 - the zero-price/`:free` extra-classifier rule in project_config stays intact.
@@ -24,33 +26,51 @@ from sofa.gateway_admin import installed_catalog
 
 VERIFIER_SUFFIX = "glm-5.3-flash"
 PER_MILLION = Decimal(1000000)
+# The glm route's documented real list price, USD per million tokens.
+LIST_PROMPT = Decimal("0.074")
+LIST_COMPLETION = Decimal("0.24")
 
 
-def glm_row():
-    """The single catalog entry whose model_name ends with the verifier suffix, else None."""
+def glm_row(testcase):
+    """The single verifier catalog entry; fail with the real condition when absent or ambiguous."""
     catalog = installed_catalog()
     rows = [r for r in catalog["model_list"] if r["model_name"].endswith(VERIFIER_SUFFIX)]
-    return rows[0] if len(rows) == 1 else None
+    if not rows:
+        testcase.fail("glm-5.3-flash route not found in the installed catalog")
+    if len(rows) > 1:
+        names = ", ".join(r["model_name"] for r in rows)
+        testcase.fail(f"ambiguous glm-5.3-flash suffix match: {len(rows)} entries: {names}; "
+                      "resolve the catalog duplication")
+    return rows[0]
 
 
 class VerifierRoutePriceHeadroomTest(unittest.TestCase):
 
     def test_glm_route_is_present_in_catalog(self):
-        row = glm_row()
-        self.assertIsNotNone(row, "glm-5.3-flash route not found in the installed catalog")
+        row = glm_row(self)
         self.assertEqual(row["litellm_params"]["model"], "openrouter/z-ai/glm-5.3-flash")
         self.assertFalse(row["litellm_params"]["extra_body"]["provider"]["allow_fallbacks"])
 
-    def test_glm_route_cap_is_strictly_above_list_price(self):
-        row = glm_row()
-        if row is None:
-            self.fail("glm-5.3-flash route not found: the lookup is wrong, judge nothing about the cap")
+    def test_glm_route_cap_is_strictly_above_declared_rate(self):
+        row = glm_row(self)
         params = row["litellm_params"]
         cap = params["extra_body"]["provider"]["max_price"]
         prompt_cap = Decimal(str(cap["prompt"]))
         completion_cap = Decimal(str(cap["completion"]))
         prompt_rate = Decimal(str(params["input_cost_per_token"])) * PER_MILLION
         completion_rate = Decimal(str(params["output_cost_per_token"])) * PER_MILLION
+        self.assertGreaterEqual(
+            prompt_rate, LIST_PROMPT,
+            f"prompt rate {prompt_rate}/M must stay at or above the documented list price {LIST_PROMPT}/M")
+        self.assertGreaterEqual(
+            completion_rate, LIST_COMPLETION,
+            f"completion rate {completion_rate}/M must stay at or above the documented list price {LIST_COMPLETION}/M")
+        self.assertGreater(
+            prompt_cap, LIST_PROMPT,
+            f"prompt cap {prompt_cap}/M must stay strictly above the documented list price {LIST_PROMPT}/M")
+        self.assertGreater(
+            completion_cap, LIST_COMPLETION,
+            f"completion cap {completion_cap}/M must stay strictly above the documented list price {LIST_COMPLETION}/M")
         self.assertGreater(
             prompt_cap, prompt_rate,
             f"prompt cap {prompt_cap}/M must stay strictly above the declared rate {prompt_rate}/M")
