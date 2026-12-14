@@ -1,0 +1,99 @@
+"""A branch that merged main must be diffed against the merged upstream tip, not the old base.
+
+Regression: ``sofa-876882f2``'s branch merged ``origin/main`` (83 commits). ``impl["base"]`` stayed the original
+commit, so ``git diff base..head`` was 6 MB: the implement context exceeded the step's token reservation and every
+implement attempt was refused ("request exceeds step reservation or model cap"), while adversarial-review prompts
+carried all of main's changes and timed out. The change diff - implement context, review context and diffstat -
+is now taken against the newest upstream tip merged into the branch (``diff_base``); a branch that never merged
+main still diffs from its recorded base.
+"""
+
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from sofa.implement import Worker
+
+OP = dict(model="m", verifier_model="v", output=1024, input_usd_per_token=5e-8, output_usd_per_token=3e-7,
+          verifier_input_usd_per_token=4e-8, verifier_output_usd_per_token=8e-8, owner="vscode", timeout=600)
+
+
+def worker():
+    return Worker(".", ".", None, None, OP, {}, {}, {}, "stamp", "step.jsonl", None)
+
+
+def run_git(repo, *args):
+    p = subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@invalid", *args],
+                       capture_output=True, text=True)
+    if p.returncode:
+        raise AssertionError("git %s failed: %s" % (args, p.stderr))
+    return p.stdout.strip()
+
+
+class DiffBaseAfterMergeTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix="sofa-diff-base-"))
+        self.addCleanup(shutil.rmtree, self.repo, True)
+        run_git(self.repo, "init", "-q", "-b", "main")
+        (self.repo / "main.py").write_text("main = 1\n")
+        (self.repo / "tests").mkdir()
+        (self.repo / "tests" / "test_main.py").write_text("main_test = 1\n")
+        run_git(self.repo, "add", "-A")
+        run_git(self.repo, "commit", "-qm", "base")
+        self.base = run_git(self.repo, "rev-parse", "HEAD")
+
+        run_git(self.repo, "checkout", "-qb", "task")
+        (self.repo / "task.py").write_text("task = 1\n")
+        (self.repo / "tests" / "test_task.py").write_text("task_test = 1\n")
+        run_git(self.repo, "add", "-A")
+        run_git(self.repo, "commit", "-qm", "task change")
+        self.task_head = run_git(self.repo, "rev-parse", "HEAD")
+
+        run_git(self.repo, "checkout", "-q", "main")
+        (self.repo / "upstream.py").write_text("upstream = 2\n")
+        (self.repo / "tests" / "test_main.py").write_text("main_test = 2\n")
+        run_git(self.repo, "add", "-A")
+        run_git(self.repo, "commit", "-qm", "main moved")
+        self.upstream = run_git(self.repo, "rev-parse", "HEAD")
+
+        run_git(self.repo, "checkout", "-q", "task")
+        run_git(self.repo, "merge", "--no-edit", "-q", "main")
+        self.head = run_git(self.repo, "rev-parse", "HEAD")
+
+    def test_merged_upstream_is_the_main_tip(self):
+        self.assertEqual(worker().merged_upstream(self.repo, self.base, self.head), self.upstream)
+
+    def test_diff_base_is_the_merged_upstream_tip(self):
+        self.assertEqual(worker().diff_base(self.repo, self.base, self.head), self.upstream)
+
+    def test_the_change_diff_excludes_upstream_commits(self):
+        w = worker()
+        diff = w.git(self.repo, "diff", w.diff_base(self.repo, self.base, self.head), self.head)
+        self.assertIn("task.py", diff)
+        self.assertNotIn("upstream.py", diff)
+        self.assertNotIn("main.py", diff)
+
+    def test_a_branch_without_a_merge_keeps_its_recorded_base(self):
+        w = worker()
+        self.assertIsNone(w.merged_upstream(self.repo, self.base, self.task_head))
+        self.assertEqual(w.diff_base(self.repo, self.base, self.task_head), self.base)
+
+    def test_changed_test_modules_ignores_main_test_changes(self):
+        changed = worker().changed_test_modules(self.repo, self.base)
+        self.assertIn("test_task", changed)
+        self.assertNotIn("test_main", changed)
+
+    def test_the_implement_context_diff_excludes_upstream_commits(self):
+        w = worker()
+        task = {"id": "sofa-1", "title": "t", "description": "d", "metadata": {"sofa": {}}}
+        sofa = {"impl": {"base": self.base, "tree": str(self.repo)}, "done_criteria": [], "touchpoints": []}
+        ctx = w.context(task, sofa, "implement", self.repo)
+        self.assertIn("task.py", ctx["diff"])
+        self.assertNotIn("upstream.py", ctx["diff"])
+        self.assertNotIn("main.py", ctx["diff"])
+
+
+if __name__ == "__main__":
+    unittest.main()

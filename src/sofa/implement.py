@@ -849,7 +849,9 @@ class Worker:
         if not base:
             return set()
         try:
-            changed = self.git(tree, "diff", "--name-only", base, "--", "tests").splitlines()
+            head = self.git(tree, "rev-parse", "HEAD")
+            changed = self.git(tree, "diff", "--name-only", self.diff_base(tree, base, head), "--",
+                               "tests").splitlines()
         except Refused:
             return set()
         return {Path(path).stem for path in changed if path.endswith(".py")}
@@ -871,9 +873,27 @@ class Worker:
         A task that reaches merge, integrates main and then reworks carries main's commits on its branch; the
         newest merge's second parent is the most recent upstream tip, and excluding it keeps main's own test
         edits out of the integrity verdict. The second parent is read from the graph, so no branch name is
-        assumed."""
-        merges = self.git(tree, "rev-list", "--merges", base + ".." + head).split()
+        assumed.
+
+        Only first-parent merges count: main's own PR merge commits are ancestors of the merged tip, not merges
+        the branch made, so following the first-parent chain names the branch's newest merge with main."""
+        merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
         return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+
+    def diff_base(self, tree, base, head):
+        """The base a branch's own change is diffed against.
+
+        A branch that merged main carries all of main's commits since the original base; diffing ``base..head``
+        would include every unrelated change main made (megabytes of diff in a review or implement context, and
+        false scope). The newest upstream tip merged into the branch is the right base for the change itself, so
+        use it when one exists; a branch that never merged main still diffs from its recorded base."""
+        if not base or not head:
+            return base
+        try:
+            upstream = self.merged_upstream(tree, base, head)
+        except Refused:
+            return base
+        return upstream or base
 
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
@@ -924,9 +944,11 @@ class Worker:
         impl = m.setdefault("impl", {})
         base = impl.get("base") or self.git(tree, "rev-parse", "HEAD")
         head = self.git(tree, "rev-parse", "HEAD")
+        # Diff against the merged upstream tip when the branch integrated main, not the old base: diffing
+        # base..head would include every main commit since the task branched.
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
-                   base=base, head=head, diff=self.git(tree, "diff", base, head))
+                   base=base, head=head, diff=self.git(tree, "diff", self.diff_base(tree, base, head), head))
         if m.get("operator_answer"):
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
@@ -1292,7 +1314,9 @@ class Worker:
         impl = m.setdefault("impl", {})
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         # Keep only the diffstat in the record: the full diff is read live for review and would bloat the bead.
-        impl["review"] = dict(base=base, head=head, stat=self.git(tree, "diff", "--stat", base, head),
+        # The stat is over the branch's own change, excluding any upstream main commits it integrated.
+        impl["review"] = dict(base=base, head=head,
+                              stat=self.git(tree, "diff", "--stat", self.diff_base(tree, base, head), head),
                               checks=impl.get("last_check"), verification=impl.get("verification"),
                               prediction=impl.get("prediction"), criteria=m.get("done_criteria", []))
         impl["pull_request"] = self.push_and_open(task, m, tree, head)
