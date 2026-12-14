@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
+from typing import Any, NamedTuple
 from functools import partial
 from pathlib import Path
 from urllib.error import HTTPError
@@ -19,6 +20,23 @@ from .project_config import (classifier_deployments, classifier_headers, context
                              validate_timing, write_json, write_jsonl)
 from .runner import answer_schema, bundle_for_step, dispatch, reserve_classes
 from .research import RESEARCH_STEPS, check_sandbox
+
+
+class Bindings(NamedTuple):
+    '''Named result of bindings(): approved profile, files, config stamp; positions kept for [:5] callers.'''
+
+    op: Any
+    profile: Any
+    files: Any
+    versions: Any
+    stamp: str
+    declared: str
+    project: Any
+
+
+def stamp_bytes(payload):
+    '''UTF-8 bytes the config stamp hashes; named so the digest input stays visible.'''
+    return payload.encode()
 
 
 def bindings(repo, cfg, template):
@@ -57,7 +75,7 @@ def bindings(repo, cfg, template):
     if (set(template) - {"profile", "planner", "processes"} or not isinstance(template.get("processes"), list)
             or not template["processes"] or not all(isinstance(n, str) and n in processes for n in template["processes"])):
         raise ValueError("expected named processes from the selected profile")
-    return op, p, files, versions, digest(encode([template, op, versions]).encode()), declared, p["project"]
+    return Bindings(op, p, files, versions, digest(stamp_bytes(encode([template, op, versions]))), declared, p["project"])
 
 
 def steps(repo, cfg, template):
