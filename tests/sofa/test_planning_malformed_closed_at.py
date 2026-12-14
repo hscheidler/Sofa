@@ -1,0 +1,73 @@
+"""Acceptance guards for the dedupe pool's closed_at handling (C0-C4).
+
+The dedupe pool projection raised on closed rows whose flat ``closed_at`` was a
+malformed string or a naive ISO stamp (src/sofa/planning.py:226-227), so one bad
+timestamp failed the whole pool projection for every item. Pinned here: a closed
+row with a malformed, missing or naive ``closed_at`` is treated stale and kept
+out of the pool without raising, well-formed stamps keep the configured recency
+window, and open rows stay candidates.
+"""
+import tempfile
+import unittest
+
+from sofa.planning import step_context
+from sofa.storage import Store
+
+PIN = {"step": "dedupe", "policy": {"recent_seconds": 86400}, "source_path": "internal"}
+
+
+class MalformedClosedAtTests(unittest.TestCase):
+    def _row(self, store, title):
+        return store.create(title=title, description="d", issue_type="chore",
+                            metadata={"sofa": {"source": {"path": "internal"}}})
+
+    def _closed_row(self, store, title, closed_at):
+        row = self._row(store, title)
+        store.update(row["id"], set={"status": "closed", "closed_at": closed_at})
+        return row["id"]
+
+    def _pool_ids(self, store, item_id):
+        ctx = step_context(store, {"id": item_id}, PIN, None)
+        return {r["id"] for r in ctx["_pool"]}
+
+    def test_a_malformed_closed_at_row_is_kept_out_of_the_pool(self):
+        # C1, and the C0 reproduction sensor: 'not-a-timestamp' is stale; the
+        # projection must not raise a fromisoformat ValueError on it.
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            item = self._row(store, "the item")
+            bad = self._closed_row(store, "bad stamp", "not-a-timestamp")
+            pool = self._pool_ids(store, item["id"])
+            self.assertNotIn(bad, pool)
+
+    def test_a_none_closed_at_row_is_kept_out_of_the_pool(self):
+        # C2: a closed row with closed_at None is stale, not a crash.
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            item = self._row(store, "the item")
+            none_stamp = self._closed_row(store, "no stamp", None)
+            pool = self._pool_ids(store, item["id"])
+            self.assertNotIn(none_stamp, pool)
+
+    def test_a_naive_iso_closed_at_row_is_kept_out_of_the_pool(self):
+        # C3: a naive ISO stamp is stale; no offset-naive/aware TypeError.
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            item = self._row(store, "the item")
+            naive = self._closed_row(store, "naive stamp", "2099-01-01T00:00:00")
+            pool = self._pool_ids(store, item["id"])
+            self.assertNotIn(naive, pool)
+
+    def test_the_window_keeps_fresh_and_open_rows_and_drops_the_stale(self):
+        # C4: well-formed stamps keep the window: fresh '2099...Z' in, stale
+        # '2000...Z' out, open row in.
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            item = self._row(store, "the item")
+            fresh = self._closed_row(store, "fresh stamp", "2099-01-01T00:00:00Z")
+            stale = self._closed_row(store, "stale stamp", "2000-01-01T00:00:00Z")
+            open_row = self._row(store, "still open")
+            pool = self._pool_ids(store, item["id"])
+            self.assertIn(fresh, pool)
+            self.assertNotIn(stale, pool)
+            self.assertIn(open_row, pool)
