@@ -1,0 +1,208 @@
+"""Regression sensors for sofa.citations.resolve (task sofa-d02256f4526d69293ee52dec051bc895).
+
+Each case pins a documented contract item, never the current output of a
+implementation that does not exist yet: the guards stay the sensors the
+implement step is measured against.
+"""
+
+import os
+import shutil
+import tempfile
+import unittest
+from unittest import mock
+
+from sofa.citations import resolve
+
+
+def _make_tree(files):
+    root = tempfile.mkdtemp(prefix="citations-guard-")
+    for rel, content in files.items():
+        path = os.path.join(root, rel)
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+    return root
+
+
+class AbsentPathCase(unittest.TestCase):
+    def test_absent_path_refused_with_the_documented_message(self):
+        tree = _make_tree({"f.py": "present_func()\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(
+            resolve(tree, "see missing.py and f.py"),
+            "cited path absent at base revision: missing.py",
+        )
+        self.assertEqual(resolve(tree, "see f.py"), "")
+
+
+class PastEofCase(unittest.TestCase):
+    def test_range_past_eof_refused_and_in_range_accepted(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertTrue(
+            resolve(tree, "f.py:9999").startswith("cited range past EOF: ")
+        )
+        self.assertTrue(
+            resolve(tree, "f.py:30-9999").startswith("cited range past EOF: ")
+        )
+        self.assertEqual(resolve(tree, "f.py:1-3"), "")
+
+
+class SymbolCase(unittest.TestCase):
+    def test_module_symbol_citation_resolved_or_refused(self):
+        tree = _make_tree(
+            {"f.py": "def present_func():\n    return 1\n\npresent_const = 2\n"}
+        )
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertTrue(
+            resolve(tree, "f.py:absent_func").startswith(
+                "cited symbol not defined: "
+            )
+        )
+        self.assertTrue(
+            resolve(tree, "f.py:absent_const").startswith(
+                "cited symbol not defined: "
+            )
+        )
+        self.assertEqual(resolve(tree, "f.py:present_func"), "")
+        self.assertEqual(resolve(tree, "f.py:present_const"), "")
+
+
+class TestCaseCase(unittest.TestCase):
+    def test_test_citation_resolved_or_refused(self):
+        tree = _make_tree(
+            {
+                "tests/x.py": (
+                    "class PresentCase(unittest.TestCase):\n"
+                    "    def test_ok(self):\n"
+                    "        return None\n"
+                )
+            }
+        )
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertTrue(
+            resolve(tree, "tests/x.py:Missing.test_x", tests_only=True).startswith(
+                "cited test case not found: "
+            )
+        )
+        self.assertEqual(
+            resolve(tree, "tests/x.py:PresentCase.test_ok", tests_only=True), ""
+        )
+        self.assertEqual(resolve(tree, "tests/x.py:PresentCase", tests_only=True), "")
+
+
+class QuotedTokenCase(unittest.TestCase):
+    def test_wrapped_citation_tokens_are_trimmed_not_refused(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(resolve(tree, "`f.py:1-3"), "")
+        self.assertEqual(resolve(tree, "`f.py:1-3`"), "")
+        self.assertEqual(resolve(tree, "(f.py:1-3)"), "")
+        self.assertEqual(resolve(tree, "[f.py:1-3]"), "")
+        self.assertEqual(resolve(tree, "see `f.py:1-3` in the answer"), "")
+
+
+class FirstRefusalCase(unittest.TestCase):
+    def test_first_bad_token_decides_the_refusal(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        refusal = resolve(tree, "f.py:9999 missing.py")
+        self.assertTrue(refusal.startswith("cited range past EOF: "))
+
+
+class UnsafeAndBoundsCase(unittest.TestCase):
+    def test_unsafe_paths_and_bad_bounds_are_refused(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n", "sub/keep.txt": "x\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        for token in ("/etc/passwd", "sub/../../f.py", "x/.git/config"):
+            self.assertEqual(
+                resolve(tree, token),
+                "cited path absent at base revision: " + token,
+            )
+        self.assertEqual(
+            resolve(tree, "f.py:0"), "cited range past EOF: f.py:0"
+        )
+        self.assertEqual(
+            resolve(tree, "f.py:3-1"), "cited range past EOF: f.py:3-1"
+        )
+
+
+class DoubleColonCase(unittest.TestCase):
+    def test_double_colon_symbol_citation_resolves(self):
+        tree = _make_tree({"f.py": "def present_func():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(resolve(tree, "f.py::present_func"), "")
+        self.assertTrue(
+            resolve(tree, "f.py::absent_func").startswith(
+                "cited symbol not defined: "
+            )
+        )
+
+
+class UnparseableSourceCase(unittest.TestCase):
+    def test_pathological_source_is_a_skip_not_a_raise(self):
+        deep = "(" * 5000 + "1" + ")" * 5000 + "\n"
+        tree = _make_tree({"deep.py": deep})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertIsInstance(resolve(tree, "deep.py:TABLE"), str)
+
+
+class ExemptAndLimitCase(unittest.TestCase):
+    def test_sofa_paths_and_slashless_tokens_are_untouched(self):
+        tree = _make_tree({})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(resolve(tree, ".sofa/issues/42"), "")
+        self.assertEqual(resolve(tree, ".sofa/history/x"), "")
+        self.assertEqual(resolve(tree, ".sofa/attachments/a"), "")
+        self.assertEqual(resolve(tree, "README"), "")
+
+
+class NullBytePathCase(unittest.TestCase):
+    def test_unencodable_path_is_refused_not_raised(self):
+        tree = _make_tree({"f.py": "a\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(
+            resolve(tree, "f\x00.py"),
+            "cited path absent at base revision: f\x00.py",
+        )
+
+
+class LazyReadCase(unittest.TestCase):
+    def test_bare_path_token_does_not_read_file_content(self):
+        tree = _make_tree({"f.py": "a\nb\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        with mock.patch(
+            "sofa.citations._read_text",
+            side_effect=AssertionError("bare path token read content"),
+        ):
+            self.assertEqual(resolve(tree, "see f.py today"), "")
+        self.assertEqual(resolve(tree, "f.py:1-2"), "")
+
+
+class ReadFailureCase(unittest.TestCase):
+    def test_read_failure_degrades_to_skip(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        with mock.patch("sofa.citations._read_text", return_value=None):
+            self.assertEqual(resolve(tree, "f.py:1-3"), "")
+
+
+class OversizedRangeCase(unittest.TestCase):
+    def test_over_limit_digit_range_is_refused_not_raised(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        digits = "9" * 5000
+        self.assertEqual(
+            resolve(tree, "f.py:" + digits),
+            "cited range past EOF: f.py:" + digits,
+        )
+        self.assertEqual(
+            resolve(tree, "f.py:" + digits + "-1"),
+            "cited range past EOF: f.py:" + digits + "-1",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
