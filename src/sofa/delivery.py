@@ -62,7 +62,10 @@ DELIVERY_CONTRACTS = {
                           "observed/evidence what changed. Copy the `cause` from previous_findings and re-state "
                           "under that same cause: the cause is the reviewer-declared stable token for the "
                           "problem, not the wording of a scenario, so a new cause is only for a problem the "
-                          "previous round did not report, and call that out as divergence.",
+                          "previous round did not report, and call that out as divergence. When that previous "
+                          "finding carries no `cause` (a round stored before this field existed), re-state it "
+                          "without a cause so the signature falls back to attribution, location and scenario "
+                          "and reproduces the stored signature.",
 }
 
 
