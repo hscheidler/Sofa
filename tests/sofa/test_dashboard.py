@@ -820,7 +820,7 @@ class DashboardCliTests(unittest.TestCase):
         import sys
         from sofa import project
         metavar = ("{init,import-chufu-todo,file,report,dashboard,"
-                   "launch,shutdown,status,gateway}")
+                   "launch,shutdown,status,gateway,list}")
         with mock.patch.dict(os.environ, {"COLUMNS": "200"}):
             out = io.StringIO()
             with mock.patch("sys.argv", ["sofa", "--help"]):

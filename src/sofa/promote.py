@@ -51,9 +51,14 @@ CONFLICT_CONTRACT = (
     "You resolve a merge conflict with main. For each conflicted path you are given the three-way diff "
     "(base..ours, base..theirs, ours..theirs). Answer with outcome 'resolved' and an edits list of "
     "{path, old, new} substring replacements that leave the file free of conflict markers, or with outcome "
-    "'rework' and a note naming why the conflict cannot be resolved here.")
+    "'rework' and a note naming why the conflict cannot be resolved here in this turn: the change is kept "
+    "and retried after corrections - choose this when a retry could still succeed; or with outcome "
+    "'unresolvable' when the hunks cannot be reconciled here at all and the change should be abandoned: it "
+    "is then rejected, reset and rescheduled from origin/main.")
 # A conflict the resolver cannot clear after this many rounds is not text to reconcile: park it for a person
-# with the reason, so an unresolvable conflict stops mechanically instead of cycling paid merge/review rounds.
+# with the reason, so a conflict that survived every resolution round stops mechanically instead of cycling paid
+# merge/review rounds. Parking is for rounds exhausted only: a resolver that itself answers outcome
+# 'unresolvable' (CONFLICT_CONTRACT) instead rejects and reschedules the task from the main tip.
 CONFLICT_ROUNDS = 2
 GATE_SECONDS = 7 * 86400
 ATTRIBUTION = ("introduced", "newly-exposed", "pre-existing-unrelated")
@@ -126,7 +131,7 @@ class Promoter(Worker):
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
-                       diff=self.git(tree, "diff", base, head),
+                       diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
                        implementer_responses=impl.get("review_responses"),
@@ -280,9 +285,6 @@ class Promoter(Worker):
         # filed and silently creates a duplicate work item instead of returning the first one.
         need(ref.startswith("sofa:review-finding:") and ref.removeprefix("sofa:review-finding:") == key,
              "review follow-up ref is not sofa:review-finding:<signature>: " + ref)
-        existing = self.find_followup(ref)
-        if existing:
-            return existing
         _, template, _ = load_workflow(self.repo)
         source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
                   or {}).get("path") or "internal"
@@ -304,8 +306,23 @@ class Promoter(Worker):
             "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
             "origin": {"kind": "review-finding", "task": task["id"], "pull_request": number,
                        "signature": key, "severity": finding.get("severity"),
-                       "attribution": finding.get("attribution")}}}
+                       "attribution": finding.get("attribution"),
+                       "location": finding.get("location")}}}
         title = self.followup_title(finding, task)
+        # Same finding signature -> the exact item a re-review filed. A different signature describing the same
+        # problem at the same place, or the same problem in the same words (a review across several pull requests
+        # re-finds one defect) -> an existing item too: add this occurrence's evidence to it instead of filing a
+        # second copy that intake would only close as a duplicate later.
+        existing = self.find_followup(ref)
+        if existing:
+            return existing
+        from .planning import add_occurrence, already_filed
+        problem = already_filed(self.store, title, body, location=finding.get("location"))
+        if problem:
+            add_occurrence(self.store, problem["id"], body)
+            self.log("review.followup_reused", issue=task["id"], followup=problem["id"],
+                     severity=finding.get("severity"))
+            return {"id": problem["id"], "title": problem.get("title") or title}
         saved = self.store.create(title=title[:200], description=body, issue_type="chore", external_ref=ref,
                                   labels=["sofa:q-internal-issues"], metadata=metadata)
         try:
@@ -368,16 +385,25 @@ class Promoter(Worker):
     def merge(self, task, m):
         impl = m.setdefault("impl", {})
         pull = impl.get("pull_request") or {}
-        if not pull.get("number") and pull.get("opened") and pull.get("branch"):
-            existing = self.find_pull_request(pull["branch"]) or {}
-            if existing.get("number"):
-                pull = impl["pull_request"] = {**pull, "number": existing["number"],
-                                               "url": existing.get("html_url")}
-        number = pull.get("number")
         # The resolver turn and the post-integration push both read impl["branch"]; a resumed task can carry
-        # the branch only on the pull request record, so normalize it here instead of letting push_branch refuse.
+        # the branch only on the pull request record, so normalize it before re-opening or pushing.
         if pull.get("branch"):
             impl["branch"] = pull["branch"]
+        if not pull.get("number") and pull.get("opened") and pull.get("branch"):
+            # The record claims a pull request but names no number. Adopt a forge pull request for the branch if
+            # one exists; otherwise the open was lost (or the forge closed it), so re-open it rather than refuse
+            # every attempt and hold the item. push_and_open re-pushes under a lease and opens the pull request.
+            existing = (self.find_pull_request(pull["branch"]) or {}) if pull.get("opened") else {}
+            if existing.get("number"):
+                pull = impl["pull_request"] = {**pull, "number": existing["number"],
+                                               "url": existing.get("html_url"), "opened": True}
+            else:
+                if not self.tree_exists(m):
+                    self.ensure_worktree(task, m)
+                tree = self.tree_of(m)
+                pull = impl["pull_request"] = self.push_and_open(task, m, tree,
+                                                                 self.git(tree, "rev-parse", "HEAD"))
+        number = pull.get("number")
         if pull and not pull.get("opened") and pull.get("note"):
             # A missing forge credential is a configuration fault, not a transient one: park with the reason
             # so the operator configures it instead of retrying until the item is held for inspection.
@@ -460,7 +486,7 @@ class Promoter(Worker):
                      "ours_theirs": self.git(tree, "diff", ours, theirs, "--", p)} for p in paths}
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        round=conflict.get("round"), base=base, ours=ours, theirs=theirs,
-                       conflicts=paths, diffs=diffs, outcomes=["resolved", "rework"],
+                       conflicts=paths, diffs=diffs, outcomes=["resolved", "rework", "unresolvable"],
                        contract=CONFLICT_CONTRACT)
         head = self.git(tree, "rev-parse", "HEAD")
         if ours and head != ours:
@@ -473,6 +499,30 @@ class Promoter(Worker):
             out, run = self.model_turn(task, CONFLICT, context, process="validate-and-merge")
             self.finalize(run, out)
             self.log("implement.merge_conflict_turn", issue=task["id"], outcome=out.get("outcome"), paths=paths)
+            if out.get("outcome") == "unresolvable":
+                # The resolver cannot reconcile this conflict here: reject the change and reschedule the SAME
+                # task, with the record keeping the hunks and naming the rejected head. Nothing is pushed, so no
+                # other task's branch and no main ref moves. Write-ahead order matters: the reject record and the
+                # rework transition are persisted BEFORE the destructive reset, so a crash in the window leaves a
+                # rescheduled task that still names the rejected head instead of a discarded branch with no
+                # durable record. The reset then moves the worktree and its branch to the main tip we tried to
+                # merge (theirs; the origin/main ref when it is unavailable) so the next rework starts from a
+                # mergeable base; it is best-effort for that same reason - a failed reset is logged, and re-entry
+                # still finds the rejected record with next_step 'implement', which is what resumes the rework.
+                rejected = ours or head
+                impl["merge_conflict"] = {**conflict, "paths": list(paths), "outcome": "rejected",
+                                          "rejected_head": rejected, "round": conflict.get("round")}
+                self.log("implement.merge_conflict_rejected", issue=task["id"], rejected_head=rejected,
+                         paths=paths)
+                step = self.send_to_rework(task, m, "unresolvable merge conflict: "
+                                           + str(out.get("note") or "resolver could not reconcile the hunks")[:400])
+                if step == "implement":
+                    # A parked task has had its worktree removed by cleanup; resetting it would refuse.
+                    try:
+                        self.git(tree, "reset", "--hard", theirs or "origin/main")
+                    except Refused as exc:
+                        self.log("implement.merge_conflict_reset_failed", issue=task["id"], error=str(exc))
+                return step
             if out.get("outcome") != "resolved":
                 return self.send_to_rework(task, m, "merge conflict not resolved: "
                                            + str(out.get("note") or "resolver asked for rework")[:400])

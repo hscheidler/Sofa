@@ -30,9 +30,12 @@ DELIVERY_CONTRACTS = {
                      "guards: one {criterion,path,case,wrong_change,mutation,evidence} per criterion. case is a "
                      "registered unit test name from the supplied inventory, or one your edits add; mutation is a "
                      "{path,old,new} literal edit to production code that must make that case fail (old matches "
-                     "exactly once) - a prose description is not a mutation and cannot be proven. If the inventory "
-                     "already holds a case for the criterion, return protected and reference that case instead of "
-                     "adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
+                     "exactly once) - a prose description is not a mutation and cannot be proven. old is an "
+                     "exact preimage of the merged head text, or an empty old for a new-file edit; a stale "
+                     "preimage comes back as a correction, not a skip. The permitted set is the task's "
+                     "declared touchpoints plus the new-test allowance. If the inventory already holds a case "
+                     "for the criterion, return protected and reference that case instead of adding a duplicate. "
+                     "Only new tests may be added to the protected tree. " + EDIT,
     "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. Return outcome resolved or "
                       "unresolvable, the resolution as edits, and reason. resolved means the resolution is correct "

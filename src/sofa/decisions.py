@@ -147,7 +147,13 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
         gate.setdefault("metadata", {})["sofa"] = dict(d, waiter=waiter)
         if gate["status"] != "closed":
             persist(store, gate)
-            store.resolve_gate(gate_id, d["state"] + ": " + d["answer"])
+            # A gate is closed by its decision, not by re-printing the decision inside the operator's answer: a
+            # reason that already leads with the state keeps just that ("approved: <answer>", never
+            # "approved: Approved: ...").
+            reason = d["answer"].strip()
+            if not reason.lower().startswith(d["state"]):
+                reason = d["state"] + ": " + reason
+            store.resolve_gate(gate_id, reason)
         if "sofa:waiting" in store.issue(waiter).get("labels", []):
             store.update(waiter, remove=["sofa:waiting"])
         return d

@@ -156,6 +156,119 @@ class SnapshotBranchTests(unittest.TestCase):
                                       capture_output=True, text=True).stdout
                 self.assertIn("branch change", diff)
 
+    def test_an_impl_branch_only_in_metadata_is_carried_into_the_refs(self):
+        # C2 sensor: the item carries its task branch only in metadata.impl.branch. Contract for the runner
+        # helper: referenced_branch_text(title, description, metadata) returns
+        # title + "\n" + description + "\n" + str(carried or ""), never whole metadata. Wrong change guarded:
+        # the ref text stays title+description only, so the branch is never searched and never fetched. Red
+        # until the implement step adds the helper: today runner.py:563 passes title+description only.
+        from sofa.research import referenced_branches, snapshot
+        from sofa.runner import referenced_branch_text
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "main")
+            revision = git("rev-parse", "HEAD")
+            branch = "sofa/task-sofa-" + "c" * 32
+            git("checkout", "-q", "-b", branch)
+            (repo / "README.md").write_text("impl change\n")
+            git("commit", "-am", "impl change")
+            git("update-ref", "refs/remotes/origin/" + branch, git("rev-parse", "HEAD"))
+            git("checkout", "-q", revision)
+
+            item = {"title": "Reconcile the carried task branch",
+                    "description": "Diff the branch against the revision.",
+                    "metadata": {"impl": {"branch": branch}}}
+            text = referenced_branch_text(item["title"], item["description"], item["metadata"])
+            self.assertEqual(referenced_branches(repo, text), [branch])
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, "f" * 32))
+            with snapshot(tree, revision, referenced_branches(repo, text), repo) as source:
+                history = Path(source).parent / "git"
+                diff = subprocess.run(["git", "--git-dir", str(history), "--work-tree", str(source),
+                                       "diff", "refs/remotes/origin/" + branch],
+                                      capture_output=True, text=True).stdout
+                self.assertIn("impl change", diff)
+
+    def test_an_impl_branch_without_an_origin_ref_fetches_nothing(self):
+        # C3 sensor: the carried branch has no refs/remotes/origin ref, so referenced_branches returns []
+        # and the snapshot stays revision-only with no fetch. The metadata also names an unrelated branch
+        # that DOES have an origin ref: least privilege means only impl.branch is searched, so a helper
+        # that encodes whole metadata would fetch that unrelated branch and fail this case.
+        from sofa.research import referenced_branches, snapshot
+        from sofa.runner import referenced_branch_text
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "main")
+            revision = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/sofa/task-sofa-" + "e" * 32, revision)
+            carried = "sofa/task-sofa-" + "d" * 32   # no origin ref for this one
+            item = {"title": "Reconcile a branch outside this sandbox",
+                    "description": "The ref is absent in this checkout.",
+                    "metadata": {"impl": {"branch": carried}, "related": "sofa/task-sofa-" + "e" * 32}}
+            text = referenced_branch_text(item["title"], item["description"], item["metadata"])
+            self.assertEqual(referenced_branches(repo, text), [])
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, "0" * 32))
+            with snapshot(tree, revision, referenced_branches(repo, text), repo) as source:
+                history = Path(source).parent / "git"
+                head = subprocess.run(["git", "--git-dir", str(history), "rev-parse", "--verify", "--quiet",
+                                       "refs/remotes/origin/" + carried], capture_output=True, text=True)
+                self.assertNotEqual(head.returncode, 0)   # nothing fetched: snapshot is revision-only
+
+    def test_referenced_branches_keeps_the_origin_only_filter(self):
+        # C4 regression guard for the promised read-only boundary (research.py referenced_branches): only
+        # refs/remotes/origin refs count. A task branch that exists only as a local ref in the operator
+        # checkout is not carried, so a mutation dropping the origin/ prefix fails here.
+        from sofa.research import referenced_branches
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "main")
+            branch = "sofa/task-sofa-" + "9" * 32
+            git("branch", branch)   # local ref only; no refs/remotes/origin ref
+            text = f"Orphaned branch `{branch}` recorded with a local ref only."
+            self.assertEqual(referenced_branches(repo, text), [])
+
     def test_the_work_item_tracker_is_not_exposed_in_the_snapshot(self):
         # The tracker lives in the repository, so a whole-revision checkout would expose every other work item
         # and a step's source search could surface one and answer about the wrong item. The tracker is dropped;
@@ -990,25 +1103,26 @@ class AccountingTests(unittest.TestCase):
         # C4: one advance fills every free worker slot, and never more than the limit allows. The total cap is
         # the delivery workers plus the dedicated classifier worker(s).
         from sofa.controller import Controller
+        from sofa.storage import Store
         folder = self.path.parent
-        claims = iter([dict(id="item-1", title="first", labels=[]),
-                       dict(id="item-2", title="second", labels=[]),
-                       dict(id="item-3", title="third", labels=[])])
-        def ready(repo, env, steps, name, claim=False):
-            return [dict(id="next", title="queued", labels=[])] if not claim else [next(claims)]
-        steps = {"p.intake": dict(queue="intake", cursor="intake", timeout_seconds=60),
-                 "p.dedupe": dict(queue="dedupe", cursor="dedupe", timeout_seconds=60)}
-        with (patch("sofa.controller.ready", side_effect=ready),
-              patch("sofa.controller.new_step_log", return_value=folder/"planner.jsonl"),
+        store = Store(folder)
+        labels = ["sofa:q-intake", "sofa:next-intake", "sofa:q-dedupe", "sofa:next-dedupe"]
+        for iid, title in (("item-1", "first"), ("item-2", "second"), ("item-3", "third")):
+            store.create(id=iid, title=title, issue_type="task", labels=list(labels))
+        steps = {"p.intake": dict(type="task", queue="intake", cursor="intake", timeout_seconds=60),
+                 "p.dedupe": dict(type="task", queue="dedupe", cursor="dedupe", timeout_seconds=60)}
+        with (patch("sofa.controller.new_step_log", return_value=folder/"planner.jsonl"),
               patch("sofa.controller.activity"),
               patch("sofa.project_planner.health", return_value=("local", None, [], None)),
               patch("sofa.controller.subprocess.Popen")):
             # 2 delivery slots + 1 classifier slot
             controller = Controller(folder, {"SOFA_MAX_WORKERS": "3", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.decisions_at = controller.cursor_at = float("inf")
             controller.advance()
             self.assertIn("item-1", controller.workers)
             self.assertIn("item-2", controller.workers)
             controller = Controller(folder, {"SOFA_MAX_WORKERS": "1", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.decisions_at = controller.cursor_at = float("inf")
             controller.advance()
             self.assertEqual(set(controller.workers), {"item-3"})
 

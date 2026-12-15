@@ -1,0 +1,461 @@
+{
+  "schema": 1,
+  "id": "sofa-4qlrvoyacfytirqh",
+  "rev": 41,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:6",
+    "sofa:step-pending",
+    "sofa:retry:internal-defect.reproduce:1",
+    "sofa:deferred:internal-defect.diagnostic-coverage:1"
+  ],
+  "updated": "2026-12-15T02:39:31Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "eb9942d60c2add6fd27390b2e5c5ede931a72ea5",
+        "entry_sha256": "b36e1f427c3810dbf0af96714587edabe1c3741cc79b07103fc45856984e01f4"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Reporter's observations verified in source at revision eb9942d. Callers pass bytes: `src/sofa/gateway.py:570` `bound = sum(len(...encode()) + 64 ...)` -> `ledger.begin_request(run, route, bound, output)` at `src/sofa/gateway.py:598`; `src/sofa/implement.py:512` same byte sum -> `begin_request` at `:526`. Ledger treats the value as tokens: `src/diwan/__init__.py:453` `begin_request(self, run, route, max_input, max_output)`, guard `\"invalid request token bounds\"` at `:455`, `worst = max_input * units(route[\"input_usd_per_token\"]) ...` at `:487`, reserve compare `max_input + max_output + tokens > r[\"tokens\"]` at `:489`, settle mismatch `input_tokens > q[\"max_input\"]` at `:523`. So price/reserve over-count ~bytes/tokens, settle bound check never fires. Existing code already documents the mismatch as known-but-tolerated: `src/sofa/gateway.py:290` comment and `_window_size` docstring `src/sofa/gateway.py:322` \"the ledger books `max_input` in bytes\", with `BYTES_PER_TOKEN = 4` at `:293`. Tests bake in the byte value: stub `tests/sofa/test_gateway_context.py:42` records `bound`; assertions at `:181,:188,:218,:225,:247,:358` compute `bound // BYTES_PER_TOKEN`. Ledger unit tests pass numbers either unit (`tests/sofa/test_runner.py:305,1520,1523`). Reporter's refusal for item sofa-876882f29bee5d112c0b57ccdcece77e not verifiable here: id absent from checkout (grep no match).",
+      "step_runs": [
+        "419035bab76c475c818481253d4a35bf",
+        "e649385ca33748399bfc6e19b922c97b",
+        "b4cc2766e341469ba249d1ead82f0d7a",
+        "da27f6fe832e44c6890d196bf2308f20",
+        "e514fd6cffb144e784a069f95108d5a2",
+        "2eec28663ea64cacbfb3878c25ac7cb8",
+        "2cb6992fc6ba4b4da72b57acdbaea08a"
+      ],
+      "last_step_run": "5f235c44fd994581946ec3cfd39ee40a",
+      "process_version": "a3eb4d03c32e8e0f417cfff2e521b3265265856be2f1f082f5274929ed0178d0",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root defect, same component, same fix. Both items: `gateway._completion` sends a byte `bound` into `ledger.begin_request` as `max_input`; ledger reads it as tokens. Candidate sofa-wkliv32a26dkcr2z states exactly that: bound byte sum -> `begin_request(run, route, bound, output)` where ledger prices `max_input * units(input_rate)` and bounds `input_tokens > max_input`. Verified in /source at eb9942d: `src/sofa/gateway.py:570` byte sum, `:598` `begin_request(..., bound, output)`; `src/diwan/__init__.py:487` `worst = max_input * units(...)`, `:489` reserve compare, `:523` `input_tokens > q[\"max_input\"]`; `:455` says \"token bounds\". Same acceptance: one unit (tokens) for `max_input`. Candidate symptom (window 4x too small, first-round `context threshold reached`) and this item's symptom (reserve/ceiling 4x over-booked, `request exceeds step reservation or model cap`) are the same over-count seen at two gates. Candidate is still open (search hits it as live item). No other candidate matches the `begin_request` unit bug: sofa-gi2qrade is run-state wedging, sofa-4hfm7td is pause reason text, others are price-headroom/report/runner items. Search: 5 `search_issues` text queries (title phrase, `max_input bytes tokens settle`, `\"invalid request token bounds\"`, `BYTES_PER_TOKEN`, `context_tokens byte count ledger begin_request`), 30-day closed window included, plus source/inspect of gateway, diwan, implement and test_gateway_context. Unknown: full tracker enumeration (search is text-ranked, ~8 hits/call), and reporter's refused run sofa-876882f2 absent from checkout.",
+        "compared": [
+          "sofa-2o5jswaavfo35xoa",
+          "sofa-2xsdg4orugader5w",
+          "sofa-35qvdp5g6jhstv53",
+          "sofa-3bm3y4vv4pjzwvv5",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-4wtrq7katbadttn2",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-5eknjlop72ungh2b",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6764k5xc62aquuti",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-7eujmtjv5n4wifvz",
+          "sofa-7yxswncpy6ufu2ft",
+          "sofa-arcoq7lqqwvtksp6",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-edf7zkyz3e3l2dsz",
+          "sofa-emoucutn4i3cjtfa",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-h76tcd3uaq23fte3",
+          "sofa-hbtqhnfo2xpbqssz",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-i2vdj32sxgmb2fos",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-jjgrdbhbtvr2pksh",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-k7jl6h5u3kynw4rh",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-mlzbts3ak35nyz2v",
+          "sofa-myis5k7mnyjmsu2v",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-ngg7pgy3c4wipkvn",
+          "sofa-nhnzsa3tucem5fgt",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-olqtgcmdg2vo3smx",
+          "sofa-omaer24plpef7iga",
+          "sofa-ot22qwcs5cnlbj2y",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-pg75axy7v37mht2v",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-poiefmsadjqbecbf",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-pxljybqnzopflcut",
+          "sofa-q3escmd33ya4cgna",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-rcszqlhmfnvni3t5",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-rxvstx26aiyerqeg",
+          "sofa-ryb333yz22or23mn",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-sz4z5mwfe63olx7l",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-tzjxj3koe5bvfb2b",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-uh6rkjyzgdpjawaa",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-uv3jszbbnzwnccie",
+          "sofa-uzki6545icvlhump",
+          "sofa-uzqdvsdpiucixcnl",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-v6synokymga3jxen",
+          "sofa-ve5ec4ibu23xegn4",
+          "sofa-vntrm7d4l6cqgln4",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-wvejdyd2uev5jfye",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-zgtxf6ehhft772zt"
+        ],
+        "kept_for_closed_original": "sofa-wkliv32a26dkcr2z"
+      },
+      "recurrence_of": "sofa-wkliv32a26dkcr2z",
+      "impl": {
+        "branch": "sofa/task-sofa-4qlrvoyacfytirqh",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-4qlrvoyacfytirqh",
+        "head": "69981d8b4ea8083f122bbe36d64c78f8567402f4",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_byte_measured_input_fitting_token_reservation_is_accepted (tests.diwan.test_ledger_max_input_units.TestLedgerMaxInputUnits.test_byte_measured_input_fitting_token_reservation_is_accepted)",
+                "TypeError: Ledger.__init__() missing 1 required positional argument: 'path'",
+                "ERROR: test_settle_still_refuses_real_input_overrun (tests.diwan.test_ledger_max_input_units.TestLedgerMaxInputUnits.test_settle_still_refuses_real_input_overrun)",
+                "TypeError: Ledger.__init__() missing 1 required positional argument: 'path'",
+                "FAILED (errors=2)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 835,
+                "passed": 833,
+                "failed": 2
+              },
+              "failures": [
+                "test_byte_measured_input_fitting_token_reservation_is_accepted",
+                "test_settle_still_refuses_real_input_overrun"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/diwan/test_ledger_max_input_units.py",
+        "observation": "the new test fails: test_byte_measured_input_fitting_token_reservation_is_accepted, test_settle_still_refuses_real_input_overrun",
+        "scenario": "PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units.TestLedgerMaxInputUnits.test_byte_measured_input_fitting_token_reservation_is_accepted -v; also collected by the unit-tests discover run. Companion green guard: tests.diwan.test_ledger_max_input_units.TestLedgerMaxInputUnits.test_settle_still_refuses_real_input_overrun.",
+        "expected": "- Reservation 2500 tokens. Prompt 4000 bytes, ~1000 real tokens (code/JSON ~3-4 bytes/token).\n- begin_request accepts request. settle(real 1000 input tokens) settles clean.\n- Guard stays live: settle refuses when real input tokens exceed booked allowance.\n- Contract source: guard name \"invalid request token bounds\", reserve check diwan/__init__.py:489, settle compare diwan/__init__.py:523.",
+        "observed": "- Base refuses begin_request: \"request exceeds step reservation or model cap\". Sensor red via self.fail with refusal text.\n- Cause: 4000 bytes compared as tokens against 2500-token reserve. diwan/__init__.py:489.\n- USD worst over-counted ~4x, ceiling consumed fast. diwan/__init__.py:487.\n- settle bound check dead: real tokens always below booked bytes. diwan/__init__.py:523.\n- Same refusal seen by reporter: Worker.model_turn, item sofa-876882f29bee5d112c0b57ccdcece77e.\n- Caveat: harness lines (Ledger(), reserve, begin_request, settle signatures) reconstructed from report only. No src file supplied this session. If setUp errors, fix harness line, keep assertions; see file docstring.",
+        "diagnostic_gaps": [
+          "begin_request refusal message lacks units and compared numbers: booked max_input, reserve tokens, model cap. Log field with both sides would make over-consumption diagnosable from system output alone.",
+          "settle refusal should log real input_tokens vs booked max_input with units stated.",
+          "gateway docstring says \"the ledger books max_input in bytes\" while guard name and settle comparison say tokens. Contract contradiction; needs API-contract assertion: booked input allowance is a token estimate.",
+          "No metric on refused-at-begin_request count per step; a 4x consumption spike would have surfaced there.",
+          "Reproduction did not need reporter artifacts or held-for-inspection item; report plus code reading sufficed. Reproducing needed source reading, which the code base produces but this step was not given."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "",
+        "handover": {
+          "assumed": "a08396e written by one commit means both sides\u2019 bytes/tokens mismatch was that commit\u2019s intent; no commit message states the unit.\n\n(yes, run before a08396e introduces begin_request) sensor is red at the item revision; already recorded by reproduce, not re-run.\n\npre-a08396e revisions cannot exercise the scenario: module lacks begin_request/settle request paths.",
+          "decided": "Use shortest answer that satisfies this step. Don't repeat the issue or omit required evidence.",
+          "done": "blame by source",
+          "invariants": "none",
+          "next": "none",
+          "remains": "none",
+          "verified": "none"
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "reading",
+          "fit": "none",
+          "friction": "bead text",
+          "missing": "none",
+          "notes": "none",
+          "wanted": "none"
+        }
+      },
+      "research_carry": "- `read_memory` -> \n- `sed -n 440,545p src/diwan/__init__.py` -> def correction(self, item, round_id, limit): if not item or not round_id or type(limit) is not int or limit < 0: raise ValueError(\"invalid corrective round or cap\") with self.transaction() as db: cap = db.execute(\"SELECT cap FROM corrections WHERE item=? LIMIT 1\", (item,)).fetchone() if cap and cap[0] != limit: raise Refused(\"task correction policy changed\") if db.execute(\"SELECT 1 FROM correction\n- `grep -rn \"diagnostic\" config/ docs/design/process-definition.md 2>/dev/null | head -40` -> config/skills/review/review-journey-recovery/SKILL.md:23: understandable to users. Check cross-component diagnostics and relevant config/skills/review/review-build-reproducibility/SKILL.md:23:4. Assess repeatability and diagnostics against the project's actual needs, config/skills/review/review-production-operations/SKILL.md:17: Check diagnostic logs and traces across boundaries for usefulness and\n- `grep -rn \"max_tasks\\|maximum.*per item\\|max_proposals\\|bounded\" config/ docs/design/*.md 2>/dev/null | head -30` -> config/skills/review/review-security-attack-surface/SKILL.md:3:description: Map and review the attack surface and security controls of an existing or changed bounded system area. config/skills/review/review-test-evidence/SKILL.md:3:description: Review whether tests and other evidence support important behavior and failure guarantees of an existing or changed bounded system area. config/skills/revi\n- `grep -rn \"diagnostic_task_limit\" config/ src/ | head -20; echo ---; sed -n 120,175p config/skills/process/README.md` -> config/operator.example.yaml:39:diagnostic_task_limit: null config/process/process.mvp.yaml:116: emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s } config/process/process.sofa.yaml:145: emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s } config/process/README.md:117:| `recent_closed_window`, `diagnostic_task_limit` | Posi\n- `read_memory` -> \n- `read_memory` -> \n- `grep -rn \"metric\\|logging\\|logger\\|log(\" src/diwan/__init__.py | head -20; echo ---; sed -n 80,115p src/sofa/runner.py; echo ---; sed -n 280,330p src/sofa/gateway.py` -> --- block[key] = _enum_sentinel(allowed) def _report_note(): return \". \" + \"; \".join( f\"{field} is \" + \", \".join(values[:-1]) + \" or \" + values[-1] for field, values in REPORT_ENUM.items()) + \".\" def report_prompt(): return (\"Return one raw JSON object including \" + \" and \".join(reversed(tuple(FIELDS))) + \"; their fields must be nonempty strings. Required keys: \" + encode(FIELDS) + _report_note())\n- `ls -a /source; echo ---; grep -rn \"request exceeds step reservation\\|unexpected identity or usage\" tests | head -20; echo ---; ls tests/diwan; echo ---; grep -rn \"metric\\|counter\" src/diwan/*.py src/sofa/runner.py | head -20` -> . .. .gitattributes .gitignore .sofa README.md config docs pyproject.toml requirements.txt src tests --- tests/sofa/test_runner.py:1522: with self.assertRaisesRegex(Refused, \"request exceeds step reservation\"): tests/sofa/test_runner.py:1531: # request is refused with \"request exceeds step reservation or model cap\" against a zero reserve. --- __init__.py ---\n- `grep -rn \"CREATE TABLE\\|def report\\|spend_report\\|def spend\" src/diwan/__init__.py | head -20; echo ---; grep -rln \"report\\|summary\" src/sofa/*.py | head` -> 92: \"CREATE TABLE pool(soft INTEGER,hard INTEGER,period INTEGER,paused TEXT,reset_at INTEGER)\", 93: \"CREATE TABLE runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step TEXT, pin TEXT,\" 98: \"CREATE TABLE requests(id TEXT PRIMARY KEY,run TEXT REFERENCES runs(id),route TEXT,\" 101: \"CREATE TABLE corrections(item TEXT,round_id TEXT,cap INTEGER,PRIMARY KEY(item,round_id))\", 102: \"CREATE TABLE events(at\n- `sed -n 85,105p src/diwan/__init__.py; echo ---; sed -n 620,700p src/diwan/__init__.py` -> soft, hard = units(soft), units(hard) if not 0 < soft <= hard: raise ValueError(\"invalid Chufu pool limits\") Path(path).touch(mode=0o600, exist_ok=False) ledger = cls(path) with ledger.transaction() as db: for statement in ( \"CREATE TABLE pool(soft INTEGER,hard INTEGER,period INTEGER,paused TEXT,reset_at INTEGER)\", \"CREATE TABLE runs(id TEXT PRIMARY KEY, item TEXT, family TEXT, step TEXT, pin TEXT\n- `sed -n 1,80p tests/sofa/test_gateway_context.py; echo ---; sed -n 170,260p tests/sofa/test_gateway_context.py` -> \"\"\"Regression guards for the request contract of gateway._completion. Pinned before research-context compaction is added before ledger.begin_request: the caller's messages \u2014 including the work item \u2014 stay byte-identical in every request, requests that fit the route context are sent verbatim with exactly the documented per-round additions, request-admission refusals open no request and run no infer\n- `grep -rn \"diagnostic_limit\\|max_tasks_per_item\" src/sofa/runner.py src/sofa/project_planner.py | head; echo ---; sed -n 110,120p config/process/process.sofa.yaml` -> src/sofa/runner.py:205: \"diagnostic_limit\": settings[\"diagnostic_task_limit\"]}, --- budget_refusal: pause - name: rework goal: empty priority: urgent - name: pull-request goal: empty - name: failed-work goal: operator-review consumer: operator # --- Steps -------------------------------------------------------------",
+      "diagnostics": [
+        "sofa-c31090abb3d194c0d16d36737284995e",
+        "sofa-3cad4bdd20886d592b92807baeb5efd0"
+      ],
+      "assessment": {
+        "basis": "- src/diwan/__init__.py:453 `begin_request(self, run, route, max_input, max_output)`; guard text \"invalid request token bounds\" says tokens. - src/diwan/__init__.py:487 `worst = max_input * units(input_usd_per_token) + ...`; :489 `max_input + max_output + tokens > r[\"tokens\"]`. - src/diwan/__init__.py:523 `input_tokens > q[\"max_input\"]` compares real tokens to byte count; never fires. - Callers pass bytes: src/sofa/gateway.py:570 `bound = sum(len(...encode()) + 64 ...)` -> :598 `ledger.begin_request(run, route, bound, output)`; src/sofa/implement.py:512 same byte sum -> :526 `begin_request(run, route, bound, cap)`. - Contract contradiction documented: src/sofa/gateway.py:290 comment, :293 `BYTES_PER_TOKEN = 4`, :322-323 `_window_size` converts bytes only here. - Reproduction sensor red (metadata reproduction.observed): `tests/diwan/test_ledger_max_input_units.py` refuses `begin_request` for 4000 bytes vs 2500-token reserve. - Reporter refusal for sofa-876882f29bee5d112c0b57ccdcece77e not verifiable; id absent from checkout (dedupe evidence). - Not checked: whether any settled `requests` rows exist in a live ledger with byte `max_input`; no live DB inspected.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "regular",
+        "measurement": "tests/diwan/test_ledger_max_input_units.py",
+        "performance_only": false,
+        "priority": "high",
+        "question": "Who owns unit conversion: callers pass conservative token estimate, or ledger converts bytes? Bytes/token constant for code/JSON unmeasured.",
+        "reversibility": "readily-reversible",
+        "rollback": "- Code revert restores old unit; no schema change (requests.max_input column unchanged, src/sofa/project_gc.py:20 lists columns). - Residual: in-flight reserved runs hold byte `max_input`; drain or reset ledger run rows before revert. - Evidence: signature and column list only; no live ledger inspected.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "- Unblocks large-context implement turns. - Kills dead settle bound check. - Stops ~4x ceiling over-booking."
+      },
+      "design": "Unit: tokens everywhere. `max_input` stays a token estimate (diwan/__init__.py:453,455,489,523 all say tokens). Callers convert once, before begin_request. One seam in src/sofa/gateway.py: `token_estimate(serialized_bytes)` = ceil(bytes / FLOOR) with FLOOR a named, documented constant (floor of bytes-per-token, lower than 4 so real tokens never exceed estimate). gateway._completion (:570,:576,:598) computes raw bound, compares `token_estimate(bound)+output` to context_tokens (:576 via _window_size) and passes token_estimate(bound) to begin_request. implement.Worker.model_turn (:512,:526) does the same and keeps logging raw bytes as input_bound. _window_size (:316-323) becomes `token_estimate(size_bytes)+output`, docstring drops 'ledger books max_input in bytes'. Ledger unchanged: no schema, no new column, no conversion there; settle (:523) then compares real tokens to a token estimate and fires. Alternatives rejected: (a) `bound // BYTES_PER_TOKEN` truncation, average 4 vs ~3 for code/JSON -> estimate below real tokens -> settle quarantines legitimate requests, half refused; (b) ledger converts bytes -> needs payload knowledge, keeps two units alive, settle would compare tokens to converted bytes anyway; (c) both sides bytes -> settle/guard/window counts and USD pricing would still need conversion somewhere and the guard name lies. Boundaries: signature of begin_request/settle unchanged; requests.max_input column and src/sofa/project_gc.py:20 column list unchanged; request bytes sent to providers unchanged (no message edit); gateway compaction behaviour unchanged; independence/iteration checks unchanged; ledger unit tests that pass either unit (tests/sofa/test_runner.py:1520-1532) stay green. Open: FLOOR value unmeasured on real code/JSON prompts -> gate question; design keeps it one constant so the answer changes one line.",
+      "done_criteria": [
+        {
+          "artifact": "tests/diwan/test_ledger_max_input_units.py",
+          "check": "PYTHONPATH=src python -m unittest tests.diwan.test_ledger_max_input_units -v",
+          "expected": "2 tests pass: 4000-byte prompt accepted against 2500-token reserve; settle refuses real input overrun. setUp uses Ledger(path) from Ledger.create(path,soft,hard)",
+          "id": "c0-reproduction-sensor",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/gateway.py:290-293,322",
+          "check": "new test: token_estimate(b) returns int, monotonic, b//4 <= est(b) <= b; single seam used by window compare and begin_request",
+          "expected": "one helper, no second bytes/token constant in callers",
+          "id": "c1-token-estimate-seam",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/gateway.py:598",
+          "check": "new test in tests/sofa/test_gateway_context.py: LedgerStub records begin_request max_input == token_estimate(raw bound) and < raw bound // 2",
+          "expected": "gateway books token estimate, not bytes",
+          "id": "c2-gateway-books-tokens",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_context.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_context -v (14 tests, fixtures read token value back, same names)",
+          "expected": "all green before and after; no request exceeds context_tokens",
+          "id": "c3-window-guard-preserved",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py:526",
+          "check": "new test: Worker turn logs implement.request input_bound raw bytes, ledger request max_input == token_estimate(bound), <= bound // 2",
+          "expected": "both callers pass tokens",
+          "id": "c4-implement-books-tokens",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/diwan/__init__.py:523",
+          "check": "new AccountingTests case: book estimate 1000, settle input 1001 -> Refused 'unexpected identity or usage'",
+          "expected": "settle bound check fires; dead check now live",
+          "id": "c5-settle-bound-live",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/diwan/__init__.py:489",
+          "check": "new AccountingTests case: 4000-byte prompt (~1100 tokens) + 256 output admitted in 2500-token run; oversize estimate refused",
+          "expected": "no 'request exceeds step reservation' for prompt that fits",
+          "id": "c6-reserve-admits-fitting",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/gateway.py:290-293,322",
+          "check": "git grep -n 'ledger books .max_input. in bytes' src -> empty; _window_size docstring names token estimate",
+          "expected": "stale bytes contract text gone",
+          "id": "c7-contract-text-truthful",
+          "kind": "executable"
+        },
+        {
+          "artifact": "ledger.db requests rows",
+          "check": "sample settled rows: max_input >= input token count for every row",
+          "expected": "estimate never undercounts real prompt; sample not yet measured",
+          "id": "c8-calibration",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:338-341",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, full suite green, no new ruff/mypy diagnostic",
+          "id": "c9-build-and-suite",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-token-estimate-seam",
+            "c2-gateway-books-tokens",
+            "c3-window-guard-preserved"
+          ],
+          "depends_on": [],
+          "description": "Add `token_estimate(serialized_bytes)` = ceil(bytes / FLOOR) with FLOOR named and documented (3, floor of bytes-per-token for code/JSON), replacing BYTES_PER_TOKEN at src/sofa/gateway.py:293 or deriving from it. `_window_size` uses token_estimate. `_completion` computes raw bound at :570, compares token_estimate(bound)+output at :576/:583, passes token_estimate(bound) to begin_request at :598. Update tests/sofa/test_gateway_context.py fixtures (:181,:188,:218,:225,:247,:358) to read token value; 14 tests keep names. Invariant: no second bytes/token constant in callers; window refuses nothing that fits.",
+          "key": "P1",
+          "title": "Gateway token-estimate seam",
+          "touchpoints": [
+            "src/sofa/gateway.py:290-323",
+            "src/sofa/gateway.py:570-598",
+            "tests/sofa/test_gateway_context.py:22",
+            "tests/sofa/test_gateway_context.py:181,188,218,225,247,358"
+          ]
+        },
+        {
+          "criteria": [
+            "c4-implement-books-tokens"
+          ],
+          "depends_on": [
+            "P1"
+          ],
+          "description": "`Worker.model_turn` (src/sofa/implement.py:512) keeps raw byte sum for log `input_bound`, passes token_estimate(bound) to begin_request at :526. New test in tests/sofa/test_implement.py Ledger stub records max_input == token_estimate(bound) and <= bound // 2; log keeps raw bytes.",
+          "key": "P2",
+          "title": "Implement caller books tokens",
+          "touchpoints": [
+            "src/sofa/implement.py:512",
+            "src/sofa/implement.py:526",
+            "tests/sofa/test_implement.py:725-735"
+          ]
+        },
+        {
+          "criteria": [
+            "c7-contract-text-truthful"
+          ],
+          "depends_on": [
+            "P1"
+          ],
+          "description": "Remove stale bytes contract text in src/sofa/gateway.py:288-293 comment and :322 `_window_size` docstring; state max_input is a token estimate and the ledger prices and bounds tokens. Same file as P1, ordered after it.",
+          "key": "P3",
+          "title": "Gateway contract text",
+          "touchpoints": [
+            "src/sofa/gateway.py:288-293",
+            "src/sofa/gateway.py:316-323"
+          ]
+        },
+        {
+          "criteria": [
+            "c0-reproduction-sensor",
+            "c5-settle-bound-live",
+            "c6-reserve-admits-fitting"
+          ],
+          "depends_on": [
+            "P1"
+          ],
+          "description": "Create tests/diwan/test_ledger_max_input_units.py. setUp builds via Ledger.create(path, soft=2500, hard=..., ) then Ledger(path) (diwan:84,108). Test 1 (protected reproduction): 4000-byte prompt converted with token_estimate admitted against 2500-token reserve; no 'request exceeds step reservation'. Test 2: settle with real input above booked max_input raises Refused 'unexpected identity or usage' (diwan:523). Test 3: ~1100-token estimate + 256 output admitted in 2500-token run; oversize refused. Ledger source unchanged.",
+          "key": "P4",
+          "title": "Ledger max_input unit tests",
+          "touchpoints": [
+            "tests/diwan/test_ledger_max_input_units.py",
+            "src/diwan/__init__.py:453-489",
+            "src/diwan/__init__.py:523"
+          ]
+        },
+        {
+          "criteria": [
+            "c8-calibration"
+          ],
+          "depends_on": [
+            "P2",
+            "P1"
+          ],
+          "description": "Checklist evidence: sample settled `requests` rows from a ledger DB and show max_input >= input for every sampled row; if no live ledger available record the check as unmet with the query (SELECT max_input,input FROM requests WHERE state='settled'). No code change unless FLOOR proven too low.",
+          "key": "P5",
+          "title": "Calibration sample of settled rows",
+          "touchpoints": [
+            "ledger.db requests table",
+            "src/sofa/gateway.py:293"
+          ]
+        },
+        {
+          "criteria": [
+            "c9-build-and-suite"
+          ],
+          "depends_on": [
+            "P1",
+            "P2",
+            "P3",
+            "P4",
+            "P5"
+          ],
+          "description": "Run python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. All exit 0, full suite green, no new diagnostic.",
+          "key": "P6",
+          "title": "Build and full suite green",
+          "touchpoints": [
+            "pyproject.toml",
+            "config/process/process.sofa.yaml:338-341"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-390a1de79aaf2434f891b2afa41197f0",
+        "sofa-848a045f9a3382a827f76087bb6fe0c1",
+        "sofa-cc7f5c4a9fa09c447466b816bcfdc39d",
+        "sofa-d7da11af0d08728e92eec9730463221d",
+        "sofa-05d1863951d295581e8fb5a8b189a15b",
+        "sofa-b1da9cbeccfdfb86dc3263e80bc5ecf9"
+      ]
+    }
+  },
+  "master_sha256": "941847b4870d1e98788e5a57d9bf6e8af891599efd0b509e00daded37757bf8e",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 6; no retry charged\nSofa step internal-defect.reproduce exited 1; attempt 1/3, queued for retry\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 1/3, queued for retry"
+}

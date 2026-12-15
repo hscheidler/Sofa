@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ed25knsfycleszsf",
-  "rev": 2,
-  "status": "open",
+  "rev": 12,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-14T02:43:09Z",
-  "closed": null,
+  "updated": "2026-12-14T12:30:47Z",
+  "closed": {
+    "at": "2026-12-14T12:24:54Z",
+    "reason": "Duplicate of sofa-xeypc4c3eykcpnta: Same swallow, same component, same lines. src/sofa/promote.py:246-255 `except Exception: return None` in find_followup; src/sofa/promote.py:257-265 file_followup treats None as not-filed and calls store.create. Candidate xeypc4c3eykcpnta cites identical lines :249-253 and :268-286, identical scenario (store.list raises on unreadable/undecodable row; duplicate external_ref created), identical expected (probe failure must not read as negative). p c u x y t l 6 f n 4 k f s v o and z y a 3 c i j x k l m o s k o 7 are the same defect restated: same PR #116 review, same file, same except, same expected fail-closed/propagate outcome. One fix (narrow the except or return a distinct cannot-read sentinel, record the failure) resolves all four. Differences are only suggested remedy wording (record vs fail closed) and my added measurement.\n\nMeasured, not reported: Store.list (src/sofa/storage.py:106-109) -> Tracker.list (src/ottoman/store.py:246-267) iterates _records (src/ottoman/store.py:240-244) doing json.loads per state file, so one corrupt state file raises; Tracker.create (src/ottoman/store.py:162) writes a new file and can still succeed. list()-fails-while-create-succeeds is mechanically possible. Static reading only, not executed. No tests reference find_followup or file_followup (grep over /source/tests empty).\n\nDistinct detail my item adds to original: the store chain proof above and the follow-up check suggested by reporter (inspect store implementation) now done.\n\nSearch coverage: search_issues queries 'find_followup store.list() failure duplicate probe' (8), '\"find_followup\"' (4), 'fail closed store read dedup guard create once follow-up signature' (8), 'sofa-nculezjllgjtsh2l' (8). Window 30 days. Unknown: tracker files absent from /source (.sofa has no issues store), so items closed outside search_issues' window were not examined."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -26,8 +29,54 @@
         "signature": "540991dbca7e41a4331b60c201272d3067b6c8ba4da7bc291ea9fbb693652afa",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "duplicate_sources": {
+        "sofa-nculezjllgjtsh2l": "Independently found by the review of sofa-115d64400a5dd9e97c7e6251ea638b3c (pull request #116) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/promote.py find_followup, try/except Exception -> return None (head ~253-257; present unchanged in base f09bf8b5, visible as context in the supplied diff)\nscenario: During a re-review, file_followup probes the store while store.list() raises (unreadable or transiently failing store backend); the finding is actually already filed in that store.\nexpected: A store-read failure must be distinguishable from 'not found': the probe must not report nothing-filed on a failed read, so the caller cannot create a duplicate item for a finding that exists.\nobserved: Any exception from store.list() is swallowed and find_followup returns None; file_followup treats that as not-filed and creates a second item under the same signature \u2014 the exact duplicate the probe guard exists to prevent.\nevidence: Broad except present in supplied head source and untouched by this change (diff hunk context shows the identical try/except at base f09bf8b5). Established by static reading of the diff, not executed.\nsuggested fix: File as its own work item, not part of this PR: narrow the except in find_followup to the specific store-unavailable error class (or return a distinct cannot-read outcome) so a failed read is never treated as not-found; pin with a test that a failing store read cannot lead to a create."
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "src/sofa/promote.py:246-255 find_followup: `except Exception: return None` swallows any store.list() failure; file_followup at src/sofa/promote.py:257-265 then treats None as not-filed and calls store.create. Docstring at src/sofa/promote.py:258-261 promises idempotence on signature \u2014 contract violated on failed probe, so defect. Reporter said store implementation not supplied; I inspected it: Store.list (src/sofa/storage.py:106-109) delegates to ottoman Tracker.list (src/ottoman/store.py:246-267), which iterates _records (src/ottoman/store.py:240-244) doing json.loads per issue state file \u2014 a corrupt or unreadable state file raises while Tracker.create (src/ottoman/store.py:162) writes a new file and can still succeed. So list()-fails-while-create-succeeds is mechanically possible; static reading only, not executed. No tests reference find_followup or file_followup (grep over /source/tests returned nothing).",
+      "step_runs": [
+        "de8065f7864f4fb6819f2a0b5b7b72b5",
+        "ac1b8dcb713248eaab37ef2403c4bfb0"
+      ],
+      "last_step_run": "69617e0b9c7c4f26bb0d233d4075b7eb",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same swallow, same component, same lines. src/sofa/promote.py:246-255 `except Exception: return None` in find_followup; src/sofa/promote.py:257-265 file_followup treats None as not-filed and calls store.create. Candidate xeypc4c3eykcpnta cites identical lines :249-253 and :268-286, identical scenario (store.list raises on unreadable/undecodable row; duplicate external_ref created), identical expected (probe failure must not read as negative). p c u x y t l 6 f n 4 k f s v o and z y a 3 c i j x k l m o s k o 7 are the same defect restated: same PR #116 review, same file, same except, same expected fail-closed/propagate outcome. One fix (narrow the except or return a distinct cannot-read sentinel, record the failure) resolves all four. Differences are only suggested remedy wording (record vs fail closed) and my added measurement.\n\nMeasured, not reported: Store.list (src/sofa/storage.py:106-109) -> Tracker.list (src/ottoman/store.py:246-267) iterates _records (src/ottoman/store.py:240-244) doing json.loads per state file, so one corrupt state file raises; Tracker.create (src/ottoman/store.py:162) writes a new file and can still succeed. list()-fails-while-create-succeeds is mechanically possible. Static reading only, not executed. No tests reference find_followup or file_followup (grep over /source/tests empty).\n\nDistinct detail my item adds to original: the store chain proof above and the follow-up check suggested by reporter (inspect store implementation) now done.\n\nSearch coverage: search_issues queries 'find_followup store.list() failure duplicate probe' (8), '\"find_followup\"' (4), 'fail closed store read dedup guard create once follow-up signature' (8), 'sofa-nculezjllgjtsh2l' (8). Window 30 days. Unknown: tracker files absent from /source (.sofa has no issues store), so items closed outside search_issues' window were not examined.",
+        "compared": [
+          "sofa-2tbc2zgnxrwglqaz",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-i2vdj32sxgmb2fos",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-pwxavnpwkbmhlbfz",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-rcszqlhmfnvni3t5",
+          "sofa-rxvstx26aiyerqeg",
+          "sofa-s52zbuytpbhhafe7",
+          "sofa-uzki6545icvlhump",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xeypc4c3eykcpnta",
+          "sofa-zya3cijxklmosko7"
+        ]
+      },
+      "duplicate_of": "sofa-pcuxytl6fn4kfsvo"
     }
   },
-  "master_sha256": "3f8e459a09ae3212ae65d506a3dd146f7dd39431fe033ed08395d136205e5ae9"
+  "master_sha256": "8f4857b1e294af5c0fe015e252e4452e0bac633f1e0440a6fac22ca76c4964e0"
 }
