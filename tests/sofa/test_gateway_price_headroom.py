@@ -10,7 +10,11 @@ Written from the documented contract, not from current output:
   both the rate and the list price (x1e6 per million, compared with Decimal),
   so routing is capped but not blocked; cap above rate is only configured
   headroom and does not extend reservation coverage to the cap;
-- the blocks this change must not touch (deepseek, strata, router_settings,
+- the deepseek route's rate and cap are re-derived above the operator-confirmed
+  list price ($0.036/$0.50 per M, decision sofa-ylcpqdhbe7q5nfr2), so a
+  reservation covers the list price and the routing cap stays strictly above
+  it; cap == rate x1e6 on both sides (Decimal);
+- the blocks this change must not touch (strata, router_settings,
   litellm_settings) stay pinned to their documented values;
 - the zero-price/`:free` extra-classifier rule in project_config stays intact.
 
@@ -151,6 +155,88 @@ class StrataCommentRuleTest(unittest.TestCase):
                          "strata's rate is 0.024/0.144 per million but its cap is 0.03/0.18, so no equality claim")
 
 
+class DeepseekRoutePriceHeadroomTest(unittest.TestCase):
+    """The deepseek route, re-derived from the operator-confirmed list price.
+
+    Written from the documented contract (decision sofa-ylcpqdhbe7q5nfr2:
+    $0.036/$0.50 per million tokens), not from pre-change output. The rate and
+    cap floor pins assert the confirmed list, not the current numbers, so a
+    later confirmed re-derivation may move the values without weakening them;
+    the alias test pins the currently re-derived floats per criterion C4.
+    """
+
+    DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"
+    LIST_PROMPT = Decimal("0.036")
+    LIST_COMPLETION = Decimal("0.50")
+
+    def deepseek_row(self):
+        catalog = installed_catalog()
+        rows = [r for r in catalog["model_list"] if r["model_name"] == self.DEEPSEEK]
+        self.assertEqual(len(rows), 1, "exactly one deepseek catalog entry expected")
+        return rows[0]["litellm_params"]
+
+    def test_deepseek_route_is_present_with_provider_pins(self):
+        params = self.deepseek_row()
+        self.assertEqual(params["model"], "openrouter/deepseek/deepseek-v4.1-flash-1017")
+        provider = params["extra_body"]["provider"]
+        self.assertFalse(provider["allow_fallbacks"])
+        self.assertEqual(params["max_parallel_requests"], 8)
+
+    def test_deepseek_declared_rate_stays_at_or_above_confirmed_list_price(self):
+        params = self.deepseek_row()
+        prompt_rate = Decimal(str(params["input_cost_per_token"])) * PER_MILLION
+        completion_rate = Decimal(str(params["output_cost_per_token"])) * PER_MILLION
+        self.assertGreaterEqual(
+            prompt_rate, self.LIST_PROMPT,
+            f"deepseek prompt rate {prompt_rate}/M must stay at or above the "
+            f"operator-confirmed list price {self.LIST_PROMPT}/M (sofa-ylcpqdhbe7q5nfr2)")
+        self.assertGreaterEqual(
+            completion_rate, self.LIST_COMPLETION,
+            f"deepseek completion rate {completion_rate}/M must stay at or above the "
+            f"operator-confirmed list price {self.LIST_COMPLETION}/M (sofa-ylcpqdhbe7q5nfr2)")
+
+    def test_deepseek_cap_stays_strictly_above_confirmed_list_price(self):
+        params = self.deepseek_row()
+        cap = params["extra_body"]["provider"]["max_price"]
+        prompt_cap = Decimal(str(cap["prompt"]))
+        completion_cap = Decimal(str(cap["completion"]))
+        self.assertGreater(
+            prompt_cap, self.LIST_PROMPT,
+            f"deepseek prompt cap {prompt_cap}/M must stay strictly above the "
+            f"confirmed list price {self.LIST_PROMPT}/M")
+        self.assertGreater(
+            completion_cap, self.LIST_COMPLETION,
+            f"deepseek completion cap {completion_cap}/M must stay strictly above the "
+            f"confirmed list price {self.LIST_COMPLETION}/M")
+
+    def test_openrouter_rates_alias_returns_the_rederived_deepseek_floats(self):
+        # Executed surface, not text: the loader must return the re-derived
+        # floats for the deepseek planner route.
+        rates = project_config.openrouter_rates()
+        self.assertIn(self.DEEPSEEK, rates)
+        input_rate, output_rate = rates[self.DEEPSEEK]
+        self.assertEqual(Decimal(str(input_rate)) * PER_MILLION, Decimal("0.04"))
+        self.assertEqual(Decimal(str(output_rate)) * PER_MILLION, Decimal("0.51"))
+
+    def test_deepseek_block_comments_carry_the_confirmed_list_and_rule(self):
+        comments = block_comments(catalog_text(), self.DEEPSEEK).lower()
+        self.assertIn("x1e6", comments,
+                      "the deepseek comment must state the applied rule: declared rate x1e6 equals the routing cap")
+        self.assertIn("$0.036/$0.50", comments,
+                      "the deepseek comment must cite the operator-confirmed list price $0.036/$0.50 per M")
+        self.assertIn("sofa-ylcpqdhbe7q5nfr2", comments,
+                      "the deepseek comment must cite the confirming decision")
+        self.assertNotIn("0.045", comments, "stale unverified deepseek list price must not survive in the block")
+        self.assertNotIn("0.25", comments, "stale unverified deepseek list price must not survive in the block")
+
+    def test_module_docstring_names_the_confirmed_list_and_the_rederivation(self):
+        doc = __doc__ or ""
+        self.assertIn("$0.036/$0.50", doc,
+                      "module docstring must state the confirmed list price the deepseek pins are re-derived above")
+        self.assertNotIn("(deepseek, strata", doc,
+                         "module docstring must stop listing deepseek among the untouched blocks")
+
+
 class LedgerRateSourceTest(unittest.TestCase):
     """Ledger cost accounting reads both declared cost fields (read-only boundary)."""
 
@@ -173,29 +259,6 @@ class CatalogBoundaryGuardTest(unittest.TestCase):
     def test_untouched_blocks_stay_pinned(self):
         catalog = installed_catalog()
         rows = {r["model_name"]: r for r in catalog["model_list"]}
-        deepseek = rows["deepseek/deepseek-v4.1-flash-1017"]["litellm_params"]
-        self.assertEqual(deepseek["model"], "openrouter/deepseek/deepseek-v4.1-flash-1017")
-        self.assertEqual(deepseek["input_cost_per_token"], 5.0e-8)
-        self.assertEqual(deepseek["output_cost_per_token"], 3.0e-7)
-        self.assertEqual(deepseek["max_parallel_requests"], 8)
-        deepseek_provider = deepseek["extra_body"]["provider"]
-        self.assertFalse(deepseek_provider["allow_fallbacks"])
-        self.assertEqual(deepseek_provider["max_price"], {"prompt": 0.05, "completion": 0.30})
-        # The pair above is the status quo, not a re-derived list price: pinned so a silent edit is caught.
-        # The rule those numbers follow is pinned too, so a revert to the old claim ($0.045/$0.25 list price,
-        # "never under-covers") goes red here rather than passing as documented headroom.
-        self.assertEqual(Decimal(str(deepseek["input_cost_per_token"])) * PER_MILLION,
-                         Decimal(str(deepseek_provider["max_price"]["prompt"])),
-                         "deepseek prompt cap must equal the declared input rate x1e6")
-        self.assertEqual(Decimal(str(deepseek["output_cost_per_token"])) * PER_MILLION,
-                         Decimal(str(deepseek_provider["max_price"]["completion"])),
-                         "deepseek completion cap must equal the declared output rate x1e6")
-        comments = block_comments(catalog_text(), "deepseek/deepseek-v4.1-flash-1017").lower()
-        self.assertIn("x1e6", comments, "the deepseek comment must state the rule its numbers follow")
-        self.assertIn("not re-derived", comments,
-                      "the deepseek comment must say the list price was not re-derived by this change")
-        self.assertNotIn("$0.045", comments, "no unverified deepseek list price may stand in the block comment")
-        self.assertNotIn("never under-covers", comments, "an unverified list price may not justify the cap")
         strata = rows["strata"]["litellm_params"]
         # `strata` is now a hosted openrouter route (moved off the operator's local qwen host), so the
         # single-slot cap and the upstream request_timeout no longer apply.
