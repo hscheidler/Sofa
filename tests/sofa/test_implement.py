@@ -604,6 +604,23 @@ class StepTests(unittest.TestCase):
         self.assertIn("not on its case", text)
         self.assertNotIn("C1", text)
 
+    def test_a_stale_rejected_mutation_blocks_check_build_back_to_protection(self):
+        w = worker()
+        proofs = [
+            {"criterion": "C1", "case": "X.y", "path": "a.py", "proof": "pass", "detail": "ok"},
+            {"criterion": "C5", "case": "X.probe", "path": "src/a.py", "proof": "rejected",
+             "reason": "stale-old"},
+            {"criterion": "C6", "case": "X.pending", "path": "tests/t.py", "proof": "rejected",
+             "reason": "did-not-apply"},
+        ]
+        self.assertTrue(w.proof_needs_protection(proofs[1]))
+        self.assertFalse(w.proof_needs_protection(proofs[0]))
+        self.assertFalse(w.proof_needs_protection(proofs[2]))
+        text = w.proof_failures(proofs)
+        self.assertIn("C5", text)
+        self.assertIn("stale-old", text)
+        self.assertNotIn("C1", text)
+
     def test_verification_failures_is_explicit_and_actionable(self):
         w = worker()
         out = {"integrity": "sensors-intact",
