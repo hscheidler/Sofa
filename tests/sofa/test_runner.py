@@ -2198,6 +2198,11 @@ class TestPlanning(unittest.TestCase):
         # A bare string is not a declared order either; refuse it by name, not with a bare KeyError.
         with self.assertRaisesRegex(ValueError, "scheduling.planning_order"):
             self._steps("internal-intake.dedupe")
+        # A repeated key leaves the served position ambiguous: the position map would keep the
+        # last index silently, so refuse it and name the repeated key.
+        with self.assertRaisesRegex(ValueError, "repeats step key.*internal-intake.dedupe"):
+            self._steps(["internal-intake.dedupe", "internal-intake.separate-defects",
+                         "internal-intake.dedupe"])
 
     def test_controller_keeps_the_declared_step_order(self):
         # C3: queue maps are served in configured order; the served reversal lives in
