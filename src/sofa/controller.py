@@ -781,11 +781,14 @@ class Controller:
             del self.workers[iid]
 
     def ordered_steps(self):
-        """The first eligible step receives the slot. Command workflows keep their configured order. Chufu
-        planning pulls from "ready for implementation": the step nearest to it goes first, so one issue is
-        carried through dedupe, classification, done criteria and tasks before the next enters intake."""
-        steps = list(self.steps.items())
-        return steps[::-1] if any("queue" in spec for _, spec in steps) else steps
+        """The first eligible step receives the slot, in the configured map order.
+
+        A planning workflow's served order is decided where the map is built, by the
+        profile's `scheduling.planning_order` (src/sofa/project_planner.py ordered),
+        so nothing is inferred here: an inference would silently disagree with the
+        order the operator reads in the profile. Command workflows keep their
+        configured order for the same reason."""
+        return list(self.steps.items())
 
     def defer_model(self, model, reason):
         ledger = Ledger(ledger_path(self.repo))

@@ -1068,14 +1068,6 @@ class AccountingTests(unittest.TestCase):
             self.assertEqual(set(restarted.unavailable), {"other:free"})
             self.assertGreater(restarted.unavailable["other:free"][0] - time.monotonic(), 7000)
 
-    def test_planning_serves_the_step_nearest_ready_for_implementation_first(self):
-        from sofa.controller import Controller
-        planning = {"p.intake": dict(queue="q"), "p.dedupe": dict(queue="q"), "p.plan-tasks": dict(queue="q")}
-        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, planning).ordered_steps()],
-                         ["p.plan-tasks", "p.dedupe", "p.intake"])
-        commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
-        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()], ["first", "second"])
-
     def test_planning_steps_that_write_code_facing_output_can_read_the_source(self):
         from sofa.research import RESEARCH_STEPS
         self.assertGreaterEqual(RESEARCH_STEPS, {"separate-defects", "classify", "classify-indirect", "dedupe",
@@ -2042,6 +2034,16 @@ class TestPlanning(unittest.TestCase):
                          ["internal-intake.separate-defects", "internal-intake.dedupe"])
         with self.assertRaisesRegex(ValueError, "internal-intake.dedupe"):
             self._steps(["internal-intake.separate-defects"])
+        # Every undeclared emitted key is named in one message, so one config edit suffices.
+        with self.assertRaisesRegex(ValueError,
+                                    r"separate-defects.*dedupe|dedupe.*separate-defects"):
+            self._steps([])
+        # A present but empty list is not "no declared order": it declares nothing and must be refused.
+        with self.assertRaisesRegex(ValueError, "scheduling.planning_order"):
+            self._steps([])
+        # A bare string is not a declared order either; refuse it by name, not with a bare KeyError.
+        with self.assertRaisesRegex(ValueError, "scheduling.planning_order"):
+            self._steps("internal-intake.dedupe")
 
     def test_controller_keeps_the_declared_step_order(self):
         # C3: queue maps are served in configured order; the served reversal lives in
