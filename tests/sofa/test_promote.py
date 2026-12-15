@@ -609,6 +609,17 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(ctx["round"], mc["round"])
         self.assertEqual(ctx["conflicts"], mc["paths"])
 
+    def test_the_key_set_cases_assert_the_exact_set_not_a_weaker_read(self):
+        # c7. Meta-guard over the two key-set cases: each must still assert the exact record
+        # key set, never a weaker subset read. A case weakened to the fields it happens to
+        # check stops guarding the writer or the reader hand-off; this goes red on that.
+        import inspect
+        for name in ("test_park_rewrite_keeps_the_exact_record_key_set",
+                     "test_resolver_turn_receives_the_exact_record_key_set"):
+            src = inspect.getsource(getattr(MergeConflictTests, name))
+            self.assertIn("assertEqual(set(mc), CONFLICT_"
+                          "RECORD_KEYS)", src)
+
     def test_unresolvable_conflict_rejects_and_reschedules_current_task(self):
         # c3: an unresolvable turn rejects and reschedules the SAME task. The worktree and its branch are
         # reset to origin/main (reset --hard covers both while the tree exists; a missing tree re-creates
