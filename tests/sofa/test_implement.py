@@ -328,6 +328,28 @@ class GuardProofsCompositionTests(unittest.TestCase):
         self.assertIsNone(m["impl"].get("last_correction"))          # a clean pass schedules no rework
         self.assertIn("sofa:next-verify-done", store.calls[0]["add"])
         self.assertNotIn("sofa:next-protect-tests", store.calls[0]["add"])
+        # The other half of the filter: a proof that needs protection routes back to the protection step,
+        # never forward to verify-done. A case that only ever sees a passing proof stays green when
+        # src/sofa/implement.py:1046-1048 stops consulting the proofs, so drive the protective branch too.
+        held = FakeStore()
+        w2 = self._worker()
+        w2.store = held
+        w2.run_checks = lambda tree: {"passed": True, "checks": [
+            {"name": "unit-tests", "passed": True, "failures": []}]}
+        w2.prove_guard = lambda tree, g, unit: {"case": g["case"], "proof": "weak",
+                                                "detail": "the suite failed, but not on the guard's own case"}
+        t2 = task("check-build", ["sofa:q-ready-for-implementation", "sofa:next-check-build"])
+        m2 = t2["metadata"]["sofa"]
+        m2["impl"] = {"tree": str(self._git_tree()),
+                      "guards": [{"case": "tests.t.Guard.test_pending",
+                                  "mutation": {"path": "src/sofa/implement.py", "old": "a", "new": "b"}}]}
+        self.assertEqual(w2.advance(t2), "protect-tests")
+        self.assertEqual(m2["impl"]["guard_proofs"], [
+            {"case": "tests.t.Guard.test_pending", "proof": "weak",
+             "detail": "the suite failed, but not on the guard's own case"}])
+        self.assertEqual(m2["next_step"], "protect-tests")
+        self.assertIn("sofa:next-protect-tests", held.calls[0]["add"])
+        self.assertNotIn("sofa:next-verify-done", held.calls[0]["add"])
 
     def test_review_context_carries_the_advance_guard_proofs_in_order(self):
         # C2: the review turn must see the guard proofs advance recorded - the exact same list,
@@ -336,6 +358,10 @@ class GuardProofsCompositionTests(unittest.TestCase):
         w = Promoter(".", ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
         w.git = lambda *a, **k: "b" * 40
         t = task("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        # Promoter.review reads the item's title and description into the review context; the shared task()
+        # fixture carries neither, so the review turn would raise KeyError: 'title' before any turn ran.
+        t.update(title="Guard proofs compose into review",
+                 description="the review reads the proofs advance recorded")
         m = t["metadata"]["sofa"]
         m["assessment"] = {"change_risk": "low", "severity": "minor"}
         with tempfile.TemporaryDirectory() as tmp:
@@ -357,6 +383,7 @@ class GuardProofsCompositionTests(unittest.TestCase):
             w.finalize = lambda run, out: None
             self.assertEqual(w.review(t, m), "merge")       # accept path: no gate, no rework
         recorded = m["impl"]["guard_proofs"]
+        self.assertEqual(m["next_step"], "merge")           # accepted without rework or a gate
         self.assertEqual(len(captured), 2)                  # one turn per selected perspective
         for context in captured:
             self.assertIs(context["guard_proofs"], recorded)
@@ -372,6 +399,31 @@ class GuardProofsCompositionTests(unittest.TestCase):
         import sofa.promote as promote_module
         self.assertTrue(hasattr(W, "prove_guards"))
         self.assertTrue(hasattr(promote_module.Promoter, "review"))
+        # The proof filter is part of this surface. Pin both sides of it, so a mutation of
+        # src/sofa/implement.py:980 fails here rather than only in some neighbouring case.
+        self.assertTrue(W.proof_needs_protection({"case": "tests.t.Guard.test_a", "proof": "weak"}))
+        self.assertFalse(W.proof_needs_protection({"case": "tests.t.Guard.test_a", "proof": "pass"}))
+        self.assertFalse(W.proof_needs_protection(
+            {"case": "tests.t.Guard.test_a", "proof": "rejected", "reason": "did-not-apply"}))
+        # And drive the check-build filter itself, so a mutation that stops it consulting the proofs is a
+        # failure of this case, not a green run with a wrong route.
+        held = FakeStore()
+        w = self._worker()
+        w.store = held
+        w.run_checks = lambda tree: {"passed": True, "checks": [
+            {"name": "unit-tests", "passed": True, "failures": []}]}
+        w.prove_guard = lambda tree, g, unit: {"case": g["case"], "proof": "weak",
+                                               "detail": "the suite failed, but not on the guard's own case"}
+        t = task("check-build", ["sofa:q-ready-for-implementation", "sofa:next-check-build"])
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"tree": str(self._git_tree()),
+                     "guards": [{"case": "tests.t.Guard.test_probe",
+                                 "mutation": {"path": "src/sofa/implement.py", "old": "a", "new": "b"}}]}
+        self.assertEqual(w.advance(t), "protect-tests")
+        self.assertEqual(m["impl"]["guard_proofs"], [
+            {"case": "tests.t.Guard.test_probe", "proof": "weak",
+             "detail": "the suite failed, but not on the guard's own case"}])
+        self.assertIn("sofa:next-protect-tests", held.calls[0]["add"])
 
 
 class MutationOccursTests(unittest.TestCase):
