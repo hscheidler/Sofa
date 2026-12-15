@@ -126,6 +126,57 @@ class CitationGateTests(unittest.TestCase):
         finally:
             tree.cleanup()
 
+    # checked_output scans design, criterion texts and task texts in separate calls, so a case that
+    # leaves the other scans clean pins one scan on its own: removing that scan cannot stay invisible.
+    def test_a_criterion_artifact_is_refused_when_the_design_cites_nothing(self):
+        tree, root = _seeded_tree()
+        try:
+            with self.assertRaises(Refused) as refused:
+                planning.checked_output(
+                    {"step": "define-done", "policy": {}}, _define_done_item(),
+                    {"design": "Add the gate to checked_output.",
+                     "criteria": [_criterion("C1", "src/absent.py")]},
+                    {}, tree=str(root))
+            self.assertEqual(str(refused.exception),
+                             "cited path absent at base revision: src/absent.py")
+        finally:
+            tree.cleanup()
+
+    def test_a_design_with_no_citation_and_an_existing_artifact_is_accepted(self):
+        tree, root = _seeded_tree()
+        try:
+            design = "Add the gate to checked_output."
+            output = planning.checked_output(
+                {"step": "define-done", "policy": {}}, _define_done_item(),
+                {"design": design, "criteria": [_criterion("C1", "src/sofa/planning.py")]},
+                {}, tree=str(root))
+            self.assertEqual(output["design"], design)
+        finally:
+            tree.cleanup()
+
+    def test_a_plan_task_title_is_refused_when_its_touchpoints_are_clean(self):
+        tree, root = _seeded_tree()
+        try:
+            task = dict(_task(["src/sofa/planning.py"]), title="Wire the gate in docs/absent.md")
+            with self.assertRaises(Refused) as refused:
+                planning.checked_output(
+                    {"step": "plan-tasks", "policy": {}}, _plan_item(),
+                    {"tasks": [task]}, {}, tree=str(root))
+            self.assertEqual(str(refused.exception),
+                             "cited path absent at base revision: docs/absent.md")
+        finally:
+            tree.cleanup()
+
+    def test_a_plan_task_plan_whose_touchpoints_exist_is_accepted(self):
+        tree, root = _seeded_tree()
+        try:
+            output = planning.checked_output(
+                {"step": "plan-tasks", "policy": {}}, _plan_item(),
+                {"tasks": [_task(["src/sofa/planning.py"])]}, {}, tree=str(root))
+            self.assertEqual(output["tasks"][0]["touchpoints"], ["src/sofa/planning.py"])
+        finally:
+            tree.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()

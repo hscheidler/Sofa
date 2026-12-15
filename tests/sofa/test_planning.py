@@ -1,3 +1,4 @@
+import shutil
 import sys
 import tempfile
 import unittest
@@ -6,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from sofa.decisions import classification_report, validate_task
 from diwan import Refused
+import sofa.planning as planning_module
 from sofa.planning import assessment, checked_output, criteria, diagnostic_fallback, plan, plannable
 from sofa.profile import load_profile
 
@@ -81,17 +83,30 @@ class PlanningRules(unittest.TestCase):
         # The criterion artifact and the reproduction sensor name the same file, but a model appends a line
         # suffix or a trailing note to the artifact; the sensor check compares them as paths, so an annotated
         # artifact is not refused "missing regression sensor" for the wrong reason.
-        def review(artifact):
-            m = {"assessment": self.base, "reproduction": {"test_ref": "tests/sofa/test_x.py"}}
-            return checked_output({"step": "define-done", "policy": self.policy},
-                                  {"metadata": {"sofa": m}},
-                                  {"design": "d", "criteria": [
-                                      {"id": "C1", "kind": "executable", "check": "run it",
-                                       "expected": "green", "artifact": artifact}]}, {})
-        review("tests/sofa/test_x.py (present after the change; absent before)")
-        review("tests/sofa/test_x.py:12")
-        with self.assertRaisesRegex(Refused, "missing regression sensor"):
-            review("tests/sofa/test_other.py")
+        # The citation gate reads each cited path against the snapshot the step is given, so the fixture
+        # seeds the artifact file (and the second artifact the refusal case names) with enough lines for
+        # the :12 range the accepted case cites. Contents beyond the line count do not matter here.
+        with tempfile.TemporaryDirectory() as tree:
+            for rel in ("tests/sofa/test_x.py", "tests/sofa/test_other.py"):
+                seeded = Path(tree) / rel
+                seeded.parent.mkdir(parents=True, exist_ok=True)
+                seeded.write_text("\n" * 20, encoding="utf-8")
+
+            def review(artifact):
+                m = {"assessment": self.base, "reproduction": {"test_ref": "tests/sofa/test_x.py"}}
+                return checked_output({"step": "define-done", "policy": self.policy},
+                                      {"metadata": {"sofa": m}},
+                                      {"design": "d", "criteria": [
+                                          {"id": "C1", "kind": "executable", "check": "run it",
+                                           "expected": "green", "artifact": artifact}]}, {},
+                                      tree=tree)
+            review("tests/sofa/test_x.py (present after the change; absent before)")
+            review("tests/sofa/test_x.py:12")
+            # Inside the seeded snapshot: the refusal case cites tests/sofa/test_other.py, and the citation
+            # gate runs before the sensor check. Outside the tree that path is absent and the gate would
+            # refuse "cited path absent" instead of the missing-sensor refusal this case pins.
+            with self.assertRaisesRegex(Refused, "missing regression sensor"):
+                review("tests/sofa/test_other.py")
 
     def test_a_paraphrased_diagnostic_gap_binds_to_the_recorded_text(self):
         gap = "sofa status does not surface the model route per step"
@@ -366,3 +381,99 @@ class PlanningRules(unittest.TestCase):
             plan([{**task, "depends_on": ["A"]}], {"c1": {}})
         with self.assertRaisesRegex(Refused, "not a released"):
             validate_task(Mock(), {"issue_type": "task", "metadata": {"sofa": {"schema_version": 1}}})
+
+
+class CitationGateTests(unittest.TestCase):
+    """The citation gate on checked_output (sofa-149376b75bc2f7eb9c27fd8a39b1671c).
+
+    For the gated planning steps (define-done, plan-tasks) every citation in the answer text must
+    resolve against the base-revision snapshot handed to the step as the ``tree`` keyword; a gated step
+    with no tree fails closed with the documented message instead of passing unchecked. The seeded tree
+    holds the real src/sofa/planning.py, so the accepted case cites a line that exists there and the
+    refused cases cite the same line and an absent artifact and touchpoint.
+    """
+
+    ASSESSMENT = {"disposition": "assessed", "cost_band": "s", "change_risk": "low",
+                  "priority": "normal", "severity": "minor"}
+    FAIL_CLOSED = "citation gate needs the base-revision snapshot"
+
+    def _seeded_tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "src" / "sofa").mkdir(parents=True)
+        shutil.copy(Path(planning_module.__file__), root / "src" / "sofa" / "planning.py")
+        return root
+
+    def _empty_tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name)
+
+    @staticmethod
+    def _criterion(cid, artifact):
+        return {"id": cid, "kind": "executable", "check": "run the recorded check",
+                "expected": "the recorded expectation holds", "artifact": artifact}
+
+    def _define_done_item(self):
+        return {"id": "sofa-citation-gate",
+                "metadata": {"sofa": {"assessment": dict(self.ASSESSMENT)}}}
+
+    def _plan_item(self):
+        return {"id": "sofa-citation-gate",
+                "metadata": {"sofa": {"assessment": dict(self.ASSESSMENT),
+                                      "done_criteria": [self._criterion("C1", "planning module")]}}}
+
+    @staticmethod
+    def _task(touchpoints):
+        return {"key": "A", "title": "Wire the gate", "description": "Scan the answer text",
+                "criteria": ["C1"], "touchpoints": list(touchpoints), "depends_on": []}
+
+    def test_a_gated_step_called_without_a_tree_refuses_with_the_documented_message(self):
+        for step, item, output in (
+            ("define-done", self._define_done_item(),
+             {"design": "see src/sofa/planning.py:418",
+              "criteria": [self._criterion("C1", "planning module")]}),
+            ("plan-tasks", self._plan_item(), {"tasks": [self._task(["docs/absent.md"])]}),
+        ):
+            with self.subTest(step=step):
+                with self.assertRaises(Refused) as refused:
+                    checked_output({"step": step, "policy": {}}, item, output, {})
+                self.assertEqual(str(refused.exception), self.FAIL_CLOSED)
+
+    def test_a_design_citation_resolving_against_the_seeded_tree_is_accepted_with_text_unchanged(self):
+        root = self._seeded_tree()
+        design = "see src/sofa/planning.py:418"
+        output = checked_output({"step": "define-done", "policy": {}}, self._define_done_item(),
+                                {"design": design,
+                                 "criteria": [self._criterion("C1", "planning module")]},
+                                {}, tree=str(root))
+        self.assertEqual(output["design"], design)
+
+    def test_a_design_citing_a_path_absent_from_the_snapshot_is_refused_naming_the_path(self):
+        root = self._empty_tree()
+        with self.assertRaises(Refused) as refused:
+            checked_output({"step": "define-done", "policy": {}}, self._define_done_item(),
+                           {"design": "see src/sofa/planning.py:418",
+                            "criteria": [self._criterion("C1", "planning module")]},
+                           {}, tree=str(root))
+        self.assertEqual(str(refused.exception),
+                         "cited path absent at base revision: src/sofa/planning.py:418")
+
+    def test_a_criterion_artifact_absent_from_the_snapshot_is_refused(self):
+        root = self._seeded_tree()
+        with self.assertRaises(Refused) as refused:
+            checked_output({"step": "define-done", "policy": {}}, self._define_done_item(),
+                           {"design": "see src/sofa/planning.py:418",
+                            "criteria": [self._criterion("C1", "src/absent.py")]},
+                           {}, tree=str(root))
+        self.assertEqual(str(refused.exception),
+                         "cited path absent at base revision: src/absent.py")
+
+    def test_a_plan_task_touchpoint_absent_from_the_snapshot_is_refused(self):
+        root = self._seeded_tree()
+        with self.assertRaises(Refused) as refused:
+            checked_output({"step": "plan-tasks", "policy": {}}, self._plan_item(),
+                           {"tasks": [self._task(["docs/absent.md"])]}, {}, tree=str(root))
+        self.assertEqual(str(refused.exception),
+                         "cited path absent at base revision: docs/absent.md")

@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from .checks import _is_shell_command
+from .citations import resolve
 from .storage import StoreError
 from diwan import Refused, encode
 
@@ -428,8 +429,39 @@ def plan(values, defined):
     need(covered == defined.keys(), "plan leaves a criterion uncovered")
 
 
-def checked_output(pin, item, output, ctx):
+# The citation gate. A design that says "see src/x.py:418" and a task that names a touchpoint file
+# are claims about the base revision, and the runner holds the snapshot tree those claims are read
+# against. A refused citation must not reach a gate as if it had been checked, and a gated step with
+# no snapshot cannot be checked at all, so it fails closed instead of passing unchecked.
+GATED_STEPS = frozenset({"define-done", "plan-tasks"})
+CITATION_TREE_REQUIRED = "citation gate needs the base-revision snapshot"
+
+
+def citation_gate(tree, texts):
+    """Raise the first refusal ``citations.resolve`` returns for ``texts`` against ``tree``.
+
+    ``resolve`` never raises: it answers "" for text that resolves and, otherwise, the refusal message
+    naming the path or range the snapshot refutes, so the step refuses with the citation in hand.
+    """
+    for value in texts:
+        refusal = resolve(tree, value)
+        if refusal:
+            raise Refused(refusal)
+
+
+def _criterion_texts(defined):
+    return [part for c in defined.values() for part in (c["check"], c["expected"], c["artifact"])]
+
+
+def _task_texts(tasks):
+    # Called after plan() validated the task shape, so every key read here is present.
+    return [part for t in tasks for part in (t["title"], t["description"], *t["touchpoints"])]
+
+
+def checked_output(pin, item, output, ctx, *, tree=None):
     step, policy = pin["step"], pin["policy"]
+    if step in GATED_STEPS and not tree:
+        raise Refused(CITATION_TREE_REQUIRED)
     m = item["metadata"]["sofa"]
     if step == "dedupe":
         output["evidence"] = structured_text(output.get("evidence"), "comparison evidence")
@@ -522,6 +554,10 @@ def checked_output(pin, item, output, ctx):
         need(plannable(m["assessment"]), "unassessed work cannot define done")
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
+        # Two separate calls, one scan each: a mutant removing the design scan leaves the criterion
+        # scan (and its guard) standing, and the reverse, so neither scan hides behind the other.
+        citation_gate(tree, [output["design"]])
+        citation_gate(tree, _criterion_texts(defined))
         requires_executable_surface(output["design"], defined)
         sensor = m.get("reproduction", {}).get("test_ref")
         if sensor:
@@ -534,6 +570,7 @@ def checked_output(pin, item, output, ctx):
     elif step == "plan-tasks":
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
         plan(output.get("tasks"), criteria(m["done_criteria"]))
+        citation_gate(tree, _task_texts(output["tasks"]))
     elif step == "understand-problem":
         output["problem"] = structured_text(output.get("problem"), "problem statement")
     elif step == "scope-check":
