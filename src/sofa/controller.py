@@ -1435,6 +1435,25 @@ def start_controller(repo, env, listener, log, rollback, progress):
         return response
 
 
+def reconcile_at_launch(repo, progress):
+    """Report the startup tracker sweep, and never let it abort the launch.
+
+    Foreign writers are exposed by the recorded hashes, not prevented (issue-tracker design, foreign writes):
+    every problem reconcile() returns becomes a progress line, and the parking stays inside the tracker. A
+    raise is reported the same way. The sweep's own damage handling is not exhaustive - front matter that parses
+    to a list raises AttributeError, a memory note with malformed YAML raises yaml.YAMLError, a state file that
+    is not UTF-8 raises UnicodeDecodeError - so the whole call is guarded and a single damaged file never
+    becomes a new abort path for launch.
+    """
+    try:
+        problems = _store(repo).tracker.reconcile()
+    except Exception as exc:  # noqa: BLE001 - the startup health report must never abort the launch
+        progress(f"Reconcile: failed: {exc}")
+        return
+    for problem in problems:
+        progress(f"Reconcile: {problem}")
+
+
 def launch(repo, env, profile, step_logs, log, progress):
     import fcntl
     progress(f"Validating workflow, steps and approved bindings: {profile}")
@@ -1487,6 +1506,9 @@ def launch(repo, env, profile, step_logs, log, progress):
                     # so the keepalive in advance() covers a store created before the route; the decision record
                     # and its pending persistence check sit in sofa/project.py beside the bd init line.
                     project_store(repo, env, initialize=False, progress=progress, rollback=rollback)
+                    # The tracker sweep runs at startup, before anything snapshots the store: every foreign
+                    # edit it cannot resolve is a progress line, and parking stays inside reconcile.
+                    reconcile_at_launch(repo, progress)
                     progress("Checking for interrupted planner reservations and orphaned Store claims")
                     with redirect_stderr(output):
                         while recover_planning_attempt(repo, env, steps):
