@@ -151,6 +151,38 @@ class TestInventoryTests(unittest.TestCase):
             self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
             self.assertFalse([i for i in inventory if "FailedTest" in i])
 
+    def test_inventory_revision_stamps_the_tree_head_and_keeps_the_ids(self):
+        # C1: the collector records the revision it collected at. The stamp must equal the tree's own
+        # `git rev-parse HEAD`, a directory outside any git repo must yield the empty string without
+        # raising, and test_inventory keeps returning the case ids unchanged (a list, not a folded pair).
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tree = base / "tree"
+            (tree / "src" / "sofa").mkdir(parents=True)
+            (tree / "tests").mkdir()
+            for d in ("src/sofa", "tests"):
+                (tree / d / "__init__.py").write_text("", encoding="utf-8")
+            (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            (tree / "tests" / "test_sample.py").write_text(
+                "import unittest\nfrom sofa.util import f\n\n"
+                "class SampleTests(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 1)\n", encoding="utf-8")
+            for args in (["init", "-q", str(tree)],
+                         ["-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A"],
+                         ["-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t",
+                          "commit", "-q", "-m", "init"]):
+                subprocess.run(["git", *args], check=True, capture_output=True)
+            head = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            w = worker()
+            self.assertEqual(w.test_inventory_revision(tree), head)
+            inventory = w.test_inventory(tree)
+            self.assertIsInstance(inventory, list)
+            self.assertIn("tests.test_sample.SampleTests.test_f", inventory)
+            self.assertFalse([i for i in inventory if "FailedTest" in i])
+            (base / "plain").mkdir()
+            self.assertEqual(w.test_inventory_revision(base / "plain"), "")
+
 
 class CancelTests(unittest.TestCase):
     def test_cancel_swallows_the_ledger_pause_and_keeps_the_original_failure(self):
@@ -461,6 +493,36 @@ class MutationOccursTests(unittest.TestCase):
     def test_mutation_occurs_false_for_missing_file(self):
         from sofa.implement import mutation_occurs
         self.assertFalse(mutation_occurs(self._tree(), "src/absent.py", "x"))
+
+
+class InventoryStampSitesTests(unittest.TestCase):
+    """C6: every site that stores the test inventory also stores the revision stamp
+    from the same tree, and the verify-done context passes the stored stamp beside
+    the ids. Grep-level pairing over src/sofa/implement.py, as the criterion allows."""
+
+    def test_every_collection_site_sets_the_stamp_from_the_same_tree(self):
+        import sofa.implement
+        source = Path(sofa.implement.__file__).read_text(encoding="utf-8")
+        lines = source.splitlines()
+        sites = [i for i, line in enumerate(lines)
+                 if 'test_inventory"] = self.test_inventory(tree)' in line]
+        self.assertGreaterEqual(len(sites), 3,
+                                "expected the protect, check-build and apply_model_step collection sites")
+        for i in sites:
+            window = "\n".join(lines[i:i + 3])
+            self.assertIn('test_inventory_revision"] = self.test_inventory_revision(tree)', window,
+                          "line %d stores the inventory without the revision stamp from the same tree"
+                          % (i + 1))
+        # Existence first: a pairing check that runs only when the line is found passes vacuously when a
+        # later edit deletes the pass-through, so the guard would stop sensing the behavior it claims.
+        passes = [i for i, line in enumerate(lines)
+                  if 'ctx["test_inventory"] = impl.get("test_inventory", [])' in line]
+        self.assertEqual(len(passes), 1,
+                         "expected exactly one verify-done pass-through of the stored inventory")
+        for i in passes:
+            window = "\n".join(lines[i:i + 2])
+            self.assertIn('ctx["test_inventory_revision"] = impl.get("test_inventory_revision", "")',
+                          window, "line %d passes no stored stamp to the verify-done context" % (i + 1))
 
 
 class WorktreeRelinkTests(unittest.TestCase):
