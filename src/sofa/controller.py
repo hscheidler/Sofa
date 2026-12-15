@@ -149,6 +149,19 @@ def version(steps):
     return hashlib.sha256(json.dumps(steps).encode()).hexdigest()
 
 
+def profile_name(template):
+    """The profile a workflow template declares it runs under.
+
+    A template that declares neither `profile` nor `planner` is refused here instead of defaulting to `mvp`:
+    the silent `mvp` fallback ran a Sofa-native workflow under Chufu's concurrency limits, so a project's
+    worker count and bindings came from a profile it never selected.
+    """
+    name = template.get("profile") or template.get("planner")
+    if not name:
+        raise ValueError("workflow declares no profile or planner")
+    return name
+
+
 def concurrency_limits(repo):
     """(delivery, classifier) worker caps from the active profile. The local classifier is a slow single
     slot; it gets its own worker so a classification turn never consumes a delivery slot."""
@@ -156,7 +169,7 @@ def concurrency_limits(repo):
         from .project_config import load_workflow
         from .profile import load_profile
         _, template, _ = load_workflow(repo)
-        name = template.get("profile") or template.get("planner") or "mvp"
+        name = profile_name(template)
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
         return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
@@ -1141,7 +1154,9 @@ class Controller:
                     worker.process = subprocess.Popen([*NAMESPACE, *argv], cwd=self.repo,
                         env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
                              "SOFA_CLASSIFIER_SLOT": model if slots else "",
-                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", "")},
+                             "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", ""),
+                             "SOFA_DECLARED_PROFILE": spec.get("declared_profile", ""),
+                             "SOFA_RESOLVED_PROFILE": spec.get("resolved_profile", "")},
                         stdin=subprocess.DEVNULL, stdout=output, stderr=output, preexec_fn=die_with_controller)
                 activity("step.started", **info, pid=worker.process.pid, timeout_seconds=spec["timeout_seconds"])
             except (OSError, subprocess.SubprocessError):
