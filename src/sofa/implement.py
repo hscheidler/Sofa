@@ -71,6 +71,8 @@ OUT_QUEUE = "pull-request"
 CORRECTION_DEFAULT = 2
 # A reproduction attempt whose test the runner cannot trust gets one informed retry, then a person.
 REPRODUCE_ATTEMPTS = 2
+# A quarantine name (`<id>.broken-<stamp>`) takes a numeric suffix on collision; after this many, give up.
+QUARANTINE_SUFFIX_MAX = 99
 
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-or-v1-|gh[pousr]_)[A-Za-z0-9]{16,}")
 
@@ -671,8 +673,13 @@ class Worker:
         if tree.exists() and not self.worktree_ok(tree):
             # A `git worktree prune` run from the other namespace that also reaches this `.git` cannot resolve
             # these container-local paths, so it deletes the admin dir while leaving the directory. Re-link in
-            # place rather than recreate, so an uncommitted edit survives.
-            self.relink_worktree(tree, branch)
+            # place rather than recreate, so an uncommitted edit survives. A directory whose `.git` link is gone
+            # cannot be re-linked: quarantine it (renamed aside, never deleted) and let the create branch below
+            # rebuild the worktree, so a lost link never leaves the task permanently unclaimable.
+            try:
+                self.relink_worktree(tree, branch)
+            except Refused as exc:
+                self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
             base = self.git(self.repo, "rev-parse", "HEAD")
@@ -714,6 +721,30 @@ class Worker:
         (admin / "commondir").write_text("../..\n", encoding="utf-8")
         self.git(tree, "read-tree", "HEAD")
         return tree
+
+    def quarantine_worktree(self, tree, reason, issue):
+        """Move an unusable worktree aside so the task can be recreated, keeping every file it holds.
+
+        Rename, never delete: the directory may carry uncommitted work only the operator knows about, so the
+        failed tree survives as `<id>.broken-<stamp>` (with `-1`, `-2` ... on collision) for inspection. The
+        stale registration is then pruned so `git worktree add` can claim the path again; a prune that cannot
+        run is logged rather than swallowed, and never blocks the recovery.
+        """
+        tree = Path(tree)
+        stamp = re.sub(r"[^A-Za-z0-9_.-]", "", str(self.stamp or "quarantine")) or "quarantine"
+        target = tree.parent / (tree.name + ".broken-" + stamp)
+        n = 0
+        while target.exists() and n < QUARANTINE_SUFFIX_MAX:
+            n += 1
+            target = tree.parent / ("%s.broken-%s-%d" % (tree.name, stamp, n))
+        need(not target.exists(), "no free quarantine name for " + str(tree))
+        os.rename(tree, target)
+        try:
+            self.git(self.repo, "worktree", "prune")
+        except Refused as exc:
+            self.log("implement.worktree_prune_failed", issue=issue, error=str(exc)[:200])
+        self.log("implement.worktree_quarantined", issue=issue, path=str(target), reason=reason)
+        return target
 
     @staticmethod
     def protect_is_fresh(impl, tree_head):
