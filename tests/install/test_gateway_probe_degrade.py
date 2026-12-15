@@ -110,7 +110,7 @@ class MissingVenvStillCreates(unittest.TestCase):
             with mock.patch.object(install.venv, "EnvBuilder") as env_builder, \
                     mock.patch.object(install.subprocess, "run", return_value=probe):
                 result = install.install_gateway(prefix)
-            self.assertIs(result, prefix / "lib" / "sofa" / "venvs" / "gateway")
+            self.assertEqual(result, prefix / "lib" / "sofa" / "venvs" / "gateway")
             self.assertEqual(env_builder.call_count, 1)
             self.assertEqual(probe.call_count, 1)
 
@@ -127,7 +127,7 @@ class HealthyGatewayUnchanged(unittest.TestCase):
             with mock.patch.object(install.venv, "EnvBuilder") as env_builder, \
                     mock.patch.object(install.subprocess, "run", return_value=probe) as run:
                 result = install.install_gateway(prefix)
-            self.assertIs(result, target)
+            self.assertEqual(result, target)
             self.assertEqual(env_builder.call_count, 0)
             self.assertEqual(run.call_count, 1)
             self.assertIn("import litellm.proxy.proxy_server", run.call_args.args[0][2])
