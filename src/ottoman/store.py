@@ -96,7 +96,15 @@ def _atomic_write_bytes(path, data):
         except OSError:
             pass
         raise
-    _fsync_dir(path.parent)
+    try:
+        _fsync_dir(path.parent)
+    except OSError as exc:
+        # The rename already landed: the target holds the new bytes, only the directory entry may not be durable.
+        # A bare fsync errno carries no file name and is indistinguishable from a write that never applied, so
+        # the caller is told the bytes are in place at this path but the write is not verified durable.
+        raise OSError(exc.errno,
+                      f"applied but not verified durable: {path} holds the new bytes; "
+                      f"fsync of {path.parent} failed: {exc.strerror}") from exc
 
 
 def _atomic_write(path, text):
@@ -182,11 +190,12 @@ class Tracker:
         # was written against, and each history line names both files as written. The state is written last, so
         # its hash covers the master_sha256 it carries, and a crash between the two writes leaves a mismatch a
         # hash-comparing reader can see. reconcile() compares the recorded master hash against the bytes on disk
-        # and reports a mismatch without repairing it. Callers keep their own state dict; a copy carries the hash.
+        # and reports a mismatch without repairing it. The hash is set on the caller's own state dict, so the
+        # dict create()/update() hand back names the master bytes the state file was written against.
         master_bytes = _atomic_write(self._master_path(iid), _dump_master(front, body))
         master_sha = _sha256(master_bytes)
-        state_bytes = _atomic_write(self._state_path(iid),
-                                    json.dumps({**state, "master_sha256": master_sha}, indent=2) + "\n")
+        state["master_sha256"] = master_sha
+        state_bytes = _atomic_write(self._state_path(iid), json.dumps(state, indent=2) + "\n")
         if event:
             # **event is spread before the integrity fields, so an event key that happens to be named
             # master_sha256 or state_sha256 cannot overwrite the hashes of the bytes just written.
@@ -501,7 +510,9 @@ class Tracker:
                         problem = self._adopt(iid)
                         if problem:
                             problems.append(problem)
-                    self._park(iid, path.name)
+                    problem = self._park(iid, path.name)
+                    if problem:
+                        problems.append(problem)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
                     if self._state_path(iid).is_file():
@@ -677,8 +688,10 @@ class Tracker:
             note = f"reconcile: {name} also claims id {iid}; kept {self._master_path(iid).name}, deleted nothing"
         try:
             row = self.get(iid)
-        except IssueError:
-            # The record cannot be read whole; the surviving state half still carries the label.
+        except (IssueError, OSError, ValueError):
+            # The record cannot be read whole: a missing file, an unreadable one, or state JSON that does not
+            # parse - exactly the modes _park_state exists to absorb. Catching only IssueError would let a
+            # corrupt state abort the sweep, so the surviving half carries the label and reconcile reports.
             return self._park_state(iid, note)
         if PARK in (row.get("labels") or []) and note in (row.get("notes") or ""):
             return None  # A later launch must not stack the same note onto the record.

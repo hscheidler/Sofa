@@ -206,6 +206,17 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(json.loads(state_bytes)["master_sha256"],
                          hashlib.sha256(master).hexdigest())
 
+    def test_the_written_state_dict_and_get_expose_the_master_hash(self):
+        # The pointer the state file carries, the dict the writer held, and get() must all name the same bytes;
+        # a copy-form dump would leave the caller's dict without the hash while every file stayed correct.
+        issue = self.tracker.create(title="t", body="b")
+        front, state, body = self.tracker._read(issue["id"])
+        state["rev"] = int(state.get("rev", 1)) + 1
+        self.tracker._write(issue["id"], front, state, body, event={"event": "updated"})
+        expected = hashlib.sha256((self.tracker.issues / f"{issue['id']}.md").read_bytes()).hexdigest()
+        self.assertEqual(state["master_sha256"], expected)
+        self.assertEqual(self.tracker.get(issue["id"])["master_sha256"], expected)
+
     def test_an_event_key_cannot_overwrite_the_recorded_hashes(self):
         issue = self.tracker.create(title="t", body="b")
         front, state, body = self.tracker._read(issue["id"])
