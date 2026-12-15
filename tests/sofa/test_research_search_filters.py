@@ -205,3 +205,90 @@ class ClosedWindow(unittest.TestCase):
         self.assertEqual([r["id"] for r in fresh], ["w-recent"])
         self.assertEqual(fresh.window_seconds, 60)
         self.assertEqual(ctx["_shown"], {"w-mid", "w-recent"})
+
+
+class StoreFake:
+    """The slice of the Store the dedupe projection reads: rows(store, '--all')
+    calls list(labels=..., label_any=..., status=..., assignee=...)."""
+
+    def __init__(self, records):
+        self._records = records
+
+    def list(self, labels=(), label_any=(), status=None, assignee=None):
+        return list(self._records)
+
+
+class PoolSeam(unittest.TestCase):
+    def test_pool_rows_from_step_context_carry_exactly_the_pool_keys_and_select_like_hand_built_rows(self):
+        # C1/C5 guard: the tracker filters must select the rows the dedupe
+        # projection actually produces (step_context -> pool_row), not only
+        # hand-built dicts. With the same filters the planning-built pool
+        # yields the same ids as the hand-built case in PathFilter, every
+        # projected row carries exactly the POOL_KEYS keys with labels as a
+        # list, and pool_row projects a record onto POOL_KEYS - so a renamed,
+        # dropped or retyped pool key fails here instead of drifting between
+        # planning and the tracker search.
+        from datetime import datetime, timezone
+
+        from sofa.planning import POOL_KEYS, pool_row, step_context
+
+        def record(iid, title, description, *, path, labels=(), status="open",
+                   closed_at=None):
+            return {"id": iid, "title": title, "description": description,
+                    "labels": list(labels), "status": status,
+                    "closed_at": closed_at,
+                    "metadata": {"sofa": {"source": {"path": path}}}}
+
+        self.assertEqual(
+            set(pool_row(record("rec-1", "t", "d", path="src/sofa/runner.py",
+                                labels=["a"], status="closed",
+                                closed_at="2024-01-01T00:00:00+00:00"))),
+            set(POOL_KEYS))
+
+        item = {"id": "item-self", "title": "Tidy includes",
+                "description": "remove ranges"}
+        pin = {"step": "dedupe", "policy": {"recent_seconds": 86400},
+               "source_path": "src/sofa/planning.py"}
+
+        # Mirror of the hand-built pool in PathFilter, plus the item itself
+        # (which the projection must drop) and a labelled row.
+        mirrored = [record(f"pool-{i:02d}", "Tidy includes", "remove ranges",
+                           path="src/sofa/runner.py" if i % 2
+                           else "src/sofa/planning.py")
+                    for i in range(12)]
+        mirrored.append(record("zz-match", "Totally different wording",
+                               "unrelated body", path="src/sofa/planning.py",
+                               labels=["sofa:needs-inspection"]))
+        mirrored.append(record("item-self", "Tidy includes",
+                               "the item itself", path="src/sofa/planning.py"))
+        ctx = step_context(StoreFake(mirrored), item, pin, None)
+        self.assertNotIn("item-self", [r["id"] for r in ctx["_pool"]])
+        for projected in ctx["_pool"]:
+            self.assertEqual(set(projected), set(POOL_KEYS))
+            self.assertIsInstance(projected["labels"], list)
+        found = tracker_for(ctx)("planning", path="src/sofa/planning.py")
+        self.assertEqual([r["id"] for r in found],
+                         ["pool-00", "pool-02", "pool-04", "pool-06", "pool-08",
+                          "pool-10", "zz-match"])
+        self.assertEqual(ctx["_shown"], {r["id"] for r in found})
+        labelled = tracker_for({"_pool": ctx["_pool"], "_shown": set()})(
+            "inspections", labels=["sofa:needs-inspection"])
+        self.assertEqual([r["id"] for r in labelled], ["zz-match"])
+
+        # A closed row with a fresh stamp survives the projection window, so
+        # closed=only/exclude select it from the planning-built pool too.
+        windowed = mirrored + [record("cl-recent", "Recent closed", "body",
+                                      path="src/sofa/planning.py",
+                                      status="closed",
+                                      closed_at=datetime.now(
+                                          timezone.utc).isoformat())]
+        ctx2 = step_context(StoreFake(windowed), item, pin, None)
+        for projected in ctx2["_pool"]:
+            self.assertEqual(set(projected), set(POOL_KEYS))
+        only = tracker_for(ctx2)("closed", closed="only")
+        self.assertEqual([r["id"] for r in only], ["cl-recent"])
+        exclude = tracker_for({"_pool": ctx2["_pool"], "_shown": set()})(
+            "closed", closed="exclude")
+        self.assertEqual([r["id"] for r in exclude],
+                         ["pool-00", "pool-02", "pool-04", "pool-06",
+                          "pool-08", "pool-10", "zz-match"])
