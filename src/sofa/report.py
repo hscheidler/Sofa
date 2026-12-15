@@ -40,7 +40,7 @@ TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "u
              "unexpected tools or non-text provider output",
              "incomplete handover", "unknown protection verdict", "unknown test integrity", "missing text",
              "edit would overwrite",
-             "empty response", "non-json response",
+             "empty response", "non-json response", "your last reply",
              "stopped before completion", "project settings changed", "database is locked")
 
 
@@ -65,6 +65,7 @@ OUTCOMES = (
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
     ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
+    ("other", ("other work class",)),
     ("superseded", ("superseded", "already present", "already implemented", "already exists", "already at",
                     "already does", "already done", "obsolete", "no longer needed", "no candidate")),
     ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
@@ -92,6 +93,15 @@ def outcome(issue):
     low = reason.lower()
     if low.startswith("duplicate"):
         return "duplicate"
+    # A work_class=other item is closed because it is not code work, not because its dedupe evidence happened to
+    # contain a superseded word ("already", "no candidate"). Older closures used the dedupe evidence as the close
+    # reason; keep them in the same category unless a real terminal close reason supersedes it.
+    if low.startswith("other work class"):
+        return "other"
+    if (meta.get("work_class") == "other" and (meta.get("dedupe") or {}).get("decision") == "unique"
+            and not low.startswith(("abandoned", "not reproduced", "not reproducible", "fixed directly",
+                                    "duplicate", "superseded"))):
+        return "other"
     for name, needles in OUTCOMES:
         if any(n in low for n in needles):
             return name
@@ -296,7 +306,10 @@ def build(store, ledger_path, log_dir, project):
             claimable=claimable,
             blocked=((len(queued) - queued_in_progress - claimable)
                      if claimable is not None else None),
-            human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)),
+            # A live question, not a stale label: a repair that clears `sofa:waiting` can lag the close, so the
+            # decision state decides. Count only open waiters whose decision still reads "waiting".
+            human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
+                           and (_meta(r).get("decision") or {}).get("state") == "waiting"),
             reproduce=sum(1 for r in entries
                           if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
             failed_work=len(parked),

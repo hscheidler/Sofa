@@ -432,9 +432,15 @@ class Ledger:
                        "progress=COALESCE(?,progress) WHERE id=?",
                        (reason, failure, error_class, progress, run))
             if pending:
+                # This run's own pending request just became interrupted/unknown, resolving the uncertainty that
+                # caused the pause. Other pending requests belong to live runs still in flight and must not keep
+                # the whole factory paused until they finish (one timeout froze every peer until it timed out).
+                # A cancelled run that also still has a pending request (report set, not yet retired) keeps the
+                # pause until the controller retires it.
                 db.execute("UPDATE pool SET paused=NULL WHERE paused='unreconciled provider request' AND reset_at IS NULL "
                            "AND period=(SELECT period FROM runs WHERE id=?) "
-                           "AND NOT EXISTS(SELECT 1 FROM requests WHERE state='pending')", (run,))
+                           "AND NOT EXISTS(SELECT 1 FROM requests q JOIN runs r ON r.id=q.run "
+                           "WHERE q.state='pending' AND r.report IS NOT NULL)", (run,))
             self.event(db, "interrupted", encode(dict(run=run, reason=reason)))
 
     def correction(self, item, round_id, limit):
