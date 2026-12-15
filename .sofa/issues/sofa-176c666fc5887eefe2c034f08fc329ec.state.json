@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-176c666fc5887eefe2c034f08fc329ec",
-  "rev": 19,
+  "rev": 20,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-176c666fc5887eefe2c034f08fc329ec",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T14:26:26Z",
+  "updated": "2026-12-15T21:01:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -79,7 +80,7 @@
         "src/sofa/project.py:261-266 report caller",
         "src/sofa/dashboard.py:92-106 _ledger_data, build"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "568d54b7fed24011ba19b42d9cbb5d86",
       "approval_required": false,
       "impl": {
@@ -624,9 +625,22 @@
             "reason": "stale-old",
             "head_excerpt": "1: \"\"\"Read-only dashboard data for the Sofa project.\n2: \n3: ``build`` reads the issues once through ``store.list()`` and groups them:\n4: \n5: - queue: the ``sofa:q-<name>`` label (src/sofa/storage.py:88)\n6: - step: the ``sofa:next-<step>`` label, else ``sofa:step-pending``\n7:   (src/sofa/storage.py:94-96), else the ``sofa.next_step`` metadata key\n8: \n9: An issue is counted at most once per group. ``build`` and ``render`` never\n10: write and never mutate the store; ``render`` prints the data through the\n11: project's markdown table helper (``sofa.report._table``). ``make_server`` and\n12: ``serve`` add the two read-only HTTP routes on the loopback address only: the\n13: listener binds ``127.0.0.1`` and nothing else\n14: (docs/design/dashboard-design.md), so the dashboard cannot be reached from\n15: another machine. The routes are a snapshot page and the step transcripts\n16: under ``<state_dir>/steps``.\n17: \"\"\"\n18: \n19: from __future__ import annotations\n20: "
           }
-        ]
+        ],
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 2 reached: guard proof failed: C6 (tests.sofa.test_report_ledger_shape_surface.ReportLedgerShapeSurfaceTests.test_c6_report_build_runs_only_ledger_caller_surface, src/sofa/dashboard.py): mutation rejected (stale-old) | C7 (tests.sofa.test_report_ledger_shape_surface.ReportLedgerShapeSurfaceTests.test_c7_dashboard_build_runs_only_ledger_renders_zero_figures_no_unreadable_marker, src/sofa/dashboard.py): mutation rejected (stale-old)",
+          "resume": "protect-tests",
+          "paths": [],
+          "round": 1
+        }
       },
-      "park_reason": "Correction limit 2 reached: guard proof failed: C6 (tests.sofa.test_report_ledger_shape_surface.ReportLedgerShapeSurfaceTests.test_c6_report_build_runs_only_ledger_caller_surface, src/sofa/dashboard.py): mutation rejected (stale-old) | C7 (tests.sofa.test_report_ledger_shape_surface.ReportLedgerShapeSurfaceTests.test_c7_dashboard_build_runs_only_ledger_renders_zero_figures_no_unreadable_marker, src/sofa/dashboard.py): mutation rejected (stale-old)"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest (new test); call is the same one src/sofa/project.py:264-265 makes for 'sofa report' -> No raise; data['ledger'] has cost [], requests 0, spent_pico_usd 0; render(data) prints 'runs: done N' with no cost table. CLI binary path not executed (needs a full project store); caller surface is.\nPYTHONPATH=src python -m unittest (new test) -> Renders zero figures; 'ledger unreadable' marker not printed for a missing-table shape. dashboard.py:92-106 currently turns the OperationalError into that marker; existing marker test (:392) mocks a raising reader so it still passes.",

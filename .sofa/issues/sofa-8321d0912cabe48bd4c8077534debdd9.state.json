@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-8321d0912cabe48bd4c8077534debdd9",
-  "rev": 32,
+  "rev": 33,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-8321d0912cabe48bd4c8077534debdd9",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T15:39:09Z",
+  "updated": "2026-12-15T21:04:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -155,7 +156,7 @@
         "tests/sofa/test_reopened_reversal.py:152",
         "tests/sofa/planning_conformance.py:189"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "7b02f29cc5ec47989579e61ea9b8926f",
       "approval_required": false,
       "impl": {
@@ -1140,9 +1141,22 @@
             "fix": "Delete the dead comprehension and assert [getattr(a, 'id', None) for a in call.args] equals the seven-name list directly; keep the mutation proof's failing assertion unchanged.",
             "signature": "0a4435600b51e9629e0027fdee7bff2fe7cae10717e49fac39f269ff6ec35b95"
           }
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 2: review rejected: minor src/sofa/planning.py \u2014 project(), the added binding `reason = None` before `if not replay:` (second diff hunk), feeding _project_finish's close-on-marker branch: In this change, add one targeted case: seed step_runs with the trace (or call project() twice) with persisted metadata next_step=='closed' and issue status 'open', and assert store.close is called exactly once with 'closed by the planning pipeline' and no UnboundLocalError propagates. A mutation del | trivial tests/sofa/test_planning_dispatch_guard.py \u2014 the argument-list assertEqual in test_the_gate_decision_block_stays_in_a_module_level_helper (the `[ast.unload(a) if False else a for a in ()] or ...` first operand): Delete the dead comprehension and assert [getattr(a, 'id', None) for a in call.args] equals the seven-name list directly; keep the mutation proof's failing assertion unchanged.",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
         }
       },
-      "park_reason": "Correction limit 2: review rejected: minor src/sofa/planning.py \u2014 project(), the added binding `reason = None` before `if not replay:` (second diff hunk), feeding _project_finish's close-on-marker branch: In this change, add one targeted case: seed step_runs with the trace (or call project() twice) with persisted metadata next_step=='closed' and issue status 'open', and assert store.close is called exactly once with 'closed by the planning pipeline' and no UnboundLocalError propagates. A mutation del | trivial tests/sofa/test_planning_dispatch_guard.py \u2014 the argument-list assertEqual in test_the_gate_decision_block_stays_in_a_module_level_helper (the `[ast.unload(a) if False else a for a in ()] or ...` first operand): Delete the dead comprehension and assert [getattr(a, 'id', None) for a in call.args] equals the seven-name list directly; keep the mutation proof's failing assertion unchanged."
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_planning tests.sofa.test_duplicate_chain tests.sofa.test_planning_closed_original tests.sofa.test_reopened_reversal -> OK, 37 tests, same assertions pass unchanged\nsame unittest runs, per-criterion green -> park/gate/close/reversal outcomes byte-identical to pre-change; no assertion edited\nast/grep: column of `if question:` and `open_decision(` inside `_project_dispatch`, and no `with writer` enclosing them -> `if question:` at column <=8, call at <=12, writer scope outside helper argument-passing\ndiff property: park/gate explanation comment sits adjacent to dispatch branch in one function -> comment retained verbatim, moved with branch, no prose lost\ngrep signature + import of `project` at existing call sites -> `project(store, iid, run, actor, trace, pin, out)` signature and import path unchanged\npython -m mypy src/sofa src/ottoman src/diwan -> exit-zero, no new diagnostic\npython -m ruff check . -> exit-zero, no new diagnostic (pre-change run blocked: ruff temp-file create failed under /source/.ruff_cache)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite passed on candidate revision\nsame suite; conformance patches still resolve -> no relocated symbol breaks patch target",

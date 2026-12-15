@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-864444728b2f4b5b266cde6b66570642",
-  "rev": 27,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 28,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "2b6cdc7e2728f80509b3c755",
@@ -14,9 +14,9 @@
     "sofa:task-sofa-864444728b2f4b5b266cde6b66570642",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T20:57:48Z",
+  "updated": "2026-12-15T21:00:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,7 +72,7 @@
       "touchpoints": [
         "docs/design/process-definition.md:516-523"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "2e575463aa5c45b490b5085d84f624c1",
       "approval_required": false,
       "impl": {
@@ -260,7 +260,7 @@
           ],
           "passed": true
         },
-        "protection_head": "b7ba6a769281f836a97c1f5b1b599fa03effc3e7",
+        "protection_head": "8013febcf787a67c24adcc1024ce7fb176a4050a",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1409,52 +1409,52 @@
         ],
         "guards": [
           {
-            "criterion": "C5",
-            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
             "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_max_parallel_requests_row_keeps_gateway_source_and_enforcement",
-            "wrong_change": "row drops gateway/strata.yaml as documented-cap source, or claims controller enforcement. Breaks single-source promise, docs/design/process-definition.md:519.",
+            "criterion": "C5",
+            "evidence": "old re-based on merged head 8013febc (row :519 now carries `(fallback 1)`, which the stale preimage omitted); matches exactly once. Mutation drops `_ROW_SOURCE` and `_ROW_ENFORCEMENT` from the row; assertIn(_ROW_SOURCE, row) and assertIn(_ROW_ENFORCEMENT, row) both fail. Table shape intact (5 pipes) so only this case fails. Case green at head.",
             "mutation": {
-              "path": "docs/design/process-definition.md",
+              "new": "| `max_parallel_requests` | deployment entry in the gateway | deepseek 8, glm 8, other catalog routes 8 | enforced by the controller |",
               "old": "| `max_parallel_requests` | deployment entry in `gateway/strata.yaml` | deepseek 8, glm 8, other catalog routes 8 (fallback 1) | enforced by the gateway, not by the controller |",
-              "new": "| `max_parallel_requests` | deployment entry in the gateway | deepseek 8, glm 8, other catalog routes 8 | enforced by the controller |"
+              "path": "docs/design/process-definition.md"
             },
-            "evidence": "old re-based on merged head b7ba6a76 (row :519 now carries `(fallback 1)`, which the stale preimage omitted); matches exactly once. Mutation drops `_ROW_SOURCE` and `_ROW_ENFORCEMENT` from the row; assertIn(_ROW_SOURCE, row) and assertIn(_ROW_ENFORCEMENT, row) both fail. Table shape intact (5 pipes) so only this case fails. Case green at head."
+            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
+            "wrong_change": "row drops gateway/strata.yaml as documented-cap source, or claims controller enforcement. Breaks single-source promise, docs/design/process-definition.md:519."
           },
           {
-            "criterion": "C5",
-            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
             "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_table_keeps_four_columns",
-            "wrong_change": "doc edit rewrites knob table as prose or adds/drops a column; promised four-column shape lost.",
+            "criterion": "C5",
+            "evidence": "old matches head exactly once (table header, :513). Mutation: _table_block() lines.index(_HEADER) raises ValueError, case fails; changed row also has 3 pipes. Carries the 'Keep table columns' promise. Case green at head.",
             "mutation": {
-              "path": "docs/design/process-definition.md",
+              "new": "| Knob | Where it is read and enforced |",
               "old": "| Knob | Where it is read | Documented value | Enforced today |",
-              "new": "| Knob | Where it is read and enforced |"
+              "path": "docs/design/process-definition.md"
             },
-            "evidence": "old matches head exactly once (table header, :513). Mutation: _table_block() lines.index(_HEADER) raises ValueError, case fails; changed row also has 3 pipes. Carries the 'Keep table columns' promise. Case green at head."
+            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
+            "wrong_change": "doc edit rewrites knob table as prose or adds/drops a column; promised four-column shape lost."
           },
           {
-            "criterion": "C5",
-            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
             "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_row_documents_the_deepseek_cap_and_per_provider_row_keeps_profile_values",
-            "wrong_change": "per_provider row stops naming strata 4, or max_parallel_requests row drops deepseek 8. Profile-strata-4-below-catalog-cap-8 relation loses a pinned half.",
+            "criterion": "C5",
+            "evidence": "old matches head exactly once (row :516, inside touchpoint 516-523); test constant _PROVIDER_ROW equals head row byte for byte. Mutation makes assertIn(_PROVIDER_ROW, block) fail; row half pinned by assertIn('deepseek 8', row). Case green at head.",
             "mutation": {
-              "path": "docs/design/process-definition.md",
+              "new": "| `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: copilot 1; Chufu 1 | declared and validated only |",
               "old": "| `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |",
-              "new": "| `per_provider` | `profile.validate_profile` (`sofa/profile.py:83-94`) | Sofa: copilot 1; Chufu 1 | declared and validated only |"
+              "path": "docs/design/process-definition.md"
             },
-            "evidence": "old matches head exactly once (row :516, inside touchpoint 516-523); test constant _PROVIDER_ROW equals head row byte for byte. Mutation makes assertIn(_PROVIDER_ROW, block) fail; row half pinned by assertIn('deepseek 8', row). Case green at head."
+            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
+            "wrong_change": "per_provider row stops naming strata 4, or max_parallel_requests row drops deepseek 8. Profile-strata-4-below-catalog-cap-8 relation loses a pinned half."
           },
           {
-            "criterion": "C5",
-            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
             "case": "tests.sofa.test_concurrency_knob_doc_guard.ConcurrencyKnobTableGuard.test_prose_keeps_the_source_citations",
-            "wrong_change": "prose edit drops one of three source citations (sofa profile, gateway/strata.yaml, mvp profile) the documented-value paragraph must keep.",
+            "criterion": "C5",
+            "evidence": "old matches head exactly once (prose paragraph :521). Mutation removes the `gateway/strata.yaml:28` citation token; assertIn(_PROSE_CITATIONS[1], prose) fails. Guard pins citations only, not the corrected 'other deployments 1' wording, so it stays green through the planned correction. Case green at head.",
             "mutation": {
-              "path": "docs/design/process-definition.md",
-              "old": "Values are taken from `Project Configuration/process.sofa.yaml:400-407` (`per_project` 4, `per_queue` 4, `per_provider` strata 4 / copilot 1, `per_resource` git_host 4, `agent_pool` max 4), from `gateway/strata.yaml:28` (deepseek `max_parallel_requests` 8, other deployments 1), and from `Project Configuration/process.mvp.yaml:375-379` (Chufu: every knob 1, and `profile.validate_profile` at `sofa/profile.py:89-94` requires exactly 1 in that profile).",
-              "new": "Values are taken from `Project Configuration/process.sofa.yaml:400-407` (`per_project` 4, `per_queue` 4, `per_provider` strata 4 / copilot 1, `per_resource` git_host 4, `agent_pool` max 4), and from `Project Configuration/process.mvp.yaml:375-379` (Chufu: every knob 1, and `profile.validate_profile` at `sofa/profile.py:89-94` requires exactly 1 in that profile)."
+              "new": "from the gateway catalog (deepseek",
+              "old": "from `gateway/strata.yaml:28` (deepseek",
+              "path": "docs/design/process-definition.md"
             },
-            "evidence": "old matches head exactly once (prose paragraph :521). Mutation removes `gateway/strata.yaml:28`; assertIn(_PROSE_CITATIONS[1], prose) fails. Guard pins citations only, not the corrected 'other deployments 1' wording, so it stays green through the planned correction. Case green at head."
+            "path": "tests/sofa/test_concurrency_knob_doc_guard.py",
+            "wrong_change": "prose edit drops one of three source citations (sofa profile, gateway/strata.yaml, mvp profile) the documented-value paragraph must keep."
           }
         ],
         "implement_head": "8013febcf787a67c24adcc1024ce7fb176a4050a",

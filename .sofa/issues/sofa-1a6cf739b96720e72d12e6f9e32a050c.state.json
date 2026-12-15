@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-1a6cf739b96720e72d12e6f9e32a050c",
-  "rev": 38,
+  "rev": 39,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-1a6cf739b96720e72d12e6f9e32a050c",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T15:26:20Z",
+  "updated": "2026-12-15T21:02:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -142,7 +143,7 @@
         "tests/sofa/test_report.py:ReportTests",
         "tests/sofa/test_report.py:WasteAccountingTests (new class)"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "84379c7ee5ac4b06b1c7a1080105b5e0",
       "approval_required": false,
       "impl": {
@@ -1136,9 +1137,22 @@
             "fix": "Either (a) shrink the diff to the specified scope \u2014 keep the base `_has_runs_table` gate and the base cost query unchanged, add only the `PRAGMA table_info(runs)` probe with the filtered/unfiltered pair \u2014 so the declared `ERROR path unchanged` invariant holds and the error-path delta is zero; or (b) keep the degradation but execute it: add tests building a runs-only ledger, a requests-only ledger, and a foreign-schema variant (runs without `state`, requests without the cost columns), each asserting the promised partial return and that no exception escapes `_ledger`, and amend the change's declared invariant to state the new error contract. Do not merge with the promised failure path unexecuted.",
             "signature": "40c893482238db2033532080812c485568aeae092be469a179c60ba6b8372a60"
           }
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 3: review rejected: unknown src/sofa/report.py:_ledger (combined gate `not has_runs and not request_columns`, `runs = {}` fallback, `cost = []` fallback, and the `{'route','input','output','cost'} <= request_columns` subset check) and tests/sofa/test_report.py (absent cases): Either (a) shrink the diff to the specified scope \u2014 keep the base `_has_runs_table` gate and the base cost query unchanged, add only the `PRAGMA table_info(runs)` probe with the filtered/unfiltered pair \u2014 so the declared `ERROR path unchanged` invariant holds and the error-path delta is zero; or (b)",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
         }
       },
-      "park_reason": "Correction limit 3: review rejected: unknown src/sofa/report.py:_ledger (combined gate `not has_runs and not request_columns`, `runs = {}` fallback, `cost = []` fallback, and the `{'route','input','output','cost'} <= request_columns` subset check) and tests/sofa/test_report.py (absent cases): Either (a) shrink the diff to the specified scope \u2014 keep the base `_has_runs_table` gate and the base cost query unchanged, add only the `PRAGMA table_info(runs)` probe with the filtered/unfiltered pair \u2014 so the declared `ERROR path unchanged` invariant holds and the error-path delta is zero; or (b)"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "Run existing 15 tests at HEAD -> 15 passed, 0 failed (observed pre-change run: OK, 15 tests)\nBuild runs table with only state column; rows failed,done; call report._ledger -> runs.failed==1 and runs.done==1; no OperationalError\nruns table state+progress rows (failed,1),(failed,0),(done,1); call report._ledger -> runs.failed==1, runs.done==1; resumed run (progress=1) excluded\nruns rows (failed,0),(done,1) only; call report._ledger -> runs.failed==1 \u2014 inverted filter cannot pass\nExisting render tests stay green; STEP RUNS line reads ledger['runs'] map (src/sofa/report.py:377) -> render output unchanged in shape; done/failed keys present\nFull unfiltered suite (config/process/process.sofa.yaml:341) -> exit 0, no failures\nLint and type checks -> exit 0 each, no new diagnostic\nDiff property: only SELECT/PRAGMA reads added in _ledger -> no INSERT/UPDATE/DELETE, no schema change, no writer change in src/diwan",

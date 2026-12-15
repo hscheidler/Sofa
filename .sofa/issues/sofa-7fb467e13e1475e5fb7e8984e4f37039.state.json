@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-7fb467e13e1475e5fb7e8984e4f37039",
-  "rev": 59,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 60,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "4f3e68a92ee8606bf1de7ea8",
@@ -13,10 +13,10 @@
   "labels": [
     "sofa:task-sofa-7fb467e13e1475e5fb7e8984e4f37039",
     "sofa:deferred:validate-and-merge.adversarial-review:5",
-    "sofa:next-referee",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T20:57:19Z",
+  "updated": "2026-12-15T20:58:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -105,7 +105,7 @@
         "src/sofa/promote.py:480-491",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "referee",
+      "next_step": "implement",
       "released_by": "5c9ba8b169de4f6887a29200a39bb465",
       "approval_required": true,
       "decision": {
@@ -546,7 +546,7 @@
           }
         ],
         "implement_head": "b7da1bf79f4753282ba3cb1013bce38cb0fa1f8b",
-        "corrections": 5,
+        "corrections": 0,
         "last_correction": "check-build failed: unit-tests: FAIL: test_probe_failures_are_unknown_never_a_conflict (tests.sofa.test_promote.MergeConflictTests.test_probe_failures_are_unknown_never_a_conflict) | AssertionError: [] is not None | FAILED (failures=1)",
         "guard_proofs": [
           {
@@ -1333,12 +1333,23 @@
           "d8732ea7176f2856c8322c86a80be31a41720d99be8bb29dc30ffbbf07caebff": "conflict_cursor reads provenance fresh before the park branch and writes {**record, round}; record never mixes rounds. Pinned by test_a_parked_conflict_records_the_latest_attempts_provenance."
         },
         "referee_rounds": 1,
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 4 reached: check-build failed: unit-tests: FAIL: test_probe_failures_are_unknown_never_a_conflict (tests.sofa.test_promote.MergeConflictTests.test_probe_failures_are_unknown_never_a_conflict) | AssertionError: [] is not None | FAILED (failures=1)",
-          "resume": "implement",
-          "paths": [],
-          "round": 1
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Failure is in the newly added test, not production code. test_probe_failures_are_unknown_never_a_conflict (tests/sofa/test_promote.py, probe_git fake) never raises on the trial-merge call when failing=='remove', so the probe takes the clean-trial path and returns [] (correct per trial_merge_conflicts contract: [] = clean trial; worktree-remove failure is only logged as merge.trial_merge_cleanup_failed in finally, it does not make the trial unknown). Loop reaches iteration 3 after 'worktree' and 'fetch' passed, so assertIsNone gets [] -> AssertionError: [] is not None. Same fake-vs-expectation mismatch was already fixed for 'diff' mode in the prior round (fake comment cites 'previous round's red') but not for 'remove'. Fix is test-only; tests/sofa/test_promote.py is already a declared touchpoint, no permission change needed.",
+            "instruction": "In tests/sofa/test_promote.py test_probe_failures_are_unknown_never_a_conflict, extend the probe_git fake so failing=='remove' raises the CONFLICT Refused on the trial-merge call and the diff Refused on the unmerged-path diff call (same pattern the fake already uses for failing=='diff'), so trial_merge_conflicts returns None while the finally logs merge.trial_merge_cleanup_failed; keep src/sofa/promote.py unchanged and rerun the full unit suite.",
+            "allowed_paths": [],
+            "request": "Correction limit 4 reached: check-build failed: unit-tests: FAIL: test_probe_failures_are_unknown_never_a_conflict (tests.sofa.test_promote.MergeConflictTests.test_probe_failures_are_unknown_never_a_conflict) | AssertionError: [] is not None | FAILED (failures=1)",
+            "at": "2026-12-15T20:57:19Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Failure is in the newly added test, not production code. test_probe_failures_are_unknown_never_a_conflict (tests/sofa/test_promote.py, probe_git fake) never raises on the trial-merge call when failing=='remove', so the probe takes the clean-trial path and returns [] (correct per trial_merge_conflicts contract: [] = clean trial; worktree-remove failure is only logged as merge.trial_merge_cleanup_failed in finally, it does not make the trial unknown). Loop reaches iteration 3 after 'worktree' and 'fetch' passed, so assertIsNone gets [] -> AssertionError: [] is not None. Same fake-vs-expectation mismatch was already fixed for 'diff' mode in the prior round (fake comment cites 'previous round's red') but not for 'remove'. Fix is test-only; tests/sofa/test_promote.py is already a declared touchpoint, no permission change needed.",
+          "instruction": "In tests/sofa/test_promote.py test_probe_failures_are_unknown_never_a_conflict, extend the probe_git fake so failing=='remove' raises the CONFLICT Refused on the trial-merge call and the diff Refused on the unmerged-path diff call (same pattern the fake already uses for failing=='diff'), so trial_merge_conflicts returns None while the finally logs merge.trial_merge_cleanup_failed; keep src/sofa/promote.py unchanged and rerun the full unit suite.",
+          "decision": "retry",
+          "paths": []
         }
       },
       "park_reason": "Correction limit 4 reached: check-build failed: unit-tests: FAIL: test_probe_failures_are_unknown_never_a_conflict (tests.sofa.test_promote.MergeConflictTests.test_probe_failures_are_unknown_never_a_conflict) | AssertionError: [] is not None | FAILED (failures=1)",

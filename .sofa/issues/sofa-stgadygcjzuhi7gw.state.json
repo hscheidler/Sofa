@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-stgadygcjzuhi7gw",
-  "rev": 23,
+  "rev": 27,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f437a611570a0b6ae956eabe",
-    "expires": 1797371900.6596181
+    "token": "eacc7c3caa968047d35e1be3",
+    "expires": 1797372442.1718814
   },
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:3",
     "sofa:step-pending",
     "sofa:q-internal-enhancements",
-    "sofa:next-scope-check"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-15T20:58:20Z",
+  "updated": "2026-12-15T21:07:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -46,9 +46,11 @@
         "b65363f0b51a451eb4b0e763119d2d3d",
         "72ffb1a3b5e24db0b9aeaad561ec886a",
         "5006f6b69ea84993895a2069cb51c332",
-        "394fccc0135943ba8a66f7fcc16befeb"
+        "394fccc0135943ba8a66f7fcc16befeb",
+        "e49584df782546d1be5f9a4e24a2449a",
+        "690afc92850341128fa378e1c843d546"
       ],
-      "last_step_run": "d32d09caffb44df7b582da7a8a268b3c",
+      "last_step_run": "49f78aa4571e4c3ba99d68314260b8cb",
       "process_version": "d82357fd58412dbeb895ba172b4f649b8bc0b3fc99b7d9a5181c2769140865ad",
       "decision": {
         "id": "sofa-ikvbpjhdf4foxty5",
@@ -63,7 +65,7 @@
         "answer": "Yes, add an explicit no-suite-count rule to define-done step 6 (config/skills/process/define-done/SKILL.md and the CONTRACTS define-done wording as needed): expected prose must state the pass condition (exit 0, unfiltered suite, zero failures, no new diagnostic) and must not pin an absolute suite count. Implement this as the process documentation follow-up.",
         "at": "2026-12-15T19:32:41.156150+00:00"
       },
-      "next_step": "scope-check",
+      "next_step": "classify",
       "decisions": [
         {
           "id": "sofa-ikvbpjhdf4foxty5",
@@ -262,7 +264,12 @@
           "sofa-zx72oqbvfux2oeii"
         ]
       },
-      "problem": "Done-criterion expected prose can encode revision-varying absolute numbers (suite counts), so prose drifts stale and a correct pass reads as a fail."
+      "problem": "Done-criterion expected prose can encode revision-varying absolute numbers (suite counts), so prose drifts stale and a correct pass reads as a fail.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "In scope. Project owns its process docs. Item amends define-done authoring guidance: expected prose must state pass condition, never pin absolute suite count. Operator decision sofa-ikvbpjhdf4foxty5 approved it as process documentation follow-up. Edit target is this repo's skill file. No other product involved."
+      },
+      "design": "Chosen approach: amend define-done authoring guidance, not the stale criterion strings.\n\nParts and interfaces:\n1. config/skills/process/define-done/SKILL.md step 6 (config/skills/process/define-done/SKILL.md:79-85). Add 3-4 sentences to the build rule paragraph, after 'Record the exact commands and what they enable' (:84-85). Wording: `expected` states the pass condition, not a measurement: exit 0, the full unfiltered suite, zero failures, no new compiler/analyzer/sanitizer diagnostic. Never pin an absolute suite count (e.g. 'Ran 782 tests'): the count drifts with every added test and makes a correct pass read as a fail. The runner records the counts itself.\n2. src/sofa/planning.py:58 CONTRACTS['define-done']. Append one clause: 'expected states the pass condition (exit 0, full unfiltered suite, zero failures, no new diagnostic) and never an absolute suite count.' No schema change: criteria() at src/sofa/planning.py:355-363 still requires nonempty `expected` text only.\n3. Guard test in tests/sofa/test_process_guidance_guards.py, beside :17-27: normalise SKILL.md and assert the no-suite-count sentences are present. Pins guidance so a later refactor cannot drop it.\n\nData flow: model reads SKILL.md + CONTRACTS at define-done; writes criteria[].expected; verifier compares run output to expected. Fix removes the only place a drifting number can be authored.\n\nRequirement reconciliation:\n- 'drop hardcoded suite counts from expected prose' \u2014 corrected. Existing criterion strings (e.g. c5 of sofa-647d6d2ce1969749a38dec4924c8d832) live outside this checkout and are already filed per-task (sofa-bhouflyewhnttwiy, sofa-yh7z2763rbzamj6f, sofa-rbtx5dz4ab3yedxh, sofa-g6jxynblz6inobsk). This item prevents recurrence; editing one string fixes one task. Operator answer sofa-ikvbpjhdf4foxty5 confirms authoring-rule scope.\n- 'and the CONTRACTS define-done wording as needed' \u2014 met, minimal: one appended clause in src/sofa/planning.py:58. No separate CONTRACTS file exists (grep -rli contract under config/ finds only skills and process files), so the dict is the contract.\n- 'keep exit-0/unfiltered/zero-failure/no-new-diagnostic wording' \u2014 met verbatim; that wording already exists at config/skills/process/define-done/SKILL.md:80-84 and config/process/process.sofa.yaml:341 (`expect: full-unfiltered-suite-passed`, count-free by design).\n\nAlternatives rejected:\n- Edit the offending criterion strings only. Rejected: they are generated per task, live outside the repo, and the guidance would re-emit counts on the next item.\n- Runtime rejection of digits in `expected` in src/sofa/planning.py:355-363. Rejected: a regex cannot separate a suite count from a legitimate domain number ('returns 3 values'), would refuse valid criteria, and turns guidance into a hard gate; also a wire-behaviour change for all producers.\n- Rely on verifier baseline cross-check (what happened here). Rejected: the verifier spent a round adjudicating a false mismatch; a correct pass still reads as a fail to the next reader.\n\nTrade-offs accepted: guidance is only as good as the model's compliance; a determined model can still write a count. Mitigation is the guard test plus the existing verify step, not a parser. Prompt grows ~40 tokens.\n\nSecurity: no external surface, no new input, no credential, no network. Text added is static repo content; model-authored `expected` already flows through criteria() validation (src/sofa/planning.py:355-363) and is never executed \u2014 run_criteria runs only `check` strings (src/sofa/checks.py:200-212), so no injection path is created. Checked as a property, not assumed absent.\n\nPerformance/resource budget: zero runtime cost; SKILL.md +4 lines; suite unchanged in shape. Failure mode at boundary: none \u2014 worst case guidance is ignored, which is today's state.\n\nUser surface: readers are the define-done model and a human reviewer. States: happy (rule read, count-free prose emitted), empty (no suite criterion \u2014 rule not triggered), error (model ignores rule; verifier catches by baseline compare). Comparator: existing count-free precedent config/process/process.sofa.yaml:341, and the step's own build-rule prose :80-84.\n\nBoundaries: no criterion schema change (src/sofa/planning.py:355-363 untouched); existing guard tests tests/sofa/test_process_guidance_guards.py:17-27 must stay green; CONTRACTS['scope-check'] pinned by tests/sofa/test_runner.py:1735 untouched; config/process/process.sofa.yaml:341 untouched.\n\nAssumptions: (explicit) CONTRACTS text reaches the model prompt \u2014 inferred from test_runner.py:1735 style pins, not executed; if not injected, clause is inert but harmless. (explicit) Guard test file is in the protected set so implementation cannot weaken it. (implicit, from code) `expected` is prose compared by a human/model, not machine-parsed \u2014 src/sofa/checks.py:200-245 records output and never reads `expected`; if a future step starts parsing `expected`, count-free wording stays valid but the rule's value changes.\n\nRisk: low (two files plus one guard test, no API or behaviour change, local rollback). Cost band: s."
     }
   },
   "master_sha256": "efb412ed40e2fa0286c02bf1ab70b2d62d61a2f2df41b9c616ab14a8b9f16121",

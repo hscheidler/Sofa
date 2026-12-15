@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-27536c6b9bd4e9aac83395775b0a582e",
-  "rev": 51,
-  "status": "open",
-  "assignee": null,
+  "rev": 54,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "2da253cf590099d59f274f76",
-    "expires": 1797369546.8314288
+    "token": "83f149c476097ce6635bce92",
+    "expires": 1797372505.5216446
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.verify-quality:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-15T20:21:23Z",
+  "updated": "2026-12-15T21:08:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -109,7 +109,7 @@
         "tests/sofa/test_route_protection.py:19-32",
         "config/process/process.sofa.yaml:323-327"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "2689ec5d18cd43a7a153ced097cab011",
       "approval_required": true,
       "decision": {
@@ -144,7 +144,7 @@
       "impl": {
         "base": "b1e1cb0ff7f1232a95da9762204c0095c93f5fc7",
         "branch": "sofa/task-sofa-27536c6b9bd4e9aac83395775b0a582e",
-        "head": "b1e1cb0ff7f1232a95da9762204c0095c93f5fc7",
+        "head": "498aa30628c451248b62101f43628155660c0932",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -655,7 +655,7 @@
             "evidence": "Green on base by construction: project_store only constructs the tracker and calls health(), so a seeded orphan master (issues/sofa-orphan.md, no state file, no history) stays alone in .sofa/issues across project_store(initialize=True). Under the mutation reconcile adopts the orphan and creates sofa-orphan.state.json, the directory listing changes, and the listing assertion fails. Existing route-protection cases cannot catch this wrong change (a healthy-store reconcile is invisible to them), so this boundary was unprotected. Preimage matches head text exactly once; not executed here (no shell); the runner's prove step applies and reverts it."
           }
         ],
-        "implement_head": "e086d75a4d8267764e0b1944413defbb9c7fbb36",
+        "implement_head": "498aa30628c451248b62101f43628155660c0932",
         "guard_proofs": [
           {
             "criterion": "C8",
@@ -1799,10 +1799,11 @@
           }
         },
         "review_responses": {
-          "372f0779f78de3db927bbca57bac5eada7b4cecbea36c7695c0488aa264963c2": "Kept mkdir, now pinned: tests/sofa/test_launch_reconcile.py test_launch_creates_the_state_directory_before_the_lock drives launch on a repo with no state directory and asserts the directory exists and the run reaches the configured 'sofa init' refusal, not FileNotFoundError.",
-          "6d09b2bd0a6af6938b9dbb6f57bd45be793ceb4a5265ae5cf439d3b74e9c968b": "Reconcile loop wrapped in try/except (StoreError, OSError): raise becomes progress('Reconcile: failed: \u2026') and launch continues; comment and code now agree.",
-          "7cf54ba06806316b06abeee0dcbe8b3262f0c1e248b846a2833ca669c3886d06": "Same guard plus a launch-level case: Tracker.reconcile patched to raise StoreError; launch completes with pid 4242 and a 'Reconcile: failed:' progress line.",
-          "d3e8f237ec1f9fb4144e91016c337d9cefca2df246b5506a0eec0f934d70c342": "mkdir behaviour now executed by the new no-state-directory case: directory created, configured check reported, assertion on the post-crash directory state."
+          "372f0779f78de3db927bbca57bac5eada7b4cecbea36c7695c0488aa264963c2": "mkdir not added; launch preamble untouched (src/sofa/controller.py launch); unscoped behavior removed, not justified.",
+          "6d09b2bd0a6af6938b9dbb6f57bd45be793ceb4a5265ae5cf439d3b74e9c968b": "reconcile wrapped in try/except in reconcile_at_launch; a raise becomes 'Reconcile: failed:' and launch continues; pinned by tests/sofa/test_launch_reconcile.py damaged-state case.",
+          "7cf54ba06806316b06abeee0dcbe8b3262f0c1e248b846a2833ca669c3886d06": "duplicate of the unguarded-loop finding: guard added at the call seam (controller.reconcile_at_launch), launch-level conflict case asserts completion.",
+          "d3e8f237ec1f9fb4144e91016c337d9cefca2df246b5506a0eec0f934d70c342": "same finding, same cause: no config.mkdir line exists in this change; no unexecuted branch shipped.",
+          "e6b90d3c91065162a3189396b2d26d545bb956950c09135579b01482b515de74": "catch widened to (StoreError, OSError, ValueError), covering UnicodeDecodeError; master invalid-UTF-8 is already converted by Tracker.reconcile into a reported problem (src/ottoman/store.py reconcile catches ValueError), pinned by that case; the residual raising damage class is pinned by the invalid-UTF-8 state-file case."
         },
         "referee_rounds": 1,
         "referee_request": {
@@ -1824,13 +1825,7 @@
             "request": "Correction limit 4: review rejected: minor src/sofa/controller.py, launch(), hunk @@ -1393: `except (StoreError, OSError) as exc:` guarding `_store(repo).tracker.reconcile()`: Close the gap one of two ways and pin it: (a) in the head test file, seed a master that is damaged at the content layer (e.g. invalid UTF-8 bytes or structurally broken frontmatter) rather than patching reconcile to raise StoreError, run launch, and assert the 'Reconcile: failed:' line plus completi",
             "at": "2026-12-15T20:19:06Z"
           }
-        ],
-        "referee_directive": {
-          "root_cause": "Loop died on review finding e6b90d3c (minor, confirmed-in-code). src/sofa/controller.py:1393 catches only (StoreError, OSError). Invalid-UTF-8 master raises UnicodeDecodeError-family. Tuple misses it; launch aborts. Breaks never-aborts promise and inline comment. Test mocks StoreError only; content-damage class unpinned. Prior attempts patched the mock, not the cause. Fix confined to existing touchpoints: widen catch at src/sofa/controller.py, seed real damage in tests/sofa/test_launch_reconcile.py.",
-          "instruction": "In tests/sofa/test_launch_reconcile.py, seed a master containing invalid UTF-8 bytes and drive launch to assert a 'Reconcile: failed:' progress line plus completion, and if that exception escapes the current `except (StoreError, OSError)` guard at src/sofa/controller.py:1393, widen that catch (add UnicodeDecodeError/ValueError or make the step best-effort with a comment saying so) so the code matches the never-aborts comment.",
-          "decision": "retry",
-          "paths": []
-        }
+        ]
       },
       "park_reason": "Correction limit 4: review rejected: minor src/sofa/controller.py, launch(), hunk @@ -1393: `except (StoreError, OSError) as exc:` guarding `_store(repo).tracker.reconcile()`: Close the gap one of two ways and pin it: (a) in the head test file, seed a master that is damaged at the content layer (e.g. invalid UTF-8 bytes or structurally broken frontmatter) rather than patching reconcile to raise StoreError, run launch, and assert the 'Reconcile: failed:' line plus completi",
       "remediation": {
