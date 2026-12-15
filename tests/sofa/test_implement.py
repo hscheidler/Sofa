@@ -364,6 +364,175 @@ class WorktreeRelinkTests(unittest.TestCase):
             (tree / "f.txt").write_text("changed\n", encoding="utf-8")
             self.assertIn("f.txt", w.git(tree, "status", "--porcelain"))
 
+    def test_prove_guards_resumes_after_carried_proof(self):
+        # An interrupted pass keeps every proof put before it: the retry skips the already carried
+        # case and re-proves at most the guard that was in flight (loss <= one guard).
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.git = lambda tree, *args: "c" * 40   # same head across the interrupted pass and its retry
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two", "tests.t.Guard.test_three"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            if g["case"].endswith("test_two") and len(calls) == 2:
+                raise InterruptedError("operator interruption mid-pass")
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        with self.assertRaises(InterruptedError):
+            w.prove_guards(".", m)
+        self.assertEqual(calls, ["tests.t.Guard.test_one", "tests.t.Guard.test_two"])
+        out = w.prove_guards(".", m)
+        # the carried proof for test_one is reused, not re-proved; test_two and test_three are proved
+        self.assertEqual(calls, ["tests.t.Guard.test_one", "tests.t.Guard.test_two",
+                                 "tests.t.Guard.test_two", "tests.t.Guard.test_three"])
+        self.assertEqual([p["case"] for p in out], cases)
+        self.assertEqual(calls.count("tests.t.Guard.test_two"), 2)   # loss bounded by one guard
+
+    def test_guard_proofs_keyed_by_head(self):
+        # The proof carry is keyed by the tree HEAD: same head carries the proofs, a new head
+        # discards them so every guard is proved again against the code it must fail.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        head = {"value": "a" * 40}
+        w.git = lambda tree, *args: head["value"]
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two", "tests.t.Guard.test_three"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        w.prove_guards(".", m)                    # head a: proves all three
+        self.assertEqual(calls, cases)
+        w.prove_guards(".", m)                    # same head: proofs carried, nothing re-proved
+        self.assertEqual(calls, cases)
+        head["value"] = "b" * 40
+        moved = w.prove_guards(".", m)            # new HEAD discards the carried proofs
+        self.assertEqual(calls, cases + cases)    # every guard re-proved
+        self.assertEqual([p["case"] for p in moved], cases)
+        m["impl"]["guards"][0]["mutation"] = {"path": "p.py", "old": "a", "new": "b"}
+        w.prove_guards(".", m)              # a re-declared guard at the same head re-proves every guard
+        self.assertEqual(calls, cases + cases + cases)
+
+    def test_a_failed_proof_is_not_carried_so_the_next_pass_re_proves_it(self):
+        # Only a pass may be replayed: a fail proof is not evidence for the current inputs, so a transient
+        # failure (a timeout under the mutation run) is re-proved on the retry instead of being latched.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.git = lambda tree, *args: "c" * 40
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls, state = [], {"test_two": "fail"}
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            verdict = state.get(g["case"].split(".")[-1], "pass")
+            return {"case": g["case"], "proof": verdict, "detail": "the guard stayed green under the mutation"}
+        w.prove_guard = fake
+        self.assertEqual([p["proof"] for p in w.prove_guards(".", m)], ["pass", "fail"])
+        state["test_two"] = "pass"                 # the test is repaired, or the transient goes away
+        out = w.prove_guards(".", m)               # same head: only the failed guard is proved again
+        self.assertEqual(calls, cases + ["tests.t.Guard.test_two"])
+        self.assertEqual([p["proof"] for p in out], ["pass", "pass"])
+
+    def test_a_re_declared_mutation_or_command_at_the_same_head_discards_the_carry(self):
+        # The key covers what the proof was made against, not only the tree HEAD: a re-declared mutation or a
+        # changed check command re-proves every guard instead of replaying a proof of other inputs.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.git = lambda tree, *args: "c" * 40
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_one",
+                                  "mutation": {"path": "p.py", "old": "a", "new": "b"}}]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append((g["case"], (g.get("mutation") or {}).get("old")))
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        w.prove_guards(".", m)
+        w.prove_guards(".", m)                     # unchanged declaration and head: carried, nothing re-proved
+        self.assertEqual([c[1] for c in calls], ["a"])
+        m["impl"]["guards"][0]["mutation"] = {"path": "p.py", "old": "a2", "new": "b"}
+        out = w.prove_guards(".", m)               # the proof of the old mutation proves nothing here
+        self.assertEqual([c[1] for c in calls], ["a", "a2"])
+        self.assertEqual([p["case"] for p in out], ["tests.t.Guard.test_one"])
+        w.p["project_checks"]["sofa"]["commands"] = [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "y"}]
+        w.prove_guards(".", m)                     # a changed check command re-proves too
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[-1], ("tests.t.Guard.test_one", "a2"))
+
+
+class QuarantineTests(unittest.TestCase):
+    """A worktree whose git link itself is gone cannot be re-linked: ensure_worktree must quarantine it
+    (renamed aside, never deleted, so untracked work survives for inspection) and recreate the task tree,
+    instead of refusing and leaving the task permanently unclaimable."""
+
+    def _g(self, *args, cwd):
+        subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True)
+
+    def _repo_with_worktree(self, tmp):
+        repo, state = Path(tmp) / "repo", Path(tmp) / "state"
+        repo.mkdir()
+        self._g("init", "-q", "-b", "main", cwd=repo)
+        (repo / "f.txt").write_text("hi\n", encoding="utf-8")
+        self._g("add", "-A", cwd=repo)
+        self._g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init", cwd=repo)
+        tree = state / "work" / "sofa-1"
+        self._g("worktree", "add", "-q", "-b", "sofa/task-sofa-1", str(tree), cwd=repo)
+        return repo, state, tree
+
+    def test_an_untracked_file_survives_a_quarantined_worktree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, state, tree = self._repo_with_worktree(tmp)
+            w = worker()
+            w.repo, w.state = repo, state
+            task = {"id": "sofa-1", "metadata": {"sofa": {}}}
+            m = task["metadata"]["sofa"]
+            m["impl"] = {"tree": str(tree)}
+            (tree / "keep.txt").write_text("precious\n", encoding="utf-8")
+            (tree / ".git").unlink()          # the link itself is gone: relink is impossible
+            self.assertFalse(w.worktree_ok(tree))
+            events = []
+            w.log = lambda event, **fields: events.append((event, fields))
+            w.ensure_worktree(task, m)         # must quarantine, not raise and not delete
+            self.assertTrue(w.worktree_ok(tree))       # the task tree was rebuilt and is usable
+            self.assertEqual(w.tree_of(m), tree)
+            quarantined = state / "work" / "sofa-1.broken-stamp"
+            self.assertTrue(quarantined.is_dir())       # moved aside, never deleted
+            self.assertEqual((quarantined / "keep.txt").read_text(encoding="utf-8"), "precious\n")
+            # The recovery is recorded with the issue, the quarantine path and the reason: the rename alone is
+            # the operator's only trace of a lost worktree, so a silent recovery is not a recovery.
+            self.assertEqual([event for event, _ in events], ["implement.worktree_quarantined"])
+            fields = events[0][1]
+            self.assertEqual(fields["issue"], "sofa-1")
+            self.assertEqual(fields["path"], str(quarantined))
+            self.assertIn("no git link", fields["reason"])
+
+    def test_a_broken_worktree_is_made_usable_without_a_second_refusal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, state, tree = self._repo_with_worktree(tmp)
+            w = worker()
+            w.repo, w.state = repo, state
+            task = {"id": "sofa-1", "metadata": {"sofa": {}}}
+            m = task["metadata"]["sofa"]
+            (tree / ".git").unlink()          # the link itself is gone: relink is impossible
+            w.ensure_worktree(task, m)
+            self.assertTrue(w.worktree_ok(tree))
+            w.ensure_worktree(task, m)         # a second pass must not refuse the now-usable tree
+            self.assertTrue(w.worktree_ok(tree))
+            self.assertEqual(w.tree_of(m), tree)
+            self.assertEqual(w.git(tree, "rev-parse", "--abbrev-ref", "HEAD"), "sofa/task-sofa-1")
+            broken = sorted(p.name for p in (state / "work").iterdir() if ".broken-" in p.name)
+            self.assertEqual(broken, ["sofa-1.broken-stamp"])   # one quarantine, never a second
+
 
 class StepTests(unittest.TestCase):
     def test_verdict_of_folds_model_spellings(self):
