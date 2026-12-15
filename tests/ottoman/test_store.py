@@ -534,6 +534,27 @@ class TrackerTests(unittest.TestCase):
         self.assertTrue(any(missing["id"] in problem for problem in problems), problems)
         self.assertEqual(broken.read_text(encoding="utf-8"), broken_text)
 
+    def test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping(self):
+        # front.get below assumes a mapping: a YAML flow sequence that is valid YAML parses successfully and
+        # binds a list, a bare scalar binds an int, and neither is the AttributeError-abort this guard exists
+        # to prevent. '---\n---\n' is no use here: _split_master's `or {}` already turns empty front matter
+        # into {}, so the list and the scalar are the two shapes that actually reach the isinstance branch.
+        listed = self.tracker.issues / "sofa-listed.md"
+        listed_text = "---\n- a\n- b\n---\n\nbody\n"
+        listed.write_text(listed_text, encoding="utf-8")
+        scalar = self.tracker.issues / "sofa-scalar.md"
+        scalar_text = "---\n42\n---\n\nbody\n"
+        scalar.write_text(scalar_text, encoding="utf-8")
+        missing = self.tracker.create(title="missing-state")
+        (self.tracker.issues / f"{missing['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertTrue(all(isinstance(row, str) for row in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-listed.md" in problem for problem in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-scalar.md" in problem for problem in problems), problems)
+        self.assertTrue(any(missing["id"] in problem for problem in problems), problems)
+        self.assertEqual(listed.read_text(encoding="utf-8"), listed_text)
+        self.assertEqual(scalar.read_text(encoding="utf-8"), scalar_text)
+
     def test_reconcile_scope_leaves_the_other_state_readers_untouched(self):
         # C6: the unreadable-master guard is confined to the reconcile loop head. The other
         # readers of the state half - the _read reader, the _records reader and reconcile's

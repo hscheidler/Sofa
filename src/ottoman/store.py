@@ -489,6 +489,11 @@ class Tracker:
             except (ValueError, OSError, yaml.YAMLError):
                 problems.append(f"unreadable master: {path.name}")
                 continue
+            if not isinstance(front, dict):
+                # Front matter that parses to a scalar or a list carries no id to read: front.get below
+                # would raise AttributeError and abort the sweep, the failure this guard exists to prevent.
+                problems.append(f"unreadable master: {path.name}")
+                continue
             iid = front.get("id")
             if not iid or str(iid) != Path(str(iid)).name:
                 # An id that is not a file stem would build a path outside issues/: name it, touch nothing.
