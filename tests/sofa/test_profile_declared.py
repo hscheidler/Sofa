@@ -7,12 +7,15 @@ step may not edit this file (protected set).
 """
 
 import json
+import os
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import DEFAULT, patch
 
-from diwan import encode
+from diwan import Refused, encode
+from sofa.implement import plan as implement_plan
 from sofa.profile import digest, profile_name
 from sofa.project_config import ledger_path, state_dir
 from sofa.project_planner import bindings
@@ -34,6 +37,61 @@ class ProfileNameDeclaredTest(unittest.TestCase):
         with self.assertRaises(ValueError) as raised:
             profile_name({"profile": ""})
         self.assertIn("profile", str(raised.exception))
+
+
+class DeclaredProfileGateTest(unittest.TestCase):
+    """dc-5/dc-6: plan() refuses a SOFA_DECLARED_PROFILE that does not match the
+    workflow's declared profile, naming both, before any model turn or store use.
+    The guard cases run against implement.plan with the workflow source patched,
+    and with SOFA_ISSUE_ID deliberately unset so any late refusal surfaces as
+    the pinned KeyError instead of passing.
+    """
+
+    def _gate_env(self, repo, declared_value):
+        env = {
+            "SOFA_PROJECT_ROOT": str(repo),
+            "SOFA_STEP": "implement.protect-tests",
+            "SOFA_CONFIG_PIN": "mismatched-pin",
+        }
+        if declared_value is not None:
+            env["SOFA_DECLARED_PROFILE"] = declared_value
+        return env
+
+    @patch.dict(os.environ, {}, clear=False)
+    def test_plan_refuses_mismatched_declared_profile_naming_both(self):
+        repo, cfg, template = self._fixture()
+        env = self._gate_env(repo, "sofa")
+        with patch.multiple("sofa.implement", load_workflow=DEFAULT,
+                            serving=DEFAULT, Worker=DEFAULT) as patched:
+            patched["load_workflow"].return_value = (cfg, template, None)
+            patched["serving"].side_effect = AssertionError("serving opened before the declared-profile refusal")
+            patched["Worker"].side_effect = AssertionError("model work began before the declared-profile refusal")
+            with patch.dict(os.environ, env, clear=False):
+                with self.assertRaises(Refused) as raised:
+                    implement_plan(repo, state_dir(repo), lambda *a, **k: None,
+                                   state_dir(repo) / "step.log", "implement", "protect-tests")
+        message = str(raised.exception)
+        self.assertIn("sofa", message)
+        self.assertIn("mvp", message)
+
+    @patch.dict(os.environ, {}, clear=False)
+    def test_plan_refuses_unset_declared_profile_naming_both(self):
+        repo, cfg, template = self._fixture()
+        env = self._gate_env(repo, None)
+        env.pop("SOFA_DECLARED_PROFILE", None)
+        with patch.multiple("sofa.implement", load_workflow=DEFAULT,
+                            serving=DEFAULT, Worker=DEFAULT) as patched:
+            patched["load_workflow"].return_value = (cfg, template, None)
+            patched["serving"].side_effect = AssertionError("serving opened before the declared-profile refusal")
+            patched["Worker"].side_effect = AssertionError("model work began before the declared-profile refusal")
+            with patch.dict(os.environ, env, clear=False):
+                with self.assertRaises(Refused) as raised:
+                    implement_plan(repo, state_dir(repo), lambda *a, **k: None,
+                                   state_dir(repo) / "step.log", "implement", "protect-tests")
+        message = str(raised.exception)
+        self.assertIn("mvp", message)
+        self.assertIn("sofa", message)
+        self.assertIn("SOFA_DECLARED_PROFILE", message)
 
 
 class BindingsDeclaredResolvedTest(unittest.TestCase):
