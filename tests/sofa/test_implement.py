@@ -383,12 +383,38 @@ class QuarantineTests(unittest.TestCase):
             (tree / "keep.txt").write_text("precious\n", encoding="utf-8")
             (tree / ".git").unlink()          # the link itself is gone: relink is impossible
             self.assertFalse(w.worktree_ok(tree))
+            events = []
+            w.log = lambda event, **fields: events.append((event, fields))
             w.ensure_worktree(task, m)         # must quarantine, not raise and not delete
             self.assertTrue(w.worktree_ok(tree))       # the task tree was rebuilt and is usable
             self.assertEqual(w.tree_of(m), tree)
             quarantined = state / "work" / "sofa-1.broken-stamp"
             self.assertTrue(quarantined.is_dir())       # moved aside, never deleted
             self.assertEqual((quarantined / "keep.txt").read_text(encoding="utf-8"), "precious\n")
+            # The recovery is recorded with the issue, the quarantine path and the reason: the rename alone is
+            # the operator's only trace of a lost worktree, so a silent recovery is not a recovery.
+            self.assertEqual([event for event, _ in events], ["implement.worktree_quarantined"])
+            fields = events[0][1]
+            self.assertEqual(fields["issue"], "sofa-1")
+            self.assertEqual(fields["path"], str(quarantined))
+            self.assertIn("no git link", fields["reason"])
+
+    def test_a_broken_worktree_is_made_usable_without_a_second_refusal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, state, tree = self._repo_with_worktree(tmp)
+            w = worker()
+            w.repo, w.state = repo, state
+            task = {"id": "sofa-1", "metadata": {"sofa": {}}}
+            m = task["metadata"]["sofa"]
+            (tree / ".git").unlink()          # the link itself is gone: relink is impossible
+            w.ensure_worktree(task, m)
+            self.assertTrue(w.worktree_ok(tree))
+            w.ensure_worktree(task, m)         # a second pass must not refuse the now-usable tree
+            self.assertTrue(w.worktree_ok(tree))
+            self.assertEqual(w.tree_of(m), tree)
+            self.assertEqual(w.git(tree, "rev-parse", "--abbrev-ref", "HEAD"), "sofa/task-sofa-1")
+            broken = sorted(p.name for p in (state / "work").iterdir() if ".broken-" in p.name)
+            self.assertEqual(broken, ["sofa-1.broken-stamp"])   # one quarantine, never a second
 
 
 class StepTests(unittest.TestCase):
