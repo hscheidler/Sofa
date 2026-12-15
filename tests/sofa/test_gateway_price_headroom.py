@@ -40,12 +40,11 @@ def catalog_text():
     return project_config.local_file(project_config.SHARED / "config" / "gateway", "strata.yaml").read_text()
 
 
-def block_comments(text, model_name):
-    """The comment lines inside `model_name`'s catalog block.
+def block_text(text, model_name):
+    """`model_name`'s whole catalog block, comment and value lines alike.
 
-    Scoped to one block, so a rule stated for one route can never be satisfied by a
-    neighbouring route's comment. Fails with the real condition when the block is
-    missing, empty, or runs past the next entry.
+    Scoped to one entry, so a stale claim in a neighbouring route is never read as
+    this route's. Fails with the real condition when the block is missing or empty.
     """
     lines = text.splitlines()
     start = next((i for i, line in enumerate(lines) if line.strip() == f"- model_name: {model_name}"), None)
@@ -55,7 +54,13 @@ def block_comments(text, model_name):
                 if lines[i].startswith("  - model_name:") or lines[i].startswith("router_settings:")), len(lines))
     if end <= start + 1:
         raise AssertionError(f"{model_name} block is empty in the installed catalog")
-    return "\n".join(line for line in lines[start:end] if line.lstrip().startswith("#"))
+    return "\n".join(lines[start:end])
+
+
+def block_comments(text, model_name):
+    """The comment lines inside `model_name`'s catalog block."""
+    return "\n".join(line for line in block_text(text, model_name).splitlines()
+                     if line.lstrip().startswith("#"))
 
 
 def glm_row(testcase):
@@ -228,6 +233,18 @@ class DeepseekRoutePriceHeadroomTest(unittest.TestCase):
                       "the deepseek comment must cite the confirming decision")
         self.assertNotIn("0.045", comments, "stale unverified deepseek list price must not survive in the block")
         self.assertNotIn("0.25", comments, "stale unverified deepseek list price must not survive in the block")
+
+    def test_deepseek_block_carries_the_confirmed_list_and_no_stale_figure(self):
+        # The whole block, not only its comments: a stale figure pasted into a value line
+        # under-covers the same way a stale comment does, so the absence check is scoped to
+        # the entry's text and cannot be satisfied by a neighbouring route.
+        block = block_text(catalog_text(), self.DEEPSEEK)
+        for stale in ("0.045", "0.25"):
+            self.assertNotIn(stale, block,
+                             f"stale unverified deepseek list price {stale} must not survive in the block")
+        self.assertIn("0.036", block, "the deepseek block must cite the confirmed prompt list price 0.036/M")
+        self.assertIn("0.50", block, "the deepseek block must cite the confirmed completion list price 0.50/M")
+        self.assertIn("re-derived", block, "the deepseek block must state that rate and cap are re-derived")
 
     def test_module_docstring_names_the_confirmed_list_and_the_rederivation(self):
         doc = __doc__ or ""
