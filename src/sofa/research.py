@@ -71,7 +71,14 @@ def _refuse(field, rule):
 
 
 def search(tracker, function):
-    args = json.loads(function["arguments"])
+    # A tool call whose arguments are not JSON is a turn the model can correct, not a step failure: refuse it the
+    # same way the shape checks below do, so the gateway hands the refusal back as the tool result
+    # (gateway.py:652-658 catches Refused). A bare JSONDecodeError/TypeError escapes that handler and fails the
+    # whole research step.
+    try:
+        args = json.loads(function["arguments"])
+    except (TypeError, ValueError) as exc:
+        raise Refused("invalid search_issues arguments") from exc
     allowed = {"query", "then_answer", "path", "labels", "closed", "closed_within_seconds"}
     if not isinstance(args, dict):
         raise _refuse("arguments", "must be an object")
