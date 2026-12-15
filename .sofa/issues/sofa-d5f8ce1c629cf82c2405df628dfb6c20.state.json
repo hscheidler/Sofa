@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
-  "rev": 115,
+  "rev": 119,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1c7697e683f053b9d0598d5f",
-    "expires": 1797379352.835597
+    "token": "710ef50e7ba757ff715887e7",
+    "expires": 1797381488.7715867
   },
   "priority": 0,
   "labels": [
@@ -19,7 +19,7 @@
     "sofa:deferred:implement.implement:1",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-15T23:02:32Z",
+  "updated": "2026-12-15T23:38:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -322,7 +322,7 @@
           "test_absent_stall_timeout_disables_stall_and_deadline_alarms",
           "test_missed_deadline_alarm_uses_stall_timeout"
         ],
-        "protection_head": "5e27b513d1be30ef95772e574a3a32740899776a",
+        "protection_head": "be2f158d8e02e9cea15df337b2a925acb41b5832",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1396,6 +1396,7 @@
           "tests.sofa.test_runner.TestPlanning.test_planning_steps_follow_the_declared_order",
           "tests.sofa.test_runner.WorktreeTests.test_empty_source_and_profile_source",
           "tests.sofa.test_runner.WorktreeTests.test_symlinked_source_file_is_refused",
+          "tests.sofa.test_runner_stall_seconds.BundleStallSecondsTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout",
           "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_no_matching_row_is_rejected_with_found_zero",
           "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_relative_checkout_resolves_to_the_labelled_container",
           "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_selects_the_matching_row_among_two",
@@ -1507,25 +1508,25 @@
             "criterion": "C10",
             "path": "tests/sofa/test_controller_alarm.py",
             "case": "tests.sofa.test_controller_alarm.DeadlineAlarmTest.test_missed_deadline_alarm_uses_stall_timeout",
-            "wrong_change": "Alarm kind constant misnamed: alarm emitted with a kind other than 'deadline', so consumers filtering kind 'deadline' miss it. Case additionally pins once-per-window and the runnable-work-waits requirement.",
+            "wrong_change": "deadline alarm emitted under a different kind literal, or latch never re-arms so only the first window alarms; case pins kind='deadline', exactly two alarms across two windows with a fresh in-window tick between, and silence when no runnable work waits",
             "mutation": {
               "path": "src/sofa/controller.py",
-              "old": "kind=\"deadline\"",
-              "new": "kind=\"stall\""
+              "old": "activity(\"alarm.raised\", kind=\"deadline\", stall_seconds=seconds, last_progress_at=last)",
+              "new": "activity(\"alarm.raised\", kind=\"stall\", stall_seconds=seconds, last_progress_at=last)"
             },
-            "evidence": "Case drives Controller.advance() via seams: load_workflow gives settings stall_timeout '90s' (binding config/operator.example.yaml:37), stale Worker.info['started_at'] (3600s old), ready() reports waiting work. Asserts exactly one event with kind='deadline' across two ticks in the same window, and none when ready() reports nothing claimable. Mutation anchors the implemented emission literal kind=\"deadline\" (pinned in handover); apply post-implementation, case must flip red. Case is red at base by design: criteria not yet implemented."
+            "evidence": "old matches supplied head src/sofa/controller.py exactly once (check_deadline tail; the alarm.disabled call shares the kind literal but is a different line and does not collide \u2014 prior round's bare kind=\"deadline\" preimage was stale and is corrected here). Case registered green in inventory be2f158d; drives advance() via seams: load_workflow returns settings stall_timeout '90s' (source binding config/operator.example.yaml:37), stale Worker.info['started_at'] 3600s old, ready probe reporting waiting work. Companion registered cases pin the unit (test_stall_seconds_ships_none_for_absent_or_null_timeout) and both ERRORS branches (test_unreadable_workflow_raises_no_alarm_and_no_gap_note, test_unreadable_ready_probe_does_not_raise)."
           },
           {
             "criterion": "C11",
             "path": "tests/sofa/test_controller_alarm.py",
             "case": "tests.sofa.test_controller_alarm.DeadlineAlarmTest.test_absent_stall_timeout_disables_stall_and_deadline_alarms",
-            "wrong_change": "queue.idle dropped when the idle path grows the deadline alarm.",
+            "wrong_change": "idle path drops queue.idle when the deadline check joins advance(), or a null/absent stall_timeout is guessed as a window; case pins no kind='deadline' alarm, exactly one alarm.disabled detail naming stall_timeout, and queue.idle == [{'reason': 'no eligible issue'}] unchanged",
             "mutation": {
               "path": "src/sofa/controller.py",
               "old": "activity(\"queue.idle\", reason=\"no eligible issue\")",
               "new": "pass  # deadline alarm replaces the idle event"
             },
-            "evidence": "old matches supplied controller.py advance() exactly once; provable on current tree now. Case asserts: stale+waiting with stall_timeout null -> no kind='deadline' event and an event detail naming stall_timeout (documented gap); idle queue with absent stall_timeout -> exactly [{'reason': 'no eligible issue'}] for queue.idle and no deadline alarm. Mutation removes the queue.idle emission, case fails."
+            "evidence": "old matches supplied head advance() exactly once; case red under mutation via the idle-list assertion. Runner-side disable promise of C11 is executed end-to-end by tests.sofa.test_runner_stall_seconds.BundleStallSecondsTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout (registered), which was red with KeyError 'in' from a malformed fixture; edits[0] supplies the process keys bundle_for_step reads (src/sofa/runner.py: proc['in'] for queue; entry_steps reads q['in']/q['graph'] for internal-intake, a PLANNING_PROCESSES member per freeze default process='internal-intake') without touching any assertion, so that sensor runs its documented assertions: stall_seconds None for absent and null, duration('90s') for '90s'."
           }
         ],
         "implement_head": "be2f158d8e02e9cea15df337b2a925acb41b5832",
@@ -8203,8 +8204,8 @@
             "signature": "97c5a6139f26ee6b8ac4c27eec12b14e54c6cfd3f4b2bec247ae52fb35fcfa8c"
           }
         },
-        "corrections": 2,
-        "last_correction": "check-build failed: unit-tests: ERROR: test_bundle_ships_no_stall_window_for_null_or_absent_timeout (tests.sofa.test_runner_stall_seconds.BundleStallSecondsTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout) | KeyError: 'in' | FAIL: test_total_and_delivery_budgets_are_not_double_counted (tests.sofa.test_controller_concurrency.SingleScanDispatchTests.test_total_and_delivery_budgets_are_not_double_counte",
+        "corrections": 3,
+        "last_correction": "the guard test(s) tests/sofa/test_runner_stall_seconds.py are protected and outside this task's permitted files (config/operator.example.yaml, src/sofa/controller.py, src/sofa/runner.py, tests/sofa/test_controller_alarm.py); protect-tests must extend them",
         "review_responses": {
           "3327a1efbcdf15f6634cdbfb69be00872484b114930efad718176e3520fbd00f": "Already covered in protected tests/sofa/test_controller_alarm.py: test_missed_deadline_alarm_uses_stall_timeout runs three phases (stale -> 1 alarm, fresh start -> no alarm, stale again -> 2nd alarm, asserts len(raised)==2). File not edited.",
           "79835d516de1ae5507d5cbba6260974081e4cf0151058b944bd0da8edcdc1655": "Both ERRORS guards present in protected tests/sofa/test_controller_alarm.py: test_unreadable_workflow_raises_no_alarm_and_no_gap_note (load_workflow raises -> no alarm, no alarm.disabled) and test_unreadable_ready_probe_does_not_raise (ready_from raises -> advance() returns, no alarm). File not edited.",
@@ -8338,7 +8339,7 @@
             "at": "2026-12-15T20:12:50Z"
           }
         ],
-        "test_inventory_revision": "3ef967af1d985f3d6d1376a4435a82c38e4e3d0e",
+        "test_inventory_revision": "be2f158d8e02e9cea15df337b2a925acb41b5832",
         "guard_proof_carry": {
           "head": "3ef967af1d985f3d6d1376a4435a82c38e4e3d0e",
           "digest": "44cb0c94262b2ddde81897146a9823e4a60c8ef8d6ec91ec1df1263a9004abcf",
@@ -8378,7 +8379,8 @@
             "fix": "Add a seam case that drives a claim through advance() and asserts last_progress_at advanced to the claimed step's started_at (and that a finished worker's removal does not rewind the recorded progress); or record the executed pre-existing controller claim suites as the evidence for this line.",
             "signature": "97c5a6139f26ee6b8ac4c27eec12b14e54c6cfd3f4b2bec247ae52fb35fcfa8c"
           }
-        }
+        },
+        "guard_failure": "unit-tests: FAIL: test_total_and_delivery_budgets_are_not_double_counted (tests.sofa.test_controller_concurrency.SingleScanDispatchTests.test_total_and_delivery_budgets_are_not_double_counted) | AssertionError: 5 != 4 | FAILED (failures=1)"
       },
       "park_reason": "Correction limit 4: checks failed after resolving the conflict: unit-tests: ERROR: test_absent_stall_timeout_disables_stall_and_deadline_alarms (tests.sofa.test_controller_alarm.DeadlineAlarmTest.test_absent_stall_timeout_disables_stall_and_deadline_alarms) | TypeError: DeadlineAlarmTest._controller.<locals>.<lambda>() takes 0 positional arguments but 2 were given | ERROR: test_missed_deadline_alarm_uses_stall_timeout (tests.sofa.test_controller_alarm.Deadline",
       "remediation": {

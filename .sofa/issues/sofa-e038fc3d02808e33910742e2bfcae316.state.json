@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-e038fc3d02808e33910742e2bfcae316",
-  "rev": 60,
+  "rev": 66,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ed23b225964cf2677ca1ecbd",
-    "expires": 1797378502.0913591
+    "token": "9e37c295dd8f6652a1f0285b",
+    "expires": 1797381650.7691674
   },
   "priority": 0,
   "labels": [
@@ -16,10 +16,10 @@
     "sofa:deferred:implement.verify-quality:1",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:2"
+    "sofa:deferred:implement.implement:2",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-15T22:58:26Z",
+  "updated": "2026-12-15T23:42:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -131,7 +131,7 @@
         "src/sofa/promote.py:296 (decide, read only)",
         "tests/sofa/test_promote_resume.py (new)"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "c5f4d697d29c41b988426b8cb8af713e",
       "approval_required": true,
       "decision": {
@@ -167,7 +167,7 @@
         "base": "72493183a237c96c33af9bb8222bd977e60a481f",
         "branch": "sofa/task-sofa-e038fc3d02808e33910742e2bfcae316",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e038fc3d02808e33910742e2bfcae316",
-        "head": "7c5f67bf5d351086429caf010e20292fd13ff1d1",
+        "head": "2c6a6e7d038aed54d0487597c0e30b69cbe8dd89",
         "candidate_ids": [
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
           "sofa-109f7ddc9d8534d5a0378fa963c3823d",
@@ -277,17 +277,25 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_a_failed_complete_save_never_posts_a_comment (tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_failed_complete_save_never_posts_a_comment)",
+                "AssertionError: Lists differ: [7] != []",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
                 "total": 684,
-                "passed": 684
+                "passed": 683,
+                "failed": 1
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_a_failed_complete_save_never_posts_a_comment"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -1079,9 +1087,9 @@
             "evidence": "- case registered in inventory at head 7c5f67bf; not duplicated\n- mutation writes the verdict inside the perspective loop, src/sofa/promote.py:146-149; old matches exactly once\n- trace: interrupt_after=2 -> partial verdict lands during p0/p1 before the interrupt -> assertNotIn('adversarial_review', impl) fails\n- baseline: adversarial_review absent until set(reports)==set(names), green\n- collateral: c4 case also fails under this mutation (assertNotIn before the second attempt); accepted\n- runtime kill recorded in prior accepted round; preimage re-verified verbatim against head 7c5f67bf"
           }
         ],
-        "implement_head": "7c5f67bf5d351086429caf010e20292fd13ff1d1",
-        "corrections": 0,
-        "last_correction": "guard proof failed: c5 an interrupted review posts its comment exactly once across attempts, only when the verdict set completes (tests.sofa.test_promote_resume.ReviewResumeGuards.test_interrupted_review_posts_exactly_one_comment, src/sofa/promote.py): mutation rejected (stale-old)",
+        "implement_head": "2c6a6e7d038aed54d0487597c0e30b69cbe8dd89",
+        "corrections": 1,
+        "last_correction": "check-build failed: unit-tests: FAIL: test_a_failed_complete_save_never_posts_a_comment (tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_failed_complete_save_never_posts_a_comment) | AssertionError: Lists differ: [7] != [] | FAILED (failures=1)",
         "guard_proofs": [
           {
             "criterion": "c4 review resumes at the first unfinished perspective (task sofa-e038fc3d02808e33910742e2bfcae316)",
@@ -1801,10 +1809,10 @@
           }
         },
         "review_responses": {
-          "6d3e1c7a2fa8d9fd6755d64a95f3141c8f397233670dd1bf389e6edb65010740": "cleanup now pops review_posted_head beside review_carry (src/sofa/promote.py cleanup); new case test_cleanup_drops_every_review_resume_key asserts both gone.",
-          "84bcd3a338351f384bc4b5805388085f2aae04725e08a4b2f7d5d4dde95eb48a": "new case test_a_replayed_complete_review_does_not_comment_or_rerun: second attempt at same head/key, zero model_turn calls, comments stay [7], verdicts unchanged.",
-          "ca17d28e18b192a237cbb79bd8d642160775e4742a68faec2826e1c6cc95faf9": "added test_a_check_change_alone_invalidates_carry and test_an_inventory_change_alone_invalidates_carry; existing joint case kept untouched so the protected c7 guard is not edited.",
-          "fd3bd2c9dca3be6e1483d5c0178ae8a73d50b0d1113794a269140773220f4692": "save_review_carry returns bool; complete save gates both comment sites via announce (src/sofa/promote.py review); new case test_a_failed_complete_save_never_posts_a_comment with FailingStore asserts no comment and the failure logged."
+          "6d3e1c7a2fa8d9fd6755d64a95f3141c8f397233670dd1bf389e6edb65010740": "Already in workspace: cleanup pops both review_carry and review_posted_head, and test_cleanup_drops_every_review_resume_key asserts both gone. No further edit.",
+          "84bcd3a338351f384bc4b5805388085f2aae04725e08a4b2f7d5d4dde95eb48a": "Already in workspace: test_a_replayed_complete_review_does_not_comment_or_rerun pins zero turns and one comment on replay. No further edit.",
+          "ca17d28e18b192a237cbb79bd8d642160775e4742a68faec2826e1c6cc95faf9": "Already in workspace: split into test_a_check_change_alone_invalidates_carry and test_an_inventory_change_alone_invalidates_carry. No further edit.",
+          "fd3bd2c9dca3be6e1483d5c0178ae8a73d50b0d1113794a269140773220f4692": "Fixed: comment gate now `announce = persisted and not (posted and replayed)`, so a failed complete save posts no comment; same flag used for the escalated comment."
         },
         "referee_rounds": 1,
         "referee_history": [
