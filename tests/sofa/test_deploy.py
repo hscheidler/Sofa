@@ -121,6 +121,25 @@ class PendingTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o777, 0o600)
             self.assertEqual(deploy.read_state(tmp), state)
 
+    def test_installed_revision_reads_the_marker_or_none(self):
+        """C1 prerequisite: installed_revision() reads prefix/.revision and reports
+        None when the marker is absent, so pending() can bootstrap (the case
+        above patches installed_revision, so the real marker reader needs its
+        own pin - installed_revision(prefix) reads libexec/sofa/.revision)."""
+        if deploy is None:
+            return
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp) / "libexec" / "sofa"
+            self.assertIsNone(deploy.installed_revision(str(prefix)),
+                              "a missing marker must read as None, not as a revision")
+            prefix.mkdir(parents=True)
+            (prefix / deploy.REVISION_MARKER).write_text("abc1234\n")
+            self.assertEqual(deploy.installed_revision(str(prefix)), "abc1234",
+                             "the marker content is the installed revision")
+            (prefix / deploy.REVISION_MARKER).write_text("\n")
+            self.assertIsNone(deploy.installed_revision(str(prefix)),
+                              "an empty marker is no evidence of an install")
+
 
 if __name__ == "__main__":
     unittest.main()
