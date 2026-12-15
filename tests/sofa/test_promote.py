@@ -386,6 +386,12 @@ class AddressedFindingTests(unittest.TestCase):
         self.assertIsNone(reason)
 
 
+# The exact key set a merge_conflict record must carry through every hand-off: the park spread
+# (src/sofa/promote.py merge, round cap) rewrites it, and the resolver turn (resolve_conflict)
+# reads it into the turn context. A key dropped or added at either side is the drift caught below.
+CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
+
+
 class MergeConflictTests(unittest.TestCase):
     """Done criteria c1/c2/c5: a conflicted integration is recorded as a machine-readable outcome, the
     resolver turn sees the three-way diff of each conflicted path only, and a resolved conflict re-enters
@@ -550,6 +556,55 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("merge conflict", m["park_reason"])
         self.assertIn("src/sofa/x.py", m["park_reason"])
         self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
+
+    def test_park_rewrite_keeps_the_exact_record_key_set(self):
+        # c2. Writer pinned: the park spread at src/sofa/promote.py (round cap). Drift caught: the
+        # spread replaced by a fresh {"paths": ...} record, dropping base/ours/theirs/round, so the
+        # parked record no longer tells what conflicted. The exact key set is asserted, not just the
+        # fields the park test reads, because a dropped base/ours/theirs parks green today.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        m["impl"]["merge_conflict"] = {"paths": ["src/sofa/x.py"], "base": "BASE0", "ours": "OURS0",
+                                       "theirs": "THEIRS0", "round": 2}
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "parked")
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)
+        self.assertEqual(mc["round"], 2)                       # capped, not incremented again
+        self.assertEqual(mc["paths"], ["src/sofa/x.py"])
+        self.assertIn("merge conflict", m["park_reason"])
+
+    def test_resolver_turn_receives_the_exact_record_key_set(self):
+        # c3. Reader pinned: resolve_conflict (src/sofa/promote.py) turning the recorded record into
+        # the resolver turn's context. Drift caught: a record key lost or read under a drifted name
+        # before the hand-off, so the turn no longer sees the same 5-key record it reconciles from.
+        store, log = FakeStore(), {}
+        p, t, m = self.conflicted(store, log)
+        turns = []
+
+        def model_turn(task, step, context, **kw):
+            turns.append((step, context))
+            return {"outcome": "resolved", "edits": [], "note": "ok"}, "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.write = lambda *a, **kw: None
+        p.run_checks = lambda tree: {"passed": True}
+        p.push_branch = lambda tree, im: None
+        p.close_item = lambda *a, **kw: None
+        p.merge_pull_request = lambda *a, **kw: True
+        self.assertEqual(p.validate(t), "adversarial-review")
+        mc = m["impl"]["merge_conflict"]
+        self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)         # the record survives the hand-off
+        _step, ctx = turns[0]
+        for key in ("base", "ours", "theirs", "round", "conflicts"):
+            self.assertIn(key, ctx)                             # every record key reaches the turn
+        self.assertEqual(ctx["base"], mc["base"])
+        self.assertEqual(ctx["ours"], mc["ours"])
+        self.assertEqual(ctx["theirs"], mc["theirs"])
+        self.assertEqual(ctx["round"], mc["round"])
+        self.assertEqual(ctx["conflicts"], mc["paths"])
 
     def test_unresolvable_conflict_rejects_and_reschedules_current_task(self):
         # c3: an unresolvable turn rejects and reschedules the SAME task. The worktree and its branch are
