@@ -78,11 +78,13 @@ class ManualGateTests(unittest.TestCase):
         self.assertIn("native manual gate", str(caught.exception))
 
     def test_tick_repairs_a_closed_waiter_without_an_operator_call(self):
-        # A waiter can be closed on a path that does not unwind its decision (promote, delivery,
-        # alarm, recovery each unwind around their own close; any path that forgets it leaves a
-        # waiting decision and an open native gate on a dead item). tick is the boot repair: the
-        # next refill cycle must supersede the decision, close the gate and drop the label, with
-        # no operator asked and no expiry notification raised.
+        # Guard for C3. A close path that forgets to unwind (promote, delivery, alarm, recovery
+        # per decisions._decision_lock's contract) leaves a closed waiter carrying a live waiting
+        # decision, an open native gate and the sofa:waiting label. Store.close itself DOES unwind
+        # (test_decision_unwind pins it), so the stale shape is rebuilt here by metadata surgery:
+        # close first, then reinstall exactly the shape a forgetting path leaves behind. tick is
+        # the boot repair and must supersede the decision, close the gate, drop the label and
+        # leave no expiry notification - without asking the operator.
         w = self.waiter(labels=["sofa:waiting"])
         item = self.store.issue(w["id"])
         open_decision(self.store, item, "run-1", "Approve?",
@@ -91,7 +93,12 @@ class ManualGateTests(unittest.TestCase):
         persist(self.store, item, add=["sofa:waiting"])
         gate_id = self.store.issue(w["id"])["metadata"]["sofa"]["decision"]["id"]
         self.store.close(w["id"], "duplicate of another report")
-        # The stale shape exists before the repair: closed waiter, waiting decision, open gate.
+        # Rebuild the stale shape a forgetting path leaves: close's own unwind is undone, so the
+        # decision reads waiting again, the gate reads open again and the label is back.
+        stale = self.store.issue(w["id"])
+        stale["metadata"]["sofa"]["decision"].update(state="waiting", actor=None, answer=None, at=None)
+        persist(self.store, stale, add=["sofa:waiting"])
+        self.store.update(gate_id, set={"status": "open"})
         stale = self.store.issue(w["id"])
         self.assertEqual(stale["status"], "closed")
         self.assertEqual(stale["metadata"]["sofa"]["decision"]["state"], "waiting")
