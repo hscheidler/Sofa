@@ -429,3 +429,47 @@ class GatewayContextContractTests(unittest.TestCase):
         failed = summarize(point(["failed", "settled"]))
         self.assertEqual(["r1"], [r["run"] for r in
                                   failed["waste"]["repeated_model_runs"]])
+
+    def test_begin_request_books_the_token_estimate_not_raw_bytes(self):
+        # Criterion c2-gateway-books-tokens: the ledger books the token
+        # estimate of the raw bound, never the raw byte count. Red until
+        # the seam exists; green once gateway.py:598 passes
+        # token_estimate(bound) to begin_request.
+        from sofa.gateway import token_estimate
+        from sofa.research import INSPECT
+
+        original, ledger, gateway, events, route = self.prepare(
+            2, 10 ** 9, [tool_round("c1"), final_round()])
+        self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual(2, len(gateway.calls))
+        tools = [INSPECT]
+        raw = (sum(len(json.dumps(m).encode()) + 64
+                   for m in gateway.calls[0]["messages"]) + 64
+               + len(json.dumps(tools).encode()) + 64)
+        booked = ledger.requests[0]["bound"]
+        self.assertEqual(token_estimate(raw), booked)
+        self.assertLess(booked, raw // 2)
+        self.assertEqual(256, ledger.requests[0]["output"])
+
+
+class TokenEstimateSeamTests(unittest.TestCase):
+    """Criterion c1-token-estimate-seam: one named token seam.
+
+    Red until the seam exists; the window compare and the ledger booking
+    must both go through it, with no second bytes/token constant.
+    """
+
+    def test_token_estimate_is_the_documented_ceil_seam(self):
+        from sofa.gateway import _window_size, token_estimate
+
+        for raw, tokens in ((0, 0), (1, 1), (2, 1), (3, 1), (4, 2),
+                            (7, 3), (9, 3), (10, 4), (13, 5)):
+            self.assertIsInstance(token_estimate(raw), int)
+            self.assertEqual(tokens, token_estimate(raw), raw)
+            self.assertGreaterEqual(token_estimate(raw), raw // 4)
+            self.assertLessEqual(token_estimate(raw), raw)
+        estimates = [token_estimate(raw) for raw in range(64)]
+        self.assertEqual(estimates, sorted(estimates))
+        # The window compare goes through the seam; no second conversion.
+        self.assertEqual(token_estimate(7) + 9, _window_size(7, 9))
+        self.assertEqual(token_estimate(0), _window_size(0, 0))
