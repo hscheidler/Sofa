@@ -129,6 +129,35 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(self.tracker.list(), [])
         self.assertRaises(IssueError, self.tracker.get, "sofa-failed-write")
 
+    def test_a_fsync_failure_after_the_rename_names_the_target_and_keeps_the_bytes(self):
+        # 02ab: os.replace lands before the directory fsync, so a raise there must not read as a write that never
+        # applied. The caller is told which path holds the new bytes and that durability is unverified, and the
+        # pre-rename cleanup path is untouched: a bare errno would make a retry duplicate side effects.
+        from ottoman.store import _atomic_write_bytes
+        target = self.tracker.issues / "sofa-durable.md"
+        with mock.patch("ottoman.store._fsync_dir", side_effect=OSError(errno.EIO, "io error")):
+            with self.assertRaises(OSError) as caught:
+                _atomic_write_bytes(target, b"new bytes")
+        message = str(caught.exception)
+        self.assertIn("applied but not verified durable", message)
+        self.assertIn(str(target), message)
+        self.assertEqual(target.read_bytes(), b"new bytes")
+        self.assertEqual(list(self.tracker.issues.glob("*.tmp")), [])
+
+    def test_a_fsync_failure_before_the_rename_reports_no_applied_write(self):
+        # 02ab's other half: an fsync that fails on the temp file never reaches os.replace, so the target keeps
+        # its previous bytes and the raised error must not read as an applied-but-unverified write. Pinning both
+        # modes keeps the post-rename wrap from swallowing the pre-rename cleanup path under one message.
+        from ottoman.store import _atomic_write_bytes
+        target = self.tracker.issues / "sofa-unapplied.md"
+        _atomic_write_bytes(target, b"old bytes")
+        with mock.patch("ottoman.store.os.fsync", side_effect=OSError(errno.EIO, "io error")):
+            with self.assertRaises(OSError) as caught:
+                _atomic_write_bytes(target, b"new bytes")
+        self.assertNotIn("applied but not verified durable", str(caught.exception))
+        self.assertEqual(target.read_bytes(), b"old bytes")
+        self.assertEqual(list(self.tracker.issues.glob("*.tmp")), [])
+
     def test_list_filters(self):
         self.tracker.create(title="a", type="defect", labels=["q1"])
         self.tracker.create(title="b", type="chore", labels=["q1", "q2"])
@@ -207,13 +236,17 @@ class TrackerTests(unittest.TestCase):
                          hashlib.sha256(master).hexdigest())
 
     def test_the_written_state_dict_and_get_expose_the_master_hash(self):
-        # The pointer the state file carries, the dict the writer held, and get() must all name the same bytes;
-        # a copy-form dump would leave the caller's dict without the hash while every file stayed correct.
+        # The pointer the state file carries, the dict the writer held, and get() must all name the same bytes.
+        # A copy-form dump would leave the caller's dict without the hash while every file stayed correct, so
+        # the dict is built the way create() builds one - no hash of its own - and the body changes, leaving a
+        # stale hash from an earlier write unable to pass for the one _write just computed.
         issue = self.tracker.create(title="t", body="b")
-        front, state, body = self.tracker._read(issue["id"])
+        front, state, _ = self.tracker._read(issue["id"])
+        state.pop("master_sha256", None)
         state["rev"] = int(state.get("rev", 1)) + 1
-        self.tracker._write(issue["id"], front, state, body, event={"event": "updated"})
+        self.tracker._write(issue["id"], front, state, "a different body", event={"event": "updated"})
         expected = hashlib.sha256((self.tracker.issues / f"{issue['id']}.md").read_bytes()).hexdigest()
+        self.assertIn("master_sha256", state)   # only the in-place assignment can put it there
         self.assertEqual(state["master_sha256"], expected)
         self.assertEqual(self.tracker.get(issue["id"])["master_sha256"], expected)
 
@@ -241,6 +274,11 @@ class TrackerTests(unittest.TestCase):
         state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
         self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
         self.assertEqual(self.tracker.get(issue["id"])["future_key"], "added by a newer writer")
+        from sofa.storage import _shape
+        shaped = _shape({"id": issue["id"], "body": "body",
+                         "created": "2026-01-01T00:00:00Z",
+                         "future_key": "added by a newer writer"})
+        self.assertEqual(shaped["future_key"], "added by a newer writer")
 
     def test_a_state_without_hashes_still_reads(self):
         issue = self.tracker.create(title="t")
@@ -275,6 +313,24 @@ class TrackerTests(unittest.TestCase):
         self.assertIn("sofa-dupe.md", parked["notes"])
         self.assertTrue(duplicate.is_file())
         self.assertTrue((self.tracker.issues / f"{issue['id']}.md").is_file())
+
+    def test_reconcile_parks_a_duplicate_over_an_unreadable_state(self):
+        # b889: the drift _park exists for is a duplicate master beside a state file that does not parse. get()
+        # raises ValueError from json.loads there, not IssueError, so an IssueError-only catch aborts the whole
+        # sweep and drops the problems behind it. The surviving half is named and both problems are returned, so
+        # a dropped `if problem: problems.append(problem)` in the duplicate branch fails this case.
+        issue = self.tracker.create(title="t")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        state_path.write_text("{not json", encoding="utf-8")
+        duplicate = self.tracker.issues / "sofa-dupe.md"
+        duplicate.write_bytes((self.tracker.issues / f"{issue['id']}.md").read_bytes())
+        problems = self.tracker.reconcile()
+        self.assertTrue(any("sofa-dupe.md" in problem for problem in problems), problems)
+        self.assertTrue(any("unreadable state" in problem and state_path.name in problem
+                            for problem in problems), problems)
+        # Reported, never repaired: the corrupt bytes and the disputed file stay where they are.
+        self.assertEqual(state_path.read_text(encoding="utf-8"), "{not json")
+        self.assertTrue(duplicate.is_file())
 
     def test_reconcile_imports_a_master_alone(self):
         issue = self.tracker.create(title="t", type="chore")

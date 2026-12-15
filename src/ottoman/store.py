@@ -193,8 +193,8 @@ class Tracker:
         # and reports a mismatch without repairing it. The hash is set on the caller's own state dict, so the
         # dict create()/update() hand back names the master bytes the state file was written against.
         master_bytes = _atomic_write(self._master_path(iid), _dump_master(front, body))
-        master_sha = _sha256(master_bytes)
-        state["master_sha256"] = master_sha
+        state["master_sha256"] = _sha256(master_bytes)
+        master_sha = state["master_sha256"]
         state_bytes = _atomic_write(self._state_path(iid), json.dumps(state, indent=2) + "\n")
         if event:
             # **event is spread before the integrity fields, so an event key that happens to be named
@@ -528,7 +528,17 @@ class Tracker:
                     if problem:
                         problems.append(problem)
             else:
-                state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
+                # A state file that does not parse is itself the drift this sweep exists to report. Parsing it
+                # outside a handler let json.loads raise through reconcile on the corrupted-store case, dropping
+                # every problem behind it and writing no park label; the bytes stay on disk for a person.
+                try:
+                    state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    problems.append(f"unreadable state: {self._state_path(iid).name}")
+                    continue
+                if not isinstance(state, dict):
+                    problems.append(f"unreadable state: {self._state_path(iid).name}")
+                    continue
                 if state.get("id") != iid:
                     problems.append(f"state id mismatch for {iid}: {self._state_path(iid).name} records "
                                     f"{state.get('id')!r}")
