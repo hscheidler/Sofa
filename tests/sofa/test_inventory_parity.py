@@ -9,47 +9,44 @@ placeholders makes every downstream "is this case registered" judgement
 meaningless, so this module pins the contract instead of the current output.
 """
 
+import importlib
 import os
 import sys
 import unittest
 from pathlib import Path
-
-from sofa.implement import Worker
 
 
 ROOT = Path(__file__).resolve().parents[2]
 FAILED_PLACEHOLDER = "unittest.loader._FailedTest."
 
 
-class _PlaceholderPlagueCleanup(unittest.TestLoader):
-    """Loader that runs only this module's own sensor cases.
+def _worker():
+    """Import the builder inside the case, never at module import.
 
-    Under a mutated builder the discovery subprocess emits placeholder rows for
-    every module that imports the ``sofa`` package, and sibling cases calling the
-    builder fail too; a whole-suite proof run then cannot attribute the failure
-    to the sensor. Loading this module alone makes the guard's own case the
-    failing one, which is what the mutation proof requires.
+    A mutation of ``src/sofa/implement.py`` may break that module's import (a
+    renamed name, a broken statement, a removed definition). A module-scope
+    ``from sofa.implement import Worker`` would then turn this whole module into
+    a ``unittest.loader._FailedTest`` placeholder, whose id carries the module
+    and not a case name, so the mutation proof reports "the suite failed, but
+    not on the guard's own case" and the guard's own red run is never
+    attributed. Importing here keeps a broken builder a failure of the case that
+    owns it; a working builder on a mutated one is reached the same way.
     """
-
-    _EXCLUDED = ("tests.sofa.test_alarm", "tests.sofa.test_implement",
-                 "tests.sofa.test_layout", "tests.sofa.test_planner")
-
-    def _get_module_from_name(self, name, **_):
-        if name in self._EXCLUDED:
-            raise unittest.SkipTest("excluded from the parity sensor's own load")
-        return super()._get_module_from_name(name, **_)
-
-    def loadTestsFromModule(self, module, *args, **kwargs):
-        if module.__name__ != __name__:
-            return self.suiteClass()
-        return super().loadTestsFromModule(module, *args, **kwargs)
-
-
-def _sensor_only_suite():
-    loader = _PlaceholderPlagueCleanup()
-    suite = loader.discover("tests/sofa", pattern="test_inventory_parity.py",
-                            top_level_dir=str(ROOT))
-    return suite
+    src = str(ROOT / "src")
+    added = src not in (os.path.abspath(entry or ".") for entry in sys.path)
+    if added:
+        sys.path.insert(0, src)
+    try:
+        # ``test_inventory`` reads only the tree path, so it is taken off the class: ``Worker.__init__``
+        # needs eleven collaborators that have nothing to do with discovery, and constructing one here made
+        # this sensor red on every revision for the wrong reason (TypeError, recorded as an ERROR, which the
+        # mutation proof cannot credit to this case).
+        return importlib.import_module("sofa.implement").Worker.test_inventory
+    finally:
+        # Leave sys.path as it was found: the module object stays cached, and a leaked src entry would
+        # change how every later case in this same process imports sofa.
+        if added and src in sys.path:
+            sys.path.remove(src)
 
 
 class InventoryParitySensor(unittest.TestCase):
@@ -74,13 +71,32 @@ class InventoryParitySensor(unittest.TestCase):
             os.environ["PYTHONPATH"] = self._saved_env
         sys.path[:] = self._saved_path
 
+    def _rows(self):
+        """The builder's rows, or this case's own assertion failure.
+
+        A wrong change to the builder can make ``sofa.implement`` raise on import, or the builder raise
+        while it runs; unittest records that as an ERROR, and a mutation proof only credits the case it
+        names among the FAIL rows. Turning every such raise into ``self.fail`` keeps the red run
+        attributed to this sensor instead of to the loader-error placeholders a broken import creates
+        elsewhere in the suite.
+        """
+        try:
+            rows = _worker()(None, ROOT)
+        except Exception as exc:  # a broken builder is a failed guard, never an errored case
+            self.fail("the builder raised %s: %s" % (type(exc).__name__, exc))
+        self.assertIsInstance(rows, list, "the builder must return a list of case-id strings")
+        # Check the row shape here, before any caller calls a string method on a row. A builder mutation
+        # that returns objects instead of case-id strings must fail THIS case as an AssertionError: an
+        # AttributeError raised inside a test is recorded as an ERROR, and a mutation proof that matches only
+        # FAIL rows then reports "the suite failed, but not on the guard's own case", so the guard's own red
+        # run is never attributed to it.
+        bad = [row for row in rows if not isinstance(row, str)]
+        if bad:
+            self.fail("inventory rows must be plain case-id strings, not objects: " + repr(bad[0])[:80])
+        return rows
+
     def test_builder_collects_the_real_suite_under_a_runner_like_env(self):
-        # Re-run this contract against a suite holding only the sensor's own cases:
-        # sibling modules also call the builder, so under a mutated builder their
-        # failures would drown this guard's attribution in the proof run.
-        self.assertTrue(_sensor_only_suite().countTestCases() >= 2,
-                        "the sensor-only loader must hold the parity cases")
-        rows = Worker.test_inventory(None, ROOT)
+        rows = self._rows()
         self.assertTrue(rows, "the builder returned no inventory at all")
         placeholders = [row for row in rows if row.startswith(FAILED_PLACEHOLDER)]
         self.assertEqual(
@@ -98,7 +114,7 @@ class InventoryParitySensor(unittest.TestCase):
             % (module, len(rows)))
 
     def test_row_shape_is_plain_strings_not_row_objects(self):
-        rows = Worker.test_inventory(None, ROOT)
+        rows = self._rows()
         self.assertTrue(rows, "the builder returned no inventory at all")
         for row in rows:
             self.assertIsInstance(
