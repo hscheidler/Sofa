@@ -701,10 +701,22 @@ class Worker:
                 self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
         recorded_tree = impl.get("tree")
         if tree.exists() and recorded_tree != str(tree):
-            # cleanup marked the task tree removed, so an existing directory here is an unrecorded stale tree from
-            # an interrupted recreation (possibly built from main by an older recovery). Preserve it aside and
-            # rebuild the task branch below from the pushed branch/recorded head.
-            self.quarantine_worktree(tree, "worktree not recorded in task state", task["id"])
+            # cleanup marked the task tree removed, so an existing directory here is an unrecorded tree from an
+            # interrupted recreation or a first attempt that failed before projection. Keep a valid fresh tree,
+            # but when the
+            # task has a recorded head that is not an ancestor of the directory's HEAD, an older recovery built
+            # it from main: preserve it aside and rebuild from the pushed branch/recorded head below.
+            recorded_head = impl.get("head")
+            stale = False
+            if recorded_head:
+                actual = self.git(tree, "rev-parse", "HEAD")
+                if actual != recorded_head:
+                    try:
+                        self.git(self.repo, "merge-base", "--is-ancestor", recorded_head, actual)
+                    except Refused:
+                        stale = True
+            if stale:
+                self.quarantine_worktree(tree, "worktree not recorded in task state", task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
             start = None
@@ -734,13 +746,13 @@ class Worker:
                 if start is None:
                     start = self.git(self.repo, "rev-parse", "HEAD")
                 self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), start)
-            if not impl.get("base"):
-                anchor = start or self.git(tree, "rev-parse", "HEAD")
-                try:
-                    impl["base"] = self.git(self.repo, "merge-base", anchor,
-                                            self.git(self.repo, "rev-parse", "HEAD"))
-                except Refused:
-                    impl["base"] = anchor
+        if not impl.get("base"):
+            anchor = self.git(tree, "rev-parse", "HEAD")
+            try:
+                impl["base"] = self.git(self.repo, "merge-base", anchor,
+                                        self.git(self.repo, "rev-parse", "HEAD"))
+            except Refused:
+                impl["base"] = anchor
         impl.update(branch=branch, tree=str(tree), head=self.git(tree, "rev-parse", "HEAD"))
         return tree
 
