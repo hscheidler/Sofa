@@ -16,10 +16,11 @@ profile through `profile.load_yaml`, so the loaders stay under guard.
 """
 
 import unittest
+from copy import deepcopy
 from pathlib import Path
 
 from sofa.gateway_admin import installed_catalog
-from sofa.profile import load_yaml, positive_int
+from sofa.profile import load_yaml, positive_int, validate_profile
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILE_PATH = ROOT / "config" / "process" / "process.sofa.yaml"
@@ -79,3 +80,43 @@ class PerProviderDeclaredSlotsTest(unittest.TestCase):
         for name, value in values.items():
             self.assertTrue(positive_int(value),
                             f"per_provider.{name}={value!r} must stay a positive integer")
+
+
+def vocabulary():
+    """The project vocabulary, assembled exactly as `load_profile` assembles it."""
+    voc = {}
+    for name in ("estimate-bands", "risk", "severity", "priority"):
+        doc = load_yaml((ROOT / "config" / "process" / (name + ".yaml")).read_text(encoding="utf-8"))
+        voc[name] = doc["bands" if name == "estimate-bands" else "levels"]
+    return voc
+
+
+class ProfileValidationContractTest(unittest.TestCase):
+    """The load-path contract on `per_provider` stays pinned (criterion C4).
+
+    Written from the documented contract, not from the code path: the profile
+    must keep loading unchanged (no new required key), and a non-positive
+    per-provider slot count must keep failing validation at load.
+    """
+
+    def test_validate_profile_still_validates_per_provider_as_positive_ints(self):
+        voc = vocabulary()
+        profile = load_yaml(PROFILE_PATH.read_text(encoding="utf-8"))
+        # The declared profile keeps validating: adding a required concurrency
+        # key this profile does not declare fails here.
+        validate_profile(profile, voc)
+        self.assertEqual(sorted(profile["scheduling"]["concurrency"]),
+                         ["classifier", "per_project", "per_provider", "per_queue",
+                          "per_resource"])
+        self.assertEqual(sorted(profile["scheduling"]["concurrency"]["per_provider"]),
+                         ["copilot", "strata"])
+        # Dropping the per_provider operands from the concurrency `require` must
+        # turn this red: a zero slot count may not load.
+        broken = deepcopy(profile)
+        broken["scheduling"]["concurrency"]["per_provider"]["strata"] = 0
+        with self.assertRaises(ValueError):
+            validate_profile(broken, voc)
+        broken["scheduling"]["concurrency"]["per_provider"]["strata"] = 4
+        broken["scheduling"]["concurrency"]["per_provider"]["copilot"] = 0
+        with self.assertRaises(ValueError):
+            validate_profile(broken, voc)
