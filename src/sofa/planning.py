@@ -443,16 +443,23 @@ GATED_STEPS = frozenset({"define-done", "plan-tasks"})
 CITATION_TREE_REQUIRED = "citation gate needs the base-revision snapshot"
 
 
-def citation_gate(tree, texts):
-    """Raise the first refusal ``citations.resolve`` returns for ``texts`` against ``tree``.
+def refuse_unresolved(tree, texts):
+    """Refuse the first citation that does not resolve against the base snapshot.
 
-    ``resolve`` never raises: it answers "" for text that resolves and, otherwise, the refusal message
-    naming the path or range the snapshot refutes, so the step refuses with the citation in hand.
+    A design or plan naming a file, symbol or test case absent at base sends the implement step after
+    something it cannot find. The resolver's own message is raised, so the refusal states exactly what is
+    missing. ``resolve`` never raises: it answers an empty string for text that resolves and, otherwise,
+    the refusal message naming the path or range the snapshot refutes.
     """
     for value in texts:
         refusal = resolve(tree, value)
         if refusal:
             raise Refused(refusal)
+
+
+def citation_gate(tree, texts):
+    """Fail-closed gate over ``refuse_unresolved``; a gated step calls it with a bound tree."""
+    refuse_unresolved(tree, texts)
 
 
 def bound_tree(pin, ctx, tree):
