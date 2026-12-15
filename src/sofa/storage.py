@@ -18,6 +18,60 @@ ACTOR = "sofa"
 CLAIM_TTL = 3600
 
 
+def _sofa_meta(row):
+    metadata = row.get("metadata") if isinstance(row, dict) else None
+    sofa = metadata.get("sofa") if isinstance(metadata, dict) else None
+    return sofa if isinstance(sofa, dict) else {}
+
+
+def issue_parent(row):
+    """The issue a task belongs to, or the row's own id for a top-level issue.
+
+    Planned tasks carry their parent in metadata; Store.create(parent=...) writes a child-of edge; planning's
+    child_task writes a parent-child edge. All three mean the same thing to the queue's completion preference.
+    """
+    sofa = _sofa_meta(row)
+    if isinstance(sofa.get("parent"), str) and sofa["parent"]:
+        return sofa["parent"]
+    metadata = row.get("metadata") if isinstance(row, dict) else None
+    if isinstance(metadata, dict) and isinstance(metadata.get("parent"), str) and metadata["parent"]:
+        return metadata["parent"]
+    for edge in (row.get("links") or []) if isinstance(row, dict) else ():
+        if isinstance(edge, dict) and edge.get("type") in ("child-of", "parent-child"):
+            target = edge.get("target")
+            if isinstance(target, str) and target:
+                return target
+    return row.get("id")
+
+
+IMPLEMENTED_STEPS = frozenset({"check-build", "verify-done", "verify-quality", "review-prepare",
+                               "adversarial-review", "merge", "merge-conflict", "closed",
+                               "closed-successful"})
+
+
+def task_implemented(row):
+    """Whether a child task has been implemented (an implementation commit exists) or completed."""
+    if not isinstance(row, dict):
+        return False
+    if row.get("status") == "closed":
+        return True
+    sofa = _sofa_meta(row)
+    if sofa.get("next_step") in IMPLEMENTED_STEPS:
+        return True
+    impl = sofa.get("impl")
+    return isinstance(impl, dict) and bool(impl.get("implement_head"))
+
+
+def started_issues(records):
+    """Issue ids that have at least one implemented or completed child task."""
+    started = set()
+    for row in records or ():
+        parent = issue_parent(row)
+        if parent != row.get("id") and task_implemented(row):
+            started.add(parent)
+    return started
+
+
 def _shape(record):
     """Present a tracker record in the shape the workflow code reads: ottoman stores the body as `body`
     and the timestamp as `created`, while the workflow reads `description` and `created_at`."""
@@ -120,17 +174,18 @@ class Store:
         return True
 
     # --- ready / claims ------------------------------------------------------------------
-    def ready(self, *, labels=(), exclude=(), type=None, limit=None):
-        rows = self._ready(labels=labels, exclude=exclude, type=type)
+    def ready(self, *, labels=(), exclude=(), type=None, limit=None, step=None):
+        rows = self._ready(labels=labels, exclude=exclude, type=type, step=step)
         return rows[:limit] if limit else rows
 
-    def claim_ready(self, actor, *, labels=(), exclude=(), type=None, priority=None):
-        return self._claim_first(actor, self._ready(labels=labels, exclude=exclude, type=type), priority)
+    def claim_ready(self, actor, *, labels=(), exclude=(), type=None, priority=None, step=None):
+        return self._claim_first(actor, self._ready(labels=labels, exclude=exclude, type=type, step=step),
+                                 priority)
 
     def claim_ready_from(self, records, actor, *, labels=(), exclude=(), type=None, priority=None, step=None):
-        """Claim the first ready row from preloaded records, in the same fair order as `_ready`."""
+        """Claim the first ready row from preloaded records, in the same order as `_ready`."""
         rows = self.ready_from(records, labels=labels, exclude=exclude, type=type)
-        return self._claim_first(actor, self._order(rows, step), priority)
+        return self._claim_first(actor, self._order(rows, step, records), priority)
 
     def claim_next(self, actor, queue):
         return self._claim_first(actor, self._ready(labels=["sofa:q-" + queue]), None)
@@ -142,7 +197,7 @@ class Store:
             labels.append("sofa:next-" + step)
         else:
             exclude = ["sofa:step-pending"]
-        rows = self._ready(labels=labels, exclude=exclude)
+        rows = self._ready(labels=labels, exclude=exclude, step=step)
         if actor is None:
             return rows
         return self._claim_first(actor, rows, priority)
@@ -151,36 +206,34 @@ class Store:
         return self.tracker.update(item, set={"status": "open", "assignee": None, "lease": None},
                                    guard={"assignee": actor, "status": "in_progress"})
 
-    def _ready(self, *, labels=(), exclude=(), type=None):
-        rows = list(self.tracker.list(labels=labels, exclude_labels=exclude, status="open",
-                                      unassigned=True, type=type))
-        # A `blocks` link names a prerequisite: the item waits until every one is closed, so a task breakdown
-        # only has to omit the dependency between siblings whose order does not matter. This is the ready-query
-        # ottoman does not carry itself.
-        needed = {edge["target"] for row in rows for edge in (row.get("links") or []) if edge.get("type") == "blocks"}
-        closed = set()
-        for iid in needed:
-            try:
-                if self.tracker.get(iid).get("status") == "closed":
-                    closed.add(iid)
-            except StoreError:
-                closed.add(iid)  # a removed prerequisite no longer blocks
-        ready = [row for row in rows
-                 if all(edge.get("type") != "blocks" or edge["target"] in closed for edge in (row.get("links") or []))]
-        return self._order([_shape(r) for r in ready])
+    def _ready(self, *, labels=(), exclude=(), type=None, step=None):
+        records = self.records()
+        rows = self.ready_from(records, labels=labels, exclude=exclude, type=type)
+        return self._order([_shape(r) for r in rows], step, records)
 
     @staticmethod
-    def _order(rows, step=None):
-        """Least-attempted first, then priority, then oldest.
+    def _order(rows, step=None, records=None):
+        """Priority first, then prefer completing an already-started issue, then age, then attempts.
 
-        A failing or repeatedly deferred high-priority item used to keep its old `created` value and win every
-        claim of its step, starving every newer item (32 queued pull requests, only three ever reviewed).
-        Counting this step's retry/deferral labels makes dispatch round-robin: every untouched item gets its
-        first turn before any item's retry, and priority still orders the items within the same attempt band.
+        Priority remains the model's routing judgement. Among tasks of the same priority, an issue that already
+        has at least one implemented or completed task ranks ahead of a new issue, so its remaining tasks are
+        finished before another issue of that priority starts. Age (oldest first) orders each band, and the
+        step-scoped retry/deferral count only breaks an exact age tie.
 
-        `step` scopes the count to the step being claimed, so stale retry labels from an earlier pipeline step
-        do not reorder a later step's queue.
+        `records` is the full store snapshot used to see siblings that are not in the ready slice; without it
+        only the ready rows themselves can say whether their issue has started.
         """
+        started = started_issues(records if records is not None else rows)
+
+        def priority(row):
+            try:
+                return int(row.get("priority", 2))
+            except (TypeError, ValueError):
+                return 2
+
+        def age(row):
+            return str(row.get("created") or row.get("created_at") or "")
+
         def attempts(row):
             count = 0
             prefixes = (f"sofa:deferred:{step}:", f"sofa:retry:{step}:") if step else ()
@@ -200,7 +253,9 @@ class Store:
                     count = max(count, int(tail))
             return count
 
-        return sorted(rows, key=lambda r: (attempts(r), r.get("priority", 2), r.get("created", "")))
+        return sorted(rows, key=lambda r: (priority(r),
+                                           0 if issue_parent(r) in started else 1,
+                                           age(r), attempts(r), r.get("id", "")))
 
     def records(self):
         """Every raw store record, read once. A caller that counts many selectors (status health) reads this

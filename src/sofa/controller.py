@@ -139,9 +139,9 @@ def ready(repo, env, steps, name, claim=False):
     labels, excluded, type_ = step_selector(steps, name)
     store = _store(repo)
     if claim:
-        row = store.claim_ready(ACTOR, labels=labels, exclude=excluded, type=type_)
+        row = store.claim_ready(ACTOR, labels=labels, exclude=excluded, type=type_, step=name)
         return [row] if row else []
-    return store.ready(labels=labels, exclude=excluded, type=type_)
+    return store.ready(labels=labels, exclude=excluded, type=type_, step=name)
 
 
 def address(repo):
