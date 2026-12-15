@@ -415,6 +415,9 @@ class WorktreeRelinkTests(unittest.TestCase):
         moved = w.prove_guards(".", m)            # new HEAD discards the carried proofs
         self.assertEqual(calls, cases + cases)    # every guard re-proved
         self.assertEqual([p["case"] for p in moved], cases)
+        m["impl"]["guards"][0]["mutation"] = {"path": "p.py", "old": "a", "new": "b"}
+        w.prove_guards(".", m)              # a re-declared guard at the same head re-proves every guard
+        self.assertEqual(calls, cases + cases + cases)
 
     def test_a_failed_proof_is_not_carried_so_the_next_pass_re_proves_it(self):
         # Only a pass may be replayed: a fail proof is not evidence for the current inputs, so a transient
