@@ -156,6 +156,119 @@ class SnapshotBranchTests(unittest.TestCase):
                                       capture_output=True, text=True).stdout
                 self.assertIn("branch change", diff)
 
+    def test_an_impl_branch_only_in_metadata_is_carried_into_the_refs(self):
+        # C2 sensor: the item carries its task branch only in metadata.impl.branch. Contract for the runner
+        # helper: referenced_branch_text(title, description, metadata) returns
+        # title + "\n" + description + "\n" + str(carried or ""), never whole metadata. Wrong change guarded:
+        # the ref text stays title+description only, so the branch is never searched and never fetched. Red
+        # until the implement step adds the helper: today runner.py:563 passes title+description only.
+        from sofa.research import referenced_branches, snapshot
+        from sofa.runner import referenced_branch_text
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "main")
+            revision = git("rev-parse", "HEAD")
+            branch = "sofa/task-sofa-" + "c" * 32
+            git("checkout", "-q", "-b", branch)
+            (repo / "README.md").write_text("impl change\n")
+            git("commit", "-am", "impl change")
+            git("update-ref", "refs/remotes/origin/" + branch, git("rev-parse", "HEAD"))
+            git("checkout", "-q", revision)
+
+            item = {"title": "Reconcile the carried task branch",
+                    "description": "Diff the branch against the revision.",
+                    "metadata": {"impl": {"branch": branch}}}
+            text = referenced_branch_text(item["title"], item["description"], item["metadata"])
+            self.assertEqual(referenced_branches(repo, text), [branch])
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, "f" * 32))
+            with snapshot(tree, revision, referenced_branches(repo, text), repo) as source:
+                history = Path(source).parent / "git"
+                diff = subprocess.run(["git", "--git-dir", str(history), "--work-tree", str(source),
+                                       "diff", "refs/remotes/origin/" + branch],
+                                      capture_output=True, text=True).stdout
+                self.assertIn("impl change", diff)
+
+    def test_an_impl_branch_without_an_origin_ref_fetches_nothing(self):
+        # C3 sensor: the carried branch has no refs/remotes/origin ref, so referenced_branches returns []
+        # and the snapshot stays revision-only with no fetch. The metadata also names an unrelated branch
+        # that DOES have an origin ref: least privilege means only impl.branch is searched, so a helper
+        # that encodes whole metadata would fetch that unrelated branch and fail this case.
+        from sofa.research import referenced_branches, snapshot
+        from sofa.runner import referenced_branch_text
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "main")
+            revision = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/sofa/task-sofa-" + "e" * 32, revision)
+            carried = "sofa/task-sofa-" + "d" * 32   # no origin ref for this one
+            item = {"title": "Reconcile a branch outside this sandbox",
+                    "description": "The ref is absent in this checkout.",
+                    "metadata": {"impl": {"branch": carried}, "related": "sofa/task-sofa-" + "e" * 32}}
+            text = referenced_branch_text(item["title"], item["description"], item["metadata"])
+            self.assertEqual(referenced_branches(repo, text), [])
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, "0" * 32))
+            with snapshot(tree, revision, referenced_branches(repo, text), repo) as source:
+                history = Path(source).parent / "git"
+                head = subprocess.run(["git", "--git-dir", str(history), "rev-parse", "--verify", "--quiet",
+                                       "refs/remotes/origin/" + carried], capture_output=True, text=True)
+                self.assertNotEqual(head.returncode, 0)   # nothing fetched: snapshot is revision-only
+
+    def test_referenced_branches_keeps_the_origin_only_filter(self):
+        # C4 regression guard for the promised read-only boundary (research.py referenced_branches): only
+        # refs/remotes/origin refs count. A task branch that exists only as a local ref in the operator
+        # checkout is not carried, so a mutation dropping the origin/ prefix fails here.
+        from sofa.research import referenced_branches
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "main")
+            branch = "sofa/task-sofa-" + "9" * 32
+            git("branch", branch)   # local ref only; no refs/remotes/origin ref
+            text = f"Orphaned branch `{branch}` recorded with a local ref only."
+            self.assertEqual(referenced_branches(repo, text), [])
+
     def test_the_work_item_tracker_is_not_exposed_in_the_snapshot(self):
         # The tracker lives in the repository, so a whole-revision checkout would expose every other work item
         # and a step's source search could surface one and answer about the wrong item. The tracker is dropped;
@@ -955,14 +1068,6 @@ class AccountingTests(unittest.TestCase):
             self.assertEqual(set(restarted.unavailable), {"other:free"})
             self.assertGreater(restarted.unavailable["other:free"][0] - time.monotonic(), 7000)
 
-    def test_planning_serves_the_step_nearest_ready_for_implementation_first(self):
-        from sofa.controller import Controller
-        planning = {"p.intake": dict(queue="q"), "p.dedupe": dict(queue="q"), "p.plan-tasks": dict(queue="q")}
-        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, planning).ordered_steps()],
-                         ["p.plan-tasks", "p.dedupe", "p.intake"])
-        commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
-        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()], ["first", "second"])
-
     def test_planning_steps_that_write_code_facing_output_can_read_the_source(self):
         from sofa.research import RESEARCH_STEPS
         self.assertGreaterEqual(RESEARCH_STEPS, {"separate-defects", "classify", "classify-indirect", "dedupe",
@@ -990,25 +1095,26 @@ class AccountingTests(unittest.TestCase):
         # C4: one advance fills every free worker slot, and never more than the limit allows. The total cap is
         # the delivery workers plus the dedicated classifier worker(s).
         from sofa.controller import Controller
+        from sofa.storage import Store
         folder = self.path.parent
-        claims = iter([dict(id="item-1", title="first", labels=[]),
-                       dict(id="item-2", title="second", labels=[]),
-                       dict(id="item-3", title="third", labels=[])])
-        def ready(repo, env, steps, name, claim=False):
-            return [dict(id="next", title="queued", labels=[])] if not claim else [next(claims)]
-        steps = {"p.intake": dict(queue="intake", cursor="intake", timeout_seconds=60),
-                 "p.dedupe": dict(queue="dedupe", cursor="dedupe", timeout_seconds=60)}
-        with (patch("sofa.controller.ready", side_effect=ready),
-              patch("sofa.controller.new_step_log", return_value=folder/"planner.jsonl"),
+        store = Store(folder)
+        labels = ["sofa:q-intake", "sofa:next-intake", "sofa:q-dedupe", "sofa:next-dedupe"]
+        for iid, title in (("item-1", "first"), ("item-2", "second"), ("item-3", "third")):
+            store.create(id=iid, title=title, issue_type="task", labels=list(labels))
+        steps = {"p.intake": dict(type="task", queue="intake", cursor="intake", timeout_seconds=60),
+                 "p.dedupe": dict(type="task", queue="dedupe", cursor="dedupe", timeout_seconds=60)}
+        with (patch("sofa.controller.new_step_log", return_value=folder/"planner.jsonl"),
               patch("sofa.controller.activity"),
               patch("sofa.project_planner.health", return_value=("local", None, [], None)),
               patch("sofa.controller.subprocess.Popen")):
             # 2 delivery slots + 1 classifier slot
             controller = Controller(folder, {"SOFA_MAX_WORKERS": "3", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.decisions_at = controller.cursor_at = float("inf")
             controller.advance()
             self.assertIn("item-1", controller.workers)
             self.assertIn("item-2", controller.workers)
             controller = Controller(folder, {"SOFA_MAX_WORKERS": "1", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.decisions_at = controller.cursor_at = float("inf")
             controller.advance()
             self.assertEqual(set(controller.workers), {"item-3"})
 
@@ -1875,6 +1981,159 @@ class PlannerSettingsContextTokensTests(unittest.TestCase):
         self.assertEqual(route["context_tokens"], 131072)
 
 
+class SearchRefusalRuleNamingGuard(unittest.TestCase):
+    """protect-tests guards for naming each failing search_issues rule in the refusal.
+
+    BAD_INPUTS holds one distinct bad input per validation cause of search()
+    (src/sofa/research.py:63-73). C1: test_every_search_refusal_cause_still_refuses.
+    C2: test_search_refusal_messages_are_pairwise_distinct. C3:
+    test_search_refusal_prefix_and_clause_are_stable. C5:
+    test_search_refusal_never_echoes_values_and_caps_the_key. C6 is carried by the
+    existing test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown;
+    test_valid_search_keeps_the_return_shape adds only its unpinned shape half and
+    test_empty_query_with_a_filter_stays_valid pins the empty-query-with-a-filter
+    boundary. C2, C3 and C5 stay red against the unchanged tree by design: they
+    state the contract the change must implement, never today's output.
+    """
+
+    PREFIX = "invalid search_issues arguments"
+    BAD_INPUTS = [
+        ("args-not-object", "7"),
+        ("missing-then-answer", '{"query": "x"}'),
+        ("unexpected-key", json.dumps({"query": "x", "then_answer": True, "extra": 1})),
+        ("then-answer-not-bool", json.dumps({"query": "x", "then_answer": "yes"})),
+        ("query-not-string", json.dumps({"query": 1, "then_answer": True})),
+        ("query-too-long", json.dumps({"query": "a" * 2001, "then_answer": True})),
+        ("query-nul", json.dumps({"query": "a\x00b", "then_answer": True})),
+        ("path-not-string", json.dumps({"path": 1, "then_answer": True})),
+        ("path-empty", json.dumps({"path": "  ", "then_answer": True})),
+        ("path-nul", json.dumps({"path": "a\x00", "then_answer": True})),
+        ("path-too-long", json.dumps({"path": "p" * 4097, "then_answer": True})),
+        ("labels-not-list", json.dumps({"labels": "x", "then_answer": True})),
+        ("labels-too-many", json.dumps({"labels": ["l%d" % i for i in range(9)], "then_answer": True})),
+        ("label-not-string", json.dumps({"labels": [1], "then_answer": True})),
+        ("label-empty", json.dumps({"labels": ["  "], "then_answer": True})),
+        ("label-too-long", json.dumps({"labels": ["L" * 129], "then_answer": True})),
+        ("label-nul", json.dumps({"labels": ["a\x00b"], "then_answer": True})),
+        ("label-charset", json.dumps({"labels": ["a b!"], "then_answer": True})),
+        ("closed-invalid", json.dumps({"query": "x", "closed": "all", "then_answer": True})),
+        ("seconds-not-int", json.dumps({"query": "x", "closed_within_seconds": 1.5, "then_answer": True})),
+        ("seconds-negative", json.dumps({"query": "x", "closed_within_seconds": -1, "then_answer": True})),
+        ("no-filter", '{"query": " ", "then_answer": true}'),
+    ]
+
+    def refusals(self):
+        from sofa.research import search
+
+        def tracker(*_args, **_kwargs):
+            raise AssertionError("a bad search_issues input must refuse before the tracker runs")
+
+        found = []
+        for name, raw in self.BAD_INPUTS:
+            with self.assertRaises(Refused, msg=name) as caught:
+                search(tracker, {"name": "search_issues", "arguments": raw})
+            found.append((name, str(caught.exception)))
+        return found
+
+    def test_every_search_refusal_cause_still_refuses(self):
+        # C1: one distinct bad input per cause; each must still raise Refused, so
+        # splitting the compound guards into per-rule raises drops no condition.
+        self.assertGreaterEqual(len(self.refusals()), 20)
+
+    def test_search_refusal_messages_are_pairwise_distinct(self):
+        # C2: no two refusal causes share byte-identical text. Red today: every
+        # raise emits the same bare "invalid search_issues arguments".
+        messages = [text for _name, text in self.refusals()]
+        self.assertEqual(len(set(messages)), len(messages))
+
+    def test_search_refusal_prefix_and_clause_are_stable(self):
+        # C3: the prefix stays byte-stable, exactly one ": " clause follows, the
+        # clause starts lowercase, and the documented rules keep their clause text.
+        exact = {"missing-then-answer": "missing argument then_answer",
+                 "unexpected-key": "unexpected argument extra",
+                 "then-answer-not-bool": "then_answer must be a boolean",
+                 "query-not-string": "query must be a string",
+                 "query-too-long": "query over 2000 characters",
+                 "query-nul": "query contains NUL",
+                 "path-not-string": "path must be a string",
+                 "path-empty": "path empty after stripping",
+                 "path-nul": "path contains NUL",
+                 "labels-not-list": "labels must be a list",
+                 "label-not-string": "labels element must be a string",
+                 "label-empty": "labels element empty after stripping",
+                 "label-nul": "labels element contains NUL",
+                 "no-filter": "query empty after stripping"}
+        field = {"args-not-object": "argument", "path-too-long": "path",
+                 "labels-too-many": "labels", "label-too-long": "labels",
+                 "label-charset": "labels", "closed-invalid": "closed",
+                 "seconds-not-int": "closed", "seconds-negative": "closed"}
+        for name, text in self.refusals():
+            self.assertTrue(text.startswith(self.PREFIX), name)
+            rest = text[len(self.PREFIX):]
+            self.assertTrue(rest.startswith(": "), name)
+            self.assertEqual(rest.count(": "), 1, name)
+            clause = rest[2:]
+            self.assertTrue(clause and clause[0].islower(), name)
+            if name in exact:
+                self.assertEqual(clause, exact[name], name)
+            else:
+                self.assertIn(field[name], clause, name)
+
+    def test_search_refusal_never_echoes_values_and_caps_the_key(self):
+        # C5: a refused 2001-char query is never echoed; an unknown argument name
+        # is echoed only as up to 40 printable characters; no control characters.
+        for _name, text in self.refusals():
+            self.assertTrue(text.isprintable(), repr(text))
+        found = dict(self.refusals())
+        self.assertNotIn("a" * 8, found["query-too-long"])
+        key = "k" * 150 + "\x01" + "z" * 49
+        from sofa.research import search
+        raw = json.dumps({"query": "x", "then_answer": True, key: 1})
+        with self.assertRaises(Refused) as caught:
+            search(lambda *_args, **_kwargs: [], {"name": "search_issues", "arguments": raw})
+        text = str(caught.exception)
+        self.assertNotIn(key, text)
+        self.assertIn("k" * 40, text)
+        self.assertNotIn("k" * 41, text)
+        self.assertNotIn("z", text)
+
+    def test_valid_search_keeps_the_return_shape(self):
+        # C6 companion: the happy path keeps {matches, total, truncated,
+        # window_seconds} plus the then_answer echo; renaming refusals must not
+        # disturb it. Green before the change.
+        from sofa.research import search
+        seen = []
+
+        def tracker(query, **kwargs):
+            seen.append((query, kwargs))
+            return ["m1", "m2"]
+
+        value, then_answer = search(tracker, {"name": "search_issues",
+                                              "arguments": json.dumps({"query": "x", "then_answer": True})})
+        self.assertEqual(value, {"matches": ["m1", "m2"], "total": 2, "truncated": False,
+                                 "window_seconds": 0})
+        self.assertIs(then_answer, True)
+        self.assertEqual(seen, [("x", {})])
+
+    def test_empty_query_with_a_filter_stays_valid(self):
+        # Boundary: an empty query refuses only when no other filter is present;
+        # path, labels and closed searches keep accepting an empty query.
+        from sofa.research import search
+        calls = []
+
+        def tracker(*args, **kwargs):
+            calls.append((args, kwargs))
+            return []
+
+        for arguments in ({"path": "src/x.py", "then_answer": False},
+                          {"labels": ["a"], "then_answer": False},
+                          {"closed": "only", "then_answer": False}):
+            value, _flag = search(tracker, {"name": "search_issues",
+                                            "arguments": json.dumps(arguments)})
+            self.assertEqual(value["matches"], [])
+        self.assertEqual(len(calls), 3)
+
+
 def _planning_settings(context_tokens):
     return dict(strata_model="alias-a", context_tokens=context_tokens, planner_rates={"input": 0, "output": 0},
                 copilot_variants={},
@@ -1882,5 +2141,85 @@ def _planning_settings(context_tokens):
                 host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
                                  min_free_disk_bytes=0),
                 step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
+
+
+class TestPlanning(unittest.TestCase):
+    """protect-tests guards for planning_order-driven served order
+    (sofa-109855f97936e074ecc0e1e80b10e0e6). test_planning_steps_follow_the_declared_order
+    guards C2: with scheduling.planning_order declared, project_planner.steps returns
+    the emitted keys in the declared order, drops declared-but-unemitted keys, refuses
+    an emitted key missing from the list, and keeps emission order without the key.
+    test_controller_keeps_the_declared_step_order guards C3: ordered_steps() serves the
+    configured dict order for planning queue maps, with no inferred reversal.
+    test_controller_serves_commands_in_map_order guards C6: command workflows keep their
+    configured order. C2 and C3 are red at base by design (pre-implementation
+    acceptance tests); they go green on the candidate."""
+
+    def _steps(self, planning_order):
+        from sofa import project_planner
+        profile = {
+            "project": "fixture",
+            "processes": [{"name": "internal-intake", "in": "internal-issues",
+                           "graph": "separate-defects -> dedupe"}],
+            "steps": {"separate-defects": {"mechanism": "model", "skill": "route-work-item"},
+                      "dedupe": {"mechanism": "model", "skill": "identify-duplicates"}},
+        }
+        if planning_order is not None:
+            profile["scheduling"] = {"planning_order": planning_order}
+        op = {"timeout": 60, "model": "fixture-model"}
+        versions = {"skills/route-work-item/SKILL.md": "v1",
+                    "skills/identify-duplicates/SKILL.md": "v2"}
+        bindings = (op, profile, dict.fromkeys(versions, "unused"), versions, "stamp",
+                    "fixture", "fixture")
+        template = {"processes": ["internal-intake"]}
+        with (patch.object(project_planner, "bindings", return_value=bindings),
+              patch.object(project_planner, "project_models", return_value={})):
+            return project_planner.steps(Path("/fixture"), {"models": {}}, template)
+
+    def test_planning_steps_follow_the_declared_order(self):
+        # C2: the declared list, not graph emission, decides the served dict order.
+        declared = ["internal-intake.dedupe", "internal-intake.separate-defects",
+                    "implement.worktree"]
+        steps = self._steps(declared)
+        self.assertEqual(list(steps),
+                         ["internal-intake.dedupe", "internal-intake.separate-defects"])
+        raw = self._steps(None)
+        self.assertEqual(list(raw),
+                         ["internal-intake.separate-defects", "internal-intake.dedupe"])
+        with self.assertRaisesRegex(ValueError, "internal-intake.dedupe"):
+            self._steps(["internal-intake.separate-defects"])
+        # Every undeclared emitted key is named in one message, so one config edit suffices.
+        with self.assertRaisesRegex(ValueError,
+                                    r"separate-defects.*dedupe|dedupe.*separate-defects"):
+            self._steps([])
+        # A present but empty list is not "no declared order": it declares nothing and must be refused.
+        with self.assertRaisesRegex(ValueError, "scheduling.planning_order"):
+            self._steps([])
+        # A bare string is not a declared order either; refuse it by name, not with a bare KeyError.
+        with self.assertRaisesRegex(ValueError, "scheduling.planning_order"):
+            self._steps("internal-intake.dedupe")
+        # A repeated key leaves the served position ambiguous: the position map would keep the
+        # last index silently, so refuse it and name the repeated key.
+        with self.assertRaisesRegex(ValueError, "repeats step key.*internal-intake.dedupe"):
+            self._steps(["internal-intake.dedupe", "internal-intake.separate-defects",
+                         "internal-intake.dedupe"])
+
+    def test_controller_keeps_the_declared_step_order(self):
+        # C3: queue maps are served in configured order; the served reversal lives in
+        # planning_order, never inferred here. Red at base: controller.py:578 reverses.
+        from sofa.controller import Controller
+        planning = {"p.intake": dict(queue="q"), "p.dedupe": dict(queue="q"),
+                    "p.plan-tasks": dict(queue="q")}
+        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, planning).ordered_steps()],
+                         ["p.intake", "p.dedupe", "p.plan-tasks"])
+
+    def test_controller_serves_commands_in_map_order(self):
+        # C6: command workflows (no `queue`) keep their configured order, unchanged from
+        # the assertion this case carries out of
+        # test_planning_serves_the_step_nearest_ready_for_implementation_first.
+        from sofa.controller import Controller
+        commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
+        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()],
+                         ["first", "second"])
 
 
