@@ -15,6 +15,8 @@ The catalog is read through `gateway_admin.installed_catalog` and the
 profile through `profile.load_yaml`, so the loaders stay under guard.
 """
 
+import subprocess
+import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
@@ -24,6 +26,7 @@ from sofa.profile import load_yaml, positive_int, validate_profile
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILE_PATH = ROOT / "config" / "process" / "process.sofa.yaml"
+REGISTRY_PATH = ROOT / "config" / "models" / "models.yaml"
 
 
 def per_provider(testcase):
@@ -121,3 +124,93 @@ class ProfileValidationContractTest(unittest.TestCase):
                 broken["scheduling"]["concurrency"]["per_provider"][name] = bad
                 with self.assertRaisesRegex(ValueError, message):
                     validate_profile(broken, voc)
+
+
+def head_revision():
+    """The checked-out revision, for the fixed pending marker's reason."""
+    try:
+        proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(ROOT),
+                              capture_output=True, text=True, timeout=30)
+    except OSError:
+        return "unknown"
+    if proc.returncode != 0:
+        return "unknown"
+    return proc.stdout.strip() or "unknown"
+
+
+class RegistryCatalogParityTest(unittest.TestCase):
+    """Criterion C3: the registry caps stay the single recorded source.
+
+    Written from the documented contract, not from current output: when
+    config/models/models.yaml exists at a revision, every recorded
+    max_parallel_requests must equal the installed catalog's
+    litellm_params.max_parallel_requests for the same model_name, and the
+    strata entry must equal scheduling.concurrency.per_provider.strata.
+    Until a revision carries models.yaml the case records C3 as pending
+    with a fixed marker, never a silent pass (criterion C6).
+    """
+
+    registry_path = REGISTRY_PATH
+
+    def test_registry_max_parallel_requests_match_catalog_and_profile(self):
+        path = Path(self.registry_path)
+        if not path.exists():
+            rev = head_revision()
+            with self.subTest("C3 pending", reason=f"models.yaml absent at {rev}"):
+                self.skipTest(f"models.yaml absent at {rev}")
+            return
+        registry = load_yaml(path.read_text(encoding="utf-8"))
+        models = registry.get("models")
+        self.assertIsInstance(models, dict, "models.yaml declares no models block")
+        self.assertTrue(models, "models.yaml declares an empty models block")
+        caps = catalog_caps(self)
+        for name in sorted(models):
+            row = models[name]
+            self.assertIsInstance(row, dict,
+                                  f"models.yaml model {name} is not a mapping")
+            with self.subTest(model=name):
+                cap = caps.get(name)
+                if cap is None:
+                    continue
+                self.assertEqual(
+                    row.get("max_parallel_requests"), cap,
+                    f"models.yaml {name} max_parallel_requests "
+                    f"{row.get('max_parallel_requests')!r} must equal the "
+                    f"installed catalog cap {cap} for {name}")
+        self.assertIn("strata", models, "models.yaml declares no strata model")
+        values = per_provider(self)
+        self.assertEqual(
+            models["strata"].get("max_parallel_requests"), values["strata"],
+            "models.yaml strata max_parallel_requests must equal "
+            "scheduling.concurrency.per_provider.strata")
+
+
+class RegistryPendingMarkerTest(unittest.TestCase):
+    """Criterion C6: an absent registry records pending, not a silent pass.
+
+    The registry leg must stay green-hostile while models.yaml is absent:
+    run it against a revision without the file and require the fixed
+    pending marker, so replacing the pending record with a silent pass
+    turns this case red.
+    """
+
+    def test_absent_registry_records_pending_not_silent_pass(self):
+        with tempfile.TemporaryDirectory() as empty:
+            leg = type("AbsentRegistryLeg", (RegistryCatalogParityTest,),
+                       {"registry_path": Path(empty) / "models.yaml"})
+            case = leg(
+                "test_registry_max_parallel_requests_match_catalog_and_profile")
+            result = unittest.TestResult()
+            case.run(result)
+        self.assertEqual(result.testsRun, 1,
+                         "the registry leg must collect exactly one case")
+        self.assertFalse(result.errors,
+                         f"an absent registry must not error: {result.errors}")
+        self.assertFalse(result.failures,
+                         f"an absent registry must not fail: {result.failures}")
+        self.assertEqual(
+            len(result.skipped), 1,
+            f"an absent registry must record pending, not pass silently: "
+            f"{result.skipped}")
+        self.assertIn("models.yaml absent at", result.skipped[0][1],
+                      "the pending reason must carry the fixed marker")
