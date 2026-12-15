@@ -135,6 +135,16 @@ class TrackerTests(unittest.TestCase):
         self.assertIsNone(self.tracker.get(issue["id"])["lease"])
         self.assertEqual(self.tracker.get(issue["id"])["status"], "open")
 
+    def test_claim_by_direct_id_only_claims_that_open_unassigned_record(self):
+        first = self.tracker.create(title="first", type="chore", labels=["q"])
+        second = self.tracker.create(title="second", type="chore", labels=["q"])
+        claimed = self.tracker.claim("worker", ttl=100, attribute={"id": second["id"]})
+        self.assertEqual(claimed["id"], second["id"])
+        self.assertEqual(self.tracker.claim("other", ttl=100, attribute={"id": second["id"]}), None)
+        self.assertEqual(self.tracker.claim("other", ttl=100, attribute={"id": "sofa-missing"}), None)
+        self.assertIsNone(self.tracker.get(first["id"])["assignee"])
+        self.assertEqual(self.tracker.claim("other", ttl=100, attribute={"id": first["id"]})["id"], first["id"])
+
     def test_release_requires_the_token(self):
         self.tracker.create(title="t", type="chore")
         token = self.tracker.claim("worker", ttl=100, type="chore")["lease"]["token"]

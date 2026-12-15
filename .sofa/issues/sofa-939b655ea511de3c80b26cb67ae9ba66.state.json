@@ -1,23 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-939b655ea511de3c80b26cb67ae9ba66",
-  "rev": 31,
+  "rev": 39,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "b5a93e9ae3c0fc89c0fec95d",
-    "expires": 1797287317.3071947
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-939b655ea511de3c80b26cb67ae9ba66",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:next-verify-done",
-    "sofa:retry:implement.verify-done:1"
+    "sofa:retry:implement.verify-done:1",
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-14T21:34:04Z",
+  "updated": "2026-12-15T00:13:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -104,7 +100,7 @@
         "src/sofa/model_pools.py",
         "tests/sofa/test_model_pools.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "adversarial-review",
       "released_by": "f9084dbed6864f8791912fb5517dcff2",
       "approval_required": true,
       "decision": {
@@ -615,7 +611,225 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           }
-        ]
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1",
+              "verdict": "pass",
+              "evidence": "Red before: ModuleNotFoundError; criterion states red baseline observed.\nBaseline suite 796/796; no model_pools case present at base.\nCandidate suite executed: 799/799 passed, exit 0, failures [].\nDelta +3 = exactly the 3 cases of tests/sofa/test_model_pools.py.\nSuite green requires `import sofa.model_pools` at tests/sofa/test_model_pools.py:12 to succeed.\nGuard proof: mutation `def local_ids(doc` -> `def local_ids_gone(doc` (src/sofa/model_pools.py:112) failed SeamSurfaceTests.test_the_seam_exposes_the_documented_functions; passes unmutated.\nCase subTests all 7 documented names (tests/sofa/test_model_pools.py:26-37); module __all__ lists same 7 (src/sofa/model_pools.py:34-42).\nNote: bound command `python -c 'import sofa.model_pools'` not run verbatim by runner; import proven via executed suite + guard proof instead."
+            },
+            {
+              "id": "C2",
+              "verdict": "pass",
+              "evidence": "Red before: criterion states registry file and test absent; baseline 796/796, no RegistryDocumentTests case.\nCandidate: test_the_shipped_registry_validates green; suite 799/799, exit 0, zero failures; +3 delta pins the file's cases ran.\nGuard proof: mutation `verification:` -> `verification_dropped:` (config/models/models.yaml:70) failed the guard case; passes unmutated.\nCase asserts: shipped doc validates, pools set == 4 required, pools non-empty, members declared, providers known, broken copy minus verification raises (tests/sofa/test_model_pools.py:43-57).\nDiff matches rules: providers strata(local) + openrouter(hosted) (models.yaml:15-28); 3 models, all name known providers (models.yaml:30-56); 4 pools non-empty, all members declared (models.yaml:60-72).\nAlias ids kept: strata, deepseek/deepseek-v4.1-flash-1017, z-ai/glm-5.3-flash (models.yaml:31,40,49); ledger and planner-timing labels hold."
+            },
+            {
+              "id": "C3",
+              "verdict": "pass",
+              "evidence": "Case green: suite 799/799 passed, exit 0, unfiltered (counts total==passed==799, pattern 'test_*.py').\nDelta +3 pins the 3 cases ran, incl. TwoProvidersOnePoolTests.test_two_providers_one_pool (tests/sofa/test_model_pools.py:68).\nGuard proof: mutation resolve default -> `member: str = \"__missing__\"` (src/sofa/model_pools.py:135) failed the case; passes unmutated.\nMutation targets default-member behavior: default then resolves unknown member, ValueError, assertEqual(default, first) raises.\nCase asserts: classification holds strata + DEEPSEEK_ID (:70-71); hosted member resolves provider openrouter + declared base + upstream (:73-78); no-member returns first-member default (:80-84); unknown pool/member ValueError names config/models/models.yaml (:86-91).\nDiff: classification = [strata, deepseek/...] (models.yaml:61-63); resolve returns provider/kind/base/key_ref/upstream/rates (src/sofa/model_pools.py:135-163); _refused names REGISTRY (src/sofa/model_pools.py:21,45-47).\nInventory caveat: inventory lists only unittest.loader._FailedTest.tests.sofa.test_model_pools; import failed in inventory sandbox.\nSame artifact hits 65 untouched modules (e.g. tests.sofa.test_storage, tests.ottoman.test_store) that pass in suite runs.\nArtifact pre-existing environment, not change evidence; suite counts + mutation proof decide."
+            },
+            {
+              "id": "C9",
+              "verdict": "pass",
+              "evidence": "Candidate executed: lint exit 0, diagnostics []; types exit 0, diagnostics []; suite exit 0, 799/799 passed, failures [].\nBaseline same three commands: lint 0 diag, types 0 diag, suite 796/796.\nNo new diagnostic; no flag/suppression change: diff touches no existing file, no mypy table, no check-command line.\nSuite unfiltered: counts.total==counts.passed==799; anti-filter guards green (tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass, test_all_commands_must_run_and_pass).\nCommands pinned: tests.sofa.test_process_check_commands_guard green; its mutation (lint cmd -> `true` in config/process/process.sofa.yaml) failed the guard under mutation.\nSandbox-only errors (getpwuid, sqlite3 disk I/O, missing /workspaces) pre-existing: inventory loader-failures hit 65 modules incl. untouched ones.\nSuite clean at base (796) and candidate (799), identical config; nothing masked by change.\nDesign promise old-paths-stay-green: all 796 baseline cases still green; 799 = 796 + 3 new, none removed.\nChange purely additive: no existing file modified, no public API changed."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Four criteria; all executable evidence supplied in inputs.",
+            "missing": "C1 bound command (`python -c 'import sofa.model_pools'`) not executed verbatim by runner. Inventory run failed imports for 65 modules; case names unconfirmable there.",
+            "wanted": "Collect inventory in same environment as suite, or annotate inventory _FailedTest entries with the sandbox error; removes the re-derivation.",
+            "cost": "Effort went to reading: diff, both sources, guard proofs, process profile. Count arithmetic 796->799 to locate new cases. No retries.",
+            "friction": "Inventory contradicted suite result (case absent, suite green); forced manual reconciliation of +3 delta before scoring C3.",
+            "cheaper": "unsure",
+            "notes": "none"
+          },
+          "handover": {
+            "done": "verify-done for sofa-939b655ea511de3c80b26cb67ae9ba66 complete. Change base e91dd2d -> head f2a64f4: 3 new files (config/models/models.yaml, src/sofa/model_pools.py, tests/sofa/test_model_pools.py). Integrity sensors-intact. Criteria C1, C2, C3, C9 all pass.",
+            "remains": "Rest of implement graph for this task: verify-quality, review-prepare, then pull-request validation. No corrective round needed.",
+            "next": "Runner runs verify-quality with change.diff-vs-base e91dd2d..f2a64f4 and task.done_criteria C1, C2, C3, C9.",
+            "decided": "C3 scored pass though case absent from inventory: loader-failure artifact hits 65 untouched modules too; executed suite (796->799, +3 = new file's 3 cases, zero failures) plus mutation proof decide. Rejected alternative: unverifiable, would stop task for a person despite executed evidence. C1 scored pass with suite import + guard proof standing in for unrun verbatim bound command.",
+            "invariants": "Protected set: tests/sofa/test_model_pools.py (3 cases) and tests/sofa/test_process_check_commands_guard.py stay unedited. Pinned check commands in config/process/process.sofa.yaml project_checks.sofa (lint, types, full unfiltered suite). Registry keeps alias ids: strata, deepseek/deepseek-v4.1-flash-1017, z-ai/glm-5.3-flash.",
+            "verified": "Read full diff vs base, both sources, guard file, process profile. Compared baseline vs candidate check results line by line. Read all 4 mutation proofs; each guard failed under its own mutation.",
+            "assumed": "Inventory collected in a different sandbox pass than suite runs; its _FailedTest entries are environment artifact, not change effect. Suite +3 delta equals new file's 3 cases; file holds exactly 3 test methods."
+          }
+        },
+        "prediction": {
+          "probability": 0.8,
+          "checklist": {
+            "review-behavior": "Purely additive change. 3 new files. Zero existing callers retargeted (task says old paths stay green). resolve matches C3 contract: default = first member (model_pools.py:142); member must be in pool (143-144); unknown pool/member -> ValueError naming registry (139-144). Nulls flow through as None per models.yaml:9-12 fail-loudly contract. Verified pools block: all 4 pools present, non-empty, every member declared, every model names known provider (models.yaml:56-72 checked against providers/models tables 15-52). No removals, no defaults changed, no controls dropped.",
+            "review-test-evidence": "Tests pin C1-C3 (test_model_pools.py:31-91): surface callables (33-44), shipped registry validate + broken-doc refuses (47-68), two-provider pool resolve/default/errors (75-91). Static line-trace: every assert consistent with head code, including ERROR_NEEDLE via _refused (model_pools.py:45-47) and default==first-member (142). No checks executed this step, no execution granted: C1/C2/C3/C9 run results unknown to this review. Unverified assumptions: PyYAML importable at runtime; tests.sofa importable for `-m unittest tests.sofa.test_model_pools`; tests/sofa/__init__.py pre-exists. C9 (ruff+mypy+full unfiltered suite, process.sofa.yaml:330-334) is deciding evidence, runner must run it.",
+            "review-readability": "Module docstring states why seam exists (model_pools.py:1-11). __all__ exports exact 7 documented names (34-42). YAML comments tie nulls to fail-loudly and to process-profile parallels (models.yaml:9-12, 24, 35). Names clear, no dead code, no speculative knobs. Clean.",
+            "review-error-handling": "load wraps OSError into named ValueError (model_pools.py:53-56). All mainline refusals name registry via _refused (45-47). Two escapes found. F1 signature=model_pools.load:yaml-error-unnamed, location=src/sofa/model_pools.py:57: yaml.safe_load unwrapped, malformed YAML raises YAMLError without registry name, breaks documented contract model_pools.py:9-10 and 46. F2 signature=model_pools.validate:unhashable-key-typeerror, location=src/sofa/model_pools.py:92,98: unhashable pool member or provider value raises TypeError, not named ValueError. Both findings: impact=indirect (diagnostics only, failure still loud), likelihood=rare, evidence-strength=static-reasoning, source-trust=confirmed-in-code, severity=minor (wrong message text, not wrong results), disposition=assessed, status=follow-up, owner=implementer of sofa-939b655ea511de3c80b26cb67ae9ba66, fix=wrap yaml.YAMLError in load; guard hashability of member/provider in validate. No open findings. No previous_findings supplied: round 1, nothing to re-state."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One small diff, static review. One sitting.",
+            "missing": "No check-run output attached. No tool execution granted. Prior-round findings key absent.",
+            "wanted": "C1-C3 run transcripts attached to task. Would replace line-by-line static trace with results.",
+            "cost": "Effort went to tracing resolve/validate/load against C1-C3 text and re-checking YAML scalar validity. Diff short, cheap.",
+            "friction": "none",
+            "cheaper": "yes",
+            "notes": "Step contract forbids LGTM, probability only. Verdict decided by C9 run, not this step."
+          },
+          "handover": {
+            "done": "Reviewed sofa-939b655ea511de3c80b26cb67ae9ba66 diff e91dd2d..f2a64f4. 4 perspectives mapped in checklist. Findings F1 F2, minor, follow-up, filed in checklist. Round 1, no previous findings, no convergence claim possible. No LGTM issued, step contract.",
+            "remains": "1. Runner runs C1-C3 checks and C9 triple (ruff, mypy, full suite) on head f2a64f4. 2. F1 F2 filed as own items, not rework. 3. Sandbox errors (getpwuid, sqlite disk I/O, missing /workspaces) must be shown pre-existing, per C9 caveat.",
+            "next": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_model_pools`, then C9: `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`. Compare to criteria C1-C9 expected values.",
+            "decided": "F1 F2 status=follow-up, not open. Why: diagnostics-only gap, no wrong result, no caller yet, loud failure either way. Rejected: status=open, would force rework round for message-text nit.",
+            "invariants": "Ledger alias strings (strata, deepseek/deepseek-v4.1-flash-1017, z-ai/glm-5.3-flash) must not change. tests/sofa/test_model_pools.py protected, implementer must not edit it green. _refused must keep naming config/models/models.yaml. models.yaml members keys must equal alias strings so planner-timing.json keys hold.",
+            "verified": "Static only: traced resolve/validate/load/_check_numbers and all test asserts against C1-C3 expected text; checked YAML pool membership and provider refs by hand. Nothing executed.",
+            "assumed": "PyYAML installed in env. tests.sofa package importable. Full-suite baseline green before change. No prior review round existed."
+          }
+        },
+        "review": {
+          "base": "e91dd2dce03a019f1f3d2dae87d26580dee63f9d",
+          "head": "f2a64f444849ce136fa9d60009b3d1da388709fd",
+          "stat": "config/models/models.yaml      |  72 +++++++++++++++++\n src/sofa/model_pools.py        | 176 +++++++++++++++++++++++++++++++++++++++++\n tests/sofa/test_model_pools.py |  91 +++++++++++++++++++++\n 3 files changed, 339 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 799,
+                  "passed": 799
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C1",
+                "verdict": "pass",
+                "evidence": "Red before: ModuleNotFoundError; criterion states red baseline observed.\nBaseline suite 796/796; no model_pools case present at base.\nCandidate suite executed: 799/799 passed, exit 0, failures [].\nDelta +3 = exactly the 3 cases of tests/sofa/test_model_pools.py.\nSuite green requires `import sofa.model_pools` at tests/sofa/test_model_pools.py:12 to succeed.\nGuard proof: mutation `def local_ids(doc` -> `def local_ids_gone(doc` (src/sofa/model_pools.py:112) failed SeamSurfaceTests.test_the_seam_exposes_the_documented_functions; passes unmutated.\nCase subTests all 7 documented names (tests/sofa/test_model_pools.py:26-37); module __all__ lists same 7 (src/sofa/model_pools.py:34-42).\nNote: bound command `python -c 'import sofa.model_pools'` not run verbatim by runner; import proven via executed suite + guard proof instead."
+              },
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "Red before: criterion states registry file and test absent; baseline 796/796, no RegistryDocumentTests case.\nCandidate: test_the_shipped_registry_validates green; suite 799/799, exit 0, zero failures; +3 delta pins the file's cases ran.\nGuard proof: mutation `verification:` -> `verification_dropped:` (config/models/models.yaml:70) failed the guard case; passes unmutated.\nCase asserts: shipped doc validates, pools set == 4 required, pools non-empty, members declared, providers known, broken copy minus verification raises (tests/sofa/test_model_pools.py:43-57).\nDiff matches rules: providers strata(local) + openrouter(hosted) (models.yaml:15-28); 3 models, all name known providers (models.yaml:30-56); 4 pools non-empty, all members declared (models.yaml:60-72).\nAlias ids kept: strata, deepseek/deepseek-v4.1-flash-1017, z-ai/glm-5.3-flash (models.yaml:31,40,49); ledger and planner-timing labels hold."
+              },
+              {
+                "id": "C3",
+                "verdict": "pass",
+                "evidence": "Case green: suite 799/799 passed, exit 0, unfiltered (counts total==passed==799, pattern 'test_*.py').\nDelta +3 pins the 3 cases ran, incl. TwoProvidersOnePoolTests.test_two_providers_one_pool (tests/sofa/test_model_pools.py:68).\nGuard proof: mutation resolve default -> `member: str = \"__missing__\"` (src/sofa/model_pools.py:135) failed the case; passes unmutated.\nMutation targets default-member behavior: default then resolves unknown member, ValueError, assertEqual(default, first) raises.\nCase asserts: classification holds strata + DEEPSEEK_ID (:70-71); hosted member resolves provider openrouter + declared base + upstream (:73-78); no-member returns first-member default (:80-84); unknown pool/member ValueError names config/models/models.yaml (:86-91).\nDiff: classification = [strata, deepseek/...] (models.yaml:61-63); resolve returns provider/kind/base/key_ref/upstream/rates (src/sofa/model_pools.py:135-163); _refused names REGISTRY (src/sofa/model_pools.py:21,45-47).\nInventory caveat: inventory lists only unittest.loader._FailedTest.tests.sofa.test_model_pools; import failed in inventory sandbox.\nSame artifact hits 65 untouched modules (e.g. tests.sofa.test_storage, tests.ottoman.test_store) that pass in suite runs.\nArtifact pre-existing environment, not change evidence; suite counts + mutation proof decide."
+              },
+              {
+                "id": "C9",
+                "verdict": "pass",
+                "evidence": "Candidate executed: lint exit 0, diagnostics []; types exit 0, diagnostics []; suite exit 0, 799/799 passed, failures [].\nBaseline same three commands: lint 0 diag, types 0 diag, suite 796/796.\nNo new diagnostic; no flag/suppression change: diff touches no existing file, no mypy table, no check-command line.\nSuite unfiltered: counts.total==counts.passed==799; anti-filter guards green (tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass, test_all_commands_must_run_and_pass).\nCommands pinned: tests.sofa.test_process_check_commands_guard green; its mutation (lint cmd -> `true` in config/process/process.sofa.yaml) failed the guard under mutation.\nSandbox-only errors (getpwuid, sqlite3 disk I/O, missing /workspaces) pre-existing: inventory loader-failures hit 65 modules incl. untouched ones.\nSuite clean at base (796) and candidate (799), identical config; nothing masked by change.\nDesign promise old-paths-stay-green: all 796 baseline cases still green; 799 = 796 + 3 new, none removed.\nChange purely additive: no existing file modified, no public API changed."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Four criteria; all executable evidence supplied in inputs.",
+              "missing": "C1 bound command (`python -c 'import sofa.model_pools'`) not executed verbatim by runner. Inventory run failed imports for 65 modules; case names unconfirmable there.",
+              "wanted": "Collect inventory in same environment as suite, or annotate inventory _FailedTest entries with the sandbox error; removes the re-derivation.",
+              "cost": "Effort went to reading: diff, both sources, guard proofs, process profile. Count arithmetic 796->799 to locate new cases. No retries.",
+              "friction": "Inventory contradicted suite result (case absent, suite green); forced manual reconciliation of +3 delta before scoring C3.",
+              "cheaper": "unsure",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "verify-done for sofa-939b655ea511de3c80b26cb67ae9ba66 complete. Change base e91dd2d -> head f2a64f4: 3 new files (config/models/models.yaml, src/sofa/model_pools.py, tests/sofa/test_model_pools.py). Integrity sensors-intact. Criteria C1, C2, C3, C9 all pass.",
+              "remains": "Rest of implement graph for this task: verify-quality, review-prepare, then pull-request validation. No corrective round needed.",
+              "next": "Runner runs verify-quality with change.diff-vs-base e91dd2d..f2a64f4 and task.done_criteria C1, C2, C3, C9.",
+              "decided": "C3 scored pass though case absent from inventory: loader-failure artifact hits 65 untouched modules too; executed suite (796->799, +3 = new file's 3 cases, zero failures) plus mutation proof decide. Rejected alternative: unverifiable, would stop task for a person despite executed evidence. C1 scored pass with suite import + guard proof standing in for unrun verbatim bound command.",
+              "invariants": "Protected set: tests/sofa/test_model_pools.py (3 cases) and tests/sofa/test_process_check_commands_guard.py stay unedited. Pinned check commands in config/process/process.sofa.yaml project_checks.sofa (lint, types, full unfiltered suite). Registry keeps alias ids: strata, deepseek/deepseek-v4.1-flash-1017, z-ai/glm-5.3-flash.",
+              "verified": "Read full diff vs base, both sources, guard file, process profile. Compared baseline vs candidate check results line by line. Read all 4 mutation proofs; each guard failed under its own mutation.",
+              "assumed": "Inventory collected in a different sandbox pass than suite runs; its _FailedTest entries are environment artifact, not change effect. Suite +3 delta equals new file's 3 cases; file holds exactly 3 test methods."
+            }
+          },
+          "prediction": {
+            "probability": 0.8,
+            "checklist": {
+              "review-behavior": "Purely additive change. 3 new files. Zero existing callers retargeted (task says old paths stay green). resolve matches C3 contract: default = first member (model_pools.py:142); member must be in pool (143-144); unknown pool/member -> ValueError naming registry (139-144). Nulls flow through as None per models.yaml:9-12 fail-loudly contract. Verified pools block: all 4 pools present, non-empty, every member declared, every model names known provider (models.yaml:56-72 checked against providers/models tables 15-52). No removals, no defaults changed, no controls dropped.",
+              "review-test-evidence": "Tests pin C1-C3 (test_model_pools.py:31-91): surface callables (33-44), shipped registry validate + broken-doc refuses (47-68), two-provider pool resolve/default/errors (75-91). Static line-trace: every assert consistent with head code, including ERROR_NEEDLE via _refused (model_pools.py:45-47) and default==first-member (142). No checks executed this step, no execution granted: C1/C2/C3/C9 run results unknown to this review. Unverified assumptions: PyYAML importable at runtime; tests.sofa importable for `-m unittest tests.sofa.test_model_pools`; tests/sofa/__init__.py pre-exists. C9 (ruff+mypy+full unfiltered suite, process.sofa.yaml:330-334) is deciding evidence, runner must run it.",
+              "review-readability": "Module docstring states why seam exists (model_pools.py:1-11). __all__ exports exact 7 documented names (34-42). YAML comments tie nulls to fail-loudly and to process-profile parallels (models.yaml:9-12, 24, 35). Names clear, no dead code, no speculative knobs. Clean.",
+              "review-error-handling": "load wraps OSError into named ValueError (model_pools.py:53-56). All mainline refusals name registry via _refused (45-47). Two escapes found. F1 signature=model_pools.load:yaml-error-unnamed, location=src/sofa/model_pools.py:57: yaml.safe_load unwrapped, malformed YAML raises YAMLError without registry name, breaks documented contract model_pools.py:9-10 and 46. F2 signature=model_pools.validate:unhashable-key-typeerror, location=src/sofa/model_pools.py:92,98: unhashable pool member or provider value raises TypeError, not named ValueError. Both findings: impact=indirect (diagnostics only, failure still loud), likelihood=rare, evidence-strength=static-reasoning, source-trust=confirmed-in-code, severity=minor (wrong message text, not wrong results), disposition=assessed, status=follow-up, owner=implementer of sofa-939b655ea511de3c80b26cb67ae9ba66, fix=wrap yaml.YAMLError in load; guard hashability of member/provider in validate. No open findings. No previous_findings supplied: round 1, nothing to re-state."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One small diff, static review. One sitting.",
+              "missing": "No check-run output attached. No tool execution granted. Prior-round findings key absent.",
+              "wanted": "C1-C3 run transcripts attached to task. Would replace line-by-line static trace with results.",
+              "cost": "Effort went to tracing resolve/validate/load against C1-C3 text and re-checking YAML scalar validity. Diff short, cheap.",
+              "friction": "none",
+              "cheaper": "yes",
+              "notes": "Step contract forbids LGTM, probability only. Verdict decided by C9 run, not this step."
+            },
+            "handover": {
+              "done": "Reviewed sofa-939b655ea511de3c80b26cb67ae9ba66 diff e91dd2d..f2a64f4. 4 perspectives mapped in checklist. Findings F1 F2, minor, follow-up, filed in checklist. Round 1, no previous findings, no convergence claim possible. No LGTM issued, step contract.",
+              "remains": "1. Runner runs C1-C3 checks and C9 triple (ruff, mypy, full suite) on head f2a64f4. 2. F1 F2 filed as own items, not rework. 3. Sandbox errors (getpwuid, sqlite disk I/O, missing /workspaces) must be shown pre-existing, per C9 caveat.",
+              "next": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_model_pools`, then C9: `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`. Compare to criteria C1-C9 expected values.",
+              "decided": "F1 F2 status=follow-up, not open. Why: diagnostics-only gap, no wrong result, no caller yet, loud failure either way. Rejected: status=open, would force rework round for message-text nit.",
+              "invariants": "Ledger alias strings (strata, deepseek/deepseek-v4.1-flash-1017, z-ai/glm-5.3-flash) must not change. tests/sofa/test_model_pools.py protected, implementer must not edit it green. _refused must keep naming config/models/models.yaml. models.yaml members keys must equal alias strings so planner-timing.json keys hold.",
+              "verified": "Static only: traced resolve/validate/load/_check_numbers and all test asserts against C1-C3 expected text; checked YAML pool membership and provider refs by hand. Nothing executed.",
+              "assumed": "PyYAML installed in env. tests.sofa package importable. Full-suite baseline green before change. No prior review round existed."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/model_pools.py",
+              "check": "`PYTHONPATH=src python -c 'import sofa.model_pools'`",
+              "expected": "ModuleNotFoundError today (red baseline observed); import succeeds after the change; module exposes load, validate, providers, local_ids, upstream, resolve, litellm_catalog.",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/models/models.yaml, tests/sofa/test_model_pools.py",
+              "check": "`PYTHONPATH=src python -m unittest tests.sofa.test_model_pools`",
+              "expected": "Registry `config/models/models.yaml` validates; pools `classification`, `decision`, `implementation`, `verification` all present and non-empty; every pool member is a declared model id; every model names an existing provider. Red today: file and test absent.",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_model_pools.py",
+              "check": "`python -m unittest tests.sofa.test_model_pools` case `two_providers_one_pool`",
+              "expected": "A pool holding `strata` (local) and `deepseek/deepseek-v4.1-flash-1017` (openrouter) validates; `resolve(doc,'classification','deepseek/...')` returns the openrouter base, provider and rates, and `resolve` with no member returns the pool default; unknown pool or member raises ValueError naming `config/models/models.yaml`.",
+              "id": "C3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:330-334",
+              "check": "`python -m ruff check .` then `python -m mypy src/sofa src/ottoman src/diwan` then `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`",
+              "expected": "Exit zero on the candidate revision, full unfiltered suite, no new ruff/mypy diagnostic. Applies to every task (config/process/process.sofa.yaml:330-334). Environment caveat: sandbox-only errors (`getpwuid(): uid not found: 1000`, `sqlite3 disk I/O error`, missing `/workspaces`) are pre-existing here and must be shown pre-existing, not masked.",
+              "id": "C9",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-939b655ea511de3c80b26cb67ae9ba66",
+          "head": "f2a64f444849ce136fa9d60009b3d1da388709fd",
+          "base": "e91dd2dce03a019f1f3d2dae87d26580dee63f9d",
+          "opened": true,
+          "number": 166,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/166"
+        }
       }
     }
   },
