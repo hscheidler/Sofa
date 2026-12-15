@@ -171,6 +171,11 @@ def ordered(result, declared):
     # message that names every emitted step, not on a shape error naming none of them.
     if not isinstance(declared, list) or not all(isinstance(k, str) and k for k in declared):
         raise ValueError("scheduling.planning_order must be a list of step keys")
+    # A repeated key leaves the served position ambiguous: the position map would keep the
+    # last index silently, so the operator's first entry would never be honoured.
+    repeated = sorted({key for key in declared if declared.count(key) > 1})
+    if repeated:
+        raise ValueError("scheduling.planning_order repeats step key(s): " + ", ".join(repeated))
     missing = [key for key in result if key not in declared]
     if missing:
         raise ValueError("scheduling.planning_order does not declare emitted step(s): " + ", ".join(missing))
