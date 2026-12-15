@@ -7,6 +7,7 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+from .checks import _is_shell_command
 from .storage import StoreError
 from diwan import Refused, encode
 
@@ -57,7 +58,9 @@ CONTRACTS = {
     "classify-indirect": CLASSIFY + " The work_class is refactoring or ktlo, whose customer value is "
                          "indirect, so assessment.impact is indirect.",
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
-                   "kind is executable or checklist. Include the original reproduction sensor when present.",
+                   "kind is executable or checklist. Include the original reproduction sensor when present. "
+                   "A design that adds a caller-visible subcommand needs an executable criterion that runs "
+                   "that subcommand; a checklist or --help-only criterion does not run it.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
@@ -364,6 +367,32 @@ def criteria(values):
     return found
 
 
+# A design adds a caller-visible subcommand by registering it: `add_parser("list")` is how this repo's
+# designs state a new surface. Only that registration signal arms the requirement. A design that merely
+# mentions an existing command in prose ("run sofa report to confirm") adds no surface, so reading every
+# `sofa <word>` occurrence as a new subcommand refused legitimate non-surface answers.
+_ADD_PARSER = re.compile(r"""add_parser\(\s*['"]([A-Za-z][\w-]*)['"]""")
+
+
+def requires_executable_surface(design, criteria):
+    """Refuse a newly registered subcommand whose criteria never run it.
+
+    A checklist criterion, or one that only asks for ``--help``, never executes the surface: the step
+    would record it as verified while nothing ever called it. The accepting check must be a shell
+    command (checks._is_shell_command) that names the subcommand, so the surface is really exercised.
+    """
+    names = {m.group(1) for m in _ADD_PARSER.finditer(design)}
+    if not names:
+        return None
+    for c in criteria.values():
+        check = c.get("check") or ""
+        if c.get("kind") != "executable" or "--help" in check or not _is_shell_command(check):
+            continue
+        if names & set(re.findall(r"[A-Za-z0-9][\w-]*", check)):
+            return None
+    raise Refused("new subcommand needs an executable criterion that runs it")
+
+
 def plan(values, defined):
     prior, covered = {}, set()
     for t in seq(values, "plan tasks"):
@@ -480,6 +509,7 @@ def checked_output(pin, item, output, ctx):
         need(plannable(m["assessment"]), "unassessed work cannot define done")
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
+        requires_executable_surface(output["design"], defined)
         sensor = m.get("reproduction", {}).get("test_ref")
         if sensor:
             # The criterion artifact and the reproduction sensor name the same file; a model naturally appends a
