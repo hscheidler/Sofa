@@ -186,8 +186,25 @@ class FailureContractTest(unittest.TestCase):
                      "deployment_unavailable", "rate limit", "rate_limit", "interrupted turn",
                      "interrupted_turn", "timeout", "timed out", "settings reload",
                      "settings_reload", "database is locked", "unreconciled provider request",
-                     "run not admitted or project paused", "project settings changed"):
+                     "run not admitted or project paused", "project settings changed",
+                     "too many requests", "no inference", "connection", "bad gateway",
+                     "gateway upstream error", "did not return a single complete response",
+                     "did not return plain assistant text", "did not finish the answer",
+                     "assistant reply is not a single json object", "tool-call markup as final text",
+                     "unexpected tools or non-text provider output", "incomplete handover",
+                     "unknown protection verdict", "unknown test integrity", "missing text",
+                     "edit would overwrite", "empty response", "non-json response",
+                     "stopped before completion"):
             with self.subTest(text):
+                self.assertEqual(classify("worker reported " + text), "transient")
+
+    def test_a_truncated_provider_answer_defers_instead_of_failing_the_item(self):
+        self.assertEqual(classify("Refused: provider did not finish the answer (truncated or filtered)"),
+                         "transient")
+        # Keep the retirement classifier and the read-only report's transient list in agreement.
+        from sofa import report
+        for text in report.TRANSIENT:
+            with self.subTest(text=text):
                 self.assertEqual(classify("worker reported " + text), "transient")
 
     def test_incidental_429_in_fatal_text_is_not_transient(self):
