@@ -679,6 +679,9 @@ class Controller:
         # list cross threads, so a narrow lock guards those; draining/error/force are single assignments.
         self.lock = threading.Lock()
         self.waiters = []
+        # Manual and event trigger requests accepted by serve_clients; advance()
+        # drains them through the same idempotent fire path as scheduled kinds.
+        self.trigger_requests = []
         self.listener = None
         self.budget_at = 0.0          # when the cached provider budget must be read again
         self.budget_remaining = None  # OpenRouter remaining USD, or None when unreadable
@@ -934,6 +937,38 @@ class Controller:
             return
         self.ready_empty = True
 
+    def drain_trigger_requests(self, store):
+        """Evaluate accepted manual/event requests through the shared fire path.
+
+        serve_clients only queues the request and answers `accepted`; the fire
+        must happen on the controller thread so a status request never waits on
+        a Store write and a replayed caller key is idempotent (one item per key).
+        """
+        from .triggers import Trigger, enqueue_fire
+        with self.lock:
+            pending, self.trigger_requests = list(self.trigger_requests), []
+        for index, action in enumerate(pending):
+            request = trigger_request(action)
+            if request is None:
+                activity("trigger.request_refused", reason="invalid trigger request")
+                continue
+            try:
+                enqueue_fire(store, str(self.repo), Trigger(kind=request["trigger"]), 0.0,
+                             request["body"], key=request["key"])
+            except Refused as exc:
+                # A genuine caller-key conflict is the caller's error: one item
+                # already exists with a different body, so drop this request.
+                activity("trigger.fire_failed", kind=request["trigger"], reason=str(exc))
+            except ERRORS as exc:
+                # The store failed before the fire landed. The client was already
+                # told `accepted`, so keep this request and every unprocessed one
+                # for the next tick instead of losing them.
+                with self.lock:
+                    self.trigger_requests = pending[index:] + self.trigger_requests
+                activity("trigger.drain_failed", kind=request["trigger"], reason=str(exc))
+                return len(pending) - index
+        return len(pending)
+
     def ledger_gate(self):
         """A paused (or otherwise blocked) ledger is a normal "stop dispatching" state, not a controller fault:
         clear a reconciled unreconciled-request pause, and otherwise skip claiming, so the controller resumes on
@@ -1040,6 +1075,12 @@ class Controller:
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         self.pull_ready_edge()
+        try:
+            self.drain_trigger_requests(_store(self.repo))
+        except ERRORS as exc:
+            # An unreadable store is surfaced by health; do not drop accepted requests
+            # silently. They stay queued for the next tick.
+            activity("trigger.drain_failed", reason=str(exc))
         if not self.ledger_gate():
             return
         remaining = self.provider_budget()
@@ -1152,6 +1193,22 @@ class Controller:
             self.idle = True
 
 
+def trigger_request(action):
+    """Normalize a manual/event trigger control request, or None when malformed.
+
+    Only the declared kind, the caller idempotency key and the body cross into
+    the controller: nothing from a request is used to build a command or a path.
+    """
+    if not isinstance(action, dict) or "trigger" not in action:
+        return None
+    kind, key, body = action.get("trigger"), action.get("key"), action.get("body")
+    if kind not in ("manual", "event") or not isinstance(key, str) or not key:
+        return None
+    if not isinstance(body, str) or not body:
+        return None
+    return {"trigger": kind, "key": key, "body": body}
+
+
 def serve_clients(c, stop):
     """Read control requests while the main loop supervises workers. One advance() can block for the
     length of a bounded bd call, far longer than the client's status timeout, so answering status inline
@@ -1170,6 +1227,16 @@ def serve_clients(c, stop):
             our_peer(client)
             with client.makefile("rb") as stream:
                 action = message(stream)
+            if isinstance(action, dict) and "trigger" in action:
+                request = trigger_request(action)
+                if request is None:
+                    send(client, {"state": "refused",
+                                  "reason": "trigger request needs manual or event, a key and a body"})
+                else:
+                    with c.lock:
+                        c.trigger_requests.append(request)
+                    send(client, {"state": "accepted"})
+                continue
             if isinstance(action, dict):
                 if action.get("pid") != os.getpid():
                     send(client, {"state": "stopped", "reason": "original controller exited"})

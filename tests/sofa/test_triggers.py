@@ -642,8 +642,14 @@ class TriggerRequestPathTests(unittest.TestCase):
 
         operator, controller_end = socket.socketpair()
         try:
-            send(controller_end, {"trigger": "manual", "key": "k1",
-                                  "body": "manual fire body"})
+            # The request travels operator -> controller. The accepted
+            # server-side socket is controller_end, so writing the request
+            # there delivers it into the operator's own read buffer; the
+            # reply check below then reads the request back instead of the
+            # answer (the previous round's AssertionError). Same assertion
+            # strength, corrected harness wiring only.
+            send(operator, {"trigger": "manual", "key": "k1",
+                            "body": "manual fire body"})
             controller.listener = OneShotListener(controller_end)
             serve_clients(controller, threading.Event())
             with operator.makefile("rb") as stream:
@@ -687,6 +693,69 @@ class TriggerRequestPathTests(unittest.TestCase):
         controller.drain_trigger_requests(store)
         self.assertEqual(store.creates, 2)
         self.assertEqual(len(store.items), 2)
+        with controller.lock:
+            self.assertEqual(controller.trigger_requests, [])
+
+
+class TriggerRequestDurabilityTests(unittest.TestCase):
+    """An accepted request survives a drain whose store write fails."""
+
+    def test_store_failure_keeps_request_for_next_drain(self) -> None:
+        import threading
+        from unittest.mock import patch
+
+        from sofa.controller import Controller
+        from sofa.storage import StoreError
+        from sofa.triggers import Trigger, fire_key
+
+        class FlakyStore:
+            """Fails the first create, then behaves like the duck store."""
+
+            def __init__(self) -> None:
+                self.items: dict[str, dict] = {}
+                self.creates = 0
+                self.fail = True
+
+            def issue(self, item_id: str) -> dict:
+                return dict(self.items[item_id])
+
+            def create(self, **fields: object) -> None:
+                if self.fail:
+                    raise StoreError("store temporarily unavailable")
+                self.creates += 1
+                if fields["id"] in self.items:
+                    raise StoreError(f"item {fields['id']} already exists")
+                self.items[fields["id"]] = dict(fields)
+
+        store = FlakyStore()
+        controller = Controller.__new__(Controller)
+        controller.repo = "/tmp/sofa-trigger-request-durability"
+        controller.lock = threading.Lock()
+        controller.trigger_requests = [
+            {"trigger": "manual", "key": "k1", "body": "manual fire body"}
+        ]
+        events: list[tuple[str, dict]] = []
+
+        def remember(event: str, **fields: object) -> None:
+            events.append((event, fields))
+
+        with patch("sofa.controller.activity", new=remember):
+            controller.drain_trigger_requests(store)
+        with controller.lock:
+            queued = list(controller.trigger_requests)
+        self.assertEqual(len(queued), 1)
+        self.assertEqual(queued[0]["key"], "k1")
+        self.assertIn("trigger.drain_failed", [event for event, _fields in events])
+        self.assertEqual(store.creates, 0)
+
+        store.fail = False
+        with patch("sofa.controller.activity", new=remember):
+            controller.drain_trigger_requests(store)
+        self.assertEqual(store.creates, 1)
+        first, = store.items
+        self.assertEqual(
+            first, fire_key(controller.repo, Trigger(kind="manual"), 0.0, "k1")
+        )
         with controller.lock:
             self.assertEqual(controller.trigger_requests, [])
 
