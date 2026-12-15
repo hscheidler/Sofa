@@ -28,6 +28,26 @@ class ClassifierOpTests(unittest.TestCase):
         self.assertEqual(classifier_op(op, "separate-defects")["model"], op["model"])
 
 
+class DeliveryModelDescriptorTests(unittest.TestCase):
+    def test_merge_conflict_descriptor_names_the_model_the_worker_actually_calls(self):
+        p = {"project": "sofa",
+             "processes": [{"name": "validate-and-merge", "in": ["pull-request"],
+                            "graph": "adversarial-review -> merge-conflict -> merge"}],
+             "steps": {"adversarial-review": {"skill": "review-change-coordinator"},
+                       "merge-conflict": {"skill": "merge-conflict"}, "merge": {}}}
+        op = {"model": "deepseek/implementer", "verifier_model": "z-ai/verifier", "timeout": 600}
+        files = {"x/review-change-coordinator/SKILL.md": Path("a"),
+                 "x/merge-conflict/SKILL.md": Path("b")}
+        versions = {key: "v" for key in files}
+        template = {"processes": ["validate-and-merge"], "profile": "sofa"}
+        with patch.object(project_planner, "bindings",
+                          lambda *a: (op, p, files, versions, "stamp", "sofa", "sofa")), \
+                patch.object(project_planner, "project_models", lambda *a: {}):
+            got = project_planner.steps(Path("/repo"), {"models": {}}, template)
+        self.assertEqual(got["validate-and-merge.adversarial-review"]["model"], "z-ai/verifier")
+        self.assertEqual(got["validate-and-merge.merge-conflict"]["model"], "deepseek/implementer")
+
+
 class HealthLabelTests(unittest.TestCase):
     """The step is claimed, health-checked and (so) labelled with the model that will actually run it."""
 
@@ -92,6 +112,34 @@ class StaticModelGatewayErrorTests(unittest.TestCase):
                     patch.object(project_planner, "local_json", side_effect=self._error(code)):
                 with self.assertRaises(NotDispatched):
                     model.infer("req", route, [{"role": "user", "content": "q"}], 10)
+
+
+    def test_a_provider_that_refuses_structured_output_retries_without_it(self):
+        # Enabling json_mode must not become a new failure on a provider without structured outputs: a 400 that
+        # names the parameter is retried once without it (the post-hoc normalizer still enforces the shape).
+        import io
+        from urllib.error import HTTPError
+        op = dict(base="http://127.0.0.1:1/v1", model="z-ai/astral-x", timeout=5, json_mode=True)
+        model = project_planner.StaticModel(op, None, schema={"type": "object"}, research=False)
+        model.json_mode = True
+        route = dict(model="z-ai/astral-x", options={})
+        data = {"model": "z-ai/astral-x", "id": "receipt",
+                "usage": {"prompt_tokens": 4, "completion_tokens": 2}, "choices": []}
+        refusal = HTTPError("http://x", 400, "Bad Request", {},
+                            io.BytesIO(b'{"error": {"message": "response_format is not supported"}}'))
+        seen = []
+
+        def fake(url, headers, payload, timeout, **kwargs):
+            seen.append(dict(payload))          # snapshot: infer mutates the same dict between attempts
+            if len(seen) == 1:
+                raise refusal
+            return (data, {})
+
+        with patch.object(project_planner, "local_json", side_effect=fake):
+            model.infer("req", route, [{"role": "user", "content": "q"}], 10)
+        self.assertEqual(len(seen), 2)
+        self.assertIn("response_format", seen[0])
+        self.assertNotIn("response_format", seen[1])
 
 
 class RetrospectiveAggregationTests(unittest.TestCase):

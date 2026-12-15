@@ -167,6 +167,36 @@ def resolvable(store, item):
     return True
 
 
+def close_kind(reason):
+    """The kind of a close, for "did this repeat the same terminal?": the leading word, lowercased."""
+    return " ".join(str(reason or "").split()).split(" ")[0].lower() if reason else ""
+
+
+def reopened_after_close(store, item):
+    """The last close event if the item was reopened since, else None - the record of a reversed action.
+
+    A person reopening a closed item is a decision the pipeline must not silently undo: re-applying the same
+    terminal repeats the action that was reversed, so it needs a reason of its own. Reads the event log because
+    a reopen can arrive through any path (an operator script, ``Tracker.reopen``); the current state alone cannot
+    tell a never-closed item from a reopened one.
+    """
+    last_close = None
+    reopened = False
+    try:
+        events = list(store.history(item))
+    except (AttributeError, TypeError):
+        # A store without a usable event log (a lite caller, a test double) cannot answer the question: fail open
+        # (treat as never reopened) rather than break a close. The real Store keeps the log.
+        return None
+    for event in events:
+        kind = event.get("event")
+        if kind == "closed":
+            last_close, reopened = event, False
+        elif kind == "open":
+            reopened = last_close is not None
+    return last_close if reopened else None
+
+
 def shortlist(item, pool, *, limit=12, cap=1500):
     """The pool entries most similar to the item (TF-IDF cosine), nearest first.
 
@@ -219,13 +249,23 @@ def step_context(store, item, pin, observation):
             text(gap, "diagnostic gap")
     if pin["step"] == "dedupe":
         since = utcnow() - timedelta(seconds=pin["policy"]["recent_seconds"])
-        pool = [{k: r[k] for k in ("id", "title", "description")} for r in rows(store, "--all")
-                if r["id"] != item["id"] and
-                r.get("metadata", {}).get("sofa", {}).get("source", {}).get("path") == pin.get("source_path", "TODO.md")
-                and not r["metadata"]["sofa"].get("untrusted") and not r["metadata"]["sofa"].get("duplicate_of")
-                and (r["status"] != "closed" or
-                     datetime.fromisoformat(r["closed_at"].replace("Z", "+00:00")) >= since)]
+        pool: list[dict[str, object]] = []
+        for r in rows(store, "--all"):
+            sofa = r.get("metadata", {}).get("sofa", {})
+            closed_at = r.get("closed_at")
+            if (r["id"] == item["id"] or
+                    (sofa.get("source") or {}).get("path") != pin.get("source_path", "TODO.md") or
+                    sofa.get("untrusted") or sofa.get("duplicate_of") or
+                    (r["status"] == "closed" and
+                     (not closed_at or
+                      datetime.fromisoformat(closed_at.replace("Z", "+00:00")) < since))):
+                continue
+            pool.append({"id": r["id"], "title": r["title"], "description": r["description"],
+                         "path": (sofa.get("source") or {}).get("path"),
+                         "labels": list(r.get("labels") or []), "status": r["status"],
+                         "closed_at": closed_at})
         ctx["candidates"] = shortlist(item, pool)
+        ctx["window_seconds"] = pin["policy"]["recent_seconds"]
         # Not sent to the model: the pool backs its tracker search, and the IDs it has been shown are the only
         # ones it may name as an original.
         ctx["_pool"] = pool
@@ -267,6 +307,15 @@ def assessment(policy, cls, data):
         need(a["impact"] == "indirect", "expected evidenced indirect value")
     elif cls == "defect":
         need(a["severity"] != "not-applicable", "defect severity is applicable")
+    if a["severity"] == "unknown":
+        # "unknown" is never plannable, so an "assessed" assessment carrying it is forwarded to define-done
+        # only to be refused there ("unassessed work cannot define done") and wedge. Severity rates a defect;
+        # for any other class an unrated severity is the not-applicable sentinel. A defect whose severity is
+        # genuinely unrated is not a completed assessment, so it routes to clarification instead.
+        if cls == "defect":
+            a.update(disposition="clarification-needed", cost_band="unknown")
+        else:
+            a["severity"] = "not-applicable"
     risk = a["change_risk"]
     floor = {"coordinated": "high", "one-way": "extreme"}.get(a["reversibility"])
     if floor and ranks["change_risk"][floor] < ranks["change_risk"][risk]:
@@ -405,7 +454,13 @@ def checked_output(pin, item, output, ctx):
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
         sensor = m.get("reproduction", {}).get("test_ref")
-        need(not sensor or any(c["artifact"] == sensor for c in defined.values()), "missing regression sensor")
+        if sensor:
+            # The criterion artifact and the reproduction sensor name the same file; a model naturally appends a
+            # `:line` suffix or a trailing "(...)" note to the artifact, so compare them as paths, not raw
+            # strings, or an annotated artifact is refused "missing regression sensor" for the wrong reason.
+            from .implement import touchpoint_path
+            need(any(touchpoint_path(c["artifact"]) == touchpoint_path(sensor) for c in defined.values()),
+                 "missing regression sensor")
     elif step == "plan-tasks":
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
         plan(output.get("tasks"), criteria(m["done_criteria"]))
@@ -445,6 +500,52 @@ def _similar(a, b):
 def restates(text, recorded, threshold=0.6):
     """True when `text` repeats any of `recorded`: the same deciding question asked again."""
     return any(_similar(text, r) >= threshold for r in recorded)
+
+
+def already_filed(store, title, description, *, location=None, threshold=0.6):
+    """The open intake item that already records this problem, or None, so a new filing can be skipped or merged
+    into it instead of creating a second item.
+
+    Two signals, either sufficient: the same cited location (the strongest - a review finding points at the same
+    code path), or a title *and* a description that both read as the same problem. Only open intake items
+    (`sofa:q-internal-issues`, no parent) count: a closed item is not "already in the system" for a new filing -
+    its recurrence is a new problem, which `project`'s dedupe branch keeps and routes - and a task is a plan, not
+    an intake report.
+    """
+    for r in _list_intake(store):
+        sofa = (r.get("metadata") or {}).get("sofa") or {}
+        if sofa.get("parent"):
+            continue
+        origin = sofa.get("origin") or {}
+        if location and origin.get("location") and _similar(location, origin["location"]) >= 0.9:
+            return r
+        if (_similar(title, r.get("title") or "") >= threshold
+                and _similar(description, r.get("description") or "") >= threshold):
+            return r
+    return None
+
+
+def _list_intake(store):
+    """The open intake items, or none when the store cannot be listed. The lookup is an optimisation: a store
+    that cannot answer it (a lite caller, a transient read failure) must not break a filing, so it fails open."""
+    try:
+        return store.list(labels=["sofa:q-internal-issues"], status="open")
+    except AttributeError:
+        return []
+
+
+def add_occurrence(store, item_id, detail):
+    """Append a later occurrence's detail to an existing item's notes.
+
+    The body is the item's trusted, digested source (`entry_sha256`), so a second filing must not rewrite it -
+    the runner would refuse the record as a changed source. `notes` carries the added context instead.
+    """
+    item = store.issue(item_id)
+    prior = item.get("notes") or ""
+    detail = str(detail).strip()
+    note = (prior.strip() + "\n\n" + detail) if prior.strip() else detail
+    store.update(item_id, set={"notes": note})
+    return item_id
 
 
 def derived(parent, kind, key):
@@ -573,9 +674,22 @@ def project(store, iid, run, actor, trace, pin, out):
                     question = out["handover"]["next"]
             elif step == "dedupe":
                 m["dedupe"] = {k: out[k] for k in ("decision", "evidence", "compared")}
-                if out["decision"] == "duplicate":
+                decision = out["decision"]
+                if decision == "duplicate":
                     original = store.issue(out["original"])
                     need(not original["metadata"]["sofa"].get("duplicate_of"), "original itself is a duplicate")
+                    if original["status"] == "closed":
+                        # A duplicate of a *closed* issue is not a duplicate to close. The problem is either
+                        # still unfixed or it recurred, so exactly one of the two must be processed: closing this
+                        # one too would leave nothing to fix and no regression guard. Keep this item - route it
+                        # as if it were unique - and record what it recurs from, with a link so the closed
+                        # original's history is reachable.
+                        decision = "unique"
+                        m["dedupe"]["kept_for_closed_original"] = original["id"]
+                        m["recurrence_of"] = original["id"]
+                        if (original["id"], "duplicates") not in edges(store, iid):
+                            store.link(iid, original["id"], "duplicates")
+                if decision == "duplicate":
                     # The source entries are bookkeeping an earlier projection persisted. Validate every one
                     # before the first write, so a stale id surfaces as a named refusal with the item left
                     # parked and retryable, not as an unnamed error after part of the chain has moved.
@@ -603,16 +717,23 @@ def project(store, iid, run, actor, trace, pin, out):
                     persist(store, original)
                     m["duplicate_of"] = original["id"]
                     reason = "Duplicate of " + original["id"] + ": " + out["evidence"]
-                elif out["decision"] == "unresolved":
+                    if m.get("reversal_question"):
+                        # The close repeats a reversed action; the operator's accepted justification is part of
+                        # the action, so it lives in the close reason with the decision.
+                        reason += " | Reversal accepted: " + str(m.get("operator_answer") or "no reason recorded")
+                elif decision == "unresolved":
                     question = out["question"]
                 else:
                     q = policy["class_queues"].get(m["work_class"])
                     if q is None:
                         # The classifier returned a class the profile no longer routes (e.g. after an intake
                         # edit): close with the reason instead of crashing the projection and orphaning the item.
-                        q, reason = "closed-with-reason", f"classifier returned unrouted work class {m['work_class']!r}"
+                        q, reason = ("closed-with-reason", "Other work class: classifier returned unrouted "
+                                     f"work class {m['work_class']!r}")
                     elif q.startswith("closed-"):
-                        reason = out["evidence"]
+                        # `out["evidence"]` explains why the item is not a duplicate. The reason the item left the
+                        # backlog is its classification (e.g. work_class=other), not the dedupe search log.
+                        reason = "Other work class: " + (m.get("evidence") or out["evidence"])
                     elif q in policy["entry_steps"]:
                         nxt = policy["entry_steps"][q]
                     else:
@@ -666,6 +787,18 @@ def project(store, iid, run, actor, trace, pin, out):
                 m["planned_tasks"] = [child_task(store, item, run, pin, t, criteria(m["done_criteria"]),
                                                  m["assessment"], diagnostic=False) for t in out["tasks"]]
                 nxt = "planned"
+            # Repeating a reversed action needs its own reason. An item that was closed and then reopened must not
+            # be silently closed the same way again: the model must say why the reopen was wrong and the close
+            # was right, so a person decides. Once that decision is answered (operator_answer set) the close
+            # proceeds and the reason carries the justification - a reopen is never undone without a word.
+            if reason and "reversal_question" not in m:
+                prior = reopened_after_close(store, iid)
+                if prior and close_kind(prior.get("reason")) == close_kind(reason):
+                    m["reversal_question"] = question = (
+                        "This item was reopened after it was closed as %r. Repeating that close repeats a reversed "
+                        "action: state why the reopen was wrong and the close was right, or reject to keep it open."
+                        % " ".join(str(prior.get("reason") or "").split())[:160])
+                    reason = None
             m.update(step_runs=[*m.get("step_runs", []), trace], last_step_run=run, process_version=pin["version"])
             # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
             m.pop("research_carry", None)

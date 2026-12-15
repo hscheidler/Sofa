@@ -1,0 +1,219 @@
+{
+  "schema": 1,
+  "id": "sofa-7yxswncpy6ufu2ft",
+  "rev": 24,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.define-done:1"
+  ],
+  "updated": "2026-12-14T13:21:57Z",
+  "closed": {
+    "at": "2026-12-14T13:21:57Z",
+    "reason": "All 2 planned tasks completed (last sofa-c26bef31259b7385b3996cc85b68ed20)"
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "d3a818ef67f59faee14b57fc5400bdf3f7c350b3",
+        "entry_sha256": "76d3e3683fec28a864c9a75ac511f3fc999343d88e1603c95e469b81284fd342"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "- search_issues schema src/sofa/research.py:42: params only query, then_answer.\n- search() validation research.py:59: arg set forced to {query, then_answer}.\n- gateway.py:643: search_issues dispatched via tracker callback, backend elsewhere.\n- test_runner.py:1178-1187: tests one query call, no label/path coverage found.\n- grep src/ottoman for \"query\": empty output, tracker search not located.\n- Reporter wants path/label + closed-window control. New capability, not repair.",
+      "step_runs": [
+        "47409684613a4a56843dc95b6cb19b3f",
+        "f30c8163ff2a416b90036b98a79b4476",
+        "4ac0062e0029409aa7c49e6f50eb49bc",
+        "c749f421e11f43ce93bec38be2e1d0d0",
+        "c62bf7c0bbd644aaad559a33c36c76eb",
+        "78f9c83021b34a5d8411609901613fbd",
+        "00ffe7af80e940919f62f48bd990484d",
+        "cedebed5b5fa4d93bec000acdbaee7ab"
+      ],
+      "last_step_run": "a4ad9803205d49fb96146e4eada2fd12",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "- No candidate proposes search_issues filters. Every candidate targets other code.\n- sofa-qqhltwxwbnkh5zwey: dedupe at finding-filing time, review signatures. Different component (review), not tool search.\n- sofa-z44uaorgrpg3vokw: human-gate escalation policy. Unrelated.\n- sofa-pg75axy7v37mht2v: context compaction thresholds. Unrelated.\n- sofa-r5p7xudlrjadfbzo: implementer response keys. Unrelated.\n- Item cites research.py:42 schema (query, then_answer only); search() validation research.py:59; tracker runs shortlist runner.py:396-408. Consistent with item claim, no second item names it.\n- Similar wording only (\"filter\", \"coverage\") in candidates; no shared root problem.\n- Coverage gap: tracker search ranks by wording, no path/label/exact-phrase query \u2014 the very gap this item reports. So deterministic coverage of open+recently-closed set is not provable.\n- Tracker search pool is open issues only (runner.py:397 docstring); closed window not searched.",
+        "compared": [
+          "sofa-5eknjlop72ungh2b",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-l27wmg7otilrauas",
+          "sofa-lagixay4hh4wnxij",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-pg75axy7v37mht2v",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-ryb333yz22or23mn",
+          "sofa-spcrepkntj2bdbhm",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-z44uaorgrpg3vokw"
+        ]
+      },
+      "problem": "Gap: search cannot prove candidate coverage.\n\nObserved: search_issues takes only {query, then_answer} (src/sofa/research.py:42-46; validation research.py:59). Backed by TF-IDF shortlist over open-only pool, top 8, cap 800 (src/sofa/runner.py:397-408). Ranks by wording; no path, label, exact-phrase, or window argument.\nExpected: a dedupe/related-tasks step enumerates the exact candidate set in one call, filters by path/location and label, controls closed window.\n\nWhy search cannot prove coverage:\n- Tracker hidden from /source; tool is only route (src/sofa/research.py:214-230; gateway.py:528).\n- Ranking, not selection: nearest-8 truncation drops non-similar but eligible items (runner.py:406).\n- Path never filtered: pool rows carry source.path (runner.py:172) but search ignores it.\n- Labels never filtered: tracker list supports labels (src/sofa/storage.py:95) but search ignores them.\n- Window fixed by dedupe pool, not caller: recent_seconds from operator (src/sofa/planning.py:221-227; runner.py:189). Search docstring says open issues only (research.py:43), so closed items invisible even when dedupe pool holds them.\n\nScenario class / path: every research step gated on provable preamble coverage. Dedupe builds pool with recently-closed items (planning.py:220-231) then cannot query them by filter. Related-tasks gets only open ready-queue candidates (src/sofa/implement.py:846-849) and no tracker at all (implement.py:387); it cannot enumerate anything.\n\nRequested edit = partial fix. Adding path/label/window args to search_issues fixes narrowing for dedupe. It does not fix related-tasks coverage: no _pool reaches that step (runner.py:401; implement.py:904), so the 'exact candidate set in one call' acceptance fails there unless the pool/closed-window is wired into related-tasks too. Record partial.\n\nDeciding questions (ambiguous, two readings each):\n1. 'path' = item source import path (metadata sofa.source.path, runner.py:172) or code touchpoints (planning.py:492)? Decides filter key.\n2. 'closed-window control' = model-supplied window, or expose only operator recent_closed_window? Decides whether a step may widen beyond policy.\n3. Scope includes related-tasks pool wiring, or dedupe search only?\n\nEvidence: code read as cited; no runtime check run. Test test_runner.py:1167-1200 pins one query call and dedupe naming-only-shown-ids; no label/path test exists (test_runner.py:1178-1187).",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Enrichment targets project's own agent tool, not deferred external work. Search tool lives in project code: research.py:42-46 defines search_issues, research.py:59 validates args. Backend is project shortlist: runner.py:403-408 calls planning.shortlist over dedupe pool. M1 planning pipeline owns dedupe: process.sofa.yaml:257, memory/scope lists planning pipeline as built and in scope. No GitHub/Jira adapter, message board, or hosted CI involved; deferred list untouched (memory/scope.md). Feasible with present data: dedupe pool already carries recently-closed rows and source.path (planning.py:220-231, runner.py:172), labels filter exists in storage (storage.py:95). One scope caveat, not a scope bar: requested 'exact candidate set in one call' cannot hold for related-tasks with today's wiring (implement.py:387 has no _pool; implement.py:846-849 lists only open ready-queue rows). That is a task-boundary question for design/plan-tasks, not a product-scope change. If product owner wants search_issues limited to dedupe narrowing only, restate acceptance. Related-tasks enrichment is a separate addition, not out of project scope."
+      },
+      "design": "DESIGN: bounded exhaustive tracker search for dedupe coverage\n\nSTATUS: first define-done pass. Item carries design from classify; no done block existed, so I add done_criteria and the acceptance plan. Design text below restates only what the code check confirmed.\n\nCHOSEN APPROACH (kept from item design, all points re-checked)\n- search_issues gains optional path, labels, closed, closed_within_seconds (src/sofa/research.py:42-49).\n- No filter: unchanged ranked top-8, cap 800 (src/sofa/runner.py:396-406).\n- Filter present: filter pool, sort by id, return up to 100.\n- Wrapper gains total, truncated, window_seconds; matches stays {id,title,description}.\n- truncated=false means exact set. truncated=true means narrow.\n- Every returned id added to context[_shown]; dedupe compared set reads it (src/sofa/planning.py:329).\n- Pool projection gains path, labels, closed_at (src/sofa/planning.py:220-231 currently drops them).\n\nBOUNDARIES (must not change)\n- Zero-filter call shape tracker_for(ctx)(\"query\") stays callable with one arg; pinned limit 8/cap 800 (tests/sofa/test_shortlist_guards.py:54-67).\n- Match dict keys stay {id,title,description} (tests/sofa/test_shortlist_guards.py:65).\n- Pool exclusions stay: other source path, untrusted, duplicate_of, closed beyond recent_seconds (src/sofa/planning.py:222-227).\n- _shown-only naming rule stays (src/sofa/runner.py:398-401; src/sofa/planning.py:329).\n- Refused(\"invalid search_issues arguments\") text stays (src/sofa/research.py:63).\n- gateway dispatch stays code-unchanged (src/sofa/gateway.py:502-503, 643).\n\nREJECTED ALTERNATIVES\n- Live store.list per call: bypasses pool exclusions and _shown rule. Rejected.\n- Filter then rank top-8: keeps the coverage gap. Rejected.\n- Path glob/substring: overmatches; pool uses equality (src/sofa/planning.py:222). Rejected.\n- Model-widenable closed window: exceeds operator recent_seconds. Rejected.\n- Wire related-tasks pool now: no _pool in delivery (src/sofa/implement.py:387, 846-849). Deferred, recorded as unmet acceptance.\n\nRISK: high (tool wire contract to model changes, thin filter coverage, three files). Effects: 4 verify rounds, 3 reviewers, human_gate required, acceptance_tests_pre_implementation true. Reversibility readily-reversible; floor not raised. Cost band m.\n\nBUILD RULE (every task, every level)\n- python -m ruff check .  (lint, exit-zero)\n- python -m mypy src/sofa src/ottoman src/diwan  (types, exit-zero)\n- PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'  (full unfiltered suite)\n- commands and expectations: config/process/process.sofa.yaml:322-329. No new ruff/mypy diagnostic, no failing test.\n\nACCEPTANCE TESTS: cannot be written here. This step's only tool is read-only inspect_source over /source; no write or shell-run capability. Tests are specified exactly (paths, names, pre-change state) and must be added by protect-tests before implementation, which already owns the protected set (config/skills/process/protect-tests/SKILL.md:50-69). Pre-change states below are reasoned from code, not observed by running: record as assumed.\n\nCOVERAGE: read research.py:42-63, runner.py:189-197/396-406/598, planning.py:155-198/220-231/293/329, storage.py:20-39/95, tests/sofa/test_runner.py:1167-1200, tests/sofa/test_shortlist_guards.py:24-67, process.sofa.yaml:151-156/165-195/300-330. Not reached: an actual test run, any write into the protected set.\n\nGATE QUESTIONS (human gate, risk high)\n1. Accept dedupe-only coverage now, related-tasks deferred to a follow-up item?\n2. Accept bounded exactness (100 cap + truncated flag) as satisfying 'exact candidate set in one call', or require pagination for full enumeration?\n\nWORK FOUND (cannot file from this step): SEARCH description says 'other open issues' (src/sofa/research.py:43) while the dedupe pool includes recently-closed rows (src/sofa/planning.py:221-227). Doc defect, minor. File at triage.",
+      "assessment": {
+        "basis": "Checked by inspect_source. research.py:42 SEARCH schema takes query, then_answer only. research.py:59 forces arg set {query, then_answer}, no path/labels/closed. runner.py:396 tracker_for(search(query)) runs shortlist limit=8 cap=800, open-only pool, updates context['_shown']. runner.py:598 one production caller. planning.py:219-229 dedupe pool projects id, title, description only; path equality, closed window by recent_seconds. storage.py:30-39 shapes closed_at. storage.py:95 list accepts labels=(). tests/sofa/test_runner.py:1167-1200 pins one query call, _shown naming, Refused bad args. No path/label test found. Reporter wants new filters, capability not repair. Enhancement class. Impact prospective-benefit, likelihood regular (dedupe step runs each filing). Severity boundary: indirect criterion 'recurring extra work, one component, known workaround' matches, so minor. No wrong-result case, minor holds. Risk: search_issues wire format to model changes, response shape grows, filter coverage thin, so high. Reversibility: revert schema, validation, tracker signature, no migration, no data restore, readily-reversible. Reversibility floor not applied, risk stays high. Cost: three files research.py, runner.py, planning.py, tests extended past local coverage, so m. Priority: impact line, prospective benefit, no blocked workflow, so not high. Effort line, m band, small change, not urgent. Risk line, high lowers, but three-file change keeps normal. No backlog override, this is capability not speed claim.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Patch revert restores prior state. Undo steps: research.py:42 schema, research.py:58 validation, runner.py:396 signature, planning.py pool projection. No data migration, no consumer restore. Model prompt shape unchanged. Evidence: single caller runner.py:598, tests test_runner.py:1167-1200.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "New capability: exact candidate enumeration. Dedupe narrowing met. Related-tasks enumeration not met. Coverage becomes provable, not judged."
+      },
+      "research_carry": "- `read_memory` -> \n- `cd /source && sed -n '1,120p' src/sofa/research.py` -> \"\"\"Offline source inspection for project classification. The shell never runs in the operator's checkout.\"\"\" import json import os import re import shutil import subprocess import tempfile import time from contextlib import contextmanager from pathlib import Path from diwan import Refused CLASSIFIERS = {\"separate-defects\", \"classify\", \"classify-indirect\"} # Planning steps that must read the code, \n- `cd /source && sed -n '150,240p' src/sofa/runner.py && echo ---- && sed -n '380,420p' src/sofa/runner.py && echo ---- && sed -n '560,610p' src/sofa/runner.py` -> if step == \"separate-defects\" else (DELIVERY_CONTRACTS if delivery else CONTRACTS)[step]) vocabulary = ([encode(p[\"classification\"][\"dispositions\"])] if step == \"separate-defects\" else [] if step == \"dedupe\" # Compares wording; it never assigns a class, rank or band. else [encode(p[\"classification\"]), *vocab.values()]) style = internal_style(step) prompt = \"\\n\\n\".join((pinned(skill), contract, *((\n- `cd /source && sed -n '150,240p' src/sofa/planning.py && echo ---- && sed -n '300,345p' src/sofa/planning.py && echo ---- && sed -n '470,510p' src/sofa/planning.py` -> def edges(store, item): return {(edge[\"target\"], edge[\"type\"]) for edge in store.links(item)} def resolvable(store, item): \"\"\"Whether the store still holds this item. A persisted ``duplicate_sources`` entry can outlive the item it names (a removal, retention or a manual edit), so a projection checks resolvability up front and refuses by name instead of failing mid-write with whatever error the cli\n- `cd /source && sed -n '1150,1210p' tests/sofa/test_runner.py && echo ---- && sed -n '1,90p' tests/sofa/test_shortlist_guards.py && echo ---- && grep -rn \"search_issues\\|research.search\\|tracker\" tests/sofa | head -40` -> model.json_mode = True with patch(\"sofa.project_planner.local_json\", return_value=(data, {})) as upstream: model.infer(\"r1\", FREE, [], None) model.infer(\"r2\", FREE, [], None, tools=[{\"type\": \"function\"}]) final, research = (c.args[2] for c in upstream.call_args_list) self.assertEqual(final[\"response_format\"][\"type\"], expected if isinstance(expected, str) else \"json_object\") self.assertNotIn(\"respo\n- `cd /source && grep -rn \"kind\\|criteria\" src/sofa/planning.py | grep -n \"criterion\\|defined\\|done\" | head -40 && echo ---- && grep -rn \"def done\\|done_criteria\\|acceptance\" src/sofa/planning.py | head -40` -> 3:51: \"Each criterion has id, kind executable, check, expected, artifact. \" + CLASSIFY, 4:58: \"define-done\": \"Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. \" 8:79: \"done_criteria\", \"design\", \"assessment\", \"classification_observation\", \"reproduction\", 11:293: need(key not in found and c.get(\"kind\") in (\"executable\", \"checklist\"), \"invalid criterion: \" + k\n- `cd /source && sed -n '40,90p' src/sofa/planning.py && echo ---- && sed -n '270,305p' src/sofa/planning.py && echo ---- && sed -n '640,675p' src/sofa/planning.py` -> \"affected and where it runs, and the impact x likelihood risk read against the criteria.\", \"group-updates\": \"Return groups: array; each names the rule that formed it, its cost band, and tasks: array of \" \"{title, description, criterion, check}. A task with no checkable criterion is a gap to report.\", \"generate-refactoring\": \"Return refactorings: array; each has the issue, its tasks (work descripti\n- `cd /source && grep -n \"define-done\" -A 25 config/process/process.sofa.yaml | head -60 && echo ---- && grep -rn \"protect\\|protected\" config/process/process.sofa.yaml | head -20 && echo ---- && ls tests/sofa | head -40 && echo ---- && grep -rn \"unittest discover\\|python -m unittest\\|pytest\" Makefile README.md pyproject.toml 2>/dev/null | head -20` -> 151: define-done: { mechanism: model, role: work, skill: define-done, 152- requires: [item, item.design, project_vocabulary.risk, project_vocabulary.severity], 153- cost: m, retry: { max: 3, delays: [5m, 15m] } } 154- plan-tasks: { mechanism: model, role: work, skill: plan-and-tasks, 155- requires: [item, item.design, item.done_criteria, project_vocabulary], 156: after_step: define-done, cost: m, ",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_shortlist_guards.py:54-67",
+          "check": "python -m unittest tests.sofa.test_shortlist_guards -v",
+          "expected": "TrackerSearchGuards passes before and after: zero-filter limit 8, cap 800, keys {id,title,description}, _shown equals returned ids",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py (new; absent now, red before change because path arg is refused today at src/sofa/research.py:59)",
+          "check": "python -m unittest tests.sofa.test_research_search_filters.ArgumentGuards -v",
+          "expected": "accepts {query,then_answer}; accepts query omitted when a filter present; rejects unknown arg, empty query+no filter, non-list labels, labels >8, bad charset, closed outside enum, negative window, NUL or overlong path with Refused('invalid search_issues arguments')",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py (new; red before change: path ignored, top-8 by wording at src/sofa/runner.py:406)",
+          "check": "python -m unittest tests.sofa.test_research_search_filters.PathFilter -v",
+          "expected": "path=matching source path returns every matching pool row sorted by id even when pool has >8 rows and query text does not match; a non-matching path returns []",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py (new; red before change: labels not an accepted arg)",
+          "check": "python -m unittest tests.sofa.test_research_search_filters.LabelFilter -v",
+          "expected": "labels all-of: rows holding every requested label returned, row missing one excluded; semantics match Store.list labels (src/sofa/storage.py:95)",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py (new; red before change: closed rows unreachable, window fixed by pool)",
+          "check": "python -m unittest tests.sofa.test_research_search_filters.ClosedWindow -v",
+          "expected": "closed=only returns just closed rows inside window; closed=exclude returns just open rows; closed_within_seconds narrows and never widens beyond policy recent_seconds; window_seconds reports the effective value",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_search_filters.py (new; red before change: wrapper is {matches} only at src/sofa/research.py:63)",
+          "check": "python -m unittest tests.sofa.test_research_search_filters.Envelope -v",
+          "expected": "response has matches,total,truncated,window_seconds; total counts all filtered rows before the 100 cap; exactly 100 matches yields truncated true when total>100, false when total<=100; matches stay {id,title,description} with description<=800",
+          "id": "c6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:1167-1200 (existing, must stay green) plus filtered-branch case in tests/sofa/test_research_search_filters.py (new)",
+          "check": "python -m unittest tests.sofa.test_runner.DedupeSearch.test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown -v",
+          "expected": "filtered search ids all enter context[_shown]; planning.checked_output compared list names them; unshown original still refused with 'compared original'",
+          "id": "c7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py (extend dedupe case) and tests/sofa/test_planning_pool.py (new if no step_context test exists; none found by grep)",
+          "check": "python -m unittest tests.sofa.test_runner.DedupeSearch -v",
+          "expected": "dedupe pool rows now carry path, labels, closed_at; pool stays under _pool and never reaches the prompt; exclusions other-source-path, untrusted, duplicate_of, old-closed still applied",
+          "id": "c8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "work item sofa-7yxswncpy6ufu2ft gate answer",
+          "check": "human gate answer recorded on the item, and the item acceptance text narrowed to dedupe coverage with related-tasks named as deferred",
+          "expected": "owner accepts dedupe-only scope and bounded exactness (100 cap + truncated) or requests pagination/related-tasks wiring as separate items",
+          "id": "c9",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:322-329",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0 on both checks; full suite green; no new ruff or mypy diagnostic versus base revision",
+          "id": "c10",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c3",
+            "c4",
+            "c6",
+            "c7",
+            "c8",
+            "c9",
+            "c10"
+          ],
+          "depends_on": [],
+          "description": "planning.step_context keeps id,title,description,path,labels,status,closed_at in _pool rows and stores the policy window in context. runner.tracker_for search gains keyword-only path/labels; zero-filter path keeps shortlist limit=8 cap=800; filtered path selects pool rows by path equality (metadata.sofa.source.path) and labels all-of, sorts by id, caps 100, truncates description to 800, updates _shown with returned ids only. Result is a list subclass carrying total/truncated/window_seconds so the one-arg guard keeps passing. research.search accepts {query,path,labels,then_answer}, forwards filters, returns {matches,total,truncated,window_seconds}; zero-filter output unchanged. Rewrite SEARCH description and the 'other open issues' phrase.",
+          "key": "t1",
+          "title": "Pool metadata, path/label filters, search envelope",
+          "touchpoints": [
+            "src/sofa/planning.py:218-231",
+            "src/sofa/planning.py:120-149",
+            "src/sofa/runner.py:396-408",
+            "src/sofa/runner.py:189",
+            "src/sofa/research.py:41-49",
+            "src/sofa/research.py:58-63",
+            "tests/sofa/test_research_search_filters.py",
+            "tests/sofa/test_shortlist_guards.py:53-64"
+          ]
+        },
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c5",
+            "c10"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "Extend SEARCH schema and validation with closed in {only,exclude} and closed_within_seconds (non-negative int). tracker_for narrows the already-windowed pool: closed_within_seconds may shrink but never exceed context policy window; closed=only keeps closed rows, closed=exclude drops them by pool status. window_seconds reports the effective value used. Invalid enum, negative window, or closed rows outside policy stay refused via Refused('invalid search_issues arguments'). Extend SEARCH description with closed semantics.",
+          "key": "t2",
+          "title": "Closed window control",
+          "touchpoints": [
+            "src/sofa/research.py:41-63",
+            "src/sofa/runner.py:396-408",
+            "tests/sofa/test_research_search_filters.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-590839329aba838d02504f2dbd4b497a",
+        "sofa-c26bef31259b7385b3996cc85b68ed20"
+      ]
+    }
+  },
+  "master_sha256": "5aa0ae29687ae10e41b97c5f0d1b698c9da329959590a10edd3caa931a2a970d",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged"
+}

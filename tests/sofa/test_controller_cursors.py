@@ -94,5 +94,64 @@ class CursorReconcileTest(unittest.TestCase):
         self.assertEqual((fixed, updated, listed), (0, [], []))
 
 
+class ReconcileTimerTest(unittest.TestCase):
+    """The run also reconciles cursors on a slow timer, so a runtime requeue (or crash) self-heals without a
+    relaunch — the launch path only reconciles once."""
+
+    def _controller(self, cursor_at):
+        c = controller.Controller.__new__(controller.Controller)
+        c.repo = Path("/nonexistent")
+        c.env = {}
+        c.steps = {}
+        c.cursor_at = cursor_at
+        return c
+
+    def test_it_reconciles_when_due_and_paces_the_next_pass(self):
+        import time
+        calls = []
+        c = self._controller(time.monotonic() + 1000)   # not due yet
+        with patch.object(controller, "reconcile_cursors", lambda *a, **k: calls.append(1) or 0), \
+                patch.object(controller, "activity"):
+            c.maybe_reconcile_cursors()
+            self.assertEqual(calls, [])                 # not due: nothing scanned
+            c.cursor_at = 0
+            c.maybe_reconcile_cursors()
+            self.assertEqual(len(calls), 1)             # due: reconciled once
+            self.assertGreater(c.cursor_at, time.monotonic())
+            c.maybe_reconcile_cursors()
+            self.assertEqual(len(calls), 1)             # paced: not again immediately
+
+
+class DecisionsTickTimerTest(unittest.TestCase):
+    """The controller runs decisions.tick on a timer so gate expiry and decision replay self-heal without a
+    relaunch; the experiment loop and decisions CLI are not the only dispatchers."""
+
+    def _controller(self, decisions_at):
+        c = controller.Controller.__new__(controller.Controller)
+        c.repo = Path("/nonexistent")
+        c.decisions_at = decisions_at
+        return c
+
+    def test_it_ticks_decisions_when_due_and_paces_the_next_pass(self):
+        import time
+        from sofa import decisions
+        calls, events = [], []
+        c = self._controller(time.monotonic() + 1000)   # not due yet
+        with patch.object(decisions, "tick", lambda store: calls.append(store) or []), \
+                patch.object(controller, "_store", lambda repo: "store"), \
+                patch.object(controller, "activity",
+                             lambda event, **fields: events.append((event, fields))):
+            c.maybe_tick_decisions()
+            self.assertEqual(calls, [])                 # not due: nothing scanned
+            c.decisions_at = 0
+            with patch.object(decisions, "tick", lambda store: calls.append(store) or [{"state": "approved"}]):
+                c.maybe_tick_decisions()
+            self.assertEqual(calls, ["store"])
+            self.assertGreater(c.decisions_at, time.monotonic())
+            self.assertEqual(events[0][0], "decisions.ticked")
+            c.maybe_tick_decisions()
+            self.assertEqual(len(calls), 1)             # paced: not again immediately
+
+
 if __name__ == "__main__":
     unittest.main()

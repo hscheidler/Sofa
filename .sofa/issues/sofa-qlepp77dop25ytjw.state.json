@@ -1,17 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-qlepp77dop25ytjw",
-  "rev": 38,
-  "status": "open",
+  "rev": 60,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:step-pending",
-    "sofa:waiting"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-13T08:54:46Z",
-  "closed": null,
+  "updated": "2026-12-13T13:14:02Z",
+  "closed": {
+    "at": "2026-12-13T13:14:02Z",
+    "reason": "All 2 planned tasks completed (last sofa-006a1887f74d9596be2c789af4d77310)"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -31,16 +33,22 @@
       "duplicate_sources": {
         "sofa-pprwloesqpgrnyce": "Independently found by the review of sofa-0143e3f9f68f46400d2d224407bc513d (pull request #62) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/project_config.py:452-456 (fresh-init guard and Ledger.create call) and the reused-operator.json path at src/sofa/project_config.py:429-430\nscenario: init crashes or is cancelled between Ledger.create(...) and the operator.json write (disk full, interrupt, later-step failure): a ledger exists with no binding. The next init run takes the reused path \u2014 db.exists() is true, so both ledger creation and the binding-missing guard are skipped \u2014 and writes operator.json from the newly answered limits. End state: the ledger gate enforces the pool recorded by the crashed run while the binding records different soft_limit_usd/hard_limit_usd, silently. The same end state holds for any base-era install whose ledger still carries the 1,1 placeholder while its binding records 20/20: no rerun path resizes an existing pool.\nexpected: A rerun or recovery init either reconciles the existing ledger's pool with the resolved/recorded limits or fails with explicit guidance, mirroring the existing 'operator binding exists but ledger is missing; restore it before running' guard, so pool and binding cannot silently disagree.\nobserved: The pool is written exactly once, only when the ledger is absent (src/sofa/project_config.py:452-455); every later init keeps the old pool regardless of the binding's recorded limits, and no diagnostic warns on the disagreement. Still open as a design gap of the surrounding path; this change did not cause it and does not make it more reachable.\nevidence: Diff base 9b0a2256..head 47a07b2: the only product change is the Ledger.create argument line; the guard structure, create-before-binding ordering, and skip-if-exists recovery are identical at base, where the mismatch was already reachable (placeholder pool 1,1 vs limits recorded in operator.json). Static reading of head source; no reproduction executed.\nsuggested fix: Separate work item: on initialize_config with an existing ledger, compare the pool against the resolved/recorded limits and either reconcile it or fail with guidance like the binding-missing guard; add a migration for base-era placeholder ledgers (pool 1,1) to the binding's recorded soft_limit_usd/hard_limit_usd."
       },
-      "research_carry": "- `cd /source && git rev-parse --short HEAD && grep -n \"def initialize_config\" src/sofa/project_config.py && sed -n '470,505p' src/sofa/project_config.py && echo '---GREP---' && grep -rn \"restore it before running\\|operator binding exists\" src/sofa/project_config.py` -> 4a05826 355:def initialize_config(repo, choice=None): if prompt(\"Save these settings (yes/no)\", \"yes\").lower() not in (\"yes\", \"y\"): raise ValueError(\"setup not approved; no model binding saved\") if extra: inventory = model_inventory(pool[\"classifier_gateway\"], headers=classifier_headers(private)) if missing := extra.keys() - inventory.keys(): raise ValueError(\"classification gateway does not adver\n- `search_issues` -> \n- `search_issues` -> \n- `cd /source && grep -rn \"ledger.*missing\\|binding.*missing\\|db.exists\" tests/sofa src/sofa --include=*.py | head -20; echo '---'; git log --oneline -3` -> src/sofa/project_config.py:478: if not db.exists(): src/sofa/project_config.py:480: raise ValueError(\"operator binding exists but ledger is missing; restore it before running\") src/sofa/project_gc.py:40:# A ledger missing these columns is a schema-mismatch, never a silent empty map. src/sofa/project_gc.py:77: raise _LedgerUnavailable('ledger missing: ' + str(path)) src/sofa/runner.py:471: ledger.c\n- `search_issues` -> \n- `cd /source && sed -n '420,470p' src/sofa/project_config.py` -> verifier_input_usd_per_token=rates[verifier][0], verifier_output_usd_per_token=rates[verifier][1], classifier_input_usd_per_token=0, classifier_output_usd_per_token=0) if bearer: binding[\"gateway_headers\"] = bearer announced = (f\"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications \" f\"to {classifier}\") else: base = prompt(\"Local static model API base (no key)\", \n- `cd /source && sed -n '350,362p' src/sofa/project_config.py && grep -rn \"test_init_rerun\\|initialize_config\" tests/sofa/test_profile.py | head` -> if not positive(value): raise ValueError(f\"{label}: expected a positive USD amount, got {answer!r}\") return value def initialize_config(repo, choice=None): folder = repo/\".sofa\" if folder.is_symlink(): raise ValueError(f\"refusing linked project configuration: {folder}\") folder.mkdir(mode=0o700, exist_ok=True) path = folder/\"project.json\" private = state_dir(repo) private.mkdir(mode=0o700, parents=",
+      "research_carry": "repository around a src layout\n- `cd /source && git log --oneline -S 'write_json(private/\"operator.json\"' -- src/sofa/project_config.py; echo '---'; git log --oneline --follow --diff-filter=A -- src/sofa/project_config.py | tail -5` -> d8e90a7 Reorganize the repository around a src layout --- 41aca3e Add a project controller for metered, research-backed Chufu planning\n- `cd /source && git show --stat --oneline d8e90a7 | head -20 && echo '---' && git log --oneline --follow -S 'operator binding exists but ledger is missing' -- src/sofa/project_config.py` -> d8e90a7 Reorganize the repository around a src layout Appendix B Implementation Plan.md | 127 ---- Beads Formula Assessment.md | 126 ---- appendix-b-runbook.md | 708 --------------------- .../blurbs}/README.md | 0 .../blurbs}/ask-the-expert.md | 0 .../blurbs}/hand-over.md | 0 .../blurbs}/retrospective.md | 0 {gateway => config/gateway}/strata.yaml | 0 {defaults => config/models}/planner-timing.jso\n- `cd /source && git show 41aca3e --stat | head; echo '---'; git ls-tree -r --name-only 41aca3e | grep project_config` -> commit 41aca3edbb6d4c0496b5c16302a6d04fd6a56a89 Author: hscheidler <hscheidler@gmail.com> Date: Sun Dec 6 17:32:46 2026 -0800 Add a project controller for metered, research-backed Chufu planning Initialize project-owned workflows and Beads queues, and add CLI commands to launch, inspect, and gracefully stop the controller. Track retries and recover interrupted work without double charging or publi\n- `cd /source && ls tests/sofa/test_project_config_pair_guard.py 2>&1; echo '---'; git ls-tree -r --name-only 41aca3e | grep -E 'test_project|project_config' | head; echo '---ORIG BLOCK---'; git show 41aca3e:sofa/project_config.py | grep -n 'db.exists\\|operator.json\\|Ledger.create' ` -> ls: cannot access 'tests/sofa/test_project_config_pair_guard.py': No such file or directory --- sofa/project_config.py ---ORIG BLOCK--- 118: if \"planner\" not in read_json(source) or (private/\"operator.json\").is_file(): 149: if (private/\"operator.json\").exists(): 150: previous = read_json(local_file(private, \"operator.json\")) 164: if not db.exists(): 165: if (private/\"operator.json\").exists(): 167:\n- `cd /source && git branch -a --list '*qlepp*'; git log --oneline --all --grep='qlepp' | head` -> \n- `cd /source && git cat-file -p 41aca3e | head -3; echo '---parent has file?---'; git ls-tree -r --name-only 41aca3e^ | grep -c 'project_config.py'; echo '---ancestor of base c6017c1b?---'; git merge-base --is-ancestor 41aca3e c6017c1b79d6ba7d4e08bf9c612ca214e0bf9e17 && echo yes; echo '---line nums---'; git show 41aca3e:sofa/project_config.py | sed -n '160,175p'` -> tree 51f2535cb3ce8a25d813e49ecd2625569198fd11 parent 5cef9b78b2c8f5239690656a67f06db6ad6f09c5 author hscheidler <hscheidler@gmail.com> 1796607166 -0800 ---parent has file?--- 0 ---ancestor of base c6017c1b?--- fatal: Not a valid commit name c6017c1b79d6ba7d4e08bf9c612ca214e0bf9e17 ---line nums--- if prompt(\"Save these settings (yes/no)\", \"yes\").lower() not in (\"yes\", \"y\"): raise ValueError(\"setup \n- `cd /source && git log --oneline c6017c1b79d6ba7d4e08bf9c612ca214e0bf9e17 -1 2>&1; echo '---'; git diff 9b0a2256..47a07b2 -- src/sofa/project_config.py 2>&1 | head -40` -> fatal: bad object c6017c1b79d6ba7d4e08bf9c612ca214e0bf9e17 --- fatal: bad revision '9b0a2256..47a07b2'\n- `cd /source && git log --oneline -L 476,486:src/sofa/project_config.py | grep -E '^[0-9a-f]{7} ' | head; echo '---DIFF 41aca3e block vs head---'; diff <(git show 41aca3e:sofa/project_config.py | sed -n '163,171p') <(sed -n '477,486p' src/sofa/project_config.py)` -> /bin/sh: 1: Syntax error: \"(\" unexpected\n- `cd /source && git show --format='%H %ad %s' --date=short -s 41aca3e; echo '---tests task dir---'; ls /home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-qlepp77dop25ytjw/tests/sofa/ 2>&1 | head` -> 41aca3edbb6d4c0496b5c16302a6d04fd6a56a89 2026-12-06 Add a project controller for metered, research-backed Chufu planning ---tests task dir--- ls: cannot access '/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-qlepp77dop25ytjw/tests/sofa/': No such file or directory\n- `cd /source && git show 41aca3e:sofa/project_config.py | sed -n '163,171p' > /tmp/a && sed -n '477,486p' src/sofa/project_config.py > /tmp/b && diff /tmp/a /tmp/b; echo \"diff-exit=$?\"` -> /bin/sh: 1: cannot create /tmp/a: Directory nonexistent diff-exit=2\n- `cd /source && git log --oneline -L 477,486:src/sofa/project_config.py 2>&1 | grep -E '^[0-9a-f]{7} ' | head` -> b450841 chore: Prompt and validate init budget limits 4027440 Prune the dead free models; keep the workflow selection in .sofa 3ef7659 Move the project ledger to {project}/.sofa/ledger.db a2a4cc6 Bind a hosted implementer/verifier and a local classifier for sofa init 82c97b1 Add the sofa workflow choice to sofa init 9cab309 actually ran some requests to OpenRouter 86a7083 supposedly supports more \n- `cd /source && git show b450841 -- src/sofa/project_config.py | grep -n -E '^[-+].*(db.exists|operator.json|Ledger.create|restore it)' ` -> 47:- if (private/\"operator.json\").exists(): 48:- previous = read_json(local_file(private, \"operator.json\")) 51:+ previous = read_json(local_file(private, \"operator.json\")) if (private/\"operator.json\").exists() else {}\n- `cd /source && git log --oneline --all -- tests/sofa/test_project_config_pair_guard.py | head; echo '---'; git show b450841 --format='%h %ad %s' --date=short -s` -> --- b450841 2026-12-12 chore: Prompt and validate init budget limits\n- `cd /source && git show 3ef7659 -- src/sofa/project_config.py | grep -E '^[-+].*(db.exists|operator\\.json|Ledger\\.create|restore it)' | head -20; echo '---41aca3e vs head guard---'; git show 41aca3e:sofa/project_config.py | sed -n '163,171p' | cat -A | sed -n '1,9p' | head -3` -> ---41aca3e vs head guard--- db = private/\"ledger.db\"$ if not db.exists():$ if (private/\"operator.json\").exists():$",
       "work_class": "defect",
       "disposition": "assessed",
       "evidence": "Source read confirms one-direction pairing at src/sofa/project_config.py: `if not db.exists()` guard, binding-missing ValueError \"restore it before running\", Ledger.create(db, 1, 1), then later write_json(operator.json) \u2014 two-write sequence; existing-ledger rerun skips pool creation and writes operator.json silently. Reuse tolerance confirmed via `existing.get(\"skills\", {})` fallback. Operator answer is binding: ledger-without-binding is NOT supported, mirror refusal required, delete-ledger-and-re-init documented as recovery, no silent resize. Grep shows only /source/tests/sofa/test_project_gc.py:210 asserts ledger.db exists; /source/tests/sofa/test_runner.py:182 LedgerMigrationReportTests \u2014 no rerun-divergence test found, so the missing check is an init-rerun refusal test with existing ledger + absent binding. docs/design/requirements.md:468 asks reconciliation before resume but declares no supported/refused ledger state.",
       "step_runs": [
         "079dc47e5af143aaa7a11e0295b7f937",
         "7128d3e3759a4ad2be84cbbff1f718de",
-        "8263192cf12e4c6b9893053215923127"
+        "8263192cf12e4c6b9893053215923127",
+        "30413c43f1f54e0f912887dcda79eb2f",
+        "e788b19685bd4b77842a46b80396590a",
+        "bae1570e3e1b40fe9cd89d9ab714215b",
+        "98d27a27fd5b470189cc98e367b5310d",
+        "61e5a1d3704a47d9b1d0da77c27567b8",
+        "01df6d5ac0de40c3a7e5f47901242d59"
       ],
-      "last_step_run": "a3a08cef98374c86b61977cd15aef240",
+      "last_step_run": "7751502f90a642eda8daf1c21085ea7e",
       "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
       "decision": {
         "id": "sofa-hkfoogdw466og4hn",
@@ -48,14 +56,14 @@
         "owner": "vscode",
         "question": "Is sofa-pprwloesqpgrnyce the same work item as sofa-qlepp77dop25ytjw, or already closed/merged into it? Read sofa-pprwloesqpgrnyce as an item (state, closure, body) and compare to src/sofa/project_config.py:478-486; if open and same scope, close sofa-qlepp77dop25ytjw duplicate-of it and merge the owner answer plus the base-era 1,1 migration detail.",
         "deadline": "2026-12-20T07:54:32+00:00",
-        "state": "waiting",
+        "state": "approved",
         "queue": "internal-issues",
         "resume": "dedupe",
         "actor": "vscode",
-        "answer": "A ledger without its binding is not a supported rerun state: mirror the existing refusal pattern \u2014 detect it and refuse with a clear message, and document delete-the-ledger-and-re-init as the recovery. Do not silently resize.",
-        "at": "2026-12-13T06:23:45.141470+00:00"
+        "answer": "sofa-pprwloesqpgrnyce is closed as a duplicate of sofa-qlepp77dop25ytjw \u2014 same scope (initialize_config with an existing ledger pool). So qlepp77dop25ytjw is the canonical item: keep it and proceed; do not close it.",
+        "at": "2026-12-13T09:00:08.951947+00:00"
       },
-      "next_step": "human-gate",
+      "next_step": "planned",
       "decisions": [
         {
           "id": "sofa-ewjmq22cebslq35g",
@@ -69,16 +77,27 @@
           "actor": "vscode",
           "answer": "A ledger without its binding is not a supported rerun state: mirror the existing refusal pattern \u2014 detect it and refuse with a clear message, and document delete-the-ledger-and-re-init as the recovery. Do not silently resize.",
           "at": "2026-12-13T06:23:45.141470+00:00"
+        },
+        {
+          "id": "sofa-hkfoogdw466og4hn",
+          "run": "a3a08cef98374c86b61977cd15aef240",
+          "owner": "vscode",
+          "question": "Is sofa-pprwloesqpgrnyce the same work item as sofa-qlepp77dop25ytjw, or already closed/merged into it? Read sofa-pprwloesqpgrnyce as an item (state, closure, body) and compare to src/sofa/project_config.py:478-486; if open and same scope, close sofa-qlepp77dop25ytjw duplicate-of it and merge the owner answer plus the base-era 1,1 migration detail.",
+          "deadline": "2026-12-20T07:54:32+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "dedupe",
+          "actor": "vscode",
+          "answer": "sofa-pprwloesqpgrnyce is closed as a duplicate of sofa-qlepp77dop25ytjw \u2014 same scope (initialize_config with an existing ledger pool). So qlepp77dop25ytjw is the canonical item: keep it and proceed; do not close it.",
+          "at": "2026-12-13T09:00:08.951947+00:00"
         }
       ],
-      "operator_answer": "A ledger without its binding is not a supported rerun state: mirror the existing refusal pattern \u2014 detect it and refuse with a clear message, and document delete-the-ledger-and-re-init as the recovery. Do not silently resize.",
+      "operator_answer": "sofa-pprwloesqpgrnyce is closed as a duplicate of sofa-qlepp77dop25ytjw \u2014 same scope (initialize_config with an existing ledger pool). So qlepp77dop25ytjw is the canonical item: keep it and proceed; do not close it.",
       "dedupe": {
-        "decision": "unresolved",
-        "evidence": "Closest candidate sofa-pprwloesqpgrnyce (title from work item metadata duplicate_sources; body returned by keyword searches). Same location: src/sofa/project_config.py initialize_config, db.exists() guard at :478-481 and operator.json write at :484-486. Same observed end state: ledger pool keeps interrupted run's sizing while operator.json records new answers, no refusal. Against duplicate: ids differ; item metadata records sofa-pprwloesqpgrnyce only under duplicate_sources, not as a live linked original; scope differs \u2014 this item is scoped to the interrupted-init ledger-without-binding state, candidate also covers base-era placeholder pools (1,1) needing migration, a broader fix. Owner answer on this item is binding only if merged: refuse ledger-without-binding, document delete-ledger-and-re-init. Not confirmed duplicate on evidence alone: candidate id was only ever returned as a description key, never viewed as an item.",
+        "decision": "unique",
+        "evidence": "No open item same root. sofa-pprwloesqpgrnyce: same location src/sofa/project_config.py:477-486, but already closed duplicate-of this item; operator answer 2026-12-13 makes sofa-qlepp77dop25ytjw canonical, so it is not an original to link. sofa-dh4ktp5errzwjqdy: fresh-init pool 1,1 vs answered limits \u2014 different trigger (first init, no interruption), fix sizes Ledger.create args. sofa-co5m7v7pdqeqwmwv: asks for a test pinning rerun no-resize \u2014 sensor for the rerun contract, not the interrupted-init refusal. sofa-crjjy37g6fwqztmp: PR scope note pointing at sofa-qtejj6bf4rnsen2a/sofa-rishqutmfcvxpjmg, no body of its own. sofa-xinrwos4rj77w4xv: empty-answer prompt resolution \u2014 different path. Searched 30 candidates via search_issues keyword rounds (7 queries), open plus recent-closed per dedupe.compared list. Source read at /source HEAD 4a05826 confirms one-direction pairing: `if not db.exists():` + ValueError \"operator binding exists but ledger is missing; restore it before running\", then `Ledger.create(db, 1, 1)`, then later `write_json(private/\"operator.json\", ...)` \u2014 ledger-without-binding unrefused. No test found (grep tests/sofa) covering existing-ledger + absent-binding rerun.",
         "compared": [
-          "sofa-2hdbqt4ar4oovxsg",
-          "sofa-6hb6y7mfqkhnm4wq",
-          "sofa-7ofuejssqca3zzi2",
+          "sofa-54lguil6sz54jkaz",
           "sofa-co5m7v7pdqeqwmwv",
           "sofa-crjjy37g6fwqztmp",
           "sofa-cuam2cb7r2zmde42",
@@ -86,24 +105,227 @@
           "sofa-dlr2g4hy4gusqyqs",
           "sofa-epq2wvcu5yjrrpjl",
           "sofa-fhenw7y652ek6pgs",
-          "sofa-fpmm45ibdfyivf4i",
-          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gi2qradecz3dmace",
           "sofa-hkp4yauoi47ychla",
           "sofa-laip7hjwm4kkoin2",
-          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-n5nedv3sm6ddlu6l",
           "sofa-owfetryv5ezy3rbc",
           "sofa-qr4wly2ib2sjzw63",
           "sofa-rfllymf7vvyjsagt",
-          "sofa-w3fgkhww3vocl32f",
-          "sofa-w7fny54otsw4vghv",
-          "sofa-wbnrefr2htopa3iu",
           "sofa-wrtn4bvemhq7qhqx",
-          "sofa-xh34uzyjkjjo2isn",
-          "sofa-xinrwos4rj77w4xv",
-          "sofa-z3jmvabws5to4qsi"
+          "sofa-xinrwos4rj77w4xv"
         ]
-      }
+      },
+      "impl": {
+        "base": "c6017c1b79d6ba7d4e08bf9c612ca214e0bf9e17",
+        "branch": "sofa/task-sofa-qlepp77dop25ytjw",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-qlepp77dop25ytjw",
+        "head": "c6017c1b79d6ba7d4e08bf9c612ca214e0bf9e17",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_refuses_ledger_without_operator_binding (tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_refuses_ledger_without_operator_binding)",
+                "AssertionError: 'ledger exists but operator binding is missing' not found in '\"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\"\"\"\\n\\nimport getpass\\nimport hashlib\\nimport json\\nimport os\\nimport re\\nimport shutil\\nimport tempfile\\nfrom pathlib import Path\\nfrom urllib.parse import urlsplit\\n\\nfrom .gateway import local_json\\n\\n\\nLIB = Path(__file__).resolve().parents[1]\\nINSTALLED = LIB.parent.name == \"libexec\"\\nSHARED = LIB.parents[1] / \"share/sofa\" if INSTALLED else LIB.parent\\nWORKFLOWS = SHARED / \"config\" / \"workflows\"\\nMODELS = SHARED / \"config\" / \"models\"\\nCHUFU = \"shared:chufu-intake.json\"\\nSOFA = \"shared:sofa-native.json\"\\n# `sofa init` choices that bind a workflow: choice -> (shared workflow reference, process profile name).\\nWORKFLOW_CHOICES = {\"chufu\": (CHUFU, \"mvp\"), \"sofa\": (SOFA, \"sofa\")}\\n# The Sofa-native default binding: a hosted implementer and an independent verifier behind the operator\\'s\\n# gateway, and the local flat-rate model for the high-volume classification steps.\\nDEFAULT_IMPLEMENTER = \"deepseek/deepseek-v4.1-flash-1017\"\\nDEFAULT_VERIFIER = \"z-ai/glm-5.3-flash\"\\nDEFAULT_CLASSIFIER = \"strata\"\\nDEFAULT_OUTPUT_TOKENS = 32768\\n# The verifier reasons longer than the implementer before it writes its answer, and its answer is a JSON\\n# object the step must not lose. Default it above the implementer so a long deliberation cannot truncate it;\\n# an operator\\'s explicit `verifier_output` still wins.\\nDEFAULT_VERIFIER_OUTPUT_TOKENS = 65536\\n\\n\\ndef state_dir(repo):\\n    base = Path(os.environ.get(\"XDG_STATE_HOME\", Path.home()/\".local/state\")).expanduser()\\n    # Key by the canonical absolute path so \".\" or a trailing slash does not mint a second state directory for\\n    # the same project; a project must have exactly one.\\n    key = Path(repo).resolve()\\n    path = base / \"sofa/projects\" / hashlib.sha256(os.fsencode(key)).hexdigest()\\n    if not path.is_absolute() or path.resolve().is_relative_to(key):\\n        raise ValueError(\"operator state must be outside the project at an absolute path\")\\n    return path\\n\\n\\ndef ledger_path(repo):\\n    \"\"\"The project\\'s accounting ledger, beside the issue store so project runtime state is project-local.\"\"\"\\n    return Path(repo) / \".sofa\" / \"ledger.db\"\\n\\n\\ndef local_file(folder, name):\\n    if not isinstance(name, str) or not name or Path(name).is_absolute() or \"..\" in Path(name).parts:\\n        raise ValueError(f\"invalid configuration resource: {name!r}\")\\n    path = folder / name\\n    if folder.is_symlink() or path.resolve() != path or not path.is_file():\\n        raise ValueError(f\"missing or linked configuration resource: {path}\")\\n    return path\\n\\n\\ndef gateway_rows():\\n    \"\"\"The installed LiteLLM catalog (`share/sofa/config/gateway/strata.yaml`) model entries.\"\"\"\\n    from .profile import load_yaml\\n    return load_yaml(local_file(SHARED/\"config\"/\"gateway\", \"strata.yaml\").read_text())[\"model_list\"]\\n\\n\\ndef openrouter_rates():\\n    \"\"\"{alias: (input_usd_per_token, output_usd_per_token)} for the installed OpenRouter deployments.\"\"\"\\n    rates = {}\\n    for row in gateway_rows():\\n        params = row[\"litellm_params\"]\\n        if params[\"model\"].startswith(\"openrouter/\"):\\n            rates[row[\"model_name\"]] = (float(params.get(\"input_cost_per_token\", 0)),\\n                                        float(params.get(\"output_cost_per_token\", 0)))\\n    return rates\\n\\n\\ndef gateway_providers():\\n    \"\"\"{provider: [model, ...]} from the installed catalog.\\n\\n    LiteLLM\\'s `model_name` is an alias; the real provider and model are its `litellm_params.model`.\\n    The local route (`openai/\u2026`) is the `strata` provider, an `openrouter/\u2026` route the `openrouter` one.\\n    \"\"\"\\n    providers = {}\\n    for row in gateway_rows():\\n        prefix, _, model = row[\"litellm_params\"][\"model\"].partition(\"/\")\\n        if prefix in (\"openai\", \"openrouter\"):\\n            providers.setdefault(\"strata\" if prefix == \"openai\" else \"openrouter\", []).append(model)\\n    return providers\\n\\n\\ndef local_models():\\n    \"\"\"Catalog aliases served by the local Strata engine (an `openai/` route), a JSON-grammar server.\\n\\n    The gateway\\'s /v1/models reports `owned_by: openai` for every alias regardless of the real provider\\n    (BerriAI/litellm#5275), so the local route is identified from the catalog, which is authoritative.\\n    \"\"\"\\n    return {row[\"model_name\"] for row in gateway_rows() if row[\"litellm_params\"][\"model\"].startswith(\"openai/\")}\\n\\n\\ndef _preferred(inventory, wanted, exclude=None):\\n    \"\"\"`wanted` when the gateway advertises it, otherwise the first advertised name that is not excluded.\"\"\"\\n    if wanted in inventory and wanted != exclude:\\n        return wanted\\n    return next((name for name in inventory if name != exclude), \"\")\\n\\n\\ndef materialize_workflow(repo, ref):\\n    \"\"\"Copy a selected shared workflow into .sofa so the selection lives with the project, and return the\\n    project-local filename. A ref that is already project-local is returned unchanged.\"\"\"\\n    if not ref.startswith(\"shared:\"):\\n        return ref\\n    name = Path(ref.removeprefix(\"shared:\")).name\\n    target = Path(repo) / \".sofa\" / name\\n    if not target.exists():\\n        target.write_bytes(local_file(WORKFLOWS, name).read_bytes())\\n    return name\\n\\n\\ndef _chosen(inventory, value):\\n    if value not in inventory:\\n        raise ValueError(f\"choose a model from the advertised inventory: {value}\")\\n    return value\\n\\n\\ndef gateway_binding():\\n    \"\"\"The machine gateway binding when `sofa gateway up` has run, else {}.\"\"\"\\n    try:\\n        from . import gateway_admin\\n        return gateway_admin.load_binding()\\n    except Exception:\\n        return {}\\n\\n\\ndef gateway_bearer(machine):\\n    key = machine.get(\"master_key\")\\n    return {\"Authorization\": \"Bearer \" + key} if key else {}\\n\\n\\ndef write_json(path, value):\\n    if path.is_symlink():\\n        raise ValueError(f\"refusing linked configuration: {path}\")\\n    with tempfile.NamedTemporaryFile(mode=\"w\", dir=path.parent, delete=False) as f:\\n        tmp = Path(f.name)\\n        try:\\n            json.dump(value, f, indent=None if path.suffix == \".jsonl\" else 2)\\n            f.write(\"\\\\n\")\\n            f.close()\\n            tmp.replace(path)\\n        finally:\\n            tmp.unlink(missing_ok=True)\\n\\n\\ndef write_jsonl(path, records):\\n    \"\"\"Write one JSON object per line, atomically.\\n\\n    The append-safe form for a step\\'s per-run records: a step can make several metered runs (the adversarial\\n    review runs one per perspective), and each run\\'s record is its own line, so a second run extends the file\\n    instead of colliding with the first.\"\"\"\\n    if path.is_symlink():\\n        raise ValueError(f\"refusing linked configuration: {path}\")\\n    with tempfile.NamedTemporaryFile(mode=\"w\", dir=path.parent, delete=False) as f:\\n        tmp = Path(f.name)\\n        try:\\n            for record in records:\\n                f.write(json.dumps(record) + \"\\\\n\")\\n            f.close()\\n            tmp.replace(path)\\n        finally:\\n            tmp.unlink(missing_ok=True)\\n\\n\\ndef read_json(path):\\n    return json.loads(path.read_text(encoding=\"utf-8\"))\\n\\n\\ndef selection(repo):\\n    path = local_file(repo/\".sofa\", \"project.json\")\\n    cfg = read_json(path)\\n    if not isinstance(cfg, dict) or set(cfg) != {\"workflow\", \"skills\", \"models\"}:\\n        raise ValueError(f\"expected workflow, skills and models in {path}\")\\n    if cfg[\"workflow\"] is None:\\n        raise ValueError(f\"no project workflow configured: {path}\")\\n    ref = cfg[\"workflow\"]\\n    if not isinstance(ref, str):\\n        raise ValueError(\"expected a project workflow filename or shared: reference\")\\n    shared = ref.startswith(\"shared:\")\\n    source = local_file(WORKFLOWS if shared else path.parent, ref.removeprefix(\"shared:\"))\\n    return cfg, source, shared\\n\\n\\ndef workflow_path(referrer, ref):\\n    if not isinstance(ref, str) or not ref or ref.startswith(\"/\") or \"..\" in Path(ref).parts:\\n        raise ValueError(\"expected a workflow filename or shared: reference\")\\n    if ref.startswith(\"shared:\"):\\n        return local_file(WORKFLOWS, ref.removeprefix(\"shared:\"))\\n    return local_file(referrer.parent, ref)\\n\\n\\ndef resolve_workflow(path, seen=()):\\n    \"\"\"Resolve a workflow selection, following `extends` so a project customizes a\\n    shared default instead of copying it: a later edit to the default reaches every\\n    project that extends it. `processes` may be replaced, or adjusted with `include`\\n    and `exclude`; `profile`/`planner` and other keys override the base.\"\"\"\\n    if path in seen:\\n        raise ValueError(f\"workflow extends cycle: {path}\")\\n    data = read_json(path)\\n    if not isinstance(data, dict):\\n        raise ValueError(f\"workflow must be an object: {path}\")\\n    data = dict(data)\\n    parent = data.pop(\"extends\", None)\\n    if parent is None:\\n        return data\\n    merged = resolve_workflow(workflow_path(path, parent), (*seen, path))\\n    for key in (\"profile\", \"planner\"):\\n        if key in data:\\n            merged[key] = data.pop(key)\\n    for extra in data.pop(\"include\", []):\\n        if extra not in merged.get(\"processes\", []):\\n            merged.setdefault(\"processes\", []).append(extra)\\n    exclude = set(data.pop(\"exclude\", []))\\n    if \"processes\" in data:\\n        merged[\"processes\"] = data.pop(\"processes\")\\n    if \"processes\" in merged:\\n        merged[\"processes\"] = [p for p in merged[\"processes\"] if p not in exclude]\\n    merged.update(data)\\n    return merged\\n\\n\\ndef load_workflow(repo):\\n    \"\"\"The resolved workflow selection for a project: (config, template, shared).\"\"\"\\n    cfg, source, shared = selection(repo)\\n    spec = resolve_workflow(source)\\n    if \"processes\" in spec and (not isinstance(spec[\"processes\"], list) or not spec[\"processes\"]):\\n        raise ValueError(\"workflow selects no processes\")\\n    return cfg, spec, shared\\n\\n\\ndef classifier_headers(private):\\n    name = \"classifier-gateway.key\"\\n    if not os.path.lexists(private/name):\\n        return {}\\n    keyfile = local_file(private, name)\\n    info = keyfile.stat()\\n    if info.st_uid != os.getuid() or info.st_mode & 0o077:\\n        raise ValueError(f\"{keyfile} must be a private gateway client key owned by the operator\")\\n    key = keyfile.read_text().strip()\\n    if not key or any(c.isspace() for c in key):\\n        raise ValueError(f\"expected a single nonempty gateway key in {keyfile}\")\\n    return {\"Authorization\": \"Bearer \" + key}\\n\\n\\ndef model_inventory(base, *, headers=None):\\n    u = urlsplit(base)\\n    if (u.scheme != \"http\" or u.hostname not in (\"host.docker.internal\", \"127.0.0.1\", \"localhost\", \"::1\")\\n            or not u.port or u.path.rstrip(\"/\") != \"/v1\" or u.query or u.fragment\\n            or u.username is not None or u.password is not None):\\n        raise ValueError(\"use a local OpenAI-compatible HTTP URL with a port and /v1; no credentials in the URL\")\\n    data, _ = local_json(base.rstrip(\"/\") + \"/models\", headers or {}, None, 10)\\n    rows = data.get(\"data\") if isinstance(data, dict) else None\\n    if not isinstance(rows, list):\\n        raise ValueError(\"model server returned no data inventory\")\\n    models = {r[\"id\"]: r for r in rows if isinstance(r, dict) and isinstance(r.get(\"id\"), str)\\n              and re.fullmatch(r\"[\\\\w./:+-]{1,256}\", r[\"id\"])}\\n    if rows and not models:\\n        raise ValueError(\"model server advertised no usable model IDs\")\\n    return models\\n\\n\\ndef project_models(repo, value):\\n    if isinstance(value, str):\\n        folder = MODELS if value.startswith(\"shared:\") else repo/\".sofa\"\\n        value = read_json(local_file(folder, value.removeprefix(\"shared:\")))\\n    if (not isinstance(value, dict) or not isinstance(value.get(\"planner\"), str)\\n            or set(value) - {\"planner\", \"verifier\", \"providers\", \"classifiers\", \"daily_requests\"}):\\n        raise ValueError(\"expected a planner and optional verifier, providers, classifiers and daily_requests \"\\n                         \"in project models\")\\n    providers = value.get(\"providers\", {})\\n    if not isinstance(providers, dict) or set(providers) - {\"openrouter\"}:\\n        raise ValueError(\"expected registered provider openrouter in project models\")\\n    if \"openrouter\" in providers:\\n        aliases = {r[\"model_name\"] for r in gateway_rows()\\n                   if r[\"litellm_params\"][\"model\"].startswith(\"openrouter/\")}\\n        selected = providers[\"openrouter\"]\\n        if (not isinstance(selected, list) or not selected or not all(isinstance(m, str) and m in aliases for m in selected)\\n                or len(selected) != len(set(selected))):\\n            raise ValueError(\"openrouter models must be distinct aliases from the installed gateway catalog\")\\n        if (verifier := value.get(\"verifier\")) is not None and (\\n                not isinstance(verifier, str) or verifier not in selected or verifier == value[\"planner\"]):\\n            raise ValueError(\"the verifier must be a registered OpenRouter alias in providers.openrouter, \"\\n                             \"distinct from the planner\")\\n    elif \"verifier\" in value:\\n        raise ValueError(\"a verifier requires registered providers.openrouter aliases\")\\n    classifier_deployments(value)\\n    daily = value.get(\"daily_requests\", {})\\n    if (not isinstance(daily, dict) or not set(daily) <= set(value.get(\"classifiers\", []))\\n            or not all(type(n) is int and 0 < n <= 1000000 for n in daily.values())):\\n        raise ValueError(\"daily_requests must map extra classifiers to positive free-request counts per UTC day\")\\n    return value\\n\\n\\ndef classifier_deployments(models):\\n    \"\"\"Additional classification slots must be registered, price-pinned gateway deployments.\"\"\"\\n    names = models.get(\"classifiers\", [])\\n    if not isinstance(names, list) or not all(isinstance(n, str) for n in names) or len(set(names)) != len(names):\\n        raise ValueError(\"classifiers must be a list of distinct model aliases\")\\n    if not names:\\n        return {}\\n    rows = gateway_rows()\\n    allowed = {r[\"model_name\"]: r[\"model_info\"][\"id\"] for r in rows\\n               if r[\"litellm_params\"][\"model\"] == \"openrouter/\"+r[\"model_name\"] and r[\"model_name\"].endswith(\":free\")\\n               and r[\"litellm_params\"].get(\"extra_body\", {}).get(\"provider\") ==\\n               {\"allow_fallbacks\": False, \"max_price\": {\"prompt\": 0, \"completion\": 0}}}\\n    if any(n not in models.get(\"providers\", {}).get(\"openrouter\", []) or n not in allowed\\n           or n == models[\"planner\"] for n in names):\\n        raise ValueError(\"each extra classifier must be a registered, zero-price OpenRouter deployment\")\\n    return {n: allowed[n] for n in names}\\n\\n\\ndef prompt(label, default):\\n    try:\\n        return input(f\"{label} [{default}]: \").strip() or str(default)\\n    except EOFError:\\n        raise ValueError(\"setup requires confirmation; rerun sofa init in a terminal\") from None\\n\\n\\ndef validate_timing(timeout, reserve):\\n    if type(timeout) is not int or not 1 <= timeout <= 3600:\\n        raise ValueError(\"expected a 1..3600 second step timeout\")\\n    if type(reserve) is not int or not 0 <= reserve < timeout:\\n        raise ValueError(\"final-answer reserve must be in seconds, at least zero and less than the step timeout\")\\n\\n\\ndef context_tokens(model):\\n    \"\"\"The alias\\'s declared context window from planner-timing.json, or a refusal naming the alias.\\n\\n    The value is keyed by alias, so two variants of one provider carry their own window. An alias the file\\n    does not list, or an entry without a positive integer `context_tokens`, is refused before admission: the\\n    caller builds the route from it, so no run row and no reservation is created for an undeclared model.\\n    \"\"\"\\n    from diwan import Refused\\n    try:\\n        path = local_file(MODELS, \"planner-timing.json\")\\n        rows = read_json(path)\\n    except (OSError, ValueError) as exc:\\n        # A missing, linked or unparsable timing file is the same refusal as a missing alias: no route exists for\\n        # an undeclared model, so nothing may reach ledger.admit and no budget may be reserved.\\n        raise Refused(f\"planner-timing.json is unreadable for {model}: {exc}\") from exc\\n    entry = rows.get(model) if isinstance(rows, dict) else None\\n    value = entry.get(\"context_tokens\") if isinstance(entry, dict) else None\\n    if type(value) is not int or value <= 0:\\n        raise Refused(f\"planner-timing.json needs a positive integer context_tokens for {model}: {path}\")\\n    return value\\n\\n\\ndef limit(label, default):\\n    \"\"\"A typed positive USD amount: a fresh binding has no default to accept.\\n\\n    Reuses `operator.positive`, the rule preflight applies to the written\\n    bindings, so init cannot store a value preflight would reject.\\n    \"\"\"\\n    answer = prompt(label, default)\\n    from .operator import positive\\n    try:\\n        value = float(answer)\\n    except ValueError:\\n        value = 0.0\\n    if not positive(value):\\n        raise ValueError(f\"{label}: expected a positive USD amount, got {answer!r}\")\\n    return value\\n\\n\\ndef initialize_config(repo, choice=None):\\n    folder = repo/\".sofa\"\\n    if folder.is_symlink():\\n        raise ValueError(f\"refusing linked project configuration: {folder}\")\\n    folder.mkdir(mode=0o700, exist_ok=True)\\n    path = folder/\"project.json\"\\n    private = state_dir(repo)\\n    private.mkdir(mode=0o700, parents=True, exist_ok=True)\\n    existing = read_json(local_file(folder, path.name)) if path.exists() else None\\n    reuse_workflow = existing is not None and choice is None\\n    if existing is not None and choice is None:\\n        if isinstance(existing, dict) and existing.get(\"workflow\") is None:\\n            return path\\n        cfg, source, _ = selection(repo)\\n        if \"planner\" not in read_json(source) or (private/\"operator.json\").is_file():\\n            return path\\n        choice = \"chufu\"\\n    default = \"chufu\" if repo == Path(\"/workspaces/b-tree\") else \"none\"\\n    if choice is None:\\n        import sys\\n        choice = prompt(\"Project workflow (sofa to run Sofa on its own backlog, chufu for local \"\\n                        \"intake/planning, none to configure later)\", default\\n                        ) if sys.stdin.isatty() else default\\n    if choice not in (\"none\", *WORKFLOW_CHOICES):\\n        raise ValueError(\"workflow must be sofa, chufu or none\")\\n    if choice == \"none\":\\n        write_json(path, dict(workflow=None, skills={}, models={}))\\n        return path\\n    workflow_ref, profile_name = WORKFLOW_CHOICES[choice]\\n\\n    if not shutil.which(\"opencode\"):\\n        raise ValueError(\"Sofa planning requires opencode on PATH\")\\n    from .profile import load_profile\\n    load_profile(name=profile_name)\\n    local_file(WORKFLOWS, workflow_ref.removeprefix(\"shared:\"))\\n    declaration = project_models(repo, existing[\"models\"]) if existing and existing.get(\"models\") else {}\\n    binding = {}\\n    if choice == \"sofa\":\\n        from . import gateway_admin\\n        machine = gateway_binding()\\n        bearer = gateway_bearer(machine)\\n        gateway = prompt(\"Operator gateway base (LiteLLM /v1) for the implementer, verifier and classifier\",\\n                         machine.get(\"endpoint\") or gateway_admin.DEFAULT_ENDPOINT).rstrip(\"/\")\\n        inventory = sorted(model_inventory(gateway, headers=bearer))\\n        if not inventory:\\n            raise ValueError(f\"{gateway}/models returned an empty inventory; start the gateway and rerun init\")\\n        for i, name in enumerate(inventory, 1):\\n            print(f\"  {i}. {name}\")\\n        rates = openrouter_rates()\\n        implementer = _chosen(inventory, prompt(\"Implementer model (plans and implementation)\",\\n                                                _preferred(inventory, DEFAULT_IMPLEMENTER)))\\n        verifier = _chosen(inventory, prompt(\"Verifier model (independent; must differ from the implementer)\",\\n                                             _preferred(inventory, DEFAULT_VERIFIER, exclude=implementer)))\\n        if verifier == implementer:\\n            raise ValueError(\"the verifier must differ from the implementer\")\\n        classifier = _chosen(inventory, prompt(\"Local classifier model (flat-rate; classification steps only)\",\\n                                               _preferred(inventory, DEFAULT_CLASSIFIER)))\\n        if implementer not in rates or verifier not in rates:\\n            raise ValueError(\"implementer and verifier must be registered OpenRouter aliases from the installed \"\\n                             \"gateway catalog\")\\n        declaration = {**declaration, \"planner\": implementer, \"verifier\": verifier,\\n                       \"providers\": {**declaration.get(\"providers\", {}), \"openrouter\": [implementer, verifier]}}\\n        binding = dict(base=gateway, model=implementer, verifier_model=verifier, classifier_model=classifier,\\n                       output=DEFAULT_OUTPUT_TOKENS, verifier_output=DEFAULT_VERIFIER_OUTPUT_TOKENS,\\n                       input_usd_per_token=rates[implementer][0], output_usd_per_token=rates[implementer][1],\\n                       verifier_input_usd_per_token=rates[verifier][0],\\n                       verifier_output_usd_per_token=rates[verifier][1],\\n                       classifier_input_usd_per_token=0, classifier_output_usd_per_token=0)\\n        if bearer:\\n            binding[\"gateway_headers\"] = bearer\\n        announced = (f\"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications \"\\n                     f\"to {classifier}\")\\n    else:\\n        base = prompt(\"Local static model API base (no key)\", \"http://host.docker.internal:8080/v1\").rstrip(\"/\")\\n        models = sorted(model_inventory(base))\\n        if not models:\\n            raise ValueError(f\"{base}/models returned an empty inventory; load a model on the server and rerun init\")\\n        for i, name in enumerate(models, 1):\\n            print(f\"  {i}. {name}\")\\n        number = prompt(\"Planner model number\", 1)\\n        if not number.isdecimal() or not 1 <= int(number) <= len(models):\\n            raise ValueError(\"choose a model number from the advertised inventory\")\\n        model = models[int(number)-1]\\n        declaration = {**declaration, \"planner\": model}\\n        binding = dict(base=base, model=model, output=DEFAULT_OUTPUT_TOKENS)\\n        announced = f\"{model} at {base}\"\\n    project_models(repo, declaration)\\n    base, model = binding[\"base\"], binding[\"model\"]\\n    owner = prompt(\"Human decision owner\", getpass.getuser())\\n    timing = read_json(local_file(MODELS, \"planner-timing.json\")).get(model, {})\\n    previous = read_json(local_file(private, \"operator.json\")) if (private/\"operator.json\").exists() else {}\\n    carried = previous if (previous.get(\"base\"), previous.get(\"model\")) == (base, model) else {}\\n    if carried:\\n        timing = {**timing, **carried}\\n    timeout = int(prompt(\"Step timeout in seconds\", timing.get(\"timeout\", 300)))\\n    reserve = int(prompt(\"Seconds to keep for the final answer instead of research (0 disables reserve)\",\\n                         min(timing.get(\"final_answer_reserve_seconds\", 0), max(0, timeout-1))))\\n    validate_timing(timeout, reserve)\\n    soft = limit(\"Soft budget limit in USD (warn when exceeded)\", carried.get(\"soft_limit_usd\", \"\"))\\n    hard = limit(\"Hard budget limit in USD (stop before spend)\", carried.get(\"hard_limit_usd\", \"\"))\\n    if soft > hard:\\n        raise ValueError(f\"soft budget limit {soft} exceeds hard budget limit {hard}\")\\n    extra = classifier_deployments(declaration)\\n    pool = {}\\n    if extra:\\n        poolgateway = prompt(\"Local LiteLLM API base for classification slots\",\\n                             \"http://127.0.0.1:4000/v1\").rstrip(\"/\")\\n        pool = dict(classifier_gateway=poolgateway, classifier_deployments=extra)\\n        print(f\"Initial classification may also send issue text, metadata and requested committed source/test \"\\n              f\"excerpts and Git history (commit messages, author names and emails) through {poolgateway} to \"\\n              f\"OpenRouter: {\\', \\'.join(extra)}. One issue per model at a time.\")\\n    print(f\"On launch, send issue text and evidence from committed source/tests and Git history to {announced} \"\\n          \"for intake and planning only. Classification shell commands run offline on a read-only snapshot \"\\n          \"with the history reachable from the issue\\'s revision. \"\\n          \"No paid routes, code edits or automatic merges.\")\\n    if prompt(\"Save these settings (yes/no)\", \"yes\").lower() not in (\"yes\", \"y\"):\\n        raise ValueError(\"setup not approved; no model binding saved\")\\n    if extra:\\n        inventory = model_inventory(pool[\"classifier_gateway\"], headers=classifier_headers(private))\\n        if missing := extra.keys() - inventory.keys():\\n            raise ValueError(\"classification gateway does not advertise: \" + \", \".join(sorted(missing)))\\n    from diwan import Ledger\\n    db = ledger_path(repo)\\n    # One answered pair feeds both the ledger pool and the operator binding written below, so a fresh ledger and\\n    # operator.json cannot disagree about the spending authority the operator approved (project_config.py:399-402\\n    # carries the prior pair forward on a rerun).\\n    # The operator\\'s answered pair, named once: `Ledger.create` sizes a fresh pool from these exact amounts and\\n    # `operator.json` records the same two values, so the ledger and the binding cannot disagree\\n    # (c1-fresh-init-pool).\\n    limits = dict(soft_limit_usd=soft, hard_limit_usd=hard)\\n    if not db.exists():\\n        if (private/\"operator.json\").exists():\\n            raise ValueError(\"operator binding exists but ledger is missing; restore it before running\")\\n        # Only a fresh ledger is sized here; an existing pool keeps its limits, so a rerun cannot silently raise\\n        # the spending authority the operator already approved.\\n        Ledger.create(db, soft, hard)\\n    cfg = dict(workflow=materialize_workflow(repo, existing[\"workflow\"] if reuse_workflow else workflow_ref),\\n               skills=existing.get(\"skills\", {}) if isinstance(existing, dict) else {}, models=declaration)\\n    write_json(private/\"operator.json\", dict(owner=owner, timeout=timeout, source_research=\"offline-read-only-history\",\\n                                             final_answer_reserve_seconds=reserve, **limits, **binding, **pool))\\n    write_json(path, cfg)\\n    return path\\n' : initialize_config accepts a ledger whose operator binding is missing: an interrupted `sofa init` rerun re-binds the old ledger pool to new answers without any error",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 568,
+                "passed": 567,
+                "failed": 1
+              },
+              "failures": [
+                "test_refuses_ledger_without_operator_binding"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_project_config_pair_guard.py",
+        "observation": "the added test module fails: test_refuses_ledger_without_operator_binding",
+        "scenario": "Command/test id: `PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard -v`. Defect scenario: fresh `sofa init`, kill after Ledger.create(db, soft, hard), before write_json(operator.json); rerun init with new answers; sizing block skipped because db.exists() (project_config.py:477-483).",
+        "expected": "initialize_config refuses ledger-without-binding state, named restore instruction, mirror of existing 'operator binding exists but ledger is missing' check. Source: work item contract sofa-qlepp77dop25ytjw, mirrored from existing refusal at project_config.py:477-483.",
+        "observed": "No mirror refusal in source at head c6017c1b; rerun path silent. operator.json rewritten from run-B answers, ledger pool keeps run-A sizing. Source: supplied review diff of initialize_config quoted in item. Sensor red on head.",
+        "diagnostic_gaps": [
+          "No runtime signal: interrupted-init rerun exits 0; no log field, metric, or error names ledger-without-binding state.",
+          "No test covered ledger/operator.json pairing in either direction before this sensor.",
+          "Reproduction leaned on supplied review diff of project_config.py (manual inspection); code base output alone does not reveal unpaired state. Triggers diagnostic-improvements step per reproduce step 7."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "Introducing change: 41aca3edbb6d4c0496b5c16302a6d04fd6a56a89 (2026-12-06, 'Add a project controller for metered, research-backed Chufu planning'). Attribution: pre-existing-unrelated (w.r.t. reviewed PR #62 / sofa-0143e3f9), made consequential by b450841 (2026-12-12, 'Prompt and validate init budget limits'). Line: git show 41aca3e:sofa/project_config.py:164 `if not db.exists():`, :165-166 only refusal, :167 `Ledger.create(db, 1, 1)`, then :170 `write_json(private/\"operator.json\", ...)` \u2014 one-directional pairing since creation. HEAD identical: src/sofa/project_config.py:478 `if not db.exists():`, :481 `Ledger.create`, :484 `write_json(private/\"operator.json\"`. No mirror 'ledger exists but operator binding is missing' check exists at HEAD (grep whole tree, 0 hits). b450841 added soft/hard prompts and writes `soft_limit_usd=soft, hard_limit_usd=hard` into operator.json (grep of b450841 diff) while Ledger.create args stayed `1, 1` (b450841:452) \u2014 this change makes the pool-vs-binding divergence real. Bisect bounds: earliest revision with the file 41aca3e (parent 5cef9b7 has no project_config.py); HEAD 4a05826 shares the identical unpaired guard, so the behaviour predates the work item's base and the repository history does not contain a working predecessor. Not run: reproduction test tests/sofa/test_project_config_pair_guard.py is absent from /source and from all git history (`git log --all -- tests/sofa/test_project_config_pair_guard.py` empty); task worktree path under XDG state no longer exists (ls: cannot access). So revision-by-revision test bisect was not executable; bound established by static diff of guard blocks at 41aca3e and HEAD, plus b450841 diff. Coverage: could read 41aca3e, b450841, HEAD source; could not build/run the reproduction at any revision.",
+        "handover": {
+          "assumed": "the reproduction test on head fails only for the missing mirror refusal; not executed because the test file is absent from /source and history",
+          "decided": "Blamed 41aca3e rather than b450841: 41aca3e created the create-before-binding order and the half-pair check; rejected blaming b450841 because it only made the divergence observable, and rejected the reviewed PR because its scope kept the block unchanged",
+          "done": "Attributed sofa-qlepp77dop25ytjw to 41aca3e pre-existing-unrelated; guard block read at 41aca3e, b450841, HEAD 4a05826; b450841 confirmed as the change that writes soft/hard into operator.json",
+          "invariants": "existing refusal text 'operator binding exists but ledger is missing; restore it before running'; Ledger.create per-run sizing must not silently resize; operator decision sofa-ewjmq22cebslq35g: mirror refusal, delete-ledger-and-re-init as recovery",
+          "next": "grep HEAD and 41aca3e for the mirror refusal; if absent, record defect against 41aca3edbb6d4c0496b5c16302a6d04fd6a56a89",
+          "remains": "1) confirm intent-level reproduction test can be rebuilt (tests/sofa/test_project_config_pair_guard.py:test_refuses_ledger_without_operator_binding); 2) mark 41aca3e defective in store with attribution pre-existing-unrelated; 3) probe whether any revision between 41aca3e and HEAD ever had a mirror refusal",
+          "verified": "git show 41aca3e:sofa/project_config.py:164-170 and src/sofa/project_config.py:478-484 have the same one-directional guard; b450841 diff adds soft/hard write but leaves Ledger.create(db, 1, 1)"
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "history reading and git plumbing retries; /tmp unusable forced inline grep instead of file diffs",
+          "fit": "right-sized; one guard block, one ordering question",
+          "friction": "no task branch in /source (git branch -a --list '*qlepp*' empty) although base/head ids were supplied and not objects locally",
+          "missing": "task worktree with tests/sofa/test_project_config_pair_guard.py is gone; /source has no copy, so reproduction cannot run",
+          "notes": "static bound only; test bisect blocked by missing artifact, not by ambiguity",
+          "wanted": "reproduction test persisted in the checkout, or a recorded command to recreate it, so the oracle runs at each revision"
+        }
+      },
+      "diagnostics": [
+        "sofa-e524306954749bea791d98c02b34497e",
+        "sofa-de057d82c7bb64d8bc7a4e4935411fcd"
+      ],
+      "assessment": {
+        "basis": "- HEAD 4a05826 src/sofa/project_config.py:477-483 one-direction guard.\n- grep tree, zero hits mirror refusal.\n- sensor test_refuses_ledger_without_operator_binding red, metadata last_check.\n- tests/sofa/ no pair-guard test file; /source absent.\n- docs/design/requirements.md:468 demands reconcile before resume.\n- b450841 writes soft/hard; Ledger.create stays 1,1.\n- impact wrong-result, likelihood rare, floor rule wrong-result never minor applies.\n- cost m: project_config.py, one new test, requirements.md.\n- risk medium: CLI caller-visible refusal, one component.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "rare",
+        "measurement": "tests/sofa/test_project_config_pair_guard.py:test_refuses_ledger_without_operator_binding",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "patch revert restores prior guard; recovery deletes repo/.sofa/ledger.db then re-init; single-file restore, no migration; ledger_path src/sofa/project_config.py:50",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "defect: ledger-without-binding unrefused; rerun silently splits pool from binding"
+      },
+      "design": "Fix: mirror refusal in initialize_config.\n- Add branch before create: db exists AND operator.json absent -> raise ValueError.\n- Message: 'ledger exists but operator binding is missing; delete <ledger_path> and rerun sofa init'.\n- Text must carry 'ledger exists but operator binding is missing' verbatim, sensor asserts it.\n- Refusal precedes write_json(operator.json) and write_json(project.json); no file written.\n- Document recovery in docs/design/requirements.md:468 operator-recovery bullet: interrupted init is not resumable, delete .sofa/ledger.db, rerun sofa init.\n- Owner decided: sofa-ewjmq22cebslq35g approved mirror refusal plus delete-ledger recovery; do not resize.\n\nRejected alternative: reconcile existing pool to new answers, or write answered limits into operator.json beside old pool.\n- Why rejected: silently changes spending authority; two answered pairs still disagree; owner refused resize.\n- Second rejected: document ledger-without-binding as supported rerun state; leaves two authorities with no error.\n\nFiles:\n- src/sofa/project_config.py:477-483 guard block.\n- src/sofa/project_config.py:484-486 write_json sequence, unchanged order.\n- docs/design/requirements.md:468 recovery bullet.\n- tests/sofa/test_project_config_pair_guard.py reproduction sensor, restore to base, do not edit assertion.\n\nBoundaries (must stay unchanged):\n- Existing text 'operator binding exists but ledger is missing; restore it before running' at src/sofa/project_config.py:480.\n- Ledger.create(db, 1, 1) args at :481; fresh-init sizing owned by sofa-dh4ktp5errzwjqdy, not this item.\n- Reused-operator path project_config.py:429-430 stays; carried fallback `existing.get(\"skills\", {})` stays.\n- No pool resize, no migration, no ledger schema change, no CLI surface change beyond the new refusal.\n\nRisk medium: CLI caller-visible refusal in one component; several files; existing suite pins surrounding behavior. Low boundary crossed by caller-visible behavior change.",
+      "done_criteria": [
+        {
+          "artifact": "pyproject.toml; tests/sofa/test_project_config_pair_guard.py",
+          "check": "cd /source && python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "all exit 0; 568 tests pass after fix; no new ruff, mypy or unittest diagnostic",
+          "id": "c1-build",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:480",
+          "check": "cd /source && grep -c 'operator binding exists but ledger is missing; restore it before running' src/sofa/project_config.py",
+          "expected": "1; exact prior text unchanged",
+          "id": "c4-existing-refusal",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/requirements.md:468",
+          "check": "cd /source && grep -n 'sofa init' docs/design/requirements.md | grep -n 'ledger' ; grep -n 'delete' docs/design/requirements.md",
+          "expected": "exit 0; operator-recovery section names interrupted sofa init, delete .sofa/ledger.db, rerun",
+          "id": "c6-doc-recovery",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:477-483",
+          "check": "read new ValueError in git diff of src/sofa/project_config.py; message names 'ledger exists but operator binding is missing' and names ledger path plus delete-and-rerun",
+          "expected": "both substrings present in one message",
+          "id": "c3-recovery-text",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:429-430,481",
+          "check": "git diff base..head -- src/sofa/project_config.py shows one guard hunk only; Ledger.create args line and project_config.py:429-430 reuse path absent from diff",
+          "expected": "one hunk; create args and reuse path unchanged",
+          "id": "c7-diff-scope",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:477-481",
+          "check": "read diff: fresh branch still order no-db -> no-binding -> Ledger.create; new refusal only on db-exists path",
+          "expected": "fresh init without ledger and without binding still creates ledger",
+          "id": "c8-fresh-path-order",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_guard.py",
+          "check": "cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_refuses_ledger_without_operator_binding -v",
+          "expected": "base: FAIL, 'ledger exists but operator binding is missing' not found; after fix: ok 1 test, exit 0",
+          "id": "c2-refusal",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:483-486; tests/sofa/test_project_config_pair_guard.py",
+          "check": "read diff order and sensor body: ValueError raised before write_json(private/\"operator.json\"); test asserts operator.json absent and ledger pool bytes unchanged",
+          "expected": "no operator.json created; ledger pool keeps run-A sizing on refusal",
+          "id": "c5-refusal-before-write",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c2-refusal",
+            "c3-recovery-text",
+            "c4-existing-refusal",
+            "c5-refusal-before-write",
+            "c7-diff-scope",
+            "c8-fresh-path-order"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/project_config.py:477-483 add branch: db.exists() and (private/\"operator.json\") absent -> raise ValueError('ledger exists but operator binding is missing; delete <ledger_path> and rerun sofa init'). Place refusal before any write_json; keep Ledger.create(db, 1, 1) at :481 and the existing refusal text at :480 verbatim. Restore reproduction sensor tests/sofa/test_project_config_pair_guard.py (absent from /source and from all history; rebuild from issue reproduction) with test_refuses_ledger_without_operator_binding asserting: message substrings, operator.json absent after refusal, ledger pool bytes unchanged. Do not edit the assertion. Neither Ledger.create args nor the reused-operator path at :429-430 changes; no resize, no migration, no schema change.",
+          "key": "t1",
+          "title": "Add mirror refusal for ledger without operator binding",
+          "touchpoints": [
+            "src/sofa/project_config.py:477-486",
+            "tests/sofa/test_project_config_pair_guard.py",
+            "src/sofa/project_config.py:429-430",
+            "src/sofa/project_config.py:50"
+          ]
+        },
+        {
+          "criteria": [
+            "c1-build",
+            "c6-doc-recovery"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "Add operator-recovery bullet in docs/design/requirements.md:463-468 (Operating limits and operator recovery): interrupted sofa init is not resumable; delete .sofa/ledger.db and rerun sofa init. Text must match the ValueError wording from t1. No source change.",
+          "key": "t2",
+          "title": "Document interrupted-init recovery",
+          "touchpoints": [
+            "docs/design/requirements.md:463-468"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-8934a248302a346d737a656dfd5b4eea",
+        "sofa-006a1887f74d9596be2c789af4d77310"
+      ]
     }
   },
-  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry"
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1/6; no retry charged\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 2/3, held for inspection\nSofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection"
 }

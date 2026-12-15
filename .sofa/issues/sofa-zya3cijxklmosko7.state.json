@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-zya3cijxklmosko7",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-14T12:33:52Z",
+  "closed": {
+    "at": "2026-12-14T12:33:52Z",
+    "reason": "Duplicate of sofa-pcuxytl6fn4kfsvo: Same finding, same root path.\nBoth filed from review of PR #116 / sofa-115d644.\nItem: src/sofa/promote.py:248-251 except return None.\nCandidate sofa-pcuxytl6fn4kfsvo: src/sofa/promote.py:254-257, same try/except around store.list().\nSame scenario: read fails, find_followup returns None, file_followup creates second item.\nSame expected: fail closed / surface read failure.\nSame suggested fix: separate item, fail closed. One fix closes both.\nVerified in /source at revision 3b7a959: src/sofa/promote.py:246-255 try/except Exception: return None; create path src/sofa/promote.py:286-287 uses external_ref=ref.\nOnly wording of signature differs (line offsets, probe-widening note), not work.\nSearched: search_issues 'find_followup' (2 hits), 'find_followup fail closed store.list exceptions dedup probe' (8 hits). No other same-work candidate."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "3b7a95991745356e5bdd93d46339260f875904cd",
+        "entry_sha256": "d9211786f3424f1dc1ec55f330a9494589d7111590f53f62c84f2d33229996ee"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-115d64400a5dd9e97c7e6251ea638b3c",
+        "pull_request": 116,
+        "signature": "bd35f608e3599e233ba860b8bc7c7fce72a9f3a0b213c6e98b63366db1e12e4b",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Verified in /source at the item revision. src/sofa/promote.py:246-255 `find_followup` wraps `self.store.list()` in `try/except Exception: return None`, so a store read failure returns None identical to 'no match'. src/sofa/promote.py:257-266 `file_followup` docstring states contract: 'Idempotent on the finding's signature, so a re-review does not file the same item twice.' Then `existing = self.find_followup(ref)`; falsy \u2192 falls through to `self.store.create(... external_ref=ref ...)` at promote.py:286-287. So observed duplicate creation on read failure contradicts the documented idempotence contract \u2192 defect, not enhancement or refactoring. Only caller is promote.py:133 (`follow_ups = [self.file_followup(task, m, key, f) for key, f in out_of_scope.items()]`), a single path, so blast radius is narrow. Store surface: src/sofa/storage.py:44 `class Store`, storage.py:106 `def list(...)` \u2014 list is the only read used by the probe. Test coverage gap: grep for `find_followup` over /source/src and /source/tests returns only promote.py:246 and promote.py:265, i.e. no test exercises find_followup or the store-failure path; tests/sofa/test_promote.py covers only `followup_title` (test_promote.py:218-224) and report pairing, not dedup. Reporter's static-reasoning-only claim matches my state: I read source, ran nothing, no failure reproduction, and the real store's failure modes were not in the supplied inputs.",
+      "step_runs": [
+        "88ec8c369d374c3f8c89159f62bbf96d",
+        "8fc61e859180403dabc75c0b079d3f0f"
+      ],
+      "last_step_run": "c7d40909ca4549c292c99ad582eb7cab",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same finding, same root path.\nBoth filed from review of PR #116 / sofa-115d644.\nItem: src/sofa/promote.py:248-251 except return None.\nCandidate sofa-pcuxytl6fn4kfsvo: src/sofa/promote.py:254-257, same try/except around store.list().\nSame scenario: read fails, find_followup returns None, file_followup creates second item.\nSame expected: fail closed / surface read failure.\nSame suggested fix: separate item, fail closed. One fix closes both.\nVerified in /source at revision 3b7a959: src/sofa/promote.py:246-255 try/except Exception: return None; create path src/sofa/promote.py:286-287 uses external_ref=ref.\nOnly wording of signature differs (line offsets, probe-widening note), not work.\nSearched: search_issues 'find_followup' (2 hits), 'find_followup fail closed store.list exceptions dedup probe' (8 hits). No other same-work candidate.",
+        "compared": [
+          "sofa-35qvdp5g6jhstv53",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-i2vdj32sxgmb2fos",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-rcszqlhmfnvni3t5",
+          "sofa-uzki6545icvlhump",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-zzwrup3sazkfkpm3"
+        ]
+      },
+      "duplicate_of": "sofa-pcuxytl6fn4kfsvo"
+    }
+  },
+  "master_sha256": "61e1a25f3b8e52040d197e6a022ab546e135e881588d26fd64ee8ac2a19652ca"
+}
