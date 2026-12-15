@@ -9,6 +9,7 @@ from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedu
                             guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt,
                             next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
 from diwan import Refused
+from sofa.delivery import DELIVERY_CONTRACTS
 from sofa.runner import result
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
@@ -119,6 +120,17 @@ class GuardPendingTests(unittest.TestCase):
         kept = dedupe_guards(guards)
         self.assertEqual([g["case"] for g in kept], ["tests.a.Guard.test_x", "tests.a.Guard.test_y"])
         self.assertEqual(kept[0]["mutation"]["old"], "a")   # the first declaration wins
+
+
+class ProtectContractTests(unittest.TestCase):
+    """D1 touchpoint: the protect-tests contract must state the permitted set."""
+
+    def test_the_protect_tests_contract_states_the_permitted_set(self):
+        # Bare placeholder on the permitted-set wording; implement replaces it with
+        # needles on 'declared touchpoints' and 'new-test allowance' against the
+        # delivery.py sentence.
+        self.assertIn("permitted",
+                      DELIVERY_CONTRACTS["protect-tests"] + DELIVERY_CONTRACTS["implement"])
 
 
 class TestInventoryTests(unittest.TestCase):
