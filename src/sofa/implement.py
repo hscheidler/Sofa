@@ -16,6 +16,7 @@ Nothing here runs a command named by a work item or a model.
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
@@ -961,6 +962,10 @@ class Worker:
         # the ids are the real collected cases and not ``unittest.loader._FailedTest`` placeholders. A wrong
         # root (start dir as its own top level) imports ``tests/sofa`` as ``sofa`` and every module that
         # imports the package fails, which made ``protect-tests`` reject every guard as an unknown case.
+        # Run through the PATH `python` the profile's unit command uses, not the controller launcher's
+        # sys.executable: the launcher is the system interpreter, which lacks the toolchain venv's
+        # dependencies (for example PyYAML), so discovery there reported passing modules as failed
+        # placeholders even though the executed suite was green.
         snippet = ("import unittest\n"
                    "def ids(s):\n"
                    "    for t in s:\n"
@@ -970,8 +975,9 @@ class Worker:
         env = dict(os.environ)
         src = str(Path(tree) / "src")
         env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        python = shutil.which("python") or sys.executable
         try:
-            p = subprocess.run([sys.executable, "-c", snippet], cwd=tree, capture_output=True, text=True,
+            p = subprocess.run([python, "-c", snippet], cwd=tree, capture_output=True, text=True,
                                errors="replace", timeout=120, env=env)
             return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
         except (OSError, subprocess.SubprocessError):
