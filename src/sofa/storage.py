@@ -152,26 +152,14 @@ class Store:
             self.tracker.link(record["id"], parent, "child-of")
         return _shape(record)
 
-    def _closed_record(self, item):
-        """Whether the stored record already reads as closed.
-
-        Read-only, and a record the store cannot read answers False, so the write guard validates rather than
-        letting an unknown record through.
-        """
-        try:
-            return self.tracker.get(item).get("status") == "closed"
-        except (StoreError, AttributeError, TypeError):
-            return False
-
     def update(self, item, *, metadata=None, add=(), remove=(), guard=None, set=None, priority=None):
-        if set and "closed_at" in set and "status" not in set and not self._closed_record(item):
-            # Guard the open -> closed transition, before the tracker writes: a refused stamp raises
-            # diwan.Refused naming the field and repr(value), is never coerced, and leaves the stored value
-            # untouched. Two replay paths stay outside the guard on purpose: a caller that supplies the whole
-            # record (`status` in the same set, an import or restore) and a record that is already closed (a
-            # repair of a historical stamp). The readers stay defensive for those - planning._fresh_closed and
-            # the tracker search keep a bad stamp out of the dedupe pool instead of failing the step - so a
-            # recorded corruption still replays instead of wedging the pipeline.
+        # The write boundary, checked before the tracker writes: a closed_at the readers could not parse raises
+        # diwan.Refused naming the field and repr(value), is never coerced, and leaves the stored value
+        # untouched. Unconditional, because the criteria name this path and nothing else: a valid aware stamp
+        # passes _closed_at unchanged and is persisted verbatim, so an import or restore of a valid record needs
+        # no exemption here, and a recorded corruption already on disk stays readable through the tolerant
+        # readers (planning._fresh_closed, the tracker search) instead of being written back through this seam.
+        if set and "closed_at" in set:
             _closed_at(set["closed_at"])
         if priority is not None:
             set = {**(set or {}), "priority": priority}
