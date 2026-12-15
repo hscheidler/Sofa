@@ -148,7 +148,11 @@ class Promoter(Worker):
         # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
         # base is introduced by this change after all, so it belongs in scope and must not become a follow-up item.
         in_scope, out_of_scope, base_probes = self.scope_by_base({**in_scope, **out_of_scope}, base)
-        decision = self.route(in_scope, {n: reports[n].get("verdict") for n in names})
+        if any(result == "absent" for result in base_probes.values()):
+            # Only a finding the base actually moved in scope may change the route. Re-routing on every review
+            # overrode the outcome decide() had already computed, so a step that resumed with a decided outcome
+            # was silently re-routed behind that decision.
+            decision = self.route(in_scope, {n: reports[n].get("verdict") for n in names})
         # Only a finding that still needs work is passed to the implementer or counts toward escalation. A
         # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
         # work, so it must not drive another rework or an escalation.
@@ -346,10 +350,12 @@ class Promoter(Worker):
         return {"id": saved["id"], "title": saved.get("title") or title}
 
     def route(self, in_scope, verdicts):
-        """The four-way outcome from findings already scoped to this change. `verdicts` may be a set or a
-        mapping keyed by perspective; only its members matter."""
-        open_severities = {f["severity"] for f in in_scope.values() if finding_status(f) == "open"}
-        verdicts = set(verdicts or ())
+        """The four-way outcome from findings already scoped to this change. `verdicts` is a set of verdict words
+        or a mapping keyed by perspective whose values are those words; both name the same verdicts. Reading a
+        mapping's keys instead of its values lost every verdict review passes, so a blocked reviewer could not
+        gate the change after the route split."""
+        open_severities = {f.get("severity", "unknown") for f in in_scope.values() if finding_status(f) == "open"}
+        verdicts = set(verdicts.values() if isinstance(verdicts, dict) else (verdicts or ()))
         if "blocked" in verdicts or "critical" in open_severities:
             return "gate"
         if "reject" in verdicts or open_severities & {"major", "unknown"}:
