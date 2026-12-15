@@ -128,7 +128,12 @@ GATEWAY_REQUIREMENT = "litellm[proxy]>=1.113,<2"
 
 
 def install_gateway(prefix):
-    """Ensure the shared machine-level LiteLLM gateway venv (with the proxy extras) under prefix."""
+    """Ensure the shared machine-level LiteLLM gateway venv (with the proxy extras) under prefix.
+
+    Every failure path - venv create, the import probe, or the pip install - is logged and
+    returns None, so a host without network or with a damaged venv python never aborts the
+    otherwise offline install. A probe that cannot even be executed degrades the same way.
+    """
     target = prefix / "lib/sofa/venvs/gateway"
     python, binary = target / "bin/python", target / "bin/litellm"
     if not python.is_file():
