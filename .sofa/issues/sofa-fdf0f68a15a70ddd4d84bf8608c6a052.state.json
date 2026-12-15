@@ -1,19 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-fdf0f68a15a70ddd4d84bf8608c6a052",
-  "rev": 68,
-  "status": "open",
+  "rev": 114,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 1,
   "labels": [
     "sofa:task-sofa-fdf0f68a15a70ddd4d84bf8608c6a052",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests",
-    "sofa:retry:implement.protect-tests:2"
+    "sofa:deferred:validate-and-merge.adversarial-review:2"
   ],
-  "updated": "2026-12-15T02:37:32Z",
-  "closed": null,
+  "updated": "2026-12-15T10:13:05Z",
+  "closed": {
+    "at": "2026-12-15T10:13:05Z",
+    "reason": "Merged pull request #181: Gate review growth on newcomer severity, not count"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -215,14 +216,13 @@
         "tests/sofa/test_review_convergence_growth.py",
         "src/sofa/delivery.py:251 (read-only boundary)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "closed-successful",
       "released_by": "250e0dc8557e4cc8a55246cb15700c92",
       "approval_required": false,
       "impl": {
         "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
         "branch": "sofa/task-sofa-fdf0f68a15a70ddd4d84bf8608c6a052",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-fdf0f68a15a70ddd4d84bf8608c6a052",
-        "head": "ad979cb71b1fd021fb304dbe63d5bab89fa9cfee",
+        "head": "46af810a897b71bdce27d027faf485d9e06d9164",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
@@ -342,8 +342,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 791,
-                "passed": 791
+                "total": 794,
+                "passed": 794
               },
               "failures": [],
               "passed": true
@@ -386,7 +386,7 @@
           ],
           "passed": true
         },
-        "protection_head": "64398dc698adb7b53ba4f1309fccf6fbe963ba1a",
+        "protection_head": "ad979cb71b1fd021fb304dbe63d5bab89fa9cfee",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -590,143 +590,167 @@
           "unittest.loader._FailedTest.tests.sofa.test_tasklist",
           "unittest.loader._FailedTest.tests.sofa.test_triggers"
         ],
-        "corrections": 3,
-        "last_correction": "guard proof failed: c2-types (tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check, src/sofa/promote.py): the suite failed, but not on the guard's own case | c3-full-suite (tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_the_escalation_entry_point_stays_callable_with_limit_two, src/sofa/promote.py): the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/promote.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import json\n11: import re\n12: from pathlib import Path\n13: from urllib.error import HTTPError\n14: \n15: from .delivery import review_result\n16: from .decisions import open_decision\n17: from .gateway import local_json\n18: from diwan import PROJECT_ACTOR as ACTOR, Refused\n19: from .planning import cursor_l",
+        "corrections": 0,
+        "last_correction": "Address the two remaining review findings in src/sofa/promote.py and tests: route the newcomer severity through the severity_rank helper (pin an out-of-vocabulary newcomer severity such as 'high'), add same-count worsening (minor->major escalates, minor->trivial stays silent) coverage and reword the equal-count growth reason. Keep the branch worktree and make the full suite pass.",
         "guards": [
           {
             "criterion": "c1-lint",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "an unused import slips into src/sofa/promote.py; ruff F401 turns the pinned build red",
+            "wrong_change": "unused import slips into src/sofa/promote.py; pinned ruff F401 turns the build red",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "import json",
               "new": "import json\nimport collections"
             },
-            "evidence": "registered sensor from supplied inventory (real case, no duplicate added). Mutation adds an unused import; F401 is in the pinned rule set, ruff exits nonzero, sensor fails"
+            "evidence": "registered sensor, kept from prior round: proof passed at this head; F401 in pinned select E4/E9/F, ruff exits nonzero, case fails"
           },
           {
             "criterion": "c2-types",
-            "path": "tests/sofa/test_mypy_config_guard.py",
-            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "the survived branch returns a bare reason string instead of the (reason, survived) pair",
+            "path": "tests/sofa/test_review_convergence_guards.py",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_a_finding_that_survives_the_limit_escalates",
+            "wrong_change": "survived branch returns a bare reason string instead of the (reason, survived) pair; unannotated code keeps the types command green, so only the return-shape pin sees it",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "            return \"%d finding(s) survived %d rework rounds without being resolved\" % (stale, limit), survived",
               "new": "            return \"%d finding(s) survived %d rework rounds without being resolved\" % (stale, limit)"
             },
-            "evidence": "registered sensor from supplied inventory. Incompatible return type is a mypy error even unannotated; mypy exits nonzero, sensor fails"
+            "evidence": "prior round proved this mutant keeps ruff+mypy green while the suite reddens; case unpacks the stale-branch return, string unpack raises ValueError, declared case fails; prior round's mypy-subprocess probe was unprovable (proof needs the types row green) and is replaced"
           },
           {
             "criterion": "c3-full-suite",
             "path": "tests/sofa/test_review_convergence_growth_guards.py",
             "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_the_escalation_entry_point_stays_callable_with_limit_two",
-            "wrong_change": "the touched function is renamed or removed, breaking collection for every module importing sofa.promote and the full suite",
+            "wrong_change": "escalation entry point silently changes contract: limit default moves off 2, suite must catch it",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "    def review_convergence(previous, open_findings, limit=2):",
-              "new": "    def review_convergence_removed(previous, open_findings, limit=2):"
+              "old": "    def review_convergence(prior, open_findings, limit=2):",
+              "new": "    def review_convergence(prior, open_findings, limit=0):"
             },
-            "evidence": "no registered full-suite case exists; this case imports the touched module and pins callable + limit=2, so any suite-breaking regression in promote.py fails it"
+            "evidence": "prior round's rename mutation was unprovable (stale preimage, mypy attr-defined risk); this mutation matches head text, case pins default 2 and fails; survived cases fail too, suite red"
           },
           {
             "criterion": "c4-repro-minor-growth",
-            "path": "tests/sofa/test_review_convergence_growth_guards.py",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_a_new_major_newcomer_still_escalates",
-            "wrong_change": "the growth escalation route is dropped so no newcomer can ever escalate",
+            "path": "tests/sofa/test_review_convergence_growth.py",
+            "case": "tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_only_minor_newcomers_does_not_escalate",
+            "wrong_change": "escalation reverts to count-only growth: any open-set growth escalates again, minor-only growth goes to a person (the pre-fix defect the repro pins)",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "        if len(open_findings) > len(prior):",
-              "new": "        if len(open_findings) > len(prior) and limit < 0:"
+              "old": "        if worst:",
+              "new": "        if worst or len(open_findings) > len(previous_open):"
             },
-            "evidence": "direct sensor is the red-today repro test (criterion's own post-fix check); minor-only silence is red pre-fix and unprovable today. Guard keeps the route alive so the fix cannot be skipped"
+            "evidence": "repro case prior={1 major}, open=same major+minor+trivial; mutant escalates on count, reason truthy, assertIsNone fails; green at head"
+          },
+          {
+            "criterion": "c5-repro-new-major",
+            "path": "tests/sofa/test_review_convergence_growth.py",
+            "case": "tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_a_new_major_finding_still_escalates",
+            "wrong_change": "newcomer escalation route dropped: no newcomer severity, not even a new major, can escalate",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "            if severity in (\"major\", \"critical\", \"unknown\") and (",
+              "new": "            if severity in (\"zzz-nonexistent\",) and ("
+            },
+            "evidence": "worst stays empty, growth route dead; reason None, assertTrue fails; SEVERITY rank touchpoint promote.py:49 also pinned by tests.sofa.test_review_convergence_guards ...test_severity_rank_order_is_pinned (wrong change: tuple reorder so minor outranks trivial)"
+          },
+          {
+            "criterion": "c6-pin-minor-growth-rewritten",
+            "path": "tests/sofa/test_promote.py",
+            "case": "tests.sofa.test_promote.DecisionTests.test_a_growing_open_set_escalates",
+            "wrong_change": "rewritten growth pin loses its escalation: growth escalates never, major-newcomer shape unpinned",
+            "mutation": {
+              "path": "src/sofa/promote.py",
+              "old": "        if worst:",
+              "new": "        if worst and limit < 0:"
+            },
+            "evidence": "case uses major newcomer, asserts 'grew from 1 to 2' + 'new major finding'; mutant returns None, assertIn fails; survived counting untouched so only the growth route dies"
           },
           {
             "criterion": "c7-pin-open-set-operand",
-            "path": "tests/sofa/test_review_convergence_growth_guards.py",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_the_previous_open_set_stays_the_operand",
-            "wrong_change": "operand switches from the previous open set to all findings; closed findings suppress escalation",
+            "path": "tests/sofa/test_review_convergence_guards.py",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_the_open_set_is_the_operand_not_all_findings",
+            "wrong_change": "comparison operand switches from the previous open set to all findings; closed findings distort escalation",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "        prior = previous[\"open\"] if \"open\" in previous else (previous.get(\"findings\") or {})",
-              "new": "        prior = previous.get(\"findings\") or {}"
+              "old": "        previous_open = prior[\"open\"] if \"open\" in prior else (prior.get(\"findings\") or {})",
+              "new": "        previous_open = prior.get(\"findings\") or {}"
             },
-            "evidence": "case carries three previous findings, one open, a new major newcomer; operand switch to all findings suppresses 'grew from 1 to 2' and fails it"
+            "evidence": "case: 3 previous findings, 1 open, major newcomer; mutant reads all findings, reason says 'grew from 3 to 2', assertIn('grew from 1 to 2') fails"
           },
           {
             "criterion": "c8-guard-survived-limit",
             "path": "tests/sofa/test_review_convergence_growth_guards.py",
             "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_a_finding_surviving_the_limit_still_escalates",
-            "wrong_change": "the limit default moves 2 to 3; a twice-surviving finding gets a silent third rework",
+            "wrong_change": "limit default moves 2 to 3: a twice-surviving finding gets a silent third rework",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "    def review_convergence(previous, open_findings, limit=2):",
-              "new": "    def review_convergence(previous, open_findings, limit=3):"
+              "old": "    def review_convergence(prior, open_findings, limit=2):",
+              "new": "    def review_convergence(prior, open_findings, limit=3):"
             },
-            "evidence": "case seeds survived {a: 1}; with limit 3 the stale branch never fires and the assertion fails"
+            "evidence": "case seeds survived {a: 1}; with limit 3 stale never fires, reason None, assertIn('survived 2 rework rounds') fails"
           },
           {
             "criterion": "c9-guard-first-review",
-            "path": "tests/sofa/test_review_convergence_growth_guards.py",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_a_first_review_never_escalates",
-            "wrong_change": "an empty previous is treated as a rework continuation; a first review can escalate",
+            "path": "tests/sofa/test_review_convergence_guards.py",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_a_first_review_never_escalates",
+            "wrong_change": "empty previous read as a rework continuation: a first review can escalate and accrues survived",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "        if previous.get(\"decision\") != \"rework\":",
-              "new": "        if previous and previous.get(\"decision\") != \"rework\":"
+              "old": "        if prior.get(\"decision\") != \"rework\":",
+              "new": "        if prior and prior.get(\"decision\") != \"rework\":"
             },
-            "evidence": "case calls with empty previous; letting the empty dict through escalates 'grew from 0 to 1' and fails the (None, {}) assertion"
+            "evidence": "case calls with {} previous, expects (None, {}); mutant falls through, returns (None, {'a': 1}), assertEqual fails"
           },
           {
             "criterion": "c10-guard-non-rework",
-            "path": "tests/sofa/test_review_convergence_growth_guards.py",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_a_non_rework_previous_does_not_escalate",
-            "wrong_change": "a polish previous is read as a rework continuation; survives accumulate without a rework",
+            "path": "tests/sofa/test_review_convergence_guards.py",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_a_non_rework_previous_does_not_escalate",
+            "wrong_change": "gate narrows to decision == gate: a polish previous is read as a rework continuation, survived accrues without a rework",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "        if previous.get(\"decision\") != \"rework\":",
-              "new": "        if previous.get(\"decision\") == \"gate\":"
+              "old": "        if prior.get(\"decision\") != \"rework\":",
+              "new": "        if prior.get(\"decision\") == \"gate\":"
             },
-            "evidence": "case uses a polish previous; with only gate filtered the round returns (None, {'a': 1}) and fails the (None, {}) assertion"
+            "evidence": "case uses polish previous, expects (None, {}); mutant returns (None, {'a': 1}), assertEqual fails"
           },
           {
             "criterion": "c11-signature",
-            "path": "tests/sofa/test_review_convergence_growth_guards.py",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_a_positional_call_keeps_the_reason_survived_shape",
-            "wrong_change": "the return shape decays from the (reason, survived) pair into a non-dict payload",
+            "path": "tests/sofa/test_review_convergence_guards.py",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_positional_call_returns_a_reason_survived_pair",
+            "wrong_change": "return shape decays from the (reason, survived) dict pair into a non-dict payload; positional call site promote.py:148 breaks",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "        return None, survived",
               "new": "        return None, sorted(survived)"
             },
-            "evidence": "case calls positionally, matching the call site promote.py:148, and asserts survived == {'a': 1}; the list payload fails it. The prior= keyword itself is red pre-fix and judged by the post-fix checklist"
+            "evidence": "case calls positionally, asserts survived == {'a': 1}; mutant returns ['a'], assertEqual fails; prior= keyword acceptance pinned by tests.sofa.test_promote.DecisionTests.test_the_prior_keyword_is_accepted"
           },
           {
             "criterion": "c12-docstring-honest",
-            "path": "tests/sofa/test_review_convergence_growth_guards.py",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_the_docstring_states_genuinely_new_and_survived",
-            "wrong_change": "the docstring reverts to a count-only growth claim",
+            "path": "tests/sofa/test_review_convergence_guards.py",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_the_docstring_states_genuinely_new_and_survived",
+            "wrong_change": "docstring reverts to a count-only growth claim and drops the genuinely-new rule",
             "mutation": {
               "path": "src/sofa/promote.py",
-              "old": "Escalate only when the *open* set grows (a genuinely",
-              "new": "Escalate only when the *open* set grows beyond any"
+              "old": "        another rework \u2014 immediate escalation is not for that. Escalate only on a genuinely new problem: a finding",
+              "new": "        another rework \u2014 immediate escalation is not for that. Escalate when the open set grows in count: a finding"
             },
-            "evidence": "case asserts getdoc contains 'genuinely new' and 'survived'; erasing the genuinely-new clause fails it. Implement must keep both phrases (promote.py:166-168)"
+            "evidence": "case asserts getdoc carries 'genuinely new' and 'survived'; mutant keeps 'survived' but loses 'genuinely new', assertIn fails"
           },
           {
             "criterion": "c14-scope-residual",
-            "path": "tests/sofa/test_review_convergence_growth_guards.py",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_each_restatement_keeps_its_own_survived_entry",
-            "wrong_change": "a restatement dedupe merges signatures so two still-open findings share one survived counter",
+            "path": "tests/sofa/test_review_convergence_guards.py",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_each_open_finding_keeps_its_own_survived_signature",
+            "wrong_change": "a restatement dedupe merges signatures so two still-open findings share one survived counter (scope promise: no dedupe, sofa-9b06dca / sofa-qhltwxwbnkh5zwey; src/sofa/delivery.py:251 stays read-only)",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "        for sig in open_findings:",
               "new": "        for sig in list(open_findings)[:1]:"
             },
-            "evidence": "case restates a major and a minor and pins survived {'a': 1, 'b': 1}; counting only the first signature fails it. delivery.py:251 stays read-only, no restatement dedupe (sofa-9b06dca, sofa-qhltwxwbnkh5zwey)"
+            "evidence": "case restates a major and a minor, pins survived {'a': 1, 'b': 1}; mutant counts only the first signature, assertEqual fails"
           }
         ],
-        "implement_head": "ad979cb71b1fd021fb304dbe63d5bab89fa9cfee",
+        "implement_head": "71c5a385c554f653772482786dacafc1e933f987",
         "guard_proofs": [
           {
             "criterion": "c1-lint",
@@ -737,79 +761,1019 @@
           },
           {
             "criterion": "c2-types",
-            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_a_finding_that_survives_the_limit_escalates",
             "path": "src/sofa/promote.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c3-full-suite",
             "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_the_escalation_entry_point_stays_callable_with_limit_two",
             "path": "src/sofa/promote.py",
-            "proof": "fail",
-            "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/promote.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import json\n11: import re\n12: from pathlib import Path\n13: from urllib.error import HTTPError\n14: \n15: from .delivery import review_result\n16: from .decisions import open_decision\n17: from .gateway import local_json\n18: from diwan import PROJECT_ACTOR as ACTOR, Refused\n19: from .planning import cursor_labels, need\n20: from .implement import Worker"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c4-repro-minor-growth",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_a_new_major_newcomer_still_escalates",
+            "case": "tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_only_minor_newcomers_does_not_escalate",
             "path": "src/sofa/promote.py",
-            "proof": "fail",
-            "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/promote.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import json\n11: import re\n12: from pathlib import Path\n13: from urllib.error import HTTPError\n14: \n15: from .delivery import review_result\n16: from .decisions import open_decision\n17: from .gateway import local_json\n18: from diwan import PROJECT_ACTOR as ACTOR, Refused\n19: from .planning import cursor_labels, need\n20: from .implement import Worker"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c5-repro-new-major",
+            "case": "tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_a_new_major_finding_still_escalates",
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c6-pin-minor-growth-rewritten",
+            "case": "tests.sofa.test_promote.DecisionTests.test_a_growing_open_set_escalates",
+            "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c7-pin-open-set-operand",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_the_previous_open_set_stays_the_operand",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_the_open_set_is_the_operand_not_all_findings",
             "path": "src/sofa/promote.py",
-            "proof": "fail",
-            "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/promote.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import json\n11: import re\n12: from pathlib import Path\n13: from urllib.error import HTTPError\n14: \n15: from .delivery import review_result\n16: from .decisions import open_decision\n17: from .gateway import local_json\n18: from diwan import PROJECT_ACTOR as ACTOR, Refused\n19: from .planning import cursor_labels, need\n20: from .implement import Worker"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c8-guard-survived-limit",
             "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_a_finding_surviving_the_limit_still_escalates",
             "path": "src/sofa/promote.py",
-            "proof": "fail",
-            "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/promote.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import json\n11: import re\n12: from pathlib import Path\n13: from urllib.error import HTTPError\n14: \n15: from .delivery import review_result\n16: from .decisions import open_decision\n17: from .gateway import local_json\n18: from diwan import PROJECT_ACTOR as ACTOR, Refused\n19: from .planning import cursor_labels, need\n20: from .implement import Worker"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c9-guard-first-review",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_a_first_review_never_escalates",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_a_first_review_never_escalates",
             "path": "src/sofa/promote.py",
-            "proof": "fail",
-            "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/promote.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import json\n11: import re\n12: from pathlib import Path\n13: from urllib.error import HTTPError\n14: \n15: from .delivery import review_result\n16: from .decisions import open_decision\n17: from .gateway import local_json\n18: from diwan import PROJECT_ACTOR as ACTOR, Refused\n19: from .planning import cursor_labels, need\n20: from .implement import Worker"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c10-guard-non-rework",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_a_non_rework_previous_does_not_escalate",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_a_non_rework_previous_does_not_escalate",
             "path": "src/sofa/promote.py",
-            "proof": "fail",
-            "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/promote.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import json\n11: import re\n12: from pathlib import Path\n13: from urllib.error import HTTPError\n14: \n15: from .delivery import review_result\n16: from .decisions import open_decision\n17: from .gateway import local_json\n18: from diwan import PROJECT_ACTOR as ACTOR, Refused\n19: from .planning import cursor_labels, need\n20: from .implement import Worker"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c11-signature",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_a_positional_call_keeps_the_reason_survived_shape",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_positional_call_returns_a_reason_survived_pair",
             "path": "src/sofa/promote.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c12-docstring-honest",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_the_docstring_states_genuinely_new_and_survived",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_the_docstring_states_genuinely_new_and_survived",
             "path": "src/sofa/promote.py",
-            "proof": "fail",
-            "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/promote.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import json\n11: import re\n12: from pathlib import Path\n13: from urllib.error import HTTPError\n14: \n15: from .delivery import review_result\n16: from .decisions import open_decision\n17: from .gateway import local_json\n18: from diwan import PROJECT_ACTOR as ACTOR, Refused\n19: from .planning import cursor_labels, need\n20: from .implement import Worker"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c14-scope-residual",
-            "case": "tests.sofa.test_review_convergence_growth_guards.ReviewConvergenceGrowthGuardTests.test_each_restatement_keeps_its_own_survived_entry",
+            "case": "tests.sofa.test_review_convergence_guards.ReviewConvergenceGuardTests.test_each_open_finding_keeps_its_own_survived_signature",
             "path": "src/sofa/promote.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           }
-        ]
-      }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1-lint",
+              "verdict": "pass",
+              "evidence": "runner-executed lint at head: python -m ruff check . exit 0, diagnostics [] and failures [] \u2014 identical to the baseline run, so no new diagnostic. Guard tests.sofa.test_lint_rule_set_guard...test_the_repository_passes_the_pinned_ruff_check proof pass (F401 mutant fails the case); guard case untouched by the implement diff."
+            },
+            {
+              "id": "c2-types",
+              "verdict": "pass",
+              "evidence": "runner-executed mypy at head: python -m mypy src/sofa src/ottoman src/diwan exit 0, diagnostics [] \u2014 identical to baseline, no new diagnostic. Guard tests.sofa.test_review_convergence_guards...test_a_finding_that_survives_the_limit_escalates proof pass: the return-shape mutant (bare string return) keeps mypy green but fails the case, which is the declared replacement for the unprovable mypy-subprocess probe."
+            },
+            {
+              "id": "c3-full-suite",
+              "verdict": "pass",
+              "evidence": "runner-executed full unfiltered suite at head: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, counts {passed: 794, total: 794}, zero errors/failures; 794 >= 768 and equals 768 + 26 new cases (2 repro + 10 growth guards + 8 convergence guards + 6 new test_promote cases), so no pre-existing case was dropped. Suite green at both baseline and head. Guard test_the_escalation_entry_point_stays_callable_with_limit_two proof pass (limit=0 mutant reddens the suite)."
+            },
+            {
+              "id": "c4-repro-minor-growth",
+              "verdict": "pass",
+              "evidence": "reproduction case tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_only_minor_newcomers_does_not_escalate: green in the runner's head suite (794/794 includes it; module body in sources matches the criterion's scenario prior={1 major}, open={same major + minor + trivial}, assertIsNone(reason)). Red pre-fix is recorded in the module docstring ('Red before the fix (any growth escalated), green after it') and in the guard evidence ('mutant escalates on count, reason truthy, assertIsNone fails; green at head'); the parent operator answer confirmed promote.py:184 count-only growth escalated any growth, so the case could not have been green before. Guard proof for this case: pass (mutant if worst: -> if worst or len(open_findings) > len(previous_open) reverts to count-only and the case fails)."
+            },
+            {
+              "id": "c5-repro-new-major",
+              "verdict": "pass",
+              "evidence": "tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_a_new_major_finding_still_escalates: green in the head suite; asserts reason truthy and contains 'new major finding' \u2014 matches head code promote.py growth branch returning 'the open findings grew from %d to %d and include a new %s finding' with worst='major'. Baseline was ERROR TypeError 'prior' per the criterion (old signature keyword 'previous'), so red before. Guard proof: pass (mutant replaces the (\"major\",\"critical\",\"unknown\") membership with a nonexistent tuple, killing the newcomer route; SEVERITY order also pinned by test_severity_rank_order_is_pinned)."
+            },
+            {
+              "id": "c6-pin-minor-growth-rewritten",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_promote.py DecisionTests rewritten as the criterion demands: test_a_growing_open_set_escalates now uses previous={a minor}, open={a minor, b major} and asserts both 'grew from 1 to 2' and 'new major finding' (diff, tests/sofa/test_promote.py:195-201 region); no case asserts escalation for minor-only growth \u2014 the new test_a_minor_only_growth_does_not_escalate pins reason None for {a minor, b minor}, and AddressedFindingTests.test_review_convergence_ignores_minor_only_growth pins the same. Suite green. Guard proof (mutant if worst: -> if worst and limit < 0:) makes the rewritten case fail: pass."
+            },
+            {
+              "id": "c7-pin-open-set-operand",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_promote.py AddressedFindingTests.test_review_convergence_compares_the_open_set_not_all_findings keeps the operand pin: previous carries three findings with only {a major} open, new open set {a major, b major} (b now a major newcomer per the new contract), asserts 'grew from 1 to 2' \u2014 which only holds if the operand is the previous open set, not all findings. Head code reads previous_open = prior[\"open\"] if \"open\" in prior else (prior.get(\"findings\") or {}). Suite green. Independent guard test_the_open_set_is_the_operand_not_all_findings proof pass (mutant prior.get(\"findings\") or {} yields 'grew from 3 to 2' and the case fails)."
+            },
+            {
+              "id": "c8-guard-survived-limit",
+              "verdict": "pass",
+              "evidence": "survived-limit rule untouched and pinned: head code retains survived = dict(prior.get(\"survived\") or {}); stale += survived[sig] >= limit with limit=2 default. Cases green in head suite: tests.sofa.test_promote.DecisionTests.test_a_finding_that_survives_the_limit_escalates, tests.sofa.test_review_convergence_guards...test_a_finding_that_survives_the_limit_escalates (asserts 'survived 2 rework rounds'), and tests.sofa.test_review_convergence_growth_guards...test_a_finding_surviving_the_limit_still_escalates. Guard proof for c8: pass (limit 2->3 mutant leaves stale uncounted, reason None, case fails)."
+            },
+            {
+              "id": "c9-guard-first-review",
+              "verdict": "pass",
+              "evidence": "first-review early return untouched: head code opens review_convergence with if prior.get(\"decision\") != \"rework\": return None, {}. Green in head suite: tests.sofa.test_promote.DecisionTests.test_a_first_review_never_escalates and the same-named guards cases assert (None, {}) for empty previous. Guard proof: pass (mutant if prior and prior.get(...) makes the empty previous fall through and return (None, {'a': 1}), assertEqual fails)."
+            },
+            {
+              "id": "c10-guard-non-rework",
+              "verdict": "pass",
+              "evidence": "non-rework early return untouched: the same decision != rework guard covers a polish previous. Green in head suite: tests.sofa.test_promote.DecisionTests.test_a_non_rework_previous_does_not_escalates plus both guard-file cases assert (None, {}) for decision polish. Guard proof: pass (mutant narrows to == 'gate', polish previous returns (None, {'a': 1}), case fails)."
+            },
+            {
+              "id": "c11-signature",
+              "verdict": "pass",
+              "evidence": "read the head source (supplied): review_convergence is a @staticmethod def review_convergence(prior, open_findings, limit=2) at src/sofa/promote.py:184 area; the call site src/sofa/promote.py:147 remains the positional self.review_convergence(previous, open_findings); it returns tuples (reason, survived) on every path. Keyword acceptance pinned green in the suite by DecisionTests.test_the_prior_keyword_is_accepted (prior=...), positional shape pinned by guard test_positional_call_returns_a_reason_survived_pair, whose proof passes (return None, sorted(survived) mutant fails the dict equality)."
+            },
+            {
+              "id": "c12-docstring-honest",
+              "verdict": "pass",
+              "evidence": "head docstring (supplied source) states: escalate only on a genuinely new problem \u2014 a finding the previous round did not have or one whose severity worsened to major, critical or unknown \u2014 and also when a finding has survived limit consecutive rework rounds; returns (reason, survived). No count-only growth claim remains; the count figures appear only inside the reason-string construction, not as the escalation rule. Pinned green by both guard files' test_the_docstring_states_genuinely_new_and_survived; guard proof pass (mutant reverting to a count-only claim drops 'genuinely new' and fails the case)."
+            },
+            {
+              "id": "c13-reason-names-severity",
+              "verdict": "pass",
+              "evidence": "head code growth branch builds 'the open findings grew from %d to %d and include a new %s finding' % (len(previous_open), len(open_findings), worst) with worst drawn from major/critical/unknown, and the equal-count path names the worsening ('include a finding that worsened to %s') instead of a false growth claim. Suite-green cases assert the severity appears in the reason: 'new major finding' (test_a_growing_open_set_escalates, test_growth_with_a_new_major_finding_still_escalates) and 'worsened'/'major' (test_a_same_count_worsening_escalates_and_names_the_severity). Diagnostic gap 'reason carries counts only' closed."
+            },
+            {
+              "id": "c14-scope-residual",
+              "verdict": "pass",
+              "evidence": "restatement dedupe is absent from the change: the diff touches only src/sofa/promote.py (severity_rank helper + review_convergence growth branch/docstring) and the three test files; src/sofa/delivery.py:251 is not in the diff and stays read-only. The survived loop keeps per-signature accounting (for sig in open_findings: survived[sig] = survived.get(sig, 0) + 1), pinned green by test_each_open_finding_keeps_its_own_survived_signature ({'a': 1, 'b': 1}) whose guard proof passes (list(open_findings)[:1] dedupe mutant fails it). Scope promise against sofa-9b06dca / sofa-qhltwxwbnkh5zwey kept."
+            }
+          ],
+          "retrospective": {
+            "fit": "right-sized; one diff, one module, criteria map one-to-one onto guards",
+            "missing": "per-case head inventory rows for the three new modules; supplied test_inventory lists them as unittest.loader._FailedTest entries, which contradicts the 794/794 head run, so collection state had to be derived from counts arithmetic",
+            "wanted": "an inventory collected in the same environment as the head suite, so case-in-inventory needs no cross-checking",
+            "cost": "most effort went into reconciling the supplied test_inventory against the head suite counts; diff reading itself was cheap",
+            "friction": "none beyond the inventory mismatch",
+            "cheaper": "yes",
+            "notes": "integrity caveat recorded: implement diff rewrites the two test_promote.py cases the criteria themselves mandate (c6/c7); guard files are new and untouched, so labeled sensors-intact"
+          },
+          "handover": {
+            "done": "verify-done for task sofa-fdf0f68a15a70ddd4d84bf8608c6a052 at head 71c5a385: all 14 criteria scored pass with runner-executed evidence; integrity sensors-intact",
+            "remains": "verify-quality, adversarial-review, merge per the delivery cursor",
+            "next": "runner advances to verify-quality with d['verification'] set from this result",
+            "decided": "sensors-intact despite test_promote.py edits: criteria c6/c7 mandate those rewrites, rewritten cases assert strictly more, and both guard-file docstrings declare the rewritten cases change-landing, not protect-time guards; rejected labeling sensors-touched, which would contradict the task's own criteria",
+            "invariants": "protected guard files tests/sofa/test_review_convergence_guards.py and test_review_convergence_growth_guards.py must stay byte-identical; src/sofa/delivery.py:251 read-only; limit default stays 2",
+            "verified": "criteria scored only from runner check results (lint/mypy/794-suite) and 13 mutation proofs; no self-run checks",
+            "assumed": "that the 794/794 head suite collected the three new modules (26 new passing cases exactly account for the delta); the supplied inventory's _FailedTest rows for them treated as a stale or dependency-less collection artifact"
+          },
+          "scope_note": "changed files: src/sofa/promote.py, tests/sofa/test_promote.py, plus new tests/sofa/test_review_convergence_growth.py, tests/sofa/test_review_convergence_growth_guards.py, tests/sofa/test_review_convergence_guards.py \u2014 all within the task's touchpoints (promote.py review_convergence/SEVERITY/call-site, the two test_promote.py case ranges named by c6/c7, the repro module, delivery.py untouched as required). Scope verdict belongs to the review step; no out-of-scope file seen here.",
+          "reproduction": {
+            "c4_c5_before": "red at the pre-change revision: old code escalated on any count growth and the criterion records baseline ERROR TypeError 'prior' for these cases; the parent operator answer confirms promote.py:184 escalated 1->7, 4->6, 8->17 open sets",
+            "c4_c5_after": "green in the runner's head suite (794/794, both cases collected)"
+          },
+          "diagnostics": {
+            "before": "lint exit 0 diagnostics []; mypy exit 0 diagnostics []; unit 768/768 pass",
+            "after": "lint exit 0 diagnostics []; mypy exit 0 diagnostics []; unit 794/794 pass",
+            "build_configuration_compared": "same three configured commands (ruff pinned select E4/E9/F, mypy sofa+ottoman+diwan scan, full unfiltered unittest discover) at baseline and head; no flag or suppression change, no new diagnostic"
+          },
+          "design_promises": [
+            {
+              "promise": "positional call site src/sofa/promote.py:147 and (reason, survived) return shape unchanged",
+              "kept_by": "parameter renamed previous->prior but call stays positional; every return path is a tuple; pinned by test_the_prior_keyword_is_accepted and test_positional_call_returns_a_reason_survived_pair (guard proof pass)"
+            },
+            {
+              "promise": "survived-limit branch (limit=2), first-review and non-rework early returns untouched",
+              "kept_by": "head source keeps them verbatim; green pins c8/c9/c10 with mutation proofs"
+            },
+            {
+              "promise": "operand stays the previous open set; decide() severity route untouched",
+              "kept_by": "previous_open = prior[\"open\"] if \"open\" in prior else ...; decide() not in the diff; operand pinned by c7 guard proof"
+            },
+            {
+              "promise": "no restatement dedupe (sofa-9b06dca / sofa-qhltwxwbnkh5zwey); src/sofa/delivery.py:251 untouched",
+              "kept_by": "per-signature survived loop intact and pinned; delivery.py absent from the diff (c14)"
+            }
+          ],
+          "not_verified": [],
+          "coverage": {
+            "read": "full implement diff (base f8a4a0a5..head 71c5a385); supplied head sources src/sofa/promote.py and src/sofa/delivery.py; tests/sofa/test_promote.py, test_review_convergence_growth.py and both guard files; all 14 criteria and their guard records/proofs",
+            "runner_executed": "baseline check-build (lint/types/768 suite) and head check-build (lint/types/794 suite), both green; 13 mutation proofs, one per criterion guard, each failing its named case at head",
+            "not_reached": "did not re-run anything (no shell); did not read src/sofa files outside the supplied sources, and relied on the runner's suite counts for per-case green state rather than per-case logs"
+          }
+        },
+        "prediction": {
+          "probability": 0.82,
+          "checklist": {
+            "review-behavior": "traced head review_convergence (promote.py:188-214) through every new/rewritten test by hand: prior= keyword accepted (c11, test_the_prior_keyword_is_accepted), first-review and non-rework early returns intact (c9/c10 guards), operand stays previous open set (c7, test_the_previous_open_set_stays_the_operand + test_review_convergence_compares_the_open_set_not_all_findings), minor-only growth returns None (c4/c6), new-major and worsened restatements escalate with severity named (c5/c13), survived>=limit branch untouched (c8). Matches description items 1-6 and all stated invariants; delivery.py:251 and decide() untouched, no restatement dedupe (c14).",
+            "review-test-evidence": "reproduction module tests/sofa/test_review_convergence_growth.py is red pre-fix (any growth escalated at base; with the head positional form it fails assertIsNone, so red-before holds) and green at head per static trace; pinned tests test_promote.py:179-182 and :325-330 rewritten to major newcomers; new guards pin open-set operand, survived limit, positional shape, limit=2 default, SEVERITY order. c1-c10 are executable checks this review could not run (no repo access) - recorded as missing evidence, not assumed pass. Full-suite floor 768 not verifiable statically.",
+            "review-readability": "severity_rank docstring explains out-of-vocabulary ranking; escalation branch comments justify the worsened-vs-grew wording; docstring states genuinely-new + survived rules, no count-only claim (c12); reason strings name the severity (c13). Style matches surrounding promote.py. Duplication finding below is the main readability cost.",
+            "review-error-handling": "severity_rank clamps out-of-vocabulary and missing severity to len(SEVERITY) instead of raising ValueError in the review step; non-dict previous_open entries degrade to worst-rank rather than crash; guard test_an_out_of_vocabulary_newcomer_severity_escalates_instead_of_raising pins reviewer-emitted 'high' escalating as unknown; worst-tracking only calls SEVERITY.index on in-vocabulary names"
+          },
+          "retrospective": {
+            "fit": "none",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "none",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "none"
+          },
+          "handover": {
+            "done": "none",
+            "remains": "none",
+            "next": "none",
+            "decided": "none",
+            "invariants": "none",
+            "verified": "none",
+            "assumed": "none"
+          },
+          "findings": [
+            {
+              "id": "f1",
+              "signature": "duplicate-guard-module:tests/sofa/test_review_convergence_guards.py+tests/sofa/test_review_convergence_growth_guards.py",
+              "location": "tests/sofa/test_review_convergence_guards.py; tests/sofa/test_review_convergence_growth_guards.py",
+              "attribution": "introduced",
+              "scenario": "maintainer updates a pinned guard (e.g. survived wording or operand rule) and edits only one of the two near-identical new guard modules",
+              "expected": "one guard module per change covering the protection criteria",
+              "observed": "two new ~90-line modules in one diff cover the same assertions (first-review, non-rework, survived-limit, operand, positional shape, docstring, per-signature survived, SEVERITY order) with near-duplicate test bodies; neither criterion or touchpoint names either file",
+              "evidence": "both files are new in this diff; class bodies overlap on 8 of 10 cases",
+              "impact": "extra maintenance and drift risk when guards are updated; suite carries redundant cases",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "drop one module (keep test_review_convergence_guards.py, which cites the criteria ids) or merge the distinct cases into it"
+            },
+            {
+              "id": "f2",
+              "signature": "reason-says-new-for-worsened:src/sofa/promote.py growth branch",
+              "location": "src/sofa/promote.py growth branch (head ~205-211)",
+              "attribution": "introduced",
+              "scenario": "reviewer worsens a restated finding to major and the open count also grows from a separate trivial addition; gate text reads 'grew from N to M and include a new major finding'",
+              "expected": "reason distinguishes a genuinely new finding from a worsened restatement, as the docstring does",
+              "observed": "growth branch labels any escalating newcomer 'new' even when it is a worsened restatement and the count growth came from a lesser finding",
+              "evidence": "docstring separates 'a finding the previous round did not have' from 'severity worsened'; reason branch collapses both when len(open_findings) > len(previous_open)",
+              "impact": "human gate reader looks for a new major finding and finds a worsened one; diagnosis still possible because severity is named",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "branch the wording on whether the worst newcomer key existed in previous_open, or accept and pin the current text"
+            }
+          ],
+          "verdict_notes": "change matches its description and invariants; new surface is executed by named checks c4-c7; two minor findings, neither blocking correctness of the escalation rule"
+        },
+        "review": {
+          "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
+          "head": "71c5a385c554f653772482786dacafc1e933f987",
+          "stat": "src/sofa/promote.py                                | 45 +++++++++--\n tests/sofa/test_promote.py                         | 47 ++++++++++-\n tests/sofa/test_review_convergence_growth.py       | 36 +++++++++\n .../sofa/test_review_convergence_growth_guards.py  | 90 ++++++++++++++++++++++\n tests/sofa/test_review_convergence_guards.py       | 90 ++++++++++++++++++++++\n 5 files changed, 297 insertions(+), 11 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 794,
+                  "passed": 794
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1-lint",
+                "verdict": "pass",
+                "evidence": "runner-executed lint at head: python -m ruff check . exit 0, diagnostics [] and failures [] \u2014 identical to the baseline run, so no new diagnostic. Guard tests.sofa.test_lint_rule_set_guard...test_the_repository_passes_the_pinned_ruff_check proof pass (F401 mutant fails the case); guard case untouched by the implement diff."
+              },
+              {
+                "id": "c2-types",
+                "verdict": "pass",
+                "evidence": "runner-executed mypy at head: python -m mypy src/sofa src/ottoman src/diwan exit 0, diagnostics [] \u2014 identical to baseline, no new diagnostic. Guard tests.sofa.test_review_convergence_guards...test_a_finding_that_survives_the_limit_escalates proof pass: the return-shape mutant (bare string return) keeps mypy green but fails the case, which is the declared replacement for the unprovable mypy-subprocess probe."
+              },
+              {
+                "id": "c3-full-suite",
+                "verdict": "pass",
+                "evidence": "runner-executed full unfiltered suite at head: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, counts {passed: 794, total: 794}, zero errors/failures; 794 >= 768 and equals 768 + 26 new cases (2 repro + 10 growth guards + 8 convergence guards + 6 new test_promote cases), so no pre-existing case was dropped. Suite green at both baseline and head. Guard test_the_escalation_entry_point_stays_callable_with_limit_two proof pass (limit=0 mutant reddens the suite)."
+              },
+              {
+                "id": "c4-repro-minor-growth",
+                "verdict": "pass",
+                "evidence": "reproduction case tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_only_minor_newcomers_does_not_escalate: green in the runner's head suite (794/794 includes it; module body in sources matches the criterion's scenario prior={1 major}, open={same major + minor + trivial}, assertIsNone(reason)). Red pre-fix is recorded in the module docstring ('Red before the fix (any growth escalated), green after it') and in the guard evidence ('mutant escalates on count, reason truthy, assertIsNone fails; green at head'); the parent operator answer confirmed promote.py:184 count-only growth escalated any growth, so the case could not have been green before. Guard proof for this case: pass (mutant if worst: -> if worst or len(open_findings) > len(previous_open) reverts to count-only and the case fails)."
+              },
+              {
+                "id": "c5-repro-new-major",
+                "verdict": "pass",
+                "evidence": "tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_a_new_major_finding_still_escalates: green in the head suite; asserts reason truthy and contains 'new major finding' \u2014 matches head code promote.py growth branch returning 'the open findings grew from %d to %d and include a new %s finding' with worst='major'. Baseline was ERROR TypeError 'prior' per the criterion (old signature keyword 'previous'), so red before. Guard proof: pass (mutant replaces the (\"major\",\"critical\",\"unknown\") membership with a nonexistent tuple, killing the newcomer route; SEVERITY order also pinned by test_severity_rank_order_is_pinned)."
+              },
+              {
+                "id": "c6-pin-minor-growth-rewritten",
+                "verdict": "pass",
+                "evidence": "tests/sofa/test_promote.py DecisionTests rewritten as the criterion demands: test_a_growing_open_set_escalates now uses previous={a minor}, open={a minor, b major} and asserts both 'grew from 1 to 2' and 'new major finding' (diff, tests/sofa/test_promote.py:195-201 region); no case asserts escalation for minor-only growth \u2014 the new test_a_minor_only_growth_does_not_escalate pins reason None for {a minor, b minor}, and AddressedFindingTests.test_review_convergence_ignores_minor_only_growth pins the same. Suite green. Guard proof (mutant if worst: -> if worst and limit < 0:) makes the rewritten case fail: pass."
+              },
+              {
+                "id": "c7-pin-open-set-operand",
+                "verdict": "pass",
+                "evidence": "tests/sofa/test_promote.py AddressedFindingTests.test_review_convergence_compares_the_open_set_not_all_findings keeps the operand pin: previous carries three findings with only {a major} open, new open set {a major, b major} (b now a major newcomer per the new contract), asserts 'grew from 1 to 2' \u2014 which only holds if the operand is the previous open set, not all findings. Head code reads previous_open = prior[\"open\"] if \"open\" in prior else (prior.get(\"findings\") or {}). Suite green. Independent guard test_the_open_set_is_the_operand_not_all_findings proof pass (mutant prior.get(\"findings\") or {} yields 'grew from 3 to 2' and the case fails)."
+              },
+              {
+                "id": "c8-guard-survived-limit",
+                "verdict": "pass",
+                "evidence": "survived-limit rule untouched and pinned: head code retains survived = dict(prior.get(\"survived\") or {}); stale += survived[sig] >= limit with limit=2 default. Cases green in head suite: tests.sofa.test_promote.DecisionTests.test_a_finding_that_survives_the_limit_escalates, tests.sofa.test_review_convergence_guards...test_a_finding_that_survives_the_limit_escalates (asserts 'survived 2 rework rounds'), and tests.sofa.test_review_convergence_growth_guards...test_a_finding_surviving_the_limit_still_escalates. Guard proof for c8: pass (limit 2->3 mutant leaves stale uncounted, reason None, case fails)."
+              },
+              {
+                "id": "c9-guard-first-review",
+                "verdict": "pass",
+                "evidence": "first-review early return untouched: head code opens review_convergence with if prior.get(\"decision\") != \"rework\": return None, {}. Green in head suite: tests.sofa.test_promote.DecisionTests.test_a_first_review_never_escalates and the same-named guards cases assert (None, {}) for empty previous. Guard proof: pass (mutant if prior and prior.get(...) makes the empty previous fall through and return (None, {'a': 1}), assertEqual fails)."
+              },
+              {
+                "id": "c10-guard-non-rework",
+                "verdict": "pass",
+                "evidence": "non-rework early return untouched: the same decision != rework guard covers a polish previous. Green in head suite: tests.sofa.test_promote.DecisionTests.test_a_non_rework_previous_does_not_escalates plus both guard-file cases assert (None, {}) for decision polish. Guard proof: pass (mutant narrows to == 'gate', polish previous returns (None, {'a': 1}), case fails)."
+              },
+              {
+                "id": "c11-signature",
+                "verdict": "pass",
+                "evidence": "read the head source (supplied): review_convergence is a @staticmethod def review_convergence(prior, open_findings, limit=2) at src/sofa/promote.py:184 area; the call site src/sofa/promote.py:147 remains the positional self.review_convergence(previous, open_findings); it returns tuples (reason, survived) on every path. Keyword acceptance pinned green in the suite by DecisionTests.test_the_prior_keyword_is_accepted (prior=...), positional shape pinned by guard test_positional_call_returns_a_reason_survived_pair, whose proof passes (return None, sorted(survived) mutant fails the dict equality)."
+              },
+              {
+                "id": "c12-docstring-honest",
+                "verdict": "pass",
+                "evidence": "head docstring (supplied source) states: escalate only on a genuinely new problem \u2014 a finding the previous round did not have or one whose severity worsened to major, critical or unknown \u2014 and also when a finding has survived limit consecutive rework rounds; returns (reason, survived). No count-only growth claim remains; the count figures appear only inside the reason-string construction, not as the escalation rule. Pinned green by both guard files' test_the_docstring_states_genuinely_new_and_survived; guard proof pass (mutant reverting to a count-only claim drops 'genuinely new' and fails the case)."
+              },
+              {
+                "id": "c13-reason-names-severity",
+                "verdict": "pass",
+                "evidence": "head code growth branch builds 'the open findings grew from %d to %d and include a new %s finding' % (len(previous_open), len(open_findings), worst) with worst drawn from major/critical/unknown, and the equal-count path names the worsening ('include a finding that worsened to %s') instead of a false growth claim. Suite-green cases assert the severity appears in the reason: 'new major finding' (test_a_growing_open_set_escalates, test_growth_with_a_new_major_finding_still_escalates) and 'worsened'/'major' (test_a_same_count_worsening_escalates_and_names_the_severity). Diagnostic gap 'reason carries counts only' closed."
+              },
+              {
+                "id": "c14-scope-residual",
+                "verdict": "pass",
+                "evidence": "restatement dedupe is absent from the change: the diff touches only src/sofa/promote.py (severity_rank helper + review_convergence growth branch/docstring) and the three test files; src/sofa/delivery.py:251 is not in the diff and stays read-only. The survived loop keeps per-signature accounting (for sig in open_findings: survived[sig] = survived.get(sig, 0) + 1), pinned green by test_each_open_finding_keeps_its_own_survived_signature ({'a': 1, 'b': 1}) whose guard proof passes (list(open_findings)[:1] dedupe mutant fails it). Scope promise against sofa-9b06dca / sofa-qhltwxwbnkh5zwey kept."
+              }
+            ],
+            "retrospective": {
+              "fit": "right-sized; one diff, one module, criteria map one-to-one onto guards",
+              "missing": "per-case head inventory rows for the three new modules; supplied test_inventory lists them as unittest.loader._FailedTest entries, which contradicts the 794/794 head run, so collection state had to be derived from counts arithmetic",
+              "wanted": "an inventory collected in the same environment as the head suite, so case-in-inventory needs no cross-checking",
+              "cost": "most effort went into reconciling the supplied test_inventory against the head suite counts; diff reading itself was cheap",
+              "friction": "none beyond the inventory mismatch",
+              "cheaper": "yes",
+              "notes": "integrity caveat recorded: implement diff rewrites the two test_promote.py cases the criteria themselves mandate (c6/c7); guard files are new and untouched, so labeled sensors-intact"
+            },
+            "handover": {
+              "done": "verify-done for task sofa-fdf0f68a15a70ddd4d84bf8608c6a052 at head 71c5a385: all 14 criteria scored pass with runner-executed evidence; integrity sensors-intact",
+              "remains": "verify-quality, adversarial-review, merge per the delivery cursor",
+              "next": "runner advances to verify-quality with d['verification'] set from this result",
+              "decided": "sensors-intact despite test_promote.py edits: criteria c6/c7 mandate those rewrites, rewritten cases assert strictly more, and both guard-file docstrings declare the rewritten cases change-landing, not protect-time guards; rejected labeling sensors-touched, which would contradict the task's own criteria",
+              "invariants": "protected guard files tests/sofa/test_review_convergence_guards.py and test_review_convergence_growth_guards.py must stay byte-identical; src/sofa/delivery.py:251 read-only; limit default stays 2",
+              "verified": "criteria scored only from runner check results (lint/mypy/794-suite) and 13 mutation proofs; no self-run checks",
+              "assumed": "that the 794/794 head suite collected the three new modules (26 new passing cases exactly account for the delta); the supplied inventory's _FailedTest rows for them treated as a stale or dependency-less collection artifact"
+            },
+            "scope_note": "changed files: src/sofa/promote.py, tests/sofa/test_promote.py, plus new tests/sofa/test_review_convergence_growth.py, tests/sofa/test_review_convergence_growth_guards.py, tests/sofa/test_review_convergence_guards.py \u2014 all within the task's touchpoints (promote.py review_convergence/SEVERITY/call-site, the two test_promote.py case ranges named by c6/c7, the repro module, delivery.py untouched as required). Scope verdict belongs to the review step; no out-of-scope file seen here.",
+            "reproduction": {
+              "c4_c5_before": "red at the pre-change revision: old code escalated on any count growth and the criterion records baseline ERROR TypeError 'prior' for these cases; the parent operator answer confirms promote.py:184 escalated 1->7, 4->6, 8->17 open sets",
+              "c4_c5_after": "green in the runner's head suite (794/794, both cases collected)"
+            },
+            "diagnostics": {
+              "before": "lint exit 0 diagnostics []; mypy exit 0 diagnostics []; unit 768/768 pass",
+              "after": "lint exit 0 diagnostics []; mypy exit 0 diagnostics []; unit 794/794 pass",
+              "build_configuration_compared": "same three configured commands (ruff pinned select E4/E9/F, mypy sofa+ottoman+diwan scan, full unfiltered unittest discover) at baseline and head; no flag or suppression change, no new diagnostic"
+            },
+            "design_promises": [
+              {
+                "promise": "positional call site src/sofa/promote.py:147 and (reason, survived) return shape unchanged",
+                "kept_by": "parameter renamed previous->prior but call stays positional; every return path is a tuple; pinned by test_the_prior_keyword_is_accepted and test_positional_call_returns_a_reason_survived_pair (guard proof pass)"
+              },
+              {
+                "promise": "survived-limit branch (limit=2), first-review and non-rework early returns untouched",
+                "kept_by": "head source keeps them verbatim; green pins c8/c9/c10 with mutation proofs"
+              },
+              {
+                "promise": "operand stays the previous open set; decide() severity route untouched",
+                "kept_by": "previous_open = prior[\"open\"] if \"open\" in prior else ...; decide() not in the diff; operand pinned by c7 guard proof"
+              },
+              {
+                "promise": "no restatement dedupe (sofa-9b06dca / sofa-qhltwxwbnkh5zwey); src/sofa/delivery.py:251 untouched",
+                "kept_by": "per-signature survived loop intact and pinned; delivery.py absent from the diff (c14)"
+              }
+            ],
+            "not_verified": [],
+            "coverage": {
+              "read": "full implement diff (base f8a4a0a5..head 71c5a385); supplied head sources src/sofa/promote.py and src/sofa/delivery.py; tests/sofa/test_promote.py, test_review_convergence_growth.py and both guard files; all 14 criteria and their guard records/proofs",
+              "runner_executed": "baseline check-build (lint/types/768 suite) and head check-build (lint/types/794 suite), both green; 13 mutation proofs, one per criterion guard, each failing its named case at head",
+              "not_reached": "did not re-run anything (no shell); did not read src/sofa files outside the supplied sources, and relied on the runner's suite counts for per-case green state rather than per-case logs"
+            }
+          },
+          "prediction": {
+            "probability": 0.82,
+            "checklist": {
+              "review-behavior": "traced head review_convergence (promote.py:188-214) through every new/rewritten test by hand: prior= keyword accepted (c11, test_the_prior_keyword_is_accepted), first-review and non-rework early returns intact (c9/c10 guards), operand stays previous open set (c7, test_the_previous_open_set_stays_the_operand + test_review_convergence_compares_the_open_set_not_all_findings), minor-only growth returns None (c4/c6), new-major and worsened restatements escalate with severity named (c5/c13), survived>=limit branch untouched (c8). Matches description items 1-6 and all stated invariants; delivery.py:251 and decide() untouched, no restatement dedupe (c14).",
+              "review-test-evidence": "reproduction module tests/sofa/test_review_convergence_growth.py is red pre-fix (any growth escalated at base; with the head positional form it fails assertIsNone, so red-before holds) and green at head per static trace; pinned tests test_promote.py:179-182 and :325-330 rewritten to major newcomers; new guards pin open-set operand, survived limit, positional shape, limit=2 default, SEVERITY order. c1-c10 are executable checks this review could not run (no repo access) - recorded as missing evidence, not assumed pass. Full-suite floor 768 not verifiable statically.",
+              "review-readability": "severity_rank docstring explains out-of-vocabulary ranking; escalation branch comments justify the worsened-vs-grew wording; docstring states genuinely-new + survived rules, no count-only claim (c12); reason strings name the severity (c13). Style matches surrounding promote.py. Duplication finding below is the main readability cost.",
+              "review-error-handling": "severity_rank clamps out-of-vocabulary and missing severity to len(SEVERITY) instead of raising ValueError in the review step; non-dict previous_open entries degrade to worst-rank rather than crash; guard test_an_out_of_vocabulary_newcomer_severity_escalates_instead_of_raising pins reviewer-emitted 'high' escalating as unknown; worst-tracking only calls SEVERITY.index on in-vocabulary names"
+            },
+            "retrospective": {
+              "fit": "none",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "none",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "none",
+              "remains": "none",
+              "next": "none",
+              "decided": "none",
+              "invariants": "none",
+              "verified": "none",
+              "assumed": "none"
+            },
+            "findings": [
+              {
+                "id": "f1",
+                "signature": "duplicate-guard-module:tests/sofa/test_review_convergence_guards.py+tests/sofa/test_review_convergence_growth_guards.py",
+                "location": "tests/sofa/test_review_convergence_guards.py; tests/sofa/test_review_convergence_growth_guards.py",
+                "attribution": "introduced",
+                "scenario": "maintainer updates a pinned guard (e.g. survived wording or operand rule) and edits only one of the two near-identical new guard modules",
+                "expected": "one guard module per change covering the protection criteria",
+                "observed": "two new ~90-line modules in one diff cover the same assertions (first-review, non-rework, survived-limit, operand, positional shape, docstring, per-signature survived, SEVERITY order) with near-duplicate test bodies; neither criterion or touchpoint names either file",
+                "evidence": "both files are new in this diff; class bodies overlap on 8 of 10 cases",
+                "impact": "extra maintenance and drift risk when guards are updated; suite carries redundant cases",
+                "likelihood": "regular",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "drop one module (keep test_review_convergence_guards.py, which cites the criteria ids) or merge the distinct cases into it"
+              },
+              {
+                "id": "f2",
+                "signature": "reason-says-new-for-worsened:src/sofa/promote.py growth branch",
+                "location": "src/sofa/promote.py growth branch (head ~205-211)",
+                "attribution": "introduced",
+                "scenario": "reviewer worsens a restated finding to major and the open count also grows from a separate trivial addition; gate text reads 'grew from N to M and include a new major finding'",
+                "expected": "reason distinguishes a genuinely new finding from a worsened restatement, as the docstring does",
+                "observed": "growth branch labels any escalating newcomer 'new' even when it is a worsened restatement and the count growth came from a lesser finding",
+                "evidence": "docstring separates 'a finding the previous round did not have' from 'severity worsened'; reason branch collapses both when len(open_findings) > len(previous_open)",
+                "impact": "human gate reader looks for a new major finding and finds a worsened one; diagnosis still possible because severity is named",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "branch the wording on whether the worst newcomer key existed in previous_open, or accept and pin the current text"
+              }
+            ],
+            "verdict_notes": "change matches its description and invariants; new surface is executed by named checks c4-c7; two minor findings, neither blocking correctness of the escalation rule"
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/promote.py",
+              "check": "python -m ruff check . (exit status)",
+              "expected": "exit 0, no new diagnostic",
+              "id": "c1-lint",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/promote.py",
+              "check": "python -m mypy src/sofa src/ottoman src/diwan (exit status)",
+              "expected": "exit 0, no new diagnostic",
+              "id": "c2-types",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "all pass; zero errors/failures; pass count >= 768",
+              "id": "c3-full-suite",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_review_convergence_growth.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_only_minor_newcomers_does_not_escalate",
+              "expected": "passes; reason is None for prior={1 major}, open={same major + minor + trivial}; baseline today ERROR TypeError 'prior' (reproduction step, red pre-fix)",
+              "id": "c4-repro-minor-growth",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_review_convergence_growth.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_a_new_major_finding_still_escalates",
+              "expected": "passes; reason is truthy when a new major newcomer appears; baseline today ERROR TypeError 'prior'",
+              "id": "c5-repro-new-major",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py:179",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.ReviewConvergenceTests",
+              "expected": "no test asserts escalation for minor-only growth; growth case uses a major newcomer; current `test_a_growing_open_set_escalates` asserts 'grew from 1 to 2' with two minors and must change",
+              "id": "c6-pin-minor-growth-rewritten",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py:325",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.AddressedFindingTests.test_review_convergence_compares_the_open_set_not_all_findings",
+              "expected": "still asserts previous `open` (not all findings) is the operand, using a major newcomer; current body uses a minor newcomer `b` and contradicts new contract",
+              "id": "c7-pin-open-set-operand",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py:191",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.ReviewConvergenceTests.test_a_finding_that_survives_the_limit_escalates",
+              "expected": "green before and after; survived>=limit still escalates",
+              "id": "c8-guard-survived-limit",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py:176",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.ReviewConvergenceTests.test_a_first_review_never_escalates",
+              "expected": "green before and after; empty previous returns (None, {})",
+              "id": "c9-guard-first-review",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py:195",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote.ReviewConvergenceTests.test_a_non_rework_previous_does_not_escalate",
+              "expected": "green before and after; previous decision polish returns (None, {})",
+              "id": "c10-guard-non-rework",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/promote.py:164",
+              "check": "read src/sofa/promote.py:164 and its call site src/sofa/promote.py:147",
+              "expected": "import succeeds; positional call unchanged; accepts prior= keyword; returns (reason, survived)",
+              "id": "c11-signature",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "src/sofa/promote.py:166",
+              "check": "read docstring src/sofa/promote.py:165-167 against new branch",
+              "expected": "text still describes escalation on genuinely new problem and survived-limit; no count-only claim",
+              "id": "c12-docstring-honest",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "src/sofa/promote.py:171",
+              "check": "read growth escalation reason string",
+              "expected": "reason names newcomer severity (e.g. new major finding) so gate text is diagnosable; closes diagnostic gap 'reason carries counts only'",
+              "id": "c13-reason-names-severity",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "src/sofa/delivery.py:251",
+              "check": "read design residual vs tracked items",
+              "expected": "restatement dedupe absent from diff; residual recorded against sofa-9b06dca / sofa-qhltwxwbnkh5zwey",
+              "id": "c14-scope-residual",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-fdf0f68a15a70ddd4d84bf8608c6a052",
+          "head": "71c5a385c554f653772482786dacafc1e933f987",
+          "base": "f8a4a0a5b2e07c4bb42100d42d979cdd8c2a6d1f",
+          "opened": true,
+          "number": 181,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/181",
+          "note": "pull request already open"
+        },
+        "adversarial_review": {
+          "head": "71c5a385c554f653772482786dacafc1e933f987",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {
+            "31719519f4cab42330019263697a986d849314a426704840fd89e155854a1d64": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py:206-208 (reason construction in review_convergence)",
+              "scenario": "A rework round escalates through the new severity route without count growth: e.g. prior open {a: minor}, current open {a: major} (same signature worsened), or prior {a: major} replaced by {b: critical}; the reviewer's finding worsened to a major/critical/unknown severity while the open-set size stayed equal or shrank, and the escalation reason is surfaced to the human gate.",
+              "expected": "The escalation reason should state the trigger accurately; the count clause should not claim the open findings 'grew' when len(previous_open) >= len(open_findings).",
+              "observed": "The reason is always 'the open findings grew from %d to %d and include a new %s finding' with (len(previous_open), len(open_findings)), so the worsened-only path renders 'grew from 1 to 1' (or 'grew from 2 to 1') before the accurate 'include a new major finding' clause; escalation routing itself is correct.",
+              "evidence": "Source read of the diff hunk: `if worst: return (\"the open findings grew from %d to %d and include a new %s finding\" % (len(previous_open), len(open_findings)), worst), {}` \u2014 the count clause is unconditionally included although worst can fire from severity worsening alone (docstring: 'one whose severity worsened to major, critical or unknown'); no test covers the worsened-without-count-growth rendering.",
+              "impact": "The human reading the gate escalation sees a contradictory count ('grew from 1 to 1'); diagnosis is mildly slowed but the escalation decision, signature and severity are still correct.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "vscode",
+              "fix": "File a small wording item: make the count clause conditional (e.g. emit 'went from %d to %d' when counts differ, or lead with 'the open set now includes a new %s finding' and append counts only when len differs); the c13 criterion as written ('reason names newcomer severity') is already met, so this does not block the merge.",
+              "signature": "31719519f4cab42330019263697a986d849314a426704840fd89e155854a1d64"
+            },
+            "b9fd617c24c80c9080af8f5153438b76d29958e2696e57c90d14144709f69adf": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence \u2014 newcomer comprehension worsened disjunct and reason string (diff hunk @~+190-206; docstring :166-168)",
+              "scenario": "Round 1 leaves open finding sig 'a' assessed minor; rework does not resolve it; round 2 re-states 'a' and re-assesses it major (count unchanged, 1\u21921), which the new docstring explicitly promises escalates ('or one whose severity worsened to major, critical or unknown').",
+              "expected": "review_convergence escalates to a person with a reason naming the new major severity, and a test in this change pins that route; the gate-facing reason states the truth about the open set.",
+              "observed": "No supplied case exercises a restated signature with worsened severity: all escalation tests (c5 repro, rewritten DecisionTests/AddressedFindingTests, both guard modules) grow the open set 1\u21922 via a brand-new major, and criteria c4\u2013c10 enumerate the coverage without this route. A mutant deleting the worsened disjunct while keeping `k not in previous_open` leaves all 791 cases green, so the shipped docstring claim is unverified by the shipped evidence. On this route the reason string reads 'the open findings grew from 1 to 1 and include a new major finding' \u2014 the counts are equal, so the diagnostic text the gate reads is false.",
+              "evidence": "Diff of src/sofa/promote.py (newcomers comprehension + worst loop + reason format 'grew from %d to %d and include a new %s finding'); docstring 'or one whose severity worsened to major, critical or unknown'; test_review_convergence_growth.py (2 cases), test_promote.py rewritten hunks, both guard modules \u2014 no same-count worsening case anywhere; verification criteria c4\u2013c13 contain no worsening criterion; runner suite 791/791 green, so the gap is not masked by a failing test.",
+              "impact": "A genuinely worsened open problem no longer reaches a person when it first worsens; it silently consumes up to `limit` further rework rounds before the survived-limit backstop escalates, and the human who is eventually shown the reason reads a growth claim that is false. Bounded (rework still happens) but the promised diagnostic contract of this change does not hold on this route.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add a same-count worsening case (previous open {a: minor}, open_findings {a: major} \u2192 reason truthy and naming 'major'; and the minor\u2192trivial inverse staying silent) to tests/sofa/test_review_convergence_growth.py or the rewritten DecisionTests block, and reword the reason for the equal-count case (e.g. 'the open set still holds %d findings and sig X worsened to a %s finding') or pin the chosen wording so the gate text is accurate.",
+              "signature": "b9fd617c24c80c9080af8f5153438b76d29958e2696e57c90d14144709f69adf"
+            },
+            "40a90b12868af1b06aebe0ce0f55150b1d06c267923f1ba07a3ab620a2810c01": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence, newcomers list comprehension (SEVERITY.index(f.get(\"severity\") or \"unknown\"))",
+              "scenario": "A rework round produces an open finding whose severity is a truthy value outside SEVERITY, e.g. a reviewer agent emits \"high\" instead of \"major\", or a re-stated record echoes a legacy severity. review_convergence is called from decide() on the rework path; the comprehension evaluates SEVERITY.index(\"high\") and raises ValueError inside the decision step instead of returning a decision.",
+              "expected": "Per the change's own severity_rank docstring, an out-of-vocabulary severity must be ranked worse than unknown and escalate, \"instead of raising ValueError inside the review step\". The newcomer side of the same comparison should meet the same contract the prior side now meets.",
+              "observed": "severity_rank guards the prior side only: previous_open[k] is routed through the helper, while the newcomer side of the identical comparison uses raw SEVERITY.index(f.get(\"severity\") or \"unknown\"), which raises ValueError for any truthy severity outside (trivial, minor, major, critical, unknown). The falsy fallback or \"unknown\" covers missing/None but not a rogue non-empty string. The worst loop is membership-guarded, so the crash is confined to the comprehension line. Base code was count-only and parsed no severity, so this crash surface is new in this change.",
+              "evidence": "Direct read of the diff hunk @@ -174,16 +185,28 @@ in src/sofa/promote.py: comprehension uses SEVERITY.index(f.get(\"severity\") or \"unknown\") > severity_rank(previous_open[k]); severity_rank docstring states the ValueError rationale it implements for the prior side. No executed check contradicts or confirms reachability; suite is green because every supplied finding fixture uses in-vocabulary severities.",
+              "impact": "When it fires, the promote decision step raises instead of recording LGTM/reject, so the task's review gate cannot complete; the run errors and eventually parks for operator repair of the record. Localized to one task's decision; no data loss; recoverable by manual record correction.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-fdf0f68a15a70ddd4d84bf8608c6a052",
+              "fix": "Route the newcomer severity through the same helper: replace SEVERITY.index(f.get(\"severity\") or \"unknown\") with severity_rank(f) in the comprehension, and pin it with one case feeding a truthy out-of-vocabulary severity (e.g. \"high\") on a newcomer, asserting a decision is returned (escalation, not an exception). Near-zero behavior change for normalized records; makes the fail-safe direction the helper documents hold on both sides of the comparison.",
+              "signature": "40a90b12868af1b06aebe0ce0f55150b1d06c267923f1ba07a3ab620a2810c01"
+            },
+            "a02e6ef302769ff0d09c250acdc3cd8fe93c4f6552f78f0cba4e2eeb602f886e": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence growth branch \u2014 reason string 'the open findings grew from %d to %d and include a new %s finding'",
+              "scenario": "A rework round both worsens and adds: prior open {a: minor}, current open {a: critical, b: major}. Newcomers are a (worsened minor\u2192critical) and b (new major); worst resolves to critical (rank 3 > rank 2), counts grew 1\u21922, so the gate text reads 'the open findings grew from 1 to 2 and include a new critical finding'.",
+              "expected": "The escalation reason should attribute the named severity accurately: the critical finding is a worsening of the already-open 'a', while the genuinely new finding is 'b' at major.",
+              "observed": "The single worst-severity name is rendered under the 'new' adjective even when that severity came from a worsened restatement and the new-by-key finding carries a lower severity; the text overstates one finding's provenance. Escalation itself is correct and double-justified (the worsened critical alone triggers it), so the decision, severity and diagnosability survive; only the 'new' attribution in the text is wrong, and only in this compound scenario.",
+              "evidence": "Static trace of the head worst loop: worst takes the maximum severity across all newcomers (worsened and new-by-key alike) and the growth branch formats it as 'include a new %s finding' unconditionally; no test constructs a newcomer set mixing a worsened higher severity with a new lower severity, so the wording edge is unpinned. Companion to the previous round's wording finding 31719519\u2026, whose unconditional count clause this change already made conditional.",
+              "impact": "A human reading the gate escalation looks for a brand-new critical finding and instead finds a worsened one plus a new major; diagnosis of why the gate fired is momentarily misdirected but the underlying report still shows both findings with severities.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "vscode",
+              "fix": "Filed as its own wording item (companion to the resolved 31719519\u2026): when the worst severity originated from a worsened restatement, render 'include a finding that worsened to %s' (optionally appending 'and a new %s finding' for the newcomer-by-key part), and pin the compound scenario with one test; does not gate this merge because the escalation decision and severity naming it requires (c13) already hold.",
+              "signature": "a02e6ef302769ff0d09c250acdc3cd8fe93c4f6552f78f0cba4e2eeb602f886e"
+            },
+            "1d0ad2dcfb96b6e7c49ad035b8597b9558dc74cb49973662333120f1ce253c96": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence docstring (line 2 of the docstring)",
+              "scenario": "A maintainer reads the review_convergence docstring to learn when a rework review goes to a person, prior to modifying the gate.",
+              "expected": "The docstring should state the escalation rule the code implements: escalate when a newcomer (new-by-key or worsened) is major, critical or unknown, or when a finding survived the limit.",
+              "observed": "The docstring enumerates 'a finding the previous round did not have, or one whose severity worsened to major, critical or unknown', which reads as unconditionally escalating every brand-new finding regardless of severity, while the code gates the whole newcomer set on major/critical/unknown severity \u2014 a brand-new trivial or minor finding stays silent (the very headline behavior of this change, pinned by test_a_minor_only_growth_does_not_escalate and the repro case). The behavior is correct and tested; only the enumeration overstates the first disjunct.",
+              "evidence": "Head code: the escalate set {major, critical, unknown} is applied to all newcomers, including new-by-key ones; the docstring hunk in the diff attaches the severity list only to the worsened disjunct. Criterion c12 and both docstring guards check 'genuinely new' and 'survived' substrings, which this wording satisfies, so no criterion or guard is weakened; the gap is visible only on a close docstring/code reading.",
+              "impact": "A future reader could conclude that any new finding escalates and 'restore' count-like behavior for minor newcomers; the shipped tests would catch such a change, so the exposure is a misreading risk, not an operational defect.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "vscode",
+              "fix": "Filed as its own docstring item: extend the enumeration to carry the gate on both disjuncts, e.g. 'a major, critical or unknown finding the previous round did not have, or one whose severity worsened to major, critical or unknown'; docstring-only, no behavior change, does not gate this merge.",
+              "signature": "1d0ad2dcfb96b6e7c49ad035b8597b9558dc74cb49973662333120f1ce253c96"
+            },
+            "4a1d62616216ed1e744e2575dd9f2629b929d58857389c5348f888258888d5b5": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence, newcomers list comprehension (SEVERITY.index(f.get(\"severity\") or \"unknown\")) \u2014 original location quoted from the previous round",
+              "scenario": "A rework round produces an open finding whose severity is a truthy value outside SEVERITY (e.g. a reviewer emits \"high\"); review_convergence runs on the decide() rework path.",
+              "expected": "Per the change's own severity_rank contract, an out-of-vocabulary severity is ranked worse than unknown and escalates instead of raising ValueError inside the review step, on both sides of the comparison.",
+              "observed": "Fixed at head: the comprehension now ranks the newcomer through severity_rank(f) exactly like the prior side (severity_rank(f) > severity_rank(previous_open[k])), and a truthy out-of-vocabulary severity resolves to rank 5, maps to 'unknown' in the worst loop, and escalates with a reason naming 'unknown' \u2014 no ValueError. Nothing changed about the defect other than the fix: the comparison line itself was replaced.",
+              "evidence": "Diff hunk replacing the comprehension line; implementer response for this signature; new pin test_an_out_of_vocabulary_newcomer_severity_escalates_instead_of_raising (finding(\"high\") \u2192 reason truthy and contains 'unknown'), green in the runner-executed 794/794 head suite.",
+              "impact": "Unchanged from the previous round's statement (a decision-step crash on a rogue severity); now unreachable for both comparison sides.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of sofa-fdf0f68a15a70ddd4d84bf8608c6a052",
+              "fix": "Route the newcomer severity through severity_rank and pin it with an out-of-vocabulary case \u2014 done; no further action.",
+              "signature": "4a1d62616216ed1e744e2575dd9f2629b929d58857389c5348f888258888d5b5"
+            },
+            "1afe7fafd938e58b4862ec6149a77f83dc1c7335727821b536c7a01122846875": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence \u2014 newcomer comprehension worsened disjunct and reason string (diff hunk @~+190-206; docstring :166-168) \u2014 original location quoted from the previous round",
+              "scenario": "Round 1 leaves open finding sig 'a' assessed minor; rework does not resolve it; round 2 re-states 'a' and re-assesses it major (count unchanged, 1\u21921), which the docstring promises escalates.",
+              "expected": "review_convergence escalates to a person with a reason naming the worsened severity, pinned by a test, and the gate-facing reason states the truth about the open set.",
+              "observed": "Fixed at head: the worsened restatement now escalates via the severity_rank disjunct, and the equal-count branch returns 'the open findings did not grow (1 now, 1 before) but include a finding that worsened to major' \u2014 the false 'grew from 1 to 1' growth claim is replaced by wording that matches the actual open set. New pins cover both directions of the same-count edge (minor\u2192major escalates and names the severity; minor\u2192trivial stays silent); the false-text half of this finding is also the practical resolution of follow-up 31719519\u2026.",
+              "evidence": "Diff hunks: the equal-count return with its explanatory comment; new cases test_a_same_count_worsening_escalates_and_names_the_severity and test_a_same_count_improvement_does_not_escalate in tests/sofa/test_promote.py, green in the runner-executed 794/794 head suite; implementer response for this signature.",
+              "impact": "Unchanged from the previous round's statement (a worsened problem silently consuming rework rounds and a false gate text); both halves now hold \u2014 escalation fires on first worsening and the text is honest.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Add the same-count worsening/improvement cases and reword the equal-count reason \u2014 done; no further action.",
+              "signature": "1afe7fafd938e58b4862ec6149a77f83dc1c7335727821b536c7a01122846875"
+            },
+            "c69c28990f6c16bccfaabccdf4db544a1067013f66aa19f2731afee2d5915548": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py:206-208 (reason construction in review_convergence) \u2014 original location quoted from the previous round",
+              "scenario": "A rework round escalates through the severity route without count growth (worsened restatement, equal or shrunk open set); the escalation reason is surfaced to the human gate.",
+              "expected": "The escalation reason should state the trigger accurately; the count clause should not claim the open findings 'grew' when len(previous_open) >= len(open_findings).",
+              "observed": "Resolved at head, beyond what the follow-up item required: the count clause is now conditional on len(open_findings) > len(previous_open), and the previously unreachable worsened-only path renders the accurate 'did not grow (%d now, %d before) but include a finding that worsened to %s' wording instead of any growth claim. The fix the follow-up asked for landed as part of addressing b9fd61\u2026, so the separate item needs no further action; the residual wording edge that remains is filed under the new compound-scenario signature above, which is a distinct, narrower gap.",
+              "evidence": "Diff hunk: 'if len(open_findings) > len(previous_open): return (\"the open findings grew \u2026\")' guarded by an explicit count comparison, with the equal-count branch below it; the shrunk-set variant (len(open_findings) < len(previous_open)) also takes the 'did not grow' branch, which is accurate for a shrinking set.",
+              "impact": "The contradictory 'grew from 1 to 1' gate text the follow-up recorded is no longer renderable on any path.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "vscode",
+              "fix": "Make the count clause conditional \u2014 done within this change; no further action on this signature.",
+              "signature": "c69c28990f6c16bccfaabccdf4db544a1067013f66aa19f2731afee2d5915548"
+            },
+            "ef66a6cc8888934680d359a4d4da82f735cab4b78d3b999d97e2fa6919b3bd23": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py reason construction in review_convergence \u2014 non-growth branch (head line ~211: 'the open findings did not grow (%d now, %d before) but include a finding that worsened to %s')",
+              "scenario": "Round N leaves one open minor 'a'; the rework fixes 'a' and the round-N review reports a brand-new major 'b' (open set 1\u21921, equal count). review_convergence escalates correctly, and the gate text a person reads says 'include a finding that worsened to major' for a finding that did not exist in the previous round.",
+              "expected": "The escalation reason should state the trigger accurately: a brand-new newcomer on a non-growing open set should be described as new (e.g. 'include a new major finding'), not as a finding that worsened; per the original finding's expected field, the reason must not claim what the open set did not do.",
+              "observed": "The reason-accuracy contract at this location still fails on one route: a round that resolves an open finding and adds a brand-new major/critical/unknown one (count equal or shrunk) renders 'the open findings did not grow (N now, M before) but include a finding that worsened to major' although the named finding is new, not worsened \u2014 the same signature-accuracy defect class the previous round reported, now on the sibling clause.",
+              "evidence": "Head source read: the non-growth return is unconditional in the worsened clause ('...but include a finding that worsened to %s') while the newcomers comprehension admits brand-new keys (k not in previous_open) as well as worsened restatements, and the branch comment ('A worsened restatement keeps the count equal') states the assumption the comprehension breaks. What changed since the original report: the growth clause is now conditional and truthful ('grew from 1 to 2 and include a new major finding' only when the count actually grew), the equal-count worsening route is pinned by two new green cases (tests/sofa/test_promote.py test_a_same_count_worsening_escalates_and_names_the_severity, test_a_same_count_improvement_does_not_escalate), and no test renders the false growth claim anymore \u2014 the originally observed 'grew from 1 to 1' rendering is gone from every reachable path. Residual: for a brand-new newcomer on a non-growing set the same builder now renders the mirror-image inaccuracy ('worsened' for a new finding), and no shipped test exercises that route, so the imprecision is unverified evidence rather than pinned behavior. Original location quoted: src/sofa/promote.py:206-208 (reason construction in review_convergence) \u2014 the same builder, now at the non-growth return.",
+              "impact": "The human gate reader is told a finding worsened when it is actually brand-new; diagnosis of the escalation is mildly slowed and may misdirect the first look, but the escalation decision, the named severity and the counts are correct, so no wrong action follows from the text alone.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "vscode",
+              "fix": "Already fixed in head for the reported growth clause; the residual sibling (worsened clause unconditional in the non-growth branch, mislabeling brand-new newcomers) is filed as its own small wording item \u2014 make the non-growth clause say 'new or worsened' (or branch on k in previous_open) and pin it with one case (prior open {a: minor}, open {b: major}, count equal, asserting the reason names 'new major finding'). Filed as follow-up; does not block this merge \u2014 escalation routing, severity naming and counts are correct on every route, and criterion c13 (reason names newcomer severity) is met.",
+              "signature": "ef66a6cc8888934680d359a4d4da82f735cab4b78d3b999d97e2fa6919b3bd23"
+            },
+            "241e7d5b0f358d5828befa6dfcc4786d8f2ce4e520942f162ba29c464368c8e8": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence, newcomers list comprehension (head: severity_rank(f) > severity_rank(previous_open[k]))",
+              "scenario": "A rework round produces an open finding whose severity is a truthy value outside SEVERITY (a reviewer agent emits 'high', or a legacy record echoes it); review_convergence is called from decide() on the rework path and must return a decision rather than raise.",
+              "expected": "Per the change's own severity_rank docstring, an out-of-vocabulary severity must be ranked worse than unknown and escalate, instead of raising ValueError inside the review step \u2014 on both sides of the comparison.",
+              "observed": "Addressed in head: the previously raw SEVERITY.index(f.get(\"severity\") or \"unknown\") on the newcomer side \u2014 which raised ValueError for a truthy severity outside (trivial, minor, major, critical, unknown) \u2014 is replaced by severity_rank(f), so an out-of-vocabulary severity ranks as worse-than-unknown and escalates instead of raising.",
+              "evidence": "Head diff read and pin verified: the newcomers comprehension in review_convergence now reads `if k not in previous_open or severity_rank(f) > severity_rank(previous_open[k])` \u2014 both sides route through severity_rank, whose out-of-vocabulary branch returns len(SEVERITY) (worst rank) instead of raising; the worst loop maps rank >= len(SEVERITY) to 'unknown'. Pinned green in the head suite by tests/sofa/test_promote.py DecisionTests.test_an_out_of_vocabulary_newcomer_severity_escalates_instead_of_raising (prior open {a: minor}, open {a: finding('high')} \u2192 reason truthy, contains 'unknown'), which fails under any mutant reintroducing raw SEVERITY.index on the newcomer side. Original location quoted: src/sofa/promote.py review_convergence, newcomers list comprehension (SEVERITY.index(f.get(\"severity\") or \"unknown\")). What changed since the original report: exactly the recommended fix \u2014 the newcomer severity now flows through the same helper as the prior side, and the fail-safe direction the helper documents holds on both sides of the comparison.",
+              "impact": "If it had shipped, the promote decision step would raise instead of recording a decision, parking the task for operator repair; that surface is now closed and pinned.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of sofa-fdf0f68a15a70ddd4d84bf8608c6a052",
+              "fix": "None needed here: fixed in head (newcomer side calls severity_rank(f)) and pinned by a green case feeding the truthy out-of-vocabulary severity 'high' on a restated finding; the same helper also covers a brand-new out-of-vocabulary newcomer (ranked 5, escalates as unknown). No further action for this change.",
+              "signature": "241e7d5b0f358d5828befa6dfcc4786d8f2ce4e520942f162ba29c464368c8e8"
+            },
+            "9ed024aa176cf34b5c773a9ab86eb4c33ee698792bdbceb414ae37e71c766fca": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence \u2014 newcomer comprehension worsened disjunct and non-growth reason branch (head, docstring ~:166-168, reason ~:206-212)",
+              "scenario": "Round 1 leaves open finding 'a' assessed minor; rework does not resolve it; round 2 re-states 'a' re-assessed major (count unchanged), which the docstring promises escalates with a truthful reason.",
+              "expected": "review_convergence escalates to a person with a reason naming the new major severity when a restated finding worsens at unchanged count, and a test in this change pins that route; the gate-facing reason states the truth about the open set.",
+              "observed": "Addressed in head: the docstring-promised worsened-severity escalation (restated finding worsened to major/critical/unknown at unchanged count) now both escalates and is covered by shipped tests; the equal-count reason text names the worsening instead of the previously false growth claim.",
+              "evidence": "Head diff read and pins verified: the equal-count escalation path returns 'the open findings did not grow (%d now, %d before) but include a finding that worsened to %s' \u2014 truthful for a worsened restatement \u2014 and two new green cases pin the route (test_a_same_count_worsening_escalates_and_names_the_severity asserts 'worsened' and 'major' for prior open {a: minor} \u2192 open {a: major}; test_a_same_count_improvement_does_not_escalate asserts reason None for minor\u2192trivial). All previously green cases stayed green (794/794 at head, 768+new at baseline), so no mutant deleting the worsened disjunct can pass the suite anymore: the new cases fail it. Original location quoted: src/sofa/promote.py review_convergence \u2014 newcomer comprehension worsened disjunct and reason string (docstring :166-168). What changed since the original report: the previously untested worsened route is now both implemented per the docstring and pinned by change-landing tests, and the false 'grew from 1 to 1' rendering is replaced by the honest non-growth wording.",
+              "impact": "If unaddressed, a genuinely worsened open problem would silently consume rework rounds before the survived-limit backstop and the eventual gate text would claim growth that never happened; both halves are now closed in head.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "None needed here: fixed in head and pinned by the two new cases plus the guard proofs on the escalation route; residual wording precision for the brand-new-newcomer corner is tracked under signature 31719519f4cab42330019263697a986d849314a426704840fd89e155854a1d64 as its own follow-up item.",
+              "signature": "9ed024aa176cf34b5c773a9ab86eb4c33ee698792bdbceb414ae37e71c766fca"
+            },
+            "c0b998893f9365098fc97a4ef2747baa3314adbb650bd6c7cdea25f0c2081adc": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence, newcomers list comprehension (SEVERITY.index(f.get(\"severity\") or \"unknown\"))",
+              "scenario": "A rework round produces an open finding whose severity is a truthy value outside SEVERITY (a reviewer emitting \"high\"), and review_convergence compares it against the prior open record.",
+              "expected": "Per the change's own severity_rank contract, an out-of-vocabulary severity on either side of the comparison must rank worse than unknown and escalate instead of raising ValueError inside the review step.",
+              "observed": "Addressed in head: both sides of the comparison use severity_rank; the previously crashing comprehension line is gone and the escalation route for out-of-vocabulary newcomer severities is executed and pinned green.",
+              "evidence": "What changed since the finding: the comprehension now reads `if k not in previous_open or severity_rank(f) > severity_rank(previous_open[k])` \u2014 the newcomer side routes through the same total helper as the prior side, so an out-of-vocabulary truthy severity ranks len(SEVERITY) and escalates instead of raising. New pin: tests/sofa/test_promote.py test_an_out_of_vocabulary_newcomer_severity_escalates_instead_of_raising feeds finding(\"high\") as a restated open finding and asserts a truthy reason naming \"unknown\"; green in the runner's head suite (794/794). Implementer response 40a90b12... matches the head text; original evidence line no longer present in the source.",
+              "impact": "When it fired, the promote decision step raised instead of recording a decision, parking the task's review gate for operator repair; localized, no data loss.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "vscode",
+              "fix": "None remaining \u2014 fixed in head by routing the newcomer severity through severity_rank and pinning it.",
+              "signature": "c0b998893f9365098fc97a4ef2747baa3314adbb650bd6c7cdea25f0c2081adc"
+            },
+            "9053218c34068fc269168775f08b5b332396abe6c483500e0970e7889250291e": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence \u2014 newcomer comprehension worsened disjunct and reason string (diff hunk @~+190-206; docstring :166-168)",
+              "scenario": "Round 1 leaves open finding sig 'a' assessed minor; round 2 re-states 'a' and re-assesses it major with the open count unchanged (1\u21921), which the docstring promises escalates.",
+              "expected": "review_convergence escalates on a same-count worsened restatement with a reason that states the truth about the open set, and the route is pinned by a shipped test.",
+              "observed": "Addressed in head: the worsened disjunct is now executed by two green tests and the reason text is accurate on the equal-count path.",
+              "evidence": "What changed since the finding: the escalation block now branches on count \u2014 `if len(open_findings) > len(previous_open)` keeps the growth wording only when counts truly grew, otherwise returns \"the open findings did not grow (%d now, %d before) but include a finding that worsened to %s\", so the false \"grew from 1 to 1\" rendering is unreachable. New pins in tests/sofa/test_promote.py: test_a_same_count_worsening_escalates_and_names_the_severity (prior open {a: minor} \u2192 open {a: major}, asserts \"worsened\" and \"major\") and test_a_same_count_improvement_does_not_escalate (minor \u2192 trivial stays silent); both green in the head suite. Implementer response b9fd617c... matches head text.",
+              "impact": "A genuinely worsened open problem previously reached the human only via the survived-limit backstop after up to limit further rework rounds, with gate text claiming a growth that never happened; bounded but the promised diagnostic contract did not hold on this route.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "vscode",
+              "fix": "None remaining \u2014 equal-count branch reworded honestly and pinned from both directions.",
+              "signature": "9053218c34068fc269168775f08b5b332396abe6c483500e0970e7889250291e"
+            },
+            "017a96010a389584cb20712fe23a9b678188481e7cfe340841275065bf02f50f": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py:206-208 (reason construction in review_convergence)",
+              "scenario": "A rework round escalates through the severity route without count growth (prior open {a: minor}, current open {a: major}); the escalation reason is surfaced to the human gate.",
+              "expected": "The escalation reason should state the trigger accurately; the count clause should not claim the open findings 'grew' when len(previous_open) >= len(open_findings).",
+              "observed": "Addressed in head at the same location: the growth reason now fires only when counts differ, and the equal-count path uses the worsening wording; green pins cover both branches.",
+              "evidence": "What changed since the finding: the reason construction is now conditional \u2014 the count clause is emitted only inside `if len(open_findings) > len(previous_open)`, and the worsened-only path names the worsening (\"did not grow (%d now, %d before) but include a finding that worsened to %s\") instead of appending counts to a growth claim. The follow-up item this finding asked for is therefore already resolved in head rather than remaining a separate work item; no count-inaccurate rendering remains reachable.",
+              "impact": "The human reading the gate escalation saw a contradictory count ('grew from 1 to 1'); diagnosis mildly slowed, escalation decision itself correct.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "vscode",
+              "fix": "None remaining \u2014 folded into this change: conditional count clause plus the worsened branch, pinned by test_a_same_count_worsening_escalates_and_names_the_severity.",
+              "signature": "017a96010a389584cb20712fe23a9b678188481e7cfe340841275065bf02f50f"
+            }
+          },
+          "open": {
+            "b9fd617c24c80c9080af8f5153438b76d29958e2696e57c90d14144709f69adf": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence \u2014 newcomer comprehension worsened disjunct and reason string (diff hunk @~+190-206; docstring :166-168)",
+              "scenario": "Round 1 leaves open finding sig 'a' assessed minor; rework does not resolve it; round 2 re-states 'a' and re-assesses it major (count unchanged, 1\u21921), which the new docstring explicitly promises escalates ('or one whose severity worsened to major, critical or unknown').",
+              "expected": "review_convergence escalates to a person with a reason naming the new major severity, and a test in this change pins that route; the gate-facing reason states the truth about the open set.",
+              "observed": "No supplied case exercises a restated signature with worsened severity: all escalation tests (c5 repro, rewritten DecisionTests/AddressedFindingTests, both guard modules) grow the open set 1\u21922 via a brand-new major, and criteria c4\u2013c10 enumerate the coverage without this route. A mutant deleting the worsened disjunct while keeping `k not in previous_open` leaves all 791 cases green, so the shipped docstring claim is unverified by the shipped evidence. On this route the reason string reads 'the open findings grew from 1 to 1 and include a new major finding' \u2014 the counts are equal, so the diagnostic text the gate reads is false.",
+              "evidence": "Diff of src/sofa/promote.py (newcomers comprehension + worst loop + reason format 'grew from %d to %d and include a new %s finding'); docstring 'or one whose severity worsened to major, critical or unknown'; test_review_convergence_growth.py (2 cases), test_promote.py rewritten hunks, both guard modules \u2014 no same-count worsening case anywhere; verification criteria c4\u2013c13 contain no worsening criterion; runner suite 791/791 green, so the gap is not masked by a failing test.",
+              "impact": "A genuinely worsened open problem no longer reaches a person when it first worsens; it silently consumes up to `limit` further rework rounds before the survived-limit backstop escalates, and the human who is eventually shown the reason reads a growth claim that is false. Bounded (rework still happens) but the promised diagnostic contract of this change does not hold on this route.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add a same-count worsening case (previous open {a: minor}, open_findings {a: major} \u2192 reason truthy and naming 'major'; and the minor\u2192trivial inverse staying silent) to tests/sofa/test_review_convergence_growth.py or the rewritten DecisionTests block, and reword the reason for the equal-count case (e.g. 'the open set still holds %d findings and sig X worsened to a %s finding') or pin the chosen wording so the gate text is accurate.",
+              "signature": "b9fd617c24c80c9080af8f5153438b76d29958e2696e57c90d14144709f69adf"
+            },
+            "40a90b12868af1b06aebe0ce0f55150b1d06c267923f1ba07a3ab620a2810c01": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py review_convergence, newcomers list comprehension (SEVERITY.index(f.get(\"severity\") or \"unknown\"))",
+              "scenario": "A rework round produces an open finding whose severity is a truthy value outside SEVERITY, e.g. a reviewer agent emits \"high\" instead of \"major\", or a re-stated record echoes a legacy severity. review_convergence is called from decide() on the rework path; the comprehension evaluates SEVERITY.index(\"high\") and raises ValueError inside the decision step instead of returning a decision.",
+              "expected": "Per the change's own severity_rank docstring, an out-of-vocabulary severity must be ranked worse than unknown and escalate, \"instead of raising ValueError inside the review step\". The newcomer side of the same comparison should meet the same contract the prior side now meets.",
+              "observed": "severity_rank guards the prior side only: previous_open[k] is routed through the helper, while the newcomer side of the identical comparison uses raw SEVERITY.index(f.get(\"severity\") or \"unknown\"), which raises ValueError for any truthy severity outside (trivial, minor, major, critical, unknown). The falsy fallback or \"unknown\" covers missing/None but not a rogue non-empty string. The worst loop is membership-guarded, so the crash is confined to the comprehension line. Base code was count-only and parsed no severity, so this crash surface is new in this change.",
+              "evidence": "Direct read of the diff hunk @@ -174,16 +185,28 @@ in src/sofa/promote.py: comprehension uses SEVERITY.index(f.get(\"severity\") or \"unknown\") > severity_rank(previous_open[k]); severity_rank docstring states the ValueError rationale it implements for the prior side. No executed check contradicts or confirms reachability; suite is green because every supplied finding fixture uses in-vocabulary severities.",
+              "impact": "When it fires, the promote decision step raises instead of recording LGTM/reject, so the task's review gate cannot complete; the run errors and eventually parks for operator repair of the record. Localized to one task's decision; no data loss; recoverable by manual record correction.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-fdf0f68a15a70ddd4d84bf8608c6a052",
+              "fix": "Route the newcomer severity through the same helper: replace SEVERITY.index(f.get(\"severity\") or \"unknown\") with severity_rank(f) in the comprehension, and pin it with one case feeding a truthy out-of-vocabulary severity (e.g. \"high\") on a newcomer, asserting a decision is returned (escalation, not an exception). Near-zero behavior change for normalized records; makes the fail-safe direction the helper documents hold on both sides of the comparison.",
+              "signature": "40a90b12868af1b06aebe0ce0f55150b1d06c267923f1ba07a3ab620a2810c01"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "survived": {}
+        },
+        "review_findings_to_address": {
+          "b9fd617c24c80c9080af8f5153438b76d29958e2696e57c90d14144709f69adf": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py review_convergence \u2014 newcomer comprehension worsened disjunct and reason string (diff hunk @~+190-206; docstring :166-168)",
+            "scenario": "Round 1 leaves open finding sig 'a' assessed minor; rework does not resolve it; round 2 re-states 'a' and re-assesses it major (count unchanged, 1\u21921), which the new docstring explicitly promises escalates ('or one whose severity worsened to major, critical or unknown').",
+            "expected": "review_convergence escalates to a person with a reason naming the new major severity, and a test in this change pins that route; the gate-facing reason states the truth about the open set.",
+            "observed": "No supplied case exercises a restated signature with worsened severity: all escalation tests (c5 repro, rewritten DecisionTests/AddressedFindingTests, both guard modules) grow the open set 1\u21922 via a brand-new major, and criteria c4\u2013c10 enumerate the coverage without this route. A mutant deleting the worsened disjunct while keeping `k not in previous_open` leaves all 791 cases green, so the shipped docstring claim is unverified by the shipped evidence. On this route the reason string reads 'the open findings grew from 1 to 1 and include a new major finding' \u2014 the counts are equal, so the diagnostic text the gate reads is false.",
+            "evidence": "Diff of src/sofa/promote.py (newcomers comprehension + worst loop + reason format 'grew from %d to %d and include a new %s finding'); docstring 'or one whose severity worsened to major, critical or unknown'; test_review_convergence_growth.py (2 cases), test_promote.py rewritten hunks, both guard modules \u2014 no same-count worsening case anywhere; verification criteria c4\u2013c13 contain no worsening criterion; runner suite 791/791 green, so the gap is not masked by a failing test.",
+            "impact": "A genuinely worsened open problem no longer reaches a person when it first worsens; it silently consumes up to `limit` further rework rounds before the survived-limit backstop escalates, and the human who is eventually shown the reason reads a growth claim that is false. Bounded (rework still happens) but the promised diagnostic contract of this change does not hold on this route.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Add a same-count worsening case (previous open {a: minor}, open_findings {a: major} \u2192 reason truthy and naming 'major'; and the minor\u2192trivial inverse staying silent) to tests/sofa/test_review_convergence_growth.py or the rewritten DecisionTests block, and reword the reason for the equal-count case (e.g. 'the open set still holds %d findings and sig X worsened to a %s finding') or pin the chosen wording so the gate text is accurate.",
+            "signature": "b9fd617c24c80c9080af8f5153438b76d29958e2696e57c90d14144709f69adf"
+          },
+          "40a90b12868af1b06aebe0ce0f55150b1d06c267923f1ba07a3ab620a2810c01": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py review_convergence, newcomers list comprehension (SEVERITY.index(f.get(\"severity\") or \"unknown\"))",
+            "scenario": "A rework round produces an open finding whose severity is a truthy value outside SEVERITY, e.g. a reviewer agent emits \"high\" instead of \"major\", or a re-stated record echoes a legacy severity. review_convergence is called from decide() on the rework path; the comprehension evaluates SEVERITY.index(\"high\") and raises ValueError inside the decision step instead of returning a decision.",
+            "expected": "Per the change's own severity_rank docstring, an out-of-vocabulary severity must be ranked worse than unknown and escalate, \"instead of raising ValueError inside the review step\". The newcomer side of the same comparison should meet the same contract the prior side now meets.",
+            "observed": "severity_rank guards the prior side only: previous_open[k] is routed through the helper, while the newcomer side of the identical comparison uses raw SEVERITY.index(f.get(\"severity\") or \"unknown\"), which raises ValueError for any truthy severity outside (trivial, minor, major, critical, unknown). The falsy fallback or \"unknown\" covers missing/None but not a rogue non-empty string. The worst loop is membership-guarded, so the crash is confined to the comprehension line. Base code was count-only and parsed no severity, so this crash surface is new in this change.",
+            "evidence": "Direct read of the diff hunk @@ -174,16 +185,28 @@ in src/sofa/promote.py: comprehension uses SEVERITY.index(f.get(\"severity\") or \"unknown\") > severity_rank(previous_open[k]); severity_rank docstring states the ValueError rationale it implements for the prior side. No executed check contradicts or confirms reachability; suite is green because every supplied finding fixture uses in-vocabulary severities.",
+            "impact": "When it fires, the promote decision step raises instead of recording LGTM/reject, so the task's review gate cannot complete; the run errors and eventually parks for operator repair of the record. Localized to one task's decision; no data loss; recoverable by manual record correction.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-fdf0f68a15a70ddd4d84bf8608c6a052",
+            "fix": "Route the newcomer severity through the same helper: replace SEVERITY.index(f.get(\"severity\") or \"unknown\") with severity_rank(f) in the comprehension, and pin it with one case feeding a truthy out-of-vocabulary severity (e.g. \"high\") on a newcomer, asserting a decision is returned (escalation, not an exception). Near-zero behavior change for normalized records; makes the fail-safe direction the helper documents hold on both sides of the comparison.",
+            "signature": "40a90b12868af1b06aebe0ce0f55150b1d06c267923f1ba07a3ab620a2810c01"
+          }
+        },
+        "review_responses": {
+          "40a90b12868af1b06aebe0ce0f55150b1d06c267923f1ba07a3ab620a2810c01": "Newcomer side now calls severity_rank(f) in the comprehension (src/sofa/promote.py review_convergence); an out-of-vocabulary severity ranks as unknown and escalates instead of raising. Pinned by test_an_out_of_vocabulary_newcomer_severity_escalates_instead_of_raising (tests/sofa/test_promote.py).",
+          "b9fd617c24c80c9080af8f5153438b76d29958e2696e57c90d14144709f69adf": "Same-count worsening now covered and worded honestly: equal-count escalation returns 'the open findings did not grow (N now, M before) but include a finding that worsened to <severity>'; pinned by test_a_same_count_worsening_escalates_and_names_the_severity (minor->major) and test_a_same_count_improvement_does_not_escalate (minor->trivial) in tests/sofa/test_promote.py."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 986,
+                "passed": 986
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "park_reason": "Correction limit 3: review rejected: minor src/sofa/promote.py review_convergence \u2014 newcomer comprehension worsened disjunct and reason string (diff hunk @~+190-206; docstring :166-168): Add a same-count worsening case (previous open {a: minor}, open_findings {a: major} \u2192 reason truthy and naming 'major'; and the minor\u2192trivial inverse staying silent) to tests/sofa/test_review_convergence_growth.py or the rewritten DecisionTests block, and reword the reason for the equal-count case ( | minor src/sofa/promote.py review_convergence, newcomers list comprehension (SEVERITY.index(f.get(\"severity\") or \"unknown\")): Route the newcomer severity through the same helper: replace SEVERITY.index(f.get(\"severity\") or \"unknown\") with severity_rank(f) in the comprehension, and pin it with one case feeding a truthy out-of-vocabulary severity (e.g. \"high\") on a newcomer, asserting a decision is returned (escalation, not "
     }
   },
   "acceptance_criteria": "python -m ruff check . (exit status) -> exit 0, no new diagnostic\npython -m mypy src/sofa src/ottoman src/diwan (exit status) -> exit 0, no new diagnostic\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> all pass; zero errors/failures; pass count >= 768\nPYTHONPATH=src python -m unittest tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_only_minor_newcomers_does_not_escalate -> passes; reason is None for prior={1 major}, open={same major + minor + trivial}; baseline today ERROR TypeError 'prior' (reproduction step, red pre-fix)\nPYTHONPATH=src python -m unittest tests.sofa.test_review_convergence_growth.ReviewConvergenceEscalationTest.test_growth_with_a_new_major_finding_still_escalates -> passes; reason is truthy when a new major newcomer appears; baseline today ERROR TypeError 'prior'\nPYTHONPATH=src python -m unittest tests.sofa.test_promote.ReviewConvergenceTests -> no test asserts escalation for minor-only growth; growth case uses a major newcomer; current `test_a_growing_open_set_escalates` asserts 'grew from 1 to 2' with two minors and must change\nPYTHONPATH=src python -m unittest tests.sofa.test_promote.AddressedFindingTests.test_review_convergence_compares_the_open_set_not_all_findings -> still asserts previous `open` (not all findings) is the operand, using a major newcomer; current body uses a minor newcomer `b` and contradicts new contract\nPYTHONPATH=src python -m unittest tests.sofa.test_promote.ReviewConvergenceTests.test_a_finding_that_survives_the_limit_escalates -> green before and after; survived>=limit still escalates\nPYTHONPATH=src python -m unittest tests.sofa.test_promote.ReviewConvergenceTests.test_a_first_review_never_escalates -> green before and after; empty previous returns (None, {})\nPYTHONPATH=src python -m unittest tests.sofa.test_promote.ReviewConvergenceTests.test_a_non_rework_previous_does_not_escalate -> green before and after; previous decision polish returns (None, {})\nread src/sofa/promote.py:164 and its call site src/sofa/promote.py:147 -> import succeeds; positional call unchanged; accepts prior= keyword; returns (reason, survived)\nread docstring src/sofa/promote.py:165-167 against new branch -> text still describes escalation on genuinely new problem and survived-limit; no count-only claim\nread growth escalation reason string -> reason names newcomer severity (e.g. new major finding) so gate text is diagnosable; closes diagnostic gap 'reason carries counts only'\nread design residual vs tracked items -> restatement dedupe absent from diff; residual recorded against sofa-9b06dca / sofa-qhltwxwbnkh5zwey",
   "master_sha256": "645890fe4d903192be82f3b67295ff5dd55a2d34db5d9a1eacc3378482ec3318",
-  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry"
+  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 503; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
 }

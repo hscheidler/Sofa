@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-5af2bed60f72af9ba33f9ab9333df227",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:task-sofa-5af2bed60f72af9ba33f9ab9333df227",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-15T17:07:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "6ca59aeaecad49d1b28517c609f24f04",
+      "parent": "sofa-numu4qby5k3t5yvi",
+      "base": "69981d8b4ea8083f122bbe36d64c78f8567402f4",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Read /source rev 69981d8. Bare lease confirmed. src/sofa/implement.py:1329-1331 `push --quiet --force-with-lease -u origin <branch>`, no expect clause.\n- Comment src/sofa/implement.py:1326-1327 promises \"never a blind force: it refuses if someone else moved the branch\". Bare lease does not check remote head. Contract text mismatch confirmed in code.\n- Callers: src/sofa/implement.py:1322 prepare_review; src/sofa/promote.py:404 calls self.push_and_open. Fix is one method body, no caller signature change.\n- Operator answer sofa-7irav3fz5vbvy7le binding: scope push_and_open only. promote.py:702 push_branch out of scope, fixed by PR #228 / sofa-6f542f2d0113e4974ec34de5585da7b0. Wider scope dropped, cost unchanged by it.\n- Severity match: delivery push on primary path every task (implement.py:1322, promote.py:404); condition regular not always, refusal-or-stale depends on worktree tracking-ref state, not measured. wrong-result + regular = major.\n- Risk: one file, one function, internal behavior correction, tests extended not rewritten (tests/sofa/test_push_and_open_lease.py guard exists in item run). Medium, no public API change.\n- Cost: src/sofa/implement.py push_and_open + explicit expect lease via ls-remote or Worker.publish_branch + guard extension. Tests extended beyond local coverage -> m.\n- Priority: impact high (delivery push blocked or wrongly authorised) raises; effort m lowers slightly; risk medium lowers slightly. Balance = high.\n- Missing check: Worker.publish_branch and PR #228 contract absent at /source rev 69981d8 (grep publish_branch, ls-remote in src/ and tests/ = 0 hits). Guard file tests/sofa/test_push_and_open_lease.py absent here; item run tree work/sofa-numu4qby5k3t5yvi shows it failing (1100 pass / 1 fail). Helper body not re-read.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "measurement": "tests/sofa/test_push_and_open_lease.py::PushAndOpenLeaseGuard::test_push_and_open_has_no_bare_force_with_lease (fails on item head 4162429d; red guard is the sensor)",
+        "performance_only": false,
+        "priority": "high",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit restores bare `--force-with-lease` argv at src/sofa/implement.py:1330. Code-only, no migration, no data. Residual: refs already pushed stay pushed; restore remote head by explicit `git push --force-with-lease=<ref>:<sha>`.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Delivery push lease binds to real remote head. Stale-lease silent overwrite of moved branch head refused loudly. Fail-closed refusal from absent tracking ref removed."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/implement.py:1324-1350 argv captured by a Worker() git fake (tests/sofa/test_implement.py:33 worker())",
+          "check": "call Worker.push_and_open with a fake git; inspect recorded argv",
+          "expected": "ls-remote queried for refs/heads/<branch>; push carries --force-with-lease=refs/heads/<branch>:<that sha>; when ls-remote returns empty, push argv carries no --force-with-lease; second element is -u origin <branch>, unchanged from src/sofa/implement.py:1330-1331",
+          "id": "C2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-numu4qby5k3t5yvi",
+          "parent-child"
+        ],
+        [
+          "sofa-7d563302439b07f98fd34820ac0fec9d",
+          "validates"
+        ],
+        [
+          "sofa-af3d241a0db26f289860150d62e19542",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_implement.py:32",
+        "tests/sofa/test_implement.py:767",
+        "src/sofa/implement.py:1324-1337"
+      ],
+      "next_step": "worktree",
+      "released_by": "6ca59aeaecad49d1b28517c609f24f04",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "call Worker.push_and_open with a fake git; inspect recorded argv -> ls-remote queried for refs/heads/<branch>; push carries --force-with-lease=refs/heads/<branch>:<that sha>; when ls-remote returns empty, push argv carries no --force-with-lease; second element is -u origin <branch>, unchanged from src/sofa/implement.py:1330-1331",
+  "master_sha256": "77545848ad5335009ee4367db3cd1929987bcca4943cb38a7661884a9f92f9bb"
+}

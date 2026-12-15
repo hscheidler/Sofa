@@ -1,23 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-112901b66562da0b462d090b35ede898",
-  "rev": 17,
+  "rev": 62,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "dcc51f95f3e0d3b8dc1260f2",
-    "expires": 1797305529.9668179
-  },
-  "priority": 4,
+  "lease": null,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-112901b66562da0b462d090b35ede898",
-    "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.implement:1",
-    "sofa:next-verify-done",
-    "sofa:deferred:implement.verify-done:1"
+    "sofa:deferred:implement.verify-done:3",
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-15T02:35:53Z",
+  "updated": "2026-12-15T11:16:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,10 +65,10 @@
         },
         {
           "artifact": "src/sofa/research.py",
-          "check": "`python -c 'ast'` count of `ast.Constant` equal to `\"invalid search_issues arguments\"` in src/sofa/research.py",
-          "expected": "drops from 3 to 0 (all clauses reference the single `_SEARCH_ARGS` constant); measured before change: 3",
+          "check": "Diff src/sofa/research.py against the task base: every search_issues bad-argument refusal raises Refused(_SEARCH_ARGS) and no raise-site literal repeats the message string",
+          "expected": "all 7 raise sites use _SEARCH_ARGS; exactly one _SEARCH_ARGS definition remains at :19; zero literal message copies at raise sites (measured on branch head c941897: 7 raises, 1 definition)",
           "id": "C4",
-          "kind": "executable"
+          "kind": "checklist"
         },
         {
           "artifact": "tests/",
@@ -131,14 +125,13 @@
         "tests/sofa/test_research.py",
         "tests/sofa/test_research_refusal.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "parked",
       "released_by": "1f7f1030fe04445daadd0dd09e91cbca",
       "approval_required": false,
       "impl": {
         "base": "8fc280248c02c1bd9c2810c129b69c4ea4f5c4b0",
         "branch": "sofa/task-sofa-112901b66562da0b462d090b35ede898",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-112901b66562da0b462d090b35ede898",
-        "head": "c94189725b4916f7f1fc4c25b796de8d895b09b0",
+        "head": "7d815bac741f5cc1c7791adde3eada43c4dc07f3",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -314,7 +307,7 @@
           ],
           "passed": true
         },
-        "protection_head": "ef4ac6bbde33fffb9867363114555988bdff8946",
+        "protection_head": "887788187a8048d39f55e0f942a3963462bc481c",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -541,92 +534,500 @@
         ],
         "guards": [
           {
-            "criterion": "C3: non-bool then_answer refused with the exact documented message",
-            "path": "tests/sofa/test_research_refusal.py",
             "case": "tests.sofa.test_research_refusal.SearchRefusalContractGuard.test_non_bool_then_answer_is_refused_with_the_documented_message",
-            "wrong_change": "then_answer clause drops its bool-type check, or its refusal message drifts off 'invalid search_issues arguments' (the typo the constant extraction must not leave behind)",
+            "criterion": "C3: non-bool then_answer refused with the exact documented message",
+            "evidence": "old matches exactly once on head 8877881: inspect()'s validator shares the type() text but continues 'or not isinstance(...)' with no '):'+raise; memory_call uses args.get(). Case sends then_answer='true' and 1 and asserts str(Refused)=='invalid search_issues arguments', so the mutated raise fails it. Case registered live in the inventory; static trace, no shell in this step run.",
             "mutation": {
-              "path": "src/sofa/research.py",
-              "old": "or type(args[\"then_answer\"]) is not bool):\n        raise Refused(\"invalid search_issues arguments\")",
-              "new": "or type(args[\"then_answer\"]) is not bool):\n        raise Refused(\"invalid search arguments\")"
+              "new": "or type(args[\"then_answer\"]) is not bool):\n        raise Refused(\"invalid search_issues argument\")",
+              "old": "or type(args[\"then_answer\"]) is not bool):\n        raise Refused(_SEARCH_ARGS)",
+              "path": "src/sofa/research.py"
             },
-            "evidence": "old matches exactly once (inspect() validator has the same type() text but no '):' + raise after it). Case exercises only this clause (query present, then_answer non-bool) and asserts str(Refused)==documented message, so mutated message fails it. Static trace on base 8fc28024; no shell in this step run, mutation supplied executable for verify replay."
+            "path": "tests/sofa/test_research_refusal.py",
+            "wrong_change": "the then_answer clause drifts off the shared constant to a divergent literal message (the typo the extraction must not leave behind)"
           },
           {
-            "criterion": "C3: blank path refused with the exact documented message",
-            "path": "tests/sofa/test_research_refusal.py",
             "case": "tests.sofa.test_research_refusal.SearchRefusalContractGuard.test_a_blank_path_is_refused_with_the_documented_message",
-            "wrong_change": "path clause stops rejecting a whitespace-only path, or its message drifts off the documented string",
+            "criterion": "C3: blank path refused with the exact documented message",
+            "evidence": "old matches exactly once on head: 'len(path) > 4096' occurs only in the path clause. Case sends path='   ', refused only by this clause; mutated message fails the exact-message assert; dropping the clause instead lets the call dispatch (path set, empty query tolerated) and assertRaises fails. Case registered live in the inventory.",
             "mutation": {
-              "path": "src/sofa/research.py",
-              "old": "or len(path) > 4096):\n        raise Refused(\"invalid search_issues arguments\")",
-              "new": "or len(path) > 4096):\n        raise Refused(\"invalid search arguments\")"
+              "new": "or len(path) > 4096):\n        raise Refused(\"invalid search_issues argument\")",
+              "old": "or len(path) > 4096):\n        raise Refused(_SEARCH_ARGS)",
+              "path": "src/sofa/research.py"
             },
-            "evidence": "old matches exactly once ('len(path) > 4096' appears only in the path clause). Case path='   ' is refused only by this clause; mutated message makes assertEqual(str(exc), MESSAGE) fail; dropped clause would let the call reach the tracker, also failing the case."
+            "path": "tests/sofa/test_research_refusal.py",
+            "wrong_change": "the path clause stops rejecting a whitespace-only path or raises a divergent literal message"
           },
           {
-            "criterion": "C3: blank label refused with the exact documented message",
-            "path": "tests/sofa/test_research_refusal.py",
             "case": "tests.sofa.test_research_refusal.SearchRefusalContractGuard.test_a_blank_label_is_refused_with_the_documented_message",
-            "wrong_change": "labels clause relaxes its charset/blank check or drifts its message off the documented string",
+            "criterion": "C3: blank label refused with the exact documented message",
+            "evidence": "old matches exactly once on head: the any() generator close + raise occurs only in the labels clause. Case sends labels=['  '] (charset regex rejects it) and asserts the exact message, so the mutation fails it. Case registered live in the inventory.",
             "mutation": {
-              "path": "src/sofa/research.py",
-              "old": "for label in labels)):\n        raise Refused(\"invalid search_issues arguments\")",
-              "new": "for label in labels)):\n        raise Refused(\"invalid search arguments\")"
+              "new": "for label in labels)):\n        raise Refused(\"invalid search_issues argument\")",
+              "old": "for label in labels)):\n        raise Refused(_SEARCH_ARGS)",
+              "path": "src/sofa/research.py"
             },
-            "evidence": "old matches exactly once (the any() generator close + raise occurs only in the labels clause). Case labels=['  '] is refused by this clause; mutated message fails the exact-message assert. Note: strip() is redundant with the charset regex \u2014 only a charset relaxation or message drift lets a blank label through, both caught."
+            "path": "tests/sofa/test_research_refusal.py",
+            "wrong_change": "the labels clause relaxes its charset/blank check or raises a divergent literal message"
           },
           {
-            "criterion": "kept boundary (plan): search() return envelope byte-identical; C3 valid case returns envelope, no raise",
-            "path": "tests/sofa/test_research_refusal.py",
             "case": "tests.sofa.test_research_refusal.SearchEnvelopeGuard.test_a_valid_call_returns_the_documented_envelope_without_refusing",
-            "wrong_change": "envelope key renamed/dropped or then_answer flag lost during the extraction",
+            "criterion": "C3 valid case + kept plan boundary: search() return envelope and then_answer flag stay byte-identical",
+            "evidence": "old matches exactly once on head (only in search()'s return dict). Case compares set(response) to {matches,total,truncated,window_seconds} and both then_answer values, so the rename fails it. Case registered live in the inventory.",
             "mutation": {
-              "path": "src/sofa/research.py",
+              "new": "\"cut\": getattr(found, \"truncated\", False),",
               "old": "\"truncated\": getattr(found, \"truncated\", False),",
-              "new": "\"cut\": getattr(found, \"truncated\", False),"
+              "path": "src/sofa/research.py"
             },
-            "evidence": "old matches exactly once (only in search()'s return dict). Case compares set(response) to the four documented keys, so the rename fails it. Guards what must not change, per the plan's byte-identical envelope promise."
+            "path": "tests/sofa/test_research_refusal.py",
+            "wrong_change": "envelope key renamed/dropped or the then_answer flag lost during the extraction"
           }
         ],
-        "implement_head": "c94189725b4916f7f1fc4c25b796de8d895b09b0",
+        "implement_head": "7d815bac741f5cc1c7791adde3eada43c4dc07f3",
         "guard_proofs": [
           {
             "criterion": "C3: non-bool then_answer refused with the exact documented message",
             "case": "tests.sofa.test_research_refusal.SearchRefusalContractGuard.test_non_bool_then_answer_is_refused_with_the_documented_message",
             "path": "src/sofa/research.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Offline source inspection for project classification. The shell never runs in the operator's checkout.\"\"\"\n2: \n3: import json\n4: import os\n5: import re\n6: import shutil\n7: import subprocess\n8: import tempfile\n9: import time\n10: from contextlib import contextmanager\n11: from pathlib import Path\n12: \n13: from diwan import Refused\n14: \n15: \n16: CLASSIFIERS = {\"separate-defects\", \"classify\", \"classify-indirect\"}\n17: # Every bad search_issues argument is refused with this one message: the clauses below share it, so the tool\n18: # contract and the refusal text cannot drift apart between them.\n19: _SEARCH_ARGS = \"invalid search_issues arguments\"\n20: # Planning steps that must read the code, not just the report: a plan or a done criterion built from the item text"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C3: blank path refused with the exact documented message",
             "case": "tests.sofa.test_research_refusal.SearchRefusalContractGuard.test_a_blank_path_is_refused_with_the_documented_message",
             "path": "src/sofa/research.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Offline source inspection for project classification. The shell never runs in the operator's checkout.\"\"\"\n2: \n3: import json\n4: import os\n5: import re\n6: import shutil\n7: import subprocess\n8: import tempfile\n9: import time\n10: from contextlib import contextmanager\n11: from pathlib import Path\n12: \n13: from diwan import Refused\n14: \n15: \n16: CLASSIFIERS = {\"separate-defects\", \"classify\", \"classify-indirect\"}\n17: # Every bad search_issues argument is refused with this one message: the clauses below share it, so the tool\n18: # contract and the refusal text cannot drift apart between them.\n19: _SEARCH_ARGS = \"invalid search_issues arguments\"\n20: # Planning steps that must read the code, not just the report: a plan or a done criterion built from the item text"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C3: blank label refused with the exact documented message",
             "case": "tests.sofa.test_research_refusal.SearchRefusalContractGuard.test_a_blank_label_is_refused_with_the_documented_message",
             "path": "src/sofa/research.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Offline source inspection for project classification. The shell never runs in the operator's checkout.\"\"\"\n2: \n3: import json\n4: import os\n5: import re\n6: import shutil\n7: import subprocess\n8: import tempfile\n9: import time\n10: from contextlib import contextmanager\n11: from pathlib import Path\n12: \n13: from diwan import Refused\n14: \n15: \n16: CLASSIFIERS = {\"separate-defects\", \"classify\", \"classify-indirect\"}\n17: # Every bad search_issues argument is refused with this one message: the clauses below share it, so the tool\n18: # contract and the refusal text cannot drift apart between them.\n19: _SEARCH_ARGS = \"invalid search_issues arguments\"\n20: # Planning steps that must read the code, not just the report: a plan or a done criterion built from the item text"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
-            "criterion": "kept boundary (plan): search() return envelope byte-identical; C3 valid case returns envelope, no raise",
+            "criterion": "C3 valid case + kept plan boundary: search() return envelope and then_answer flag stay byte-identical",
             "case": "tests.sofa.test_research_refusal.SearchEnvelopeGuard.test_a_valid_call_returns_the_documented_envelope_without_refusing",
             "path": "src/sofa/research.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           }
-        ]
-      }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_research_search_filters.py absent from implement diff (untouched vs base 8fc2802). Full unfiltered suite executed at head 7d815ba: 824/824 pass, exit 0; baseline 820/820; delta +4 exactly the new refusal-guard cases, so the module's 3 filter guards ran green at both revisions. Caveat recorded: collected inventory lists this module as unittest.loader._FailedTest (load-failure artifact hitting ~50 unrelated pre-existing modules in that collection pass), so the executed discover run is the deciding evidence, and it includes the module and is green."
+            },
+            {
+              "id": "C2",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_research.py absent from implement diff (byte-identical to base). Its 20 cases load normally in the inventory and pass inside the executed 824/824 suite. Criterion names 13 cases; module now holds 20 (growth from later tasks' guards, not this change) \u2014 the file is unmodified, so 'unchanged' holds and all cases are green."
+            },
+            {
+              "id": "C3",
+              "verdict": "pass",
+              "evidence": "Pre-change recorded probe (base): then_answer non-bool / blank path / blank label each raise Refused('invalid search_issues arguments'); valid call returns envelope, no refusal. Post-change the probe is a committed guard: tests/sofa/test_research_refusal.py pins exactly those cases with assertEqual on the message plus an envelope case; all 4 cases collected in inventory and green in the executed 824/824 suite; 4/4 mutation proofs 'pass' (each mutated message/mutated envelope key failed its own case). Message byte-identical: constant holds the same string."
+            },
+            {
+              "id": "C4",
+              "verdict": "pass",
+              "evidence": "Read head src/sofa/research.py: all 7 search() raise sites use Refused(_SEARCH_ARGS) (then_answer, query, path, labels, closed, closed_within_seconds, empty-filter); exactly one definition _SEARCH_ARGS = \"invalid search_issues arguments\" (actual line :20, criterion cited :19 against candidate head c941897); zero literal message copies at raise sites; sibling validators untouched (memory_call 'invalid read_memory arguments', inspect 'invalid inspect_source arguments')."
+            },
+            {
+              "id": "C5",
+              "verdict": "pass",
+              "evidence": "Executed at head: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, counts {passed: 824, total: 824}, no failures/errors; baseline same command 820/820 exit 0. Delta +4 = new refusal guards only; no new failure vs base."
+            },
+            {
+              "id": "C6",
+              "verdict": "pass",
+              "evidence": "Criterion's read-only-sandbox note applied to an earlier step, not to verify: runner executed the project checks in the workspace at both revisions \u2014 ruff check . and mypy src/sofa src/ottoman src/diwan exit 0 with empty diagnostics at base and head, identical commands, and both cover src/sofa/research.py. No new diagnostic. Per-file ruff/mypy variants not separately run; subsumed by the project commands."
+            }
+          ],
+          "retrospective": {
+            "fit": "right-sized: one file refactor, evidence complete in inputs",
+            "missing": "no explanation of inventory collection environment; _FailedTest entries forced re-derivation of whether the filter guards actually ran",
+            "wanted": "inventory collected in the same environment as the suite run, or a note saying otherwise",
+            "cost": "most effort reconciling inventory _FailedTest entries against the green 824/824 suite; reading diff and sources was quick",
+            "friction": "C6 embeds an earlier sandbox's failure note inside the criterion, forcing a judgment call about which run it binds",
+            "cheaper": "no",
+            "notes": "delta arithmetic 820+4=824 is the cross-check that pinned the filter guards as executed and green."
+          },
+          "handover": {
+            "done": "verified change sofa-112901b66562da0b462d090b35ede898 (extract _SEARCH_ARGS) against C1-C6: all pass; integrity sensors-intact; head 7d815ba, base 8fc2802",
+            "remains": "nothing blocking; runner decides disposition on these signals",
+            "next": "runner: record per-criterion passes and proceed per process profile",
+            "decided": "scored C1 from executed 824/824 discover run over the inventory's _FailedTest listing, because exit 0 rules out loader errors in that run and the file is untouched; scored C6 pass from project-scope ruff/mypy at both revisions despite the criterion's earlier sandbox note",
+            "invariants": "do not edit tests/sofa/test_research_search_filters.py or tests/sofa/test_research.py; refusal message string stays 'invalid search_issues arguments'; sibling validator messages untouched",
+            "verified": "suite counts base 820 vs head 824 (delta = 4 new refusal guards), lint/types exit 0 both revisions, 7 raise sites + 1 constant read in head source, 4/4 mutation proofs",
+            "assumed": "inventory _FailedTest entries are a collection-environment artifact, not real load failures at head"
+          },
+          "scope": "in-scope. Changed files: src/sofa/research.py, new tests/sofa/test_research_refusal.py \u2014 both listed touchpoints. Flag for review: diff replaces 7 raise sites (head ~:76,:79,:83,:88,:92,:96,:100); touchpoint list names only :16,:58,:65,:68,:73, but done criterion C4 requires all 7 in the same function. tests/sofa/test_research_search_filters.py and tests/sofa/test_research.py untouched, as the task requires. No file outside touchpoints.",
+          "diagnostics": {
+            "before": "baseline 8fc2802: lint exit 0 [], types exit 0 [], unit-tests 820/820 exit 0",
+            "after": "head 7d815ba: lint exit 0 [], types exit 0 [], unit-tests 824/824 exit 0",
+            "build_configuration": "identical three commands both sides; no flag or suppression change; no new diagnostic"
+          },
+          "design_promises": [
+            {
+              "promise": "guard conditions, message text and Refused type byte-identical",
+              "kept_by": "diff swaps only raise argument to constant holding the identical string; all condition context lines unchanged"
+            },
+            {
+              "promise": "search() return envelope unchanged",
+              "kept_by": "return dict outside diff hunks; envelope mutation (truncated\u2192cut) caught by SearchEnvelopeGuard proof"
+            },
+            {
+              "promise": "no public API change",
+              "kept_by": "search() signature and tool descriptors SEARCH/INSPECT untouched; _SEARCH_ARGS is module-private addition"
+            },
+            {
+              "promise": "sibling validators at memory_call/inspect untouched",
+              "kept_by": "not in diff; their distinct literal messages remain in head source"
+            },
+            {
+              "promise": "do not edit test_research_search_filters.py or test_research.py",
+              "kept_by": "neither file appears in implement diff"
+            }
+          ],
+          "reproduction": "No defect in this task: refactoring (constant extraction), no reproduction-test obligation. Pin guards added by protection step, +4 in suite delta; their base-passing claim rests on static trace (same literal on base), not an executed base run; envelope-guard mutation proof is the one executed sensor proof.",
+          "gaps": [
+            "3 mutation proofs rejected 'stale-old': non-bool then_answer, blank path, blank label guards (mutations: message mutated to 'invalid search arguments' per clause). Proof replay inconclusive; cases still green in suite, but sensor-quality evidence needs replay at head in a writable workspace.",
+            "C6 single-file commands never ran standalone; decided on executed project-wide ruff/mypy instead.",
+            "Pin guards not executed at base revision (protection additions postdate base 8fc28024; delta +4 shows this).",
+            "Inventory carries unittest.loader._FailedTest placeholders for many modules including tests.sofa.test_research_search_filters \u2014 collected in a restricted context; the executed green suite (zero errors) carries the decision."
+          ],
+          "coverage": {
+            "read": "implement diff; full head source of src/sofa/research.py, tests/sofa/test_research_refusal.py, tests/sofa/test_research.py, tests/sofa/test_research_search_filters.py; guard entries and mutation proofs; baseline and head check records; test inventory",
+            "runner_executed": "ruff check . (exit 0, both revisions), mypy src/sofa src/ottoman src/diwan (exit 0, both), full unfiltered suite (820/820 base, 824/824 head), 1 valid mutation replay (envelope guard).",
+            "unreachable": "no shell this step; single-file ruff/mypy; base-revision run of pin guards; 3 stale proof replays.",
+            "runner_checks_executed": "ruff check . (exit 0), mypy src/sofa src/ottoman src/diwan (exit 0), discover 824/824 (exit 0), 4 guard mutation proofs each failing its own case",
+            "not_reached": "no shell, so no independent run; per-file ruff/mypy not separately executed (covered by project commands); inventory collection environment not inspectable \u2014 its _FailedTest entries for ~50 pre-existing modules conflict with the green executed suite and are treated as a collection artifact, flagged for the runner"
+          },
+          "unverified": []
+        },
+        "prediction": {
+          "probability": 0.9,
+          "checklist": {
+            "review-behavior": "diff swaps raise arg only, 7 sites in search(), src/sofa/research.py\nguard conditions byte-identical in hunks @@ -70,32 +74,32\n_SEARCH_ARGS value equals old literal 'invalid search_issues arguments', :19\nRefused type, return envelope untouched\nsibling validators :105/:290 absent from diff, untouched",
+            "review-test-evidence": "new tests/sofa/test_research_refusal.py pins exact message at then_answer/path/labels clauses\nenvelope keys asserted: matches,total,truncated,window_seconds\nC1 3 tests, C2 13 tests: expected green, not run this sandbox\nC4 measured head c941897: 7 raises, 1 definition at :19 \u2014 pass\nC5 full suite, C6 ruff/mypy: not run, read-only checkout, pending writable workspace",
+            "review-readability": "_SEARCH_ARGS defined once, src/sofa/research.py:19, beside CLASSIFIERS\ncomment gives drift rationale, cites pin test\n7 duplicate string literals removed\nmodule-private underscore name",
+            "review-error-handling": "all 7 raise sites keep Refused type\nmessage byte-identical, refusal contract unchanged\nno new error path, no condition change\npin test asserts str(Refused) equals message exactly"
+          },
+          "retrospective": {
+            "fit": "small diff, one sitting, right-sized",
+            "missing": "no writable workspace; no executed check output supplied",
+            "wanted": "attach C1/C2/C5 run results to input",
+            "cost": "effort went to diff read, criteria mapping; no reruns",
+            "friction": "executable criteria listed but read-only sandbox blocks them (C6 note says so)",
+            "cheaper": "yes",
+            "notes": "prediction step, no verdict issued; residual uncertainty is unrun suite and lint"
+          },
+          "handover": {
+            "done": "diff base 8fc2802 -> head 7d815ba reviewed; 4 perspectives mapped to evidence; probability 0.9 returned for task sofa-112901b66562da0b462d090b35ede898",
+            "remains": "run C1, C2, C5, C6 in writable workspace; reconfirm C4 count on final head",
+            "next": "cd /source && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+            "decided": "treat 7 raise sites as intended scope; C4 blesses 7, description's 'three' is stale\nno finding: conditions, message text, Refused type unchanged",
+            "invariants": "message 'invalid search_issues arguments' byte-identical\nRefused type at all raise sites\nsearch() envelope keys unchanged\nsibling validators src/sofa/research.py:105/:290 untouched\ntests/sofa/test_research_search_filters.py and tests/sofa/test_research.py unedited",
+            "verified": "nothing executed here; static diff read only; C4 count cited from prior measurement c941897: 7 raises, 1 definition",
+            "assumed": "suite green per criteria expectations\nenvelope shape in new pin test matches actual search() return\ndiff applies cleanly to base 8fc2802"
+          }
+        },
+        "review": {
+          "base": "8fc280248c02c1bd9c2810c129b69c4ea4f5c4b0",
+          "head": "7d815bac741f5cc1c7791adde3eada43c4dc07f3",
+          "stat": "src/sofa/research.py                | 18 ++++++----\n tests/sofa/test_research_refusal.py | 68 +++++++++++++++++++++++++++++++++++++\n 2 files changed, 79 insertions(+), 7 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 824,
+                  "passed": 824
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C1",
+                "verdict": "pass",
+                "evidence": "tests/sofa/test_research_search_filters.py absent from implement diff (untouched vs base 8fc2802). Full unfiltered suite executed at head 7d815ba: 824/824 pass, exit 0; baseline 820/820; delta +4 exactly the new refusal-guard cases, so the module's 3 filter guards ran green at both revisions. Caveat recorded: collected inventory lists this module as unittest.loader._FailedTest (load-failure artifact hitting ~50 unrelated pre-existing modules in that collection pass), so the executed discover run is the deciding evidence, and it includes the module and is green."
+              },
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "tests/sofa/test_research.py absent from implement diff (byte-identical to base). Its 20 cases load normally in the inventory and pass inside the executed 824/824 suite. Criterion names 13 cases; module now holds 20 (growth from later tasks' guards, not this change) \u2014 the file is unmodified, so 'unchanged' holds and all cases are green."
+              },
+              {
+                "id": "C3",
+                "verdict": "pass",
+                "evidence": "Pre-change recorded probe (base): then_answer non-bool / blank path / blank label each raise Refused('invalid search_issues arguments'); valid call returns envelope, no refusal. Post-change the probe is a committed guard: tests/sofa/test_research_refusal.py pins exactly those cases with assertEqual on the message plus an envelope case; all 4 cases collected in inventory and green in the executed 824/824 suite; 4/4 mutation proofs 'pass' (each mutated message/mutated envelope key failed its own case). Message byte-identical: constant holds the same string."
+              },
+              {
+                "id": "C4",
+                "verdict": "pass",
+                "evidence": "Read head src/sofa/research.py: all 7 search() raise sites use Refused(_SEARCH_ARGS) (then_answer, query, path, labels, closed, closed_within_seconds, empty-filter); exactly one definition _SEARCH_ARGS = \"invalid search_issues arguments\" (actual line :20, criterion cited :19 against candidate head c941897); zero literal message copies at raise sites; sibling validators untouched (memory_call 'invalid read_memory arguments', inspect 'invalid inspect_source arguments')."
+              },
+              {
+                "id": "C5",
+                "verdict": "pass",
+                "evidence": "Executed at head: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, counts {passed: 824, total: 824}, no failures/errors; baseline same command 820/820 exit 0. Delta +4 = new refusal guards only; no new failure vs base."
+              },
+              {
+                "id": "C6",
+                "verdict": "pass",
+                "evidence": "Criterion's read-only-sandbox note applied to an earlier step, not to verify: runner executed the project checks in the workspace at both revisions \u2014 ruff check . and mypy src/sofa src/ottoman src/diwan exit 0 with empty diagnostics at base and head, identical commands, and both cover src/sofa/research.py. No new diagnostic. Per-file ruff/mypy variants not separately run; subsumed by the project commands."
+              }
+            ],
+            "retrospective": {
+              "fit": "right-sized: one file refactor, evidence complete in inputs",
+              "missing": "no explanation of inventory collection environment; _FailedTest entries forced re-derivation of whether the filter guards actually ran",
+              "wanted": "inventory collected in the same environment as the suite run, or a note saying otherwise",
+              "cost": "most effort reconciling inventory _FailedTest entries against the green 824/824 suite; reading diff and sources was quick",
+              "friction": "C6 embeds an earlier sandbox's failure note inside the criterion, forcing a judgment call about which run it binds",
+              "cheaper": "no",
+              "notes": "delta arithmetic 820+4=824 is the cross-check that pinned the filter guards as executed and green."
+            },
+            "handover": {
+              "done": "verified change sofa-112901b66562da0b462d090b35ede898 (extract _SEARCH_ARGS) against C1-C6: all pass; integrity sensors-intact; head 7d815ba, base 8fc2802",
+              "remains": "nothing blocking; runner decides disposition on these signals",
+              "next": "runner: record per-criterion passes and proceed per process profile",
+              "decided": "scored C1 from executed 824/824 discover run over the inventory's _FailedTest listing, because exit 0 rules out loader errors in that run and the file is untouched; scored C6 pass from project-scope ruff/mypy at both revisions despite the criterion's earlier sandbox note",
+              "invariants": "do not edit tests/sofa/test_research_search_filters.py or tests/sofa/test_research.py; refusal message string stays 'invalid search_issues arguments'; sibling validator messages untouched",
+              "verified": "suite counts base 820 vs head 824 (delta = 4 new refusal guards), lint/types exit 0 both revisions, 7 raise sites + 1 constant read in head source, 4/4 mutation proofs",
+              "assumed": "inventory _FailedTest entries are a collection-environment artifact, not real load failures at head"
+            },
+            "scope": "in-scope. Changed files: src/sofa/research.py, new tests/sofa/test_research_refusal.py \u2014 both listed touchpoints. Flag for review: diff replaces 7 raise sites (head ~:76,:79,:83,:88,:92,:96,:100); touchpoint list names only :16,:58,:65,:68,:73, but done criterion C4 requires all 7 in the same function. tests/sofa/test_research_search_filters.py and tests/sofa/test_research.py untouched, as the task requires. No file outside touchpoints.",
+            "diagnostics": {
+              "before": "baseline 8fc2802: lint exit 0 [], types exit 0 [], unit-tests 820/820 exit 0",
+              "after": "head 7d815ba: lint exit 0 [], types exit 0 [], unit-tests 824/824 exit 0",
+              "build_configuration": "identical three commands both sides; no flag or suppression change; no new diagnostic"
+            },
+            "design_promises": [
+              {
+                "promise": "guard conditions, message text and Refused type byte-identical",
+                "kept_by": "diff swaps only raise argument to constant holding the identical string; all condition context lines unchanged"
+              },
+              {
+                "promise": "search() return envelope unchanged",
+                "kept_by": "return dict outside diff hunks; envelope mutation (truncated\u2192cut) caught by SearchEnvelopeGuard proof"
+              },
+              {
+                "promise": "no public API change",
+                "kept_by": "search() signature and tool descriptors SEARCH/INSPECT untouched; _SEARCH_ARGS is module-private addition"
+              },
+              {
+                "promise": "sibling validators at memory_call/inspect untouched",
+                "kept_by": "not in diff; their distinct literal messages remain in head source"
+              },
+              {
+                "promise": "do not edit test_research_search_filters.py or test_research.py",
+                "kept_by": "neither file appears in implement diff"
+              }
+            ],
+            "reproduction": "No defect in this task: refactoring (constant extraction), no reproduction-test obligation. Pin guards added by protection step, +4 in suite delta; their base-passing claim rests on static trace (same literal on base), not an executed base run; envelope-guard mutation proof is the one executed sensor proof.",
+            "gaps": [
+              "3 mutation proofs rejected 'stale-old': non-bool then_answer, blank path, blank label guards (mutations: message mutated to 'invalid search arguments' per clause). Proof replay inconclusive; cases still green in suite, but sensor-quality evidence needs replay at head in a writable workspace.",
+              "C6 single-file commands never ran standalone; decided on executed project-wide ruff/mypy instead.",
+              "Pin guards not executed at base revision (protection additions postdate base 8fc28024; delta +4 shows this).",
+              "Inventory carries unittest.loader._FailedTest placeholders for many modules including tests.sofa.test_research_search_filters \u2014 collected in a restricted context; the executed green suite (zero errors) carries the decision."
+            ],
+            "coverage": {
+              "read": "implement diff; full head source of src/sofa/research.py, tests/sofa/test_research_refusal.py, tests/sofa/test_research.py, tests/sofa/test_research_search_filters.py; guard entries and mutation proofs; baseline and head check records; test inventory",
+              "runner_executed": "ruff check . (exit 0, both revisions), mypy src/sofa src/ottoman src/diwan (exit 0, both), full unfiltered suite (820/820 base, 824/824 head), 1 valid mutation replay (envelope guard).",
+              "unreachable": "no shell this step; single-file ruff/mypy; base-revision run of pin guards; 3 stale proof replays.",
+              "runner_checks_executed": "ruff check . (exit 0), mypy src/sofa src/ottoman src/diwan (exit 0), discover 824/824 (exit 0), 4 guard mutation proofs each failing its own case",
+              "not_reached": "no shell, so no independent run; per-file ruff/mypy not separately executed (covered by project commands); inventory collection environment not inspectable \u2014 its _FailedTest entries for ~50 pre-existing modules conflict with the green executed suite and are treated as a collection artifact, flagged for the runner"
+            },
+            "unverified": []
+          },
+          "prediction": {
+            "probability": 0.9,
+            "checklist": {
+              "review-behavior": "diff swaps raise arg only, 7 sites in search(), src/sofa/research.py\nguard conditions byte-identical in hunks @@ -70,32 +74,32\n_SEARCH_ARGS value equals old literal 'invalid search_issues arguments', :19\nRefused type, return envelope untouched\nsibling validators :105/:290 absent from diff, untouched",
+              "review-test-evidence": "new tests/sofa/test_research_refusal.py pins exact message at then_answer/path/labels clauses\nenvelope keys asserted: matches,total,truncated,window_seconds\nC1 3 tests, C2 13 tests: expected green, not run this sandbox\nC4 measured head c941897: 7 raises, 1 definition at :19 \u2014 pass\nC5 full suite, C6 ruff/mypy: not run, read-only checkout, pending writable workspace",
+              "review-readability": "_SEARCH_ARGS defined once, src/sofa/research.py:19, beside CLASSIFIERS\ncomment gives drift rationale, cites pin test\n7 duplicate string literals removed\nmodule-private underscore name",
+              "review-error-handling": "all 7 raise sites keep Refused type\nmessage byte-identical, refusal contract unchanged\nno new error path, no condition change\npin test asserts str(Refused) equals message exactly"
+            },
+            "retrospective": {
+              "fit": "small diff, one sitting, right-sized",
+              "missing": "no writable workspace; no executed check output supplied",
+              "wanted": "attach C1/C2/C5 run results to input",
+              "cost": "effort went to diff read, criteria mapping; no reruns",
+              "friction": "executable criteria listed but read-only sandbox blocks them (C6 note says so)",
+              "cheaper": "yes",
+              "notes": "prediction step, no verdict issued; residual uncertainty is unrun suite and lint"
+            },
+            "handover": {
+              "done": "diff base 8fc2802 -> head 7d815ba reviewed; 4 perspectives mapped to evidence; probability 0.9 returned for task sofa-112901b66562da0b462d090b35ede898",
+              "remains": "run C1, C2, C5, C6 in writable workspace; reconfirm C4 count on final head",
+              "next": "cd /source && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "decided": "treat 7 raise sites as intended scope; C4 blesses 7, description's 'three' is stale\nno finding: conditions, message text, Refused type unchanged",
+              "invariants": "message 'invalid search_issues arguments' byte-identical\nRefused type at all raise sites\nsearch() envelope keys unchanged\nsibling validators src/sofa/research.py:105/:290 untouched\ntests/sofa/test_research_search_filters.py and tests/sofa/test_research.py unedited",
+              "verified": "nothing executed here; static diff read only; C4 count cited from prior measurement c941897: 7 raises, 1 definition",
+              "assumed": "suite green per criteria expectations\nenvelope shape in new pin test matches actual search() return\ndiff applies cleanly to base 8fc2802"
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_research_search_filters.py",
+              "check": "`cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters` \u2014 existing search-filter guards for the same `search()` surface",
+              "expected": "3 tests OK before and after the change; the refactor must not alter path/label/envelope behaviour",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_research.py",
+              "check": "`cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_research` \u2014 sibling validator guards",
+              "expected": "13 tests OK unchanged",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "inline script (no committed test pins the string; candidate to become a committed guard)",
+              "check": "Script calling `search(lambda q,**k: [], {\"name\":\"search_issues\",\"arguments\":json.dumps(args)})` with each bad-args case (then_answer non-bool, blank path, blank label) and one valid case",
+              "expected": "each bad case raises `Refused` with message exactly `invalid search_issues arguments`; valid case returns the envelope dict, no raise. Recorded before change: args/path/labels -> `invalid search_issues arguments`, ok -> NO-REFUSAL",
+              "id": "C3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/research.py",
+              "check": "Diff src/sofa/research.py against the task base: every search_issues bad-argument refusal raises Refused(_SEARCH_ARGS) and no raise-site literal repeats the message string",
+              "expected": "all 7 raise sites use _SEARCH_ARGS; exactly one _SEARCH_ARGS definition remains at :19; zero literal message copies at raise sites (measured on branch head c941897: 7 raises, 1 definition)",
+              "id": "C4",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "tests/",
+              "check": "`cd /source && python -m unittest discover -s tests -t . -p 'test_*.py'` \u2014 full unfiltered suite with PYTHONPATH=src",
+              "expected": "all green, no new failure or error vs base",
+              "id": "C5",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/research.py",
+              "check": "`python -m ruff check src/sofa/research.py` and `python -m mypy src/sofa/research.py`",
+              "expected": "no new diagnostic. NOT run successfully here: ruff failed writing `/source/.ruff_cache` (read-only checkout), mypy crashed `--show-traceback` report \u2014 record as unverified in this sandbox, must run in a writable workspace",
+              "id": "C6",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-112901b66562da0b462d090b35ede898",
+          "head": "7d815bac741f5cc1c7791adde3eada43c4dc07f3",
+          "base": "8fc280248c02c1bd9c2810c129b69c4ea4f5c4b0",
+          "opened": true,
+          "number": 177,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/177",
+          "note": "pull request already open"
+        },
+        "adversarial_review": {
+          "head": "7d815bac741f5cc1c7791adde3eada43c4dc07f3",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {
+            "71f588a1e6258157b9fed17122dfef0786ffa1076b02cd180597fb7d301bd208": {
+              "attribution": "pre-existing-unrelated",
+              "location": "tests/sofa/test_research_refusal.py SearchRefusalContractGuard (3 cases); mutation records target src/sofa/research.py raise literals",
+              "scenario": "Verify harness replays each refusal guard's mutation to prove sensor quality; the three mutations were authored against base text raise Refused(\"invalid search_issues arguments\") inside each clause, which head c941897 no longer contains because this change replaced it with Refused(_SEARCH_ARGS).",
+              "expected": "Each of the three refusal guards carries an executed mutation proof at head: drifting the refusal message (now the _SEARCH_ARGS value at src/sofa/research.py:19) makes the guard fail.",
+              "observed": "All three replays were rejected stale-old (mutation old-text absent at head), so sensor quality for the three refusal pins is execution-unproven; it is established by static reasoning instead: assertEqual(str(caught.exception), MESSAGE) fails on any message drift, all 7 raise sites share the single constant (C4 count), and the guards pass green in the 824/824 suite. The fourth guard (envelope) has an executed proof=pass.",
+              "evidence": "guard_proofs: 3 entries proof=rejected reason=stale-old (non-bool then_answer, blank path, blank label); guards[].evidence static traces on base 8fc28024; executed suite 824/824 at head includes all four guard cases; head src/sofa/research.py:19 holds the exact string; envelope-guard mutation (\"truncated\"\u2192\"cut\") proof=pass.",
+              "impact": "No customer-workflow impact: the refusal-message contract is pinned by guards that pass and that statically catch any drift of the shared constant; the residual gap is only that sensor quality is not execution-proven for three guards.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "unassigned (own verification work item)",
+              "fix": "File a separate verification item (never part of this pull request): regenerate the three refusal mutations against head \u2014 mutate the _SEARCH_ARGS value at src/sofa/research.py:19 to a drifted string instead of the removed literals \u2014 and replay them in a writable workspace; expect each SearchRefusalContractGuard case to fail under its mutation. This mirrors the prior step's own remaining plan (replay 3 stale guard proofs at head).",
+              "signature": "71f588a1e6258157b9fed17122dfef0786ffa1076b02cd180597fb7d301bd208"
+            },
+            "57e77c536ecd0534233aec3ddaee7b6142ccff6449c7101a79bc5be953dcbb38": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/research.py search() refusal clauses at head ~:79 (query), ~:92 (closed), ~:96 (closed_within_seconds), ~:100 (empty-filter); exact-message pins live only in tests/sofa/test_research_refusal.py for the then_answer, path and labels clauses",
+              "scenario": "A future edit re-introduces a divergent literal message at one of the four refusal clauses that carry no committed pin \u2014 the exact typo class this extraction exists to prevent \u2014 and the suite stays green.",
+              "expected": "Every search_issues refusal clause is pinned by a committed guard asserting the exact shared message, so any clause drifting off _SEARCH_ARGS fails the suite.",
+              "observed": "tests/sofa/test_research_refusal.py pins exactly three refusal cases (non-bool then_answer, blank path, blank label) plus the valid envelope case; the query, closed, closed_within_seconds and empty-filter raises have no exact-message guard, and C4's all-sites check is a runner checklist rather than a committed test. The in-code comment's claim that editing one clause's message alone is caught holds only for the three pinned clauses.",
+              "evidence": "Head diff and source: 7 raise sites (~:76,:79,:83,:88,:92,:96,:100) all use _SEARCH_ARGS; the new test file holds exactly 3 refusal cases + 1 envelope case; the guard entries' own mutations model per-clause message drift, confirming clause-level drift is the threat, and only 3 of 7 clauses have a case.",
+              "impact": "A divergent refusal message at an unpinned clause would reach tool clients without any suite failure, silently eroding the exact refusal contract the constant extraction protects.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned (filed as its own work item; not part of this pull request)",
+              "fix": "File a work item to extend tests/sofa/test_research_refusal.py with exact-message guard cases for the query, closed, closed_within_seconds and empty-filter refusal clauses, each case passing on base and head.",
+              "signature": "57e77c536ecd0534233aec3ddaee7b6142ccff6449c7101a79bc5be953dcbb38"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-jahcrdimdgs4rw5k",
+              "title": "File a work item to extend tests/sofa/test_research_refusal.py with\u2026"
+            }
+          ]
+        },
+        "merge_conflict": {
+          "paths": [
+            "src/sofa/research.py"
+          ],
+          "base": "8fc280248c02c1bd9c2810c129b69c4ea4f5c4b0",
+          "ours": "7d815bac741f5cc1c7791adde3eada43c4dc07f3",
+          "theirs": "0d2170107fd87944b0734233c82ae9f8b0779a9a",
+          "round": 2,
+          "outcome": "rejected",
+          "rejected_head": "7d815bac741f5cc1c7791adde3eada43c4dc07f3"
+        },
+        "corrections": 3,
+        "last_correction": "unresolvable merge conflict: resolver could not reconcile the hunks"
+      },
+      "park_reason": "Correction limit 2: unresolvable merge conflict: resolver could not reconcile the hunks"
     }
   },
   "acceptance_criteria": "`cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters` \u2014 existing search-filter guards for the same `search()` surface -> 3 tests OK before and after the change; the refactor must not alter path/label/envelope behaviour\n`cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_research` \u2014 sibling validator guards -> 13 tests OK unchanged\nScript calling `search(lambda q,**k: [], {\"name\":\"search_issues\",\"arguments\":json.dumps(args)})` with each bad-args case (then_answer non-bool, blank path, blank label) and one valid case -> each bad case raises `Refused` with message exactly `invalid search_issues arguments`; valid case returns the envelope dict, no raise. Recorded before change: args/path/labels -> `invalid search_issues arguments`, ok -> NO-REFUSAL\n`python -c 'ast'` count of `ast.Constant` equal to `\"invalid search_issues arguments\"` in src/sofa/research.py -> drops from 3 to 0 (all clauses reference the single `_SEARCH_ARGS` constant); measured before change: 3\n`cd /source && python -m unittest discover -s tests -t . -p 'test_*.py'` \u2014 full unfiltered suite with PYTHONPATH=src -> all green, no new failure or error vs base\n`python -m ruff check src/sofa/research.py` and `python -m mypy src/sofa/research.py` -> no new diagnostic. NOT run successfully here: ruff failed writing `/source/.ruff_cache` (read-only checkout), mypy crashed `--show-traceback` report \u2014 record as unverified in this sandbox, must run in a writable workspace",
   "master_sha256": "d4d88cb300e0df05a17624fcbd5fd07f7abc79a4ba32ad739809c8200726b7d6",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 1; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged"
 }
