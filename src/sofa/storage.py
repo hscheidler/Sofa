@@ -150,6 +150,14 @@ class Store:
         return result
 
     def close(self, item, reason=None):
+        # Unwind a waiting decision first, so a closed waiter never leaves its native gate open. The unwind does
+        # not take the writer flock -- flock is not re-entrant, and this method is reached from inside
+        # `writer(store)` (planning closes a task there) as well as from callers holding nothing (promote,
+        # delivery, alarm, recovery) -- so the caller's lock state does not matter here. It serializes decision
+        # record writes on `.sofa/decisions.lock` instead, the lock `decide`/`tick` take, so a concurrent decision
+        # is never overwritten by a close.
+        from .decisions import supersede_decision
+        supersede_decision(self, item, reason=reason)
         return _shape(self.tracker.close(item, reason))
 
     def append_notes(self, item, text):
