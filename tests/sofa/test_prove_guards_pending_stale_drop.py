@@ -2,9 +2,10 @@
 
 A guard that was red before implementation declares its mutation against code the implement step
 rewrites, so a mutation that no longer applies is expected: the feature passing the case proves it,
-and the fail record is dropped. That drop must stay deliberate and scoped - only a PENDING case, and
-only a fail whose detail says the mutation did not apply - otherwise a real failed proof disappears
-silently from the reviewer's evidence.
+and the fail record leaves the proofs. That drop must stay deliberate and scoped - only a PENDING
+case, and only a fail whose detail says the mutation did not apply - otherwise a real failed proof
+is mishandled. It is also never silent: the record reaches the caller's rejected list tagged
+did-not-apply, and the production two-arg call keeps it in the returned proofs relabelled rejected.
 """
 import unittest
 
@@ -30,9 +31,10 @@ def unit_config():
 
 class PendingStaleDropTests(unittest.TestCase):
     def test_pending_case_with_a_stale_mutation_is_attempted_once_and_dropped(self):
-        # C4. A pending case whose mutation no longer applies is attempted exactly once, and its
-        # fail record is dropped: the feature passing the red-until-implement case proves it, so a
-        # misleading 'fail' must not stay in the recorded proofs (src/sofa/implement.py:703-708).
+        # C4. A pending case whose mutation no longer applies is attempted exactly once, and its fail
+        # record leaves the recorded proofs: the feature passing the red-until-implement case proves it,
+        # so a misleading 'fail' must not stay in the reviewer's evidence (src/sofa/implement.py:703-708).
+        # The drop is never silent: the record reaches the caller's rejected list tagged did-not-apply.
         w = worker()
         w.p = unit_config()
         called = []
@@ -43,8 +45,16 @@ class PendingStaleDropTests(unittest.TestCase):
         w.prove_guard = fake
         m = {"impl": {"guards": [{"case": "tests.t.Guard.test_pending"}],
                       "pending_guard_cases": ["test_pending"]}}
-        self.assertEqual(w.prove_guards(".", m), [])
+        rejected = []
+        self.assertEqual(w.prove_guards(".", m, rejected), [])
         self.assertEqual(called, ["tests.t.Guard.test_pending"])
+        self.assertEqual([(r["case"], r["proof"], r["reason"]) for r in rejected],
+                         [("tests.t.Guard.test_pending", "rejected", "did-not-apply")])
+        # Production path: advance() calls prove_guards(tree, m) with no list, so the same record must
+        # stay visible there instead of vanishing - relabelled rejected, never left as a bare 'fail'.
+        kept = w.prove_guards(".", m)
+        self.assertEqual([(p["case"], p["proof"], p["reason"]) for p in kept],
+                         [("tests.t.Guard.test_pending", "rejected", "did-not-apply")])
 
     def test_the_same_fail_record_is_kept_for_a_non_pending_case(self):
         # C5. The predicate is case-scoped to pending (src/sofa/implement.py:703-707): an identical
