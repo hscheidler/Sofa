@@ -8,7 +8,10 @@ probe-timeout change and belong to the protected set: they encode the
 documented contract, not the current output.
 """
 
+import contextlib
+import importlib.util
 import inspect
+import io
 import re
 import subprocess
 import tempfile
@@ -16,7 +19,25 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from install.install import install_gateway
+
+def _load_install_module():
+    """Load src/install/install.py by path, so this guard ignores sys.path precedence.
+
+    Under discovery a top-level module named ``install`` can shadow the src/install
+    package, so the guard must not depend on package resolution to reach the code
+    under test.
+    """
+    path = Path(__file__).resolve().parents[2] / "src" / "install" / "install.py"
+    spec = importlib.util.spec_from_file_location(
+        "_sofa_install_under_test", path)
+    if spec is None or spec.loader is None:
+        raise AssertionError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+install_gateway = _load_install_module().install_gateway
 
 
 def _gateway_source():
@@ -96,14 +117,38 @@ class PipRepairCallGuard(unittest.TestCase):
 class ProbeSuccessPathGuard(unittest.TestCase):
     """C7: the success path is unchanged: returncode 0 -> return target, pip not run."""
 
+    def _prefix_with_probe_target(self):
+        root = Path(tempfile.mkdtemp())
+        python = root / "lib" / "sofa" / "venvs" / "gateway" / "bin" / "python"
+        python.parent.mkdir(parents=True)
+        python.write_text("")
+        return root
+
     def test_probe_success_path_returns_target_without_pip(self):
         prefix = self._prefix_with_probe_target()
         target = prefix / "lib" / "sofa" / "venvs" / "gateway"
         probe = mock.Mock(returncode=0)
+        stderr = io.StringIO()
         with mock.patch.object(subprocess, "run", return_value=probe) as run:
-            result = install_gateway(prefix)
+            with contextlib.redirect_stderr(stderr):
+                result = install_gateway(prefix)
         self.assertEqual(result, target)
-        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_count, 1,
+                         "a present gateway must not run the pip repair")
+        self.assertEqual(run.call_args.kwargs.get("capture_output"), True)
+        self.assertIsNotNone(run.call_args.kwargs.get("timeout"))
+        self.assertIn("gateway present", stderr.getvalue())
+        # A nonzero probe is not success either: the install falls through to the pip
+        # repair instead of returning early, so this guard pins both halves.
+        repair_prefix = self._prefix_with_probe_target()
+        repair_target = repair_prefix / "lib" / "sofa" / "venvs" / "gateway"
+        absent = mock.Mock(returncode=1)
+        with mock.patch.object(subprocess, "run", return_value=absent) as run:
+            repaired = install_gateway(repair_prefix)
+        self.assertEqual(repaired, repair_target)
+        self.assertEqual(run.call_count, 2,
+                         "a nonzero probe must fall through to the pip repair")
+        self.assertIn("pip", run.call_args_list[1].args[0])
 
 
 if __name__ == "__main__":

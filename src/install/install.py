@@ -141,8 +141,15 @@ def install_gateway(prefix):
             return None
     # Bare `litellm` lacks the proxy extras (websockets, prisma, ...) the server needs. Importing
     # the server module is the definitive check, so an existing partial venv is repaired.
-    if subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
-                      capture_output=True).returncode == 0:
+    # The probe imports a large module tree, so it needs a timeout; a failed probe must not abort
+    # the install, so the failure falls through to the pip repair below.
+    try:
+        present = subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
+                                 capture_output=True, timeout=60).returncode == 0
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        _log(f"gateway probe failed ({exc}); repairing")
+        present = False
+    if present:
         _log(f"gateway present: {binary}")
         return target
     _log(f"installing the LiteLLM gateway (needs network): {target}")
