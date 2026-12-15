@@ -165,16 +165,17 @@ class PlanningCase(unittest.TestCase):
                             decide(store, high, gate["id"], "approved", "operator", "Approved fixture rollback")
                         self.assertIn(high, offers(store)["tasks"])
                         self.assertEqual(len(store.issue(high)["metadata"]["sofa"]["decisions"]), 1)
-                        feature_verdict = intake(145 - 134, "enhancement")
+                        feature_verdict = intake(11, "enhancement")
                         high2, = finish(feature_verdict, "internal-enhancements", "enhancement", high=True,
                                         obs={"revision": REVISION, "check": "generator --duration 60",
                                              "observed": "exit 2: unrecognized arguments; TODO requests timed tpmC"})
                         gate2 = store.issue(high2)["metadata"]["sofa"]["decision"]
+                        decide(store, high2, gate2["id"], "approved", "operator", "Approved fixture rollback")
                         bundle_design = bundles["internal-enhancements"]["design"]
-                        model.output = {**answer(), "design": "Preserve the pinned contract",
-                                        "design_verdict": "not-intended-design"}
                         opts = dict(output_cap=1024, checkout=CHECKOUT, state=state, transport=model.transport,
                                     observations={})
+                        model.output = {**answer(), "design": "Preserve the pinned contract",
+                                        "design_verdict": "not-intended-design"}
                         rid2 = dispatch(ledger, store, model, model, bundle_design,
                                         routes=bundle_design["routes"][:1], **opts)
                         publish(ledger, store, model, rid2)
@@ -182,10 +183,26 @@ class PlanningCase(unittest.TestCase):
                         self.assertEqual(m2["next_step"], "human-gate")
                         self.assertIn("sofa:waiting", store.issue(feature_verdict)["labels"])
                         self.assertNotIn("sofa:q-failed-work", store.issue(feature_verdict)["labels"])
-                        decide(store, feature_verdict, gate2["id"], "approved", "operator", "Ship as designed")
+                        decide(store, feature_verdict, m2["decision"]["id"], "approved", "operator", "Ship as designed")
                         self.assertEqual(store.issue(feature_verdict)["metadata"]["sofa"]["next_step"], "design")
                         self.assertEqual(store.issue(feature_verdict)["metadata"]["sofa"]["operator_answer"],
                                          "Ship as designed")
+                        model.output = {**answer(), "design": "Preserve the pinned contract",
+                                        "design_verdict": "different-not-intended-design"}
+                        rid3 = dispatch(ledger, store, model, model, bundle_design,
+                                        routes=bundle_design["routes"][:1], **opts)
+                        publish(ledger, store, model, rid3)
+                        m3 = store.issue(feature_verdict)["metadata"]["sofa"]
+                        self.assertEqual(m3["next_step"], "human-gate")
+                        decide(store, feature_verdict, m3["decision"]["id"], "denied", "operator",
+                               "Revise the design")
+                        m4 = store.issue(feature_verdict)["metadata"]["sofa"]
+                        # The shared decide contract records a deny on one of two paths: the answer (as the
+                        # classifier gate does) or the park reason (as the refactoring deny case above does).
+                        # Assert the operator's word survives on either path and the item is not stranded
+                        # closed, so this block cannot green a deny that silently dropped it.
+                        self.assertIn("Revise the design", (m4.get("operator_answer"), m4.get("park_reason")))
+                        self.assertNotEqual(store.issue(feature_verdict)["status"], "closed")
                         ref = intake(86, "refactoring")
                         denied, = finish(ref, "refactoring", "refactoring", high=True)
                         g = store.issue(denied)["metadata"]["sofa"]["decision"]["id"]

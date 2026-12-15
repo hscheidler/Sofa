@@ -502,6 +502,12 @@ def restates(text, recorded, threshold=0.6):
     return any(_similar(text, r) >= threshold for r in recorded)
 
 
+def approved_questions(m):
+    """The questions the operator already approved, for the repeated-question guard."""
+    return [d.get("question") for d in m.get("decisions", [])
+            if d.get("state") == "approved" and d.get("question")]
+
+
 def already_filed(store, title, description, *, location=None, threshold=0.6):
     """The open intake item that already records this problem, or None, so a new filing can be skipped or merged
     into it instead of creating a second item.
@@ -762,8 +768,7 @@ def project(store, iid, run, actor, trace, pin, out):
                     m["classification_observation"] = out["observation"]
                 if not plannable(a):
                     question = a.get("question") or "Supply the missing classification evidence: " + a["basis"]
-                    answered = [d.get("question") for d in m.get("decisions", [])
-                                if d.get("state") == "approved" and d.get("question")]
+                    answered = approved_questions(m)
                     if answered and restates(question, answered):
                         # The operator already answered this; re-asking it means the answer was not applied, not
                         # that a new ambiguity exists. Never repeat a question: fail visibly for the operator.
@@ -779,6 +784,29 @@ def project(store, iid, run, actor, trace, pin, out):
                     question = out["reason"]
             elif step == "design":
                 m["design"] = out["design"]
+                raw_verdict = out.get("design_verdict")
+                # The model can return a verdict with whitespace; the gate question and the park reason are
+                # one line each, so normalize it like the title before either is built.
+                verdict = " ".join(str(raw_verdict).split()) if raw_verdict else ""
+                if verdict and m.get("work_class") == "enhancement":
+                    # A tracker title can carry a newline the reporter typed; the gate question is one
+                    # sentence, so collapse its whitespace or the rendered question breaks mid-title.
+                    named = " ".join(str(item.get("title") or "").split())
+                    # Parenthesized on purpose: an untitled item contributes no prefix at all, so the
+                    # question reads "Design for <id>: ..." and never starts with a stray space.
+                    prefix = (" " + named) if named else ""
+                    question = (f"Design for {item['id']}{prefix}: the design answer "
+                                f"returned {verdict}. Approve to continue with this design, or deny to have "
+                                f"it revised.")
+                    answered = approved_questions(m)
+                    if answered and restates(question, answered):
+                        # The operator already overruled this verdict; asking again means the answer was not
+                        # applied, not that a new decision exists. Fail visibly instead of opening another gate.
+                        park = "design repeated an answered question without applying the answer: " + question
+                        question = None
+                    # The ask below is shared with every step; name the resume target here so the block
+                    # states the full gate contract instead of relying on the ambient initial value.
+                    resume = "design"
             elif step == "plan-tasks":
                 m["plan"] = out["tasks"]
                 m["planned_tasks"] = [child_task(store, item, run, pin, t, criteria(m["done_criteria"]),

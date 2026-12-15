@@ -189,7 +189,7 @@ class PlanningRules(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
     def test_design_verdict_on_enhancement_opens_one_gate_and_routes_to_the_human_gate(self):
-        # A2/A3: an enhancement whose design answer carries the not-intended-design verdict asks the operator
+        # A2: an enhancement whose design answer carries the not-intended-design verdict asks the operator
         # through one open decision and waits at the human gate; the design text itself is still recorded.
         from sofa import planning
         with tempfile.TemporaryDirectory() as tmp:
@@ -220,6 +220,78 @@ class PlanningRules(unittest.TestCase):
             update = store.update.call_args
             self.assertIn("sofa:waiting", update.kwargs["add"])
             self.assertNotIn("sofa:q-failed-work", update.kwargs["add"])
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_the_design_verdict_question_is_one_line_with_no_stray_space(self):
+        # An untitled item contributes no title prefix, so the question must read "Design for <id>: ..." with
+        # no stray space; and the verdict is collapsed like the title, so an answer carrying whitespace
+        # cannot break the one-line gate question. Both are properties of the question the projection asks.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [], "title": "",
+                    "description": "d",
+                    "metadata": {"sofa": {"next_step": "design", "work_class": "enhancement"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            pin = {"step": "design", "queue": "internal-enhancements", "next": "define-done",
+                   "process": "enhancement", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            with patch("sofa.decisions.open_decision") as open_gate:
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                                 {"design": "Serve the read paths",
+                                  "design_verdict": "not-intended-\n  design"})
+            question = open_gate.call_args.args[3]
+            self.assertTrue(question.startswith("Design for sofa-x: the design answer returned "), question)
+            self.assertNotIn("\n", question)
+            self.assertIn("returned not-intended- design.", question)
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_the_design_verdict_gate_opens_once_with_a_design_resume(self):
+        # A3 (gate half): the gate carries resume="design", so an approval resumes the design step, and the
+        # gate is opened once. The answering half runs in the sandbox conformance case, against a real store.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            # The double carries the fields a real tracker record has (type, priority, labels), so the
+            # projection reads the same shape it reads in production.
+            item = {"id": "sofa-x", "type": "issue", "status": "in_progress", "assignee": "sofa",
+                    "priority": 2, "labels": ["sofa:waiting"], "title": "t", "description": "d",
+                    "metadata": {"sofa": {"next_step": "design", "work_class": "enhancement"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            store.history.return_value = []
+            store.list.return_value = []
+            store.links.return_value = []
+            pin = {"step": "design", "queue": "internal-enhancements", "next": "define-done",
+                   "process": "enhancement", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            asked = []
+
+            def ask(store_, item_, run, question, policy, queue, resume):
+                # Mirror the persisted gate shape (type, title, unanswered answer) so the assertions below read
+                # the fields a real gate carries, not only the ones the projection sets.
+                gate = {"id": "gate-1", "type": "decision", "title": question, "question": question,
+                        "state": "open", "answer": None, "resume": resume, "queue": queue, "run": run,
+                        "owner": "operator", "policy": policy,
+                        "deadline": "2099-01-01T00:00:00+00:00"}
+                item_["metadata"]["sofa"]["decision"] = gate
+                asked.append(gate)
+                return gate
+
+            with patch("sofa.decisions.open_decision", side_effect=ask):
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                                 {"design": "Serve the read paths", "design_verdict": "not-intended-design"})
+            self.assertEqual(len(asked), 1)                  # the gate is asked once, not twice
+            self.assertEqual(asked[0]["resume"], "design")   # an approval resumes the design step
+            self.assertEqual(asked[0]["state"], "open")
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "human-gate")
+            self.assertNotIn("decisions", m)                 # nothing answered yet: the open gate is the record
+            self.assertEqual(m["decision"]["id"], "gate-1")  # one resumable gate, keyed for decide
+            # A3's answering half is the sandbox conformance case (tests/sofa/planning_conformance.py:175+),
+            # which runs decide against a real store. decide resolves the gate as a native tracker record, so
+            # a Mock store refused it ("missing native manual gate"); asserting that here tested the double.
 
     @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
     def test_a_repeated_design_verdict_after_overrule_parks(self):
@@ -283,6 +355,32 @@ class PlanningRules(unittest.TestCase):
         self.assertIn(
             'self.assertEqual(store.issue(denied)["metadata"]["sofa"]["park_reason"], "Restore not rehearsed")',
             source)
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_the_design_verdict_block_and_sandbox_case_stay_pinned(self):
+        # The sandbox conformance block runs only under m13_sandbox; these source pins fail in the executed
+        # suite when its discriminator or the projection's park/question text drifts.
+        here = Path(__file__).resolve()
+        conformance = (here.parent / "planning_conformance.py").read_text(encoding="utf-8")
+        planning_source = (here.parents[2] / "src/sofa/planning.py").read_text(encoding="utf-8")
+        self.assertIn(
+            'park = "design repeated an answered question without applying the answer: " + question',
+            planning_source)
+        self.assertIn(
+            'f"returned {verdict}. Approve to continue with this design, or deny to have "',
+            planning_source)
+        self.assertIn(
+            'self.assertNotIn("sofa:q-failed-work", store.issue(feature_verdict)["labels"])',
+            conformance)
+        # The unexecuted block's gate order and deny handling are the parts a later sandbox red would have to
+        # localize; pin them here so a drift fails this executed case first.
+        self.assertIn(
+            'decide(store, high2, gate2["id"], "approved", "operator", "Approved fixture rollback")',
+            conformance)
+        self.assertIn(
+            'self.assertIn("Revise the design", (m4.get("operator_answer"), m4.get("park_reason")))',
+            conformance)
+        self.assertIn('prefix = (" " + named) if named else ""', planning_source)
 
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates
