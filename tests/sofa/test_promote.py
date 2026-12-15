@@ -386,9 +386,9 @@ class AddressedFindingTests(unittest.TestCase):
         self.assertIsNone(reason)
 
 
-# The exact key set a merge_conflict record must carry through every hand-off. c1: the fresh
-# record writer (src/sofa/promote.py, merge()'s first-conflict branch) must write exactly these
-# keys; a key it drops, renames or adds breaks every consumer - the resolver turn, the round cap
+# c1 guard constant: the exact key set a merge_conflict record must carry through every hand-off.
+# The fresh record writer (src/sofa/promote.py, merge()'s first-conflict branch) must write exactly
+# these keys; a key it drops, renames or adds breaks every consumer - the resolver turn, the round cap
 # and a resumed run all read named keys. The park spread (src/sofa/promote.py merge, the
 # CONFLICT_ROUNDS cap at :414) rewrites it, and the resolver turn (resolve_conflict, context
 # built at :466-473) reads it into the turn context. A key dropped or added at either side is the
