@@ -728,9 +728,12 @@ def project(store, iid, run, actor, trace, pin, out):
                     if q is None:
                         # The classifier returned a class the profile no longer routes (e.g. after an intake
                         # edit): close with the reason instead of crashing the projection and orphaning the item.
-                        q, reason = "closed-with-reason", f"classifier returned unrouted work class {m['work_class']!r}"
+                        q, reason = ("closed-with-reason", "Other work class: classifier returned unrouted "
+                                     f"work class {m['work_class']!r}")
                     elif q.startswith("closed-"):
-                        reason = out["evidence"]
+                        # `out["evidence"]` explains why the item is not a duplicate. The reason the item left the
+                        # backlog is its classification (e.g. work_class=other), not the dedupe search log.
+                        reason = "Other work class: " + (m.get("evidence") or out["evidence"])
                     elif q in policy["entry_steps"]:
                         nxt = policy["entry_steps"][q]
                     else:

@@ -132,7 +132,11 @@ def steps(repo, cfg, template):
             desc = dict(type="task", timeout_seconds=timeout, queue=proc["in"], cursor=step,
                         process="validate-and-merge", stamp=stamp, delivery=True)
             if step in VALIDATE_MODEL:
-                desc["model"] = op.get("verifier_model") or op["model"]
+                # Only adversarial-review is a verifier turn; merge-conflict edits the branch and runs on
+                # the implementer model, matching Worker.route's VERIFY set. The controller uses this field
+                # to label the active step and to defer the model that actually timed out.
+                desc["model"] = ((op.get("verifier_model") or op["model"])
+                                 if step == "adversarial-review" else op["model"])
                 desc.update(skills[spec["skill"]])
             result["validate-and-merge." + step] = desc
     if "internal-defect" in template["processes"]:

@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-516055360f372e6333ec22656cc33775",
-  "rev": 15,
+  "rev": 25,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "cec9dc93770ca48a0fda4918",
+    "expires": 1797304746.8960466
+  },
   "priority": 4,
   "labels": [
     "sofa:task-sofa-516055360f372e6333ec22656cc33775",
-    "sofa:q-ready-for-implementation",
     "sofa:retry:implement.protect-tests:1",
-    "sofa:next-implement"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-14T14:10:02Z",
+  "updated": "2026-12-15T02:19:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,7 +84,7 @@
         "src/sofa/implement.py:957",
         "tests/sofa/test_implement.py (extend)"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "c5f4d697d29c41b988426b8cb8af713e",
       "approval_required": true,
       "decision": {
@@ -116,7 +120,7 @@
         "base": "72493183a237c96c33af9bb8222bd977e60a481f",
         "branch": "sofa/task-sofa-516055360f372e6333ec22656cc33775",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-516055360f372e6333ec22656cc33775",
-        "head": "758427a715e3c149a9f57fba13f5413fac5b1c75",
+        "head": "c14bc738655da727862007d5b2df7b2d8253f325",
         "candidate_ids": [
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
           "sofa-109f7ddc9d8534d5a0378fa963c3823d",
@@ -227,29 +231,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_guard_proofs_keyed_by_head (tests.sofa.test_implement.ProveGuardsTests.test_guard_proofs_keyed_by_head)",
-                "AssertionError: Lists differ: ['tes[69 chars]hree', 'tests.t.Guard.test_one', 'tests.t.Guar[35 chars]ree'] != ['tes[69 chars]hree']",
-                "FAIL: test_prove_guards_resumes_after_carried_proof (tests.sofa.test_implement.ProveGuardsTests.test_prove_guards_resumes_after_carried_proof)",
-                "AssertionError: Lists differ: ['tes[63 chars]test_one', 'tests.t.Guard.test_two', 'tests.t.[13 chars]ree'] != ['tes[63 chars]test_two', 'tests.t.Guard.test_three']",
-                "FAILED (failures=2)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 676,
-                "passed": 674,
-                "failed": 2
+                "passed": 676
               },
-              "failures": [
-                "test_guard_proofs_keyed_by_head",
-                "test_prove_guards_resumes_after_carried_proof"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -484,7 +476,288 @@
             },
             "evidence": "Red now: second run at the same head re-proves all three (current prove_guards, implement.py:638-666, reads no head, keeps no carry). Under mutation head is constant, carry never discards, calls stay 3 instead of 6. Runner executes mutation at check-build."
           }
-        ]
+        ],
+        "implement_head": "c14bc738655da727862007d5b2df7b2d8253f325",
+        "guard_proofs": [
+          {
+            "criterion": "c9",
+            "case": "tests.sofa.test_implement.ProveGuardsTests.test_prove_guards_resumes_after_carried_proof",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c10",
+            "case": "tests.sofa.test_implement.ProveGuardsTests.test_guard_proofs_keyed_by_head",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c9",
+              "verdict": "pass",
+              "evidence": "Task sofa-516055360f372e6333ec22656cc33775. Executed: full unfiltered suite green, 676/676 passed, exit 0 (baseline 674/674; +2 = exactly the two new tests) - includes tests/sofa/test_implement.py::test_prove_guards_resumes_after_carried_proof. Mutation proof pass: runner applied the declared wrong change {\"proofs.append(proof)\" -> \"pass\"} in src/sofa/implement.py in a scratch worktree; the guard's own case failed under it (its name in the failing set), so the test is a real sensor, not vacuous. Code read: prove_guards (src/sofa/implement.py, task cites 638-666; new hunk ~698-728) loads carry only when carry.head == rev-parse HEAD, skips a guard whose case has a carried proof, writes impl['guard_proof_carry'] after each fresh proof, returns the merged ordered list. Test pins the expected: 3 guards, test_one carried on retry, prove_guard called only for in-flight test_two and test_three (calls [one,two]+[two,three]), calls.count(test_two)==2 => loss <= one guard, returned list == all 3 cases in order. Matches expected. Guard proof record explicitly bound to criterion c9. Pending/stale-mutation skip rule unchanged in the same function."
+            },
+            {
+              "id": "c10",
+              "verdict": "pass",
+              "evidence": "Task sofa-516055360f372e6333ec22656cc33775. Executed: same green suite (676/676, exit 0) includes tests/sofa/test_implement.py::test_guard_proofs_keyed_by_head. Mutation proof pass: runner applied the declared wrong change {head = self.git(tree, \"rev-parse\", \"HEAD\") -> head = \"\"}; at the 'moved' head the carry key still matches (\"\"==\"\"), no guard is re-proved, calls stay 3 while the test demands 6 - the case fails, sensor real. Code read: carry discarded whenever the tree HEAD differs, every guard re-proved against the new code. Test pins both sides: same head -> carry reused, zero re-proves (calls stays cases); new head -> all guards re-proved (calls == cases+cases), returned list == cases. Matches expected 'new HEAD discards carried proofs; all guards re-proved'. Guard proof record explicitly bound to criterion c10."
+            }
+          ],
+          "handover": {
+            "done": "Verified task sofa-516055360f372e6333ec22656cc33775. Change = guard-proof carry in prove_guards keyed by tree HEAD (src/sofa/implement.py, hunk ~698-728) + two new sensors in tests/sofa/test_implement.py. c9 pass, c10 pass, both on executed evidence. Full suite 676/676 green, lint and mypy exit 0, zero diagnostics.",
+            "remains": "verify-quality, then review-prepare and adversarial-review on this task. Review must weigh one design-promise gap (see decided).",
+            "next": "Run the verify-quality step for sofa-516055360f372e6333ec22656cc33775.",
+            "decided": "Integrity sensors-intact: base..head test diff purely additive, exactly the two protection-declared guard methods; no existing acceptance test edited or deleted; file is a declared touchpoint (tests/sofa/test_implement.py (extend)). Scope clean: only src/sofa/implement.py and tests/sofa/test_implement.py changed, both declared. Red-before state read from the protection step's recorded evidence ('prove_guards has no carry; retry re-proves' -> red), green after via executed suite; not a defect round, no reproduction scenario supplied. Design promises kept in diff: HEAD keying; merged ordered return; immediate per-proof put; guard_proofs still assigned only from a full pass (assignment ~implement.py:957 absent from diff); stale-mutation skip verbatim. PROMISE GAP to weigh at review: parent operator answer says key carried state by head AND checks/inventory digest; diff keys by head only. Residual: at an unchanged HEAD a carried proof is reused even if a guard's mutation is re-declared or check commands change without a new commit. No supplied criterion binds the digest, so not scored fail; flagged for adversarial review.",
+            "invariants": "Guard cases tests.sofa.test_implement.ProveGuardsTests.test_prove_guards_resumes_after_carried_proof and tests.sofa.test_implement.ProveGuardsTests.test_guard_proofs_keyed_by_head stay registered and green. Mutation preimages (implement.py 'proofs.append(proof)' line; 'head = self.git(...)' line) unchanged so proofs stay reproducible. Touchpoints: src/sofa/implement.py:638-666, src/sofa/implement.py:957, tests/sofa/test_implement.py.",
+            "verified": "Read full diff (2 files) and supplied sources of implement.py and test_implement.py; traced carry logic on green and mutated paths for both tests. Runner executed: ruff exit 0, mypy exit 0, full suite 676/676 exit 0; both mutation proofs executed in scratch worktrees at check-build, each proof=pass. Baseline 674/674, same three commands, zero diagnostics before and after - no new diagnostic, suite unfiltered (counts total==passed, expect full-unfiltered-suite-passed).",
+            "assumed": "Inventory lists tests.sofa.test_implement only as unittest.loader._FailedTest placeholder (import failure in the inventory subprocess); same placeholder pattern on dozens of untouched modules, so read as pre-existing collection-environment artifact, not introduced by this diff - presence of both cases proven by the executed suite and proof runs instead. Could not isolate the protection..implement boundary diff (inputs give base..head only); judged test integrity from the purely additive shape of the test hunk. Did not read files outside the supplied sources; covered by the executed checks."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Two criteria, executed evidence supplied.",
+            "missing": "Implement-commit-only diff (protection..implement boundary) not supplied; inventory import-failure cause unexplained.",
+            "wanted": "Per-commit boundary diff and an inventory collection log, would have cut guessing.",
+            "cost": "Effort went to tracing mutation paths through stubbed prove_guard and carry logic; little re-reading.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "Placeholder-heavy inventory makes rule-5 inventory check degraded; executed suite + mutation proof carry the verdict instead."
+          }
+        },
+        "prediction": {
+          "probability": 0.8,
+          "checklist": {
+            "review-behavior": "carry keyed by HEAD at prove_guards (implement.py:704, diff hunk @@ -698,14 +698,34); same head reuses carried proof per case, new head discards all, guards re-proved (test_implement.py:233-258, criterion c10); carried proof re-appended in current guard order, merged output order kept (test_implement.py:228-230); pending/stale skip rule untouched, stale proofs continue before carry put so never carried (implement.py:719-722); impl[guard_proofs] still assigned from full pass only (implement.py:957); matches spec prove_guards implement.py:638-666",
+            "review-test-evidence": "two new tests map 1:1 to criteria: c9 resume (test_implement.py:208-231: 3 guards, 1 carried, guard 2 re-proved once on retry, calls.count==2), c10 head keying (test_implement.py:233-258: same head no re-prove, new head all re-proved); red-before-change holds by construction: without carry logic resume test re-proves guard 1 (calls mismatch) and keyed test re-proves all on same head (calls double); gaps: git and prove_guard stubbed, real-interruption persistence not exercised, malformed carry/proof entries and duplicate case names untested",
+            "review-readability": "3-line comment states key semantics and reason (implement.py:701-703); carried.setdefault dedups carry entries, list(proofs) snapshots per put; inline comment marks immediate put (implement.py:726); names carry/carried/proofs/case clear; carry write inside loop acceptable for stated goal",
+            "review-error-handling": "interrupt mid-guard: put precedes next prove_guard, loss bounded by in-flight guard, in-memory proven (test_implement.py:214-231); missing/malformed carry -> or {} / or [] -> full re-prove, fail-safe; head mismatch -> carried empty -> full re-prove, fail-safe; guard without case -> not carried, re-proved; git rev-parse HEAD failure propagates like other self.git calls; worst case resume reverts to pre-change behavior, no correctness loss"
+          },
+          "findings": [
+            {
+              "id": "f1",
+              "signature": "guard-proof-carry-key-undetermined-proved-state",
+              "location": "src/sofa/implement.py:704-711 (new hunk, carry key block)",
+              "attribution": "introduced-by-change",
+              "scenario": "pass interrupted, then guard test content or guard definition edited before retry while HEAD unchanged (dirty tree or model-only edit); retry reuses the carried proof",
+              "expected": "a carried proof is reused only when the code it was proved against is unchanged",
+              "observed": "key is HEAD plus case name only; no tree-content or guard-content check",
+              "evidence": "diff: head = self.git(tree, \"rev-parse\", \"HEAD\"); carried keyed by case; design comment explicitly claims HEAD keying (implement.py:701-703); operator answer approved HEAD-keyed carry design",
+              "impact": "wrong-result",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "implementer",
+              "fix": "confirm prove_guards never runs across a tree mutation at unchanged HEAD, or key the carry by tree content (e.g. index/worktree hash) and re-prove on change"
+            },
+            {
+              "id": "f2",
+              "signature": "carry-persistence-timing-unverified",
+              "location": "src/sofa/implement.py:727 (immediate put impl[\"guard_proof_carry\"])",
+              "attribution": "introduced-by-change",
+              "scenario": "prove_guard raises mid-pass; runner persists impl at step end only",
+              "expected": "an interrupted pass loses at most the one in-flight guard",
+              "observed": "carry is an in-place dict mutation; whether the framework persists impl mid-step is not established by the supplied files; both new tests run against a plain in-memory dict",
+              "evidence": "diff mutates impl dict directly, no store.update call; operator answer cites sofa.step_carry / review_carry keys and store.update but not persistence timing",
+              "impact": "degraded",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "reported-only",
+              "severity": "unknown",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "implementer",
+              "fix": "verify step carry persists impl mutations on mid-step interruption; if not, flush the carry per put"
+            }
+          ],
+          "retrospective": {
+            "fit": "right-sized. small diff, one pass. no overrun.",
+            "missing": "runner persistence code absent. no repo access. pytest not runnable here.",
+            "wanted": "permission to run pytest on supplied tests. store.update call sites for impl persistence.",
+            "cost": "reading diff, hand-tracing test asserts. touchpoint lines (implement.py:638-666) stale vs hunk (implement.py:698) cost one recheck.",
+            "friction": "criteria ids lack file refs. touchpoint line numbers stale.",
+            "cheaper": "unsure",
+            "notes": "verdict withheld per step instruction; probability only. no commands run, nothing authorized."
+          },
+          "handover": {
+            "done": "reviewed diff 7249318..c14bc73 for task sofa-516055360f372e6333ec22656cc33775. behavior, tests, errors, readability read. 4 assigned perspectives checked. 2 follow-up findings recorded: f1 carry key, f2 persistence timing.",
+            "remains": "f1: confirm tree stable across guard resume at same HEAD, or re-key by tree content. f2: confirm sofa.step_carry persists impl mutations on mid-step interruption.",
+            "next": "open src/sofa/implement.py hunk @@ -698,14 +698,34; read step runner carry persistence for impl before next round.",
+            "decided": "carry key HEAD matches approved spec, operator answer approves; dirty-tree gap filed follow-up f1 not open; rejected alternative: open status, forces rework beyond operator-approved design without evidence.",
+            "invariants": "stale skip rule unchanged (implement.py:719-722); impl[guard_proofs] from full pass only (implement.py:957); carry key name guard_proof_carry; stale proofs never carried.",
+            "verified": "static read only, no commands run. test asserts hand-traced: c9 and c10 pass in-memory; red-before-change holds by construction for both tests.",
+            "assumed": "impl persisted via sofa.step_carry on interruption, operator-attested only. prove_guards may see dirty tree at unchanged HEAD, reachability unverified. guards have unique case names."
+          }
+        },
+        "review": {
+          "base": "72493183a237c96c33af9bb8222bd977e60a481f",
+          "head": "c14bc738655da727862007d5b2df7b2d8253f325",
+          "stat": "src/sofa/implement.py        | 20 +++++++++++++++++\n tests/sofa/test_implement.py | 52 ++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 72 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 676,
+                  "passed": 676
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c9",
+                "verdict": "pass",
+                "evidence": "Task sofa-516055360f372e6333ec22656cc33775. Executed: full unfiltered suite green, 676/676 passed, exit 0 (baseline 674/674; +2 = exactly the two new tests) - includes tests/sofa/test_implement.py::test_prove_guards_resumes_after_carried_proof. Mutation proof pass: runner applied the declared wrong change {\"proofs.append(proof)\" -> \"pass\"} in src/sofa/implement.py in a scratch worktree; the guard's own case failed under it (its name in the failing set), so the test is a real sensor, not vacuous. Code read: prove_guards (src/sofa/implement.py, task cites 638-666; new hunk ~698-728) loads carry only when carry.head == rev-parse HEAD, skips a guard whose case has a carried proof, writes impl['guard_proof_carry'] after each fresh proof, returns the merged ordered list. Test pins the expected: 3 guards, test_one carried on retry, prove_guard called only for in-flight test_two and test_three (calls [one,two]+[two,three]), calls.count(test_two)==2 => loss <= one guard, returned list == all 3 cases in order. Matches expected. Guard proof record explicitly bound to criterion c9. Pending/stale-mutation skip rule unchanged in the same function."
+              },
+              {
+                "id": "c10",
+                "verdict": "pass",
+                "evidence": "Task sofa-516055360f372e6333ec22656cc33775. Executed: same green suite (676/676, exit 0) includes tests/sofa/test_implement.py::test_guard_proofs_keyed_by_head. Mutation proof pass: runner applied the declared wrong change {head = self.git(tree, \"rev-parse\", \"HEAD\") -> head = \"\"}; at the 'moved' head the carry key still matches (\"\"==\"\"), no guard is re-proved, calls stay 3 while the test demands 6 - the case fails, sensor real. Code read: carry discarded whenever the tree HEAD differs, every guard re-proved against the new code. Test pins both sides: same head -> carry reused, zero re-proves (calls stays cases); new head -> all guards re-proved (calls == cases+cases), returned list == cases. Matches expected 'new HEAD discards carried proofs; all guards re-proved'. Guard proof record explicitly bound to criterion c10."
+              }
+            ],
+            "handover": {
+              "done": "Verified task sofa-516055360f372e6333ec22656cc33775. Change = guard-proof carry in prove_guards keyed by tree HEAD (src/sofa/implement.py, hunk ~698-728) + two new sensors in tests/sofa/test_implement.py. c9 pass, c10 pass, both on executed evidence. Full suite 676/676 green, lint and mypy exit 0, zero diagnostics.",
+              "remains": "verify-quality, then review-prepare and adversarial-review on this task. Review must weigh one design-promise gap (see decided).",
+              "next": "Run the verify-quality step for sofa-516055360f372e6333ec22656cc33775.",
+              "decided": "Integrity sensors-intact: base..head test diff purely additive, exactly the two protection-declared guard methods; no existing acceptance test edited or deleted; file is a declared touchpoint (tests/sofa/test_implement.py (extend)). Scope clean: only src/sofa/implement.py and tests/sofa/test_implement.py changed, both declared. Red-before state read from the protection step's recorded evidence ('prove_guards has no carry; retry re-proves' -> red), green after via executed suite; not a defect round, no reproduction scenario supplied. Design promises kept in diff: HEAD keying; merged ordered return; immediate per-proof put; guard_proofs still assigned only from a full pass (assignment ~implement.py:957 absent from diff); stale-mutation skip verbatim. PROMISE GAP to weigh at review: parent operator answer says key carried state by head AND checks/inventory digest; diff keys by head only. Residual: at an unchanged HEAD a carried proof is reused even if a guard's mutation is re-declared or check commands change without a new commit. No supplied criterion binds the digest, so not scored fail; flagged for adversarial review.",
+              "invariants": "Guard cases tests.sofa.test_implement.ProveGuardsTests.test_prove_guards_resumes_after_carried_proof and tests.sofa.test_implement.ProveGuardsTests.test_guard_proofs_keyed_by_head stay registered and green. Mutation preimages (implement.py 'proofs.append(proof)' line; 'head = self.git(...)' line) unchanged so proofs stay reproducible. Touchpoints: src/sofa/implement.py:638-666, src/sofa/implement.py:957, tests/sofa/test_implement.py.",
+              "verified": "Read full diff (2 files) and supplied sources of implement.py and test_implement.py; traced carry logic on green and mutated paths for both tests. Runner executed: ruff exit 0, mypy exit 0, full suite 676/676 exit 0; both mutation proofs executed in scratch worktrees at check-build, each proof=pass. Baseline 674/674, same three commands, zero diagnostics before and after - no new diagnostic, suite unfiltered (counts total==passed, expect full-unfiltered-suite-passed).",
+              "assumed": "Inventory lists tests.sofa.test_implement only as unittest.loader._FailedTest placeholder (import failure in the inventory subprocess); same placeholder pattern on dozens of untouched modules, so read as pre-existing collection-environment artifact, not introduced by this diff - presence of both cases proven by the executed suite and proof runs instead. Could not isolate the protection..implement boundary diff (inputs give base..head only); judged test integrity from the purely additive shape of the test hunk. Did not read files outside the supplied sources; covered by the executed checks."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Two criteria, executed evidence supplied.",
+              "missing": "Implement-commit-only diff (protection..implement boundary) not supplied; inventory import-failure cause unexplained.",
+              "wanted": "Per-commit boundary diff and an inventory collection log, would have cut guessing.",
+              "cost": "Effort went to tracing mutation paths through stubbed prove_guard and carry logic; little re-reading.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "Placeholder-heavy inventory makes rule-5 inventory check degraded; executed suite + mutation proof carry the verdict instead."
+            }
+          },
+          "prediction": {
+            "probability": 0.8,
+            "checklist": {
+              "review-behavior": "carry keyed by HEAD at prove_guards (implement.py:704, diff hunk @@ -698,14 +698,34); same head reuses carried proof per case, new head discards all, guards re-proved (test_implement.py:233-258, criterion c10); carried proof re-appended in current guard order, merged output order kept (test_implement.py:228-230); pending/stale skip rule untouched, stale proofs continue before carry put so never carried (implement.py:719-722); impl[guard_proofs] still assigned from full pass only (implement.py:957); matches spec prove_guards implement.py:638-666",
+              "review-test-evidence": "two new tests map 1:1 to criteria: c9 resume (test_implement.py:208-231: 3 guards, 1 carried, guard 2 re-proved once on retry, calls.count==2), c10 head keying (test_implement.py:233-258: same head no re-prove, new head all re-proved); red-before-change holds by construction: without carry logic resume test re-proves guard 1 (calls mismatch) and keyed test re-proves all on same head (calls double); gaps: git and prove_guard stubbed, real-interruption persistence not exercised, malformed carry/proof entries and duplicate case names untested",
+              "review-readability": "3-line comment states key semantics and reason (implement.py:701-703); carried.setdefault dedups carry entries, list(proofs) snapshots per put; inline comment marks immediate put (implement.py:726); names carry/carried/proofs/case clear; carry write inside loop acceptable for stated goal",
+              "review-error-handling": "interrupt mid-guard: put precedes next prove_guard, loss bounded by in-flight guard, in-memory proven (test_implement.py:214-231); missing/malformed carry -> or {} / or [] -> full re-prove, fail-safe; head mismatch -> carried empty -> full re-prove, fail-safe; guard without case -> not carried, re-proved; git rev-parse HEAD failure propagates like other self.git calls; worst case resume reverts to pre-change behavior, no correctness loss"
+            },
+            "findings": [
+              {
+                "id": "f1",
+                "signature": "guard-proof-carry-key-undetermined-proved-state",
+                "location": "src/sofa/implement.py:704-711 (new hunk, carry key block)",
+                "attribution": "introduced-by-change",
+                "scenario": "pass interrupted, then guard test content or guard definition edited before retry while HEAD unchanged (dirty tree or model-only edit); retry reuses the carried proof",
+                "expected": "a carried proof is reused only when the code it was proved against is unchanged",
+                "observed": "key is HEAD plus case name only; no tree-content or guard-content check",
+                "evidence": "diff: head = self.git(tree, \"rev-parse\", \"HEAD\"); carried keyed by case; design comment explicitly claims HEAD keying (implement.py:701-703); operator answer approved HEAD-keyed carry design",
+                "impact": "wrong-result",
+                "likelihood": "unknown",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "unknown",
+                "disposition": "evidence-needed",
+                "status": "follow-up",
+                "owner": "implementer",
+                "fix": "confirm prove_guards never runs across a tree mutation at unchanged HEAD, or key the carry by tree content (e.g. index/worktree hash) and re-prove on change"
+              },
+              {
+                "id": "f2",
+                "signature": "carry-persistence-timing-unverified",
+                "location": "src/sofa/implement.py:727 (immediate put impl[\"guard_proof_carry\"])",
+                "attribution": "introduced-by-change",
+                "scenario": "prove_guard raises mid-pass; runner persists impl at step end only",
+                "expected": "an interrupted pass loses at most the one in-flight guard",
+                "observed": "carry is an in-place dict mutation; whether the framework persists impl mid-step is not established by the supplied files; both new tests run against a plain in-memory dict",
+                "evidence": "diff mutates impl dict directly, no store.update call; operator answer cites sofa.step_carry / review_carry keys and store.update but not persistence timing",
+                "impact": "degraded",
+                "likelihood": "unknown",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "reported-only",
+                "severity": "unknown",
+                "disposition": "evidence-needed",
+                "status": "follow-up",
+                "owner": "implementer",
+                "fix": "verify step carry persists impl mutations on mid-step interruption; if not, flush the carry per put"
+              }
+            ],
+            "retrospective": {
+              "fit": "right-sized. small diff, one pass. no overrun.",
+              "missing": "runner persistence code absent. no repo access. pytest not runnable here.",
+              "wanted": "permission to run pytest on supplied tests. store.update call sites for impl persistence.",
+              "cost": "reading diff, hand-tracing test asserts. touchpoint lines (implement.py:638-666) stale vs hunk (implement.py:698) cost one recheck.",
+              "friction": "criteria ids lack file refs. touchpoint line numbers stale.",
+              "cheaper": "unsure",
+              "notes": "verdict withheld per step instruction; probability only. no commands run, nothing authorized."
+            },
+            "handover": {
+              "done": "reviewed diff 7249318..c14bc73 for task sofa-516055360f372e6333ec22656cc33775. behavior, tests, errors, readability read. 4 assigned perspectives checked. 2 follow-up findings recorded: f1 carry key, f2 persistence timing.",
+              "remains": "f1: confirm tree stable across guard resume at same HEAD, or re-key by tree content. f2: confirm sofa.step_carry persists impl mutations on mid-step interruption.",
+              "next": "open src/sofa/implement.py hunk @@ -698,14 +698,34; read step runner carry persistence for impl before next round.",
+              "decided": "carry key HEAD matches approved spec, operator answer approves; dirty-tree gap filed follow-up f1 not open; rejected alternative: open status, forces rework beyond operator-approved design without evidence.",
+              "invariants": "stale skip rule unchanged (implement.py:719-722); impl[guard_proofs] from full pass only (implement.py:957); carry key name guard_proof_carry; stale proofs never carried.",
+              "verified": "static read only, no commands run. test asserts hand-traced: c9 and c10 pass in-memory; red-before-change holds by construction for both tests.",
+              "assumed": "impl persisted via sofa.step_carry on interruption, operator-attested only. prove_guards may see dirty tree at unchanged HEAD, reachability unverified. guards have unique case names."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py (extend; red before change)",
+              "check": "tests/sofa/test_implement.py::test_prove_guards_resumes_after_carried_proof",
+              "expected": "3 guards, 1 carried; prove_guard called for the other 2 only; interruption during guard 2 re-proves guard 2 and 3 on retry, loss <= one guard",
+              "id": "c9",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py (extend)",
+              "check": "tests/sofa/test_implement.py::test_guard_proofs_keyed_by_head",
+              "expected": "new HEAD discards carried proofs; all guards re-proved",
+              "id": "c10",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-516055360f372e6333ec22656cc33775",
+          "head": "c14bc738655da727862007d5b2df7b2d8253f325",
+          "base": "72493183a237c96c33af9bb8222bd977e60a481f",
+          "opened": true,
+          "number": 174,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/174"
+        }
       }
     }
   },
