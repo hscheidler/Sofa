@@ -475,8 +475,11 @@ def _criterion_texts(defined):
 
 
 def _task_texts(tasks):
-    # Called after plan() validated the task shape, so every key read here is present.
-    return [part for t in tasks for part in (t["title"], t["description"], *t["touchpoints"])]
+    # plan() validated the task shape; the defensive read keeps a task that omits an optional
+    # field from failing the gate here instead of being scanned.
+    return [part for t in tasks
+            for part in (t.get("title") or "", t.get("description") or "",
+                         *(t.get("touchpoints") or []))]
 
 
 def checked_output(pin, item, output, ctx, *, tree=None):
