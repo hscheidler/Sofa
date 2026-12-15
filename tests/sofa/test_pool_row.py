@@ -41,7 +41,7 @@ class PoolRowContract(unittest.TestCase):
             {"id", "title", "description", "path", "labels", "status", "closed_at"},
         )
 
-    def test_pool_row_reads_path_and_labels_from_metadata_source(self):
+    def test_pool_row_reads_path_from_metadata_source_and_labels_from_the_record(self):
         row = pool_row(rec())
         self.assertEqual(row["path"], "src/sofa/runner.py")
         self.assertEqual(row["labels"], ["sofa:q-internal-defects"])
