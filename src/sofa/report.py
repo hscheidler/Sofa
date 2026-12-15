@@ -61,6 +61,7 @@ def _close_reason(issue):
 # A closed entry is reported by what it became, not by the fact that it closed. First match wins; a reason that
 # matches nothing is shown as itself so the operator can still see why the item left.
 OUTCOMES = (
+    ("abandoned", ("abandoned",)),
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
     ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
@@ -266,9 +267,10 @@ def build(store, ledger_path, log_dir, project):
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
     closed = [r for r in entries if r["status"] == "closed"]
-    parked = [r for r in issues
-              if "sofa:q-failed-work" in _labels(r) or _meta(r).get("next_step") == "parked"]
-    queued = [r for r in issues if "sofa:q-ready-for-implementation" in _labels(r)]
+    parked = [r for r in issues if r["status"] != "closed"
+              and ("sofa:q-failed-work" in _labels(r) or _meta(r).get("next_step") == "parked")]
+    queued = [r for r in issues if r["status"] != "closed"
+              and "sofa:q-ready-for-implementation" in _labels(r)]
     queued_in_progress = sum(1 for r in queued if r["status"] == "in_progress")
     try:
         offered = store.ready(type="task", labels=["sofa:q-ready-for-implementation"])
@@ -294,8 +296,9 @@ def build(store, ledger_path, log_dir, project):
             claimable=claimable,
             blocked=((len(queued) - queued_in_progress - claimable)
                      if claimable is not None else None),
-            human_gate=sum(1 for r in issues if "sofa:waiting" in _labels(r)),
-            reproduce=sum(1 for r in entries if _meta(r).get("next_step") == "reproduce"),
+            human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)),
+            reproduce=sum(1 for r in entries
+                          if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
             failed_work=len(parked),
             in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
         parked=[{"id": r["id"], "title": " ".join((r.get("title") or "").split())[:64],
