@@ -1,0 +1,256 @@
+{
+  "schema": 1,
+  "id": "sofa-i6ntdkxz6ixbzd2h",
+  "rev": 24,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:1"
+  ],
+  "updated": "2026-12-14T18:50:39Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "b0ad433f87247d434b7e4504c301ad21f92669f5",
+        "entry_sha256": "03fc1e1f4096abf676faf7f2a6e602c7815fc584b0375159a6f44d5356b6b420"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-9c69aecfd5388a548a1c28382fe29ef4",
+        "pull_request": 129,
+        "signature": "e7cdd0466f188cf9b748d27689b8fcd4bd1dcc72a4e4cade331e21746825496c",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "- Checked out /source at b0ad433f (base named in item).\n- src/sofa/implement.py:600 `def git(self, cwd, *args)`; :604 raises `Refused(\"git %s exited %s: %s\" % (args[0], ...))` on rc != 0. Zero-arg call therefore indexes empty tuple inside the Refused expression. Matches reporter's claim.\n- Refused is `class Refused(RuntimeError)` at src/diwan/__init__.py:14; callers do `except Refused` (implement.py:580, 730, 747, 812, 852, 864).\n- Caller sweep: `grep -rn \"\\.git(\" src/sofa` \u2014 all sites pass at least one arg, including src/sofa/implement.py:661 `self.git(*args, \"--allow-empty\")` and src/sofa/promote.py:559 `self.git(self.repo, *args)` from refresh_main (Promoter subclasses Worker, src/sofa/promote.py:86).\n- No `git_ok` symbol exists anywhere in src or tests.\n- No test exercises a zero-arg Worker.git call; `grep -rn args\\[0\\] tests` hits are unrelated log/call assertions.\n- Reporter's own trigger is hypothetical (\"a future caller\"); no current caller reaches it. Severity belongs to assessment, route does not.",
+      "step_runs": [
+        "7470cfae9fe34b158e34e72f0e9c8212",
+        "387c86ff1a3b49f89b708f8aafc2a910",
+        "3ce631c0c3554a06a3dd3f63963f9714",
+        "81fe9ab9fa984c8986d82e331f05f26c",
+        "3fa02d39ea4346d887e640386135bc2e",
+        "a480dd29d29a45558bc4b163242a9a8c",
+        "f0945fb5916f4d73a6b67ae7f441e8b9"
+      ],
+      "last_step_run": "fae65b54fd8246c79aa9c90c415e6f76",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "planned",
+      "research_carry": "- `sed -n 590,615p src/sofa/implement.py; echo ---; grep -rn \"args\\[0\\]\" src/sofa/implement.py | head -30; echo ---; grep -rn \"\\.git(\" src/sofa | head -40` -> self.ledger.complete(run, output) row = self.ledger.get(run) if row[\"state\"] == \"publishing\": try: LocalTraces(self.state).publish(row, self.ledger.usage(run)) except Exception as exc: self.log(\"implement.trace_failed\", run=run, error=str(exc)) self.ledger.published(run) # --- git and checks ------------------------------------------------------------------ def git(self, cwd, *args): p = subproces\n- `search_issues` -> ",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Checked out /source at b0ad433f, as confirmed by `git -C /source log -1`: src/sofa/implement.py:600 `def git(self, cwd, *args)`; :604 raises `Refused(\"git %s exited %s: %s\" % (args[0], ...))`. A zero-arg call indexes an empty tuple inside the Refused expression, matching the item. Refused is `class Refused(RuntimeError)` at src/diwan/__init__.py:14. `grep -rn \"\\.git(\" src/sofa` shows every caller passes at least one arg; run in prior research. `grep -rn \"no command\\|args\\[0\\]\" src/sofa tests` finds only implement.py:604 and unrelated hits; no zero-arg guard, no test pins. No `git_ok` symbol exists.\nCandidate set: search_issues \"Worker.git args[0] IndexError Refused zero-argument git\" -> 8 matches, 30-day window. search_issues \"implement.py git exited Refused contract escape\" -> 8 matches. search_issues path=src/sofa/implement.py -> 0 matches. Candidate inspection: sofa-uzki6545icvlhump and sofa-weetnkfilptsh6j7 concern research.py search_issues arg JSON and refusal diagnostics (different component and fix). sofa-hvok4yaplgap6dqy concerns research.py check_sandbox subprocess timeout handling. sofa-emoucutn4i3cjtfa concerns a duplicated refusal string in research.py. sofa-h76tcd3uaq23fte3 concerns recoverable worktrees in implement.py ensure_worktree/relink_worktree (different function, same file). sofa-4hfm7td35koicl3l concerns the runner dispatch pause reason. sofa-ayecarzy3dmf5g2e, sofa-tzjxj3koe5bvfb2b, sofa-ulmk6krg5khgttsd, sofa-3bm3y4vv4pjzwvv5, sofa-omaer24plpef7iga concern unrelated code. No candidate shares the root problem (zero-argument Worker.git causing an IndexError in the Refused format expression) or the same component and call. Search method: keyword and path searches against the issue tracker, 30-day window; keyword coverage only, not exhaustive.",
+        "compared": [
+          "sofa-3bm3y4vv4pjzwvv5",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-emoucutn4i3cjtfa",
+          "sofa-gi2qradecz3dmace",
+          "sofa-h76tcd3uaq23fte3",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-omaer24plpef7iga",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-ryb333yz22or23mn",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-tzjxj3koe5bvfb2b",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-uzki6545icvlhump",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wplk5wfhevr746dg"
+        ]
+      },
+      "impl": {
+        "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
+        "branch": "sofa/task-sofa-i6ntdkxz6ixbzd2h",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-i6ntdkxz6ixbzd2h",
+        "head": "2663395b5317b76a91c3c12429be1312af9d9c62",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_zero_arg_git_raises_refused (tests.sofa.test_worker_git_no_args.WorkerGitNoArgsTest.test_zero_arg_git_raises_refused)",
+                "IndexError: tuple index out of range",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 791,
+                "passed": 790,
+                "failed": 1
+              },
+              "failures": [
+                "test_zero_arg_git_raises_refused"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_worker_git_no_args.py",
+        "observation": "the added test module fails: test_zero_arg_git_raises_refused",
+        "scenario": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_no_args.WorkerGitNoArgsTest.test_zero_arg_git_raises_refused\nMinimal: Worker.git(cwd), zero command args, cwd=temp dir, one build config. Bare git exits 1, usage on stderr. rc!=0 reaches refusal raise, src/sofa/implement.py Worker.git.",
+        "expected": "Documented contract (repo conventions: Refused for a refusal a caller can act on; report expected): zero-arg call raises Refused. Callers' except Refused holds. Diagnostic text intact. Test pins assertRaises(Refused), type only, not message wording.",
+        "observed": "IndexError: tuple index out of range, raised inside Refused format args[0], src/sofa/implement.py Worker.git raise. Refused never constructed. Traceback points into raise, not misuse. Repeats every run: bare git always exits 1. Sources: report diff evidence (base b0ad433f, head e364b32) + runner unit-suite run.",
+        "diagnostic_gaps": [
+          "No sensor covered Worker.git zero-arg path; defect survived to head.",
+          "Refused text built by %-format with args[0]; placeholder/argument-count mismatch invisible to ruff and mypy; no pre-subprocess empty-args check.",
+          "Repro needed no reporter logs, dumps, or manual inspection; code produces symptom itself; no operations trigger.",
+          "Likelihood sized from visible diff call sites only; no index of Worker.git callers."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed-a3162cc35b14cacfed708446813b234190848704-\u2014-attribution:-introduced-(newly-written;-pre-existing-relative-to-pr-#129-only)",
+        "evidence": "bisect bounds: a3162cc3^ has no sofa/implement.py (`git show a3162cc3^:sofa/implement.py` -> \"does not exist\"), so the zero-arg Worker.git path did not exist; a3162cc3 creates it. a3162cc3 = \"Schedule implementation steps: per-task worktree, model worker, checks and pull request\".\nsearch: `git log -S 'raise Refused(\"git %s exited %s: %s\"'` over all refs -> only a3162cc3. `git log -S 'capture_output=True, text=True, errors=\"replace\"' --all -- sofa/implement.py src/sofa/implement.py` -> only a3162cc3 (d8e90a7 is pure src-layout rename, 0 content change).\nline: src/sofa/implement.py:604 (blame a3162cc3) `raise Refused(\"git %s exited %s: %s\" % (args[0], p.returncode, ...))`. Signature src/sofa/implement.py:600 `def git(self, cwd, *args)` accepts zero args; args[0] on empty tuple -> IndexError inside Refused expression. Refused = src/diwan/__init__.py:14, callers `except Refused` implement.py:580,730,747,812,852,864.\nbehaviour confirmed: bare `git -c core.hooksPath=/dev/null -c commit.gpgSign=false` in non-repo dir -> rc=1 (usage to stderr), so rc!=0 reaches :604; runner unit run also shows IndexError for test_zero_arg_git_raises_refused.\ncoverage: checkout /source read-only; could not worktree/archive a3162cc3 or run scenario at that revision (read-only fs, no writable tree). Executed-outcome bisect step not possible; bounds and blame established from commits and the runner's test run at item base b0ad433f.\nrevisions tested: item base b0ad433f (fails, runner suite 790 pass / 1 error), a3162cc3 (introduces line, source read), a3162cc3^ (path absent).",
+        "handover": {
+          "assumed": "Earlier build at a3162cc3 would run same scenario; not executed \u2014 checkout read-only, worktree/archive blocked",
+          "decided": "Attribution = introduced by a3162cc3, not pre-existing-unrelated. Why: line and function first appear in that commit; earlier history lacks the file. Rejected: treating review attribution as historical because it is relative to PR #129 only",
+          "done": "blame result: defect introduced by a3162cc3 (src/sofa/implement.py:604); PR-129 attribution pre-existing-unrelated consistent; search bounds reached",
+          "invariants": "Refused type stays src/diwan/__init__.py:14; keep `except Refused` callers; do not change git argv (`-c core.hooksPath=/dev/null`, `-C cwd`)",
+          "next": "claim fix work for sofa-i6ntdkxz6ixbzd2h; edit src/sofa/implement.py:600-604 to guard empty args",
+          "remains": "mark a3162cc3 defective in the store so \u00a72d charges its step runs/cost; then fix step adds `if not args: raise Refused(...)` before subprocess.run",
+          "verified": "git log -S finds only a3162cc3 for both strings; blame :600-604 -> a3162cc3; bare git rc=1; runner unit run error IndexError"
+        },
+        "retrospective": {
+          "cheaper": "yes",
+          "cost": "effort in retrying worktree/archive that failed on read-only fs; cd /tmp for git rc probe",
+          "fit": "right-sized: one function, history narrow",
+          "friction": "runner advice to worktree origin branches useless on read-only checkout",
+          "missing": "writable tree to build a3162cc3; /source read-only, home tmp path also read-only",
+          "notes": "git archive + mkdir both failed EROFS; final bisect is commit-level not executed-outcome",
+          "wanted": "writable scratch worktree (git worktree add) so scenario runs at mid revision"
+        }
+      },
+      "diagnostics": [
+        "sofa-f1b3f24a98e3c7d6b677b85ca7785d90"
+      ],
+      "assessment": {
+        "basis": "Defect class. /source b0ad433f src/sofa/implement.py:600 `def git(self, cwd, *args)` accepts zero args. :604 raises `Refused(\"git %s exited %s: %s\" % (args[0], ...))`. Empty tuple -> IndexError inside Refused expr. Refused at src/diwan/__init__.py:14. Callers `except Refused` at implement.py:489,580,730,747,812,852,864 would miss it. Caller sweep `grep -rn \"\\.git(\" src/sofa src/ottoman`: every site passes args (implement.py:613-863, promote.py:113-559 incl. `self.git(self.repo, *args)` from fixed tuples at promote.py:557-559). So latent, no live caller -> impact indirect, likelihood rare. Severity minor: diagnostic/contract defect, localized, no wrong result. tests/sofa/test_worker_git_no_args.py absent at b0ad433f; runner reproduction run at item base reported IndexError (item metadata, not re-run here). Fix = one guard, no API change -> risk low, cost s.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ":null",
+        "performance_only": false,
+        "priority": "low",
+        "question": ":none",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert guard in src/sofa/implement.py; no data, no consumer state touched. Evidence: change is pure code path before subprocess.run, no persisted artifact.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Keeps Worker.git refusal contract: misuse raises Refused, not IndexError. No current caller affected."
+      },
+      "design": "Guard the refusal path in Worker.git before the subprocess runs.\n\nFix: in `src/sofa/implement.py:600` Worker.git, add `if not args: raise Refused(\"git: no command given\")` as the first statement, before `subprocess.run` (:601-602). Keeps the existing rc!=0 message at :604 untouched; args[0] is then safe.\n\nRejected alternative A: make the format string total, e.g. `args[0] if args else \"\"`. Rejected because it still spawns bare git, and the diagnostic reads `git  exited 1: usage...` \u2014 a confusing message, not a contract error; misuse stays late and silent.\nRejected alternative B: require a command keyword in the signature. Rejected because it is a public signature change (risk floor rises) for 46 call sites and buys nothing over an early guard.\nRejected alternative C: guard each caller. Rejected because a future caller reintroduces the defect; the contract belongs at the method.\n\nFiles touched: `src/sofa/implement.py` only (one function, \u22643 touchpoints). Components: Worker (base of Promoter, `src/sofa/promote.py:86`).\n\nBoundaries:\n- git argv unchanged: `-c core.hooksPath=/dev/null`, `-c commit.gpgSign=false`, `-C cwd`, `*args`.\n- Return `p.stdout.strip()` unchanged for successful calls.\n- Refused type unchanged: `src/diwan/__init__.py:14`.\n- Existing `except Refused` handling (23 sites in src/sofa, incl. implement.py:580,730,747,812,852,864) unchanged.\n- Every arg-passing call site (46 `.git(` sites in src/sofa) must behave as before.\n- Diagnostic wording of the rc!=0 path unchanged; new message wording not pinned by the test.\n\nRisk low: one function, behavior-preserving for all current callers, readily reversible (delete the guard, no data or consumer state). Cost s.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_worker_git_no_args.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_no_args.WorkerGitNoArgsTest.test_zero_arg_git_raises_refused",
+          "expected": "pass; zero-arg Worker.git raises Refused (type only, message wording not asserted); before change: ERROR IndexError: tuple index out of range",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py, src/sofa/implement.py:600",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full suite passes; no failure in tests/sofa/test_implement.py, tests/sofa/test_controller_*.py, worktree/promote paths that call Worker.git with args; baseline 790 passed / 1 error at last_check",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml:8-16",
+          "check": "python -m ruff check .",
+          "expected": "exit 0, no new diagnostic",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml:18-33",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0, no new diagnostic",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py:600-604",
+          "check": "diff review of src/sofa/implement.py: guard precedes subprocess.run; no caller edited; git argv and rc!=0 Refused format unchanged; Refused still src/diwan/__init__.py:14",
+          "expected": "guard at :600-601; no other hunk; no change to 46 `.git(` call sites",
+          "id": "C5",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_worker_git_no_args.py",
+          "check": "protected set: reproduction test file not edited or deleted by the fix task",
+          "expected": "tests/sofa/test_worker_git_no_args.py content identical before/after fix",
+          "id": "C6",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C6"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/implement.py:600 Worker.git only. Add as first statement `if not args: raise Refused(\"git: no command given\")` before the subprocess.run call at :601-602. Leave git argv (`-c core.hooksPath=/dev/null`, `-c commit.gpgSign=false`, `-C cwd`, `*args`) unchanged; leave the rc!=0 message at :604 unchanged (`args[0]` then safe); do not edit any of the 32 `.git(` sites in src/sofa/implement.py or 14 in src/sofa/promote.py; do not move or edit Refused (src/diwan/__init__.py:14). The reproduction test tests/sofa/test_worker_git_no_args.py is protected: do not create, edit, or delete it; it already exists on branch sofa/task-sofa-i6ntdkxz6ixbzd2h and fails at base with IndexError. Zero-arg Worker.git must raise Refused with no subprocess spawned; every current call site keeps its previous behavior. Run the full unfiltered suite on the task head: it must be green (baseline 790 pass / 1 error). Item branch head object 2663395 not fetchable in the /source checkout (git cat-file failed), so obtain the branch worktree from the runner before editing.",
+          "key": "T1",
+          "title": "Guard empty argv in Worker.git so misuse raises Refused",
+          "touchpoints": [
+            "src/sofa/implement.py:600-604 (Worker.git guard, before subprocess.run :601-602)",
+            "tests/sofa/test_worker_git_no_args.py (protected, read only)",
+            "src/diwan/__init__.py:14 (Refused, unchanged)",
+            "src/sofa/promote.py:557-559 (self.git(self.repo, *args), unchanged)",
+            "tests/sofa/test_implement.py:31 (Worker fixture, unchanged)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-d939d08d88bf5e2fb4ea92b6e54f71ed"
+      ]
+    }
+  },
+  "master_sha256": "f4daa4e882d6b6052feb21dda23abe98aa3e9f758df345eec74cad2f814a9bc6",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
+}

@@ -32,6 +32,15 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(outcome({"close_reason": "some other note"}), "some other note")
         self.assertEqual(outcome({}), "closed-without-reason")
 
+    def test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category(self):
+        self.assertEqual(outcome({"close_reason": "Other work class: metadata edit, not code"}), "other")
+        legacy = {"close_reason": "Candidates checked: sofa-a. no duplicate remained.",
+                  "metadata": {"sofa": {"work_class": "other", "dedupe": {"decision": "unique"}}}}
+        self.assertEqual(outcome(legacy), "other")
+        denied = {"close_reason": "Abandoned: denied by operator",
+                  "metadata": {"sofa": {"work_class": "other", "dedupe": {"decision": "unique"}}}}
+        self.assertEqual(outcome(denied), "abandoned")
+
     def test_failure_class_separates_transient_from_fatal(self):
         self.assertEqual(failure_class("HTTPError: HTTP Error 429: Too Many Requests"), "transient")
         self.assertEqual(failure_class(
@@ -69,6 +78,34 @@ class ReportTests(unittest.TestCase):
             data = report.build(Store(), Path(tmp) / "ledger.db", tmp, "sofa")
         self.assertEqual(data["internal"]["failed_work"], 1)
         self.assertEqual([p["id"] for p in data["parked"]], ["sofa-x"])
+
+    def test_a_closed_item_with_stale_parked_metadata_is_not_waiting_or_failed_work(self):
+        # A task closed directly (superseded / not reproducible) can still carry next_step=parked. Closed work must
+        # not appear in INTERNAL QUEUES or FAILED WORK.
+        issues = [{"id": "sofa-closed", "status": "closed",
+                   "labels": ["sofa:q-ready-for-implementation", "sofa:waiting"],
+                   "metadata": {"sofa": {"next_step": "parked", "park_reason": "old",
+                                         "source": {"path": "internal"}}}},
+                  {"id": "sofa-open", "status": "open", "labels": ["sofa:q-ready-for-implementation"],
+                   "metadata": {"sofa": {"next_step": "implement"}}}]
+
+        class Store:
+            def list(self, **kw):
+                return issues
+
+            def ready(self, **kw):
+                return []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = report.build(Store(), Path(tmp) / "ledger.db", tmp, "sofa")
+        self.assertEqual(data["internal"]["failed_work"], 0)
+        self.assertEqual(data["parked"], [])
+        self.assertEqual(data["internal"]["ready_for_implementation"], 1)
+        self.assertEqual(data["internal"]["human_gate"], 0)
+
+    def test_abandoned_is_a_clean_outcome_category(self):
+        self.assertEqual(outcome({"close_reason": "Abandoned: stale failed-work (parked: correction limit)"}),
+                         "abandoned")
 
     def test_render_shows_parked_items_and_blocked_ready_work(self):
         data = dict(

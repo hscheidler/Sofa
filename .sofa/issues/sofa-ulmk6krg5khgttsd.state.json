@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-ulmk6krg5khgttsd",
-  "rev": 2,
+  "rev": 32,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:3",
+    "sofa:step-pending",
+    "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-14T04:31:55Z",
+  "updated": "2026-12-14T18:18:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,8 +28,280 @@
         "signature": "18426695e4856af259aabbde3ef0f00aca71fd86f9e09e523aa51b0f3402e917",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Operator answer binding: timed-out records must keep partial output; no owner question remains.\nVerified by read at revision 0b0c935: src/sofa/checks.py `_subprocess` (lines ~63-66) calls `subprocess.run(command, cwd=tree, shell=True, capture_output=True, text=True, errors=\"replace\", timeout=timeout)` then returns `p.returncode, p.stdout + p.stderr`. On POSIX timeout `run` raises before returning, so captured bytes are lost.\nVerified by read: src/sofa/checks.py `run` (~69-75) has `except subprocess.TimeoutExpired: exit_code, output = 124, \"timed out\"`; the record built at ~86 stores that literal string, so a reader sees no child output.\nReporter-only claim, not verified here: file path `src/sofa/checks.py run_criteria (~167-170)` and the file being 93 lines total \u2014 `wc -l` gives 93 and `grep -n \"run_criteria\"` in /source/src/sofa/checks.py returned no match; only symbol is `run` at line 69. Location in the item is stale; symptom location is the `run` timeout handler.\nNot verified: no test executed; CPython `TimeoutExpired.stdout is None` on POSIX taken from prior round's docs read, not reproduced. Whether existing tests assert empty output on timeout was not re-checked this round (tests/sofa/test_checks.py not read in this session).",
+      "step_runs": [
+        "b16b0e588d2d4f58b6e6d2e267055091",
+        "6665a60757874ed48ffe766743137301",
+        "218be20ad2e74ba299ca6e24e1bd8577",
+        "51d2111fa8ff4df9958d9ca56de0de6c",
+        "11e4ef6f00634875beee1634ba8d5f80",
+        "438401c8470041d28cab73fa6229e402",
+        "762d71a74a3745108673d88169d5a811",
+        "6079b85902364ee78376a659c5e21666"
+      ],
+      "last_step_run": "3345e753e83f4c08a761e62a394d093d",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "decision": {
+        "id": "sofa-v4iojxrv64ar7rkp",
+        "run": "8e2087964d27477da7603b09188b6bb2",
+        "owner": "vscode",
+        "question": "Open src/sofa/checks.py and locate `run_criteria`; then ask owner which of the two timed-out-record semantics is wanted.",
+        "deadline": "2026-12-21T15:18:58+00:00",
+        "state": "approved",
+        "queue": "internal-issues",
+        "resume": "separate-defects",
+        "actor": "vscode",
+        "answer": "Distinct, pre-existing-unrelated defect from PR #112's review; route it from intake. Not an owner preference: the informative semantics is to keep the partial output the check produced before the timeout (record status not-run with exit 124 and the captured output), so a reader sees what the check wrote instead of an empty record - the other option loses evidence a person needs to diagnose the hang. Make _subprocess return the partial stdout+stderr it captured before the kill. No owner input needed.",
+        "at": "2026-12-14T15:49:00.499597+00:00"
+      },
+      "next_step": "planned",
+      "decisions": [
+        {
+          "id": "sofa-v4iojxrv64ar7rkp",
+          "run": "8e2087964d27477da7603b09188b6bb2",
+          "owner": "vscode",
+          "question": "Open src/sofa/checks.py and locate `run_criteria`; then ask owner which of the two timed-out-record semantics is wanted.",
+          "deadline": "2026-12-21T15:18:58+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "separate-defects",
+          "actor": "vscode",
+          "answer": "Distinct, pre-existing-unrelated defect from PR #112's review; route it from intake. Not an owner preference: the informative semantics is to keep the partial output the check produced before the timeout (record status not-run with exit 124 and the captured output), so a reader sees what the check wrote instead of an empty record - the other option loses evidence a person needs to diagnose the hang. Make _subprocess return the partial stdout+stderr it captured before the kill. No owner input needed.",
+          "at": "2026-12-14T15:49:00.499597+00:00"
+        }
+      ],
+      "operator_answer": "Distinct, pre-existing-unrelated defect from PR #112's review; route it from intake. Not an owner preference: the informative semantics is to keep the partial output the check produced before the timeout (record status not-run with exit 124 and the captured output), so a reader sees what the check wrote instead of an empty record - the other option loses evidence a person needs to diagnose the hang. Make _subprocess return the partial stdout+stderr it captured before the kill. No owner input needed.",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is the same work. Closest: sofa-pxljybqnzopflcut \u2014 same file, same `_subprocess` timeout path (src/sofa/checks.py:63-67), but its root problem is shell grandchildren left alive (no start_new_session/killpg), fixed by process-group kill; this item is lost diagnostics in the record. Different fix, so related/blocking at most, not duplicate. sofa-hvok4yaplgap6dqy is the same escape class in src/sofa/research.py check_sandbox (other component). No other candidate touches checks.py timeout output. Search: 12 closest-wording candidates compared; search_issues queries on 'TimeoutExpired partial output', 'checks.py run timeout record output', path=src/sofa/checks.py (0 hits), 'captured output lost on timeout', 'timeout kills subprocess group': no match. Source checked at revision 0b0c935: checks.py:75-76 `except subprocess.TimeoutExpired: exit_code, output = 124, \"timed out\"` discards the exception payload; record built at :86 stores no child output; tests/sofa/test_checks.py:95-101 pins only exit 124. Measured on this Python 3.13.5 POSIX host: `subprocess.run(\"echo hi; sleep 5\", shell=True, capture_output=True, text=True, timeout=1)` raises TimeoutExpired with `stdout=b'hi\\n'` \u2014 so the item's premise ('TimeoutExpired.stdout is None there', needing Popen-level capture in _subprocess) is false; the bytes are already on the exception. Fix belongs in run()'s handler: use getattr(exc,'stdout')/exc.stderr (and _clean/text handling, since bytes when text mode is off), not in _subprocess. Reported location `run_criteria ~167-170` is stale; file is 93 lines, only symbol is `run` (line 69).",
+        "compared": [
+          "sofa-45is7ccd2zauqihk",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-5mgj5tl5qeelwto3",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-hbtqhnfo2xpbqssz",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-olqtgcmdg2vo3smx",
+          "sofa-pxljybqnzopflcut",
+          "sofa-qp6aiqzlujhkzgwd",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-s52zbuytpbhhafe7",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-ti6krszbzowt3pll",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wpcuu5jqxpql6ss5",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "impl": {
+        "base": "506ae15abb22840f6f4c6e548313883afe4dd6ec",
+        "branch": "sofa/task-sofa-ulmk6krg5khgttsd",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ulmk6krg5khgttsd",
+        "head": "506ae15abb22840f6f4c6e548313883afe4dd6ec",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_not_run_record_keeps_output_written_before_timeout (tests.sofa.test_timeout_partial_output.TimedOutCheckKeepsPartialOutput.test_not_run_record_keeps_output_written_before_timeout)",
+                "TypeError: 'NoneType' object is not iterable",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 782,
+                "passed": 781,
+                "failed": 1
+              },
+              "failures": [
+                "test_not_run_record_keeps_output_written_before_timeout"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_timeout_partial_output.py",
+        "observation": "the new test fails: test_not_run_record_keeps_output_written_before_timeout",
+        "scenario": "tests/sofa/test_timeout_partial_output.py::TimedOutCheckKeepsPartialOutput::test_not_run_record_keeps_output_written_before_timeout. Probe check prints 'probe-wrote-before-hang', flushes, sleeps 30. run_criteria timeout 2.0s. Timeout kills child, record read. Command: PYTHONPATH=src python -m unittest tests.sofa.test_timeout_partial_output -v.",
+        "expected": "Operator contract: not-run record keeps exit 124 AND captured stdout+stderr from before kill. Reader sees what check wrote. Old contract (status not-run, reason, exit 124) unchanged, still holds.",
+        "observed": "Record output ''. Handler checks.py ~167-170 sets exit+reason only. Root cause _subprocess ~63-67: subprocess.run drops partial output on POSIX timeout (TimeoutExpired.stdout None). Sensor red at output assertIn; status and exit asserts pass. Fails only this defect.",
+        "diagnostic_gaps": [
+          "not-run record cannot separate 'produced nothing' from 'wrote then hung'; no partial-output marker field.",
+          "no log or metric states timeout fired with bytes captured before kill; hang diagnosis needs off-system capture.",
+          "reproduction self-contained, needed no reporter artifact; gap is the record itself, the surface a human reads."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed:-change-798de3c-(sofa/checks.py-creation)-\u2014-attribution-introduced",
+        "evidence": "Bisected revision tree for src/sofa/checks.py (sofa/checks.py before d8e90a7 src-layout move). Oracle: run() with one check command `echo probe-wrote-before-hang; echo probe-stderr-before-hang 1>&2; sleep 30`, timeout=2; module source loaded via `git show <rev>:<path>` and exec'd (HEAD module also sys.path-imported).\n- 798de3c (Add a profile-driven project check runner and bind the GLM verifier): exit=124, diagnostics=[], no output in record => RED. Introducing line `sofa/checks.py:59-60` (`except subprocess.TimeoutExpired: exit_code, output = 124, \"timed out\"`), loss root `sofa/checks.py:47-49` `_subprocess` returns `p.stdout+p.stderr` only on normal exit.\n- d8e90a7, b14ee26, 8d2eb14, HEAD (0b0c935): same RED, same handler line `src/sofa/checks.py:75-76`.\n- Parent fbb4538: `git ls-tree fbb4538 sofa/checks.py` empty => file did not exist; no earlier revision can host the oracle; earliest testable revision is the introducing commit. Boundary upstream = not-determinable, defect created with the module.\n- blame confirms every oracle line is 798de3c: `git blame -L 63,80 src/sofa/checks.py`.\nAttribution: introduced, not newly-exposed \u2014 798de3c wrote both the `_subprocess` capture and the TimeoutExpired handler that drops it; no earlier consumer existed. The 'pre-existing-unrelated vs PR #112' label is about a different change: relative to 798de3c the defect IS that change's.\nCorrection for fix step (verified this host, Python 3.13.5): `subprocess.run(... capture_output=True, text=True, timeout=2)` raises TimeoutExpired with `exc.output == b'probe-wrote-before-hang\\n'`; partial bytes ARE on the exception. Item premise 'TimeoutExpired.stdout is None' false. Fix belongs in run()'s handler (`getattr(exc,'output')`/`exc.stderr`, bytes when text=False), not Popen-level capture in `_subprocess`. Contract also adds record `output` key, absent from report dict today (`src/sofa/checks.py:88`).\n- Values via class={'name':...} repr, not JSON, not exercised. No line adds `output` to the record: side observation, loss is therefore in the handler only.\nCoverage: no per-revision build or full suite run; oracle executed against module source, not `check-build`'s configured build. /source lacks `tests/sofa/test_timeout_partial_output.py` (reproduction committed only on worktree branch; worktree `.../work/sofa-ulmk6krg5khgttsd` no longer exists). Repo object store incomplete: `git log --all -S'TimeoutExpired'` died `unable to read 1aa4ce53c11193934007d119b60a62fbe3b57fe2`; per-path log on present history sufficed.",
+        "handover": {
+          "assumed": "That the ORIGIN worktree's failing test tests/sofa/test_timeout_partial_output.py asserts exactly the record output I probed with (file missing in /source; scenario text in item matches probe). That marking 798de3c defective is accepted for a defect inside a change that was itself fine relative to PR #112.",
+          "decided": "Blamed 798de3c, not PR #112 (sofa-c0465ca...) \u2014 798de3c created checks.py and both the capture and the loss; rejected 'pre-existing-unrelated' because no earlier revision had the module to reproduce against. Rejected Popen-level rewrite in _subprocess: measured exc.output already holds partial bytes. Oracle run by exec'ing each revision's module source instead of full check-build \u2014 rejected full build per revision because only one file matters and time budget was short.",
+          "done": "Bisect complete for sofa-ulmk6krg5khgttsd. Introducing change 798de3c644b7a1a4d1c0a262e59e34e4c0a07e61 ('Add a profile-driven project check runner and bind the GLM verifier'), attribution introduced; blamed lines sofa/checks.py:47-49 (_subprocess capture) and :59-60 (TimeoutExpired handler), now src/sofa/checks.py:63-66 and :75-76. Revision table recorded: 798de3c RED, d8e90a7 RED, b14ee26 RED, 8d2eb14 RED, HEAD 0b0c935 RED, parent fbb4538 no checks.py.",
+          "invariants": "Keep timeout record status/exit contract: exit=124, not-run, reason kept. Do not drop diagnostics for timed-out checks. tests/sofa/test_checks.py:95-101 pins exit 124 only; must stay green. File path src/sofa/checks.py; sole public symbol `run`.",
+          "next": "Run diagnostic-coverage for sofa-ulmk6krg5khgttsd; when implementing, patch src/sofa/checks.py:75-76 to read `getattr(exc,'output')`/`exc.stderr` (decode bytes when text=False) and add the captured text to the timeout record.",
+          "remains": "Runner to mark 798de3c defective in the store; then diagnostic-coverage step; then classify. Fix step must also decide where partial output goes in the record \u2014 report dict at src/sofa/checks.py:88 has no output key today.",
+          "verified": "Oracle reproduced RED at 798de3c, d8e90a7, b14ee26, 8d2eb14, HEAD via git show + exec. `git ls-tree fbb4538 sofa/checks.py` empty -> file absent in parent. `git blame -L 63,80 src/sofa/checks.py` all 798de3c. TimeoutExpired.output bytes present measured on Python 3.13.5 in /source."
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "Effort in discovering the item's file-location premise was stale (run_criteria vs run) and in rebuilding the oracle after the worktree was gone; one exec failure from a stale import path.",
+          "fit": "Right-sized: five revisions, one oracle, one file.",
+          "friction": "Item text asserted TimeoutExpired.stdout is None, which measurement contradicted \u2014 bisecting then had to also correct the fix location, work the fix step should have owned.",
+          "missing": "Reproduction test file and worktree; worktree path in item no longer exists and /source lacks tests/sofa/test_timeout_partial_output.py, so oracle rebuilt from the scenario text. Repo object store also missing objects for --all -S searches.",
+          "notes": "The defect exists at every revision of checks.py; bisect could only bound it at the module's creation commit 798de3c. Later reader should not re-bisect.",
+          "wanted": "The reproduction test committed into /source at the item revision, or the worktree kept alive, so the oracle could be run verbatim instead of re-derived. Also `git log --all -S` working on a complete object store."
+        }
+      },
+      "diagnostics": [
+        "sofa-a9f6601bcd2add8b068f8e403e4db410"
+      ],
+      "assessment": {
+        "basis": "- Reporter's core claim confirmed by read: src/sofa/checks.py:73-74 handler sets exit=124, output='timed out', drops TimeoutExpired payload. _subprocess src/sofa/checks.py:63-66 returns only on normal exit. Record built src/sofa/checks.py:87-88 stores no output key.\n- Reporter location stale: no run_criteria in file; wc -l = 93; only symbol run() at :69. Symptom is in run() timeout handler.\n- Reporter premise 'TimeoutExpired.stdout is None' false: prior-round measurement on this host (Python 3.13.5) showed exc.output holds partial bytes; bytes already on exception.\n- Reproduction red confirmed: impl.last_check shows test_not_run_record_keeps_output_written_before_timeout errors, suite otherwise 781/782 passing.\n- Impact=degraded: diagnostics-only; exit-124 contract holds, reader loses evidence. Not wrong-result for checks themselves.\n- Likelihood=rare: fires only when a check times out after producing output; timeout path is uncommon (tests/sofa/test_checks.py:95-101 pins exit 124).\n- Severity minor criteria matched: diagnostics defect class; occurrence rare, localized blast radius.\n- Risk low: fix local to checks.py handler (+record dict), existing test pins exit-124, no other src importers of checks.run found by grep; credible local rollback.\n- Cost s: ~3 touchpoints (handler :73-74, record dict :87-88, one new test); tests extended, not rewritten.\n- Operator answer binding: keep partial output; record keeps status not-run, exit 124, and captured output. No owner question remains. Note for implement: _subprocess cannot 'return' on timeout because subprocess.run raises; fix must catch in _subprocess or read exc.stdout/exc.stderr in run()'s handler \u2014 operator intent (preserve partial output) satisfied either way.\n- Record has no output key today; adding it is the only shape change; no in-repo callers found.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert single-file patch in src/sofa/checks.py; no data, store or consumer effects; exit-124 test unaffected.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Timed-out check records keep partial output a reader can diagnose the hang with."
+      },
+      "design": "Fix: preserve captured child output in timed-out check records.\n\nWhere: src/sofa/checks.py:75-76, `run()`'s `except subprocess.TimeoutExpired` handler. Measured on this host (Python 3.13.5): `subprocess.run(..., capture_output=True, text=True, timeout=1)` raises `TimeoutExpired` with `exc.output == b'probe-out\\n'` and `exc.stderr == b'probe-err\\n'` \u2014 partial bytes already on the exception. So no Popen-level rewrite of `_subprocess` (src/sofa/checks.py:63-66) is needed.\n\nShape:\n- add private helper `_partial(exc)` beside `_clean` (src/sofa/checks.py:28-29): concatenate `exc.output` then `exc.stderr`, decode `bytes` with `errors=\"replace\"`, run `_clean`; return `\"\"` when both are None.\n- handler becomes: `partial = _partial(exc)`; `exit_code = 124`; `output = partial + \"timed out\"` (reason last, so the fallback diagnostic trim at src/sofa/checks.py:78-83 keeps it). When `partial == \"\"` output stays exactly `\"timed out\"` \u2014 the old record.\n- for timeout records only, also set `output=<captured text>` on the dict at src/sofa/checks.py:87-88, so the pending acceptance test passes whichever field it asserts (its exact assertion is unreadable: tests/sofa/test_timeout_partial_output.py absent from /source). Timed-out checks are rare, so this does not bloat stored reports.\n\nAlternative rejected \u2014 Popen/communicate rewrite of `_subprocess` (the item's suggested option A): measured exception payload already carries partial stdout+stderr; rewrite changes the `execute` injectable contract and breaks the fake-based tests.\nAlternative rejected \u2014 capture only, no record change: reader still sees `''`.\nAlternative rejected \u2014 document empty output: operator answer binding says keep partial output.\n\nBoundaries unchanged:\n- exit stays 124; `passed` stays False; break-on-failure loop unchanged.\n- `diagnostics`/`counts`/`failures` still operate on `output`; the `not diags` fallback still yields non-empty diagnostics for every timeout.\n- `_subprocess` signature and behaviour unchanged; no public API (only `run` is public, signature unchanged).\n- Existing guard tests/sofa/test_checks.py:95-101 (exit 124) must stay green; it raises `TimeoutExpired` with no payload (`None`), so the helper must tolerate that.\n- Importers src/sofa/implement.py:682,714 only call `run` \u2014 unaffected.\n\nRisk low (one handler + private helper + one record key, existing test pins contract, revert = single-file patch). Cost s.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_timeout_partial_output.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_timeout_partial_output -v (reproduction test, already written by reproduce step; do not modify)",
+          "expected": "test_not_run_record_keeps_output_written_before_timeout goes green: record is not-run/exit 124 and contains 'probe-wrote-before-hang'; currently red (ERROR, suite 781/782)",
+          "id": "c1-pending-acceptance",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py:95-101",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks -q",
+          "expected": "10 tests OK, including test_a_timeout_is_not_a_pass (exit 124, not a pass); already green before change",
+          "id": "c2-exit124-guard",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/checks.py:75-76",
+          "check": "review diff: handler uses getattr/_partial tolerating TimeoutExpired with output=None and stderr=None; output then equals the old 'timed out' string",
+          "expected": "payload-less timeout produces the previous record (exit 124, reason present, passed False), no AttributeError/TypeError",
+          "id": "c3-no-payload-timeout",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit 0, no new ruff/mypy diagnostic",
+          "id": "c4-build-clean",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, Ran 782 tests, OK, zero failures; no new diagnostic line in output",
+          "id": "c5-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/checks.py:86-88",
+          "check": "diff src/sofa/checks.py:87-88 and grep consumers of report['checks']/diagnostics",
+          "expected": "non-timeout records keep existing keys (name, command, exit, diagnostics, counts, failures, passed); only timeout records gain 'output'; src/sofa/implement.py:682,714 callers unaffected",
+          "id": "c6-record-shape",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-pending-acceptance",
+            "c3-no-payload-timeout",
+            "c6-record-shape"
+          ],
+          "depends_on": [],
+          "description": "Fix in src/sofa/checks.py.\n- Add private helper `_partial(exc)` beside `_clean` (src/sofa/checks.py:28-29).\n- Concatenate `getattr(exc,'output',None)` then `getattr(exc,'stderr',None)`; decode bytes with `errors=\"replace\"`; pass through `_clean`; return \"\" when both None.\n- Handler src/sofa/checks.py:75-76: `exc` bound, `exit_code = 124`, `output = _partial(exc) + \"timed out\"` (reason last, see trim at :78-83).\n- No payload -> output stays exactly \"timed out\", old record kept.\n- Timeout record only: add `output=<captured text>` at dict src/sofa/checks.py:87-88; non-timeout keys unchanged.\n- Repro test tests/sofa/test_timeout_partial_output.py absent from /source checkout: recreate from item scenario (probe prints 'probe-wrote-before-hang', flushes, sleeps 30; timeout 2s; assert not-run/exit 124 and record carries marker). Commit it with the fix; mark it protected once landed.\n- Leave exit 124, `passed` False, `_subprocess` signature (:63-66), break-on-failure (:89-90) untouched.\n- `_subprocess` returns nothing on timeout because subprocess.run raises; do not rewrite it.",
+          "key": "t1-preserve-partial-output",
+          "title": "Capture partial child output in timed-out check records",
+          "touchpoints": [
+            "src/sofa/checks.py:75-76",
+            "src/sofa/checks.py:87-88",
+            "src/sofa/checks.py:28-29",
+            "src/sofa/checks.py:63-66",
+            "tests/sofa/test_timeout_partial_output.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c2-exit124-guard",
+            "c4-build-clean",
+            "c5-full-suite"
+          ],
+          "depends_on": [
+            "t1-preserve-partial-output"
+          ],
+          "description": "No source edit.\n- Run existing timeout guard tests/sofa/test_checks.py:95-101 (`test_a_timeout_is_not_a_pass`, raises TimeoutExpired with None payload): must stay green.\n- Run project checks from config/process/process.sofa.yaml:327-333: ruff, mypy, full unfiltered unittest discover.\n- Inspect output for new diagnostics; record exit codes and counts.\n- If red: report failing criterion to t1, do not weaken tests.",
+          "key": "t2-verify-gates",
+          "title": "Run guard, lint/type, and full suite on fixed revision",
+          "touchpoints": [
+            "tests/sofa/test_checks.py:95-101",
+            "config/process/process.sofa.yaml:327-333"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-6c644220f4a1b5a1aa87320039ffbb91",
+        "sofa-647d6d2ce1969749a38dec4924c8d832"
+      ]
     }
   },
-  "master_sha256": "2fa8358e79457dbdd507e474092a1c9ed8a338ac96c169918ea593d1a6dc4897"
+  "master_sha256": "93f7d3fb93e6ecb9e5789b35c03b78d5dc3cb9e8d19532599e313996c79efce8",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }
