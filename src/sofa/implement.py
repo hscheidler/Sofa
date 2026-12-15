@@ -977,6 +977,19 @@ class Worker:
         except (OSError, subprocess.SubprocessError):
             return []
 
+    def test_inventory_revision(self, tree):
+        """The revision the collected case ids were collected at, so a stale snapshot is visible.
+
+        ``test_inventory`` returns the ids alone; a caller that stores them with this stamp can tell an
+        inventory collected at an old head from one collected at the reviewed head. A tree that is not a git
+        repository yields the empty string (``git`` refuses it) instead of raising, because an inventory can
+        legitimately be collected outside version control.
+        """
+        try:
+            return self.git(tree, "rev-parse", "HEAD")
+        except Refused:
+            return ""
+
     # --- context for the model -----------------------------------------------------------
     def normalize_touchpoint(self, raw):
         """A planner touchpoint may be a path with a line range or a trailing slash; take the path part."""
@@ -1159,6 +1172,7 @@ class Worker:
             # live case look unregistered, and the placeholder is a real signal (a module that cannot import yet)
             # that the pending-guard check needs, so it is kept and the inventory is simply recollected.
             ctx["test_inventory"] = self.test_inventory(tree)
+            ctx["test_inventory_revision"] = self.test_inventory_revision(tree)
             if impl.get("review_findings_to_address"):
                 # A review finding the implementer may not resolve (it needs a protected guard strengthened)
                 # is routed here; pass the findings so the guard is extended against the actual complaint.
@@ -1192,6 +1206,7 @@ class Worker:
             ctx["baseline"] = impl.get("baseline")
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
             ctx["test_inventory"] = impl.get("test_inventory", [])
+            ctx["test_inventory_revision"] = impl.get("test_inventory_revision", "")
         return ctx
 
     # --- the step machine ----------------------------------------------------------------
@@ -1255,6 +1270,7 @@ class Worker:
                 parked = nxt is None
             else:
                 impl["test_inventory"] = self.test_inventory(tree)
+                impl["test_inventory_revision"] = self.test_inventory_revision(tree)
                 # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason.
                 proofs = impl["guard_proofs"] = self.prove_guards(tree, m)
                 if any(self.proof_needs_protection(p) for p in proofs):
@@ -1323,6 +1339,7 @@ class Worker:
             # protection step added nothing). verify-done's integrity comes from this, not the model.
             impl["protection_head"] = self.git(tree, "rev-parse", "HEAD")
             impl["test_inventory"] = self.test_inventory(tree)
+            impl["test_inventory_revision"] = self.test_inventory_revision(tree)
             prose = [g.get("criterion") for g in guards if not isinstance(g.get("mutation"), dict)]
             if prose:
                 return self.correct(task, m, "the mutation for %s is prose; give a {path,old,new} edit to production "
