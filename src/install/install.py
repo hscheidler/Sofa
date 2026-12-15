@@ -1,6 +1,7 @@
 """Install the project CLI (Linux). No project data or services are created."""
 
 import argparse
+import shutil
 import subprocess
 import sys
 import venv
@@ -133,6 +134,8 @@ def install_gateway(prefix):
     Every failure path - venv create, the import probe, or the pip install - is logged and
     returns None, so a host without network or with a damaged venv python never aborts the
     otherwise offline install. A probe that cannot even be executed degrades the same way.
+    A failed create also removes the half-built venv, so a later run recreates it instead of
+    the guard skipping creation forever.
     """
     target = prefix / "lib/sofa/venvs/gateway"
     python, binary = target / "bin/python", target / "bin/litellm"
@@ -143,6 +146,8 @@ def install_gateway(prefix):
             venv.EnvBuilder(with_pip=True).create(target)
         except OSError as exc:
             _log(f"gateway venv could not be created ({exc})")
+            # Drop the half-built venv, else the guard above skips creation forever.
+            shutil.rmtree(target, ignore_errors=True)
             return None
     # Bare `litellm` lacks the proxy extras (websockets, prisma, ...) the server needs. Importing
     # the server module is the definitive check, so an existing partial venv is repaired.
