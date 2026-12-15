@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from store_conformance import CHECKOUT, REVISION, serving
 from sofa.decisions import decide, offers, recover_projections, refill, tick
-from sofa.gateway import local_json
+from sofa.gateway import local_json, token_estimate
 from sofa.intake import proposals, import_records
 from diwan import Ledger, Refused
 from sofa.planning import edges
@@ -37,7 +37,14 @@ class StepResults:
         pass
 
     def infer(self, request, route, messages, cap):
-        return request, route, 91, 80, [{"finish_reason": "stop", "message": {
+        # The gateway books token_estimate of the request as the ledger's max_input, so this fixture must
+        # report usage inside that bound or settlement refuses a request the gateway already admitted (a
+        # hard-coded 91 input tokens did exactly that for a small prompt). The bound is taken from message
+        # contents, which is never larger than the gateway's own serialized bound and never includes the tool
+        # schema it adds, so token_estimate(bound) is always <= the booked maximum; the same seam does the
+        # conversion (no second bytes-per-token constant).
+        bound = sum(len(str(m.get("content") or "").encode()) + 64 for m in messages) + 64
+        return request, route, token_estimate(bound), 80, [{"finish_reason": "stop", "message": {
             "role": "assistant", "content": json.dumps(self.output)}}]
 
     def publish(self, row, usage):

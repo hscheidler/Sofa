@@ -19,7 +19,7 @@ from unittest import mock
 
 from diwan import Refused
 
-from sofa.gateway import BYTES_PER_TOKEN, _completion, compact_research
+from sofa.gateway import _completion, compact_research
 
 
 class LedgerStub:
@@ -178,14 +178,14 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
+            context = ledger.requests[1]["bound"] + 256 + 100
         with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
         self.assertEqual(4, len(gateway.calls))
         for request in ledger.requests:
-            self.assertLessEqual(request["bound"] // BYTES_PER_TOKEN + 256, context)
+            self.assertLessEqual(request["bound"] + 256, context)
         later = gateway.calls[2]["messages"]
         self.assertEqual(original[0], later[0])
         assistant = [m for m in later
@@ -215,14 +215,14 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 2000
+            context = ledger.requests[1]["bound"] + 256 + 2000
         with mock.patch("sofa.research.inspect",
                         side_effect=[(small, False), (huge, False), (small, True)]):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
         for request in ledger.requests:
-            self.assertLessEqual(request["bound"] // BYTES_PER_TOKEN + 256, context)
+            self.assertLessEqual(request["bound"] + 256, context)
         for call in gateway.calls:
             self.assertEqual(original[0], call["messages"][0])
         huge_round = [m for m in gateway.calls[2]["messages"] if m.get("role") == "tool"]
@@ -244,7 +244,7 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
+            context = ledger.requests[1]["bound"] + 256 + 100
         with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
@@ -355,7 +355,7 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
+            context = ledger.requests[1]["bound"] + 256 + 100
         with mock.patch("sofa.research.inspect",
                         side_effect=[(huge, False), (small, False), (small, False)]):
             original, ledger, gateway, events, route = self.prepare(
@@ -430,11 +430,52 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual(["r1"], [r["run"] for r in
                                   failed["waste"]["repeated_model_runs"]])
 
-    def test_begin_request_books_the_token_estimate_not_raw_bytes(self):
-        # Criterion c2-gateway-books-tokens: the ledger books the token
-        # estimate of the raw bound, never the raw byte count. Red until
-        # the seam exists; green once gateway.py:598 passes
-        # token_estimate(bound) to begin_request.
+class TokenEstimateSeamTests(unittest.TestCase):
+    """Criterion c1-token-estimate-seam: one named token seam.
+
+    Red until the seam exists; the window compare and the ledger booking
+    must both go through it, with no second bytes/token constant.
+    """
+
+    def test_token_estimate_is_the_documented_ceil_seam(self):
+        from sofa.gateway import (BYTES_PER_TOKEN, BYTES_PER_TOKEN_FLOOR, _window_size,
+                                  token_estimate)
+
+        for raw, tokens in ((0, 0), (1, 1), (2, 1), (3, 1), (4, 2),
+                            (7, 3), (9, 3), (10, 4), (13, 5)):
+            self.assertIsInstance(token_estimate(raw), int)
+            self.assertEqual(tokens, token_estimate(raw), raw)
+            self.assertGreaterEqual(token_estimate(raw), raw // 4)
+            self.assertLessEqual(token_estimate(raw), raw)
+        estimates = [token_estimate(raw) for raw in range(64)]
+        self.assertEqual(estimates, sorted(estimates))
+        # The window compare goes through the seam; no second conversion.
+        self.assertEqual(token_estimate(7) + 9, _window_size(7, 9))
+        self.assertEqual(token_estimate(0), _window_size(0, 0))
+        # The pre-seam name is an alias of the same floor: a module that still imports it (the protected
+        # recovery guard) reads the divisor the seam uses, never a second one.
+        self.assertEqual(BYTES_PER_TOKEN_FLOOR, BYTES_PER_TOKEN)
+
+    # Criterion c2-gateway-books-tokens: the ledger books the token estimate of the raw bound, never the raw
+    # byte count. These helpers keep the ledger-booking case out of GatewayContextContractTests, whose own
+    # names and count the window guard's contract pins; a new case inside that class was what made the guard
+    # proof report a failure on a non-guard case first.
+    def prepare(self, iterations, context_tokens, script):
+        original = [{"role": "user", "content": "grade this work item"}]
+        ledger = LedgerStub(iterations)
+        gateway = GatewayStub(script)
+        events = []
+        route = {"provider": "strata", "context_tokens": context_tokens,
+                 "input_usd_per_token": 1.0, "output_usd_per_token": 1.0}
+        return original, ledger, gateway, events, route
+
+    def start_step(self, original, ledger, gateway, events, route):
+        return _completion(ledger, "run-1", route, gateway,
+                           [dict(message) for message in original], 256,
+                           tempfile.mkdtemp(), recorder(events), {},
+                           time.monotonic() + 600.0)
+
+    def test_ledger_books_the_token_estimate_not_raw_bytes(self):
         from sofa.gateway import token_estimate
         from sofa.research import INSPECT
 
@@ -450,26 +491,3 @@ class GatewayContextContractTests(unittest.TestCase):
         self.assertEqual(token_estimate(raw), booked)
         self.assertLess(booked, raw // 2)
         self.assertEqual(256, ledger.requests[0]["output"])
-
-
-class TokenEstimateSeamTests(unittest.TestCase):
-    """Criterion c1-token-estimate-seam: one named token seam.
-
-    Red until the seam exists; the window compare and the ledger booking
-    must both go through it, with no second bytes/token constant.
-    """
-
-    def test_token_estimate_is_the_documented_ceil_seam(self):
-        from sofa.gateway import _window_size, token_estimate
-
-        for raw, tokens in ((0, 0), (1, 1), (2, 1), (3, 1), (4, 2),
-                            (7, 3), (9, 3), (10, 4), (13, 5)):
-            self.assertIsInstance(token_estimate(raw), int)
-            self.assertEqual(tokens, token_estimate(raw), raw)
-            self.assertGreaterEqual(token_estimate(raw), raw // 4)
-            self.assertLessEqual(token_estimate(raw), raw)
-        estimates = [token_estimate(raw) for raw in range(64)]
-        self.assertEqual(estimates, sorted(estimates))
-        # The window compare goes through the seam; no second conversion.
-        self.assertEqual(token_estimate(7) + 9, _window_size(7, 9))
-        self.assertEqual(token_estimate(0), _window_size(0, 0))
