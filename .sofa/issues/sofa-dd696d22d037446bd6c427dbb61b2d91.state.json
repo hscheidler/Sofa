@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "id": "sofa-dd696d22d037446bd6c427dbb61b2d91",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-dd696d22d037446bd6c427dbb61b2d91",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-14T11:51:53Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "928354b669ef488d9b766600a52c41dc",
+      "parent": "sofa-bd2tlm5okf3al2sp",
+      "base": "72493183a237c96c33af9bb8222bd977e60a481f",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- store.py:424 bare `json.loads(self._state_path(iid).read_text(...))` in reconcile else-branch. No try/except. Invalid bytes raise JSONDecodeError.\n- store.py:413 docstring promises drift report for 'a foreign edit or a partial write'. Crash contradicts it.\n- Corrupt pair aborts whole loop, later issues unexamined. Report degraded, not wrong. Workaround: repair state file by hand.\n- Same unguarded parse also store.py:243 (_records). Out of stated scope; candidate follow-up, not filed.\n- Coverage gap: tests/ottoman/test_store.py:161-172 covers missing state and list-of-strings only. No malformed-state case. tests/ottoman/ holds only test_store.py.\n- Reporter framing unconfirmed: grep for `_adopt`/`_park`/JSONDecodeError in src/ottoman/store.py returns nothing at revision 7249318. Rejected as rating input; core reconcile claim stands.\n- Repro not executed clean: impl last_check unit-tests exit 1, ImportError \"cannot import name 'Store'\" in tests.ottoman.test_reconcile_unreadable_state. Crash itself is static trace only.\n- Severity rule applied: real defect, workaround exists, rare occurrence, localized blast radius -> minor. Boundary 'wrong results is never minor' not met: report is absent, not false.\n- Risk rule applied: no public API change, one function, but no existing test pins the new continue-scan behavior -> above low, one component -> medium.\n- Cost rule applied: store.py:424 + one test case, no rewrite, no signature change -> s.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "tests/ottoman/test_reconcile_unreadable_state.py (repro oracle; last run errored on ImportError 'Store', so red state not executed)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Guard reconcile only (store.py:424) or also _records (store.py:243)? Reporter names reconcile only; _records has the same bare parse.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit restores store.py:424. No data or consumer state touched; reconcile writes nothing. Corrupt state files unchanged by the fix.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "reconcile stays total over corrupt state; drift report survives one bad pair"
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Same setup but write b'[]' and b'null' (valid JSON, non-object) to two state files; call reconcile(); assert no exception and one 'unreadable state:' entry per file.",
+          "expected": "No AttributeError; one entry per non-object state; derived from store.py:424 `state.get(\"id\")` needing a mapping.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Record corrupt state file bytes; call reconcile(); re-read bytes; assert equal.",
+          "expected": "Fix writes nothing; corrupt half untouched for an operator to repair (item rollback: 'Corrupt state files unchanged by the fix').",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py:161-164",
+          "check": "Run tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state.",
+          "expected": "Green before and after: missing-state drift string still produced (store.py:421).",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py:166-170",
+          "check": "Run tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings.",
+          "expected": "Green before and after: list of str, public return contract unchanged.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Healthy store: create one issue, call reconcile().",
+          "expected": "Returns [] (no drift invented for readable state); pins that the new except branch is not entered on valid files.",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:326-335",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All three exit 0; full unfiltered suite passes (756 tests incl. new case); no new ruff/mypy diagnostic. Ruff E4/E9/F, mypy on src/sofa src/ottoman src/diwan (config/process/process.sofa.yaml:331-335).",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/ottoman/store.py:413-427",
+          "check": "Diff property: git diff vs base touches only the else-branch of reconcile() (store.py:423-427) and the test file.",
+          "expected": "store.py:243 (_records), store.py:132-137 (_read), store.py:414 master parse, and the docstring at store.py:413 unchanged.",
+          "id": "C9",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/ottoman/store.py:411-427",
+          "check": "Contract read: reconcile() return type and totality on corrupt state.",
+          "expected": "Signature unchanged; every path returns `problems` (list[str]); no raise on malformed canonical state. Source: store.py:411-413 docstring plus issue-tracker-design.md:239-247 reconcile contract.",
+          "id": "C10",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-bd2tlm5okf3al2sp",
+          "parent-child"
+        ],
+        [
+          "sofa-a2c29a2071a8c97074ab06bcb1b8df9d",
+          "validates"
+        ],
+        [
+          "sofa-4b452c76a92b4ad22af386364b2855cd",
+          "validates"
+        ],
+        [
+          "sofa-08607f9f33d240d64b4b0cdc8b97d15f",
+          "validates"
+        ],
+        [
+          "sofa-14cd78eb6eb9738ee00a0f9813e3bd59",
+          "validates"
+        ],
+        [
+          "sofa-a700b83c491e195f783e18eac253c309",
+          "validates"
+        ],
+        [
+          "sofa-05d1cbe10efc0453ecea5b740ef7b05f",
+          "validates"
+        ],
+        [
+          "sofa-8557d12ff6b6342b51cd3da54ef3f2e5",
+          "validates"
+        ],
+        [
+          "sofa-07d3b26c4b49c4d12c8751ef7afa6e01",
+          "validates"
+        ],
+        [
+          "sofa-1e213293e390433cc166df3070a46ab6",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/ottoman/test_store.py:161-172"
+      ],
+      "next_step": "worktree",
+      "released_by": "928354b669ef488d9b766600a52c41dc",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Same setup but write b'[]' and b'null' (valid JSON, non-object) to two state files; call reconcile(); assert no exception and one 'unreadable state:' entry per file. -> No AttributeError; one entry per non-object state; derived from store.py:424 `state.get(\"id\")` needing a mapping.\nRecord corrupt state file bytes; call reconcile(); re-read bytes; assert equal. -> Fix writes nothing; corrupt half untouched for an operator to repair (item rollback: 'Corrupt state files unchanged by the fix').\nRun tests.ottoman.test_store.TrackerTests.test_reconcile_reports_a_missing_state. -> Green before and after: missing-state drift string still produced (store.py:421).\nRun tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings. -> Green before and after: list of str, public return contract unchanged.\nHealthy store: create one issue, call reconcile(). -> Returns [] (no drift invented for readable state); pins that the new except branch is not entered on valid files.\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All three exit 0; full unfiltered suite passes (756 tests incl. new case); no new ruff/mypy diagnostic. Ruff E4/E9/F, mypy on src/sofa src/ottoman src/diwan (config/process/process.sofa.yaml:331-335).\nDiff property: git diff vs base touches only the else-branch of reconcile() (store.py:423-427) and the test file. -> store.py:243 (_records), store.py:132-137 (_read), store.py:414 master parse, and the docstring at store.py:413 unchanged.\nContract read: reconcile() return type and totality on corrupt state. -> Signature unchanged; every path returns `problems` (list[str]); no raise on malformed canonical state. Source: store.py:411-413 docstring plus issue-tracker-design.md:239-247 reconcile contract.",
+  "master_sha256": "3b3e0c58c1a3ee3aaf197827d6776934f50ef5227ac9c646dc039731a797764b"
+}

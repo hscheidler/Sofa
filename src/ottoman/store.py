@@ -28,6 +28,10 @@ from .schema import Schema
 FRONT = "---"
 MASTER_KEYS = ("title", "type", "source", "external_ref", "author", "body")
 OPEN, IN_PROGRESS, CLOSED = "open", "in_progress", "closed"
+# The controller's HOLD literal, repeated rather than imported: the store layer takes no controller dependency,
+# and a parked record must stay out of every later claim without one (tests/sofa/test_hold_label_parity.py
+# pins the two strings together).
+PARK = "sofa:needs-inspection"
 
 
 def _now():
@@ -56,16 +60,35 @@ def _dump_master(front, body):
     return f"{FRONT}\n{head}\n{FRONT}\n\n{body.strip()}\n"
 
 
+def _fsync_dir(directory):
+    """Flush a directory entry to disk, or raise OSError.
+
+    The rename that replaces the target is durable only once its directory is fsynced, so a host interruption or
+    power loss cannot leave the previous bytes, or no file, after a write that already reported success. A
+    platform that cannot open or fsync a directory raises here instead of letting the caller believe the write is
+    durable. Same pattern as sofa.project_gc._fsync_dir."""
+    fd = os.open(str(directory), os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _atomic_write_bytes(path, data):
-    """Write a sibling temp file and rename over the target.
+    """Write a sibling temp file durably, then rename it over the target.
 
     The controller and the step workers are separate processes; a plain truncate-then-write lets a reader in
     another process catch a half-written file ("missing front matter") and abort the step. os.replace is atomic
-    within a directory. Bytes are written, not text, so the caller can hash exactly what landed on disk."""
+    within a directory, so a reader sees the old bytes or the new bytes, never a mix. The temp file is fsynced
+    before the rename and its parent directory after it, so a completed write survives a host interruption or
+    power loss, not only a process crash; an fsync failure raises OSError rather than reporting a write that is
+    not durable. Bytes are written, not text, so the caller can hash exactly what landed on disk."""
     handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temp, path)
     except BaseException:
         try:
@@ -73,6 +96,7 @@ def _atomic_write_bytes(path, data):
         except OSError:
             pass
         raise
+    _fsync_dir(path.parent)
 
 
 def _atomic_write(path, text):
@@ -411,20 +435,135 @@ class Tracker:
         return [str(self._state_path(record["id"])) for record in self._records()]
 
     def reconcile(self):
-        """Report drift between the master and state files (a foreign edit or a partial write)."""
+        """Import a master/state pair no history records, and park the drift it cannot resolve.
+
+        A foreign writer is exposed by the recorded hashes, never repaired: an id two files claim, or a state
+        naming another id, may describe work somebody did by hand, so the record is labelled for a person and
+        every file stays where it is. A pair with no history line predates this store's event log (or was copied
+        in), and adopting it writes the line a later reader needs without rewriting the master.
+        """
         problems = []
         for path in sorted(self.issues.glob("*.md")):
             front, _ = _split_master(path.read_text(encoding="utf-8"))
             iid = front.get("id")
-            if not iid or self._state_path(iid) != self.issues / f"{iid}.state.json":
-                problems.append(f"master id mismatch: {path.name}")
+            if not iid or str(iid) != Path(str(iid)).name:
+                # An id that is not a file stem would build a path outside issues/: name it, touch nothing.
+                problems.append(f"master without a usable id: {path.name}")
+            elif path != self._master_path(iid):
+                if self._master_path(iid).is_file():
+                    problems.append(f"duplicate id {iid}: {path.name} claims it; "
+                                    f"kept {self._master_path(iid).name}")
+                    if self._state_path(iid).is_file() and not self.history(iid):
+                        self._adopt(iid)
+                    self._park(iid, path.name)
+                else:
+                    problems.append(f"master id mismatch: {path.name} claims {iid}")
+                    if self._state_path(iid).is_file():
+                        problem = self._park_state(iid)
+                        if problem:
+                            problems.append(problem)
             elif not self._state_path(iid).is_file():
-                problems.append(f"missing state for {iid}")
+                if self.history(iid):
+                    problems.append(f"missing state for {iid}")
+                else:
+                    self._create_state(iid)
+                    self._adopt(iid)
             else:
                 state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
                 if state.get("id") != iid:
-                    problems.append(f"state id mismatch for {iid}")
+                    problems.append(f"state id mismatch for {iid}: {self._state_path(iid).name} records "
+                                    f"{state.get('id')!r}")
+                    problem = self._park(iid, self._state_path(iid).name)
+                    if problem:
+                        problems.append(problem)
+                elif not self.history(iid):
+                    self._adopt(iid)
+        for path in sorted(self.issues.glob("*.state.json")):
+            iid = path.name[: -len(".state.json")]
+            if self._master_path(iid).is_file():
+                continue
+            problems.append(f"state without a master: {path.name}")
+            problem = self._park_state(iid)
+            if problem:
+                problems.append(problem)
         return problems
+
+    def _create_state(self, iid):
+        """Create the missing state half of a disk-only master, hashing the bytes on disk.
+
+        The master is evidence and is never rewritten; the state carries the hash a later reader compares
+        against and _adopt writes the imported line."""
+        state = {"schema": 1, "id": iid, "rev": 1, "status": OPEN,
+                 "master_sha256": _sha256(self._master_path(iid).read_bytes())}
+        _atomic_write(self._state_path(iid), json.dumps(state, indent=2) + "\n")
+
+    def _adopt(self, iid):
+        """Write the 'imported' line a pair with no history is missing, hashing the bytes actually on disk.
+
+        The state's own master_sha256 is refreshed first, so the hash the record carries and the hash the line
+        records describe the same bytes. The master is never rewritten: its content is the evidence.
+        """
+        master_path, state_path = self._master_path(iid), self._state_path(iid)
+        master_sha = _sha256(master_path.read_bytes())
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        if state.get("master_sha256") == master_sha:
+            state_bytes = state_path.read_bytes()
+        else:
+            state["master_sha256"] = master_sha
+            state_bytes = _atomic_write(state_path, json.dumps(state, indent=2) + "\n")
+        line = {"at": _now(), "rev": state.get("rev"), "event": "imported", "master_sha256": master_sha,
+                "state_sha256": _sha256(state_bytes)}
+        with (self.history_dir / f"{iid}.jsonl").open("a", encoding="utf-8") as log:
+            log.write(json.dumps(line) + "\n")
+        return line
+
+    def _park(self, iid, name):
+        """Label the record a person must inspect, never the disputed file: the label is what the controller's
+        ready() excludes, so removing it is the whole of the release, and the note names what disagreed."""
+        if name.endswith(".state.json"):
+            note = (f"reconcile: {name} records another id for {iid}; "
+                    f"kept {self._master_path(iid).name}, deleted nothing")
+        else:
+            note = f"reconcile: {name} also claims id {iid}; kept {self._master_path(iid).name}, deleted nothing"
+        try:
+            row = self.get(iid)
+        except IssueError:
+            # The record cannot be read whole; the surviving state half still carries the label.
+            return self._park_state(iid, note)
+        if PARK in (row.get("labels") or []) and note in (row.get("notes") or ""):
+            return None  # A later launch must not stack the same note onto the record.
+        current = row.get("notes") or ""
+        self.update(iid, set={"notes": (current + "\n" + note).strip("\n") if current else note},
+                    add_labels=[PARK])
+        return None
+
+    def _park_state(self, iid, note=None):
+        """Label a state whose master is missing or whose id disagrees. The record cannot be read whole, so the
+        surviving half carries the label and a person decides what the files mean."""
+        path = self._state_path(iid)
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(state, dict):
+                raise ValueError("state is not an object")
+            rev = int(state.get("rev", 1))
+        except (OSError, ValueError, TypeError):
+            return f"unreadable state: {path.name}"
+        if note is None:
+            note = f"reconcile: {path.name} has no {self._master_path(iid).name}; deleted nothing"
+        labels = state.setdefault("labels", [])
+        notes = state.get("notes") or ""
+        if not isinstance(labels, list) or not isinstance(notes, str):
+            return f"unreadable state: {path.name}"
+        if PARK in labels and note in notes:
+            return None
+        if PARK not in labels:
+            labels.append(PARK)
+        state["notes"] = (notes + "\n" + note).strip("\n") if notes else note
+        state["rev"] = rev + 1
+        state["updated"] = _now()
+        _atomic_write(path, json.dumps(state, indent=2) + "\n")
+        return None
+
 
 
 def _guard(state, guard):
