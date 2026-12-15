@@ -144,15 +144,21 @@ class Promoter(Worker):
             self.finalize(run, out)
             reports[name], last_run = out, run
         decision, in_scope, out_of_scope = self.decide(reports, names)
+        # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
+        # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
+        # base is introduced by this change after all, so it belongs in scope and must not become a follow-up item.
+        in_scope, out_of_scope, base_probes = self.scope_by_base({**in_scope, **out_of_scope}, base)
+        decision = self.route(in_scope, {n: reports[n].get("verdict") for n in names})
         # Only a finding that still needs work is passed to the implementer or counts toward escalation. A
         # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
         # work, so it must not drive another rework or an escalation.
         open_findings = {k: f for k, f in in_scope.items() if finding_status(f) == "open"}
         follow_ups = [self.file_followup(task, m, key, f) for key, f in out_of_scope.items()]
-        impl["adversarial_review"] = dict(head=head, decision=decision, reviewers=names,
+        impl["adversarial_review"] = dict(head=head, base=base, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, open=open_findings,
-                                          out_of_scope=out_of_scope, follow_ups=follow_ups)
+                                          out_of_scope=out_of_scope, follow_ups=follow_ups,
+                                          base_probes=base_probes)
         self.log("implement.review", issue=task["id"], decision=decision, perspectives=names,
                  findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
         self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
@@ -215,6 +221,12 @@ class Promoter(Worker):
                  f"Reviewers: {', '.join(review.get('reviewers') or []) or 'none'}"]
         if verdicts:
             lines.append("Verdicts: " + ", ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
+        base = review.get("base")
+        if base:
+            lines.append("Reviewed base: `%s`" % base)
+        probes = review.get("base_probes") or {}
+        if probes:
+            lines.append("Base probe: " + ", ".join("%s=%s" % (k, v) for k, v in sorted(probes.items())))
         lines += ["", DECISION_TEXT.get(decision, decision)]
         out_of_scope = review.get("out_of_scope") or {}
         if not findings and not out_of_scope:
@@ -333,6 +345,19 @@ class Promoter(Worker):
                  severity=finding.get("severity"), pr_base=revision)
         return {"id": saved["id"], "title": saved.get("title") or title}
 
+    def route(self, in_scope, verdicts):
+        """The four-way outcome from findings already scoped to this change. `verdicts` may be a set or a
+        mapping keyed by perspective; only its members matter."""
+        open_severities = {f["severity"] for f in in_scope.values() if finding_status(f) == "open"}
+        verdicts = set(verdicts or ())
+        if "blocked" in verdicts or "critical" in open_severities:
+            return "gate"
+        if "reject" in verdicts or open_severities & {"major", "unknown"}:
+            return "rework"
+        if open_severities & {"minor", "trivial"}:
+            return "polish"
+        return "accept"
+
     def decide(self, reports, names):
         """Turn the reviewer reports into one of the four outcomes (in scope) plus the findings they filed
         as out-of-scope follow-ups. A reasoner rarely matches the classification enums exactly, so each
@@ -361,17 +386,63 @@ class Promoter(Worker):
         # Only a finding that still needs work decides the route: a re-stated finding the implementer already
         # fixed, closed or filed is not work. So a round of LGTM verdicts whose in-scope findings are all
         # addressed is accept, not rework.
-        open_severities = {f["severity"] for f in in_scope.values() if finding_status(f) == "open"}
         verdicts = {reports[n].get("verdict") for n in names}
-        if "blocked" in verdicts or "critical" in open_severities:
-            decision = "gate"
-        elif "reject" in verdicts or open_severities & {"major", "unknown"}:
-            decision = "rework"
-        elif open_severities & {"minor", "trivial"}:
-            decision = "polish"
-        else:
-            decision = "accept"
-        return decision, in_scope, out_of_scope
+        return self.route(in_scope, verdicts), in_scope, out_of_scope
+
+    def scope_by_base(self, findings, base):
+        """Split findings by whether the reviewed base already contains their path and symbol. An out-of-scope
+        finding whose probe is absent is this change's own defect: move it in scope, force attribution to
+        'introduced', keep the prior attribution and re-derive status as open. Present and unprobed stay out."""
+        in_scope, out_of_scope, probes = {}, {}, {}
+        for signature, finding in findings.items():
+            if finding.get("attribution") != "pre-existing-unrelated":
+                in_scope[signature] = finding
+                continue
+            result = self.probe_base(finding, base)
+            probes[signature] = result
+            self.log("implement.review_base_probe", signature=signature, location=finding.get("location"),
+                     path=self.finding_path(finding), symbol=self.finding_symbol(finding), result=result,
+                     base=base)
+            if result == "absent":
+                moved = dict(finding)
+                moved["reclassified_from"] = finding.get("attribution") or "pre-existing-unrelated"
+                moved["attribution"] = "introduced"
+                moved["status"] = "open"
+                in_scope[signature] = moved
+            else:
+                out_of_scope[signature] = finding
+        return in_scope, out_of_scope, probes
+
+    @staticmethod
+    def finding_path(finding):
+        """The file a finding cites, without its line suffix or backticks."""
+        location = str((finding or {}).get("location") or "").strip().strip("`")
+        path = location.split(":", 1)[0].strip()
+        return path if path and path != "none" else ""
+
+    @staticmethod
+    def finding_symbol(finding):
+        return str((finding or {}).get("symbol") or "").strip() or "none"
+
+    def probe_base(self, finding, base):
+        """Whether the finding's path and symbol exist at the reviewed base: present, absent, or unprobed.
+        An absent path or symbol means the change introduced the problem; an unusable base proves neither,
+        so it stays out of scope rather than being blamed on this change."""
+        path = self.finding_path(finding)
+        symbol = self.finding_symbol(finding)
+        if not path or not (isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base)):
+            return "unprobed"
+        try:
+            self.git(self.repo, "cat-file", "-e", base)
+        except Refused:
+            return "unprobed"
+        try:
+            text = self.git(self.repo, "show", "%s:%s" % (base, path))
+        except Refused:
+            return "absent"
+        if symbol == "none":
+            return "present"
+        return "present" if symbol in text else "absent"
 
     @staticmethod
     def finding(raw):

@@ -951,5 +951,126 @@ class FollowupIdempotencyTests(unittest.TestCase):
         self.assertEqual(len(created), 1)
 
 
+class ScopeByBaseTests(unittest.TestCase):
+    def test_absent_finding_moves_in_scope_and_reworks(self):
+        store = FakeStore()
+        w = promoter(store)
+        w.probe_base = lambda finding, base: "absent"
+        events = []
+        w.log = lambda event, **kw: events.append((event, kw))
+        raw = {**finding("major", "pre-existing-unrelated"),
+               "location": "src/sofa/gone.py:12", "symbol": "target"}
+        in_scope, out, probes = w.scope_by_base({"sig": raw}, "a" * 40)
+        self.assertEqual(out, {})
+        self.assertEqual(probes, {"sig": "absent"})
+        moved = in_scope["sig"]
+        self.assertEqual(moved["attribution"], "introduced")
+        self.assertEqual(moved["reclassified_from"], "pre-existing-unrelated")
+        self.assertEqual(moved["status"], "open")
+        self.assertEqual(w.route(in_scope, ["LGTM"]), "rework")
+        self.assertEqual(store.calls, [])
+        event, payload = events[-1]
+        self.assertEqual(event, "implement.review_base_probe")
+        self.assertEqual((payload["signature"], payload["path"], payload["symbol"]),
+                         ("sig", "src/sofa/gone.py", "target"))
+        self.assertEqual(payload["result"], "absent")
+        self.assertEqual(payload["base"], "a" * 40)
+
+    def test_present_finding_stays_out_of_scope_and_files_once(self):
+        store = FakeStore()
+        w = promoter(store)
+        w.probe_base = lambda finding, base: "present"
+        raw = {**finding("minor", "pre-existing-unrelated"),
+               "location": "src/sofa/only_base.py:3", "symbol": "target"}
+        in_scope, out, probes = w.scope_by_base({"sig": raw}, "b" * 40)
+        self.assertEqual(in_scope, {})
+        self.assertEqual(set(out), {"sig"})
+        self.assertEqual(probes, {"sig": "present"})
+        m = {"impl": {"base": "b" * 40, "pull_request": {"number": 7}}}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile",
+                       return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                saved = w.file_followup({"id": "sofa-1", "title": "T"}, m, "sig", out["sig"])
+        created = [c for c in store.calls if c["op"] == "create"]
+        self.assertEqual(len(created), 1)
+        self.assertEqual(created[0]["external_ref"], "sofa:review-finding:sig")
+        self.assertEqual(saved["id"], "sofa-new")
+
+
+class BaseProbeTests(unittest.TestCase):
+    def repo_with_base(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+
+        def git(*args):
+            return subprocess.run(["git", "-C", str(repo), *args], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        git("init", "-q")
+        (repo / "src" / "sofa").mkdir(parents=True)
+        (repo / "src" / "sofa" / "x.py").write_text("def target():\n    pass\n", encoding="utf-8")
+        git("add", "-A")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        (repo / "src" / "sofa" / "x.py").unlink()
+        git("add", "-A")
+        git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "head")
+        return repo, base, git("rev-parse", "HEAD")
+
+    def test_probe_reads_the_reviewed_base_not_the_worktree(self):
+        repo, base, head = self.repo_with_base()
+        w = Promoter(str(repo), ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
+        raw = {**finding("minor", "pre-existing-unrelated"),
+               "location": "src/sofa/x.py:1", "symbol": "target"}
+        self.assertEqual(w.probe_base(raw, base), "present")
+        self.assertEqual(w.probe_base(raw, head), "absent")
+        self.assertEqual(w.probe_base({**raw, "symbol": "missing"}, base), "absent")
+        self.assertEqual(w.probe_base({**raw, "location": "src/sofa/nope.py"}, base), "absent")
+        self.assertEqual(w.probe_base(raw, "not-a-sha"), "unprobed")
+
+    def test_review_records_the_base_and_probe_result(self):
+        store = FakeStore()
+        p = promoter(store)
+        events = []
+        p.tree_of = lambda m: "/wt"
+        p.diff_base = lambda tree, base, head: base
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "rev-parse":
+                return "HEAD1"
+            if a[0] == "diff":
+                return ""
+            return ""
+
+        p.git = git
+        raw = {**finding("major", "pre-existing-unrelated"),
+               "location": "src/sofa/gone.py:12", "symbol": "target"}
+        p.model_turn = lambda task, step, context, **kw: (
+            {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": [raw]}, "run-1")
+        p.finalize = lambda run, out: None
+        p.probe_base = lambda finding, base: "absent"
+        p.log = lambda event, **kw: events.append((event, kw))
+        p.comment = lambda number, body: None
+        p.send_to_rework = lambda task, m, reason: "implement"
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = {"impl": {"base": "a" * 40}}
+        self.assertEqual(p.review(t, m), "implement")
+        review = m["impl"]["adversarial_review"]
+        self.assertEqual(review["base"], "a" * 40)
+        self.assertEqual(list(review["base_probes"].values()), ["absent"])
+        probe_events = [kw for event, kw in events if event == "implement.review_base_probe"]
+        self.assertEqual(len(probe_events), 1)
+        for key in ("signature", "location", "path", "symbol", "result", "base"):
+            self.assertIn(key, probe_events[0])
+        self.assertEqual(probe_events[0]["result"], "absent")
+        text = p.review_report(m, "rework")
+        self.assertIn("a" * 40, text)
+        self.assertIn("absent", text)
+        self.assertFalse([c for c in store.calls if c["op"] == "create"])
+
+
 if __name__ == "__main__":
     unittest.main()
