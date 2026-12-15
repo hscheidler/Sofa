@@ -6,7 +6,6 @@ refusal is not something the operator should be able to answer prompts past.
 """
 import contextlib
 import io
-import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -64,8 +63,6 @@ class PairPreconditionOrderTest(unittest.TestCase):
                                  "delete " + str(ledger_path(repo)) + " and rerun sofa init")
                 self.assertFalse((private / "operator.json").exists())
                 self.assertFalse((repo / ".sofa" / "project.json").exists())
-                self.assertTrue(json.loads((repo / ".sofa" / "project.json").read_text())
-                                if (repo / ".sofa" / "project.json").exists() else True)
 
 
 if __name__ == "__main__":
