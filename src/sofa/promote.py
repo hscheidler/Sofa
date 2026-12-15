@@ -131,7 +131,7 @@ class Promoter(Worker):
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
-                       diff=self.git(tree, "diff", base, head),
+                       diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
                        implementer_responses=impl.get("review_responses"),
