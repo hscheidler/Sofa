@@ -51,7 +51,7 @@ class RefereeDecisionTests(unittest.TestCase):
         self.assertEqual(m["impl"]["corrections"], 0)
         self.assertEqual(m["impl"]["referee_directive"]["decision"], "allow_exception")
         self.assertIn("tests/sofa/test_a.py", m["impl"]["referee_directive"]["paths"])
-        self.assertNotIn("referee_request", m["impl"])
+        self.assertIsNone(m["impl"].get("referee_request"))
         self.assertTrue(m["impl"]["referee_history"])
 
     def test_retry_resets_corrections_and_returns_the_requested_cursor(self):
@@ -75,7 +75,7 @@ class RefereeDecisionTests(unittest.TestCase):
         self.assertIsNone(w.apply_model_step(t, m, "referee", out, "."))
         self.assertTrue(m["park_reason"].startswith("referee: "))
         self.assertIn("reviewer rejects", m["park_reason"])
-        self.assertNotIn("referee_request", m["impl"])
+        self.assertIsNone(m["impl"].get("referee_request"))
 
     def test_unsafe_or_missing_referee_path_is_refused(self):
         w = worker()

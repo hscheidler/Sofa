@@ -1395,7 +1395,7 @@ class Worker:
                 "root_cause": root_cause, "instruction": instruction, "allowed_paths": paths,
                 "request": req.get("reason"), "at": task.get("updated")})
             if decision == "park":
-                impl.pop("referee_request", None)
+                impl["referee_request"] = None
                 m["park_reason"] = "referee: " + root_cause + " | " + instruction
                 return None
             if decision == "allow_exception" and paths:
@@ -1405,7 +1405,7 @@ class Worker:
                 impl["corrections"] = 0
             impl["referee_directive"] = {"root_cause": root_cause, "instruction": instruction,
                                          "decision": decision, "paths": paths}
-            impl.pop("referee_request", None)
+            impl["referee_request"] = None
             resume = req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee" else "implement"
             self.log("implement.referee_decided", issue=task["id"], decision=decision, resume=resume,
                      allowed_paths=paths)
@@ -1473,7 +1473,7 @@ class Worker:
                 return self.correct(task, m, unknown_case_message(unknown, inventory, permitted),
                                     nxt="protect-tests")
             impl["guards"] = dedupe_guards(guards)
-            impl.pop("referee_directive", None)
+            impl["referee_directive"] = None
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
@@ -1514,7 +1514,7 @@ class Worker:
                 tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend)
             if isinstance(out.get("resolved"), dict):
                 impl["review_responses"] = out["resolved"]
-            impl.pop("referee_directive", None)
+            impl["referee_directive"] = None
             return "check-build"
         if step == "verify-done":
             # Test integrity is the runner's call, diffed from the implement commit against the protection
