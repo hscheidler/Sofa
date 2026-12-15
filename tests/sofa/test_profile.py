@@ -808,6 +808,95 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_profile(p, voc)
 
+    def test_routed_outcomes_must_be_declared_signals(self):
+        '''A route naming an outcome the step does not declare is rejected with
+        a step- and outcome-named ValueError. The shipped profiles declare
+        `merge` signals [pass, fail]; a `conflict` route on mvp is undeclared
+        and must fail. Red before: validate_profile accepted it.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='mvp')
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'validate-and-merge')
+        proc['routes']['merge']['conflict'] = 'rework'
+        with self.assertRaisesRegex(
+                ValueError,
+                r'invalid merge\.conflict route: merge declares no conflict signal'):
+            validate_profile(p, voc)
+
+    def test_dict_signals_accept_declared_outcome_and_reject_unknown(self):
+        '''verify-done declares a dict of signal groups; a routed outcome in
+        any group's values is accepted, an undeclared one is rejected. The
+        helper unions dict values, so the `integrity` group's `sensors-intact`
+        is a declared outcome.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='sofa')
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'implement')
+        proc['routes'] = {'verify-done': {'sensors-intact': 'rework'}}
+        validate_profile(p, voc)
+        proc['routes'] = {'verify-done': {'unknown-signal': 'rework'}}
+        with self.assertRaisesRegex(
+                ValueError,
+                r'invalid verify-done\.unknown-signal route: verify-done declares no unknown-signal signal'):
+            validate_profile(p, voc)
+
+    def test_step_without_signals_stays_exempt(self):
+        '''A step that declares no `signals` keeps accepting its routes. mvp
+        classify routes `clarification-needed` to the human gate; adding a
+        second undeclared outcome still validates because there is no signal
+        set to check against.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='mvp')
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'internal-defect')
+        proc['routes']['classify']['unclassified'] = 'rework'
+        validate_profile(p, voc)
+
+    def test_merge_fail_pin_wins_over_a_declared_signal(self):
+        '''The pinned merge.fail route keeps its reviewed target. merge
+        declares `fail`, so the signals check would accept any target; the pin
+        still rejects human-gate with the existing message.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='sofa')
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'validate-and-merge')
+        proc['routes']['merge']['fail'] = 'human-gate'
+        with self.assertRaisesRegex(ValueError, r'invalid merge\.fail route: expected rework'):
+            validate_profile(p, voc)
+
+    def test_malformed_signals_shape_is_rejected(self):
+        '''A bare string `signals` is a shape error naming the step, not a
+        silent exemption: otherwise a routed undeclared outcome would pass.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='sofa')
+        p['steps']['verify-done']['signals'] = 'sensors-intact'
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'implement')
+        proc['routes'] = {'verify-done': {'unknown-signal': 'rework'}}
+        with self.assertRaisesRegex(
+                ValueError,
+                r'invalid signals for verify-done: expected a list or a mapping of outcome lists'):
+            validate_profile(p, voc)
+
+    def test_dict_signal_group_that_is_not_a_list_is_a_shape_error(self):
+        '''A mapping whose group value is a scalar is a shape error naming the
+        step, not a misleading declares-no-X-signal message.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='sofa')
+        p['steps']['verify-done']['signals'] = {'integrity': 'sensors-intact'}
+        proc = next(proc for proc in p['processes'] if proc['name'] == 'implement')
+        proc['routes'] = {'verify-done': {'unknown-signal': 'rework'}}
+        with self.assertRaisesRegex(
+                ValueError,
+                r'invalid signals for verify-done: expected a list or a mapping of outcome lists'):
+            validate_profile(p, voc)
+
+    def test_unrouted_malformed_signals_shape_is_rejected(self):
+        '''The shape check runs for every step, not only routed ones: a
+        malformed declaration on a step no process routes still fails at load.'''
+        voc = _vocabulary()
+        p, _ = load_profile(name='sofa')
+        p['steps']['merge-conflict']['signals'] = 'resolved'
+        with self.assertRaisesRegex(
+                ValueError,
+                r'invalid signals for merge-conflict: expected a list or a mapping of outcome lists'):
+            validate_profile(p, voc)
+
 
 class ModelInventoryUrlGuardTests(unittest.TestCase):
     """c7 guards: the local /models URL guard inside `model_inventory`.
@@ -881,7 +970,7 @@ class ModelInventoryUrlGuardTests(unittest.TestCase):
 
 
 class ModelInventoryWiringTests(unittest.TestCase):
-    """c1-new-direct-test: the real `model_inventory` must drive `local_json`.
+    """The real `model_inventory` must drive `local_json`.
 
     Every init case mocks `model_inventory` wholesale, so no existing case
     reaches the wiring at src/sofa/project_config.py:271: the
@@ -889,12 +978,12 @@ class ModelInventoryWiringTests(unittest.TestCase):
     positional arguments. These cases patch only `local_json` (bound at
     src/sofa/project_config.py:13) and assert the full four-argument call
     tuple, so the named wrong changes fail instead of passing silently:
-    an altered or dropped timeout (c2), a discarded `headers` mapping
-    (c2, c4) and a base whose trailing slash is not stripped (c3).
+    an altered or dropped timeout, a discarded `headers` mapping and a base
+    whose trailing slash is not stripped.
     """
 
     def test_model_inventory_passes_the_exact_local_json_tuple(self):
-        """c1/c2/c4: the real `model_inventory` drives `local_json` with exactly
+        """The real `model_inventory` drives `local_json` with exactly
         (url, {}, None, 10). Asserting the whole call object, not only
         `call_args[0][0]`, makes a narrowed or widened timeout and a dropped
         headers mapping fail here instead of passing silently."""
@@ -912,7 +1001,7 @@ class ModelInventoryWiringTests(unittest.TestCase):
         self.assertEqual(fetch.call_args[1], {})
 
     def test_trailing_slash_base_and_headers_reach_local_json_unharmed(self):
-        """c2/c3/c4: a base with a trailing slash reaches `local_json` as one
+        """A base with a trailing slash reaches `local_json` as one
         single-slash `/v1/models` URL, and the caller's headers arrive as the
         second positional argument with the same timeout."""
         from unittest import mock
@@ -930,7 +1019,7 @@ class ModelInventoryWiringTests(unittest.TestCase):
                       {"Authorization": "Bearer x"}, None, 10))
 
     def test_plain_headers_are_forwarded_not_dropped(self):
-        """c2/c4: a headers mapping without a bearer prefix is still forwarded
+        """A headers mapping without a bearer prefix is still forwarded
         unchanged; a `{}` that replaces `headers or {}` fails here."""
         from unittest import mock
 
@@ -946,7 +1035,7 @@ class ModelInventoryWiringTests(unittest.TestCase):
             mock.call("http://127.0.0.1:4123/v1/models", {"Authorization": "x"}, None, 10))
 
     def test_the_local_url_guard_runs_before_any_fetch(self):
-        """c3/c4: the real `model_inventory` runs `_local_v1_models_url` first, so
+        """The real `model_inventory` runs `_local_v1_models_url` first, so
         a refused base raises the reviewed ValueError text and `local_json` is
         never called."""
         from unittest import mock
