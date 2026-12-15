@@ -1,11 +1,13 @@
 """Ottoman: the git-plain-files tracker."""
 
+import errno
 import hashlib
 import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from ottoman import IssueError, Tracker, merge_metadata
 
@@ -115,6 +117,16 @@ class TrackerTests(unittest.TestCase):
         issue = self.tracker.create(title="t", body="b")
         self.tracker.update(issue["id"], set={"body": "c"})
         self.assertEqual(list(self.tracker.issues.glob("*.tmp")), [])
+
+    def test_a_write_that_fails_before_replace_leaves_no_temporary_file(self):
+        with mock.patch("ottoman.store.new_id", return_value="sofa-failed-write"):
+            with mock.patch("ottoman.store.os.replace",
+                            side_effect=OSError(errno.ENOSPC, "no space")):
+                with self.assertRaises(OSError):
+                    self.tracker.create(title="t", body="b")
+        self.assertEqual(list(self.tracker.issues.glob("*.tmp")), [])
+        self.assertEqual(self.tracker.list(), [])
+        self.assertRaises(IssueError, self.tracker.get, "sofa-failed-write")
 
     def test_list_filters(self):
         self.tracker.create(title="a", type="defect", labels=["q1"])
