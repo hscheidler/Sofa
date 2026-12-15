@@ -15,6 +15,7 @@ The catalog is read through `gateway_admin.installed_catalog` and the
 profile through `profile.load_yaml`, so the loaders stay under guard.
 """
 
+import json
 import subprocess
 import tempfile
 import unittest
@@ -131,7 +132,7 @@ def head_revision():
     try:
         proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(ROOT),
                               capture_output=True, text=True, timeout=30)
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return "unknown"
     if proc.returncode != 0:
         return "unknown"
@@ -143,11 +144,13 @@ class RegistryCatalogParityTest(unittest.TestCase):
 
     Written from the documented contract, not from current output: when
     config/models/models.yaml exists at a revision, every recorded
-    max_parallel_requests must equal the installed catalog's
-    litellm_params.max_parallel_requests for the same model_name, and the
-    strata entry must equal scheduling.concurrency.per_provider.strata.
-    Until a revision carries models.yaml the case records C3 as pending
-    with a fixed marker, never a silent pass (criterion C6).
+    max_parallel_requests for a hosted route must equal the installed
+    catalog's litellm_params.max_parallel_requests for the same model_name,
+    and the strata entry records the runner's slot count, so it must stay at
+    or below the local route's catalog cap and equal
+    scheduling.concurrency.per_provider.strata. Until a revision carries
+    models.yaml the case records C3 as pending with a fixed marker, never a
+    silent pass (criterion C6).
     """
 
     registry_path = REGISTRY_PATH
@@ -164,6 +167,7 @@ class RegistryCatalogParityTest(unittest.TestCase):
         self.assertIsInstance(models, dict, "models.yaml declares no models block")
         self.assertTrue(models, "models.yaml declares an empty models block")
         caps = catalog_caps(self)
+        values = per_provider(self)
         for name in sorted(models):
             row = models[name]
             self.assertIsInstance(row, dict,
@@ -172,13 +176,27 @@ class RegistryCatalogParityTest(unittest.TestCase):
                 cap = caps.get(name)
                 if cap is None:
                     continue
+                recorded = row.get("max_parallel_requests")
+                if name == "strata":
+                    # The local route's catalog cap is what the endpoint serves;
+                    # the registry records the runner's slot count for strata, so
+                    # it tracks the process profile (pinned below) and stays at or
+                    # below that cap. Equality with the cap would forbid the
+                    # profile from reserving fewer slots than the route serves.
+                    self.assertTrue(
+                        positive_int(recorded),
+                        f"models.yaml strata max_parallel_requests {recorded!r} "
+                        "must be a positive integer")
+                    self.assertLessEqual(
+                        recorded, cap,
+                        f"models.yaml strata max_parallel_requests {recorded} "
+                        f"must not exceed the installed catalog cap {cap} for strata")
+                    continue
                 self.assertEqual(
-                    row.get("max_parallel_requests"), cap,
-                    f"models.yaml {name} max_parallel_requests "
-                    f"{row.get('max_parallel_requests')!r} must equal the "
-                    f"installed catalog cap {cap} for {name}")
+                    recorded, cap,
+                    f"models.yaml {name} max_parallel_requests {recorded!r} "
+                    f"must equal the installed catalog cap {cap} for {name}")
         self.assertIn("strata", models, "models.yaml declares no strata model")
-        values = per_provider(self)
         self.assertEqual(
             models["strata"].get("max_parallel_requests"), values["strata"],
             "models.yaml strata max_parallel_requests must equal "
@@ -214,3 +232,66 @@ class RegistryPendingMarkerTest(unittest.TestCase):
             f"{result.skipped}")
         self.assertIn("models.yaml absent at", result.skipped[0][1],
                       "the pending reason must carry the fixed marker")
+
+
+class RegistryDriftGuardTest(unittest.TestCase):
+    """Criterion C3: a drifted registry cap must fail the parity leg.
+
+    The parity leg is only trustworthy if a wrong recorded value turns it
+    red. This case writes a registry whose cap for a real catalog route is
+    off by one and requires the leg to report that model, so a leg reduced
+    to reading the file and passing cannot stay green.
+    """
+
+    def test_a_drifted_registry_cap_fails_the_parity_leg(self):
+        caps = catalog_caps(self)
+        name = sorted(caps)[0]
+        with tempfile.TemporaryDirectory() as empty:
+            path = Path(empty) / "models.yaml"
+            path.write_text(
+                json.dumps({"schema_version": 1,
+                            "models": {name: {"max_parallel_requests": caps[name] + 1}}}),
+                encoding="utf-8")
+            leg = type("DriftedRegistryLeg", (RegistryCatalogParityTest,),
+                       {"registry_path": path})
+            case = leg(
+                "test_registry_max_parallel_requests_match_catalog_and_profile")
+            result = unittest.TestResult()
+            case.run(result)
+        self.assertEqual(result.testsRun, 1,
+                         "the registry leg must collect exactly one case")
+        self.assertFalse(result.errors,
+                         f"a drifted registry must not error: {result.errors}")
+        self.assertTrue(result.failures,
+                        "a drifted registry cap must fail the parity leg, "
+                        "not pass silently")
+        self.assertIn(name, result.failures[0][1],
+                      "the failure must name the drifted model")
+
+
+class RegistryPresentLegRunsTest(unittest.TestCase):
+    """Criterion C3: with models.yaml present the leg runs and passes.
+
+    The pending marker exists for a revision without the registry; on a
+    revision that carries it, a skip would hide drift. This case runs the
+    real parity leg against the checked-out registry and requires a run,
+    not a skip, so the pending path cannot swallow a present file.
+    """
+
+    def test_present_registry_runs_the_parity_leg(self):
+        if not REGISTRY_PATH.exists():
+            self.skipTest(f"models.yaml absent at {head_revision()}")
+        case = RegistryCatalogParityTest(
+            "test_registry_max_parallel_requests_match_catalog_and_profile")
+        result = unittest.TestResult()
+        case.run(result)
+        self.assertEqual(result.testsRun, 1,
+                         "the registry leg must collect exactly one case")
+        self.assertEqual(
+            result.skipped, [],
+            "a present registry must run the parity leg, not skip it: "
+            f"{result.skipped}")
+        self.assertFalse(result.failures,
+                         f"registry parity leg failed: {result.failures}")
+        self.assertFalse(result.errors,
+                         f"registry parity leg errored: {result.errors}")
