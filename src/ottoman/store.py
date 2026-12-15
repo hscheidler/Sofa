@@ -110,6 +110,22 @@ def _sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _adopt_defect(state):
+    """Name the state field that makes a no-history pair inadoptable, or None when it can be adopted.
+
+    The imported line an adopted pair gains carries the rev a later claim compares against and the status the
+    ready query reads. Anything but a positive int rev and a status this store knows would import a record the
+    controller then acts on wrongly, so the pair is labelled for a person instead. bool is an int subclass and
+    would pass a bare isinstance check, and a rev of zero or less names no write the store ever made.
+    """
+    rev = state.get("rev")
+    if not isinstance(rev, int) or isinstance(rev, bool) or rev <= 0:
+        return "rev"
+    if state.get("status") not in (OPEN, IN_PROGRESS, CLOSED):
+        return "status"
+    return None
+
+
 class Tracker:
     def __init__(self, root, prefix=None):
         self.root = Path(root)
@@ -459,11 +475,20 @@ class Tracker:
         A foreign writer is exposed by the recorded hashes, never repaired: an id two files claim, or a state
         naming another id, may describe work somebody did by hand, so the record is labelled for a person and
         every file stays where it is. A pair with no history line predates this store's event log (or was copied
-        in), and adopting it writes the line a later reader needs without rewriting the master.
+        in), and adopting it writes the line a later reader needs without rewriting the master. An id the log
+        records whose two files are both gone is reported and left gone, as a tombstone when the log records the
+        deletion: the store never recreates a record from history.
         """
         problems = []
         for path in sorted(self.issues.glob("*.md")):
-            front, _ = _split_master(path.read_text(encoding="utf-8"))
+            # One unreadable master must not cost the operator every problem behind it: the sweep is a health
+            # report, so the file is named and the loop continues. UnicodeDecodeError and IssueError are
+            # ValueErrors; malformed YAML raises yaml.YAMLError, which is not one and must be caught explicitly.
+            try:
+                front, _ = _split_master(path.read_text(encoding="utf-8"))
+            except (ValueError, OSError, yaml.YAMLError):
+                problems.append(f"unreadable master: {path.name}")
+                continue
             iid = front.get("id")
             if not iid or str(iid) != Path(str(iid)).name:
                 # An id that is not a file stem would build a path outside issues/: name it, touch nothing.
@@ -484,7 +509,9 @@ class Tracker:
                             problems.append(f"unreadable state: {self._state_path(iid).name}")
                         else:
                             if not self.history(iid):
-                                self._adopt(iid)
+                                problem = self._adopt(iid)
+                                if problem:
+                                    problems.append(problem)
                             problem = self._park(iid, path.name)
                             if problem:
                                 problems.append(problem)
@@ -522,7 +549,9 @@ class Tracker:
                     if problem:
                         problems.append(problem)
                 elif not self.history(iid):
-                    self._adopt(iid)
+                    problem = self._adopt(iid)
+                    if problem:
+                        problems.append(problem)
                 else:
                     problems.extend(self._drift(iid, state, path))
         for path in sorted(self.issues.glob("*.state.json")):
@@ -533,6 +562,42 @@ class Tracker:
             problem = self._park_state(iid)
             if problem:
                 problems.append(problem)
+        # An id the history still records whose two files are both gone is named, never imported or recreated:
+        # the log is the only evidence left, and rebuilding a pair from it would undo whatever removed the files.
+        # A recorded 'deleted' event makes the absence expected, so it is named as a tombstone, not a fault.
+        for path in sorted(self.history_dir.glob("*.jsonl")):
+            iid = path.name[: -len(".jsonl")]
+            if not iid or self._master_path(iid).is_file() or self._state_path(iid).is_file():
+                continue
+            problems.append(self._missing_pair(iid, path))
+        # A memory note whose links target was renamed or never written is named with the note and the target;
+        # the target is compared against note stems on disk, so stored text never builds a path to read.
+        # This sweep reports ill health, so one damaged note must not cost the operator every other problem it
+        # found: an unreadable or unparseable note is named and the sweep continues, as it does for a corrupt
+        # state file, and a links value the note format does not allow is named rather than silently skipped.
+        notes = sorted(self.memory_dir.glob("*.md"))
+        keys = {path.stem for path in notes}
+        for path in notes:
+            try:
+                front, _ = _split_master(path.read_text(encoding="utf-8"))
+            except (IssueError, OSError, UnicodeDecodeError):
+                problems.append(f"memory/{path.name} has unreadable or malformed front matter")
+                continue
+            if not isinstance(front, dict):
+                problems.append(f"memory/{path.name} has unreadable or malformed front matter")
+                continue
+            links = front.get("links")
+            if links is None:
+                continue
+            if not isinstance(links, list):
+                problems.append(f"memory/{path.name} has a non-list links value")
+                continue
+            for target in links:
+                # Only a plain string names a note; anything else is the note's own defect, not a dangling link.
+                if not isinstance(target, str):
+                    problems.append(f"memory/{path.name} has non-string links target {target!r}")
+                elif target not in keys:
+                    problems.append(f"memory/{path.name} links missing target {target}")
         return problems
 
     def _drift(self, iid, state, master_path):
@@ -558,6 +623,26 @@ class Tracker:
             problems.append(f"state rev ahead of history for {iid}: state rev {state_rev}, history rev {last_rev}")
         return problems
 
+    def _missing_pair(self, iid, path):
+        """Name an id whose master and state are both absent, as a tombstone when the log records the deletion.
+
+        The history is the only evidence left, so it is read and never written to: an 'imported' line here would
+        record a resurrection. A corrupt log is reported instead of raised, because a health sweep that stops at
+        the first damaged file hides every problem behind it.
+        """
+        try:
+            events = self.history(iid)
+        except (OSError, ValueError, UnicodeDecodeError):
+            return f"unreadable history for {iid}: {path.name}"
+        # A line that parses to a non-object (123, [1], a bare string) is damage too: row.get would raise
+        # AttributeError here and abort the whole sweep, hiding every problem behind this one file - the exact
+        # failure this branch exists to prevent. It is named unreadable, the same as an unparseable line.
+        if not all(isinstance(row, dict) for row in events):
+            return f"unreadable history for {iid}: {path.name}"
+        if any(row.get("event") == "deleted" for row in events):
+            return f"tombstoned {iid}: history records a deleted event and no files remain"
+        return f"missing master and state for {iid}: history records it, nothing was recreated"
+
     def _create_state(self, iid):
         """Create the missing state half of a disk-only master, hashing the bytes on disk.
 
@@ -571,11 +656,31 @@ class Tracker:
         """Write the 'imported' line a pair with no history is missing, hashing the bytes actually on disk.
 
         The state's own master_sha256 is refreshed first, so the hash the record carries and the hash the line
-        records describe the same bytes. The master is never rewritten: its content is the evidence.
+        records describe the same bytes. The master is never rewritten: its content is the evidence. Only a
+        positive int rev and a known status describe work a later claim can act on, so anything else is labelled
+        for a person and left on disk, and the caller reports it by name rather than importing a record whose
+        revision or status the ready query would misread. The refusal comes before any history write.
         """
         master_path, state_path = self._master_path(iid), self._state_path(iid)
         master_sha = _sha256(master_path.read_bytes())
         state = json.loads(state_path.read_text(encoding="utf-8"))
+        field = _adopt_defect(state)
+        if field is not None:
+            # The original value is the evidence a person needs to repair the pair; capture it before the rev
+            # normalisation below replaces a value _park_state could not add one to, so the note stays
+            # self-describing instead of leaving only the substituted rev on disk.
+            was = state.get(field)
+            if not isinstance(state.get("rev"), int) or isinstance(state.get("rev"), bool):
+                # _park_state adds one to the rev it reads back from disk, so a rev that is not a number is given
+                # one first; the pair is parked either way and no imported line is written.
+                state["rev"] = 1
+                _atomic_write(state_path, json.dumps(state, indent=2) + "\n")
+            note = (f"reconcile: {state_path.name} cannot be adopted: "
+                    f"invalid {field} (was {was!r})")
+            refused = self._park_state(iid, note)
+            if refused:
+                return f"cannot adopt {iid}: {refused}"
+            return f"cannot adopt {iid}: {state_path.name} has an invalid {field}"
         if state.get("master_sha256") == master_sha:
             state_bytes = state_path.read_bytes()
         else:
@@ -585,7 +690,7 @@ class Tracker:
                 "state_sha256": _sha256(state_bytes)}
         with (self.history_dir / f"{iid}.jsonl").open("a", encoding="utf-8") as log:
             log.write(json.dumps(line) + "\n")
-        return line
+        return None
 
     def _park(self, iid, name):
         """Label the record a person must inspect, never the disputed file: the label is what the controller's
