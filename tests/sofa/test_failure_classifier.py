@@ -248,6 +248,39 @@ class FailureContractTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(self.reopen().get(sibling)["error_class"], "transient")
 
+    def test_retirement_clears_an_unreconciled_pause_with_a_live_peer_request_pending(self):
+        # One timed-out step pauses the ledger; retiring its interrupted request resolves that uncertainty even
+        # though another active step still has its normal request in flight.
+        def reserve(item):
+            log = self.transcript(json.dumps({"event": "issue.claimed", "issue": item}))
+            run = self.ledger.admit([{**planner_pin(log), "item": item, "family": item}])
+            self.assertIsNotNone(run)
+            return run, self.ledger.begin_request(run, ROUTE, 5, 5)
+
+        timed_out, timed_out_request = reserve("sofa-timed-out")
+        live, live_request = reserve("sofa-live")
+        with self.assertRaisesRegex(Exception, "unreconciled"):
+            self.ledger.cancel(timed_out, "TimeoutError: timed out")
+        self.ledger.retire_local_attempt(timed_out, "TimeoutError: timed out")
+        self.assertIsNone(self.ledger.paused_reason())
+        states = {q["id"]: q["state"] for q in self.ledger.usage(timed_out) + self.ledger.usage(live)}
+        self.assertEqual(states, {timed_out_request: "interrupted", live_request: "pending"})
+        self.assertNotIn(timed_out_request, [q["id"] for q in self.ledger.usage(live)])
+
+    def test_a_second_unretired_cancelled_request_keeps_the_pause_until_retired(self):
+        log = self.transcript(json.dumps({"event": "issue.claimed", "issue": "sofa-pair"}))
+        first = self.ledger.admit([{**planner_pin(log), "item": "sofa-first", "family": "sofa-first"}])
+        second = self.ledger.admit([{**planner_pin(log), "item": "sofa-second", "family": "sofa-second"}])
+        self.ledger.begin_request(first, ROUTE, 5, 5)
+        self.ledger.begin_request(second, ROUTE, 5, 5)
+        for run in (first, second):
+            with self.assertRaisesRegex(Exception, "unreconciled"):
+                self.ledger.cancel(run, "TimeoutError: timed out")
+        self.ledger.retire_local_attempt(first, "TimeoutError: timed out")
+        self.assertEqual(self.ledger.paused_reason(), "unreconciled provider request")
+        self.ledger.retire_local_attempt(second, "TimeoutError: timed out")
+        self.assertIsNone(self.ledger.paused_reason())
+
     def test_oversized_unterminated_line_is_skipped_without_aborting_retirement(self):
         path = Path(self.tmp.name) / "huge.jsonl"
         with path.open("w", encoding="utf-8") as handle:
