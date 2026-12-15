@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "sofa-570e9e47656d4fac2489efb6a20f28f6",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-570e9e47656d4fac2489efb6a20f28f6",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-15T13:18:13Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5658f80adf754f46ae38854c4eb1ba07",
+      "parent": "sofa-ey6b3b3oqd6i3ywh",
+      "base": "a6bf5a8a8202bc739311c596f32d1040396d9191",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/ottoman/store.py:475, :485, :498 call history(iid) with no try; store.py:258-262 raises JSONDecodeError; store.py:545-546 breaks on non-dict row; containment precedent store.py:512-536 and :616-622. Item observation: both tests fail on unchanged head 114ef3a3.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the try/except around the three history(iid) reads; no format or state change.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "corrupt history log at a master-present id stops hiding later findings"
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "seed two ids with master and state; overwrite each history .jsonl with a '{not json' line; call reconcile()",
+          "expected": "no exception; returned list holds 'unreadable history for <id>' for the first damaged id",
+          "id": "c1-continue",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "same setup with two damaged ids and one unrelated problem",
+          "expected": "both ids named and the unrelated problem still reported: sweep walks past the first damaged log",
+          "id": "c2-report-all",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "damaged log row parsed as a JSON non-object (e.g. '[1]')",
+          "expected": "reported as unreadable history for that id, not AttributeError from history[-1].get",
+          "id": "c3-non-dict-row",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ey6b3b3oqd6i3ywh",
+          "discovered-from"
+        ],
+        [
+          "sofa-7051ae3e3061bcb0b3f56d8d0ae0589c",
+          "validates"
+        ],
+        [
+          "sofa-5d7a1b149086ebe89d3749e1264d32d7",
+          "validates"
+        ],
+        [
+          "sofa-d0214f9f1ebf5e4d1451a9fbab9131c4",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "5658f80adf754f46ae38854c4eb1ba07",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "seed two ids with master and state; overwrite each history .jsonl with a '{not json' line; call reconcile() -> no exception; returned list holds 'unreadable history for <id>' for the first damaged id\nsame setup with two damaged ids and one unrelated problem -> both ids named and the unrelated problem still reported: sweep walks past the first damaged log\ndamaged log row parsed as a JSON non-object (e.g. '[1]') -> reported as unreadable history for that id, not AttributeError from history[-1].get",
+  "master_sha256": "7e62fbf5faceb19c92460d98830f35fd7ee09ee552f0301dde1202f763a57bb4"
+}

@@ -16,6 +16,7 @@ Nothing here runs a command named by a work item or a model.
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
@@ -39,10 +40,13 @@ SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSO
 
 PROCESSES = ("implement", "validate-and-merge", "internal-defect")
 # The steps whose answer an independent model must give: the implementer may not verify its own work.
-VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review"})
+VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review",
+                    "referee"})
 ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
          "verify-done", "verify-quality", "review-prepare")
-MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality"})
+CURSORS = ORDER + ("referee",)
+MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality", "referee"})
+REFEREE_LIMIT = 2
 # The keys each model step's answer must carry; the runner names them in the prompt so a json_object reply
 # cannot drift into a shape the step cannot read.
 STEP_KEYS = {
@@ -54,6 +58,7 @@ STEP_KEYS = {
     "verify-done": ["integrity", "criteria"],
     "verify-quality": ["probability", "checklist"],
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
+    "referee": ["decision", "root_cause", "allowed_paths", "instruction"],
 }
 VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict"})
 # Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
@@ -469,7 +474,7 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
-        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict"):
+        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
             # edits are exact-diff; short reasoning is the right trade.
@@ -516,6 +521,12 @@ class Worker:
             bundle["prompt"] += ("\nThe runner supplies each guard's executed mutation proof and the test inventory; "
                                  "a proof that is already present is evidence — judge against it instead of asking for "
                                  "it to be run again.")
+        if step == "referee":
+            bundle["prompt"] += ("\nThe referee request under referee_request carries the kind, the concrete "
+                                 "failure and the requested resume step. Return one decision: allow_exception "
+                                 "with only the narrow paths truly needed, retry with a concrete changed "
+                                 "instruction, or park for the operator. Never weaken or delete a guard test; "
+                                 "an allowed test file edit must be necessary for the task's criteria.")
         if step == "adversarial-review":
             bundle["prompt"] += ("\nBe adversarial: check the diff against each done criterion and the "
                                  "promised behavior and look for a defect the implementer missed. Verdict: "
@@ -662,8 +673,14 @@ class Worker:
     def git(self, cwd, *args):
         if not args:
             raise Refused("git: no command given")
-        p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
-                            "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+        try:
+            p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                                "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+        except (OSError, subprocess.SubprocessError) as exc:
+            # A spawn failure (no git binary, exhausted process table) is the same class of environment fault as
+            # a nonzero exit, and every caller catches only Refused; normalize it here so a raw OSError cannot
+            # escape past a handler that expects the refusal.
+            raise Refused("git %s failed: %s: %s" % (args[0], type(exc).__name__, exc)) from exc
         if p.returncode:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
@@ -684,12 +701,34 @@ class Worker:
                 self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
-            base = self.git(self.repo, "rev-parse", "HEAD")
             if branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split():
+                start = None
                 self.git(self.repo, "worktree", "add", "--quiet", str(tree), branch)
             else:
-                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), base)
-            impl["base"] = base
+                # When a parked task's worktree and local branch were removed by cleanup, its pushed branch and
+                # reviewed HEAD still exist (remote-tracking ref or the recorded impl.head). Rebuilding the branch
+                # from the repository's current HEAD would silently replace the task change with main and make
+                # the recorded base..head diff include every commit since the old base. Prefer the existing work;
+                # fall back to the recorded base, and only then to the current HEAD.
+                start = None
+                for ref in ("refs/remotes/origin/" + branch, impl.get("head"), impl.get("base")):
+                    if not ref:
+                        continue
+                    try:
+                        start = self.git(self.repo, "rev-parse", "--verify", ref + "^{commit}")
+                        break
+                    except Refused:
+                        continue
+                if start is None:
+                    start = self.git(self.repo, "rev-parse", "HEAD")
+                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), start)
+            if not impl.get("base"):
+                anchor = start or self.git(tree, "rev-parse", "HEAD")
+                try:
+                    impl["base"] = self.git(self.repo, "merge-base", anchor,
+                                            self.git(self.repo, "rev-parse", "HEAD"))
+                except Refused:
+                    impl["base"] = anchor
         impl.update(branch=branch, tree=str(tree), head=self.git(tree, "rev-parse", "HEAD"))
         return tree
 
@@ -961,6 +1000,10 @@ class Worker:
         # the ids are the real collected cases and not ``unittest.loader._FailedTest`` placeholders. A wrong
         # root (start dir as its own top level) imports ``tests/sofa`` as ``sofa`` and every module that
         # imports the package fails, which made ``protect-tests`` reject every guard as an unknown case.
+        # Run through the PATH `python` the profile's unit command uses, not the controller launcher's
+        # sys.executable: the launcher is the system interpreter, which lacks the toolchain venv's
+        # dependencies (for example PyYAML), so discovery there reported passing modules as failed
+        # placeholders even though the executed suite was green.
         snippet = ("import unittest\n"
                    "def ids(s):\n"
                    "    for t in s:\n"
@@ -970,8 +1013,9 @@ class Worker:
         env = dict(os.environ)
         src = str(Path(tree) / "src")
         env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        python = shutil.which("python") or sys.executable
         try:
-            p = subprocess.run([sys.executable, "-c", snippet], cwd=tree, capture_output=True, text=True,
+            p = subprocess.run([python, "-c", snippet], cwd=tree, capture_output=True, text=True,
                                errors="replace", timeout=120, env=env)
             return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
         except (OSError, subprocess.SubprocessError):
@@ -1207,13 +1251,25 @@ class Worker:
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
             ctx["test_inventory"] = impl.get("test_inventory", [])
             ctx["test_inventory_revision"] = impl.get("test_inventory_revision", "")
+        if step in ("implement", "protect-tests", "referee") and impl.get("referee_directive"):
+            ctx["referee_directive"] = impl["referee_directive"]
+        if step == "referee":
+            ctx["referee_request"] = impl.get("referee_request")
+            ctx["referee_history"] = impl.get("referee_history", [])
+            ctx["previous_attempt_failed"] = impl.get("last_correction")
+            ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
+            ctx["guard_proofs"] = impl.get("guard_proofs", [])
+            ctx["verification"] = impl.get("verification")
+            ctx["review_findings_to_address"] = (impl.get("review_findings_to_address")
+                                                 or (impl.get("adversarial_review") or {}).get("open") or {})
+            ctx["repo_files"] = self.repo_files(tree)
         return ctx
 
     # --- the step machine ----------------------------------------------------------------
     def advance(self, task):
         m = task["metadata"]["sofa"]
         step = m.get("next_step")
-        need(step in ORDER, "not an implementation cursor: " + repr(step))
+        need(step in CURSORS, "not an implementation cursor: " + repr(step))
         if step != "worktree" and not self.tree_exists(m):
             # A prior park or merge removed the worktree; recreate it before resuming mid-graph.
             self.ensure_worktree(task, m)
@@ -1240,11 +1296,17 @@ class Worker:
                     # a committed protection test moves HEAD past the base, so a stale recorded head can no
                     # longer make a re-run look like a fresh (genuinely red base) start.
                     fresh = self.protect_is_fresh(impl, self.git(tree, "rev-parse", "HEAD"))
-                    if fresh:
-                        m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
-                        return self.project(task, m, None, parked=True)
-                    self.log("implement.protect_baseline_red", issue=task["id"],
-                             reason=self.diagnostics(report))
+                    if fresh and self.rebase_baseline(task, tree, m):
+                        report = self.run_checks(tree)
+                        impl["last_check"] = report
+                        if report["passed"]:
+                            impl["baseline"] = report
+                    if not report["passed"]:
+                        if fresh:
+                            m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
+                            return self.project(task, m, None, parked=True)
+                        self.log("implement.protect_baseline_red", issue=task["id"],
+                                 reason=self.diagnostics(report))
             output, run = self.model_turn(task, step, self.context(task, m, step, tree))
             nxt = self.apply_model_step(task, m, step, output, tree)
             parked = nxt is None
@@ -1290,8 +1352,87 @@ class Worker:
             self.finalize(run, output)
         return projected
 
+    def rebase_baseline(self, task, tree, m):
+        """Fast-forward a stale base to origin/main before calling a red baseline fatal.
+
+        Only a fresh protection run whose HEAD still equals its recorded base is eligible: the branch has no
+        task commits yet, so moving it to the current main tip cannot discard work. A still-red current main
+        then parks with the real diagnostic instead of blaming a stale revision.
+        """
+        impl = m.setdefault("impl", {})
+        base = impl.get("base") or self.git(tree, "rev-parse", "HEAD")
+        head = self.git(tree, "rev-parse", "HEAD")
+        if head != base:
+            return False
+        try:
+            self.git(tree, "fetch", "--quiet", "origin", "main")
+            latest = self.git(tree, "rev-parse", "origin/main")
+        except Refused:
+            return False
+        if latest == head:
+            return False
+        try:
+            self.git(tree, "merge", "--ff-only", "origin/main")
+        except Refused:
+            return False
+        impl["base"] = latest
+        impl["head"] = latest
+        self.log("implement.baseline_rebased", issue=task["id"], old_base=base, new_base=latest)
+        return True
+
+    def request_referee(self, task, m, request):
+        """Route one blocked decision to the referee, capped so automation cannot loop forever."""
+        impl = m.setdefault("impl", {})
+        rounds = int(impl.get("referee_rounds") or 0)
+        if rounds >= REFEREE_LIMIT:
+            return False
+        impl["referee_rounds"] = rounds + 1
+        impl["referee_request"] = dict(request, round=rounds + 1)
+        self.log("implement.referee_requested", issue=task["id"], kind=request.get("kind"), round=rounds + 1)
+        return True
+
     def apply_model_step(self, task, m, step, out, tree):
         impl = m.setdefault("impl", {})
+        if step == "referee":
+            decision = out.get("decision")
+            need(decision in ("allow_exception", "retry", "park"), "invalid referee decision")
+            root_cause = text(out.get("root_cause"), "referee root cause")
+            instruction = text(out.get("instruction"), "referee instruction")
+            raw_paths = out.get("allowed_paths") or []
+            need(isinstance(raw_paths, list), "referee allowed_paths must be an array")
+            paths = []
+            for raw in raw_paths:
+                # A referee often names the file with a line range or symbol suffix (path:71-77);
+                # touchpoint_path strips that suffix before the path-safety check.
+                path = safe_path(touchpoint_path(str(raw)))
+                if path and path not in paths:
+                    paths.append(path)
+            for path in paths:
+                if path.startswith(".git/") or ".." in PurePosixPath(path).parts:
+                    raise Refused("referee allowed path is unsafe: " + path)
+                if not path.startswith("tests/") and not (Path(tree) / path).exists():
+                    raise Refused("referee allowed path does not exist: " + path)
+            req = impl.get("referee_request") or {}
+            impl.setdefault("referee_history", []).append({
+                "round": req.get("round"), "kind": req.get("kind"), "decision": decision,
+                "root_cause": root_cause, "instruction": instruction, "allowed_paths": paths,
+                "request": req.get("reason"), "at": task.get("updated")})
+            if decision == "park":
+                impl["referee_request"] = None
+                m["park_reason"] = "referee: " + root_cause + " | " + instruction
+                return None
+            if decision == "allow_exception" and paths:
+                allowed = {touchpoint_path(p) for p in m.get("touchpoints") or []}
+                m["touchpoints"] = sorted(allowed | set(paths))
+            if req.get("kind") == "correction_limit" or decision == "retry":
+                impl["corrections"] = 0
+            impl["referee_directive"] = {"root_cause": root_cause, "instruction": instruction,
+                                         "decision": decision, "paths": paths}
+            impl["referee_request"] = None
+            resume = req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee" else "implement"
+            self.log("implement.referee_decided", issue=task["id"], decision=decision, resume=resume,
+                     allowed_paths=paths)
+            return resume
         if step == "related-tasks":
             related = out.get("related") or []
             need(set(related) <= set(impl.get("candidate_ids", [])), "related item was not offered")
@@ -1355,6 +1496,7 @@ class Worker:
                 return self.correct(task, m, unknown_case_message(unknown, inventory, permitted),
                                     nxt="protect-tests")
             impl["guards"] = dedupe_guards(guards)
+            impl["referee_directive"] = None
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
@@ -1370,7 +1512,9 @@ class Worker:
                 # revert a recent main fix and loop check-build forever. Declared files and new tests are in
                 # scope; edits to other existing files are not. An out-of-scope edit that is only an existing
                 # test is a protected sensor: only protect-tests may change it, so route the rework there with
-                # the findings instead of deadlocking the implementer on a test it can never edit.
+                # the findings instead of deadlocking the implementer on a test it can never edit. If the
+                # correction budget is later exhausted, correct() sends the loop to the referee, which may
+                # grant a narrow touchpoint/test exception explicitly.
                 outside_tests = [p for p in outside if str(p).startswith("tests/")]
                 if outside_tests and len(outside_tests) == len(outside):
                     return self.correct(task, m, "the guard test(s) %s are protected and outside this task's "
@@ -1393,6 +1537,7 @@ class Worker:
                 tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend)
             if isinstance(out.get("resolved"), dict):
                 impl["review_responses"] = out["resolved"]
+            impl["referee_directive"] = None
             return "check-build"
         if step == "verify-done":
             # Test integrity is the runner's call, diffed from the implement commit against the protection
@@ -1442,7 +1587,11 @@ class Worker:
         impl["corrections"], impl["last_correction"] = n, reason[:1500]
         self.log("implement.correct", issue=task["id"], reason=reason, round=n, limit=limit)
         if n > limit:
-            m["park_reason"] = f"Correction limit {limit} reached: {reason}"
+            full = f"Correction limit {limit} reached: {reason}"
+            if self.request_referee(task, m, {"kind": "correction_limit", "reason": full[:1500],
+                                               "resume": nxt}):
+                return "referee"
+            m["park_reason"] = full
             return None
         return nxt
 
@@ -1775,7 +1924,7 @@ def plan(repo, private, log, path, process, step):
     from .project_planner import bindings
     need(process in PROCESSES, "unsupported implementation process: " + process)
     if process == "implement":
-        need(step in ORDER, "unknown implementation step: " + step)
+        need(step in CURSORS, "unknown implementation step: " + step)
     elif process == "internal-defect":
         need(step == "reproduce", "unknown defect step: " + step)
     else:

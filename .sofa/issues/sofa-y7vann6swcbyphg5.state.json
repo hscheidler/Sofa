@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "id": "sofa-y7vann6swcbyphg5",
+  "rev": 23,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.classify:1"
+  ],
+  "updated": "2026-12-15T12:12:44Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+        "entry_sha256": "c027115b50ec07b920494086d10b0e44e67785d553f31457aa731eec3149a574"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-ef18a0fb01660909b7d97c903fa1aa70",
+        "pull_request": 182,
+        "signature": "88aa4cae86f0d0305bb31058d445560613da016b35600dd128267cdb108a1740",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/sofa/decisions.py:132 (answer pre-check) and src/sofa/decisions.py:51-100 (decide, unchanged)"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Requested change is a test, not a fix: item says \"Not observed as a failure\" and offers \"add one case ... or read decide's body and record that the guard exists\".\nChecked src/sofa/decisions.py:55 decide; :69-73 waiting branch; :75 `m.setdefault(\"decisions\", []).append(dict(d))` only inside waiting branch, so a decided gate cannot grow history past length 1.\nChecked src/sofa/decisions.py:95-97 non-waiting branch: `need(action == d[\"state\"] and actor == d[\"actor\"] and answer == d[\"answer\"], \"conflicting decision replay\")`. Guard exists: conflicting second answer raises; byte-identical replay is idempotent, no state change.\nChecked tests/sofa/test_decisions.py: only 5 tests (:32,:40,:48,:66,:80); none covers second answer / replay. grep -rn \"replay|second\" tests/sofa matches only tests/sofa/test_runner.py. Gap real: contract unpinned.\nReporter's cited location does not exist at this revision: tests/sofa/test_inbox.py absent from checkout (find + grep, exit 1), and no src/sofa module defines an inbox answer pre-check (grep \"!= \\\"waiting\\\"\" matches only src/sofa/decisions.py:118, inside tick). That premise came from PR #182's unmerged branch; origin/sofa-ef18a0fb01660909b7d97c903fa1aa70 is absent (git rev-parse exit 1). Core request still stands on decisions.py.\nNot run: suite never executed; \"862 green\" is reporter's claim.",
+      "step_runs": [
+        "f91d4e74810d4fc183fd8db66c8849f8",
+        "5927b0ae3f5f42c791fbd903ecb25723",
+        "6a8cfa31214f43ac8139b21520500776",
+        "98c763df1bfb43b9ae95bce9a4251a97",
+        "595efb99c6db437b8f3d2f29ab07f325",
+        "702465b8f771498cb6249856750e4bea",
+        "98edd1dc8c594ba882f41d0762285f40",
+        "94b5b1739a304ff493e66f7eef7105fd"
+      ],
+      "last_step_run": "3d0b0146d5ad4f71aac802fed6e78651",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same work. Nearest rejected:\n- sofa-v6synokymga3jxen: decide crash mid-write, gate left open. Guard replay pinned test not its ask. src/sofa/decisions.py:95-97 exists already.\n- sofa-vntrm7d4l6cqgln4: waiting decision orphaned when waiter closed/advanced. Different state machine gap.\n- sofa-nk2gmhtqflw5ee2l: inbox approve/deny text parity with decide. Text sync, not replay test.\n- sofa-z44uaorgrpg3vokw: review before opening gate. Different.\nThis item: add test pinning second decide on decided gate. Guard present: src/sofa/decisions.py:95-97 `need(action == d[\"state\"] and actor == d[\"actor\"] and answer == d[\"answer\"], \"conflicting decision replay\")`.\nHistory append only in waiting branch: src/sofa/decisions.py:75.\ntests/sofa/test_decisions.py has 5 cases (:32,:40,:48,:66,:80); none replays decide. grep \"conflicting decision replay\" matches only src/sofa/decisions.py:97.\nSimilar text alone not evidence; none shares root gap plus component.",
+        "compared": [
+          "sofa-45is7ccd2zauqihk",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-lel7qrnaryeopmuc",
+          "sofa-n2y4kv55rareu5u7",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-rxvstx26aiyerqeg",
+          "sofa-ryb333yz22or23mn",
+          "sofa-s77tibyevllszmib",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-uzki6545icvlhump",
+          "sofa-v6synokymga3jxen",
+          "sofa-vntrm7d4l6cqgln4",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xh34uzyjkjjo2isn",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-z44uaorgrpg3vokw"
+        ]
+      },
+      "problem": "Observed: decide on an already-decided gate is unpinned \u2014 identical replay is accepted silently, conflicting replay refuses via src/sofa/decisions.py:95-97, but no test exercises either. Expected: whichever contract decide holds is asserted by a test, so a later edit cannot silently change double-answer behaviour. Gap: replay contract verified by reading only, not pinned in tests/sofa/test_decisions.py.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Request adds a test pinning decide's replay behaviour in this repo's own code. Guard lives in src/sofa/decisions.py:95-97; history append in waiting branch only at src/sofa/decisions.py:75. Tests in tests/sofa/test_decisions.py (:32,:40,:48,:66,:80) do not cover replay. Work belongs to this project; no scope change needed."
+      },
+      "design": "Test-only pin. No production change. src/sofa/decisions.py:55 decide unchanged.\n\nContract realised (probe, /source): answered branch src/sofa/decisions.py:95-97 needs action==state, actor==actor, answer==answer else Refused \"conflicting decision replay\". Identical replay returns d unchanged: history stays 1 (`decisions` append only in waiting branch src/sofa/decisions.py:75), at/state/actor/answer equal, labels stable, gate closed.\n\nWhy match not reject-all: tick re-feeds recorded triple into decide (src/sofa/decisions.py:118); strict refusal there would raise inside tick. Idempotent-accept is the invariant.\n\nRejected alternative: refuse every second answer on a non-waiting gate. Rejected: tick (src/sofa/decisions.py:115-118) replays the stored triple by design and would begin failing.\n\nTouch: tests/sofa/test_decisions.py only, two cases appended to ManualGateTests. Components: one.\n\nBoundaries: src/sofa/decisions.py byte-unchanged; decide signature, waiting-branch transitions, metadata.sofa.decisions shape, gate close/reason text unchanged; all 5 existing tests/sofa/test_decisions.py cases stay green.\n\nReporter premise tests/sofa/test_inbox.py absent at revision (not a question: PR #182 branch out of sandbox).",
+      "assessment": {
+        "basis": "- class: enhancement (test-only capability, dead test coverage).\n- reporter says no observed failure. Title asks for test case.\n- guard exists: src/sofa/decisions.py:95-97 need(action==state and actor==actor and answer==answer, \"conflicting decision replay\").\n- history append only in waiting branch: src/sofa/decisions.py:75. decided gate cannot grow history.\n- conflicting replay raises; identical replay idempotent, no state change.\n- coverage gap real: tests/sofa/test_decisions.py has 5 cases (:32,:40,:48,:66,:80). None replays decide. grep \"conflicting decision replay\" no test match.\n- reporter's premise file missing here: tests/sofa/test_inbox.py absent (ls exit 1). PR branch origin/sofa-ef18a0fb01660909b7d97c903fa1aa70 absent (rev-parse rc=1). Core ask stands on decisions.py.\n- severity minor: dead test coverage criterion. No workflow damage, so impact indirect, likelihood not-applicable.\n- risk low: one file, tests only, no API change, no behavior change.\n- cost s: single test file, two cases, no rewrite.\n- priority low: optional local coverage. No blocked workflow. Risk low and cost s keep it cheap but not urgent.\n- unmeasured-performance backlog rule not applied. Not performance.\n- not checked: suite never run. \"862 green\" unverified reporter claim.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": ":measurement",
+        "performance_only": false,
+        "priority": "low",
+        "question": ":measurement",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert removes two added tests. No data, no consumers touched. Evidence: change touches tests/sofa/test_decisions.py only; src/sofa/decisions.py untouched.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Pins decide replay contract. Guards future edits. No customer-facing change."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_decisions.py (new case, ManualGateTests)",
+          "check": "unittest: call decide twice with identical (approved, operator, go) on answered gate; assert return and stored decision unchanged",
+          "expected": "identical replay accepted: same dict, no new history entry, decision.at unchanged, labels unchanged, gate closed, no exception",
+          "id": "C1",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1"
+          ],
+          "depends_on": [],
+          "description": "Append two cases to ManualGateTests in tests/sofa/test_decisions.py. Setup mirrors tests/sofa/test_decisions.py:48-64: waiter, open_decision(owner 'operator', gate_seconds 3600, queue 'ready-for-implementation', resume 'worktree'), next_step 'human-gate', persist add 'sofa:waiting', read gate_id. Case 1 (encodes C1): call decide twice with identical ('approved', 'operator', 'go'); assert second return equals first dict (state 'approved', same at/actor/answer), metadata.sofa.decisions length 1, no new entry, gate status 'closed', labels unchanged. Case 2 (companion pin): after first decide, call decide with answer 'no' (or actor 'other'); assert Refused with 'conflicting decision replay' and state/history/gate unchanged. After: src/sofa/decisions.py untouched; all 5 existing ManualGateTests green; full build and unit suite green on task head.",
+          "key": "t1",
+          "title": "Pin decide replay contract in ManualGateTests",
+          "touchpoints": [
+            "tests/sofa/test_decisions.py:17 (ManualGateTests)",
+            "tests/sofa/test_decisions.py:48-64 (setup pattern to mirror)",
+            "src/sofa/decisions.py:95-97 (guard under test, unchanged)",
+            "src/sofa/decisions.py:75 (history append waiting-branch only)",
+            "src/sofa/decisions.py:118 (tick replay, why accept is correct)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-1111d7a78f5017f1b6d178efb6854a8f"
+      ]
+    }
+  },
+  "master_sha256": "2701d20a1d8633ecdcfb75579e6522a9cea739651a6964bcfa94720e54587b1a",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

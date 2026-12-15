@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "id": "sofa-3f7d6f5eceb09f3407742596c3af10a6",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-3f7d6f5eceb09f3407742596c3af10a6",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-15T13:42:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "3829e65a456c45d8a79aa6ca09008404",
+      "parent": "sofa-ey6b3b3oqd6i3ywh",
+      "base": "a6bf5a8a8202bc739311c596f32d1040396d9191",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- history() no try, json.loads per line: src/ottoman/store.py:258-262.\n- Unguarded callers in reconcile: src/ottoman/store.py:475, :485, :498.\n- Non-dict row breaks row read: src/ottoman/store.py:545-546 `history[-1].get(\"rev\")`.\n- Containment exists elsewhere, same sweep: state named-and-continued src/ottoman/store.py:612-622; memory notes named-and-continued src/ottoman/store.py:512-536. Inconsistent => defect, class defect.\n- One damaged line aborts whole sweep => impact blocked. Needs pre-corrupted log => likelihood rare. Secondary path, manual repair workaround => minor per boundary 'broken secondary path with rare occurrence -> minor'.\n- Risk medium: one component (store.py), no public API change (reconcile still returns list of str), reconcile has working tests tests/ottoman/test_store.py:171-395; no existing damaged-log test, new test added by implement step.\n- Cost m: touchpoints store.py:258-262, :475, :485, :498, optional :545 + test extension beyond local coverage.\n- Priority low: impact rare-trigger diagnostic loss; effort small; risk low-medium. Bound low = secondary path with workaround.\n- NOT verified: `_missing_pair` and PR #195 branch absent at a6bf5a8; `git rev-parse --verify --quiet origin/sofa/task-sofa-ey6b3b3oqd6i3ywh` exit 1, ref outside sandbox. Containment docstring quoted by reporter not read.\n- Reproduction not run here: metadata status 'reproduced', test_ref tests/ottoman/test_reconcile_corrupt_history_master_present.py; tests/ottoman/test_store.py is 425 lines at a6bf5a8, so cited :457-495 does not exist at this revision.\n- Attribution conflict: origin field 'pre-existing-unrelated' vs blame record 'introduced at 62934ab'. Does not change class or severity.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Guard scope: reconcile reads at :475/:485/:498 only, or also _drift history row read at :545? Confirm 'unreadable history for <id>' string is acceptable reconcile() contract.",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert patch at src/ottoman/store.py restores raise-on-corrupt behavior; prior state returns. - No data or format change: reconcile only reads and names, guard adds strings to returned list. - No consumer pins 'unreadable history' text; callers of reconcile() only read src/sofa/recovery.py:331 and src/sofa/experiment.py:217,314. - Limits: guard hides a corrupt log from raise; residual effect is operator must read named problem lines.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Health sweep reports damaged log instead of dying. Whole store checked."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store.py (new test in Reconcile tests section)",
+          "check": "New test: two master+state ids, overwrite both history logs with '{not json'; one reconcile() call; assert both ids appear in returned problems and no raise.",
+          "expected": "problems names both ids as unreadable history; sweep reaches the second id (containment matches memory-note sweep at src/ottoman/store.py:512-536).",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py (new test)",
+          "check": "New test: history log of a master-present id holds a valid-JSON non-object row ('[1]'); reconcile(); assert problem returned, no AttributeError from src/ottoman/store.py:545-546.",
+          "expected": "Non-dict row reported as unreadable history for that id; _drift does not index it.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py (new test)",
+          "check": "New test: corrupt history log bytes captured before reconcile(), compared after; also assert no 'imported' line appended.",
+          "expected": "History bytes unchanged; reconcile neither repairs, adopts nor rewrites (fail-closed, same rule as unreadable state at src/ottoman/store.py:622).",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "build commands",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; full unittest discover command as C5",
+          "expected": "All exit 0; no new ruff/mypy diagnostic; full unfiltered suite green on candidate revision. Applies to every task at every risk level.",
+          "id": "C7",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ey6b3b3oqd6i3ywh",
+          "parent-child"
+        ],
+        [
+          "sofa-5377887b2e17f8deb4c2ec726f6508ad",
+          "validates"
+        ],
+        [
+          "sofa-d576f2acfbfb47ace929afe9836ca5a2",
+          "validates"
+        ],
+        [
+          "sofa-70a5087142bf8da0bc64e9c8dbd0934f",
+          "validates"
+        ],
+        [
+          "sofa-b7793367f97c05c01733ad854a1d71e3",
+          "validates"
+        ],
+        [
+          "sofa-7a6514f5089323c488889a60697b5e6b",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/ottoman/store.py:540-561",
+        "src/ottoman/store.py:501",
+        "tests/ottoman/test_store.py:398-425"
+      ],
+      "next_step": "worktree",
+      "released_by": "3829e65a456c45d8a79aa6ca09008404",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "New test: two master+state ids, overwrite both history logs with '{not json'; one reconcile() call; assert both ids appear in returned problems and no raise. -> problems names both ids as unreadable history; sweep reaches the second id (containment matches memory-note sweep at src/ottoman/store.py:512-536).\nNew test: history log of a master-present id holds a valid-JSON non-object row ('[1]'); reconcile(); assert problem returned, no AttributeError from src/ottoman/store.py:545-546. -> Non-dict row reported as unreadable history for that id; _drift does not index it.\nNew test: corrupt history log bytes captured before reconcile(), compared after; also assert no 'imported' line appended. -> History bytes unchanged; reconcile neither repairs, adopts nor rewrites (fail-closed, same rule as unreadable state at src/ottoman/store.py:622).\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; full unittest discover command as C5 -> All exit 0; no new ruff/mypy diagnostic; full unfiltered suite green on candidate revision. Applies to every task at every risk level.",
+  "master_sha256": "f6a0e3f7a735e10cbe8651d17f6330922e28461ee28d30a5bbf333873eb1ccef"
+}

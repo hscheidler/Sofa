@@ -1,0 +1,1160 @@
+{
+  "schema": 1,
+  "id": "sofa-1a6cf739b96720e72d12e6f9e32a050c",
+  "rev": 39,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-1a6cf739b96720e72d12e6f9e32a050c",
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-15T21:02:36Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "84379c7ee5ac4b06b1c7a1080105b5e0",
+      "parent": "sofa-ppx5ps5bf56pjmkp",
+      "base": "cefe5def8d5834f35ddcdee7d29686b35671c476",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Read src/sofa/report.py:173-184 `_ledger`: `SELECT state, COUNT(*) FROM runs GROUP BY state`. No progress filter. src/sofa/report.py:377 prints `failed` total straight from that map. Requirement text confirmed docs/design/requirements.md:457: restarted run = waste, resumed rerun = not waste. Column exists src/diwan/__init__.py:96 `progress INTEGER`. Migration src/diwan/__init__.py:126-135 ALTERs add progress to older ledgers. Writer src/diwan/__init__.py:371-433 `retire_local_attempt(..., progress=...)`, writes `progress=COALESCE(?,progress)` at :432. Grep: only progress hits in report.py are unrelated status counters (:284,:307,:313,:361). Branch ref present: `git rev-parse --verify --quiet origin/sofa/task-sofa-ce7875cda876c609913812441462918e` -> e8474787bc8f83ba05eb80dac836430c325521d5. `git diff --stat HEAD...origin/<that>`: src/sofa/report.py 40 lines, tests/sofa/test_report.py 95 lines, 2 files, 132 insertions. Class: enhancement, not defect. Capability never on main, no shipped contract broken. Not-run checks: no test execution. Frequency of resumed reruns not measured, so likelihood stays unknown. Severity unknown follows: wrong-result plus unknown frequency. Boundary noted: wrong results never minor, so no minor downgrade. Risk medium: one component, internal read-path change, but no existing test pins progress-aware waste, so low boundary fails. Rollback floor does not raise it: no data, no schema, no consumer state.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "unknown",
+        "measurement": "none. Runner evidence block empty {}",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "How often do resumed reruns occur in real ledgers? Frequency decides severity. Query: count runs where state='failed' and progress>0.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert report.py hunk. Report is read-only: no ledger rows written. No migration. No consumer state to restore. Prior figure returns immediately.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Report waste figure matches requirement 457. Operators stop seeing resumed reruns as waste. One read path, tests pin it."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "PYTHONPATH=src python -m unittest tests.sofa.test_report -v",
+          "check": "Run existing 15 tests at HEAD",
+          "expected": "15 passed, 0 failed (observed pre-change run: OK, 15 tests)",
+          "id": "c1-baseline-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py (new test, e.g. WasteAccountingTests.test_a_ledger_without_a_progress_column_still_reads)",
+          "check": "Build runs table with only state column; rows failed,done; call report._ledger",
+          "expected": "runs.failed==1 and runs.done==1; no OperationalError",
+          "id": "c2-legacy-no-progress-column",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py (new test, e.g. ReportTests.test_failed_run_with_progress_is_not_waste)",
+          "check": "runs table state+progress rows (failed,1),(failed,0),(done,1); call report._ledger",
+          "expected": "runs.failed==1, runs.done==1; resumed run (progress=1) excluded",
+          "id": "c3-progress-excluded",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py (new test, e.g. ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste)",
+          "check": "runs rows (failed,0),(done,1) only; call report._ledger",
+          "expected": "runs.failed==1 \u2014 inverted filter cannot pass",
+          "id": "c4-progress-zero-counted",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py:ReportTests.test_render_structures_queues_and_cost / test_render_shows_parked_items_and_blocked_ready_work",
+          "check": "Existing render tests stay green; STEP RUNS line reads ledger['runs'] map (src/sofa/report.py:377)",
+          "expected": "render output unchanged in shape; done/failed keys present",
+          "id": "c5-render-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "check": "Full unfiltered suite (config/process/process.sofa.yaml:341)",
+          "expected": "exit 0, no failures",
+          "id": "c6-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan (config/process/process.sofa.yaml:339-340)",
+          "check": "Lint and type checks",
+          "expected": "exit 0 each, no new diagnostic",
+          "id": "c7-lint-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff vs base, src/sofa/report.py",
+          "check": "Diff property: only SELECT/PRAGMA reads added in _ledger",
+          "expected": "no INSERT/UPDATE/DELETE, no schema change, no writer change in src/diwan",
+          "id": "c8-read-only",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ppx5ps5bf56pjmkp",
+          "parent-child"
+        ],
+        [
+          "sofa-4b3e35b91b165e4951dc3be311c0848d",
+          "validates"
+        ],
+        [
+          "sofa-b9f91047b8cef750eb048f4d55ea4e5f",
+          "validates"
+        ],
+        [
+          "sofa-b2a6406e2404cd57d71ed71ab5c3f114",
+          "validates"
+        ],
+        [
+          "sofa-3b3afee6c7ac6f8f3465e8aeace8fa6f",
+          "validates"
+        ],
+        [
+          "sofa-51ddfdb885f3e35333dac0eabf47c639",
+          "validates"
+        ],
+        [
+          "sofa-e2cd86d037a17e516d7f7bd54ffd8cd6",
+          "validates"
+        ],
+        [
+          "sofa-4bd0e493a157f5c8bc43f78da70bffc0",
+          "validates"
+        ],
+        [
+          "sofa-75c60519e0e184156c983ae1bcf56dab",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/report.py:173-184 _ledger",
+        "src/sofa/report.py:160-170 _has_runs_table (reused, unchanged)",
+        "tests/sofa/test_report.py:ReportTests",
+        "tests/sofa/test_report.py:WasteAccountingTests (new class)"
+      ],
+      "next_step": "referee",
+      "released_by": "84379c7ee5ac4b06b1c7a1080105b5e0",
+      "approval_required": false,
+      "impl": {
+        "base": "a6bf5a8a8202bc739311c596f32d1040396d9191",
+        "branch": "sofa/task-sofa-1a6cf739b96720e72d12e6f9e32a050c",
+        "head": "74be0755f68cffa91987b382d4ed9cf05a590793",
+        "candidate_ids": [
+          "sofa-00628b1e8324c86db974050ccfa3d3c3",
+          "sofa-0354d6a4a4ef693f293f8d673be1fb71",
+          "sofa-03998eebcc38e79a5462e84d7c92c130",
+          "sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
+          "sofa-05d1863951d295581e8fb5a8b189a15b",
+          "sofa-080bdb8f3acc5f27bb0358222127a472",
+          "sofa-098908e0d92ae146dd22bd4e53d63c05",
+          "sofa-09f22d263ed0f3401e9c3c128a23be6d",
+          "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
+          "sofa-1111d7a78f5017f1b6d178efb6854a8f",
+          "sofa-16260b9e24da8b383d21e5d7a6f96e09",
+          "sofa-170cdd330137f5a4eb48602c9d47877d",
+          "sofa-176c666fc5887eefe2c034f08fc329ec",
+          "sofa-17ca73c8b2e0dfe82724d764476730d7",
+          "sofa-186d64fbb89e9be00342b7dfa681b761",
+          "sofa-1a8254a1b72deb6a595f476d6ec9c54d",
+          "sofa-1b991cbb64904d6cfaf31bf139dc5c22",
+          "sofa-1c9342d48b449c730ce1c2d4b58df242",
+          "sofa-1cc26eccb3475a3e83e4c9dfc19b8bcf",
+          "sofa-21df567b53d85a8d8d10dc5bc4bbf86b",
+          "sofa-25e6533ee4c9a5d66c02fc08062463ab",
+          "sofa-26e47f40066fdf2a622da04eca1807b1",
+          "sofa-27536c6b9bd4e9aac83395775b0a582e",
+          "sofa-27e640d214af4ce56597bee237e418a0",
+          "sofa-2ad5eff931138b1223114db2fd938aa5",
+          "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+          "sofa-303dd9d9cd9ca350de38a1d39dfbd545",
+          "sofa-312847e32ce2f7e590bc03c8071bd684",
+          "sofa-3157f359382ca82a6dd66b4166fe90ea",
+          "sofa-3978570ad48b97a6dc65823edf08ee46",
+          "sofa-3a3773979ba329c8018954fff7da3f17",
+          "sofa-40c15ac0ba81f1df81cb65dcd3c60bf6",
+          "sofa-40ea2d13d5ac5827a0c20bd578bbc5d6",
+          "sofa-412d8350252e5ce276bbbd94fc139b0b",
+          "sofa-45460f56745227b157b8bcbc58ad4627",
+          "sofa-476782afb66ba34657ee28f829b44aed",
+          "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-519260651c5285c28c0e5742c87acb47",
+          "sofa-53377801dd951c86fb47fce5fe0206c7",
+          "sofa-540ffc524d2aba7290710e2f121a5624",
+          "sofa-541da4d1d292a5eb0e978e368d10b5f8",
+          "sofa-54b8ee6313db7ccf802aa4b49075add1",
+          "sofa-5ba23daef09d782b287f153792830213",
+          "sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
+          "sofa-5fccfb20e3564c38b705a24a136c2b5f",
+          "sofa-630f321bcf4be24ebc96f533fbcd3b5f",
+          "sofa-647d6d2ce1969749a38dec4924c8d832",
+          "sofa-653154d143d94c8bf62ac7a5f3862a5d",
+          "sofa-65a1fd51d479b8db7cadeda667ce895d",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-679a13a6f55b60f38ea987ba0748c82d",
+          "sofa-6817b4021762a8e790055fe316df86e5",
+          "sofa-6926a0f18c9b160895e3a4ba59fb1194",
+          "sofa-6a044bf55608e984bdb0d1d42897951f",
+          "sofa-6c3836b83201cdfaec5d073d3cc17800",
+          "sofa-6cc47a584277072f95f34c670476911c",
+          "sofa-6d681dea171b3da58eb0c4225cb37978",
+          "sofa-6f542f2d0113e4974ec34de5585da7b0",
+          "sofa-734ecd7582bcd3522921f254a43667fd",
+          "sofa-740de81e3093077bcc2f42c1dcea4303",
+          "sofa-74f8eb45b9c2ce4951294b59855c450d",
+          "sofa-7e903cd9ce21e65da1075271696b44bb",
+          "sofa-8059515b215af5e847d015900bf77996",
+          "sofa-844099d9a3e32210793f05d6f0c60899",
+          "sofa-848a045f9a3382a827f76087bb6fe0c1",
+          "sofa-874518557c510f025ca89975ca9259cb",
+          "sofa-8a99dd2b2c714faac86e1a1fd63f93db",
+          "sofa-8c49ffacfb1d12f6deb84f2d74ecfc45",
+          "sofa-8e6e8b76b64e31f5df494cad387b945b",
+          "sofa-915cbb841c20045b154657058521db19",
+          "sofa-917d0301dce9ec39b91e189ff13fb5c4",
+          "sofa-94bc57d81a86febe9a31d5be6e4e8238",
+          "sofa-954365163a566bc0ce2e4bf0b8a2229e",
+          "sofa-987fbfefa2ecbe5128ddbb57871c4e44",
+          "sofa-9b5128a6635b3d856e36cc531d39526f",
+          "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
+          "sofa-a02c571930a69b733ce92a8e0f480d22",
+          "sofa-a0b41d07d100fd1bdc7b299066ef2be3",
+          "sofa-a5049b6ec202196f07e5f0598684d0a1",
+          "sofa-a6defba3751fc87a05dadc63d0a2db62",
+          "sofa-a7c2df87656c952d759acad688ac29d9",
+          "sofa-a881082dd56a16655c98c91b2564cbfe",
+          "sofa-aa8a9a59e423b08c33d1605db007cf91",
+          "sofa-aaa488b3e446b5a88ff70127234a39e3",
+          "sofa-ad3cb255c1954347a75688c01c117e74",
+          "sofa-ae0171e6cbc74b9a153685910098cfbc",
+          "sofa-b1975a3a75a4ef06807cf8543f79653e",
+          "sofa-b1da9cbeccfdfb86dc3263e80bc5ecf9",
+          "sofa-b29d063f9034f923f065772ad7857eec",
+          "sofa-b50e4fac0c855209af81230f53cb2326",
+          "sofa-b526c5c823d9953c9b4ea27ac4d2d115",
+          "sofa-b9ace7665538953c45f7b35d9aa9a27c",
+          "sofa-bea73f6d55bc3ddfb9ff2feaad6ba67f",
+          "sofa-c0e294d738e68aef636f3bc4250ce962",
+          "sofa-c1b4164d6d15c6f72df13e585c52a7bd",
+          "sofa-c20a7eb6f04a5b7d74383a79e9bef34a",
+          "sofa-c31f6cc0c994fc62d0c21e6bc59bde16",
+          "sofa-c323c7e469196bb6392e8ac923bf80d8",
+          "sofa-c3767cbba31fb7031565304c3c72c6dd",
+          "sofa-c5503e064be569c7dcac46e94f2708e1",
+          "sofa-c5e2043ae563d45457e26940a11f2903",
+          "sofa-c854cb5975f9c4c7272d4fc4ec0717e7",
+          "sofa-cb611a3f4b5f93054ca392a37f8e5439",
+          "sofa-cc7f5c4a9fa09c447466b816bcfdc39d",
+          "sofa-ce147b7be0354fc3212c26815e261e38",
+          "sofa-ceebfabc358d02d5f3557fa37c25a0bc",
+          "sofa-d02256f4526d69293ee52dec051bc895",
+          "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d4517aa7a365be938bd74d5606d2be4e",
+          "sofa-d7da11af0d08728e92eec9730463221d",
+          "sofa-db1d282a6b558a3e5a663cd0ee988183",
+          "sofa-db52e96211571afa8082c82c621e42f0",
+          "sofa-dd696d22d037446bd6c427dbb61b2d91",
+          "sofa-dde4e475d544f00402b8546f4b760ccc",
+          "sofa-ddfd100c0490c8539c8c82f6c9033616",
+          "sofa-e038fc3d02808e33910742e2bfcae316",
+          "sofa-e2180c665ee54f31ccb5f308ee3f0109",
+          "sofa-e28608143ee0f3f720468426a93ebdcd",
+          "sofa-e3f4bbd11d1dcdeb3a61cd15861d74cf",
+          "sofa-e48e6b7bd921b94bf9bfe661f17cc167",
+          "sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
+          "sofa-e7dec450e5f8b23ac3d76c969b0a36dd",
+          "sofa-e803c22895995334bf32162594d01715",
+          "sofa-eabf7b465d1f11b808664a41b4a6e56e",
+          "sofa-ee6ba32284694e7c98105445860c9011",
+          "sofa-f5a58820af7958c34ea3ef6744b75a07",
+          "sofa-f86d4fa09fd6e110a4a61c376df1e367",
+          "sofa-f8c32e18ef9559a13872ede821c9777f",
+          "sofa-fdf006637d1084c3b42cb928cb301e44",
+          "sofa-ffae93f15f5892d813c136c31d86dea6",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sy6llyqkxqbpvyzz"
+        ],
+        "related": [
+          "sofa-8c49ffacfb1d12f6deb84f2d74ecfc45"
+        ],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1004,
+                "passed": 1004
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1001,
+                "passed": 1001
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "guard_failure": "unit-tests: FAIL: test_failed_run_with_progress_is_not_waste (tests.sofa.test_report.ReportTests.test_failed_run_with_progress_is_not_waste) | AssertionError: 2 != 1 | FAIL: test_report_regression_suite_and_report_dispatch_stay_intact (tests.sofa.test_report_regression_guard.ReportRegressionGuard.test_report_regression_suite_and_report_dispatch_stay_intact)",
+        "protection_head": "5a530dda7647c5b1b5af2845d43596dbd560538c",
+        "test_inventory": [
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
+          "tests.install.test_install.InstallTests.test_declared_modules_match_the_tree",
+          "tests.install.test_install.InstallTests.test_documented_install_contract_is_pinned",
+          "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+          "tests.install.test_install.InstallTests.test_installed_launcher_from_source_is_lf",
+          "tests.install.test_install.InstallTests.test_launcher_still_runs",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_import_fails_closed",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_metadata_fails_closed",
+          "tests.install.test_install.InstallTests.test_vendored_set_round_trips",
+          "tests.install.test_install.NoToolLinkTest.test_install_keeps_the_two_argument_contract",
+          "tests.install.test_install.NoToolLinkTest.test_no_tool_links_are_created",
+          "unittest.loader._FailedTest.tests.ottoman.test_atomic_write_fsync",
+          "unittest.loader._FailedTest.tests.ottoman.test_store",
+          "unittest.loader._FailedTest.tests.sofa.test_alarm",
+          "unittest.loader._FailedTest.tests.sofa.test_bindings_named_fields",
+          "unittest.loader._FailedTest.tests.sofa.test_bindings_stamp_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_candidate_checks",
+          "tests.sofa.test_carry.CompleteTests.test_complete_true_when_every_expected_part_present",
+          "tests.sofa.test_carry.InputKeyTests.test_key_covers_every_input",
+          "tests.sofa.test_carry.LoadTests.test_mismatched_key_discards_parts",
+          "tests.sofa.test_carry.PutTests.test_put_truncates_and_persists_one_part",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_group_that_already_exited_is_not_an_error",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_non_timeout_exception_still_kills_the_group",
+          "tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_timeout_still_kills_the_group_and_re_raises",
+          "tests.sofa.test_check_timeout_grandchildren.CheckCompoundSuccessPathTest.test_compound_command_success_path_unchanged",
+          "tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren",
+          "tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible",
+          "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+          "tests.sofa.test_checks.CheckTests.test_a_failed_check_with_no_named_diagnostic_keeps_the_output",
+          "tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass",
+          "tests.sofa.test_checks.CheckTests.test_counts_reads_the_unittest_summary",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_ignore_ansi_and_read_ruff_and_mypy",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_a_qualified_exception_without_an_error_suffix",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header",
+          "tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names",
+          "tests.sofa.test_chufu_init_budget_guard.ChufuInitBudgetGuard.test_invalid_init_still_fails_on_step_timeout_and_keeps_the_operator_anchor",
+          "tests.sofa.test_context_management_guard.ContextManagementGuardTest.test_opencode_compaction_stays_disabled",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_concurrency",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_cursors",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_deferrals",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_ledger_gate",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_lifecycle",
+          "tests.sofa.test_controller_model_fallback.InventoryExhaustionGuard.test_exhausting_every_model_defers_with_a_reason_naming_each",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_planner_blocker",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_retry",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_slot",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_tick",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_budget_exhaustion_records_not_run_for_remaining",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_executable_check_runs_in_tree_and_records",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_output_capped_at_line_boundary",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
+          "tests.sofa.test_criterion_checks_guard.ExecutedNonzeroTests.test_nonzero_exit_is_recorded_as_executed",
+          "tests.sofa.test_criterion_checks_guard.FailureContainmentTests.test_unexpected_error_leaves_earlier_and_later_records",
+          "tests.sofa.test_criterion_checks_guard.ProseShapeTests.test_parenthesised_and_lowercase_prose_is_not_run",
+          "unittest.loader._FailedTest.tests.sofa.test_dashboard",
+          "tests.sofa.test_dashboard_cli_guard_pins.DashboardCliGuardPins.test_the_dashboard_cli_sensor_set_is_intact",
+          "tests.sofa.test_dashboard_design_guard.DashboardDesignDocGuardTest.test_c1_design_doc_contract",
+          "tests.sofa.test_dashboard_design_needles_guard.DashboardDesignNeedlesGuardTest.test_c1_design_doc_unpinned_needles",
+          "tests.sofa.test_dashboard_docstring_guard.DashboardDocstringGuard.test_docstring_states_loopback_only_serving",
+          "tests.sofa.test_dashboard_no_outbound_guard.NoOutboundContractGuardTest.test_c4_no_outbound_needle_and_sentence",
+          "tests.sofa.test_dashboard_no_outbound_guard.NoOutboundContractGuardTest.test_dashboard_module_makes_no_outbound_request",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_dashboard_design_guard_files_stay_unweakened",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_loopback_contract_is_pinned_statically",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_no_network_claim_is_retargeted_not_duplicated",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_readonly_write_sensor_stays_intact",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_lock",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_unwind",
+          "unittest.loader._FailedTest.tests.sofa.test_decision_unwind_in_writer",
+          "unittest.loader._FailedTest.tests.sofa.test_decisions",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery_records",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_diff_base_after_merge",
+          "unittest.loader._FailedTest.tests.sofa.test_duplicate_chain",
+          "unittest.loader._FailedTest.tests.sofa.test_experiment",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_a_second_unretired_cancelled_request_keeps_the_pause_until_retired",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_a_truncated_provider_answer_defers_instead_of_failing_the_item",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_documented_signals_are_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_does_not_open_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_even_when_the_transcript_disagrees",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_on_the_text_that_is_recorded",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_with_unreadable_transcript_is_classified_on_its_own_text",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_transient_error_without_a_transcript_is_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_values_win_over_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_incidental_429_in_fatal_text_is_not_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_module_contract_is_pinned_directly",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_oversized_unterminated_line_is_skipped_without_aborting_retirement",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_pre_column_ledger_migrates_and_doubly_migrated_ledger_opens",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_reason_only_retirement_records_interrupted_with_a_nonblank_error",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_clears_an_unreconciled_pause_with_a_live_peer_request_pending",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_without_worker_error_records_interrupted",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_transcript_is_classified_transient_and_fails_run",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_written_content_cannot_abort_retirement",
+          "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
+          "tests.sofa.test_failure_policy.MissingLadderBoundary.test_no_progress_without_a_ladder_parks_naming_the_ladder",
+          "tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budget_and_keeps_the_model",
+          "tests.sofa.test_failure_policy.NoLedgerPolicyBoundary.test_decide_takes_no_store_or_ledger_handle",
+          "tests.sofa.test_failure_policy.NoProgressModelReroute.test_no_progress_reroutes_to_the_next_stronger_model",
+          "tests.sofa.test_failure_policy.TransientBackoffContract.test_transient_error_retries_with_the_first_profile_delay",
+          "tests.sofa.test_failure_policy.WrongDirectionReview.test_progress_with_budget_left_parks_for_human_review",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_missing_or_empty_delays_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_unreadable_delay_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_without_retry_parks_naming_the_delay",
+          "unittest.loader._FailedTest.tests.sofa.test_filing_dedupe",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_admin",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_context",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_local_json",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_price_headroom",
+          "unittest.loader._FailedTest.tests.sofa.test_guard_case_pins_head_content",
+          "tests.sofa.test_hold_label_parity.HoldLabelParityTests.test_the_controller_hold_label_is_the_store_park_label",
+          "unittest.loader._FailedTest.tests.sofa.test_implement",
+          "unittest.loader._FailedTest.tests.sofa.test_implement_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_instance_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_intake",
+          "tests.sofa.test_intake_contract.TestCheckoutSubdirectorySemantics.test_checkout_may_be_a_subdirectory_of_a_git_work_tree",
+          "tests.sofa.test_intake_contract.TestIntakeBlockedChannel.test_blocked_failure_exits_nonzero_with_intake_blocked_prefix",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_configured_checkout_is_accepted",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_mismatch_names_configured_and_actual",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_without_layout_the_b_tree_checkout_is_required",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_default_sandbox_keeps_revision_and_capacity",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_defaults_stay_byte_identical_without_layout",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_layout_drives_checkout_workdir_path_and_mount",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_mount_check_uses_configured_destination_and_volume",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+          "unittest.loader._FailedTest.tests.sofa.test_memory_graph",
+          "unittest.loader._FailedTest.tests.sofa.test_merge_conflict_contract_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_model_pools",
+          "unittest.loader._FailedTest.tests.sofa.test_model_pools_catalog",
+          "unittest.loader._FailedTest.tests.sofa.test_model_timing",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_main_table_pins_the_sofa_scan",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_no_suppression_keys_in_mypy_tables",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_sofa_yaml_import_lines_are_untouched",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_yaml_missing_imports_stay_scoped_to_the_override",
+          "unittest.loader._FailedTest.tests.sofa.test_output_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_planner",
+          "unittest.loader._FailedTest.tests.sofa.test_planning",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_closed_original",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_malformed_closed_at",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_pool",
+          "unittest.loader._FailedTest.tests.sofa.test_preflight",
+          "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_forbids_stubbing_another_items_surface",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_define_done_requires_executing_a_caller_visible_surface",
+          "tests.sofa.test_process_guidance_guards.ProcessGuidanceTests.test_review_rejects_an_unexecuted_change",
+          "unittest.loader._FailedTest.tests.sofa.test_profile",
+          "unittest.loader._FailedTest.tests.sofa.test_profile_declared",
+          "unittest.loader._FailedTest.tests.sofa.test_project_config_pair_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file_title",
+          "unittest.loader._FailedTest.tests.sofa.test_project_gc",
+          "tests.sofa.test_project_list_command.ListCommandTests.test_list_defaults_the_project_to_the_current_directory",
+          "tests.sofa.test_project_list_command.ListCommandTests.test_list_runs_with_an_explicit_project",
+          "unittest.loader._FailedTest.tests.sofa.test_project_optional_arg",
+          "tests.sofa.test_project_usage_metavar.HelpWordingUnchangedGuard.test_the_parent_help_listing_keeps_the_documented_wording",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarListsSubcommands.test_usage_metavar_includes_list",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_every_metavar_token_is_a_runnable_subcommand",
+          "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_metavar_names_exactly_the_listed_subcommands",
+          "unittest.loader._FailedTest.tests.sofa.test_promote",
+          "unittest.loader._FailedTest.tests.sofa.test_prove_guards_pending_stale_drop",
+          "tests.sofa.test_provider_budget.IntervalTests.test_no_usable_rate_polls_at_the_slow_end",
+          "tests.sofa.test_provider_budget.IntervalTests.test_the_interval_follows_the_predicted_time_left",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unlimited_key_reports_none",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unreadable_budget_is_refused",
+          "tests.sofa.test_provider_budget.RemainingTests.test_falls_back_to_limit_remaining_without_a_budget_entry",
+          "tests.sofa.test_provider_budget.RemainingTests.test_reads_the_effective_budget",
+          "tests.sofa.test_reaper.ReaperTests.test_a_missing_command_is_a_usage_error",
+          "tests.sofa.test_reaper.ReaperTests.test_an_orphaned_grandchild_is_waited_out",
+          "tests.sofa.test_reaper.ReaperTests.test_the_child_status_is_preserved",
+          "unittest.loader._FailedTest.tests.sofa.test_recovery",
+          "unittest.loader._FailedTest.tests.sofa.test_reopened_reversal",
+          "unittest.loader._FailedTest.tests.sofa.test_report",
+          "unittest.loader._FailedTest.tests.sofa.test_report_corrupt_ledger",
+          "unittest.loader._FailedTest.tests.sofa.test_report_outcome",
+          "unittest.loader._FailedTest.tests.sofa.test_report_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_report_regression_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_normalization",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_parity",
+          "unittest.loader._FailedTest.tests.sofa.test_report_tableless_ledger",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_every_declared_pin_carries_an_upper_bound",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_promised_ruff_and_mypy_range_pins_are_declared",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_pyyaml_pin_stays_first_and_unchanged",
+          "tests.sofa.test_requirements_recovery_guard.InterruptedInitRecoveryBulletTest.test_operator_recovery_section_carries_the_interrupted_init_bullet",
+          "tests.sofa.test_research.InspectDescriptionContractGuard.test_the_inspect_description_states_the_documented_runtime_contract",
+          "tests.sofa.test_research.InspectTmpWiringGuard.test_inspect_wiring_keeps_the_wall_and_passes_a_per_attempt_sibling_tmp",
+          "tests.sofa.test_research.RememberResearchTests.test_it_persists_the_digest_on_the_item",
+          "tests.sofa.test_research.ResearchCarryTests.test_a_log_with_no_tool_results_yields_nothing",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_keeps_the_newest_evidence_when_over_the_limit",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_a_non_executable_research_python_env_falls_through",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_a_non_executable_venv_candidate_is_skipped",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_research_python_env_wins_over_the_tools_and_the_path",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_resolver_probes_no_subprocess",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_tools_pycheck_python_is_the_next_choice",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_tools_venv_runtime_python_wins_over_pycheck_and_path",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_with_nothing_resolved_anywhere_the_result_is_none",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_without_tools_binaries_python3_comes_from_the_path",
+          "tests.sofa.test_research.SandboxCommandUntouchedGuard.test_sandbox_command_still_selects_bwrap_and_never_carries_the_research_env",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_bytecode_writing_is_disabled_in_every_sandbox",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_python_prepends_its_directory_ahead_of_the_path",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_pythonpath_is_set_only_inside_the_source_branch",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_tmp_binds_a_writable_tmp_before_remount_ro",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_without_tmp_there_is_no_tmp_bind_and_the_default_argv_holds",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_absent_branch_is_not_a_human_question",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_branch_presence_is_described_as_conditional",
+          "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_possibly_absent_branch_has_verify_instruction",
+          "tests.sofa.test_research_sandbox_doc_guard.ResearchSandboxRecordGuard.test_process_profile_notes_research_checks_may_execute_python",
+          "tests.sofa.test_research_sandbox_doc_guard.ResearchSandboxRecordGuard.test_requirements_security_records_research_sandbox_contract",
+          "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_carries_no_open_only_claim",
+          "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_names_the_recently_closed_pool",
+          "unittest.loader._FailedTest.tests.sofa.test_research_search_filters",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_growth",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_growth_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_review_convergence_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_review_resume_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_route_call_sites",
+          "unittest.loader._FailedTest.tests.sofa.test_route_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_runner",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_no_matching_row_is_rejected_with_found_zero",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_relative_checkout_resolves_to_the_labelled_container",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_selects_the_matching_row_among_two",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_two_matching_rows_are_rejected_with_found_two",
+          "tests.sofa.test_scope_check_binding_guard.ScopeCheckBindingGuard.test_c8_both_docs_name_scope_check_for_the_scope_step",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_both_profiles_keep_the_separate_defects_human_gate_route",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_guidance_carries_both_clauses",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_separate_defects_keeps_its_research_tools",
+          "tests.sofa.test_separate_defects_routing_guard.SeparateDefectsRoutingGuard.test_the_inspection_mandate_and_classes_stay_intact",
+          "unittest.loader._FailedTest.tests.sofa.test_serve_explicit_port",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_http_exception",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_timeout",
+          "unittest.loader._FailedTest.tests.sofa.test_shortlist_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_storage",
+          "unittest.loader._FailedTest.tests.sofa.test_store_commit",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_baseless_class_holding_test_methods_is_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_case_class_holding_test_methods_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_class_inheriting_a_local_case_is_still_a_case",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_collected_module_with_only_uncollected_test_holders_is_named",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_module_with_no_test_holder_is_out_of_scope",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_method_of_an_unresolvable_base_class_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_every_legal_test_case_header_shape_is_read_as_a_case",
+          "unittest.loader._FailedTest.tests.sofa.test_tasklist",
+          "tests.sofa.test_timeout_partial_output.KeepPartialOutput.test_not_run_record_keeps_output_written_before_timeout",
+          "tests.sofa.test_timeout_partial_output.PayloadlessTimeout.test_payloadless_timeout_keeps_the_timed_out_record",
+          "tests.sofa.test_timeout_partial_output.RecordShape.test_only_timeout_records_gain_output",
+          "tests.sofa.test_timeout_partial_output.SubprocessBoundary.test_subprocess_returns_exit_and_combined_output",
+          "unittest.loader._FailedTest.tests.sofa.test_triggers",
+          "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
+        ],
+        "corrections": 4,
+        "last_correction": "review rejected: unknown src/sofa/report.py:_ledger (combined gate `not has_runs and not request_columns`, `runs = {}` fallback, `cost = []` fallback, and the `{'route','input','output','cost'} <= request_columns` subset check) and tests/sofa/test_report.py (absent cases): Either (a) shrink the diff to the specified scope \u2014 keep the base `_has_runs_table` gate and the base cost query unchanged, add only the `PRAGMA table_info(runs)` probe with the filtered/unfiltered pair \u2014 so the declared `ERRO",
+        "guards": [
+          {
+            "criterion": "c2-legacy-no-progress-column",
+            "path": "tests/sofa/test_report.py",
+            "case": "WasteAccountingTests.test_a_ledger_without_a_progress_column_still_reads",
+            "wrong_change": "fallback branch dropped: the code always runs the progress-filtered query, so a legacy ledger whose runs table has no progress column raises sqlite3.OperationalError instead of degrading to the unfiltered GROUP BY state read",
+            "mutation": {
+              "path": "src/sofa/report.py",
+              "old": "            runs = {s: n for s, n in db.execute(\"SELECT state, COUNT(*) FROM runs GROUP BY state\")}",
+              "new": "            runs = {s: n for s, n in db.execute(\"SELECT state, COUNT(*) FROM runs WHERE state != 'failed' OR COALESCE(progress, 0) = 0 GROUP BY state\")}"
+            },
+            "evidence": "Proof at head 5a530dda: mutation replaces the single unfiltered else-branch query (src/sofa/report.py:183, unique preimage); legacy-schema case then raises OperationalError at the WHERE clause. Suite run: only this case failed; reverted, tree clean. Case green at head through the else branch, red under the mutation."
+          },
+          {
+            "criterion": "c3-progress-excluded",
+            "path": "tests/sofa/test_report.py",
+            "case": "ReportTests.test_failed_run_with_progress_is_not_waste",
+            "wrong_change": "progress filter not applied when the column exists: a resumed run that later failed with progress>0 is still counted as waste (failed=2 instead of 1)",
+            "mutation": {
+              "path": "src/sofa/report.py",
+              "old": "                \"SELECT state, COUNT(*) FROM runs\"\n                \" WHERE state != 'failed' OR COALESCE(progress, 0) = 0\"\n                \" GROUP BY state\")",
+              "new": "                \"SELECT state, COUNT(*) FROM runs GROUP BY state\")"
+            },
+            "evidence": "Previous attempt rejected: stale-old \u2014 the old string was the joined single-literal form, which never appears in head (query is three adjacent literals at src/sofa/report.py:179-181). Corrected preimage above matches head exactly once. Proof: mutation collapses the filter, rows (failed,1),(failed,0),(done,1) then count failed=2, assertion failed==1 fails; only this case red. Reverted, tree clean."
+          },
+          {
+            "criterion": "c4-progress-zero-counted",
+            "path": "tests/sofa/test_report.py",
+            "case": "ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste",
+            "wrong_change": "filter polarity inverted (progress condition negated): a failed run stopped at progress 0 is dropped from the waste count, failed reads 0 instead of 1",
+            "mutation": {
+              "path": "src/sofa/report.py",
+              "old": "COALESCE(progress, 0) = 0",
+              "new": "COALESCE(progress, 0) != 0"
+            },
+            "evidence": "Proof by truth table plus suite run at head: rows (failed,0),(done,1); inverted disjunct excludes the failed/0 row, failed==0 != 1, case red (the with-progress case also redds; the guard's own case fails, which the proof requires). Preimage `COALESCE(progress, 0) = 0` unique in src/sofa/report.py:180. Reverted, tree clean. Guard pins the polarity, not the presence, of the filter."
+          }
+        ],
+        "implement_head": "9e1a03327370233b261f3587a859b6efe621635b",
+        "guard_proofs": [
+          {
+            "criterion": "c2-legacy-no-progress-column",
+            "case": "WasteAccountingTests.test_a_ledger_without_a_progress_column_still_reads",
+            "path": "src/sofa/report.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c3-progress-excluded",
+            "case": "ReportTests.test_failed_run_with_progress_is_not_waste",
+            "path": "src/sofa/report.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c4-progress-zero-counted",
+            "case": "ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste",
+            "path": "src/sofa/report.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1-baseline-green",
+              "verdict": "pass",
+              "evidence": "Runner executed full suite at head 9e1a033: 1004/1004 pass, exit 0. Baseline at base a6bf5a8: 1001/1001 pass. Delta exactly +3 = three added cases. Head source tests/sofa/test_report.py keeps every pre-existing case name. Per-module -v run not separately recorded; unfiltered suite includes the module."
+            },
+            {
+              "id": "c2-legacy-no-progress-column",
+              "verdict": "pass",
+              "evidence": "Case present in head tests/sofa/test_report.py (WasteAccountingTests). Suite green 1004/1004. Guard proof pass: mutation replaced fallback query with filtered form (src/sofa/report.py:183); legacy case raised OperationalError, red under mutation, green at head. Reverted, tree clean."
+            },
+            {
+              "id": "c3-progress-excluded",
+              "verdict": "pass",
+              "evidence": "Case present in head tests/sofa/test_report.py (ReportTests). Suite green 1004/1004. Guard proof pass: mutation collapsed filter to GROUP BY state (src/sofa/report.py:179-181); failed counted 2, assertion failed==1 red. Only this case red. Preimage matches head exactly once."
+            },
+            {
+              "id": "c4-progress-zero-counted",
+              "verdict": "pass",
+              "evidence": "Case present in head tests/sofa/test_report.py (ReportTests). Suite green 1004/1004. Guard proof pass: polarity flipped to COALESCE(progress,0)!=0 (src/sofa/report.py:180); failed/0 row excluded, failed reads 0, red. Preimage unique in src/sofa/report.py:180."
+            },
+            {
+              "id": "c5-render-unchanged",
+              "verdict": "pass",
+              "evidence": "Diff leaves render() untouched. Both named render tests green within 1004/1004. STEP RUNS line reads ledger['runs'] done/failed keys (src/sofa/report.py:377). Filtered runs stays {state: count} dict; done/failed keys present."
+            },
+            {
+              "id": "c6-full-suite",
+              "verdict": "pass",
+              "evidence": "Executed at head: discover -s tests -p 'test_*.py', 1004/1004 passed, exit 0. Baseline same command: 1001/1001. Unfiltered, no failures, no new diagnostics."
+            },
+            {
+              "id": "c7-lint-types",
+              "verdict": "pass",
+              "evidence": "ruff exit 0, mypy exit 0 at head; diagnostics arrays empty. Baseline identical commands, exit 0. No new diagnostic; no flag or suppression change in diff."
+            },
+            {
+              "id": "c8-read-only",
+              "verdict": "pass",
+              "evidence": "Diff read: additions only in _ledger \u2014 PRAGMA table_info read, one filtered SELECT, one unfiltered SELECT (src/sofa/report.py:178-183). No INSERT/UPDATE/DELETE, no schema change. src/diwan absent from diff. _read_only and _has_runs_table unchanged."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Small diff, 8 criteria, all evidence supplied.",
+            "missing": "Per-criterion run records not supplied; only suite-level results. Collected inventory marks tests.sofa.test_report as loader failure, so per-case inventory unusable.",
+            "wanted": "Runner records each criterion's own command result beside the criterion. Collect inventory in the same environment as the checks.",
+            "cost": "Reading diff; counting suite delta 1001 to 1004; cross-checking guard preimages against head source.",
+            "friction": "Criterion rule demands inventory membership; inventory unusable here; fell back to suite counts and guard proofs.",
+            "cheaper": "yes",
+            "notes": "Delta arithmetic (1001+3=1004) corroborates pure addition; no existing case lost. All verdicts rest on runner-executed runs; no local execution."
+          },
+          "handover": {
+            "done": "verify-done for sofa-1a6cf739b96720e72d12e6f9e32a050c at head 9e1a033. 8/8 criteria pass. Integrity sensors-intact.",
+            "remains": "verify-quality, review-prepare, adversarial-review, merge on head 9e1a033.",
+            "next": "Run verify-quality on diff base a6bf5a8..head 9e1a033.",
+            "decided": "c1 passed on full-suite evidence (1004/1004 includes the module), not the per-module -v artifact; rejected unverifiable \u2014 executed suite covers it. Inventory _FailedTest entries treated as collection artifact; a green 1004/1004 with exact +3 delta rules out import failure at head.",
+            "invariants": "tests/sofa/test_report.py: additions only. src/sofa/report.py _ledger: read-only, PRAGMA probe, no schema writes. Ledger return shape runs/cost/requests/spent_pico_usd unchanged.",
+            "verified": "Suite 1004/1004 at head; 1001/1001 at base; ruff and mypy exit 0 both revisions; three guard mutation proofs: each case red under its mutation, green at head. All from runner records.",
+            "assumed": "Render output shape judged from untouched render() plus green render tests, not a cross-revision output diff."
+          }
+        },
+        "prediction": {
+          "probability": 0.88,
+          "checklist": {
+            "review-behavior": "predicate matches spec: failed+progress>0 excluded, failed+progress=0 kept, done kept (criteria c2,c3,c4). NULL progress -> COALESCE 0 -> waste, per description. legacy branch = base query verbatim, counts unchanged. render src/sofa/report.py:377 reads same ledger['runs'] map, keys done/failed unchanged, shape unchanged. c8 confirmed from diff: only SELECT + PRAGMA reads added, no writer, no diwan change.",
+            "review-test-evidence": "3 new tests pin both branches: c2 legacy no-progress-column (WasteAccountingTests), c3 failed/progress excluded (test_failed_run_with_progress_is_not_waste), c4 inverted-filter guard (test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste; inverted predicate leaves failed==0 and fails). tests 1+2 together exclude an inverted filter. minimal runs+requests schema sufficient for _ledger (state counts + requests aggregates only). c1/c5/c6/c7 NOT executed in this step \u2014 no repo/tool access; static reading only.",
+            "review-readability": "comments state probe + waste rule intent; branch structure clear; multi-line SQL concat matches adjacent style at report.py:185; test names state behavior; no dead code; literal 'failed' consistent with file's failure_class usage.",
+            "review-error-handling": "error paths unchanged: _has_runs_table gate still first (report.py:174-175), missing table still {}, locked/malformed still raise. PRAGMA table_info is read-only on same connection, no new exception class; row[1] safe (pragma rows fixed-width)."
+          },
+          "retrospective": {
+            "fit": "right-sized. one function + three tests, one sitting.",
+            "missing": "repo access and check outputs. could not run c1, c6, c7. no full test_report.py \u2014 cannot confirm no existing test creates runs rows with progress>0.",
+            "wanted": "runner-supplied results for c1-c7. then review closes without assumptions.",
+            "cost": "effort went to tracing SQL predicate case-by-case and re-checking COALESCE NULL semantics. no retries.",
+            "friction": "criteria cite report.py:173-184, :377 without file body. had to trust line refs and diff context only.",
+            "cheaper": "unsure",
+            "notes": "probability covers c1-c8 passing at head 9e1a033 given static evidence. no previous_findings supplied; treat as round 1. no finding meets the unverified-change reject rule \u2014 the new path is executed by c2-c4 tests. main residual: full-suite interaction with unseen existing tests."
+          },
+          "handover": {
+            "done": "review of task sofa-1a6cf739, head 9e1a033 vs base a6bf5a8. verified _ledger filter against description, all 3 tests traced, read-only invariant c8 confirmed from diff. no findings requiring rework.",
+            "remains": "execute c1-c7 on real repo. confirm existing ledger tests build runs table without progress column (guards c6). then issue verdict per skill step 6.",
+            "next": "run c6: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' at head 9e1a033.",
+            "decided": "no findings raised: filter == spec, tests pin both branches + inverted guard. rejected: flagging open sqlite connections in new tests \u2014 no evidence of existing-pattern mismatch without test file body. NULL progress treated as waste per COALESCE in spec \u2014 accepted, not flagged.",
+            "invariants": "_ledger read-only (c8): no INSERT/UPDATE/DELETE, no schema change. render at report.py:377 untouched. ledger shape runs/cost/requests/spent_pico_usd unchanged. error paths unchanged.",
+            "verified": "predicate traced row-by-row: (failed,1) excluded, (failed,0) kept, (done,1) kept, NULL -> waste. legacy branch identical to base line. SQL concatenation yields valid statement. nothing executed \u2014 no repo here.",
+            "assumed": "existing tests create runs table without progress column, so c1/c6 stay green. criteria line refs accurate. no other reader of runs counts relies on old failed semantics."
+          }
+        },
+        "review": {
+          "base": "a6bf5a8a8202bc739311c596f32d1040396d9191",
+          "head": "9e1a03327370233b261f3587a859b6efe621635b",
+          "stat": "src/sofa/report.py        | 13 ++++++++++++-\n tests/sofa/test_report.py | 41 +++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 53 insertions(+), 1 deletion(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1004,
+                  "passed": 1004
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1-baseline-green",
+                "verdict": "pass",
+                "evidence": "Runner executed full suite at head 9e1a033: 1004/1004 pass, exit 0. Baseline at base a6bf5a8: 1001/1001 pass. Delta exactly +3 = three added cases. Head source tests/sofa/test_report.py keeps every pre-existing case name. Per-module -v run not separately recorded; unfiltered suite includes the module."
+              },
+              {
+                "id": "c2-legacy-no-progress-column",
+                "verdict": "pass",
+                "evidence": "Case present in head tests/sofa/test_report.py (WasteAccountingTests). Suite green 1004/1004. Guard proof pass: mutation replaced fallback query with filtered form (src/sofa/report.py:183); legacy case raised OperationalError, red under mutation, green at head. Reverted, tree clean."
+              },
+              {
+                "id": "c3-progress-excluded",
+                "verdict": "pass",
+                "evidence": "Case present in head tests/sofa/test_report.py (ReportTests). Suite green 1004/1004. Guard proof pass: mutation collapsed filter to GROUP BY state (src/sofa/report.py:179-181); failed counted 2, assertion failed==1 red. Only this case red. Preimage matches head exactly once."
+              },
+              {
+                "id": "c4-progress-zero-counted",
+                "verdict": "pass",
+                "evidence": "Case present in head tests/sofa/test_report.py (ReportTests). Suite green 1004/1004. Guard proof pass: polarity flipped to COALESCE(progress,0)!=0 (src/sofa/report.py:180); failed/0 row excluded, failed reads 0, red. Preimage unique in src/sofa/report.py:180."
+              },
+              {
+                "id": "c5-render-unchanged",
+                "verdict": "pass",
+                "evidence": "Diff leaves render() untouched. Both named render tests green within 1004/1004. STEP RUNS line reads ledger['runs'] done/failed keys (src/sofa/report.py:377). Filtered runs stays {state: count} dict; done/failed keys present."
+              },
+              {
+                "id": "c6-full-suite",
+                "verdict": "pass",
+                "evidence": "Executed at head: discover -s tests -p 'test_*.py', 1004/1004 passed, exit 0. Baseline same command: 1001/1001. Unfiltered, no failures, no new diagnostics."
+              },
+              {
+                "id": "c7-lint-types",
+                "verdict": "pass",
+                "evidence": "ruff exit 0, mypy exit 0 at head; diagnostics arrays empty. Baseline identical commands, exit 0. No new diagnostic; no flag or suppression change in diff."
+              },
+              {
+                "id": "c8-read-only",
+                "verdict": "pass",
+                "evidence": "Diff read: additions only in _ledger \u2014 PRAGMA table_info read, one filtered SELECT, one unfiltered SELECT (src/sofa/report.py:178-183). No INSERT/UPDATE/DELETE, no schema change. src/diwan absent from diff. _read_only and _has_runs_table unchanged."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Small diff, 8 criteria, all evidence supplied.",
+              "missing": "Per-criterion run records not supplied; only suite-level results. Collected inventory marks tests.sofa.test_report as loader failure, so per-case inventory unusable.",
+              "wanted": "Runner records each criterion's own command result beside the criterion. Collect inventory in the same environment as the checks.",
+              "cost": "Reading diff; counting suite delta 1001 to 1004; cross-checking guard preimages against head source.",
+              "friction": "Criterion rule demands inventory membership; inventory unusable here; fell back to suite counts and guard proofs.",
+              "cheaper": "yes",
+              "notes": "Delta arithmetic (1001+3=1004) corroborates pure addition; no existing case lost. All verdicts rest on runner-executed runs; no local execution."
+            },
+            "handover": {
+              "done": "verify-done for sofa-1a6cf739b96720e72d12e6f9e32a050c at head 9e1a033. 8/8 criteria pass. Integrity sensors-intact.",
+              "remains": "verify-quality, review-prepare, adversarial-review, merge on head 9e1a033.",
+              "next": "Run verify-quality on diff base a6bf5a8..head 9e1a033.",
+              "decided": "c1 passed on full-suite evidence (1004/1004 includes the module), not the per-module -v artifact; rejected unverifiable \u2014 executed suite covers it. Inventory _FailedTest entries treated as collection artifact; a green 1004/1004 with exact +3 delta rules out import failure at head.",
+              "invariants": "tests/sofa/test_report.py: additions only. src/sofa/report.py _ledger: read-only, PRAGMA probe, no schema writes. Ledger return shape runs/cost/requests/spent_pico_usd unchanged.",
+              "verified": "Suite 1004/1004 at head; 1001/1001 at base; ruff and mypy exit 0 both revisions; three guard mutation proofs: each case red under its mutation, green at head. All from runner records.",
+              "assumed": "Render output shape judged from untouched render() plus green render tests, not a cross-revision output diff."
+            }
+          },
+          "prediction": {
+            "probability": 0.88,
+            "checklist": {
+              "review-behavior": "predicate matches spec: failed+progress>0 excluded, failed+progress=0 kept, done kept (criteria c2,c3,c4). NULL progress -> COALESCE 0 -> waste, per description. legacy branch = base query verbatim, counts unchanged. render src/sofa/report.py:377 reads same ledger['runs'] map, keys done/failed unchanged, shape unchanged. c8 confirmed from diff: only SELECT + PRAGMA reads added, no writer, no diwan change.",
+              "review-test-evidence": "3 new tests pin both branches: c2 legacy no-progress-column (WasteAccountingTests), c3 failed/progress excluded (test_failed_run_with_progress_is_not_waste), c4 inverted-filter guard (test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste; inverted predicate leaves failed==0 and fails). tests 1+2 together exclude an inverted filter. minimal runs+requests schema sufficient for _ledger (state counts + requests aggregates only). c1/c5/c6/c7 NOT executed in this step \u2014 no repo/tool access; static reading only.",
+              "review-readability": "comments state probe + waste rule intent; branch structure clear; multi-line SQL concat matches adjacent style at report.py:185; test names state behavior; no dead code; literal 'failed' consistent with file's failure_class usage.",
+              "review-error-handling": "error paths unchanged: _has_runs_table gate still first (report.py:174-175), missing table still {}, locked/malformed still raise. PRAGMA table_info is read-only on same connection, no new exception class; row[1] safe (pragma rows fixed-width)."
+            },
+            "retrospective": {
+              "fit": "right-sized. one function + three tests, one sitting.",
+              "missing": "repo access and check outputs. could not run c1, c6, c7. no full test_report.py \u2014 cannot confirm no existing test creates runs rows with progress>0.",
+              "wanted": "runner-supplied results for c1-c7. then review closes without assumptions.",
+              "cost": "effort went to tracing SQL predicate case-by-case and re-checking COALESCE NULL semantics. no retries.",
+              "friction": "criteria cite report.py:173-184, :377 without file body. had to trust line refs and diff context only.",
+              "cheaper": "unsure",
+              "notes": "probability covers c1-c8 passing at head 9e1a033 given static evidence. no previous_findings supplied; treat as round 1. no finding meets the unverified-change reject rule \u2014 the new path is executed by c2-c4 tests. main residual: full-suite interaction with unseen existing tests."
+            },
+            "handover": {
+              "done": "review of task sofa-1a6cf739, head 9e1a033 vs base a6bf5a8. verified _ledger filter against description, all 3 tests traced, read-only invariant c8 confirmed from diff. no findings requiring rework.",
+              "remains": "execute c1-c7 on real repo. confirm existing ledger tests build runs table without progress column (guards c6). then issue verdict per skill step 6.",
+              "next": "run c6: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' at head 9e1a033.",
+              "decided": "no findings raised: filter == spec, tests pin both branches + inverted guard. rejected: flagging open sqlite connections in new tests \u2014 no evidence of existing-pattern mismatch without test file body. NULL progress treated as waste per COALESCE in spec \u2014 accepted, not flagged.",
+              "invariants": "_ledger read-only (c8): no INSERT/UPDATE/DELETE, no schema change. render at report.py:377 untouched. ledger shape runs/cost/requests/spent_pico_usd unchanged. error paths unchanged.",
+              "verified": "predicate traced row-by-row: (failed,1) excluded, (failed,0) kept, (done,1) kept, NULL -> waste. legacy branch identical to base line. SQL concatenation yields valid statement. nothing executed \u2014 no repo here.",
+              "assumed": "existing tests create runs table without progress column, so c1/c6 stay green. criteria line refs accurate. no other reader of runs counts relies on old failed semantics."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "PYTHONPATH=src python -m unittest tests.sofa.test_report -v",
+              "check": "Run existing 15 tests at HEAD",
+              "expected": "15 passed, 0 failed (observed pre-change run: OK, 15 tests)",
+              "id": "c1-baseline-green",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report.py (new test, e.g. WasteAccountingTests.test_a_ledger_without_a_progress_column_still_reads)",
+              "check": "Build runs table with only state column; rows failed,done; call report._ledger",
+              "expected": "runs.failed==1 and runs.done==1; no OperationalError",
+              "id": "c2-legacy-no-progress-column",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report.py (new test, e.g. ReportTests.test_failed_run_with_progress_is_not_waste)",
+              "check": "runs table state+progress rows (failed,1),(failed,0),(done,1); call report._ledger",
+              "expected": "runs.failed==1, runs.done==1; resumed run (progress=1) excluded",
+              "id": "c3-progress-excluded",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report.py (new test, e.g. ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste)",
+              "check": "runs rows (failed,0),(done,1) only; call report._ledger",
+              "expected": "runs.failed==1 \u2014 inverted filter cannot pass",
+              "id": "c4-progress-zero-counted",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report.py:ReportTests.test_render_structures_queues_and_cost / test_render_shows_parked_items_and_blocked_ready_work",
+              "check": "Existing render tests stay green; STEP RUNS line reads ledger['runs'] map (src/sofa/report.py:377)",
+              "expected": "render output unchanged in shape; done/failed keys present",
+              "id": "c5-render-unchanged",
+              "kind": "executable"
+            },
+            {
+              "artifact": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "check": "Full unfiltered suite (config/process/process.sofa.yaml:341)",
+              "expected": "exit 0, no failures",
+              "id": "c6-full-suite",
+              "kind": "executable"
+            },
+            {
+              "artifact": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan (config/process/process.sofa.yaml:339-340)",
+              "check": "Lint and type checks",
+              "expected": "exit 0 each, no new diagnostic",
+              "id": "c7-lint-types",
+              "kind": "executable"
+            },
+            {
+              "artifact": "git diff vs base, src/sofa/report.py",
+              "check": "Diff property: only SELECT/PRAGMA reads added in _ledger",
+              "expected": "no INSERT/UPDATE/DELETE, no schema change, no writer change in src/diwan",
+              "id": "c8-read-only",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-1a6cf739b96720e72d12e6f9e32a050c",
+          "head": "9e1a03327370233b261f3587a859b6efe621635b",
+          "base": "a6bf5a8a8202bc739311c596f32d1040396d9191",
+          "opened": true,
+          "number": 215,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/215"
+        },
+        "adversarial_review": {
+          "head": "74be0755f68cffa91987b382d4ed9cf05a590793",
+          "decision": "rework",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-error-handling": "reject"
+          },
+          "findings": {
+            "81fd93ee8f5f583dc5910a411b5f76b755219ca945c6541ba035da8f7e5fc1c7": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:176-183 (early-return condition `not has_runs and not request_columns`, the requests column guard `{\"route\",\"input\",\"output\",\"cost\"} <= request_columns`, and the runs-without-state path)",
+              "scenario": "A half-created or foreign ledger: (a) requests table present, runs table absent \u2014 previously `_has_runs_table` returned {} and blanked readable cost data, now the readable half is reported with runs={}; (b) runs table present, requests table absent or missing route/input/output/cost columns \u2014 previously the cost SELECT raised OperationalError out of the report, now it degrades to cost=[]. Neither path is executed by any test in this diff or pinned by a pre-existing case: any pre-existing test asserting the old raise/blank behavior would have gone red (suite is green with delta exactly +3), and none exists asserting the new behavior either.",
+              "expected": "Every new behavior path this change ships carries a test that pins it, so the promises in the _table_columns docstring and the early-return comment ('a half-created ledger still reports the half it can read and never blanks a readable cost table', 'degrades to empty figures instead of raising') are regression-guarded, not just true at head.",
+              "observed": "The three supplied tests and their mutation proofs pin only the progress-filter family (presence, polarity, legacy fallback). The early-return widening and the two column-guard degradation branches are exercised by zero cases; the code comments state their behavior as a claim that no check verifies. Static reading confirms the code does what the comments promise, and render at :377 is untouched, but a future edit that reverts the early-return to `if not _has_runs_table(db): return {}` or drops a column guard would blank cost data or re-raise out of the report with the full suite still green.",
+              "evidence": "Diff of src/sofa/report.py:173-210 (only hunks in the change); tests/sofa/test_report.py diff showing additions only; runner verification records c1-c8 all pass; guard_proofs for c2/c3/c4 all pass and cover exactly the three filter-family cases; suite 1001 at base and 1004 at head with no removed case names.",
+              "impact": "If a later change regresses these branches, `sofa report` under- reports spend (blanked cost half) or crashes on a half-created ledger, and no suite run detects it. Damage is confined to diagnostic output of a read-only command; no data loss and the control loop is unaffected, so the workflow degrades rather than breaks.",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "implementer of the follow-up test item",
+              "fix": "File one follow-up test item (not this pull request): add to tests/sofa/test_report.py a case for a requests-only ledger asserting cost figures are returned with runs={} (or {}), and a case for a runs-only or column-poor requests table asserting cost degrades to [] without raising; each with a mutation proof in the guard style.",
+              "signature": "81fd93ee8f5f583dc5910a411b5f76b755219ca945c6541ba035da8f7e5fc1c7"
+            },
+            "40c893482238db2033532080812c485568aeae092be469a179c60ba6b8372a60": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:_ledger (combined gate `not has_runs and not request_columns`, `runs = {}` fallback, `cost = []` fallback, and the `{'route','input','output','cost'} <= request_columns` subset check) and tests/sofa/test_report.py (absent cases)",
+              "scenario": "Operator runs `sofa report` against a half-created or schema-variant ledger \u2014 the exact scenario the change's own docstring claims to fix (`a half-created ledger degrades to empty figures instead of raising`; `never blanks a readable cost table`): (a) runs table present, requests table absent; (b) requests table present, runs table absent; (c) runs table present without a `state` column; (d) requests table present without route/input/output/cost.",
+              "expected": "Per the change's declared invariant in the task description \u2014 `ERROR path unchanged (missing table still {} via _has_runs_table, locked/malformed still raises)` \u2014 either the base failure behavior holds, or, if the implementer intentionally redefines the error path (as the code comment `One missing table is not this case...` asserts), each degraded branch is executed by a check pinning the promised partial return ({runs:{},cost:[...]} for case b; {runs:{...},cost:[],requests:0,spent_pico_usd:0} for cases a/d; {runs:{},cost:[...]} for case c).",
+              "observed": "The diff rewrites the error path beyond the specified scope and contradicts its own declared invariant: base returned {} whenever the runs table was missing; head returns partial figures ({runs:{},cost:[...],requests:N,spent_pico_usd:X}) when requests is readable, and replaces base's raise on half-schema states (cases a, c, d raised `no such table: requests`/`no such column`) with silent degradation. None of these branches is executed by any check: the three added tests (c2/c3/c4) all build both tables with the full column set; the guard proofs cover only the progress-filter mutations; green suites at base and head prove no pre-existing test touches these states (any such test would have pinned base's raise or {} and would now fail). The change's own new failure path \u2014 its motivating surface \u2014 is therefore never run.",
+              "evidence": "Diff read at head 74be075 vs base a6bf5a8 (branches cited above); runner check records: lint exit 0, types exit 0, unit-tests 1004/1004 at head vs 1001/1001 at base (delta +3 = exactly the three added cases, so no existing case was altered or lost); guard_proofs for c2/c3/c4 all pass and all mutate only the runs-query strings (src/sofa/report.py:179-183); criterion c8 is a checklist diff-read, not an execution; tests/sofa/test_report_tableless_ledger exists in the inventory but 'tableless' means no tables, which exercises only the combined `{}` gate, not the one-table-present states; suite green at both revisions rules out any pre-existing test of the half-schema states (it could only have pinned the now-removed raise or the now-removed unconditional {}).",
+              "impact": "If one of these unexecuted branches misbehaves (regression in a later change, or a subtlety inspection missed \u2014 e.g., the gate or the subset check blanking a readable half instead of reporting it), the status report \u2014 the operator's primary read-only view of run waste and spend \u2014 crashes or silently shows zeroed/blank figures on exactly the ledger state this change claims to handle. A wrong zeroed spend figure is a wrong result shown as a healthy report; a crash reintroduces the pre-change OperationalError. Workaround exists (retry after the writer finishes, or inspect the DB by hand), but the change ships its central failure-path promise with zero execution evidence.",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Either (a) shrink the diff to the specified scope \u2014 keep the base `_has_runs_table` gate and the base cost query unchanged, add only the `PRAGMA table_info(runs)` probe with the filtered/unfiltered pair \u2014 so the declared `ERROR path unchanged` invariant holds and the error-path delta is zero; or (b) keep the degradation but execute it: add tests building a runs-only ledger, a requests-only ledger, and a foreign-schema variant (runs without `state`, requests without the cost columns), each asserting the promised partial return and that no exception escapes `_ledger`, and amend the change's declared invariant to state the new error contract. Do not merge with the promised failure path unexecuted.",
+              "signature": "40c893482238db2033532080812c485568aeae092be469a179c60ba6b8372a60"
+            }
+          },
+          "open": {
+            "40c893482238db2033532080812c485568aeae092be469a179c60ba6b8372a60": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:_ledger (combined gate `not has_runs and not request_columns`, `runs = {}` fallback, `cost = []` fallback, and the `{'route','input','output','cost'} <= request_columns` subset check) and tests/sofa/test_report.py (absent cases)",
+              "scenario": "Operator runs `sofa report` against a half-created or schema-variant ledger \u2014 the exact scenario the change's own docstring claims to fix (`a half-created ledger degrades to empty figures instead of raising`; `never blanks a readable cost table`): (a) runs table present, requests table absent; (b) requests table present, runs table absent; (c) runs table present without a `state` column; (d) requests table present without route/input/output/cost.",
+              "expected": "Per the change's declared invariant in the task description \u2014 `ERROR path unchanged (missing table still {} via _has_runs_table, locked/malformed still raises)` \u2014 either the base failure behavior holds, or, if the implementer intentionally redefines the error path (as the code comment `One missing table is not this case...` asserts), each degraded branch is executed by a check pinning the promised partial return ({runs:{},cost:[...]} for case b; {runs:{...},cost:[],requests:0,spent_pico_usd:0} for cases a/d; {runs:{},cost:[...]} for case c).",
+              "observed": "The diff rewrites the error path beyond the specified scope and contradicts its own declared invariant: base returned {} whenever the runs table was missing; head returns partial figures ({runs:{},cost:[...],requests:N,spent_pico_usd:X}) when requests is readable, and replaces base's raise on half-schema states (cases a, c, d raised `no such table: requests`/`no such column`) with silent degradation. None of these branches is executed by any check: the three added tests (c2/c3/c4) all build both tables with the full column set; the guard proofs cover only the progress-filter mutations; green suites at base and head prove no pre-existing test touches these states (any such test would have pinned base's raise or {} and would now fail). The change's own new failure path \u2014 its motivating surface \u2014 is therefore never run.",
+              "evidence": "Diff read at head 74be075 vs base a6bf5a8 (branches cited above); runner check records: lint exit 0, types exit 0, unit-tests 1004/1004 at head vs 1001/1001 at base (delta +3 = exactly the three added cases, so no existing case was altered or lost); guard_proofs for c2/c3/c4 all pass and all mutate only the runs-query strings (src/sofa/report.py:179-183); criterion c8 is a checklist diff-read, not an execution; tests/sofa/test_report_tableless_ledger exists in the inventory but 'tableless' means no tables, which exercises only the combined `{}` gate, not the one-table-present states; suite green at both revisions rules out any pre-existing test of the half-schema states (it could only have pinned the now-removed raise or the now-removed unconditional {}).",
+              "impact": "If one of these unexecuted branches misbehaves (regression in a later change, or a subtlety inspection missed \u2014 e.g., the gate or the subset check blanking a readable half instead of reporting it), the status report \u2014 the operator's primary read-only view of run waste and spend \u2014 crashes or silently shows zeroed/blank figures on exactly the ledger state this change claims to handle. A wrong zeroed spend figure is a wrong result shown as a healthy report; a crash reintroduces the pre-change OperationalError. Workaround exists (retry after the writer finishes, or inspect the DB by hand), but the change ships its central failure-path promise with zero execution evidence.",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Either (a) shrink the diff to the specified scope \u2014 keep the base `_has_runs_table` gate and the base cost query unchanged, add only the `PRAGMA table_info(runs)` probe with the filtered/unfiltered pair \u2014 so the declared `ERROR path unchanged` invariant holds and the error-path delta is zero; or (b) keep the degradation but execute it: add tests building a runs-only ledger, a requests-only ledger, and a foreign-schema variant (runs without `state`, requests without the cost columns), each asserting the promised partial return and that no exception escapes `_ledger`, and amend the change's declared invariant to state the new error contract. Do not merge with the promised failure path unexecuted.",
+              "signature": "40c893482238db2033532080812c485568aeae092be469a179c60ba6b8372a60"
+            }
+          },
+          "out_of_scope": {
+            "711fff42fc5540ef27d904d4dfaf1d33ff7ebcaca9512ef506d70a2c9581ca84": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/report.py _ledger cost query (base ~:181); behavior now changed by this diff's requests-column guard",
+              "scenario": "Ledger file where the writer created the runs table but crashed before creating the requests table (or vice versa); operator runs the sofa status report.",
+              "expected": "A half-created ledger should degrade to reporting the readable half (or a documented empty answer) rather than crashing the read-only report command.",
+              "observed": "At base, a ledger file with the runs table but no requests table raises sqlite3.OperationalError (no such table: requests) out of _ledger; a ledger with requests but no runs returns {} and blanks readable cost. Head degrades both to reporting the readable half. The crash existed on main before this change; this change replaces it with graceful degradation rather than causing it.",
+              "evidence": "Base _ledger (src/sofa/report.py:173-184 at base) queries requests unconditionally after the runs-table guard; head diff comments name the half-created-ledger case, and head suite 1004/1004 shows no test pins the raise, so the behavior was unpinned before this change.",
+              "impact": "An operator running the status report against a half-created ledger gets a traceback instead of figures; no data is damaged and the workaround is to wait for ledger creation to complete.",
+              "likelihood": "rare",
+              "evidence-strength": "none",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "implementer",
+              "fix": "File as its own work item: pin the half-created-ledger degradation with a test each for runs-only and requests-only ledgers, or decide the report should surface a schema diagnostic instead of silent degradation.",
+              "signature": "711fff42fc5540ef27d904d4dfaf1d33ff7ebcaca9512ef506d70a2c9581ca84"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-auonacxh7ajveprx",
+              "title": "File as its own work item: pin the half-created-ledger degradation with a test\u2026"
+            }
+          ],
+          "survived": {}
+        },
+        "merge_conflict": {
+          "paths": [
+            "src/sofa/report.py"
+          ],
+          "base": "a6bf5a8a8202bc739311c596f32d1040396d9191",
+          "ours": "9e1a03327370233b261f3587a859b6efe621635b",
+          "theirs": "92f0137dcb2ec3e72c845c0b719e0e71e5513ec2",
+          "round": 1
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1004,
+                "passed": 1004
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "review_findings_to_address": {
+          "40c893482238db2033532080812c485568aeae092be469a179c60ba6b8372a60": {
+            "attribution": "introduced",
+            "location": "src/sofa/report.py:_ledger (combined gate `not has_runs and not request_columns`, `runs = {}` fallback, `cost = []` fallback, and the `{'route','input','output','cost'} <= request_columns` subset check) and tests/sofa/test_report.py (absent cases)",
+            "scenario": "Operator runs `sofa report` against a half-created or schema-variant ledger \u2014 the exact scenario the change's own docstring claims to fix (`a half-created ledger degrades to empty figures instead of raising`; `never blanks a readable cost table`): (a) runs table present, requests table absent; (b) requests table present, runs table absent; (c) runs table present without a `state` column; (d) requests table present without route/input/output/cost.",
+            "expected": "Per the change's declared invariant in the task description \u2014 `ERROR path unchanged (missing table still {} via _has_runs_table, locked/malformed still raises)` \u2014 either the base failure behavior holds, or, if the implementer intentionally redefines the error path (as the code comment `One missing table is not this case...` asserts), each degraded branch is executed by a check pinning the promised partial return ({runs:{},cost:[...]} for case b; {runs:{...},cost:[],requests:0,spent_pico_usd:0} for cases a/d; {runs:{},cost:[...]} for case c).",
+            "observed": "The diff rewrites the error path beyond the specified scope and contradicts its own declared invariant: base returned {} whenever the runs table was missing; head returns partial figures ({runs:{},cost:[...],requests:N,spent_pico_usd:X}) when requests is readable, and replaces base's raise on half-schema states (cases a, c, d raised `no such table: requests`/`no such column`) with silent degradation. None of these branches is executed by any check: the three added tests (c2/c3/c4) all build both tables with the full column set; the guard proofs cover only the progress-filter mutations; green suites at base and head prove no pre-existing test touches these states (any such test would have pinned base's raise or {} and would now fail). The change's own new failure path \u2014 its motivating surface \u2014 is therefore never run.",
+            "evidence": "Diff read at head 74be075 vs base a6bf5a8 (branches cited above); runner check records: lint exit 0, types exit 0, unit-tests 1004/1004 at head vs 1001/1001 at base (delta +3 = exactly the three added cases, so no existing case was altered or lost); guard_proofs for c2/c3/c4 all pass and all mutate only the runs-query strings (src/sofa/report.py:179-183); criterion c8 is a checklist diff-read, not an execution; tests/sofa/test_report_tableless_ledger exists in the inventory but 'tableless' means no tables, which exercises only the combined `{}` gate, not the one-table-present states; suite green at both revisions rules out any pre-existing test of the half-schema states (it could only have pinned the now-removed raise or the now-removed unconditional {}).",
+            "impact": "If one of these unexecuted branches misbehaves (regression in a later change, or a subtlety inspection missed \u2014 e.g., the gate or the subset check blanking a readable half instead of reporting it), the status report \u2014 the operator's primary read-only view of run waste and spend \u2014 crashes or silently shows zeroed/blank figures on exactly the ledger state this change claims to handle. A wrong zeroed spend figure is a wrong result shown as a healthy report; a crash reintroduces the pre-change OperationalError. Workaround exists (retry after the writer finishes, or inspect the DB by hand), but the change ships its central failure-path promise with zero execution evidence.",
+            "likelihood": "unknown",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "unknown",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Either (a) shrink the diff to the specified scope \u2014 keep the base `_has_runs_table` gate and the base cost query unchanged, add only the `PRAGMA table_info(runs)` probe with the filtered/unfiltered pair \u2014 so the declared `ERROR path unchanged` invariant holds and the error-path delta is zero; or (b) keep the degradation but execute it: add tests building a runs-only ledger, a requests-only ledger, and a foreign-schema variant (runs without `state`, requests without the cost columns), each asserting the promised partial return and that no exception escapes `_ledger`, and amend the change's declared invariant to state the new error contract. Do not merge with the promised failure path unexecuted.",
+            "signature": "40c893482238db2033532080812c485568aeae092be469a179c60ba6b8372a60"
+          }
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 3: review rejected: unknown src/sofa/report.py:_ledger (combined gate `not has_runs and not request_columns`, `runs = {}` fallback, `cost = []` fallback, and the `{'route','input','output','cost'} <= request_columns` subset check) and tests/sofa/test_report.py (absent cases): Either (a) shrink the diff to the specified scope \u2014 keep the base `_has_runs_table` gate and the base cost query unchanged, add only the `PRAGMA table_info(runs)` probe with the filtered/unfiltered pair \u2014 so the declared `ERROR path unchanged` invariant holds and the error-path delta is zero; or (b)",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
+        }
+      },
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
+    }
+  },
+  "acceptance_criteria": "Run existing 15 tests at HEAD -> 15 passed, 0 failed (observed pre-change run: OK, 15 tests)\nBuild runs table with only state column; rows failed,done; call report._ledger -> runs.failed==1 and runs.done==1; no OperationalError\nruns table state+progress rows (failed,1),(failed,0),(done,1); call report._ledger -> runs.failed==1, runs.done==1; resumed run (progress=1) excluded\nruns rows (failed,0),(done,1) only; call report._ledger -> runs.failed==1 \u2014 inverted filter cannot pass\nExisting render tests stay green; STEP RUNS line reads ledger['runs'] map (src/sofa/report.py:377) -> render output unchanged in shape; done/failed keys present\nFull unfiltered suite (config/process/process.sofa.yaml:341) -> exit 0, no failures\nLint and type checks -> exit 0 each, no new diagnostic\nDiff property: only SELECT/PRAGMA reads added in _ledger -> no INSERT/UPDATE/DELETE, no schema change, no writer change in src/diwan",
+  "master_sha256": "86ba6adb9865ce4214189f0cefbe3a502de77832aeda23a7024be0ebc984efdd"
+}

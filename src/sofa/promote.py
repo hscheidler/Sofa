@@ -87,12 +87,20 @@ _ADDRESSED_MARKERS = ("no further action", "not merge-blocking", "not merge bloc
 
 def finding_status(finding):
     """Whether a finding still needs work. Prefer the reviewer's explicit `status`; else read the owner's action
-    statement. Default `open`, so an unmarked finding is never silently dropped."""
-    status = " ".join(str((finding or {}).get("status") or "").lower().split())
+    statement, and for a model that emitted `status: none` for a restated resolved finding, also its observed
+    result and fix text. Default `open`, so an unmarked finding is never silently dropped."""
+    finding = finding or {}
+    status = " ".join(str(finding.get("status") or "").lower().split())
     if status in FINDING_STATUS:
         return status
-    owner = " ".join(str((finding or {}).get("owner") or "").lower().split())
-    return "addressed" if any(m in owner for m in _ADDRESSED_MARKERS) else "open"
+    owner = " ".join(str(finding.get("owner") or "").lower().split())
+    if any(m in owner for m in _ADDRESSED_MARKERS):
+        return "addressed"
+    if not status or status == "none":
+        text = " ".join(str(finding.get(k) or "") for k in ("observed", "fix")).lower()
+        if any(m in text for m in _ADDRESSED_MARKERS):
+            return "addressed"
+    return "open"
 
 
 # The four outcomes of a review, worst last. `accept` merges as-is; `polish` fixes the minor findings and
@@ -151,7 +159,10 @@ class Promoter(Worker):
                        test_inventory_revision=str(impl.get("test_inventory_revision") or ""),
                        implementer_responses=impl.get("review_responses"),
                        checks=(impl.get("last_check") or {}).get("checks"),
-                       previous_findings=(impl.get("adversarial_review") or {}).get("findings", {}))
+                       # Only the previous round's still-open findings are worth restating. Passing every
+                       # accumulated finding (including hundreds of addressed echoes) floods the prompt and makes
+                       # reviewers re-emit resolved history under fresh signatures.
+                       previous_findings=previous.get("open", {}))
         reports, last_run = {}, None
         for name in names:
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
@@ -458,18 +469,31 @@ class Promoter(Worker):
                 # whole implement/review cycle for a conflict the next integration would reproduce.
                 prior_round = int((impl.get("merge_conflict") or {}).get("round") or 0)
                 if prior_round >= CONFLICT_ROUNDS:
-                    # The same conflict survived the resolver's rounds: no further turn can reconcile it, so
-                    # stop with the conflict named instead of spending another merge/review cycle. The record
-                    # stays so the operator (and a resumed run) can read what actually conflicted.
-                    impl["merge_conflict"] = {**(impl.get("merge_conflict") or {}), "paths": list(conflicts)}
-                    m["park_reason"] = ("unresolvable merge conflict with main after %d round(s): %s"
-                                        % (prior_round, ", ".join(conflicts)))
-                    self.comment(number, "Sofa could not reconcile the conflict with main in "
-                                 + ", ".join(conflicts) + " after %d resolution round(s). A person must decide."
-                                 % prior_round)
-                    self.log("implement.merge_conflict_parked", issue=task["id"], paths=list(conflicts),
-                             round=prior_round)
-                    return self.project_validate(task, m, None, parked=True)
+                    # A conflict that outlived the resolver rounds on an unchanged main needs a person. If main
+                    # moved since that conflict was recorded, give the resolver one fresh round against the new
+                    # base instead of parking a conflict whose inputs no longer exist.
+                    try:
+                        latest_theirs = self.git(tree, "rev-parse", "origin/main")
+                    except Refused:
+                        latest_theirs = None
+                    previous_theirs = (impl.get("merge_conflict") or {}).get("theirs")
+                    if latest_theirs and latest_theirs != previous_theirs:
+                        self.log("implement.merge_conflict_fresh_base", issue=task["id"],
+                                 old_theirs=previous_theirs, new_theirs=latest_theirs)
+                        prior_round = 0
+                    else:
+                        # The same conflict survived the resolver's rounds: no further turn can reconcile it, so
+                        # stop with the conflict named instead of spending another merge/review cycle. The record
+                        # stays so the operator (and a resumed run) can read what actually conflicted.
+                        impl["merge_conflict"] = {**(impl.get("merge_conflict") or {}), "paths": list(conflicts)}
+                        m["park_reason"] = ("unresolvable merge conflict with main after %d round(s): %s"
+                                            % (prior_round, ", ".join(conflicts)))
+                        self.comment(number, "Sofa could not reconcile the conflict with main in "
+                                     + ", ".join(conflicts) + " after %d resolution round(s). A person must decide."
+                                     % prior_round)
+                        self.log("implement.merge_conflict_parked", issue=task["id"], paths=list(conflicts),
+                                 round=prior_round)
+                        return self.project_validate(task, m, None, parked=True)
                 impl["merge_conflict"] = {"paths": list(conflicts),
                                           "base": self.git(tree, "merge-base", "HEAD", "origin/main"),
                                           "ours": self.git(tree, "rev-parse", "HEAD"),

@@ -357,6 +357,17 @@ class FindingStatusTests(unittest.TestCase):
         self.assertEqual(finding_status({"owner": "implementer of task X (implement step)"}), "open")
         self.assertEqual(finding_status({}), "open")
 
+    def test_a_none_status_uses_the_observed_or_fix_result(self):
+        self.assertEqual(finding_status({"status": "none", "owner": "none",
+                                          "observed": "Addressed at this head by the guard file.",
+                                          "fix": "none"}), "addressed")
+        self.assertEqual(finding_status({"status": "none", "owner": "none",
+                                          "observed": "No further action: the pin exists at head.",
+                                          "fix": "No further action"}), "addressed")
+        self.assertEqual(finding_status({"status": "none", "owner": "none",
+                                          "observed": "No file exists at head.", "fix": "Add the test"}),
+                         "open")
+
 
 class AddressedFindingTests(unittest.TestCase):
     def test_an_all_addressed_round_accepts_even_with_major_severities(self):
