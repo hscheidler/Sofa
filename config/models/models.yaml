@@ -1,0 +1,72 @@
+# Model-pool registry, read only through src/sofa/model_pools.py.
+#
+# Why one document: a pool decides which provider, endpoint and upstream model a
+# step's model id routes through. The model ids below are the alias strings the
+# SQLite ledger and planner-timing.json already carry, so a pool can be
+# retargeted without rewriting recorded history, and an undeclared id cannot be
+# used by accident.
+#
+# A null is 'not pinned in this repository yet', never 'free' or 'unlimited':
+# measured prices, ceilings and context windows come from the provider catalog.
+# model_pools.resolve returns them as None so a caller that needs one fails
+# loudly instead of budgeting against a guessed number.
+schema_version: 1
+
+providers:
+  # kind local: the endpoint is the local route the process profile configures
+  # (config/process/process.sofa.yaml scheduling.per_provider.strata), so this
+  # registry binds no URL and no secret for it.
+  strata:
+    kind: local
+    base_url: null
+    key_ref: null
+  # kind hosted: metered, so it carries an endpoint and a key reference. The
+  # reference is the name of the environment variable, never the secret.
+  openrouter:
+    kind: hosted
+    base_url: https://openrouter.ai/api/v1
+    key_ref: env:OPENROUTER_API_KEY
+
+models:
+  strata:
+    provider: strata
+    upstream: strata
+    input_rate: null
+    output_rate: null
+    max_price: null
+    # matches scheduling.concurrency.per_provider.strata in the process profile
+    max_parallel_requests: 4
+    context_tokens: null
+  deepseek/deepseek-v4.1-flash-1017:
+    provider: openrouter
+    upstream: deepseek/deepseek-v4.1-flash-1017
+    input_rate: null
+    output_rate: null
+    max_price: null
+    # matches the gateway max_parallel_requests in the process profile
+    max_parallel_requests: 8
+    context_tokens: null
+  z-ai/glm-5.3-flash:
+    provider: openrouter
+    upstream: z-ai/glm-5.3-flash
+    input_rate: null
+    output_rate: null
+    max_price: null
+    max_parallel_requests: 8
+    context_tokens: null
+
+# The first member is the pool default. Members hold both providers so a pool
+# is never a single-vendor list.
+pools:
+  classification:
+    - strata
+    - deepseek/deepseek-v4.1-flash-1017
+  decision:
+    - strata
+    - z-ai/glm-5.3-flash
+  implementation:
+    - deepseek/deepseek-v4.1-flash-1017
+    - z-ai/glm-5.3-flash
+  verification:
+    - z-ai/glm-5.3-flash
+    - strata
