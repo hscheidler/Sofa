@@ -88,7 +88,8 @@ class Envelope(unittest.TestCase):
         self.assertEqual(response["total"], 101)
         self.assertTrue(response["truncated"])
         self.assertEqual(len(response["matches"]), 100)
-        self.assertTrue(all(set(m) == {"id", "title", "description"} for m in response["matches"]))
+        self.assertTrue(all(set(m) == {"id", "title", "description", "path", "labels", "status",
+                                       "closed_at", "type", "links"} for m in response["matches"]))
         self.assertTrue(all(len(m["description"]) <= 800 for m in response["matches"]))
         hundred = [row(f"hundred-{i:03d}", "t", "d") for i in range(100)]
         response, _ = search(tracker_for(context(hundred)),

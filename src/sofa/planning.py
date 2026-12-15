@@ -267,8 +267,13 @@ def step_context(store, item, pin, observation):
         seq(observation["diagnostic_gaps"], "diagnostic_gaps", empty=True)
         for gap in observation["diagnostic_gaps"]:
             text(gap, "diagnostic gap")
-    if pin["step"] == "dedupe":
-        since = utcnow() - timedelta(seconds=pin["policy"]["recent_seconds"])
+    from .research import RESEARCH_STEPS
+    if pin["step"] in RESEARCH_STEPS:
+        # Every research step may search the tracker, not only dedupe: the pool is the same filtered projection
+        # dedupe compares against, so build it here for all of them and let _shown start empty. A pin with no
+        # recency policy has no window, so a closed row is kept out of the pool.
+        recent = (pin.get("policy") or {}).get("recent_seconds") or 0
+        since = utcnow() - timedelta(seconds=recent)
         pool: list[dict[str, object]] = []
         for r in rows(store, "--all"):
             sofa = r.get("metadata", {}).get("sofa", {})
@@ -278,16 +283,25 @@ def step_context(store, item, pin, observation):
                     sofa.get("untrusted") or sofa.get("duplicate_of") or
                     (r["status"] == "closed" and not _fresh_closed(closed_at, since))):
                 continue
-            pool.append({"id": r["id"], "title": r["title"], "description": r["description"],
-                         "path": (sofa.get("source") or {}).get("path"),
-                         "labels": list(r.get("labels") or []), "status": r["status"],
-                         "closed_at": closed_at})
-        ctx["candidates"] = shortlist(item, pool)
-        ctx["window_seconds"] = pin["policy"]["recent_seconds"]
+            entry: dict[str, object] = {"id": r["id"], "title": r["title"], "description": r["description"],
+                                        "path": (sofa.get("source") or {}).get("path"),
+                                        "labels": list(r.get("labels") or []), "status": r["status"],
+                                        "closed_at": closed_at}
+            # A store row carries its issue type and links; keep them so the filtered tracker search can return
+            # them. A lite row without them keeps the documented seven keys.
+            if "type" in r:
+                entry["type"] = r["type"]
+            if "links" in r:
+                entry["links"] = r["links"] or []
+            pool.append(entry)
         # Not sent to the model: the pool backs its tracker search, and the IDs it has been shown are the only
         # ones it may name as an original.
         ctx["_pool"] = pool
-        ctx["_shown"] = {c["id"] for c in ctx["candidates"]}
+        ctx["_shown"] = set()
+        ctx["window_seconds"] = recent
+        if pin["step"] == "dedupe":
+            ctx["candidates"] = shortlist(item, pool)
+            ctx["_shown"] = {c["id"] for c in ctx["candidates"]}
     return ctx
 
 

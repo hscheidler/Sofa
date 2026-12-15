@@ -445,6 +445,18 @@ class SearchResults(list[dict[str, object]]):
         self.window_seconds = window_seconds
 
 
+def search_row(row):
+    """One search_issues match: the row's identity, its description cut at 800 characters, and the metadata a
+    caller filters on. Both branches return the same keys, so a caller never has to guess which fields the
+    branch it used happens to carry."""
+    labels, links = row.get("labels"), row.get("links")
+    return {"id": row.get("id"), "title": row.get("title"),
+            "description": str(row.get("description") or "")[:800], "path": row.get("path"),
+            "labels": list(labels) if isinstance(labels, list) else [],
+            "status": row.get("status"), "closed_at": row.get("closed_at"),
+            "type": row.get("type"), "links": list(links) if isinstance(links, list) else []}
+
+
 def tracker_for(context):
     """A read-only tracker search for steps whose evidence carries the issue pool; None otherwise.
 
@@ -494,6 +506,10 @@ def tracker_for(context):
             effective = closed_within_seconds if window <= 0 else min(window, closed_within_seconds)
         if path is None and not labels and closed is None:
             found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
+            # The shortlist carries identity and capped text only; join each hit back to its pool row so a ranked
+            # hit answers with the same fields as a filtered one.
+            by_id = {r["id"]: r for r in context["_pool"]}
+            found = [search_row({**by_id[r["id"]], **r}) for r in found]
             context["_shown"].update(r["id"] for r in found)
             return SearchResults(found, total=len(found), truncated=False, window_seconds=effective)
         wanted = set(labels or ())
@@ -505,9 +521,7 @@ def tracker_for(context):
                     and (closed != "exclude" or r.get("status") != "closed")]
         matching.sort(key=lambda r: r["id"])
         total = len(matching)
-        rows: list[dict[str, object]] = [
-            {"id": r["id"], "title": r["title"], "description": r["description"][:800]}
-            for r in matching[:100]]
+        rows: list[dict[str, object]] = [search_row(r) for r in matching[:100]]
         context["_shown"].update(r["id"] for r in rows)
         return SearchResults(rows, total=total, truncated=total > 100, window_seconds=effective)
     return search

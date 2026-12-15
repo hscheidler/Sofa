@@ -60,5 +60,7 @@ class TrackerSearchGuards(unittest.TestCase):
         found = tracker_for(context)("durable")
         self.assertEqual([r["id"] for r in found], [f"row-{i:02d}" for i in range(8)])
         self.assertTrue(all(len(r["description"]) <= 800 for r in found))
-        self.assertEqual(set(found[0]), {"id", "title", "description"})
+        self.assertEqual(set(found[0]),
+                         {"id", "title", "description", "path", "labels", "status", "closed_at",
+                          "type", "links"})
         self.assertEqual(context["_shown"], {r["id"] for r in found})
