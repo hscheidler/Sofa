@@ -110,6 +110,33 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
         return d
 
 
+def answer(store, gate_id, action, actor, reply):
+    """One-action inbox answer: resolve the waiter behind a gate id, then let `decide` write it.
+
+    Only the lookup lives here, so the operator can act from a gate id alone; `decide` stays the
+    single owner check and the single decision record, and this path adds no second rule about
+    who may answer. An answer offered after the deadline is refused here instead of becoming
+    `decide`'s expiry transition: expiry belongs to `tick`, and an offer must not silently turn
+    into a different action than the one the caller asked for.
+    """
+    gate = store.issue(gate_id)
+    need(gate.get("type") == "gate", "not a native manual gate")
+    waiter = (gate.get("metadata") or {}).get("sofa") or {}
+    waiter = waiter.get("waiter")
+    need(waiter, "gate has no waiting item")
+    d = ((store.issue(waiter).get("metadata") or {}).get("sofa") or {}).get("decision") or {}
+    need(d.get("id") == gate_id, "gate does not match the waiting decision")
+    now = utcnow()
+    need(now.utcoffset() is not None, "decision clock must be timezone-aware")
+    need(d["state"] != "waiting" or now < datetime.fromisoformat(d["deadline"]),
+         "decision deadline elapsed; the scheduler records expiry")
+    # One clock read serves both the pre-check above and decide's expiry coercion. Sampling twice let a
+    # wall-clock crossing between the two reads turn an accepted offer into an `expired` record behind the
+    # operator's back, which is the silent action substitution the docstring forbids. decide's `*, now=None`
+    # keyword takes the caller's instant, so decide stays unchanged and adds no second authorization rule.
+    return decide(store, waiter, gate_id, action, actor, reply, now=now)
+
+
 def tick(store, now=None):
     now = now or utcnow()
     results = []
