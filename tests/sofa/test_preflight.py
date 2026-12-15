@@ -6,9 +6,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, patch, mock
 
-from sofa import preflight
+from sofa import preflight, project_config, report
 from sofa.baseline import run_baseline
 from sofa.operator import blockers
 from sofa.profile import ROOT, classification_label, load_profile, load_yaml
@@ -261,6 +261,50 @@ class ConfigTests(unittest.TestCase):
                     ValueError,
                     "expected the Chufu devcontainer and /workspaces/b-tree checkout"):
                 InsideChufu("/workspaces/b-tree")
+
+
+class ConfigRegistryDerivationTests(unittest.TestCase):
+    """C5 regression guards (task sofa-c854cb5975f9c4c7272d4fc4ec0717e7).
+
+    Provider and kind come from the registry model entry, never from the
+    openai//openrouter/ route prefix, so a two-provider registry is expressed
+    by the entries themselves and a recorded-provider fallback keeps unknown
+    aliases intact.
+    """
+
+    ROWS = [
+        {"model_name": "alpha",
+         "litellm_params": {"model": "openrouter/lab/alpha",
+                            "input_cost_per_token": 5.0e-8,
+                            "output_cost_per_token": 3.0e-7},
+         "provider": "openrouter", "kind": "hosted"},
+        {"model_name": "beta",
+         "litellm_params": {"model": "vertex/beta",
+                            "input_cost_per_token": 1.0e-8,
+                            "output_cost_per_token": 2.0e-7},
+         "provider": "vertex", "kind": "hosted"},
+        {"model_name": "strata",
+         "litellm_params": {"model": "openai/strata-local"},
+         "provider": "strata", "kind": "local"},
+    ]
+
+    def setUp(self):
+        patcher = mock.patch.object(project_config, "gateway_rows", return_value=self.ROWS)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_registry_provider_kind_overrides_model_prefix(self):
+        self.assertEqual(project_config.gateway_providers(),
+                         {"openrouter": ["alpha"], "vertex": ["beta"], "strata": ["strata-local"]})
+        self.assertEqual(project_config.local_models(), {"strata"})
+        self.assertEqual(project_config.openrouter_rates(),
+                         {"alpha": (5.0e-8, 3.0e-7), "beta": (1.0e-8, 2.0e-7)})
+
+    def test_report_keeps_provider_for_unknown_registry_member(self):
+        providers = report._upstream_providers()
+        self.assertEqual(providers.get("alpha"), "openrouter")
+        self.assertEqual(providers.get("beta"), "vertex")
+        self.assertEqual(providers.get("strata"), "strata")
 
 
 class PreviewTests(unittest.TestCase):
