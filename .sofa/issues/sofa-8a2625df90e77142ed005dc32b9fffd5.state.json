@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-8a2625df90e77142ed005dc32b9fffd5",
-  "rev": 57,
+  "rev": 58,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -10,9 +10,10 @@
     "sofa:task-sofa-8a2625df90e77142ed005dc32b9fffd5",
     "sofa:deferred:implement.review-prepare:10",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T18:58:17Z",
+  "updated": "2026-12-15T20:17:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -165,7 +166,7 @@
         "tests/sofa/test_gateway_price_headroom.py:13",
         "tests/sofa/test_gateway_price_headroom.py:87-94"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "a66e2f647bbc467c8233280d343f9c82",
       "approval_required": false,
       "impl": {
@@ -1328,9 +1329,23 @@
             "fix": "In this change, either revert the price_floors deletion, or obtain the operator/task sanction for it and then update or remove the vacuous guard test so its name matches real assertions (recording glm's list-price derivation where the replacement comment says per-route prices now live); re-run the full unfiltered unit suite afterwards.",
             "signature": "bcec649dbf10926a4d0d054fdacf135849c4d3da9a129668ee02f3190e60ac65"
           }
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 3: review rejected: minor config/gateway/strata.yaml (price_floors map, z-ai/glm-5.3-flash entry {prompt: 0.074, completion: 0.24}); tests/sofa/test_gateway_admin.py::test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates: Shrink the deletion to the sanctioned scope: restore the price_floors map with the z-ai/glm-5.3-flash entry {prompt: 0.074, completion: 0.24} and drop only the stale deepseek entry (or re-pin deepseek at the confirmed 0.036/0.50, which satisfies floor <= rate 0.04/0.51), so the admin guard test is n | minor config/gateway/strata.yaml:71-77 (deleted price_floors map, replacement comment) and tests/sofa/test_gateway_admin.py::test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates: In this change, either revert the price_floors deletion, or obtain the operator/task sanction for it and then update or remove the vacuous guard test so its name matches real assertions (recording glm's list-price derivation where the replacement comment says per-route prices now live); re-run the f",
+          "resume": "protect-tests",
+          "paths": [],
+          "round": 1
         }
       },
-      "park_reason": "Correction limit 3: review rejected: minor config/gateway/strata.yaml (price_floors map, z-ai/glm-5.3-flash entry {prompt: 0.074, completion: 0.24}); tests/sofa/test_gateway_admin.py::test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates: Shrink the deletion to the sanctioned scope: restore the price_floors map with the z-ai/glm-5.3-flash entry {prompt: 0.074, completion: 0.24} and drop only the stale deepseek entry (or re-pin deepseek at the confirmed 0.036/0.50, which satisfies floor <= rate 0.04/0.51), so the admin guard test is n | minor config/gateway/strata.yaml:71-77 (deleted price_floors map, replacement comment) and tests/sofa/test_gateway_admin.py::test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates: In this change, either revert the price_floors deletion, or obtain the operator/task sanction for it and then update or remove the vacuous guard test so its name matches real assertions (recording glm's list-price derivation where the replacement comment says per-route prices now live); re-run the f"
+      "park_reason": "Correction limit 3: review rejected: minor config/gateway/strata.yaml (price_floors map, z-ai/glm-5.3-flash entry {prompt: 0.074, completion: 0.24}); tests/sofa/test_gateway_admin.py::test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates: Shrink the deletion to the sanctioned scope: restore the price_floors map with the z-ai/glm-5.3-flash entry {prompt: 0.074, completion: 0.24} and drop only the stale deepseek entry (or re-pin deepseek at the confirmed 0.036/0.50, which satisfies floor <= rate 0.04/0.51), so the admin guard test is n | minor config/gateway/strata.yaml:71-77 (deleted price_floors map, replacement comment) and tests/sofa/test_gateway_admin.py::test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates: In this change, either revert the price_floors deletion, or obtain the operator/task sanction for it and then update or remove the vacuous guard test so its name matches real assertions (recording glm's list-price derivation where the replacement comment says per-route prices now live); re-run the f",
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "new unittest: installed_catalog() deepseek input_cost_per_token*1e6 >= Decimal('0.036') and output_cost_per_token*1e6 >= Decimal('0.50'); run PYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom -> green after re-derivation; red against current 5.0e-8/3.0e-7 rates only if list-gap pin is written against list, not status quo\nnew unittest: Decimal(str(max_price.prompt)) == Decimal(str(input_cost_per_token))*Decimal(1000000) and same for completion (design rule C2, cap == rate x1e6) -> exact equality both sides; fails on either number drifting alone\nnew unittest: max_price.prompt > Decimal('0.036') and max_price.completion > Decimal('0.50') -> strictly above operator-confirmed list price ($0.036/$0.50 per M, decision sofa-ylcpqdhbe7q5nfr2); current 0.30 completion cap is red here\npython -c 'from sofa.project_config import openrouter_rates; r=openrouter_rates(); print(r[\"deepseek/deepseek-v4.1-flash-1017\"])' -> alias present, returns re-derived (input, output) floats equal to the new block values; executed surface, not text\nread class CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned body; deepseek pins live only in the new re-derived class; untouched test asserts strata, router_settings, litellm_settings only -> no deepseek reference in untouched-blocks test (currently tests/sofa/test_gateway_price_headroom.py:87-94); test name truthful\nread module docstring -> deepseek no longer listed among untouched blocks; docstring states deepseek pins are re-derived above the confirmed $0.036/$0.50 list\nnew unittest reads config text: block comment states confirmed list $0.036/$0.50 and cap == rate x1e6; '0.045' and '0.25' absent from deepseek block -> stale list ($0.045/$0.25, strata.yaml:38-39) gone; comment matches realised numbers\nunittest: model == 'openrouter/deepseek/deepseek-v4.1-flash-1017', allow_fallbacks false, max_parallel_requests 8 -> unchanged; route pin green before and after\nexisting VerifierRoutePriceHeadroomTest and CatalogBoundaryGuardTest.test_zero_price_classifier_rule_stays_intact pass unchanged -> green before and after; glm and strata rows not touched\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> all exit-zero / full unfiltered suite passes, no new ruff or mypy diagnostic",

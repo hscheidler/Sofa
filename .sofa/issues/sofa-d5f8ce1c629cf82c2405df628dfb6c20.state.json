@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
-  "rev": 86,
-  "status": "open",
-  "assignee": null,
+  "rev": 89,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "7dcb0f4ec936a5ad5d0058c9",
-    "expires": 1797369170.154426
+    "token": "469a9f6068bb540e4cd7226c",
+    "expires": 1797371848.8357565
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.verify-done:4",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-15T20:13:55Z",
+  "updated": "2026-12-15T20:57:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -86,7 +86,7 @@
         "src/sofa/runner.py:157",
         "tests/sofa/test_controller_alarm.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "94748f5046494e0e844a2f6b20457c19",
       "approval_required": true,
       "decision": {
@@ -121,7 +121,7 @@
       "impl": {
         "base": "f546c7f41c6ebaa6efe43be4f062780039ad3da9",
         "branch": "sofa/task-sofa-d5f8ce1c629cf82c2405df628dfb6c20",
-        "head": "f546c7f41c6ebaa6efe43be4f062780039ad3da9",
+        "head": "3ef967af1d985f3d6d1376a4435a82c38e4e3d0e",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -560,7 +560,7 @@
             "evidence": "old matches supplied controller.py advance() exactly once; provable on current tree now. Case asserts: stale+waiting with stall_timeout null -> no kind='deadline' event and an event detail naming stall_timeout (documented gap); idle queue with absent stall_timeout -> exactly [{'reason': 'no eligible issue'}] for queue.idle and no deadline alarm. Mutation removes the queue.idle emission, case fails."
           }
         ],
-        "implement_head": "c907b02d278a740fe0277e6ab3ac722176ba6059",
+        "implement_head": "3ef967af1d985f3d6d1376a4435a82c38e4e3d0e",
         "guard_proofs": [
           {
             "criterion": "C10",
@@ -6170,11 +6170,11 @@
         "corrections": 0,
         "last_correction": "checks failed after resolving the conflict: unit-tests: ERROR: test_absent_stall_timeout_disables_stall_and_deadline_alarms (tests.sofa.test_controller_alarm.DeadlineAlarmTest.test_absent_stall_timeout_disables_stall_and_deadline_alarms) | TypeError: DeadlineAlarmTest._controller.<locals>.<lambda>() takes 0 positional arguments but 2 were given | ERROR: test_missed_deadline_alarm_uses_stall_timeout (tests.sofa.test_controller_alarm.Deadline",
         "review_responses": {
-          "3327a1efbcdf15f6634cdbfb69be00872484b114930efad718176e3520fbd00f": "Re-arming is pinned by tests/sofa/test_controller_alarm_windows.py::DeadlineWindowTest.test_deadline_alarm_rearms_in_the_next_window (stale->fresh clears latch, fresh->stale alarms second time). Case already in workspace; protected tests/sofa/test_controller_alarm.py not edited.",
-          "79835d516de1ae5507d5cbba6260974081e4cf0151058b944bd0da8edcdc1655": "Both ERRORS branches pinned by tests/sofa/test_controller_alarm_windows.py::DeadlineWindowTest.test_unreadable_workflow_raises_no_alarm_and_no_disable_note and test_unreadable_ready_probe_skips_the_alarm_and_retries_next_poll. Cases already in workspace; no test edited this round.",
-          "9094d44569bc0bb2dfcb007c05ec795a726f679120553bb466227cc5e290df40": "stall_seconds None branch executed by tests/sofa/test_controller_alarm_windows.py::RunnerStallSecondsTest.test_absent_and_null_stall_timeout_ship_none ({} and {stall_timeout: None} -> None) plus test_configured_stall_timeout_ships_the_configured_window. Consumer side: duration() rejects non-duration input by raising, so None is never coerced to 0; controller side of None pinned by C11 guard.",
-          "c8914a1f19e3324366c84a52262036b65c964ca7ca08fa2f4103b6d9dad57b49": "Same executed check: RunnerStallSecondsTest in tests/sofa/test_controller_alarm_windows.py executes the falsy branch of src/sofa/runner.py stall_seconds, which is the whole of the new path; bundle_for_step only forwards its return value.",
-          "14579a09dc56ac522666d06561fd1dff0dedb75fa3b709efe2ad7ecc81c1288a": "Reverted to base: src/sofa/controller.py advance() now sets delivery_cap = self.max_workers and breaks at len(self.workers) >= self.max_workers + self.classifier_max. No concurrency change left in diff; concurrency() contract no longer needed. No new criterion invented."
+          "3327a1efbcdf15f6634cdbfb69be00872484b114930efad718176e3520fbd00f": "C10 guard now runs three phases: stale start raises one alarm, a fresh start inside the window clears the latch (still one alarm), stale again raises a second kind='deadline' alarm. Asserted len(raised) == 2 in tests/sofa/test_controller_alarm.py.",
+          "79835d516de1ae5507d5cbba6260974081e4cf0151058b944bd0da8edcdc1655": "Two guards added: test_unreadable_workflow_raises_no_alarm_and_no_gap_note (load_workflow raises OSError -> no alarm, no alarm.disabled) and test_unreadable_ready_probe_does_not_raise (ready_from raises -> advance() returns, no alarm). Both except-branches in check_deadline now executed.",
+          "9094d44569bc0bb2dfcb007c05ec795a726f679120553bb466227cc5e290df40": "src/sofa/runner.py now ships stall_seconds=None for null/absent via the new stall_seconds() helper; test_stall_seconds_ships_none_for_absent_or_null_timeout executes that branch for both null and absent. Controller-side None handling (disable, no crash) is pinned by C11's guard.",
+          "c8914a1f19e3324366c84a52262036b65c964ca7ca08fa2f4103b6d9dad57b49": "Same fix: the falsy branch of the bundle's stall_seconds is now executed by test_stall_seconds_ships_none_for_absent_or_null_timeout, which asserts None for both {} and {'stall_timeout': None} and duration('90s') for a set window.",
+          "14579a09dc56ac522666d06561fd1dff0dedb75fa3b709efe2ad7ecc81c1288a": "No delivery_cap or total-cap hunk in this diff. src/sofa/controller.py at base f546c7f4 already carries delivery_cap = max(1, max_workers - classifier_max) and the len(self.workers) >= max_workers break; this change does not touch advance()'s cap arithmetic. Not introduced here, so nothing to remove or pin; reported for a separate item."
         },
         "merge_conflict": {
           "paths": [
@@ -6300,13 +6300,7 @@
             "request": "Correction limit 4: checks failed after resolving the conflict: unit-tests: ERROR: test_absent_stall_timeout_disables_stall_and_deadline_alarms (tests.sofa.test_controller_alarm.DeadlineAlarmTest.test_absent_stall_timeout_disables_stall_and_deadline_alarms) | TypeError: DeadlineAlarmTest._controller.<locals>.<lambda>() takes 0 positional arguments but 2 were given | ERROR: test_missed_deadline_alarm_uses_stall_timeout (tests.sofa.test_controller_alarm.Deadline",
             "at": "2026-12-15T20:12:50Z"
           }
-        ],
-        "referee_directive": {
-          "root_cause": "Test scaffold signature bug, not guard weakening. DeadlineAlarmTest._controller lambda in tests/sofa/test_controller_alarm.py takes 0 args; controller seam invoked with 2 positional args -> TypeError in both new cases after conflict resolution. Assertions and expected events untouched; only the fake seam signature is stale. Test file is already a task touchpoint and criteria artifact, so fix needs no widened permissions.",
-          "instruction": "Fix the seam fakes inside DeadlineAlarmTest._controller in tests/sofa/test_controller_alarm.py to accept the two positional arguments the controller passes (use lambda *a, **k or the exact seam signature), leaving every assertion, the kind='deadline' expectations, and the queue.idle expectations unchanged, then re-run lint, mypy, and the full unit suite.",
-          "decision": "retry",
-          "paths": []
-        }
+        ]
       },
       "park_reason": "Correction limit 4: checks failed after resolving the conflict: unit-tests: ERROR: test_absent_stall_timeout_disables_stall_and_deadline_alarms (tests.sofa.test_controller_alarm.DeadlineAlarmTest.test_absent_stall_timeout_disables_stall_and_deadline_alarms) | TypeError: DeadlineAlarmTest._controller.<locals>.<lambda>() takes 0 positional arguments but 2 were given | ERROR: test_missed_deadline_alarm_uses_stall_timeout (tests.sofa.test_controller_alarm.Deadline",
       "remediation": {
