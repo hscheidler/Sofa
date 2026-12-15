@@ -797,6 +797,40 @@ class Worker:
         pending = {str(case).split(".")[-1] for case in impl.get("pending_guard_cases") or []}
         commands = self.p["project_checks"][self.p["project"]]["commands"]
         unit = [c for c in commands if c.get("expect") == "full-unfiltered-suite-passed"] or commands[-1:]
+        # Proofs are carried across an interruption of this step, but only for what they were proved against:
+        # the carry key is the tree HEAD plus a digest of the guards' declarations and of the check commands the
+        # proof ran, so a new commit, a re-declared mutation or a changed command re-proves every guard (a proof
+        # of other inputs proves nothing here) while a resumed pass pays at most the one guard in flight.
+        # The HEAD is read lazily: a pass in which every guard is rejected before any worktree is created (a
+        # stale preimage) must touch no git state at all, so the HEAD is asked for only once a carried proof or a
+        # fresh pass actually needs it.
+        declared = [[str(g.get("case") or ""), g.get("mutation")] for g in guards]
+        digest = hashlib.sha256(encode({"guards": declared, "unit": unit}).encode("utf-8")).hexdigest()
+        head: list[str] = [""]
+
+        def tree_head():
+            if not head[0]:
+                head[0] = self.git(tree, "rev-parse", "HEAD")
+            return head[0]
+
+        carry = impl.get("guard_proof_carry") or {}
+        carried: dict[str, dict] = {}
+        # The cases the carry could replay, read without any git call, so an all-rejected pass stays inert.
+        carry_cases = {str((p or {}).get("case") or "") for p in carry.get("proofs") or []
+                       if (p or {}).get("proof") == "pass"} - {""}
+        loaded: list[bool] = [False]
+
+        def load_carried():
+            if not loaded[0]:
+                loaded[0] = True
+                if carry.get("head") == tree_head() and carry.get("digest") == digest:
+                    for proof in carry.get("proofs") or []:
+                        case = str((proof or {}).get("case") or "")
+                        # Only a pass is evidence a resumed pass may replay. A failed proof must be re-run, so
+                        # a transient failure (a timeout under the mutation run) is never latched at one HEAD.
+                        if case and proof.get("proof") == "pass":
+                            carried.setdefault(case, proof)
+            return carried
         proofs = []
         # The caller's list when one is supplied, the returned proofs otherwise: the production call
         # prove_guards(tree, m) passes no list, and a rejected record silently dropped there would hide a guard
@@ -804,6 +838,10 @@ class Worker:
         # visibility is restored rather than lost.
         unproven = rejected if rejected is not None else proofs
         for guard in guards:
+            case = str(guard.get("case") or "")
+            if case and case in carry_cases and case in load_carried():
+                proofs.append(carried[case])
+                continue
             proof = self.prove_guard(tree, guard, unit)
             if proof.get("proof") == "rejected":
                 unproven.append(proof)
@@ -816,6 +854,11 @@ class Worker:
                 unproven.append(dict(proof, proof="rejected", reason="did-not-apply"))
                 continue
             proofs.append(proof)
+            if case and proof.get("proof") == "pass":
+                carried[case] = proof
+                # Put each proof immediately: an interrupted pass must not lose the guards already proved.
+                impl["guard_proof_carry"] = {"head": tree_head(), "digest": digest,
+                                             "proofs": list(carried.values())}
         return proofs
 
     def prove_guard(self, tree, guard, unit):
