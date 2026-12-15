@@ -140,6 +140,7 @@ class ManualGateTests(unittest.TestCase):
         self.assertEqual(after["metadata"]["sofa"]["next_step"], "worktree")
         self.assertIn("sofa:q-ready-for-implementation", after["labels"])
         self.assertEqual(len(after["metadata"]["sofa"]["decisions"]), 1)
+        self.assertNotIn("sofa:notify", after["labels"])
 
     def test_tick_is_a_noop_after_the_replay(self):
         # Same accepted residue: the gate is open only between the crash and the
