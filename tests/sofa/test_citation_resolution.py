@@ -211,6 +211,11 @@ class StrictUnparseableCase(unittest.TestCase):
             refusal.startswith("cited source unparseable at base revision: "),
             refusal,
         )
+        # Pin the default branch on the same input: a change that refuses
+        # unconditionally, or that ignores ``strict``, leaves the assertion
+        # above green and would pass this guard while breaking every
+        # non-strict caller that relies on the documented skip.
+        self.assertEqual(resolve(tree, "deep.py:TABLE"), "")
 
 
 class StrictVerifiedCase(unittest.TestCase):
