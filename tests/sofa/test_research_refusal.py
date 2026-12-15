@@ -26,8 +26,9 @@ def _call(tracker, **arguments):
 
 class SearchRefusalMessageTests(unittest.TestCase):
     # Every refusal in this class starts with the literal "invalid search_issues arguments"; the field and rule
-    # that refused follow. Each case pins one clause of search() in src/sofa/research.py (query :76, closed :89)
-    # by the whole message, because a caller reads which field and which rule broke, and no tracker call may
+    # that refused follow. Each case pins one clause of search() in src/sofa/research.py (query :76, closed :89,
+    # closed_within_seconds :93, the empty-filter check :98) by the whole message, because a caller reads which
+    # field and which rule broke, and no tracker call may
     # happen first.
     def test_query_refusals_carry_the_exact_search_issues_message(self):
         for query, expected in (
