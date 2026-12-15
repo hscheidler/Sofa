@@ -1122,6 +1122,7 @@ class Controller:
                 # pinned route (implementer or verifier) and is checked by ledger admission instead.
                 from .project_planner import InventoryUnavailable, health
                 from .research import RESEARCH_STEPS
+                tried = []
                 for slot in available if slots else [None]:
                     try:
                         model, paused, reservations, hold = health(self.repo, research=spec["cursor"] in RESEARCH_STEPS,
@@ -1129,6 +1130,7 @@ class Controller:
                     except InventoryUnavailable as exc:
                         # A transient gateway/inventory blip must not latch the controller unhealthy; defer the
                         # model and retry after a short wait, whether or not a classifier pool is configured.
+                        tried.append((slot or spec.get("model") or "default", str(exc)))
                         self.defer_model(slot or spec["model"], str(exc))
                         continue
                     if blocker := paused or hold or (set(reservations) - self.workers.keys()):
@@ -1139,6 +1141,15 @@ class Controller:
                     self.unavailable.pop(model, None)
                     break
                 else:
+                    if tried:
+                        # Every eligible model refused this poll. Keep each model's own 429 deferral, and name
+                        # the whole exhausted inventory once so status and the step note show what was tried
+                        # instead of one model the controller happens to be waiting on. No ledger entry and no
+                        # status key is added: the approved aliases, the budget pause and the status shape stay
+                        # untouched.
+                        activity("models.exhausted", models=[model for model, _reason in tried],
+                                 reason="every eligible model refused: " +
+                                        "; ".join("%s: %s" % pair for pair in tried))
                     continue
             planner = "queue" in spec
             path = new_step_log(Path(self.env["SOFA_STEP_LOG_DIR"]), planner)
