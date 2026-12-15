@@ -275,6 +275,15 @@ class PlanningRules(unittest.TestCase):
                     self.assertNotIn("sofa:waiting", update.kwargs["add"])
                     self.assertNotIn("sofa:q-failed-work", update.kwargs["add"])
 
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_the_conformance_deny_park_reason_pin_is_intact(self):
+        # R1 invariant: the sandbox conformance case keeps pinning the deny-park reason exactly. If this pin
+        # moves or is weakened, the conformance sensor for "Restore not rehearsed" is unenforceable.
+        source = (Path(__file__).resolve().parent / "planning_conformance.py").read_text(encoding="utf-8")
+        self.assertIn(
+            'self.assertEqual(store.issue(denied)["metadata"]["sofa"]["park_reason"], "Restore not rehearsed")',
+            source)
+
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates
         answered = ["Does the added test pin the current message, or the destination wording?"]
