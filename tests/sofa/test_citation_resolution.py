@@ -268,5 +268,27 @@ class TouchpointCase(unittest.TestCase):
         self.assertEqual(accepted["tasks"], output["tasks"])
 
 
+class PinBoundSnapshotCase(unittest.TestCase):
+    """The production caller builds the pin before calling checked_output, so a snapshot bound on the pin
+    arms the same four-argument call it already makes: no call site signature change is needed for a design
+    citing a path absent at base to be refused."""
+
+    def test_pin_bound_snapshot_arms_the_gate_for_a_four_argument_caller(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        item = {"id": "i", "metadata": {"sofa": {"assessment": _plannable_assessment()}}}
+        output = {
+            "design": "the edit touches missing.py and keeps f.py behaviour",
+            "criteria": [
+                {"id": "C1", "kind": "executable", "check": "run the suite",
+                 "expected": "exit 0", "artifact": "f.py"},
+            ],
+        }
+        pin = {"step": "define-done", "policy": {}, "tree": tree}
+        with self.assertRaises(Refused) as refused:
+            checked_output(pin, item, dict(output), {})
+        self.assertEqual(str(refused.exception), resolve(tree, output["design"]))
+
+
 if __name__ == "__main__":
     unittest.main()
