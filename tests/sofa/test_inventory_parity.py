@@ -51,10 +51,15 @@ class InventoryParitySensor(unittest.TestCase):
             placeholders, [],
             "the builder degraded to loader-error placeholders under a "
             "runner-like env: " + ", ".join(placeholders[:5]))
-        self.assertIn(
-            "tests.sofa.test_implement", rows,
-            "the builder must collect tests.sofa.test_implement; the suite it "
-            "returned held " + str(len(rows)) + " rows")
+        # The builder returns collected case ids, not module names, so a module is
+        # present when some row is its id or starts with it (module.Class.method).
+        # An exact-equality check here made the sensor red for the wrong reason.
+        module = "tests.sofa.test_implement"
+        collected = [row for row in rows if row == module or row.startswith(module + ".")]
+        self.assertTrue(
+            collected,
+            "the builder must collect %s; the suite it returned held %s rows"
+            % (module, len(rows)))
 
     def test_row_shape_is_plain_strings_not_row_objects(self):
         rows = Worker.test_inventory(None, ROOT)
