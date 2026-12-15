@@ -65,6 +65,29 @@ class SearchRefusalMessageTests(unittest.TestCase):
                 self.assertEqual(str(ctx.exception), expected)
                 self.assertEqual(tracker.calls, [])
 
+    def test_invalid_closed_within_seconds_values_keep_the_exact_message(self):
+        for value, expected in (
+            (-1, "invalid search_issues arguments: closed_within_seconds "
+                 "must be non-negative"),
+            (1.5, "invalid search_issues arguments: closed_within_seconds "
+                  "must be an integer"),
+        ):
+            with self.subTest(value=value):
+                tracker = _tracker()
+                with self.assertRaises(Refused) as ctx:
+                    _call(tracker, query="alarm", closed_within_seconds=value, then_answer=True)
+                self.assertEqual(str(ctx.exception), expected)
+                self.assertEqual(tracker.calls, [])
+
+    def test_blank_query_without_any_filter_keeps_the_exact_message(self):
+        tracker = _tracker()
+        with self.assertRaises(Refused) as ctx:
+            _call(tracker, query="   ", then_answer=True)
+        self.assertEqual(
+            str(ctx.exception), "invalid search_issues arguments: query empty after stripping"
+        )
+        self.assertEqual(tracker.calls, [])
+
     def test_empty_filter_refusal_keeps_the_exact_message(self):
         tracker = _tracker()
         with self.assertRaises(Refused) as ctx:
