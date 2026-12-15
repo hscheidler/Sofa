@@ -251,6 +251,22 @@ def shortlist(item, pool, *, limit=12, cap=1500):
     return [{"id": r["id"], "title": r["title"], "description": r["description"][:cap]} for r in best]
 
 
+# One definition of a dedupe pool row: the projection and every consumer select on these keys, so a
+# renamed or dropped key must fail in one place (tests/sofa/test_pool_row.py) instead of drifting
+# between the tracker search and the pool that backs it.
+POOL_KEYS = frozenset({'id', 'title', 'description', 'path', 'labels', 'status', 'closed_at'})
+
+
+def pool_row(record):
+    """Project one tracker record onto POOL_KEYS: path comes from metadata.sofa.source; labels come from the
+    record's top-level labels key, copied so a caller cannot mutate the stored record through the row."""
+    sofa = (record.get("metadata") or {}).get("sofa") or {}
+    source = sofa.get("source") or {}
+    return {"id": record["id"], "title": record["title"], "description": record["description"],
+            "path": source.get("path"), "labels": list(record.get("labels") or []),
+            "status": record["status"], "closed_at": record.get("closed_at")}
+
+
 def step_context(store, item, pin, observation):
     ctx = {}
     if observation is not None:
@@ -281,10 +297,7 @@ def step_context(store, item, pin, observation):
                     sofa.get("untrusted") or sofa.get("duplicate_of") or
                     (r["status"] == "closed" and not _fresh_closed(closed_at, since))):
                 continue
-            pool.append({"id": r["id"], "title": r["title"], "description": r["description"],
-                         "path": (sofa.get("source") or {}).get("path"),
-                         "labels": list(r.get("labels") or []), "status": r["status"],
-                         "closed_at": closed_at})
+            pool.append(pool_row(r))
         ctx["candidates"] = shortlist(item, pool)
         ctx["window_seconds"] = pin["policy"]["recent_seconds"]
         # Not sent to the model: the pool backs its tracker search, and the IDs it has been shown are the only
