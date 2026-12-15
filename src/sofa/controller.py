@@ -1084,13 +1084,16 @@ class Controller:
         self.reconcile_budget(remaining)
         self.maybe_reconcile_cursors()
         from .research import CLASSIFIERS as CLASSIFIERS_SET
-        delivery_cap = self.max_workers
+        # SOFA_MAX_WORKERS is the total in-flight limit from `concurrency()` (delivery + classifier). Classifiers
+        # get their own budget inside it so delivery keeps its full per_project budget without the two being
+        # double-counted (which let the controller hold per_project + classifier + classifier workers).
+        delivery_cap = max(1, self.max_workers - self.classifier_max)
         for name, spec in self.ordered_steps():
             if self.draining or self.force or force:
                 # A shutdown can arrive while this advance() is walking the steps. Return before claiming
                 # another item; the next tick interrupts in-flight workers when force is set.
                 return
-            if len(self.workers) >= self.max_workers + self.classifier_max:
+            if len(self.workers) >= self.max_workers:
                 break
             classifiers = self.classifiers_running()
             if spec.get("cursor") in CLASSIFIERS_SET:

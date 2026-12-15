@@ -68,6 +68,35 @@ class SingleScanDispatchTests(unittest.TestCase):
             claimed = {r["id"]: r["status"] for r in store.list()}
             self.assertEqual(claimed, {"item-first": "in_progress", "item-second": "in_progress"})
 
+    def test_total_and_delivery_budgets_are_not_double_counted(self):
+        # SOFA_MAX_WORKERS is the total in-flight limit (delivery + classifier). Delivery gets the rest of that
+        # budget, not the whole thing plus the classifier budget again.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp).resolve()
+            store = controller._store(root)
+            steps = {}
+            for name, queue, cursor in (
+                    ("delivery.one", "q-d1", "d1"), ("delivery.two", "q-d2", "d2"),
+                    ("delivery.three", "q-d3", "d3"), ("class.one", "q-c1", "classify"),
+                    ("class.two", "q-c2", "classify-indirect")):
+                steps[name] = dict(type="task", queue=queue, cursor=cursor, timeout_seconds=60)
+                store.create(id="item-" + name, title=name, issue_type="task",
+                             labels=["sofa:q-" + queue, "sofa:next-" + cursor])
+            with (mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
+                  mock.patch("sofa.controller.activity"),
+                  mock.patch("sofa.project_planner.health", return_value=("strata", None, [], None)),
+                  mock.patch("sofa.controller.subprocess.Popen")):
+                c = controller.Controller(root, {"SOFA_MAX_WORKERS": "4",
+                                                 "SOFA_STEP_LOG_DIR": str(root)}, steps)
+                c.classifier_max = 2
+                c.decisions_at = c.cursor_at = float("inf")
+                c.advance()
+            self.assertEqual(len(c.workers), 4)
+            self.assertEqual(c.classifiers_running(), 2)
+            self.assertEqual(len(c.workers) - c.classifiers_running(), 2)
+            self.assertEqual(store.issue("item-delivery.one")["status"], "open")
+            self.assertIsNone(store.issue("item-delivery.one")["assignee"])
+
     def test_a_shutdown_during_advance_stops_claiming_more_steps(self):
         # A force shutdown or graceful drain can arrive while advance() is between claims. It must stop
         # dispatching instead of claiming every remaining eligible step first.
