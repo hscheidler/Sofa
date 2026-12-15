@@ -1997,3 +1997,68 @@ def _planning_settings(context_tokens):
                 step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
 
 
+class TestPlanning(unittest.TestCase):
+    """protect-tests guards for planning_order-driven served order
+    (sofa-109855f97936e074ecc0e1e80b10e0e6). test_planning_steps_follow_the_declared_order
+    guards C2: with scheduling.planning_order declared, project_planner.steps returns
+    the emitted keys in the declared order, drops declared-but-unemitted keys, refuses
+    an emitted key missing from the list, and keeps emission order without the key.
+    test_controller_keeps_the_declared_step_order guards C3: ordered_steps() serves the
+    configured dict order for planning queue maps, with no inferred reversal.
+    test_controller_serves_commands_in_map_order guards C6: command workflows keep their
+    configured order. C2 and C3 are red at base by design (pre-implementation
+    acceptance tests); they go green on the candidate."""
+
+    def _steps(self, planning_order):
+        from sofa import project_planner
+        profile = {
+            "project": "fixture",
+            "processes": [{"name": "internal-intake", "in": "internal-issues",
+                           "graph": "separate-defects -> dedupe"}],
+            "steps": {"separate-defects": {"mechanism": "model", "skill": "route-work-item"},
+                      "dedupe": {"mechanism": "model", "skill": "identify-duplicates"}},
+        }
+        if planning_order is not None:
+            profile["scheduling"] = {"planning_order": planning_order}
+        op = {"timeout": 60, "model": "fixture-model"}
+        versions = {"skills/route-work-item/SKILL.md": "v1",
+                    "skills/identify-duplicates/SKILL.md": "v2"}
+        bindings = (op, profile, dict.fromkeys(versions, "unused"), versions, "stamp",
+                    "fixture", "fixture")
+        template = {"processes": ["internal-intake"]}
+        with (patch.object(project_planner, "bindings", return_value=bindings),
+              patch.object(project_planner, "project_models", return_value={})):
+            return project_planner.steps(Path("/fixture"), {"models": {}}, template)
+
+    def test_planning_steps_follow_the_declared_order(self):
+        # C2: the declared list, not graph emission, decides the served dict order.
+        declared = ["internal-intake.dedupe", "internal-intake.separate-defects",
+                    "implement.worktree"]
+        steps = self._steps(declared)
+        self.assertEqual(list(steps),
+                         ["internal-intake.dedupe", "internal-intake.separate-defects"])
+        raw = self._steps(None)
+        self.assertEqual(list(raw),
+                         ["internal-intake.separate-defects", "internal-intake.dedupe"])
+        with self.assertRaisesRegex(ValueError, "internal-intake.dedupe"):
+            self._steps(["internal-intake.separate-defects"])
+
+    def test_controller_keeps_the_declared_step_order(self):
+        # C3: queue maps are served in configured order; the served reversal lives in
+        # planning_order, never inferred here. Red at base: controller.py:578 reverses.
+        from sofa.controller import Controller
+        planning = {"p.intake": dict(queue="q"), "p.dedupe": dict(queue="q"),
+                    "p.plan-tasks": dict(queue="q")}
+        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, planning).ordered_steps()],
+                         ["p.intake", "p.dedupe", "p.plan-tasks"])
+
+    def test_controller_serves_commands_in_map_order(self):
+        # C6: command workflows (no `queue`) keep their configured order, unchanged from
+        # the assertion this case carries out of
+        # test_planning_serves_the_step_nearest_ready_for_implementation_first.
+        from sofa.controller import Controller
+        commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
+        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()],
+                         ["first", "second"])
+
+
