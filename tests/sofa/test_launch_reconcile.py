@@ -70,6 +70,14 @@ class LaunchReconcile(unittest.TestCase):
         self.assertEqual(len(self.messages), 1, self.messages)
         self.assertTrue(self.messages[0].startswith("Reconcile: failed:"), self.messages)
 
+    def test_a_master_whose_front_matter_is_a_list_is_reported_not_raised(self):
+        # Damage the sweep cannot turn into a problem string: `front` is a list, so its own `.get` raises
+        # AttributeError. The guard at the launch seam is what keeps that from aborting the launch.
+        self.master().write_text("---\n- not\n- a mapping\n---\n\nbody\n", encoding="utf-8")
+        controller.reconcile_at_launch(self.repo, self.messages.append)
+        self.assertEqual(len(self.messages), 1, self.messages)
+        self.assertTrue(self.messages[0].startswith("Reconcile: failed:"), self.messages)
+
 
 if __name__ == "__main__":
     unittest.main()

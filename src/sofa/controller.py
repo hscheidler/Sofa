@@ -1440,12 +1440,14 @@ def reconcile_at_launch(repo, progress):
 
     Foreign writers are exposed by the recorded hashes, not prevented (issue-tracker design, foreign writes):
     every problem reconcile() returns becomes a progress line, and the parking stays inside the tracker. A
-    raise is reported the same way. The store's read layer lets content damage surface as UnicodeDecodeError
-    (a ValueError) and I/O as OSError, so a single damaged file must not become a new abort path for launch.
+    raise is reported the same way. The sweep's own damage handling is not exhaustive - front matter that parses
+    to a list raises AttributeError, a memory note with malformed YAML raises yaml.YAMLError, a state file that
+    is not UTF-8 raises UnicodeDecodeError - so the whole call is guarded and a single damaged file never
+    becomes a new abort path for launch.
     """
     try:
         problems = _store(repo).tracker.reconcile()
-    except (StoreError, OSError, ValueError) as exc:
+    except Exception as exc:  # noqa: BLE001 - the startup health report must never abort the launch
         progress(f"Reconcile: failed: {exc}")
         return
     for problem in problems:
