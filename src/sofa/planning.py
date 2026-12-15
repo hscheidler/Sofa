@@ -7,6 +7,7 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+from .checks import _is_shell_command
 from .storage import StoreError
 from diwan import Refused, encode
 
@@ -35,9 +36,10 @@ CONTRACTS = {
     "bisect-blame": "Return decision blamed or not-determinable. When blamed, name the introducing change (id or "
                     "revision) and its attribution (introduced, newly-exposed or pre-existing-unrelated), with the "
                     "evidence; otherwise give the bounds you reached and why.",
-    "assess-finding": "Return the finding-record fields (impact, likelihood, evidence-strength, source-trust and "
-                       "disposition from the project vocabulary), the check that would decide whether this target is "
-                       "affected and where it runs, and the impact x likelihood risk read against the criteria.",
+    "assess-finding": "Return the finding-record fields impact, likelihood, evidence-strength, source-trust and "
+                       "disposition (from the project vocabulary), check (the check that would decide whether this "
+                       "target is affected and where it runs) and risk (the impact x likelihood read against the "
+                       "criteria).",
     "group-updates": "Return groups: array; each names the rule that formed it, its cost band, and tasks: array of "
                      "{title, description, criterion, check}. A task with no checkable criterion is a gap to report.",
     "generate-refactoring": "Return refactorings: array; each has the issue, its tasks (work description, criterion, "
@@ -56,7 +58,9 @@ CONTRACTS = {
     "classify-indirect": CLASSIFY + " The work_class is refactoring or ktlo, whose customer value is "
                          "indirect, so assessment.impact is indirect.",
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
-                   "kind is executable or checklist. Include the original reproduction sensor when present.",
+                   "kind is executable or checklist. Include the original reproduction sensor when present. "
+                   "A design that adds a caller-visible subcommand needs an executable criterion that runs "
+                   "that subcommand; a checklist or --help-only criterion does not run it.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
@@ -363,6 +367,32 @@ def criteria(values):
     return found
 
 
+# A design adds a caller-visible subcommand by registering it: `add_parser("list")` is how this repo's
+# designs state a new surface. Only that registration signal arms the requirement. A design that merely
+# mentions an existing command in prose ("run sofa report to confirm") adds no surface, so reading every
+# `sofa <word>` occurrence as a new subcommand refused legitimate non-surface answers.
+_ADD_PARSER = re.compile(r"""add_parser\(\s*['"]([A-Za-z][\w-]*)['"]""")
+
+
+def requires_executable_surface(design, criteria):
+    """Refuse a newly registered subcommand whose criteria never run it.
+
+    A checklist criterion, or one that only asks for ``--help``, never executes the surface: the step
+    would record it as verified while nothing ever called it. The accepting check must be a shell
+    command (checks._is_shell_command) that names the subcommand, so the surface is really exercised.
+    """
+    names = {m.group(1) for m in _ADD_PARSER.finditer(design)}
+    if not names:
+        return None
+    for c in criteria.values():
+        check = c.get("check") or ""
+        if c.get("kind") != "executable" or "--help" in check or not _is_shell_command(check):
+            continue
+        if names & set(re.findall(r"[A-Za-z0-9][\w-]*", check)):
+            return None
+    raise Refused("new subcommand needs an executable criterion that runs it")
+
+
 def plan(values, defined):
     prior, covered = {}, set()
     for t in seq(values, "plan tasks"):
@@ -404,6 +434,15 @@ def checked_output(pin, item, output, ctx):
         # Informative only: recorded for evidence and it does not route, so normalize the wording rather than
         # failing the step on a spelling the model chose.
         output["decision"] = " ".join(str(output.get("decision") or "not-determinable").split()).lower().replace(" ", "-")
+    elif step == "assess-finding":
+        # The finding-record assessment is consumed by the following classify-indirect/define-done steps as
+        # evidence, so keep its contract fields normalized instead of rejecting the step as unknown. Accept the
+        # underscore spellings a model sometimes uses for the hyphenated finding-record vocabulary.
+        for old, new in (("evidence_strength", "evidence-strength"), ("source_trust", "source-trust")):
+            if old in output and new not in output:
+                output[new] = output.pop(old)
+        for field in ("impact", "likelihood", "evidence-strength", "source-trust", "disposition", "check", "risk"):
+            output[field] = structured_text(output.get(field), "finding " + field)
     elif step == "diagnostic-coverage":
         # No diagnostic tasks is a valid outcome; an omitted list means none, not a malformed answer. Write the
         # normalized list back so the projection can iterate out["tasks"].
@@ -470,6 +509,7 @@ def checked_output(pin, item, output, ctx):
         need(plannable(m["assessment"]), "unassessed work cannot define done")
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
+        requires_executable_surface(output["design"], defined)
         sensor = m.get("reproduction", {}).get("test_ref")
         if sensor:
             # The criterion artifact and the reproduction sensor name the same file; a model naturally appends a
@@ -673,7 +713,6 @@ def park_failed(store, pin, actor, run, reason):
 
 
 def project(store, iid, run, actor, trace, pin, out):
-    from .decisions import open_decision
     with writer(store):
         item = store.issue(iid)
         m = item["metadata"]["sofa"]
@@ -820,7 +859,11 @@ def project(store, iid, run, actor, trace, pin, out):
             # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
             m.pop("research_carry", None)
             if question:
-                open_decision(store, item, run, question, policy, q, resume)
+                # The gate is raised only for a question the restate check above judged new: a question that
+                # repeats an approved decision parks the item instead, so a person is never asked the same thing
+                # twice. The import stays here so the restate-park path never needs the decision module.
+                from .decisions import open_decision as raise_gate
+                raise_gate(store, item, run, question, policy, q, resume)
                 nxt = "human-gate"
             if reason:
                 nxt = "closed"
