@@ -15,6 +15,13 @@ runner grants source inspection. Cite concrete paths or symbols for what you
 verified, distinguish the reporter's observations from your own, and say what
 remains unknown. Reading a test is not running it.
 
+The separate-defects classifier performs the cited inspection itself with its
+research tools (`inspect_source`, granted through `src/sofa/research.py`), and
+records the finding in its evidence. `clarification-needed` / the human gate is
+for only for a genuine scope question a person must settle (for example whether
+a filed follow-up belongs to the current pull request's scope); a missing code
+fact is not such a question, so never ask a person to read cited lines.
+
 Choose a class from the runner's routable classes:
 
 - `defect`: observed behavior differs from the expected contract.

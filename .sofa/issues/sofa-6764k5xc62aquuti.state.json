@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-6764k5xc62aquuti",
-  "rev": 2,
+  "rev": 24,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-14T02:46:22Z",
+  "updated": "2026-12-14T14:54:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,8 +26,338 @@
         "signature": "9f22cc2c22070a6876a6871bca9349089cc1a0969ba0fa828edf4f73e49e83d4",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Code checked at /source. `SEVERITY = (\"trivial\", \"minor\", \"major\", \"critical\", \"unknown\")` src/sofa/delivery.py:226 \u2014 index(\"unknown\")=4 outranks index(\"critical\")=3.\nMerge line src/sofa/delivery.py:251-252: key = digest of attribution+location+scenario, then `if key not in findings or SEVERITY.index(f[\"severity\"]) > SEVERITY.index(findings[key][\"severity\"]): findings[key] = dict(f, signature=key)`.\nSo later \"unknown\" report overwrites stored \"critical\", dropping confirmed label and that report's scenario/evidence text. Reporter's observed matches code.\nContract text: docs/design/process-definition.md:166 says severity is \"unknown\" while likelihood is unknown \u2014 a missing rating, not a high level.\nNo test covers severity merge: tests/sofa/test_delivery.py:54-56 call review_result only for refusal cases; grep 'severity' in tests/sofa/test_delivery.py returns nothing.\nSame ordering reused elsewhere: src/sofa/delivery.py:654-656 (max-index `worse` drives adversarial-review human gate) and src/sofa/promote.py:328 routes open_severities & {major, unknown} to rework, src/sofa/promote.py:341-343 defaults missing severity to \"unknown\".\nReporter states evidence is head/base diff reading only, no reproduction run. I ran no tests; no reproduction executed.\nOperator decision binding: \"unknown\" is missing rating, merge worse-check compares known severities only. Scope settled: fix in review_result merge, not a re-ordering of SEVERITY tuple.",
+      "step_runs": [
+        "68b7b3a6042c4fd8b5589dae756a4855",
+        "eaeccf08fd2842d9990f4276c0a0197c",
+        "1846df3acb57497f8b325fae65f78e03",
+        "92d2d74f4dcb4d58a299ff9a7be31dec",
+        "633f927570f9451babb3c3d41052ca2d",
+        "25bdbc754c9b4a549e493e5978bdce4f",
+        "009949823c7d496d818552ce08b3c845",
+        "6e91b3c014954cfc86aab2382cde23ad"
+      ],
+      "last_step_run": "67a6616bcac44125ac3ae6050f4eae3e",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "decision": {
+        "id": "sofa-wh2twg6czeiud7x7",
+        "run": "f6712f02a51a435aa82812ceefc06156",
+        "owner": "vscode",
+        "question": "Open src/sofa/delivery.py:252 and decide with owner whether SEVERITY index ordering is an intentional escalation rule, then add a review_result merge case in tests/sofa/test_delivery.py.",
+        "deadline": "2026-12-21T12:39:29+00:00",
+        "state": "approved",
+        "queue": "internal-issues",
+        "resume": "separate-defects",
+        "actor": "vscode",
+        "answer": "Distinct, pre-existing-unrelated defect from PR #120's review; route it from intake. The SEVERITY index ordering is intentional for the KNOWN levels, but `unknown` is a missing rating, not a severity, so it must not rank as worse than a known one: the review_result merge's `worse` check should compare known severities only, so an unrated finding never triggers the worsening escalation. That is the fix the item already names, so no further owner decision is needed.",
+        "at": "2026-12-14T12:54:11.749930+00:00"
+      },
+      "next_step": "planned",
+      "decisions": [
+        {
+          "id": "sofa-wh2twg6czeiud7x7",
+          "run": "f6712f02a51a435aa82812ceefc06156",
+          "owner": "vscode",
+          "question": "Open src/sofa/delivery.py:252 and decide with owner whether SEVERITY index ordering is an intentional escalation rule, then add a review_result merge case in tests/sofa/test_delivery.py.",
+          "deadline": "2026-12-21T12:39:29+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "separate-defects",
+          "actor": "vscode",
+          "answer": "Distinct, pre-existing-unrelated defect from PR #120's review; route it from intake. The SEVERITY index ordering is intentional for the KNOWN levels, but `unknown` is a missing rating, not a severity, so it must not rank as worse than a known one: the review_result merge's `worse` check should compare known severities only, so an unrated finding never triggers the worsening escalation. That is the fix the item already names, so no further owner decision is needed.",
+          "at": "2026-12-14T12:54:11.749930+00:00"
+        }
+      ],
+      "operator_answer": "Distinct, pre-existing-unrelated defect from PR #120's review; route it from intake. The SEVERITY index ordering is intentional for the KNOWN levels, but `unknown` is a missing rating, not a severity, so it must not rank as worse than a known one: the review_result merge's `worse` check should compare known severities only, so an unrated finding never triggers the worsening escalation. That is the fix the item already names, so no further owner decision is needed.",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched 8 queries over 30-day window (severity merge, SEVERITY.index, unknown-vs-critical ranking, review_result key collision, worse-findings gate); pool returned 8 matches per query, none about review_result merge ranking.\n- Code confirms defect: `SEVERITY = (\"trivial\",\"minor\",\"major\",\"critical\",\"unknown\")` src/sofa/delivery.py:226; merge `if key not in findings or SEVERITY.index(f[\"severity\"]) > SEVERITY.index(findings[key][\"severity\"])` src/sofa/delivery.py:252.\n- Contract: `unknown` means missing rating, not high severity, docs/design/process-definition.md:166.\n- `unknown` also defaulted at src/sofa/promote.py:341-342; `unknown` routes rework at src/sofa/promote.py:328; `worse` gate at src/sofa/delivery.py:654-656 reuses same ordering.\n- No severity merge test: `grep -n severity tests/sofa/test_delivery.py` -> 0 hits.\nCandidates rejected:\n- sofa-rcszqlhmfnvni3t5: escalate on open-set COUNT/minor growth in Promoter.review_convergence; different component and fix, not SEVERITY ranking.\n- sofa-qhltwxwbnkh5zwey: dedupe by signature at filing; different fix.\n- sofa-crjjy37g6fwqztmp, sofa-uh3vxtyyq5xnbsax, sofa-3rtec36mp36fqzgp, sofa-weetnkfilptsh6j7, sofa-phvjmx43d6wvt5j3, sofa-sy6llyqkxqbpvyzz: unrelated components (project_config, Delivery.correct, pair guard, research.py, source_bodies, triggers).\nNo duplicate; no reproduction run.",
+        "compared": [
+          "sofa-35qvdp5g6jhstv53",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-arcoq7lqqwvtksp6",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-gxfo5slum7wswacq",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-jepavbh3xeqw4vg3",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-m756uv7rulmwqsm5",
+          "sofa-mlzbts3ak35nyz2v",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-omaer24plpef7iga",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qp6aiqzlujhkzgwd",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-rcszqlhmfnvni3t5",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-vntrm7d4l6cqgln4",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xh34uzyjkjjo2isn",
+          "sofa-z44uaorgrpg3vokw",
+          "sofa-zf22fou3j2acqw6h",
+          "sofa-zik53d74o7aq6yy4",
+          "sofa-zx72oqbvfux2oeii",
+          "sofa-zzwrup3sazkfkpm3"
+        ]
+      },
+      "impl": {
+        "base": "040a2f34e63e15856de799ba62db5b3f40362e66",
+        "branch": "sofa/task-sofa-6764k5xc62aquuti",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6764k5xc62aquuti",
+        "head": "040a2f34e63e15856de799ba62db5b3f40362e66",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_critical_report_second_over_unknown_stays_critical (tests.sofa.test_review_result_severity_merge.ReviewResultSeverityMerge.test_critical_report_second_over_unknown_stays_critical)",
+                "diwan.Refused: missing required perspective",
+                "ERROR: test_unknown_report_second_keeps_confirmed_critical (tests.sofa.test_review_result_severity_merge.ReviewResultSeverityMerge.test_unknown_report_second_keeps_confirmed_critical)",
+                "diwan.Refused: missing required perspective",
+                "FAILED (errors=2)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 765,
+                "passed": 763,
+                "failed": 2
+              },
+              "failures": [
+                "test_critical_report_second_over_unknown_stays_critical",
+                "test_unknown_report_second_keeps_confirmed_critical"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_review_result_severity_merge.py",
+        "observation": "the added test module fails: test_critical_report_second_over_unknown_stays_critical, test_unknown_report_second_keeps_confirmed_critical",
+        "scenario": "PYTHONPATH=src python -m unittest tests.sofa.test_review_result_severity_merge\nCases: ReviewResultSeverityMerge.test_unknown_report_second_keeps_confirmed_critical, .test_critical_report_second_over_unknown_stays_critical.\nOne review_result call (src/sofa/delivery.py review_result); one report, two findings, identical attribution+path+cause key.\nOrder A: critical first, unknown second. Order B: unknown first, critical second.\nSeverity values from SEVERITY space, src/sofa/delivery.py:224.\nFindings carry attribution/path/cause/severity/scenario/evidence only.\nEnv: CPython, unittest discover, PYTHONPATH=src; no platform-specific inputs.\nNo reporter artifacts needed; all inputs synthetic; code base produces the rest.",
+        "expected": "Source: work item sofa-6764k5xc62aquuti + operator answer. 'unknown' = missing rating, never worse than known severity; merge compares known severities only. Both orders store 'critical'. Critical report's scenario/evidence text survives. Test red on base, green after fix.",
+        "observed": "SEVERITY puts 'unknown' last: (trivial, minor, major, critical, unknown), src/sofa/delivery.py:224. review_result merge: SEVERITY.index(f['severity']) > SEVERITY.index(previous['severity']) treats 'unknown' as worse (head 040a2f34; quote recorded in item evidence). Later 'unknown' entry replaces stored 'critical' record. Critical label and critical scenario/evidence dropped. Test asserts 'critical', gets 'unknown': red predicted. Ranking read from item evidence quote, not executed in this step; runner runs suite.",
+        "diagnostic_gaps": [
+          "review_result records nothing when a finding replaces a stored one; discarded severity and evidence invisible (src/sofa/delivery.py review_result).",
+          "No unit case pinned severity merge on colliding attribution+path+cause keys before this defect; merge reachable only through review payloads.",
+          "SEVERITY tuple mixes missing-rating 'unknown' with real levels; nothing at src/sofa/delivery.py:224 marks 'unknown' as non-severity.",
+          "No contract assertion that 'unknown' cannot escalate a stored severity across review resumes."
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed:-d6e754e988f9551a4a99a1bea5f77f2adf48b3b2-\u2014-attribution-introduced-(file-created-there);-relative-to-pr-#120-pre-existing-unrelated,-matching-item-origin",
+        "evidence": "Defect executes at HEAD 3b7a959. Ran sofa.delivery.review_result with two colliding findings (same attribution+location+scenario, one reviewer): critical-then-unknown -> ('reject','unknown','ev'); unknown-then-critical -> ('reject','unknown','ev'). Expected 'critical' in both.\nRanking: `SEVERITY = (trivial, minor, major, critical, unknown)` src/sofa/delivery.py:226 \u2014 index(unknown)=4 > index(critical)=3.\nMerge line src/sofa/delivery.py:252 `if key not in findings or SEVERITY.index(f[\"severity\"]) > SEVERITY.index(findings[key][\"severity\"])`; key src/sofa/delivery.py:251 = digest(attribution, location, scenario).\nBounds reached (search bottom): d6e754e^ has no sofa/delivery.py (`git show d6e754e^:sofa/delivery.py` -> path does not exist); `git log -S 'def review_result'` and `-S 'SEVERITY = ('` return only d6e754e. Earliest testable revision is d6e754e; defect predates every later revision, so no earlier non-failing bound exists in this history.\nBisect table (inspection; see coverage): d6e754e^ = review_result absent, cannot fail; d6e754e = fail (line at sofa/delivery.py:175 SEVERITY tuple, merge at ~:198); f09bf8b5 (item-reported base) = fail, merge line `SEVERITY.index(f[\"severity\"]) > SEVERITY.index(findings[key][\"severity\"])` at src/sofa/delivery.py:248 verbatim; 3b7a959 HEAD = fail, executed red.\nBlamed line: `SEVERITY = (\"trivial\", \"minor\", \"major\", \"critical\", \"unknown\")` + merge compare, both introduced by d6e754e \"M1.4: Deliver one locally verified candidate, including rework\", which added sofa/delivery.py (573 lines) from nothing. Unreported commit fb9d8214 absent from this checkout (`git cat-file -t fb9d8214` -> not a valid object); item evidence quote matches f09bf8b5 text.\nSame ordering reused by worse gate src/sofa/delivery.py:654-656; fix must cover both per operator answer.\nCoverage gaps: no historical revision executed under configured build (no yaml in /source python3, /home/vscode/devtools/pycheck/bin/python missing, all scratch dirs read-only); d6e754e and f09bf8b5 attributed by blob read, not run. Reproduce module tests/sofa/test_review_result_severity_merge.py absent from /source HEAD and impl work tree unreachable, so repro test not run here. Store mark made through this step decision, no direct store write tool.",
+        "handover": {
+          "assumed": "d6e754e and f09bf8b5 would fail under the configured build if executed \u2014 inferred from identical ranking text and HEAD execution, not run at those revisions. Reproduce test red-per-item (runner log recorded failed 2) accepted without local re-run. store defect mark lands via this step's blamed decision; no direct ledger write observed.",
+          "decided": "Blame d6e754e rather than PR #120 head: `git log -S` finds review_result and SEVERITY only there, and d6e754e^ lacks sofa/delivery.py. Rejected: treating fb9d8214 as the introducer \u2014 commit absent from checkout and f09bf8b5 already carries the identical ranking. Attribution introduced-by-d6e754e, not newly-exposed: the compare and tuple were written there, no earlier behavior it reached.",
+          "done": "Bisect-blame complete for sofa-6764k5xc62aquuti. Blamed d6e754e (M1.4 delivery), attribution introduced; pre-existing-unrelated vs PR #120 confirmed. HEAD review_result executed red both orders. Bisect bounds: d6e754e^ (absent) .. 3b7a959 (exact check at HEAD: SEVERITY tuple line 226, merge compare line 252, worse gate lines 654-656).",
+          "invariants": "Keep SEVERITY tuple order for known levels (operator: ordering intentional). Do not change digest inputs (attribution, location, scenario) or the finding key. Keep signature=key on stored record. 'unknown' stays a missing rating, never an escalation. Do not re-file the defect; reproduction already its artifact.",
+          "next": "Open src/sofa/delivery.py:252 and replace `SEVERITY.index(f[\"severity\"]) > SEVERITY.index(findings[key][\"severity\"])` with a known-only rank compare; then the same at line 654. Run `PYTHONPATH=src python3 -m unittest tests.sofa.test_review_result_severity_merge` in the impl tree.",
+          "remains": "1) Apply fix in src/sofa/delivery.py:252 merge \u2014 compare known severities only, unknown never wins over a known level. 2) Same rule at worse gate src/sofa/delivery.py:654-656 so unknown cannot trigger adversarial-review escalation. 3) Add/extend tests for critical-then-unknown and unknown-then-critical storing 'critical' with critical evidence text. 4) Run configured build: ruff, mypy src/sofa src/ottoman src/diwan, unittest discover with PYTHONPATH=src.",
+          "verified": "Executed review_result at HEAD 3b7a959 via python3 with yaml stub: both orders return severity 'unknown', expected 'critical'. `git show d6e754e^:sofa/delivery.py` errors (path absent). Pickaxe `-S 'def review_result'` and `-S 'SEVERITY = ('` return only d6e754e. f09bf8b5 blob has merge compare at :248; HEAD at :252; worse gate at :654-656."
+        },
+        "retrospective": {
+          "cheaper": "no",
+          "cost": "mostly git archaeology and retrying python/tar after environment failures; one real execution at HEAD",
+          "fit": "right-sized; blame boundary needed only one pickaxe plus one execution",
+          "friction": "read-only filesystem and broken python wrapper forced inspection-only bisect; also had to stub yaml to import sofa.delivery",
+          "missing": "runnable project python in inspect shell (yaml import fails, /home/vscode/devtools/pycheck/bin/python absent) and a writable scratch dir; git archive to configured tmp and /tmp blocked by read-only fs",
+          "notes": "none",
+          "wanted": "configured build command runnable inside /source so d6e754e and f09bf8b5 could be executed, not only blob-read"
+        }
+      },
+      "diagnostics": [
+        "sofa-48190e19a9f1c90106058d11430d7106"
+      ],
+      "assessment": {
+        "basis": "- Confirmed in code: `SEVERITY = (\"trivial\",\"minor\",\"major\",\"critical\",\"unknown\")` src/sofa/delivery.py:226.\n- Merge compare src/sofa/delivery.py:252, key digest(attribution,location,scenario) src/sofa/delivery.py:251.\n- `unknown` index 4 beats `critical` index 3. Later unknown overwrites stored critical.\n- Contract text: `unknown` = severity while likelihood unknown, docs/design/process-definition.md:166. Missing rating, not a level.\n- Impact measurement: stored label and critical evidence text lost. Review gate reads wrong severity. No data loss, no caller crash.\n- Likelihood measurement: needs two reviewer reports colliding on one key with divergent severity. Rare path.\n- Severity boundary applied: secondary path, rare occurrence -> minor. Reporter label minor. Wrong-result is not customer-facing wrong output.\n- Operator answer binding: known-level ordering intentional. Fix compares known severities only. Tuple order at :226 stays.\n- Risk factors: one file, one function group `review_result` src/sofa/delivery.py:228-254. No public API change. Existing coverage thin: `grep -rn severity tests/sofa/test_delivery.py` -> 0 hits; repro module absent from /source HEAD. Thin protection + behavior change -> medium, not low.\n- Rollback floor: code-only revert, no data or consumer state written by merge. Readily reversible. Does not lower medium.\n- Cost factors: touchpoints src/sofa/delivery.py:252 plus one new test module. Tests extended not rewritten. No signature change -> s.\n- Priority rationale: impact \u2014 internal review record, no blocked workflow, keeps it off high. Cost \u2014 s touchpoints, cheap to land. Risk \u2014 medium, one component, no coordination.\n- Same ordering reused at src/sofa/delivery.py:654-656 `worse` gate. Item's fix names review_result merge; gate noted as same-rule site, not re-scoped.\n- No runner observation supplied. Reproduction status `reproduced` with test_ref tests/sofa/test_review_result_severity_merge.py, red both orders; not re-run in this step.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the known-only compare at src/sofa/delivery.py:252. No stored data, ledger entry or on-disk format touched by review_result merge. Consumers of findings dict unaffected. Git revert restores prior state.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Internal review-record integrity. Merged finding keeps worst confirmed severity."
+      },
+      "design": "Fix `review_result` merge at src/sofa/delivery.py:252 so 'unknown' never outranks a known severity. Add module-level helper `SEVERITY_RANK` (dict) = {trivial:0, minor:1, major:2, critical:3}; 'unknown' absent. Helper `sev_rank(s)` returns rank or -1 for unknown. Merge compare becomes `sev_rank(f['severity']) > sev_rank(findings[key]['severity'])`; stale record replaced only by a strictly worse KNOWN severity. First report still wins on tie or either-unknown-first: critical-then-unknown keeps critical; unknown-then-critical becomes critical (rank 3 > -1). Stored record keeps the critical report's scenario/evidence, as spec expected. SEVERITY tuple order (src/sofa/delivery.py:226) UNCHANGED (operator: intentional for known levels; tuple still membership-validates 'unknown'). Same helper applied to `worse` gate src/sofa/delivery.py:654-655: max over known ranks only (empty -> -1) so an unrated finding never escalates to adversarial-review human gate. `promote.py:49` SEVERITY tuple and `promote.py:341` validation untouched; `promote.py:328/341` unknown->rework routing out of scope (separate defect if any).\nRejected alternative: reorder SEVERITY tuple to put 'unknown' first / remove it. Rejected because operator ruled ordering intentional for known levels, tuple is membership contract, and removal breaks the validation at :249 and doc contract docs/design/process-definition.md:166 (unknown = missing rating).\nRejected alternative: treat unknown as equal to stored severity. Rejected: wrong-result in the other direction (unknown-then-critical would keep unknown).\nRejected alternative: fix only `worse` gate. Rejected: item names merge as the primary site; gate needs same rule per operator answer.\nBoundaries unchanged: `review_result` signature, return tuple, `signature=key` on stored record, digest key inputs (attribution, location, scenario), all 14 required finding fields, refusal messages. `review_result` still 'reject' when any finding exists. Public API (module functions DELIVERY_CONTRACTS) unchanged. Caller at src/sofa/delivery.py:642 (review step) and :653-656 unaffected except correct ranking.\nFiles: src/sofa/delivery.py (helper + :252 + :654-656), tests/sofa/test_review_result_severity_merge.py (new, acceptance). No other component touched.\nUnresolved: none. All questions answered by operator decision sofa-wh2twg6czeiud7x7 and code at /source (HEAD 3b7a959 tree read; impl tree at work/sofa-6764k5xc62aquuti absent from this sandbox, so repro module not re-read \u2014 its existence and red state come from runner last_check).",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_review_result_severity_merge.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_result_severity_merge.ReviewResultSeverityMerge.test_unknown_report_second_keeps_confirmed_critical",
+          "expected": "Red before fix (stored severity 'unknown'), green after (stored 'critical'). Existing acceptance test named in reproduction test_ref.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_review_result_severity_merge.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_result_severity_merge.ReviewResultSeverityMerge.test_critical_report_second_over_unknown_stays_critical",
+          "expected": "Red before fix, green after: both orders store 'critical'.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py",
+          "check": "New unit case in tests/sofa/test_delivery.py (or same module, non-protected add): review_result two reports, identical attribution+location+scenario key, severities critical then unknown; assert findings[key]['severity']=='critical' AND findings[key]['scenario'] and ['evidence'] equal the critical report's text.",
+          "expected": "Merged record keeps critical label and critical report's scenario/evidence text; unknown report's text absent.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py",
+          "check": "Unit case: same key, severities unknown then critical; assert stored severity 'critical', proof that 'unknown' rank -1 never blocks a later known level. Also case major-then-minor keeps major, minor-then-major becomes major.",
+          "expected": "Known-only ordering holds in both directions; stored severity equals worst known level.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py",
+          "check": "Unit case on the foundational rule: review_result merge preserves legacy tuple order for known levels \u2014 SEVERITY = (trivial, minor, major, critical, unknown) unchanged, and SEVERITY.index('unknown')==4 while sev_rank('unknown') < 0. Assert tuple unchanged.",
+          "expected": "Operator invariant: tuple text and order untouched at src/sofa/delivery.py:226.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py",
+          "check": "Guard: existing refusal tests in tests/sofa/test_delivery.py CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review plus all other cases in that file still pass.",
+          "expected": "review_result({},[p]) still Refused; missing-perspective and malformed-report refusals unchanged. Green before and after.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py",
+          "check": "Guard: tests/sofa/delivery_conformance.py adversarial-review rework flow still passes (one finding, reject, rework, LGTM, merge) \u2014 review_result return tuple and finding dict shape unchanged.",
+          "expected": "Existing delivery conformance green before and after fix.",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml",
+          "check": "python -m ruff check .",
+          "expected": "Exit 0, no new diagnostics.",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Exit 0, no new type diagnostics (helper return type annotated int).",
+          "id": "C9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Full suite green: 763 passed pass-count preserved, the 2 reproduction errors green, no new failures. Baseline at base 040a2f34 recorded 2 errors/763 passed in runner last_check.",
+          "id": "C10",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py",
+          "check": "Read diff vs base 040a2f34: touches only src/sofa/delivery.py (SEVERITY_RANK/sev_rank helper, :252, :654-656) and tests/sofa/test_review_result_severity_merge.py / tests/sofa/test_delivery.py additions. No edit to SEVERITY tuple line, no changed signature, no removed finding field, no changed digest key.",
+          "expected": "Diff property: protected acceptance test unmodified; public contract unchanged; no other module.",
+          "id": "C11",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C6",
+            "C8",
+            "C9"
+          ],
+          "depends_on": [],
+          "description": "Add module helper in src/sofa/delivery.py: `SEVERITY_RANK = {trivial:0, minor:1, major:2, critical:3}` (no `unknown`) plus `sev_rank(s) -> int` returning rank or -1. Replace merge compare at src/sofa/delivery.py:252 (`SEVERITY.index(...) > SEVERITY.index(...)`) with `sev_rank(f[\"severity\"]) > sev_rank(findings[key][\"severity\"])`. Leave `SEVERITY` tuple at :226 text and order untouched (membership validation at :249 depends on it). Add cases to tests/sofa/test_delivery.py: critical-then-unknown keeps `critical` plus critical report's scenario/evidence text; unknown-then-critical stores `critical`; major-then-minor keeps major; minor-then-major becomes major. Do NOT edit tests/sofa/test_review_result_severity_merge.py (protected). First check that protected module's report payload is well-formed: runner last_check shows both repro tests error with `diwan.Refused: missing required perspective`, not an assertion failure. If the module itself is malformed, stop and report \u2014 do not modify it.",
+          "key": "T1",
+          "title": "Known-only severity ranking in review_result merge",
+          "touchpoints": [
+            "src/sofa/delivery.py:226-252",
+            "tests/sofa/test_delivery.py",
+            "tests/sofa/test_review_result_severity_merge.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C7",
+            "C10",
+            "C11"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Apply same helper to `worse` gate at src/sofa/delivery.py:654-655: `worse = previous and findings and max(sev_rank(f[\"severity\"]) for f in findings.values()) > max(sev_rank(f[\"severity\"]) for f in previous)` so an `unknown` finding cannot exceed a prior known severity and never forces the adversarial-review human gate. Add case in tests/sofa/test_delivery.py: previous findings `{minor}`, new findings `{unknown}` -> no escalation; previous `{critical}`, new `{unknown}` -> no escalation; previous `{minor}`, new `{major}` -> escalation. Run full profile build (ruff, mypy, unfiltered unittest discover) and confirm no other module in `git diff` vs base; `SEVERITY` tuple untouched.",
+          "key": "T2",
+          "title": "Known-only ranking in worse-findings gate and final suite",
+          "touchpoints": [
+            "src/sofa/delivery.py:654-656",
+            "tests/sofa/test_delivery.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-980b292c8cdbeffec9f65f7d2a80a071",
+        "sofa-dde4e475d544f00402b8546f4b760ccc"
+      ]
     }
   },
-  "master_sha256": "3b01a2a90b287a30d13585433283dae9d874b26e3bfb1ebeaf276af75b933133"
+  "master_sha256": "85aaf820d53e8a71505c1a295ee45eaddde55f14ffe6549cfd9d40c4c9fa5c73"
 }
