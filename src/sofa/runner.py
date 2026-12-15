@@ -107,6 +107,17 @@ def reserve_classes(settings, rates):
             for name, count in (("minimal", 1), ("standard", 2), ("generous", 3))}
 
 
+def stall_seconds(settings):
+    """The stall window in seconds, or None when the operator left `stall_timeout` unset.
+
+    Null or absent disables both the stall and the deadline alarm. It must ship None, never 0: a zero window
+    would read as an immediate stall and fire the alarm on every poll.
+    """
+    from .operator import duration
+    value = settings.get("stall_timeout")
+    return None if value is None else duration(value)
+
+
 def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):
     """Return the reviewed skill, policy and budget for one graph step."""
     from .operator import blockers, resolve
@@ -187,7 +198,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
             "source_path": src.get("path") or (p.get("import") or {}).get("source") or "internal",
             "source_file": src.get("file"),
             **({"perspectives": {k: pinned("Review Skill Drafts/" + k + "/SKILL.md") for k in p["review_skills"]},
-                "stall_seconds": duration(settings["stall_timeout"]),
+                "stall_seconds": stall_seconds(settings),
                 "recovery_retries": {k: [duration(delay) for delay in v.get("retry", p["step_defaults"]["retry"])["delays"]]
                                      for k, v in p["steps"].items()},
                 "checklist": p["steps"]["verify-quality"]["checklist"]} if delivery else {}),
