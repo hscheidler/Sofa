@@ -386,6 +386,11 @@ class AddressedFindingTests(unittest.TestCase):
         self.assertIsNone(reason)
 
 
+# c1 guard constant: the fresh conflict record writer (src/sofa/promote.py, reached on a first
+# conflict) must write exactly these keys; a key it drops, renames or adds breaks every consumer.
+CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
+
+
 class MergeConflictTests(unittest.TestCase):
     """Done criteria c1/c2/c5: a conflicted integration is recorded as a machine-readable outcome, the
     resolver turn sees the three-way diff of each conflicted path only, and a resolved conflict re-enters
@@ -535,6 +540,21 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(p.merge(t, m), "merge-conflict")
         self.assertEqual(m["impl"]["merge_conflict"]["round"], 1)
         self.assertNotIn("park_reason", m)
+
+    def test_first_conflict_writes_the_exact_record_key_set(self):
+        # c1: the fresh record writer (src/sofa/promote.py) must write exactly
+        # {"paths", "base", "ours", "theirs", "round"}. A writer that drops, renames or adds a
+        # key fails here; every pre-existing case only reads individual keys, so an extra key
+        # kept the whole class green before this guard existed.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        record = m["impl"]["merge_conflict"]
+        self.assertEqual(set(record), CONFLICT_RECORD_KEYS)
+        self.assertEqual(record["paths"], ["src/sofa/x.py"])
+        self.assertEqual(record["round"], 1)
 
     def test_a_repeated_conflict_parks_at_the_round_cap(self):
         # The cap is the mechanical stop the removed park-on-conflict provided: a conflict that survived the
