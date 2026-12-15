@@ -153,6 +153,10 @@ class Promoter(Worker):
                        diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
+                       # The revision the inventory was collected from travels beside the list: a bare list
+                       # reads as fresh, so a reviewer cannot tell a stale snapshot from a new collection.
+                       # str(... or "") hands text for an explicit null, never None posing as a revision.
+                       test_inventory_revision=str(impl.get("test_inventory_revision") or ""),
                        implementer_responses=impl.get("review_responses"),
                        checks=(impl.get("last_check") or {}).get("checks"),
                        # Only the previous round's still-open findings are worth restating. Passing every
