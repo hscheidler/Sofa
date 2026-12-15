@@ -28,6 +28,7 @@ class InventoryExhaustionGuard(unittest.TestCase):
     def test_exhausting_every_model_defers_with_a_reason_naming_each(self):
         from sofa.controller import Controller
         from sofa.project_planner import InventoryUnavailable
+        from sofa.storage import Store
 
         refusal = "HTTP 429 refused by upstream"
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -35,14 +36,22 @@ class InventoryExhaustionGuard(unittest.TestCase):
         folder = Path(tmp.name)
         ledger = Ledger.create(folder / "ledger.db", 1, 1)
         self.addCleanup(ledger.close)  # the reused connection holds the file until it is closed
-        steps = {"c.classify": dict(queue="classify", cursor="classify", timeout_seconds=60,
+        # advance() gates the inventory probe on the step's own ready set read from the Store (the
+        # claim path in src/sofa/controller.py), not on the module-level ready() helper, which the
+        # dispatcher never calls. The fixture is one real claimable item carrying this step's queue
+        # and cursor labels, and the step spec carries the type every queue selector filters on
+        # (src/sofa/controller.py step_selector): a missing type raised KeyError 'type'.
+        Store(folder).create(id="one", title="queued", issue_type="task",
+                             labels=["sofa:q-classify", "sofa:next-classify"])
+        steps = {"c.classify": dict(type="task", queue="classify", cursor="classify", timeout_seconds=60,
                                     slots=["local", "fixture:free"])}
-        with (patch("sofa.controller.ready",
-                    return_value=[dict(id="one", title="queued", labels=[])]),
-              patch("sofa.controller.ledger_path", return_value=folder / "ledger.db"),
+        with (patch("sofa.controller.ledger_path", return_value=folder / "ledger.db"),
               patch("sofa.controller.activity") as log,
               patch("sofa.project_planner.health", side_effect=InventoryUnavailable(refusal)) as health):
             controller = Controller(folder, {"SOFA_MAX_WORKERS": "2", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            # A poll's side work (gate replay, cursor reconcile, provider budget read) is not what this
+            # case judges; pin the timers out so it exercises the slot loop alone and reaches no network.
+            controller.decisions_at = controller.cursor_at = controller.budget_at = float("inf")
             controller.advance()
 
         # A refusal is a wait, not a fault: nothing started and nothing latched unhealthy.
