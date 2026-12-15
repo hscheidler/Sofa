@@ -60,16 +60,35 @@ def _dump_master(front, body):
     return f"{FRONT}\n{head}\n{FRONT}\n\n{body.strip()}\n"
 
 
+def _fsync_dir(directory):
+    """Flush a directory entry to disk, or raise OSError.
+
+    The rename that replaces the target is durable only once its directory is fsynced, so a host interruption or
+    power loss cannot leave the previous bytes, or no file, after a write that already reported success. A
+    platform that cannot open or fsync a directory raises here instead of letting the caller believe the write is
+    durable. Same pattern as sofa.project_gc._fsync_dir."""
+    fd = os.open(str(directory), os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _atomic_write_bytes(path, data):
-    """Write a sibling temp file and rename over the target.
+    """Write a sibling temp file durably, then rename it over the target.
 
     The controller and the step workers are separate processes; a plain truncate-then-write lets a reader in
     another process catch a half-written file ("missing front matter") and abort the step. os.replace is atomic
-    within a directory. Bytes are written, not text, so the caller can hash exactly what landed on disk."""
+    within a directory, so a reader sees the old bytes or the new bytes, never a mix. The temp file is fsynced
+    before the rename and its parent directory after it, so a completed write survives a host interruption or
+    power loss, not only a process crash; an fsync failure raises OSError rather than reporting a write that is
+    not durable. Bytes are written, not text, so the caller can hash exactly what landed on disk."""
     handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temp, path)
     except BaseException:
         try:
@@ -77,6 +96,7 @@ def _atomic_write_bytes(path, data):
         except OSError:
             pass
         raise
+    _fsync_dir(path.parent)
 
 
 def _atomic_write(path, text):

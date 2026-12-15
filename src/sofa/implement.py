@@ -25,7 +25,8 @@ from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
 from .project import serving
-from .project_config import DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow
+from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
+                             openrouter_rates)
 from .runner import answer_schema, bundle_for_step, reserve_classes, result
 
 
@@ -47,11 +48,16 @@ STEP_KEYS = {
     "reproduce": ["edits", "scenario", "expected", "observed", "diagnostic_gaps"],
     "protect-tests": ["verdict", "guards", "evidence", "edits"],
     "implement": ["edits"],
+    "merge-conflict": ["outcome", "edits", "reason"],
     "verify-done": ["integrity", "criteria"],
     "verify-quality": ["probability", "checklist"],
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
 }
-VALIDATE_MODEL = frozenset({"adversarial-review"})
+VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict"})
+# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
+# compute `merge`. `promote.validate` routes exactly these three; a step missing here strands with "unknown
+# validation step" even after the profile declares it.
+VALIDATE_STEPS = VALIDATE_MODEL | {"merge"}
 # The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
 # tells a reader what the change is.
 COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
@@ -349,9 +355,18 @@ class Worker:
                     host_limits=dict(cpu=1, memory_bytes=64 << 20, workspace_bytes=64 << 20,
                                      min_free_memory_bytes=128 << 20, min_free_disk_bytes=256 << 20))
 
-    def route(self, step):
-        """The pinned route for a step: the verifier for protection and verification, the implementer otherwise."""
+    def route(self, step, meta=None):
+        """The route for a step: the verifier for protection and verification, the implementer otherwise.
+
+        Task metadata may escalate the implementer model: ``model_override`` names an alias, and
+        ``model_escalation``, when it lists any alias, is the allow-list that alias must appear in. The route
+        record carries the alias's catalog rates when the gateway catalog prices that alias, else the base
+        profile rates; the budget reservation is unaffected and keeps pricing from the profile's rates in
+        ``model_turn``. An override may not name the verifier's model, and the verifier route follows neither
+        key.
+        """
         op = self.op
+        meta = meta or {}
         if step in VERIFY:
             model = text(op.get("verifier_model"), "verifier model")
             need(model != op["model"], "the verifier must differ from the implementer")
@@ -361,13 +376,25 @@ class Worker:
             output = op.get("verifier_output") or max(op["output"], DEFAULT_VERIFIER_OUTPUT_TOKENS)
         else:
             model, rates = op["model"], (op.get("input_usd_per_token", 0), op.get("output_usd_per_token", 0))
+            override = meta.get("model_override")
+            alias = override.strip() if isinstance(override, str) else ""
+            if alias:
+                allowed = meta.get("model_escalation") or []
+                need(not allowed or alias in allowed, "unregistered model override: " + alias)
+                need(alias != op.get("verifier_model"), "model override may not select the verifier")
+                model = alias
+                rates = openrouter_rates().get(alias, rates)
             output = op["output"]
         return dict(provider="strata", model=model, version=model, options={}, input_usd_per_token=rates[0],
                     output_usd_per_token=rates[1], max_output_tokens=output)
 
-    def band(self, step):
+    def band(self, step, meta=None):
         name = self.p["steps"][step]["cost"]
-        return next(b for b in self.bands if b["name"] == name)
+        band = next(b for b in self.bands if b["name"] == name)
+        boost = (meta or {}).get("budget_boost")
+        if type(boost) is int and boost > 0:
+            band = {**band, "max_iterations": band["max_iterations"] + boost}
+        return band
 
     def model_turn(self, task, step, context, *, process="implement", perspective=None):
         """One metered model turn for `step`; returns (object, run) with the run still settling-finalizable.
@@ -377,8 +404,9 @@ class Worker:
         object, so it needs no tools and must not be primed as a bash/tool agent.
         """
         from .project_planner import StaticModel
-        route = self.route(step)
-        route = {**route, "max_output_tokens": output_cap(route, task["metadata"]["sofa"])}
+        meta = task["metadata"]["sofa"]
+        route = self.route(step, meta)
+        route = {**route, "max_output_tokens": output_cap(route, meta)}
         bundle = bundle_for_step(self.settings(), self.p, self.versions, self.stamp, self.pinned,
                                  process, step, self.op["owner"])
         bundle["routes"] = [route]
@@ -450,7 +478,7 @@ class Worker:
                                  "pull request.")
         bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
                              "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
-        band = self.band(step)
+        band = self.band(step, meta)
         classes = reserve_classes(self.op, (self.op.get("input_usd_per_token", 0),
                                             self.op.get("output_usd_per_token", 0),
                                             self.op.get("verifier_input_usd_per_token", 0),
@@ -461,7 +489,15 @@ class Worker:
                    reserve_usd=budget["usd"],
                    claim_actor=ACTOR, base=context.get("base"), priority=task["priority"],
                    perspective=perspective, step_log=str(self.path))
-        run = self.ledger.admit([pin])
+        try:
+            run = self.ledger.admit([pin])
+        except Refused as exc:
+            # Refused before a reservation existed: the pool is paused (a transient unreconciled request, a
+            # spent budget, or a recovery hold) or the item's slot is already taken. Nothing was reserved and
+            # nothing was sent, so this is a deferral, not a step failure — surface it as a pre-inference
+            # refusal so the controller returns the claim without charging the item a retry. A fatal exit here
+            # is what let one paused pool cascade into holds across every other in-flight step.
+            raise NotDispatched(str(exc)) from exc
         if run is None:
             raise Refused("no budget for implementation step " + step)
         gateway = StaticModel(dict(self.op, model=route["model"]), self.log)
@@ -577,6 +613,11 @@ class Worker:
         tree = self.state / "work" / task["id"]
         branch = "sofa/task-" + task["id"]
         impl = m.setdefault("impl", {})
+        if tree.exists() and not self.worktree_ok(tree):
+            # A `git worktree prune` run from the other namespace that also reaches this `.git` cannot resolve
+            # these container-local paths, so it deletes the admin dir while leaving the directory. Re-link in
+            # place rather than recreate, so an uncommitted edit survives.
+            self.relink_worktree(tree, branch)
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
             base = self.git(self.repo, "rev-parse", "HEAD")
@@ -586,6 +627,37 @@ class Worker:
                 self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), base)
             impl["base"] = base
         impl.update(branch=branch, tree=str(tree), head=self.git(tree, "rev-parse", "HEAD"))
+        return tree
+
+    def worktree_ok(self, tree):
+        """True only when `tree` is a usable linked worktree: the directory exists AND its git link resolves.
+
+        The task worktrees live in this container's state dir while their admin dirs live under the repo's
+        `.git/worktrees`; the same `.git` is reachable from a host that cannot resolve those container paths, so a
+        host-side `git worktree prune` removes every admin dir and leaves the directories behind. `Path.is_dir()`
+        cannot see that, and the first git call then fails ("not a git repository: (null)")."""
+        if not Path(tree).is_dir():
+            return False
+        proc = subprocess.run(["git", "-C", str(tree), "rev-parse", "--git-dir"],
+                              capture_output=True, text=True, errors="replace")
+        return proc.returncode == 0
+
+    def relink_worktree(self, tree, branch):
+        """Rebuild the admin dir of a linked worktree whose `.git` file outlived an external prune.
+
+        The `.git` file still points at `<repo>/.git/worktrees/<name>`; only that directory is gone. Rebuild its
+        `gitdir`/`HEAD`/`commondir` and repopulate the index from the branch head, leaving the working files
+        exactly as they are (an uncommitted edit stays an uncommitted edit)."""
+        link = Path(tree) / ".git"
+        text = link.read_text(encoding="utf-8", errors="replace").strip() if link.is_file() else ""
+        need(text.startswith("gitdir:"), "worktree has no git link: " + str(tree))
+        admin = Path(text.split(":", 1)[1].strip())
+        admin.mkdir(parents=True, exist_ok=True)
+        (admin / "gitdir").write_text(str(link) + "\n", encoding="utf-8")
+        (admin / "HEAD").write_text("ref: refs/heads/" + branch + "\n", encoding="utf-8")
+        # A linked worktree resolves its object database through the common dir two levels up.
+        (admin / "commondir").write_text("../..\n", encoding="utf-8")
+        self.git(tree, "read-tree", "HEAD")
         return tree
 
     @staticmethod
@@ -603,7 +675,7 @@ class Worker:
 
     def tree_exists(self, m):
         tree = (m.get("impl") or {}).get("tree")
-        return bool(tree) and Path(tree).is_dir()
+        return bool(tree) and self.worktree_ok(tree)
 
     def write(self, tree, edits, *, allow_ambiguous=False):
         existing = {}
@@ -777,7 +849,9 @@ class Worker:
         if not base:
             return set()
         try:
-            changed = self.git(tree, "diff", "--name-only", base, "--", "tests").splitlines()
+            head = self.git(tree, "rev-parse", "HEAD")
+            changed = self.git(tree, "diff", "--name-only", self.diff_base(tree, base, head), "--",
+                               "tests").splitlines()
         except Refused:
             return set()
         return {Path(path).stem for path in changed if path.endswith(".py")}
@@ -799,9 +873,27 @@ class Worker:
         A task that reaches merge, integrates main and then reworks carries main's commits on its branch; the
         newest merge's second parent is the most recent upstream tip, and excluding it keeps main's own test
         edits out of the integrity verdict. The second parent is read from the graph, so no branch name is
-        assumed."""
-        merges = self.git(tree, "rev-list", "--merges", base + ".." + head).split()
+        assumed.
+
+        Only first-parent merges count: main's own PR merge commits are ancestors of the merged tip, not merges
+        the branch made, so following the first-parent chain names the branch's newest merge with main."""
+        merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
         return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+
+    def diff_base(self, tree, base, head):
+        """The base a branch's own change is diffed against.
+
+        A branch that merged main carries all of main's commits since the original base; diffing ``base..head``
+        would include every unrelated change main made (megabytes of diff in a review or implement context, and
+        false scope). The newest upstream tip merged into the branch is the right base for the change itself, so
+        use it when one exists; a branch that never merged main still diffs from its recorded base."""
+        if not base or not head:
+            return base
+        try:
+            upstream = self.merged_upstream(tree, base, head)
+        except Refused:
+            return base
+        return upstream or base
 
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
@@ -852,9 +944,11 @@ class Worker:
         impl = m.setdefault("impl", {})
         base = impl.get("base") or self.git(tree, "rev-parse", "HEAD")
         head = self.git(tree, "rev-parse", "HEAD")
+        # Diff against the merged upstream tip when the branch integrated main, not the old base: diffing
+        # base..head would include every main commit since the task branched.
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
-                   base=base, head=head, diff=self.git(tree, "diff", base, head))
+                   base=base, head=head, diff=self.git(tree, "diff", self.diff_base(tree, base, head), head))
         if m.get("operator_answer"):
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
@@ -1220,7 +1314,9 @@ class Worker:
         impl = m.setdefault("impl", {})
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         # Keep only the diffstat in the record: the full diff is read live for review and would bloat the bead.
-        impl["review"] = dict(base=base, head=head, stat=self.git(tree, "diff", "--stat", base, head),
+        # The stat is over the branch's own change, excluding any upstream main commits it integrated.
+        impl["review"] = dict(base=base, head=head,
+                              stat=self.git(tree, "diff", "--stat", self.diff_base(tree, base, head), head),
                               checks=impl.get("last_check"), verification=impl.get("verification"),
                               prediction=impl.get("prediction"), criteria=m.get("done_criteria", []))
         impl["pull_request"] = self.push_and_open(task, m, tree, head)
@@ -1240,21 +1336,32 @@ class Worker:
             return info
         api = f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
         headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        number = url = None
         try:
             data, _ = local_json(api + "/pulls", headers,
                                  {"head": branch, "base": self.op.get("forge_base_branch", "main"),
                                   "title": task["title"], "body": self.review_body(task, m)}, 30)
-            info.update(opened=True, number=data.get("number"), url=data.get("html_url"))
+            number, url = data.get("number"), data.get("html_url")
         except HTTPError as exc:
             if exc.code == 409:  # a retry of a round that already opened the pull request
                 existing = self.find_pull_request(branch) or {}
-                info.update(opened=True, number=existing.get("number"), url=existing.get("html_url"),
-                            note="pull request already open")
+                number, url = existing.get("number"), existing.get("html_url")
+                info["note"] = "pull request already open"
             else:
                 # A misconfigured or under-scoped token must be visible, not a silently pushed branch.
                 raw = exc.read()
                 body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
                 raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, body[:200])) from exc
+        if not number:
+            # `merge` refuses when the record claims an open pull request but names none, so a create that named
+            # no number must never be recorded as opened. Adopt a forge pull request for the branch if one exists;
+            # otherwise leave opened=False with a note, which parks the item for a person instead of holding it.
+            existing = self.find_pull_request(branch) or {}
+            number, url = existing.get("number"), existing.get("html_url") or url
+        if number:
+            info.update(opened=True, number=number, url=url)
+        else:
+            info["note"] = "the forge returned no pull-request number for branch " + branch
         return info
 
     def review_body(self, task, m):
@@ -1302,17 +1409,27 @@ class Worker:
         parts = match[2].split("/")
         return dict(host=match[1], owner="/".join(parts[:-1]), repo=parts[-1])
 
+    # The forge caps a pull-request page at 50 regardless of the `limit` asked, so an old pull request for a
+    # long-lived branch is not on page 1: walk the pages, or a 409 "already exists" is read as "none" and the
+    # pull-request number is lost (sofa-e796460b's PR #80 sat on page 2 and merge held).
+    PR_PAGE_LIMIT = 20
+
     def find_pull_request(self, branch):
         """The open or merged pull request whose head is this branch, or None."""
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        data, _ = local_json(f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
-                             "/pulls?state=all&limit=100",
-                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 30)
-        for pr in data if isinstance(data, list) else []:
-            if (pr.get("head") or {}).get("ref") == branch:
-                return pr
+        api = (f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+               "/pulls?state=all&limit=50")
+        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        for page in range(1, self.PR_PAGE_LIMIT + 1):
+            data, _ = local_json(f"{api}&page={page}", headers, None, 30)
+            rows = data if isinstance(data, list) else []
+            for pr in rows:
+                if (pr.get("head") or {}).get("ref") == branch:
+                    return pr
+            if len(rows) < 50:
+                break
         return None
 
     def forge_token(self):
@@ -1456,9 +1573,9 @@ def plan(repo, private, log, path, process, step):
     elif process == "internal-defect":
         need(step == "reproduce", "unknown defect step: " + step)
     else:
-        need(step in ("adversarial-review", "merge"), "unknown validation step: " + step)
+        need(step in VALIDATE_STEPS, "unknown validation step: " + step)
     cfg, template, _ = load_workflow(repo)
-    op, p, files, versions, stamp = bindings(repo, cfg, template)
+    op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     iid = os.environ["SOFA_ISSUE_ID"]

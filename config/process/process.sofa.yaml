@@ -145,7 +145,7 @@ steps:
                          emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s }
   # §1e/§1h enhancement design
   understand-problem:  { mechanism: model, role: work, skill: understand-problem, requires: [item], cost: m }
-  scope-check:         { mechanism: model, role: route, skill: classify-work-items,
+  scope-check:         { mechanism: model, role: route, skill: scope-check,
                          requires: [item, item.problem], cost: s }
   design:              { mechanism: model, role: work, skill: design,
                          requires: [item, item.problem, project_memory], cost: l }
@@ -224,6 +224,10 @@ steps:
   merge:               { mechanism: compute, role: work, commands_ref: project_checks.sofa,
                          requires: [candidate_revision, project_checks.sofa],
                          signals: [pass, fail], output: tested revision and results }
+  merge-conflict:      { mechanism: model, role: work, skill: merge-conflict,
+                         requires: [merge_conflict.paths, merge_conflict.base, merge_conflict.ours,
+                                    merge_conflict.theirs, workspace],
+                         cost: m }
 
 # --- Review configuration -----------------------------------------------
 review_skills: [review-behavior, review-test-evidence, review-readability, review-error-handling,
@@ -297,11 +301,15 @@ processes:
       on_exhaustion: failed-work
   - name: validate-and-merge           # §1g
     in: pull-request
-    graph: adversarial-review -> merge
+    # The graph lists every step the process can dispatch, in the order `bundle_for_step` reads as each
+    # step's default `next`. `merge-conflict` is entered on a merge conflict and returns to review (its code
+    # cursor), so it is listed first: that makes its default next `adversarial-review`, leaves
+    # `adversarial-review`'s next `merge`, and leaves `merge`'s next the terminal `out`.
+    graph: merge-conflict -> adversarial-review -> merge
     out: closed-successful
     routes:
       adversarial-review: { fail: rework, blocked: human-gate }
-      merge: { fail: rework }
+      merge: { fail: rework, conflict: rework }
     before_merge: human-gate
     on_correction_limit: failed-work
     merge_queue: absent
@@ -339,6 +347,7 @@ project_checks:
 # --- Sandbox, grants, credential broker, per-platform isolation ---------
 # Machine-readable encoding of Requirements §6 Security. Operator-controlled: a
 # project repository may not name a command, credential source or tool endpoint.
+# Research checks may now execute python inside the sandbox.
 sandbox:
   per_task: create-per-task-and-discard-on-close
   platform_isolation: linux-in-container
@@ -395,7 +404,7 @@ budgets:
     strata:
       kind: flat-rate
       metering: [tokens, iterations]
-      concurrency_max: 1
+      concurrency_max: 4
       model: operator.strata_model
     copilot:
       kind: subscription
@@ -410,16 +419,55 @@ scheduling:
   # Scheduler pull interval in seconds (default 60).
   pull_period_seconds: 60
   selection: { eligible: unblocked and within budget and resource limits, order: [priority, oldest-first-within-priority] }
+  # Served step order: exact reverse of project_planner emission. Keep in sync;
+  # test_planning_order_equals_the_served_step_reversal pins this order.
+  planning_order:
+    - internal-defect.reproduce
+    - validate-and-merge.merge
+    - validate-and-merge.adversarial-review
+    - validate-and-merge.merge-conflict
+    - implement.review-prepare
+    - implement.verify-quality
+    - implement.verify-done
+    - implement.check-build
+    - implement.implement
+    - implement.protect-tests
+    - implement.related-tasks
+    - implement.worktree
+    - imported-ktlo.plan-tasks
+    - imported-ktlo.define-done
+    - imported-ktlo.classify-indirect
+    - imported-ktlo.assess-finding
+    - imported-refactoring.plan-tasks
+    - imported-refactoring.define-done
+    - imported-refactoring.classify-indirect
+    - enhancement.plan-tasks
+    - enhancement.define-done
+    - enhancement.classify
+    - enhancement.design
+    - enhancement.scope-check
+    - enhancement.understand-problem
+    - unreproducible.diagnostic-coverage
+    - internal-defect.plan-tasks
+    - internal-defect.define-done
+    - internal-defect.classify
+    - internal-defect.diagnostic-coverage
+    - internal-defect.bisect-blame
+    - internal-intake.dedupe
+    - internal-intake.separate-defects
   # A hosted, metered planner (1f/1h/1i/1j/2a) reaches many parallel requests; the runner may hold several
-  # planning and delivery steps in flight at once. The provider's own concurrency is the real ceiling: the
-  # OpenRouter aliases allow 8 each, the local classifier is single-slot and serialized by the runner.
+  # planning and delivery steps in flight at once. per_project and classifier are the only limits the
+  # controller reads (`concurrency_limits`); the rest are declared ceilings the full factory enforces (5).
+  # The classifier is no longer the operator's single-slot local model: it is a hosted, multi-slot route
+  # (gateway max_parallel_requests 8), so several classifications run at once and a deferral on one item no
+  # longer stalls the whole intake queue. Delivery parallelism is bounded by the two delivery aliases (8 each).
   concurrency:
-    per_project: 8
-    classifier: 1
-    per_queue: 8
+    per_project: 12
+    classifier: 4
+    per_queue: 12
     per_provider: { strata: 4, copilot: 1 }
-    per_resource: { git_host: 8 }
-  agent_pool: { min: 0, max: 9 }
+    per_resource: { git_host: 12 }
+  agent_pool: { min: 0, max: 16 }
   # Kinds in this block are dispatch kinds the runner owns. src/sofa/triggers.py
   # parses interval/schedule/condition/event/manual only; ready-work and
   # gate-resolved-or-expired stay out of its scope (see UNPARSED_PROFILE_KINDS)

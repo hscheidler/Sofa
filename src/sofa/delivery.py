@@ -34,6 +34,10 @@ DELIVERY_CONTRACTS = {
                      "already holds a case for the criterion, return protected and reference that case instead of "
                      "adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
     "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
+    "merge-conflict": "The runner integrated main into this branch and hit a conflict. Return outcome resolved or "
+                      "unresolvable, the resolution as edits, and reason. resolved means the resolution is correct "
+                      "and complete, so the merge goes to review; unresolvable means this merge cannot be settled "
+                      "here, so the runner rejects it, rebases and reschedules the easier task. " + EDIT,
     "verify-done": "Return integrity sensors-intact or sensors-touched and criteria: one "
                    "{id,verdict:pass|fail|unverifiable,evidence} per supplied criterion. The runner computes the "
                    "integrity verdict from the implement diff, so report sensors-intact unless an existing "
@@ -69,7 +73,9 @@ def freeze_delivery(settings, capacity, *, owner, local_models=()):
     from .runner import freeze
     bundles = {}
     for step in DELIVERY_CONTRACTS:
-        b = freeze(settings, capacity, process="validate-and-merge" if step == "adversarial-review" else "implement",
+        b = freeze(settings, capacity,
+                   process="validate-and-merge" if step in ("adversarial-review", "merge-conflict")
+                   else "implement",
                    step=step, gate_owner=text(owner, "decision owner"))
         local, = [r for r in b["routes"] if r["provider"] == "strata"]
         b["routes"] = [local] + [{**local, "model": text(m, "local model"), "version": m}
@@ -373,9 +379,27 @@ class Delivery:
         receipt = self.state / ("correction-" + digest([task["id"], n, step]) + ".json")
         receipt.write_text(encode(retained), encoding="utf8")
         d["history"].append(dict(step=step, head=d["head"], reason=reason, round=d["round"], evidence=str(receipt)))
+        # The ledger keeps the round as its label and applies the cap; CorrectionLimit is its declared past-cap
+        # signal. A ledger whose accounting cannot order the string label against the numeric cap raises
+        # TypeError, and that must not crash the delivery loop: the risk cap (verify_rounds_max) decides, and the
+        # round's history entry records that the ledger was bypassed, so a divergent accounting fault stays
+        # visible in durable state instead of looking like a healthy round.
+        exceeded, source = n > d["cap"], "delivery"
         try:
             self.ledger.correction(task["id"], str(n), d["cap"])
         except CorrectionLimit:
+            exceeded, source = True, "ledger"
+        except TypeError as exc:
+            # Not corrected to CorrectionLimit by the ledger: decide from the risk cap, but keep the failure
+            # (type and message) in durable state so a ledger accounting fault is visible instead of silent.
+            d["history"][-1]["ledger_error"] = type(exc).__name__ + ": " + str(exc)[:200]
+        else:
+            # The ledger accepted the round. It decided the cap only when it agrees this round is past it; a
+            # ledger that allowed a round delivery counts as past the cap did not veto, so the durable record
+            # names delivery as the decider instead of contradicting the ledger's own allowing record.
+            source = "ledger" if not exceeded else "delivery"
+        d["history"][-1]["cap_source"] = source
+        if exceeded:
             m.update(next_step="parked", park_reason=f"Correction limit {d['cap']}: {reason}")
             persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=["sofa:q-failed-work"])
             return

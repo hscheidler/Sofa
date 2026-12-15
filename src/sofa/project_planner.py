@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
+from typing import Any, NamedTuple
 from functools import partial
 from pathlib import Path
 from urllib.error import HTTPError
@@ -12,13 +13,30 @@ from .activity import activity, record
 from .gateway import NotDispatched, daily_budget_reason, daily_budget_reset, json_body, local_json
 from diwan import Ledger, Refused, encode
 from .opencode import run_turn
-from .profile import ROOT, digest, load_profile, resource
+from .profile import ROOT, digest, load_profile, profile_name, resource
 from .project import serving
 from .project_config import (classifier_deployments, classifier_headers, context_tokens, ledger_path, load_workflow,
                              local_file, local_models, model_inventory, project_models, read_json, state_dir,
                              validate_timing, write_json, write_jsonl)
 from .runner import answer_schema, bundle_for_step, dispatch, reserve_classes
 from .research import RESEARCH_STEPS, check_sandbox
+
+
+class Bindings(NamedTuple):
+    '''Named result of bindings(): approved profile, files, config stamp; positions kept for [:5] callers.'''
+
+    op: Any
+    profile: Any
+    files: Any
+    versions: Any
+    stamp: str
+    declared: str
+    project: Any
+
+
+def stamp_bytes(payload):
+    '''UTF-8 bytes the config stamp hashes; named so the digest input stays visible.'''
+    return payload.encode()
 
 
 def bindings(repo, cfg, template):
@@ -34,10 +52,8 @@ def bindings(repo, cfg, template):
         raise ValueError("classification pool differs from approved binding; rerun init --workflow chufu")
     if not ledger_path(repo).is_file():
         raise ValueError("missing project ledger; restore it before launch")
-    profile = template.get("profile") or template.get("planner")
-    if not isinstance(profile, str) or not profile:
-        raise ValueError("expected a named process profile")
-    p, versions = load_profile(name=profile)
+    declared = profile_name(template)
+    p, versions = load_profile(name=declared)
     overrides = cfg["skills"]
     if not isinstance(overrides, dict):
         raise ValueError("skills must map skill IDs to project-relative files")
@@ -59,11 +75,11 @@ def bindings(repo, cfg, template):
     if (set(template) - {"profile", "planner", "processes"} or not isinstance(template.get("processes"), list)
             or not template["processes"] or not all(isinstance(n, str) and n in processes for n in template["processes"])):
         raise ValueError("expected named processes from the selected profile")
-    return op, p, files, versions, digest(encode([template, op, versions]).encode())
+    return Bindings(op, p, files, versions, digest(stamp_bytes(encode([template, op, versions]))), declared, p["project"])
 
 
 def steps(repo, cfg, template):
-    op, p, files, versions, stamp = bindings(repo, cfg, template)
+    op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
     daily = project_models(repo, cfg["models"]).get("daily_requests", {})
     skills = {Path(key).parent.name: dict(skill=Path(key).parent.name, skill_source=str(path),
                                           skill_version=versions[key])
@@ -188,6 +204,23 @@ def ledger_status(repo):
     return paused, active, held[0] if held else None
 
 
+def structured_output_unsupported(exc):
+    """True when a gateway refusal names structured output, so the caller retries once without the parameter.
+
+    A provider that does not support `response_format` answers 400/422 with the offending field in its body.
+    The body is read here, so this must run before any classification that also reads it (the code checks only
+    the status, so reading is safe either way)."""
+    if getattr(exc, "code", None) not in (400, 422):
+        return False
+    try:
+        with exc:
+            detail = exc.read().decode("utf-8", "replace").lower()
+    except (OSError, AttributeError, ValueError):
+        return False
+    return any(token in detail for token in ("response_format", "json_schema", "structured output",
+                                             "structured_output", "json mode", "json_mode"))
+
+
 class StaticModel:
     def __init__(self, op, log=None, *, schema=None, research=False):
         self.op = op
@@ -254,26 +287,41 @@ class StaticModel:
         def received(status, raw):
             self.log("provider.response", request=request, status=status, body=json_body(raw))
         wait = self.op["timeout"] if timeout is None else min(timeout, self.op["timeout"])
+
+        def post(payload):
+            return local_json(url, {"X-Request-ID": request, **self.op.get("gateway_headers", {})}, payload, wait,
+                              on_response=received if self.log else None)
         try:
-            data, headers = local_json(url, {"X-Request-ID": request, **self.op.get("gateway_headers", {})}, body, wait,
-                                       on_response=received if self.log else None)
+            data, headers = post(body)
         except HTTPError as exc:
-            if exc.code == 429:
-                # A rate limit is a refusal before inference: a spent daily budget is remembered, any other
-                # (per-minute, upstream capacity) clears in seconds and the item retries after a short defer.
-                if reset := daily_budget_reset(exc):
-                    raise NotDispatched(daily_budget_reason(reset)) from exc
-                raise NotDispatched("gateway rate-limited the request (HTTP 429); no inference") from exc
-            if exc.code == 402:
-                # The provider is out of credit: trust it over the local ledger and re-read the budget.
-                raise NotDispatched("provider credit exhausted (HTTP 402); no inference") from exc
-            if self.op.get("deployment") and exc.code in (401, 403, 404):
-                raise NotDispatched(f"classification gateway refused request: HTTP {exc.code}") from exc
-            if exc.code >= 500 or exc.code == 408:
-                # A gateway/upstream 5xx or a request timeout is a refusal before a completion: no receipt, no
-                # charge. Defer the model so the item retries instead of consuming a corrective attempt.
-                raise NotDispatched(f"gateway upstream error: HTTP {exc.code}") from exc
-            raise
+            # A provider without structured-output support refuses `response_format`; retry once without the
+            # parameter so enabling json_mode cannot become a new failure on that route. The post-hoc normalizer
+            # still enforces the answer's shape, so nothing is lost by the fallback.
+            if "response_format" in body and structured_output_unsupported(exc):
+                body.pop("response_format", None)
+                data, headers = post(body)
+            else:
+                if exc.code == 429:
+                    # A rate limit is a refusal before inference: a spent daily budget is remembered, any other
+                    # (per-minute, upstream capacity) clears in seconds and the item retries after a short defer.
+                    if reset := daily_budget_reset(exc):
+                        raise NotDispatched(daily_budget_reason(reset)) from exc
+                    raise NotDispatched("gateway rate-limited the request (HTTP 429); no inference") from exc
+                if exc.code == 402:
+                    # The provider is out of credit: trust it over the local ledger and re-read the budget.
+                    raise NotDispatched("provider credit exhausted (HTTP 402); no inference") from exc
+                if exc.code in (401, 403, 404):
+                    # A refusal before any completion: the credentials were rejected, or the gateway could not
+                    # route the request at all (the model is not served, or no upstream endpoint satisfies the
+                    # route's price cap -- OpenRouter's "No endpoints found that satisfy the max price"). Nothing
+                    # was generated or spent, so the step defers rather than failing and leaving the request
+                    # pending, which pauses the whole pool and cascades into holds on every other in-flight step.
+                    raise NotDispatched(f"gateway refused the request before inference: HTTP {exc.code}") from exc
+                if exc.code >= 500 or exc.code == 408:
+                    # A gateway/upstream 5xx or a request timeout is a refusal before a completion: no receipt,
+                    # no charge. Defer the model so the item retries instead of consuming a corrective attempt.
+                    raise NotDispatched(f"gateway upstream error: HTTP {exc.code}") from exc
+                raise
         actual = data.get("model")
         if deployment := self.op.get("deployment"):
             if headers.get("x-litellm-model-id") != deployment:
@@ -368,7 +416,7 @@ def plan(repo, private, log, path):
         return implement_plan(repo, private, log, path, process, step)
     from .controller import ACTOR
     cfg, template, _ = load_workflow(repo)
-    op, p, files, versions, stamp = bindings(repo, cfg, template)
+    op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     process, step = os.environ["SOFA_STEP"].split(".")

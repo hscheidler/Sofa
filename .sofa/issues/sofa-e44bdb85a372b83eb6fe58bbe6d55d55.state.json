@@ -1,17 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-e44bdb85a372b83eb6fe58bbe6d55d55",
-  "rev": 26,
-  "status": "open",
+  "rev": 51,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-e44bdb85a372b83eb6fe58bbe6d55d55",
-    "sofa:q-failed-work"
+    "sofa:retry:validate-and-merge.merge:2"
   ],
-  "updated": "2026-12-13T07:11:51Z",
-  "closed": null,
+  "updated": "2026-12-13T10:33:35Z",
+  "closed": {
+    "at": "2026-12-13T10:33:35Z",
+    "reason": "Merged pull request #89: Attach base-revision bodies to review packets"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -63,14 +66,13 @@
         "src/sofa/delivery.py",
         "tests/sofa/test_delivery_sources.py"
       ],
-      "next_step": "parked",
+      "next_step": "closed-successful",
       "released_by": "534bb5a2f29140329ed14d677f8e7a8c",
       "approval_required": false,
       "impl": {
         "base": "4d6a834e47d31f66f2c4c109f52ffa64f61c9a80",
         "branch": "sofa/task-sofa-e44bdb85a372b83eb6fe58bbe6d55d55",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e44bdb85a372b83eb6fe58bbe6d55d55",
-        "head": "d6584d042c11f008cd5bbdd8ff2dec8a52fd401a",
+        "head": "a9d9a44eaddf4ffae6b56aba541d9a5cb88a6140",
         "candidate_ids": [
           "sofa-193cbe48382f64d86911f0d8830ddf6a",
           "sofa-27e640d214af4ce56597bee237e418a0",
@@ -121,8 +123,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 544,
-                "passed": 544
+                "total": 545,
+                "passed": 545
               },
               "failures": [],
               "passed": true
@@ -130,7 +132,7 @@
           ],
           "passed": true
         },
-        "protection_head": "f2a5be18375e650538519ac6ff983973d0b5a0ce",
+        "protection_head": "d6584d042c11f008cd5bbdd8ff2dec8a52fd401a",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -267,32 +269,400 @@
           {
             "criterion": "C5",
             "path": "tests/sofa/test_delivery_sources.py",
-            "case": "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable",
-            "wrong_change": "files_at walks the revision non-recursively (ls-tree without -r, src/sofa/delivery.py:79): nested paths like src/sofa/x.py never resolve, so every diff-touched src body drops out of the packet's base_sources while head looks fine on flat layouts.",
+            "case": "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_body_is_read_from_the_pinned_base_commit",
+            "wrong_change": "files_at walks the revision non-recursively: ls-tree drops -r, nested diff-touched src paths (src/sofa/x.py) never resolve, and every nested src body drops out of the packet's base_sources while a flat layout still looks correct.",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "git(tree, \"ls-tree\", \"-rz\", revision)",
               "new": "git(tree, \"ls-tree\", \"-z\", revision)"
             },
-            "evidence": "Existing case referenced, no duplicate added (criterion already carries a registered case at head f2a5be18). Prior proof failed: mutation -rz->-r stayed green because the guard fixture holds one file, so the single newline-form entry still parses identically after \\0-split. New mutation drops -r recursion instead: fixture path src/sofa/x.py is nested; ls-tree -z returns only the 'src' tree entry; files_at lacks the key; assertIn(TOUCHED, files_at(repo, head)) in the guard fails. Mutation old string occurs exactly once in src/sofa/delivery.py (files_at, delivery.py:79-80). Proof method: literal production mutation in a scratch worktree at head, run project checks, guard_probe must report counts {total: 1, failed: 1}; mutation then reverted."
+            "evidence": "Existing registered case referenced, no edit added (criterion C5 already carried at head d6584d0; contract forbids duplicate). Discriminator: case asserts assertIn('src/sofa/x.py', files_at(repo, head)) on a nested path (tests/sofa/test_delivery_sources.py:49) plus base-revision body via source_bodies (:51-52). Under mutation files_at runs ls-tree without -r (src/sofa/delivery.py:79); fixture top level holds only the 'src' tree entry, files_at lacks the nested key, assertIn fails as an assertion failure (not an error), guard_probe reports {total: 1, failed: 1}. Old string occurs exactly once in src/sofa/delivery.py (files_at, delivery.py:79-80). Previous proof failed because it named test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable, a method absent from the committed file at head, so the suite failure was not attributed to the guard's own case. Proof method: scratch worktree at head, literal mutation applied, full check set run, mutation reverted, tree unchanged."
           }
         ],
-        "implement_head": "d6584d042c11f008cd5bbdd8ff2dec8a52fd401a",
+        "implement_head": "a9d9a44eaddf4ffae6b56aba541d9a5cb88a6140",
         "guard_proofs": [
           {
             "criterion": "C5",
-            "case": "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable",
+            "case": "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_body_is_read_from_the_pinned_base_commit",
             "path": "src/sofa/delivery.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
         ],
         "corrections": 3,
-        "last_correction": "guard proof failed: C5 (tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable, src/sofa/delivery.py): the suite failed, but not on the guard's own case"
+        "last_correction": "guard proof failed: C5 (tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable, src/sofa/delivery.py): the suite failed, but not on the guard's own case",
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C5",
+              "verdict": "pass",
+              "evidence": "Runner-executed at head a9d9a44: lint exit 0, no diagnostics; mypy exit 0, no diagnostics; 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' exit 0, counts {passed:545,total:545}, unfiltered. New module tests/sofa/test_delivery_sources.py runs in suite: four DeliverySourceGuard cases incl. nested-path case test_base_body_is_read_from_the_pinned_base_commit. Diff adds source_bodies (src/sofa/delivery.py:91-112): files_at + 'git cat-file blob' at pinned revision, 200_000-char limit, skip rules for absent path, non-text mode, over-limit body; packet wiring delivery.py:504-506 sets context['base_sources'] = source_bodies(tree, d['base'], touched_src) for every diff-named src/ path; context['sources'] untouched (delivery.py:502-503), head bodies keep current content. Rework requirement met: guard proof 'pass' \u2014 mutation ls-tree '-rz'->'-z' at src/sofa/delivery.py:79 applied in scratch worktree, guard's own case failed, guard_probe {total:1, failed:1}; case exercises nested src/sofa/x.py through files_at plus base-revision body via source_bodies (tests/sofa/test_delivery_sources.py:49,51-52). Proof names the committed case, unlike prior weak proof."
+            }
+          ],
+          "scope": "in-scope. Changed files exactly the two touchpoints: src/sofa/delivery.py, tests/sofa/test_delivery_sources.py. No file outside touchpoints. Diff size: ~23 prod lines, 77-line new test file.",
+          "reproduction": "Defect this round: weak guard (operator rework instruction 2026-12-13). Before: prior proof named test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable; method absent from committed file at head; suite failure not attributed to guard's own case. After: proof 'pass'; committed case test_base_body_is_read_from_the_pinned_base_commit failed under declared mutation; probe {total:1, failed:1}; mutation reverted, tree unchanged.",
+          "diagnostics": "After, head a9d9a44, runner-executed: ruff exit 0 no diagnostics; mypy exit 0 no diagnostics; unittest exit 0, 545/545. Before: baseline null, no pre-change check supplied; before/after diagnostic comparison not possible. Head run clean; no diagnostic visible. Mutation-probe scenario executed by runner; no other reproduction scenario named by criterion.",
+          "promises": "Sources shape kept: delivery.py:502-503 unchanged in diff. Public API additive only: SOURCE_CHAR_LIMIT and source_bodies new (delivery.py:91-112); files_at, Delivery methods, imports unchanged. Bodies pinned-revision, never worktree read: cat-file blob at revision blob id (delivery.py:109). Over-limit bodies skipped untruncated (delivery.py:110-111). No dependency or layer boundary added.",
+          "gaps": [
+            "baseline null: no pre-change diagnostics to compare; new-diagnostic rule judged on clean head run only.",
+            "Supplied test_inventory lists loader-failure placeholders (e.g. unittest.loader._FailedTest.tests.sofa.test_delivery_sources, plus many core modules) contradicting executed green suite 545/545 and guard probe total:1; inventory provenance not resolvable from inputs; verdict taken from executed suite plus probe, not the list.",
+            "guard_probe raw log not supplied beyond recorded counts and detail.",
+            "Read scope limited: src/sofa/delivery.py and new test file; other sofa modules unread."
+          ],
+          "retrospective": {
+            "fit": "Right-sized. One criterion, small diff, single pass.",
+            "missing": "Pre-change baseline check absent (baseline null). Inventory list inconsistent with suite result.",
+            "wanted": "Baseline diagnostics block attached. Inventory captured from same executed run as suite result.",
+            "cost": "Effort went to diff reading and reconciling inventory anomaly.",
+            "friction": "Supplied inventory contradicts executed 545/545; manual reconciliation needed.",
+            "cheaper": "unsure",
+            "notes": "Prior round proof failed: named case absent from committed file. Current proof names committed case; sensor now discriminates."
+          },
+          "handover": {
+            "done": "C5 scored pass with executed evidence. Integrity sensors-intact. Rework instruction met: proof 'pass', discriminating case confirmed. Task sofa-e44bdb85a372b83eb6fe58bbe6d55d55, head a9d9a44eaddf4ffae6b56aba541d9a5cb88a6140.",
+            "remains": "verify-done complete. Remaining pipeline: verify-quality, review-prepare, adversarial-review.",
+            "next": "Runner advances task to verify-quality; verification receipt stored in delivery.verification at head a9d9a44eaddf4ffae6b56aba541d9a5cb88a6140.",
+            "decided": "C5 pass on executed evidence: suite 545/545 green plus guard probe {total:1, failed:1}. Rejected unverifiable: check was executed; inventory list anomaly judged not decisive.",
+            "invariants": "Protected sensor tests/sofa/test_delivery_sources.py, case test_base_body_is_read_from_the_pinned_base_commit. Mutation target src/sofa/delivery.py:79 stays as declared. context['sources'] shape unchanged (delivery.py:502-503).",
+            "verified": "Read diff base 4d6a834e47d31f66f2c4c109f52ffa64f61c9a80..a9d9a44; read src/sofa/delivery.py and tests/sofa/test_delivery_sources.py. Runner checks green: lint exit 0, mypy exit 0, unittest 545/545. Guard proof 'pass': mutation applied in scratch worktree, guard's own case failed, reverted, tree unchanged.",
+            "assumed": "No baseline supplied; assumed head-run cleanliness acceptable without before/after diagnostic diff. Supplied test_inventory provenance unknown."
+          }
+        },
+        "prediction": {
+          "probability": 0.9,
+          "probability_basis": "P(gate passes round 2): static trace shows discriminating guard case fails under declared drop -r mutation; no open findings; one minor follow-up only. Not executed \u2014 deduction from supplied diff.",
+          "checklist": {
+            "review-behavior": "Packet gains base_sources key. delivery.py:504-505 names diff-touched src paths via git diff --name-only --no-renames. delivery.py:506 fetches bodies at pinned base. delivery.py:102-111 resolves via files_at + cat-file blob \u2014 git objects only, no worktree read. Existing sources untouched (delivery.py:502-503) \u2014 shape kept. Deleted src paths get base body (still exist at base). Added src paths skipped \u2014 no base body exists, missing key visible. Over-limit skipped whole, never truncated (delivery.py:109-110). Matches C5 expected text.",
+            "review-test-evidence": "New guard tests/sofa/test_delivery_sources.py, four cases. Discriminating case :62-73: nested src/sofa/x.py resolved through files_at, base+head membership (:70-71) and bodies (:72-73). Declared mutation (drop -r, delivery.py:77-84) \u2192 files_at lists only top level \u2192 :70 fails; guard's own case fails, no other file needed. Bonus: base-side worktree is dirty (holds head text), so :72 also fails any worktree-reading implementation. Skip rule pinned :54-60; stale-blob check pinned :44-52 (different shas :50). Wiring pinned by source assertion :75-77. Not executed this step \u2014 static trace.",
+            "review-readability": "Named constant SOURCE_CHAR_LIMIT delivery.py:91. Docstring states skip-never-truncate rationale delivery.py:95-101. sorted(set(paths)) dedups deterministically delivery.py:104. Test names self-describing; mutation rationale commented :67-69. sources line unchanged. No findings.",
+            "review-error-handling": "Absent path / non-blob mode skipped delivery.py:105-107. Over-limit skipped delivery.py:109-110. git failure raises via check_output \u2014 fail-loud, same as packet diff call delivery.py:501. Finding F1: strict .decode() delivery.py:108 crashes packet build on non-UTF-8 base blob under src/. Minor, follow-up."
+          },
+          "findings": [
+            {
+              "id": "F0",
+              "signature": "c5-guard-nondiscriminating-files-at-ls-tree-minus-r",
+              "location": "tests/sofa/test_delivery_sources.py (C5 guard); declared mutation: drop -r from ls-tree in files_at, src/sofa/delivery.py:77-84",
+              "attribution": "review-test-evidence (previous round)",
+              "scenario": "runner applies declared mutation; only flat paths resolve; nested diff-touched src path unresolved; previous guard did not fail, proof recorded weak",
+              "expected": "guard's own case fails under its declared mutation; proof records pass",
+              "observed": "previous round: no nested-path case through files_at; mutation undetected",
+              "evidence": "operator rework instruction 2026-12-13; head now has tests/sofa/test_delivery_sources.py:62-73",
+              "impact": "indirect",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "already in head: case :62-73 resolves nested src/sofa/x.py through files_at at base and head; under mutation files_at lists only top level, :70 fails first. Original location quoted: C5 guard, tests/sofa/test_delivery_sources.py"
+            },
+            {
+              "id": "F1",
+              "signature": "source-bodies-strict-utf8-decode-crash-on-non-utf8-base-blob",
+              "location": "src/sofa/delivery.py:108",
+              "attribution": "review-error-handling",
+              "scenario": "diff touches path under src/ whose base blob is non-UTF-8 (binary content, blob mode 100644); check_output(...).decode() raises UnicodeDecodeError; packet build aborts; review run fails for that change",
+              "expected": "per docstring delivery.py:99-101, non-text skipped, never crash; scope asked same skip rules as sources()",
+              "observed": "strict decode, no binary detection, no errors policy; likely mirrors existing sources() producer (git() policy unverified) \u2014 pre-existing class, new producer",
+              "evidence": "src/sofa/delivery.py:108; touched-src filter :504-505; guard has no non-UTF-8 case. Boundary: rare + localized + fail-loud surface \u2192 minor; crash is not wrong-results",
+              "impact": "blocked",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "decode with errors policy or skip non-UTF-8 bodies per skip rules; reuse sources() body fetch for parity; add non-UTF-8 blob case to test_delivery_sources.py"
+            }
+          ],
+          "round": {
+            "number": 2,
+            "label": "post-rework review (operator rework instruction 2026-12-13)",
+            "converged": true,
+            "previous_open_signatures": "c5-guard-nondiscriminating-files-at-ls-tree-minus-r \u2192 addressed (nested-path case tests/sofa/test_delivery_sources.py:62-73)",
+            "new_signatures": "source-bodies-strict-utf8-decode-crash-on-non-utf8-base-blob",
+            "divergence_note": "F1 named explicitly per \u00a77: genuinely new, not restatement; filed follow-up, not rework; open set empty \u2192 round closes; single new signature, not repeated divergence; escalation not warranted."
+          },
+          "checks": "None executed \u2014 no repository/tree or runner in this step. Static review of supplied diff, criterion C5, rework instruction. Mutation discrimination by trace: without ls-tree -r, files_at lists top level only, nested src/sofa/x.py unresolved, guard case :70 fails.",
+          "missing_evidence": "sources() skip rules and git() decode policy unseen \u2014 parity of delivery.py:108 unverified. Guard not executed under mutation. Pre-existing tests' sensitivity to drop -r unsurveyed. Consumer of context[base_sources] unseen.",
+          "unreviewed": "Rest of delivery.py beyond supplied hunks; other test files; runner proof mechanics; model/prompt consumers of base_sources key.",
+          "retrospective": {
+            "fit": "Right-sized. Two files. One pass. No rework needed.",
+            "missing": "No repo/tree access \u2014 could not run guard or mutation proof. files_at and sources() bodies absent; parity claims unverifiable.",
+            "wanted": "Full delivery.py snapshot plus checkout. Then pytest and mutation proof run directly.",
+            "cost": "Effort: hunk line-number derivation, mutation tracing. No failed commands. No retries.",
+            "friction": "Criterion cites stale coordinates delivery.py:474-475,508-509; actual new lines 504-506. One re-derivation.",
+            "cheaper": "unsure",
+            "notes": "Guard stronger than apparent: base-side worktree dirty (holds head text), so :72 also discriminates worktree-read regressions. Keep if F1 fix lands."
+          },
+          "handover": {
+            "done": "Reviewed base 4d6a834 \u2192 head a9d9a44, task sofa-e44bdb85a372b83eb6fe58bbe6d55d55 'Attach base-revision bodies to review packets'. src/sofa/delivery.py:91-111 source_bodies added; :504-506 base_sources wiring; sources unchanged :502-503. New guard tests/sofa/test_delivery_sources.py, 4 cases. C5 met. Rework met: nested-path case :62-73 discriminates declared drop -r mutation.",
+            "remains": "1) File F1 follow-up item: strict-decode crash, delivery.py:108. 2) Execute guard under declared mutation when tree available; confirm :62-73 fails, proof records pass. 3) Survey pre-existing tests for mutation sensitivity (attribution check).",
+            "next": "Open tests/sofa/test_delivery_sources.py:62-73; run: pytest tests/sofa/test_delivery_sources.py; then apply mutation (drop -r in files_at, src/sofa/delivery.py:77-84) and rerun.",
+            "decided": "Round 2, post-rework. Previous open signature c5-guard-nondiscriminating-files-at-ls-tree-minus-r \u2192 addressed. New signature F1 \u2192 follow-up, not rework; open set empty \u2192 convergent. Rejected alternative: reject over F1 \u2014 rare input, assigned scope was parity with sources(), fail-loud matches codebase style; blocking over-rejects. Probability 0.9 = P(gate passes). Skill \u00a76 outcome: accept, no open findings; prediction only per step instruction \u2014 no LGTM issued.",
+            "invariants": "sources shape/content unchanged delivery.py:502-503. Bodies from files_at + cat-file blob only \u2014 never worktree read. 200_000 bound skips whole body, never truncates delivery.py:91,109-110. Guard case :62-73 must keep failing under drop -r mutation.",
+            "verified": "Nothing executed. No tree in this step. Static trace of supplied diff only; line numbers derived from hunks.",
+            "assumed": "files_at(tree,rev) returns (mode, blob-sha) per path, uses ls-tree -r (delivery.py:77-84 per task text). git() helper decodes strictly, like check_output().decode(). sources() uses same 200_000 bound/skip rules \u2014 task text, not seen. Empty base_sources dict acceptable to prompt builder."
+          }
+        },
+        "review": {
+          "base": "4d6a834e47d31f66f2c4c109f52ffa64f61c9a80",
+          "head": "a9d9a44eaddf4ffae6b56aba541d9a5cb88a6140",
+          "stat": "src/sofa/delivery.py                | 26 +++++++++++++\n tests/sofa/test_delivery_sources.py | 77 +++++++++++++++++++++++++++++++++++++\n 2 files changed, 103 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 545,
+                  "passed": 545
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C5",
+                "verdict": "pass",
+                "evidence": "Runner-executed at head a9d9a44: lint exit 0, no diagnostics; mypy exit 0, no diagnostics; 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' exit 0, counts {passed:545,total:545}, unfiltered. New module tests/sofa/test_delivery_sources.py runs in suite: four DeliverySourceGuard cases incl. nested-path case test_base_body_is_read_from_the_pinned_base_commit. Diff adds source_bodies (src/sofa/delivery.py:91-112): files_at + 'git cat-file blob' at pinned revision, 200_000-char limit, skip rules for absent path, non-text mode, over-limit body; packet wiring delivery.py:504-506 sets context['base_sources'] = source_bodies(tree, d['base'], touched_src) for every diff-named src/ path; context['sources'] untouched (delivery.py:502-503), head bodies keep current content. Rework requirement met: guard proof 'pass' \u2014 mutation ls-tree '-rz'->'-z' at src/sofa/delivery.py:79 applied in scratch worktree, guard's own case failed, guard_probe {total:1, failed:1}; case exercises nested src/sofa/x.py through files_at plus base-revision body via source_bodies (tests/sofa/test_delivery_sources.py:49,51-52). Proof names the committed case, unlike prior weak proof."
+              }
+            ],
+            "scope": "in-scope. Changed files exactly the two touchpoints: src/sofa/delivery.py, tests/sofa/test_delivery_sources.py. No file outside touchpoints. Diff size: ~23 prod lines, 77-line new test file.",
+            "reproduction": "Defect this round: weak guard (operator rework instruction 2026-12-13). Before: prior proof named test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable; method absent from committed file at head; suite failure not attributed to guard's own case. After: proof 'pass'; committed case test_base_body_is_read_from_the_pinned_base_commit failed under declared mutation; probe {total:1, failed:1}; mutation reverted, tree unchanged.",
+            "diagnostics": "After, head a9d9a44, runner-executed: ruff exit 0 no diagnostics; mypy exit 0 no diagnostics; unittest exit 0, 545/545. Before: baseline null, no pre-change check supplied; before/after diagnostic comparison not possible. Head run clean; no diagnostic visible. Mutation-probe scenario executed by runner; no other reproduction scenario named by criterion.",
+            "promises": "Sources shape kept: delivery.py:502-503 unchanged in diff. Public API additive only: SOURCE_CHAR_LIMIT and source_bodies new (delivery.py:91-112); files_at, Delivery methods, imports unchanged. Bodies pinned-revision, never worktree read: cat-file blob at revision blob id (delivery.py:109). Over-limit bodies skipped untruncated (delivery.py:110-111). No dependency or layer boundary added.",
+            "gaps": [
+              "baseline null: no pre-change diagnostics to compare; new-diagnostic rule judged on clean head run only.",
+              "Supplied test_inventory lists loader-failure placeholders (e.g. unittest.loader._FailedTest.tests.sofa.test_delivery_sources, plus many core modules) contradicting executed green suite 545/545 and guard probe total:1; inventory provenance not resolvable from inputs; verdict taken from executed suite plus probe, not the list.",
+              "guard_probe raw log not supplied beyond recorded counts and detail.",
+              "Read scope limited: src/sofa/delivery.py and new test file; other sofa modules unread."
+            ],
+            "retrospective": {
+              "fit": "Right-sized. One criterion, small diff, single pass.",
+              "missing": "Pre-change baseline check absent (baseline null). Inventory list inconsistent with suite result.",
+              "wanted": "Baseline diagnostics block attached. Inventory captured from same executed run as suite result.",
+              "cost": "Effort went to diff reading and reconciling inventory anomaly.",
+              "friction": "Supplied inventory contradicts executed 545/545; manual reconciliation needed.",
+              "cheaper": "unsure",
+              "notes": "Prior round proof failed: named case absent from committed file. Current proof names committed case; sensor now discriminates."
+            },
+            "handover": {
+              "done": "C5 scored pass with executed evidence. Integrity sensors-intact. Rework instruction met: proof 'pass', discriminating case confirmed. Task sofa-e44bdb85a372b83eb6fe58bbe6d55d55, head a9d9a44eaddf4ffae6b56aba541d9a5cb88a6140.",
+              "remains": "verify-done complete. Remaining pipeline: verify-quality, review-prepare, adversarial-review.",
+              "next": "Runner advances task to verify-quality; verification receipt stored in delivery.verification at head a9d9a44eaddf4ffae6b56aba541d9a5cb88a6140.",
+              "decided": "C5 pass on executed evidence: suite 545/545 green plus guard probe {total:1, failed:1}. Rejected unverifiable: check was executed; inventory list anomaly judged not decisive.",
+              "invariants": "Protected sensor tests/sofa/test_delivery_sources.py, case test_base_body_is_read_from_the_pinned_base_commit. Mutation target src/sofa/delivery.py:79 stays as declared. context['sources'] shape unchanged (delivery.py:502-503).",
+              "verified": "Read diff base 4d6a834e47d31f66f2c4c109f52ffa64f61c9a80..a9d9a44; read src/sofa/delivery.py and tests/sofa/test_delivery_sources.py. Runner checks green: lint exit 0, mypy exit 0, unittest 545/545. Guard proof 'pass': mutation applied in scratch worktree, guard's own case failed, reverted, tree unchanged.",
+              "assumed": "No baseline supplied; assumed head-run cleanliness acceptable without before/after diagnostic diff. Supplied test_inventory provenance unknown."
+            }
+          },
+          "prediction": {
+            "probability": 0.9,
+            "probability_basis": "P(gate passes round 2): static trace shows discriminating guard case fails under declared drop -r mutation; no open findings; one minor follow-up only. Not executed \u2014 deduction from supplied diff.",
+            "checklist": {
+              "review-behavior": "Packet gains base_sources key. delivery.py:504-505 names diff-touched src paths via git diff --name-only --no-renames. delivery.py:506 fetches bodies at pinned base. delivery.py:102-111 resolves via files_at + cat-file blob \u2014 git objects only, no worktree read. Existing sources untouched (delivery.py:502-503) \u2014 shape kept. Deleted src paths get base body (still exist at base). Added src paths skipped \u2014 no base body exists, missing key visible. Over-limit skipped whole, never truncated (delivery.py:109-110). Matches C5 expected text.",
+              "review-test-evidence": "New guard tests/sofa/test_delivery_sources.py, four cases. Discriminating case :62-73: nested src/sofa/x.py resolved through files_at, base+head membership (:70-71) and bodies (:72-73). Declared mutation (drop -r, delivery.py:77-84) \u2192 files_at lists only top level \u2192 :70 fails; guard's own case fails, no other file needed. Bonus: base-side worktree is dirty (holds head text), so :72 also fails any worktree-reading implementation. Skip rule pinned :54-60; stale-blob check pinned :44-52 (different shas :50). Wiring pinned by source assertion :75-77. Not executed this step \u2014 static trace.",
+              "review-readability": "Named constant SOURCE_CHAR_LIMIT delivery.py:91. Docstring states skip-never-truncate rationale delivery.py:95-101. sorted(set(paths)) dedups deterministically delivery.py:104. Test names self-describing; mutation rationale commented :67-69. sources line unchanged. No findings.",
+              "review-error-handling": "Absent path / non-blob mode skipped delivery.py:105-107. Over-limit skipped delivery.py:109-110. git failure raises via check_output \u2014 fail-loud, same as packet diff call delivery.py:501. Finding F1: strict .decode() delivery.py:108 crashes packet build on non-UTF-8 base blob under src/. Minor, follow-up."
+            },
+            "findings": [
+              {
+                "id": "F0",
+                "signature": "c5-guard-nondiscriminating-files-at-ls-tree-minus-r",
+                "location": "tests/sofa/test_delivery_sources.py (C5 guard); declared mutation: drop -r from ls-tree in files_at, src/sofa/delivery.py:77-84",
+                "attribution": "review-test-evidence (previous round)",
+                "scenario": "runner applies declared mutation; only flat paths resolve; nested diff-touched src path unresolved; previous guard did not fail, proof recorded weak",
+                "expected": "guard's own case fails under its declared mutation; proof records pass",
+                "observed": "previous round: no nested-path case through files_at; mutation undetected",
+                "evidence": "operator rework instruction 2026-12-13; head now has tests/sofa/test_delivery_sources.py:62-73",
+                "impact": "indirect",
+                "likelihood": "unknown",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "unknown",
+                "disposition": "assessed",
+                "status": "addressed",
+                "owner": "implementer",
+                "fix": "already in head: case :62-73 resolves nested src/sofa/x.py through files_at at base and head; under mutation files_at lists only top level, :70 fails first. Original location quoted: C5 guard, tests/sofa/test_delivery_sources.py"
+              },
+              {
+                "id": "F1",
+                "signature": "source-bodies-strict-utf8-decode-crash-on-non-utf8-base-blob",
+                "location": "src/sofa/delivery.py:108",
+                "attribution": "review-error-handling",
+                "scenario": "diff touches path under src/ whose base blob is non-UTF-8 (binary content, blob mode 100644); check_output(...).decode() raises UnicodeDecodeError; packet build aborts; review run fails for that change",
+                "expected": "per docstring delivery.py:99-101, non-text skipped, never crash; scope asked same skip rules as sources()",
+                "observed": "strict decode, no binary detection, no errors policy; likely mirrors existing sources() producer (git() policy unverified) \u2014 pre-existing class, new producer",
+                "evidence": "src/sofa/delivery.py:108; touched-src filter :504-505; guard has no non-UTF-8 case. Boundary: rare + localized + fail-loud surface \u2192 minor; crash is not wrong-results",
+                "impact": "blocked",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "follow-up",
+                "owner": "unassigned",
+                "fix": "decode with errors policy or skip non-UTF-8 bodies per skip rules; reuse sources() body fetch for parity; add non-UTF-8 blob case to test_delivery_sources.py"
+              }
+            ],
+            "round": {
+              "number": 2,
+              "label": "post-rework review (operator rework instruction 2026-12-13)",
+              "converged": true,
+              "previous_open_signatures": "c5-guard-nondiscriminating-files-at-ls-tree-minus-r \u2192 addressed (nested-path case tests/sofa/test_delivery_sources.py:62-73)",
+              "new_signatures": "source-bodies-strict-utf8-decode-crash-on-non-utf8-base-blob",
+              "divergence_note": "F1 named explicitly per \u00a77: genuinely new, not restatement; filed follow-up, not rework; open set empty \u2192 round closes; single new signature, not repeated divergence; escalation not warranted."
+            },
+            "checks": "None executed \u2014 no repository/tree or runner in this step. Static review of supplied diff, criterion C5, rework instruction. Mutation discrimination by trace: without ls-tree -r, files_at lists top level only, nested src/sofa/x.py unresolved, guard case :70 fails.",
+            "missing_evidence": "sources() skip rules and git() decode policy unseen \u2014 parity of delivery.py:108 unverified. Guard not executed under mutation. Pre-existing tests' sensitivity to drop -r unsurveyed. Consumer of context[base_sources] unseen.",
+            "unreviewed": "Rest of delivery.py beyond supplied hunks; other test files; runner proof mechanics; model/prompt consumers of base_sources key.",
+            "retrospective": {
+              "fit": "Right-sized. Two files. One pass. No rework needed.",
+              "missing": "No repo/tree access \u2014 could not run guard or mutation proof. files_at and sources() bodies absent; parity claims unverifiable.",
+              "wanted": "Full delivery.py snapshot plus checkout. Then pytest and mutation proof run directly.",
+              "cost": "Effort: hunk line-number derivation, mutation tracing. No failed commands. No retries.",
+              "friction": "Criterion cites stale coordinates delivery.py:474-475,508-509; actual new lines 504-506. One re-derivation.",
+              "cheaper": "unsure",
+              "notes": "Guard stronger than apparent: base-side worktree dirty (holds head text), so :72 also discriminates worktree-read regressions. Keep if F1 fix lands."
+            },
+            "handover": {
+              "done": "Reviewed base 4d6a834 \u2192 head a9d9a44, task sofa-e44bdb85a372b83eb6fe58bbe6d55d55 'Attach base-revision bodies to review packets'. src/sofa/delivery.py:91-111 source_bodies added; :504-506 base_sources wiring; sources unchanged :502-503. New guard tests/sofa/test_delivery_sources.py, 4 cases. C5 met. Rework met: nested-path case :62-73 discriminates declared drop -r mutation.",
+              "remains": "1) File F1 follow-up item: strict-decode crash, delivery.py:108. 2) Execute guard under declared mutation when tree available; confirm :62-73 fails, proof records pass. 3) Survey pre-existing tests for mutation sensitivity (attribution check).",
+              "next": "Open tests/sofa/test_delivery_sources.py:62-73; run: pytest tests/sofa/test_delivery_sources.py; then apply mutation (drop -r in files_at, src/sofa/delivery.py:77-84) and rerun.",
+              "decided": "Round 2, post-rework. Previous open signature c5-guard-nondiscriminating-files-at-ls-tree-minus-r \u2192 addressed. New signature F1 \u2192 follow-up, not rework; open set empty \u2192 convergent. Rejected alternative: reject over F1 \u2014 rare input, assigned scope was parity with sources(), fail-loud matches codebase style; blocking over-rejects. Probability 0.9 = P(gate passes). Skill \u00a76 outcome: accept, no open findings; prediction only per step instruction \u2014 no LGTM issued.",
+              "invariants": "sources shape/content unchanged delivery.py:502-503. Bodies from files_at + cat-file blob only \u2014 never worktree read. 200_000 bound skips whole body, never truncates delivery.py:91,109-110. Guard case :62-73 must keep failing under drop -r mutation.",
+              "verified": "Nothing executed. No tree in this step. Static trace of supplied diff only; line numbers derived from hunks.",
+              "assumed": "files_at(tree,rev) returns (mode, blob-sha) per path, uses ls-tree -r (delivery.py:77-84 per task text). git() helper decodes strictly, like check_output().decode(). sources() uses same 200_000 bound/skip rules \u2014 task text, not seen. Empty base_sources dict acceptable to prompt builder."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/delivery.py:474-475, :508-509",
+              "check": "new test tests/sofa/test_delivery_sources.py: review context for a diff touching src/sofa/x.py has source at head and the base-revision text retrievable, without opening the tree",
+              "expected": "review packet carries base body for each diff-touched src file",
+              "id": "C5",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-e44bdb85a372b83eb6fe58bbe6d55d55",
+          "head": "a9d9a44eaddf4ffae6b56aba541d9a5cb88a6140",
+          "base": "4d6a834e47d31f66f2c4c109f52ffa64f61c9a80",
+          "opened": true,
+          "number": 89,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/89"
+        },
+        "adversarial_review": {
+          "head": "a9d9a44eaddf4ffae6b56aba541d9a5cb88a6140",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "3c4ff52afcde643024eccf231044ce1ad7a46b5b3f829e1d8f637c0400418169": {
+              "attribution": "introduced",
+              "location": "src/sofa/delivery.py:504-505 (touched_src enumeration in Delivery._advance)",
+              "scenario": "A diff names a diff-touched src/ file whose path contains a non-ASCII or control character (or an embedded newline); _advance builds the packet.",
+              "expected": "Per the task ('base-revision bodies for every path the diff names under src/'), base_sources carries that file's base body under the same unquoted key space files_at parses with -z.",
+              "observed": "touched_src is built from 'git diff --name-only --no-renames' with no -z and no core.quotePath=false, so such paths arrive quoted/escaped, fail the startswith('src/') filter or the files_at key match, and are silently dropped from base_sources.",
+              "evidence": "src/sofa/delivery.py:504-505 in the head diff; git core.quotePath defaults to true, quoting non-ASCII paths in diff --name-only output; files_at parses ls-tree -rz with -z so its keys are unquoted (delivery.py:77-84, guard notes). No repo instance identified; mechanism confirmed from the code and documented git behavior.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned \u2014 file as its own work item from task sofa-e44bdb85a372b83eb6fe58bbe6d55d55",
+              "fix": "Enumerate with 'git diff --name-only -z --no-renames' and split on NUL (or add -c core.quotePath=false) so touched_src keys share the unquoted key space files_at already parses.",
+              "signature": "3c4ff52afcde643024eccf231044ce1ad7a46b5b3f829e1d8f637c0400418169"
+            },
+            "bb16a5ba3b94b2a4753b9da7e352622167bdbca5b07a6b4f02c5355f59b1c5cc": {
+              "attribution": "introduced",
+              "location": "src/sofa/delivery.py:109 (strict .decode() in source_bodies)",
+              "scenario": "A diff names a binary or non-UTF-8 file under src/ that is not in scope (so sources() never reads it); _advance builds the review packet.",
+              "expected": "Per the module's stated skip philosophy ('a missing key is visible to the reader, a clipped body is not'), an unreadable body is skipped and visible as a missing key, or surfaced as a diagnostic \u2014 packet build completes.",
+              "observed": "subprocess.check_output(...).decode() is strict UTF-8; an undecodable blob raises UnicodeDecodeError inside _advance, failing packet build for the whole delivery step.",
+              "evidence": "src/sofa/delivery.py:109 in the head diff; base_sources covers every diff-named src/ path (delivery.py:504-506), a broader set than sources()'s scope \u222a guard paths (delivery.py:502-503), so inputs previously left unread now reach a strict decode. No reproduction run; no binary src/ file known in the repo.",
+              "impact": "blocked",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned \u2014 file as its own work item from task sofa-e44bdb85a372b83eb6fe58bbe6d55d55",
+              "fix": "Decode with errors='replace' or wrap the blob read to skip undecodable bodies (try body.decode() except UnicodeDecodeError: continue), matching the documented skip rules so the missing key stays visible without crashing packet build.",
+              "signature": "bb16a5ba3b94b2a4753b9da7e352622167bdbca5b07a6b4f02c5355f59b1c5cc"
+            }
+          },
+          "open": {},
+          "out_of_scope": {
+            "2fcce627f8076281840d091b2f8f45f42453f5968d29164d95c2190daf395142": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/delivery.py:109 (source_bodies strict .decode()); the same strict-decode pattern already exists pre-change at src/sofa/delivery.py:502-503 (sources)",
+              "scenario": "A diff-touched src/ path whose pinned-revision blob is not valid UTF-8 (e.g. a latin-1 legacy asset under src/) enters the packet build; source_bodies fetches the blob and decodes it strictly.",
+              "expected": "Per source_bodies' stated skip-rule design (absent path, non-text mode, over-limit body are all skipped so the packet still builds), an undecodable body should be skipped, not crash the build.",
+              "observed": "subprocess.check_output(...).decode() raises UnicodeDecodeError, aborting Delivery._advance and the whole review packet; the review of that change cannot proceed until the offending file's encoding is repaired.",
+              "evidence": "Strict utf-8 decode confirmed in code at src/sofa/delivery.py:109; the pre-existing sources() wiring at delivery.py:502-503 already decoded head blobs strictly, so the crash mode predates this change \u2014 this change extends the same established contract to base bodies rather than causing it; no test or skip rule covers encoding.",
+              "impact": "When it fires, the packet build crashes and the review of the affected change is blocked; recovery is outside the tool (repair the file's encoding, then re-run).",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "File as its own work item (never part of this PR): extend the skip rules to undecodable blob text \u2014 catch UnicodeDecodeError (or decode with errors='surrogateescape' and skip like the other skip rules) in source_bodies at src/sofa/delivery.py:109, apply the same rule to the sources() read at delivery.py:502-503, and add a guard case committing a non-UTF-8 blob under src/ asserting source_bodies skips it and the packet still builds.",
+              "signature": "2fcce627f8076281840d091b2f8f45f42453f5968d29164d95c2190daf395142"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-phvjmx43d6wvt5j3",
+              "title": "File as its own work item (never part of this PR): extend the skip rules to\u2026"
+            }
+          ]
+        }
       },
       "park_reason": "Correction limit 2 reached: guard proof failed: C5 (tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable, src/sofa/delivery.py): the suite failed, but not on the guard's own case"
     }
   },
   "acceptance_criteria": "new test tests/sofa/test_delivery_sources.py: review context for a diff touching src/sofa/x.py has source at head and the base-revision text retrievable, without opening the tree -> review packet carries base body for each diff-touched src file",
-  "notes": "Sofa step interrupted: forced shutdown; attempt 1/3, held for inspection"
+  "notes": "Sofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge exited 1; attempt 2/3, queued for retry"
 }

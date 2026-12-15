@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 from contextlib import nullcontext
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
@@ -44,11 +44,23 @@ REPORT_CONTRACT = {
 }
 
 
+def _enum_sentinel(allowed):
+    """The unknown-safe member of an enum, for a value the model did not rate: prefer a member that names
+    uncertainty, else the first. Coercing a near-miss rating is what keeps a model slip from failing a step
+    and discarding otherwise-good work (the JSON shape has already required the field itself)."""
+    for sentinel in ("unknown", "unsure", "not-applicable", "none"):
+        if sentinel in allowed:
+            return sentinel
+    return allowed[0]
+
+
 def validate_report(value):
     """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT.
 
     A free-text field the model filled with a list or object is flattened to text (a small local classifier
-    often nests a free-text answer); an enum field and a missing field stay strict."""
+    often nests a free-text answer); a missing or non-string field is refused so the model re-asks. An enum
+    field the model rated off-contract is coerced to the unknown-safe member instead of failing the step: the
+    rating is bookkeeping, and a near-miss must not discard otherwise-good work."""
     for name, fields in REPORT_CONTRACT.items():
         block = value.get(name)
         if not isinstance(block, dict):
@@ -65,7 +77,7 @@ def validate_report(value):
             if not isinstance(field, str):
                 raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
             if allowed is not None and field not in allowed:
-                raise ValueError(f"invalid {name}.{key}: expected one of {', '.join(allowed)}")
+                block[key] = _enum_sentinel(allowed)
 
 
 def _report_note():
@@ -148,8 +160,11 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     budget = settings["budget_classes"][band["budget_class"]]
     contract = ("Mode: category-only. Return work_class, disposition, evidence (nonempty text)."
                 if step == "separate-defects" else (DELIVERY_CONTRACTS if delivery else CONTRACTS)[step])
+    # dedupe compares wording and scope-check decides scope; neither assigns a class, rank or band, and neither
+    # gets the classification vocabulary, whose ratings their step contracts forbid.
+    unrated = ("dedupe", "scope-check")
     vocabulary = ([encode(p["classification"]["dispositions"])] if step == "separate-defects"
-                  else [] if step == "dedupe"  # Compares wording; it never assigns a class, rank or band.
+                  else [] if step in unrated
                   else [encode(p["classification"]), *vocab.values()])
     style = internal_style(step)
     prompt = "\n\n".join((pinned(skill), contract, *((style,) if style else ()),
@@ -393,20 +408,94 @@ def publish(ledger, store, traces, run, *, reopen_store=None, record=None):
     ledger.published(run)
 
 
+class SearchResults(list[dict[str, object]]):
+    """Search hits plus the envelope fields the model needs to judge coverage."""
+
+    def __init__(self, rows: list[dict[str, object]], *, total: int, truncated: bool, window_seconds: int) -> None:
+        super().__init__(rows)
+        self.total = total
+        self.truncated = truncated
+        self.window_seconds = window_seconds
+
+
 def tracker_for(context):
-    """A read-only tracker search for steps whose evidence carries the open-issue pool; None otherwise.
+    """A read-only tracker search for steps whose evidence carries the issue pool; None otherwise.
 
     The model may name only issues it has been shown, so every search result is recorded in context["_shown"].
+    A path or labels filter selects the pool directly instead of ranking by wording. closed=only keeps closed
+    rows inside the window; closed=exclude drops closed rows by pool status. Only closed=only runs the recency
+    filter, so only it narrows the window: closed_within_seconds may shrink the policy window but never widen
+    it. closed_within_seconds without closed, or with closed=exclude, is ignored and window_seconds reports the
+    policy window actually used.
     """
     if "_pool" not in context:
         return None
     from .planning import shortlist
+    window = int(context.get("window_seconds") or 0)
 
-    def search(query):
-        found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
-        context["_shown"].update(r["id"] for r in found)
-        return found
+    def closed_recent(row, seconds):
+        stamp = row.get("closed_at")
+        if stamp is None:
+            return False
+        if isinstance(stamp, datetime):
+            # A store may write a naive stamp in UTC; treat it as UTC so the window boundary does not
+            # depend on the host clock's local offset.
+            when = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).timestamp()
+        elif isinstance(stamp, (int, float)) and not isinstance(stamp, bool):
+            when = float(stamp)
+        elif isinstance(stamp, str):
+            try:
+                parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            except ValueError:
+                return False
+            when = (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).timestamp()
+        else:
+            return False
+        # Reject a forged or clock-skewed closed_at: a future stamp is inside no window.
+        return 0 <= time.time() - when <= seconds
+
+    def search(query, *, path=None, labels=None, closed=None, closed_within_seconds=None):
+        if closed is not None and closed not in ("only", "exclude"):
+            raise Refused("invalid search_issues arguments")
+        if closed_within_seconds is not None and (type(closed_within_seconds) is not int
+                                                 or closed_within_seconds < 0):
+            raise Refused("invalid search_issues arguments")
+        effective = window
+        # Only closed=only consults closed_recent, so only it may narrow the window: exclude returns rows of any
+        # age and must report the policy window, not a narrowing that filtered nothing.
+        if closed == "only" and closed_within_seconds is not None:
+            effective = closed_within_seconds if window <= 0 else min(window, closed_within_seconds)
+        if path is None and not labels and closed is None:
+            found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
+            context["_shown"].update(r["id"] for r in found)
+            return SearchResults(found, total=len(found), truncated=False, window_seconds=effective)
+        wanted = set(labels or ())
+        matching = [r for r in context["_pool"]
+                    if (path is None or r.get("path") == path)
+                    and wanted <= set(r.get("labels") or [])
+                    and (closed != "only" or (r.get("status") == "closed"
+                                              and closed_recent(r, effective)))
+                    and (closed != "exclude" or r.get("status") != "closed")]
+        matching.sort(key=lambda r: r["id"])
+        total = len(matching)
+        rows: list[dict[str, object]] = [
+            {"id": r["id"], "title": r["title"], "description": r["description"][:800]}
+            for r in matching[:100]]
+        context["_shown"].update(r["id"] for r in rows)
+        return SearchResults(rows, total=total, truncated=total > 100, window_seconds=effective)
     return search
+
+
+def referenced_branch_text(title, description, metadata):
+    """The text a research snapshot searches for the item's carried task branch.
+
+    Only the item's own impl.branch is appended: searching whole metadata would fetch any `sofa/task-*` token
+    the record happens to carry (least privilege), and `research.referenced_branches` still returns [] for a
+    branch with no refs/remotes/origin ref, so an absent carried branch fetches nothing.
+    """
+    impl = (metadata or {}).get("impl")
+    carried = impl.get("branch") if isinstance(impl, dict) else None
+    return title + "\n" + description + "\n" + str(carried or "")
 
 
 def _remember_research(store, item_id, step_log):
@@ -547,8 +636,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         from .research import CLASSIFIERS, referenced_branches
         data = {k: item[k] for k in ("id", "title", "description", "metadata")}
         # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
-        # diff it against the revision.
-        refs = referenced_branches(checkout, data["title"] + "\n" + data["description"]) if research else []
+        # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose.
+        refs = (referenced_branches(checkout, referenced_branch_text(
+            data["title"], data["description"], data["metadata"])) if research else [])
         memory = None
         if research and store.memory_keys():
             # Offer the memory graph only when the project keeps notes: read one by key, or the notes linking to a key.

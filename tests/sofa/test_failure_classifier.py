@@ -185,7 +185,8 @@ class FailureContractTest(unittest.TestCase):
         for text in ("model unavailable", "model_unavailable", "deployment unavailable",
                      "deployment_unavailable", "rate limit", "rate_limit", "interrupted turn",
                      "interrupted_turn", "timeout", "timed out", "settings reload",
-                     "settings_reload", "database is locked"):
+                     "settings_reload", "database is locked", "unreconciled provider request",
+                     "run not admitted or project paused", "project settings changed"):
             with self.subTest(text):
                 self.assertEqual(classify("worker reported " + text), "transient")
 

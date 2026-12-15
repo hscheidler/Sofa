@@ -21,12 +21,16 @@ from sofa import report
 
 _DASHBOARD = Path(__file__).resolve().parents[2] / "src" / "sofa" / "dashboard.py"
 
-_NETWORK = re.compile(r"socket|http\.server|bind\(|urlopen|requests\.")
 _WRITES = re.compile(
     r"store\.(create|update|close)"
     r"|sqlite3\.connect\((?![^)]*mode=ro)"
     r"|\.write_text\(|\.write_bytes\("
 )
+
+# The only bind literal the dashboard may carry: loopback on an ephemeral
+# port. The pattern tolerates whitespace inside the tuple so a reformat
+# cannot hide a second bind literal from the case below.
+_LOOPBACK_BIND = re.compile(r'\(\s*"127\.0\.0\.1"\s*,\s*0\s*\)')
 
 
 class DashboardTests(unittest.TestCase):
@@ -439,11 +443,38 @@ class BacklogTests(unittest.TestCase):
         _build(store)
         self.assertEqual(store.list_calls, 1)
 
-    def test_dashboard_module_has_no_network_code(self):
-        # C-no-network: no socket, http.server, bind(, urlopen, requests.
+    def test_dashboard_module_serves_loopback_only(self):
+        # C2-loopback-contract-pinned: exactly one bind literal, the loopback
+        # address on an ephemeral port (whitespace inside the tuple allowed,
+        # a wildcard host or a second bind is not), and make_server exposes
+        # no host/addr parameter, so a caller cannot widen what the dashboard
+        # serves.
+        from sofa.dashboard import make_server
+
         source = _DASHBOARD.read_text(encoding="utf-8")
-        match = _NETWORK.search(source)
-        self.assertIsNone(match, "dashboard.py must not touch the network")
+        self.assertEqual(
+            len(_LOOPBACK_BIND.findall(source)),
+            1,
+            "dashboard.py must carry exactly one loopback bind literal",
+        )
+        self.assertNotIn(
+            '"0.0.0.0"',
+            source,
+            "dashboard.py must never bind a wildcard address",
+        )
+        parameters = inspect.signature(make_server).parameters
+        self.assertNotIn("host", parameters)
+        self.assertNotIn("addr", parameters)
+
+    def test_the_stale_no_network_claim_is_gone(self):
+        # C1-stale-claim-gone: the retarget replaced the claim instead of
+        # keeping both. The tokens are split, so this case cannot satisfy its
+        # own grep and no full claim name is left in this module; a stale
+        # claim restored beside the loopback one fails here as well as in the
+        # guard (tests/sofa/test_dashboard_sensor_retarget_guard.py).
+        source = Path(__file__).read_text(encoding="utf-8")
+        self.assertNotIn("test_dashboard_module_has" "_no_network_code", source)
+        self.assertIn("test_dashboard_module_serves" "_loopback_only", source)
 
     def test_dashboard_module_never_writes(self):
         # C-readonly-diff: no store.create/update/close, no sqlite open
@@ -789,7 +820,7 @@ class DashboardCliTests(unittest.TestCase):
         import sys
         from sofa import project
         metavar = ("{init,import-chufu-todo,file,report,dashboard,"
-                   "launch,shutdown,status,gateway}")
+                   "launch,shutdown,status,gateway,list}")
         with mock.patch.dict(os.environ, {"COLUMNS": "200"}):
             out = io.StringIO()
             with mock.patch("sys.argv", ["sofa", "--help"]):

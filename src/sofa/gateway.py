@@ -82,7 +82,7 @@ def local_origin(url):
     return url.rstrip("/")
 
 
-def local_json(url, headers, data, timeout, *, on_response=None):
+def local_json(url, headers, data, timeout, *, on_response=None, allow_empty=False):
     request = Request(url, headers={"Content-Type": "application/json", **headers},
                       data=json.dumps(data).encode() if data is not None else None)
     try:
@@ -91,8 +91,11 @@ def local_json(url, headers, data, timeout, *, on_response=None):
             if on_response:
                 on_response(response.status, raw)
             # An empty or non-JSON body is an upstream fault, not a parse bug to surface as a bare JSONDecodeError:
-            # name it so a retry is the obvious response and callers can classify it.
+            # name it so a retry is the obvious response and callers can classify it. A caller that expects no body
+            # on success (the forge merge API answers 200 with an empty body) opts in with allow_empty.
             if not raw:
+                if allow_empty:
+                    return {}, response.headers
                 raise Refused(f"empty response from {url} (HTTP {response.status})")
             try:
                 return json.loads(raw), response.headers
@@ -168,8 +171,15 @@ class LiteLLM:
                 raise BudgetExceeded("provider credit exhausted") from exc
             if exc.code in (401, 403):
                 raise CredentialsExpired("deployment authorization refused") from exc
-            if exc.code == 404 and isinstance(error, dict) and error.get("code") == "model_not_found":
-                raise NotDispatched("pinned model not served") from exc
+            if exc.code == 404:
+                # LiteLLM answers 404 before it generates anything when it cannot route the request at all:
+                # the model is not served, or no upstream endpoint satisfies the route's price cap
+                # (OpenRouter's "No endpoints found that satisfy the max price for this request"). Nothing was
+                # generated or spent, so this is a pre-inference refusal and the step defers rather than failing:
+                # a fatal exit here both burns a retry and leaves the request pending, which pauses the whole
+                # pool and cascades into holds on every other in-flight step.
+                detail = error.get("message") if isinstance(error, dict) else None
+                raise NotDispatched("pinned model not served" + (": " + str(detail) if detail else "")) from exc
             if exc.code >= 500 or exc.code == 408:
                 raise NotDispatched(f"gateway upstream error: HTTP {exc.code}") from exc
             raise
@@ -523,8 +533,11 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             "and read-only git commands (log, blame, show, grep, ls-files) work there for history. "
             "The checkout's HEAD is only the repository's latest commit, not the work item: never infer which "
             "item you are doing from the commit log — it is the item described in this message. "
-            "When the item names its own sofa/task-* branch, that branch is available as origin/<branch>: diff it "
-            "against the revision (git diff origin/<branch>) to see exactly what the branch changed. "
+            "When the item names its own sofa/task-* branch, that branch is present as origin/<branch> only if "
+            "that remote ref exists: verify it with git rev-parse --verify --quiet origin/<branch> before "
+            "diffing, then diff it against the revision (git diff origin/<branch>) to see exactly what the "
+            "branch changed. If the ref is absent, the branch is outside this sandbox: "
+            "its absence is not a question for a human, and asking one about it is wrong. "
             + ("The issue tracker is not in /source: use the search_issues function to look for other open issues "
                "that describe the same work. " if tracker else "")
             + ("A project memory graph is available: read one note with the read_memory function (key=), or the "

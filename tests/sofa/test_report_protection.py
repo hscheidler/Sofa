@@ -16,10 +16,12 @@ from unittest import mock
 from sofa import project_config, report
 
 # Every `openrouter/` route of the installed gateway catalog (gateway/strata.yaml),
-# keyed by model_name. `strata` is served by an `openai/` route and stays out.
+# keyed by model_name. `strata` is served by an `openrouter/` route too (the classification route was moved off the
+# operator's local qwen host), so it maps to `openrouter` like the others.
 EXPECTED_PROVIDERS = {
     'deepseek/deepseek-v4.1-flash-1017': 'openrouter',
     'z-ai/glm-5.3-flash': 'openrouter',
+    'strata': 'openrouter',
 }
 
 # Unreadable catalog: the duplicate top-level key makes profile.load_yaml raise,
@@ -120,7 +122,9 @@ class ProviderRewriteTests(unittest.TestCase):
     def test_build_keeps_recorded_provider_for_unknown_alias(self):
         cost = self._build()['ledger']['cost']
         by_model = {row['model']: row['provider'] for row in cost}
-        self.assertEqual(by_model['strata'], 'recorded-gw')
+        # `strata` is now an `openrouter/` route, so its recorded provider is rewritten to `openrouter`...
+        self.assertEqual(by_model['strata'], 'openrouter')
+        # ...whereas an alias the catalogue does not know keeps whatever the run recorded.
         self.assertEqual(by_model['totally/unknown-model'], 'recorded-gw')
 
 

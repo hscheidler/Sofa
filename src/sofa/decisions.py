@@ -22,8 +22,12 @@ def open_decision(store, item, run, question, policy, queue, resume):
     gate = matches[0] if matches else store.manual_gate(item["id"], title)
     deadline = (datetime.fromisoformat(gate["created_at"].replace("Z", "+00:00"))
                 + timedelta(seconds=policy["gate_seconds"])).isoformat()
+    # Store.update JSON-merges metadata (RFC 7386): a key the fresh record omits survives from the item's
+    # previous decision. A new waiting gate must not inherit the last gate's outcome, or it reads as answered
+    # (observed: a review-escalation gate carried the earlier high-risk approval's `answer`/`at`). Explicit
+    # None removes them.
     record = dict(id=gate["id"], run=run, owner=owner, question=question, deadline=deadline,
-                  state="waiting", queue=queue, resume=resume)
+                  state="waiting", queue=queue, resume=resume, answer=None, actor=None, at=None)
     item["metadata"]["sofa"]["decision"] = record
     gate = store.issue(gate["id"])
     gate.setdefault("metadata", {})["sofa"] = dict(record, waiter=item["id"])
@@ -94,7 +98,13 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
         gate.setdefault("metadata", {})["sofa"] = dict(d, waiter=waiter)
         if gate["status"] != "closed":
             persist(store, gate)
-            store.resolve_gate(gate_id, d["state"] + ": " + d["answer"])
+            # A gate is closed by its decision, not by re-printing the decision inside the operator's answer: a
+            # reason that already leads with the state keeps just that ("approved: <answer>", never
+            # "approved: Approved: ...").
+            reason = d["answer"].strip()
+            if not reason.lower().startswith(d["state"]):
+                reason = d["state"] + ": " + reason
+            store.resolve_gate(gate_id, reason)
         if "sofa:waiting" in store.issue(waiter).get("labels", []):
             store.update(waiter, remove=["sofa:waiting"])
         return d
