@@ -40,10 +40,13 @@ SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSO
 
 PROCESSES = ("implement", "validate-and-merge", "internal-defect")
 # The steps whose answer an independent model must give: the implementer may not verify its own work.
-VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review"})
+VERIFY = frozenset({"reproduce", "protect-tests", "verify-done", "verify-quality", "adversarial-review",
+                    "referee"})
 ORDER = ("worktree", "related-tasks", "protect-tests", "implement", "check-build",
          "verify-done", "verify-quality", "review-prepare")
-MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality"})
+CURSORS = ORDER + ("referee",)
+MODEL = frozenset({"related-tasks", "protect-tests", "implement", "verify-done", "verify-quality", "referee"})
+REFEREE_LIMIT = 2
 # The keys each model step's answer must carry; the runner names them in the prompt so a json_object reply
 # cannot drift into a shape the step cannot read.
 STEP_KEYS = {
@@ -55,6 +58,7 @@ STEP_KEYS = {
     "verify-done": ["integrity", "criteria"],
     "verify-quality": ["probability", "checklist"],
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
+    "referee": ["decision", "root_cause", "allowed_paths", "instruction"],
 }
 VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict"})
 # Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
@@ -470,7 +474,7 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
-        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict"):
+        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
             # edits are exact-diff; short reasoning is the right trade.
@@ -517,6 +521,12 @@ class Worker:
             bundle["prompt"] += ("\nThe runner supplies each guard's executed mutation proof and the test inventory; "
                                  "a proof that is already present is evidence — judge against it instead of asking for "
                                  "it to be run again.")
+        if step == "referee":
+            bundle["prompt"] += ("\nThe referee request under referee_request carries the kind, the concrete "
+                                 "failure and the requested resume step. Return one decision: allow_exception "
+                                 "with only the narrow paths truly needed, retry with a concrete changed "
+                                 "instruction, or park for the operator. Never weaken or delete a guard test; "
+                                 "an allowed test file edit must be necessary for the task's criteria.")
         if step == "adversarial-review":
             bundle["prompt"] += ("\nBe adversarial: check the diff against each done criterion and the "
                                  "promised behavior and look for a defect the implementer missed. Verdict: "
@@ -1213,13 +1223,25 @@ class Worker:
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
             ctx["test_inventory"] = impl.get("test_inventory", [])
             ctx["test_inventory_revision"] = impl.get("test_inventory_revision", "")
+        if step in ("implement", "protect-tests", "referee") and impl.get("referee_directive"):
+            ctx["referee_directive"] = impl["referee_directive"]
+        if step == "referee":
+            ctx["referee_request"] = impl.get("referee_request")
+            ctx["referee_history"] = impl.get("referee_history", [])
+            ctx["previous_attempt_failed"] = impl.get("last_correction")
+            ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
+            ctx["guard_proofs"] = impl.get("guard_proofs", [])
+            ctx["verification"] = impl.get("verification")
+            ctx["review_findings_to_address"] = (impl.get("review_findings_to_address")
+                                                 or (impl.get("adversarial_review") or {}).get("open") or {})
+            ctx["repo_files"] = self.repo_files(tree)
         return ctx
 
     # --- the step machine ----------------------------------------------------------------
     def advance(self, task):
         m = task["metadata"]["sofa"]
         step = m.get("next_step")
-        need(step in ORDER, "not an implementation cursor: " + repr(step))
+        need(step in CURSORS, "not an implementation cursor: " + repr(step))
         if step != "worktree" and not self.tree_exists(m):
             # A prior park or merge removed the worktree; recreate it before resuming mid-graph.
             self.ensure_worktree(task, m)
@@ -1246,11 +1268,17 @@ class Worker:
                     # a committed protection test moves HEAD past the base, so a stale recorded head can no
                     # longer make a re-run look like a fresh (genuinely red base) start.
                     fresh = self.protect_is_fresh(impl, self.git(tree, "rev-parse", "HEAD"))
-                    if fresh:
-                        m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
-                        return self.project(task, m, None, parked=True)
-                    self.log("implement.protect_baseline_red", issue=task["id"],
-                             reason=self.diagnostics(report))
+                    if fresh and self.rebase_baseline(task, tree, m):
+                        report = self.run_checks(tree)
+                        impl["last_check"] = report
+                        if report["passed"]:
+                            impl["baseline"] = report
+                    if not report["passed"]:
+                        if fresh:
+                            m["park_reason"] = "baseline checks failed: " + self.diagnostics(report)
+                            return self.project(task, m, None, parked=True)
+                        self.log("implement.protect_baseline_red", issue=task["id"],
+                                 reason=self.diagnostics(report))
             output, run = self.model_turn(task, step, self.context(task, m, step, tree))
             nxt = self.apply_model_step(task, m, step, output, tree)
             parked = nxt is None
@@ -1296,8 +1324,86 @@ class Worker:
             self.finalize(run, output)
         return projected
 
+    def rebase_baseline(self, task, tree, m):
+        """Fast-forward a stale base to origin/main before calling a red baseline fatal.
+
+        Only a fresh protection run whose HEAD still equals its recorded base is eligible: the branch has no
+        task commits yet, so moving it to the current main tip cannot discard work. A still-red current main
+        then parks with the real diagnostic instead of blaming a stale revision.
+        """
+        impl = m.setdefault("impl", {})
+        base = impl.get("base") or self.git(tree, "rev-parse", "HEAD")
+        head = self.git(tree, "rev-parse", "HEAD")
+        if head != base:
+            return False
+        try:
+            self.git(tree, "fetch", "--quiet", "origin", "main")
+            latest = self.git(tree, "rev-parse", "origin/main")
+        except Refused:
+            return False
+        if latest == head:
+            return False
+        try:
+            self.git(tree, "merge", "--ff-only", "origin/main")
+        except Refused:
+            return False
+        impl["base"] = latest
+        impl["head"] = latest
+        self.log("implement.baseline_rebased", issue=task["id"], old_base=base, new_base=latest)
+        return True
+
+    def request_referee(self, task, m, request):
+        """Route one blocked decision to the referee, capped so automation cannot loop forever."""
+        impl = m.setdefault("impl", {})
+        rounds = int(impl.get("referee_rounds") or 0)
+        if rounds >= REFEREE_LIMIT:
+            return False
+        impl["referee_rounds"] = rounds + 1
+        impl["referee_request"] = dict(request, round=rounds + 1)
+        self.log("implement.referee_requested", issue=task["id"], kind=request.get("kind"), round=rounds + 1)
+        return True
+
     def apply_model_step(self, task, m, step, out, tree):
         impl = m.setdefault("impl", {})
+        if step == "referee":
+            decision = out.get("decision")
+            need(decision in ("allow_exception", "retry", "park"), "invalid referee decision")
+            root_cause = text(out.get("root_cause"), "referee root cause")
+            instruction = text(out.get("instruction"), "referee instruction")
+            raw_paths = out.get("allowed_paths") or []
+            need(isinstance(raw_paths, list), "referee allowed_paths must be an array")
+            paths = []
+            for raw in raw_paths:
+                normalized = safe_path(str(raw))
+                path = touchpoint_path(normalized)
+                if path and path not in paths:
+                    paths.append(path)
+            for path in paths:
+                if path.startswith(".git/") or ".." in PurePosixPath(path).parts:
+                    raise Refused("referee allowed path is unsafe: " + path)
+                if not path.startswith("tests/") and not (Path(tree) / path).exists():
+                    raise Refused("referee allowed path does not exist: " + path)
+            req = impl.get("referee_request") or {}
+            impl.setdefault("referee_history", []).append({
+                "round": req.get("round"), "kind": req.get("kind"), "decision": decision,
+                "root_cause": root_cause, "instruction": instruction, "allowed_paths": paths,
+                "request": req.get("reason"), "at": task.get("updated")})
+            if decision == "park":
+                impl.pop("referee_request", None)
+                m["park_reason"] = "referee: " + root_cause + " | " + instruction
+                return None
+            if decision == "allow_exception" and paths:
+                allowed = {touchpoint_path(p) for p in m.get("touchpoints") or []}
+                m["touchpoints"] = sorted(allowed | set(paths))
+            if req.get("kind") == "correction_limit" or decision == "retry":
+                impl["corrections"] = 0
+            impl["referee_directive"] = {"root_cause": root_cause, "instruction": instruction,
+                                         "decision": decision, "paths": paths}
+            impl.pop("referee_request", None)
+            resume = req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee" else "implement"
+            self.log("implement.referee_decided", issue=task["id"], decision=decision, resume=resume,
+                     allowed_paths=paths)
+            return resume
         if step == "related-tasks":
             related = out.get("related") or []
             need(set(related) <= set(impl.get("candidate_ids", [])), "related item was not offered")
@@ -1361,6 +1467,7 @@ class Worker:
                 return self.correct(task, m, unknown_case_message(unknown, inventory, permitted),
                                     nxt="protect-tests")
             impl["guards"] = dedupe_guards(guards)
+            impl.pop("referee_directive", None)
             return "implement"
         if step == "implement":
             edits = out.get("edits") or []
@@ -1376,7 +1483,9 @@ class Worker:
                 # revert a recent main fix and loop check-build forever. Declared files and new tests are in
                 # scope; edits to other existing files are not. An out-of-scope edit that is only an existing
                 # test is a protected sensor: only protect-tests may change it, so route the rework there with
-                # the findings instead of deadlocking the implementer on a test it can never edit.
+                # the findings instead of deadlocking the implementer on a test it can never edit. If the
+                # correction budget is later exhausted, correct() sends the loop to the referee, which may
+                # grant a narrow touchpoint/test exception explicitly.
                 outside_tests = [p for p in outside if str(p).startswith("tests/")]
                 if outside_tests and len(outside_tests) == len(outside):
                     return self.correct(task, m, "the guard test(s) %s are protected and outside this task's "
@@ -1399,6 +1508,7 @@ class Worker:
                 tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend)
             if isinstance(out.get("resolved"), dict):
                 impl["review_responses"] = out["resolved"]
+            impl.pop("referee_directive", None)
             return "check-build"
         if step == "verify-done":
             # Test integrity is the runner's call, diffed from the implement commit against the protection
@@ -1448,7 +1558,11 @@ class Worker:
         impl["corrections"], impl["last_correction"] = n, reason[:1500]
         self.log("implement.correct", issue=task["id"], reason=reason, round=n, limit=limit)
         if n > limit:
-            m["park_reason"] = f"Correction limit {limit} reached: {reason}"
+            full = f"Correction limit {limit} reached: {reason}"
+            if self.request_referee(task, m, {"kind": "correction_limit", "reason": full[:1500],
+                                               "resume": nxt}):
+                return "referee"
+            m["park_reason"] = full
             return None
         return nxt
 
@@ -1781,7 +1895,7 @@ def plan(repo, private, log, path, process, step):
     from .project_planner import bindings
     need(process in PROCESSES, "unsupported implementation process: " + process)
     if process == "implement":
-        need(step in ORDER, "unknown implementation step: " + step)
+        need(step in CURSORS, "unknown implementation step: " + step)
     elif process == "internal-defect":
         need(step == "reproduce", "unknown defect step: " + step)
     else:

@@ -183,6 +183,9 @@ steps:
   implement:           { mechanism: model, role: work, skill: implement-sofa,
                          requires: [task.work_description, task.done_criteria, workspace, base_revision, project_vocabulary.risk, project_checks.sofa, project_memory],
                          cost: l }
+  referee:             { mechanism: model, role: route, skill: referee,
+                         requires: [task.done_criteria, task.work_description, workspace, project_checks.sofa],
+                         cost: s }
   check-build:         { mechanism: compute, role: sensor, commands_ref: project_checks.sofa,
                          requires: [workspace, project_checks.sofa],
                          signals: [pass, fail, inconclusive] }
@@ -290,7 +293,7 @@ processes:
   - name: implement                    # §1f
     in: [ready-for-implementation, operations, rework]
     graph: worktree -> related-tasks -> protect-tests -> implement -> check-build
-           -> verify-done -> verify-quality -> review-prepare
+           -> verify-done -> verify-quality -> review-prepare -> referee
     out: pull-request
     resume_at: { rework: implement }
     model_rule: implement must differ from define-done and all model verification and review steps, including on fallback
@@ -433,6 +436,7 @@ scheduling:
     - validate-and-merge.merge
     - validate-and-merge.adversarial-review
     - validate-and-merge.merge-conflict
+    - implement.referee
     - implement.review-prepare
     - implement.verify-quality
     - implement.verify-done
