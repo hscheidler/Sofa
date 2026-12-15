@@ -8,6 +8,8 @@ separate pinned routes, so the ledger's model-independence rule is satisfied wit
 
 A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,
 check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.
+A worktree whose ``.git`` link is gone is quarantined aside - renamed, never deleted, so uncommitted work
+survives - and rebuilt on the task branch, logging ``implement.worktree_quarantined`` with issue and path.
 Nothing here runs a command named by a work item or a model.
 """
 
@@ -71,6 +73,8 @@ OUT_QUEUE = "pull-request"
 CORRECTION_DEFAULT = 2
 # A reproduction attempt whose test the runner cannot trust gets one informed retry, then a person.
 REPRODUCE_ATTEMPTS = 2
+# A quarantine name (`<id>.broken-<stamp>`) takes a numeric suffix on collision; after this many, give up.
+QUARANTINE_SUFFIX_MAX = 99
 
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-or-v1-|gh[pousr]_)[A-Za-z0-9]{16,}")
 
@@ -671,8 +675,13 @@ class Worker:
         if tree.exists() and not self.worktree_ok(tree):
             # A `git worktree prune` run from the other namespace that also reaches this `.git` cannot resolve
             # these container-local paths, so it deletes the admin dir while leaving the directory. Re-link in
-            # place rather than recreate, so an uncommitted edit survives.
-            self.relink_worktree(tree, branch)
+            # place rather than recreate, so an uncommitted edit survives. A directory whose `.git` link is gone
+            # cannot be re-linked: quarantine it (renamed aside, never deleted) and let the create branch below
+            # rebuild the worktree, so a lost link never leaves the task permanently unclaimable.
+            try:
+                self.relink_worktree(tree, branch)
+            except Refused as exc:
+                self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
             base = self.git(self.repo, "rev-parse", "HEAD")
@@ -714,6 +723,30 @@ class Worker:
         (admin / "commondir").write_text("../..\n", encoding="utf-8")
         self.git(tree, "read-tree", "HEAD")
         return tree
+
+    def quarantine_worktree(self, tree, reason, issue):
+        """Move an unusable worktree aside so the task can be recreated, keeping every file it holds.
+
+        Rename, never delete: the directory may carry uncommitted work only the operator knows about, so the
+        failed tree survives as `<id>.broken-<stamp>` (with `-1`, `-2` ... on collision) for inspection. The
+        stale registration is then pruned so `git worktree add` can claim the path again; a prune that cannot
+        run is logged rather than swallowed, and never blocks the recovery.
+        """
+        tree = Path(tree)
+        stamp = re.sub(r"[^A-Za-z0-9_.-]", "", str(self.stamp or "quarantine")) or "quarantine"
+        target = tree.parent / (tree.name + ".broken-" + stamp)
+        n = 0
+        while target.exists() and n < QUARANTINE_SUFFIX_MAX:
+            n += 1
+            target = tree.parent / ("%s.broken-%s-%d" % (tree.name, stamp, n))
+        need(not target.exists(), "no free quarantine name for " + str(tree))
+        os.rename(tree, target)
+        try:
+            self.git(self.repo, "worktree", "prune")
+        except Refused as exc:
+            self.log("implement.worktree_prune_failed", issue=issue, error=str(exc)[:200])
+        self.log("implement.worktree_quarantined", issue=issue, path=str(target), reason=reason)
+        return target
 
     @staticmethod
     def protect_is_fresh(impl, tree_head):
@@ -967,6 +1000,26 @@ class Worker:
                     continue
         return out
 
+    def citation_gaps(self, tree, m):
+        """Name each cited path the tree cannot present, instead of skipping it silently.
+
+        ``sources`` drops a missing, symlinked or undecodable citation so one bad artifact cannot fail a
+        step; that silence hid a criterion whose artifact does not exist at the base revision. Report the
+        same skipped set here, from the same bounded citation walk, so the model is told the body is absent
+        rather than left to assume its content.
+        """
+        gaps = {}
+        for path in citation_paths(m):
+            fp = Path(tree) / path
+            if fp.is_symlink() or not fp.is_file():
+                gaps[path] = "cited but absent at base revision"
+                continue
+            try:
+                fp.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                gaps[path] = "cited but absent at base revision"
+        return gaps
+
     def test_files(self, tree):
         base = tree / "tests"
         return sorted(p.relative_to(tree).as_posix() for p in base.rglob("*.py")) if base.is_dir() else []
@@ -1054,9 +1107,14 @@ class Worker:
             return []
 
     def project_memory(self):
-        """The declared project memories (project_memory); a missing key is reported, not assumed."""
+        """The declared project memories (project_memory); a missing key is reported, not assumed.
+
+        ``context`` is also assembled on a Worker that was never through ``__init__`` (the citation fixture uses
+        ``Worker.__new__``), and an unbound profile declares no memory: reading the profile must not raise there.
+        """
+        profile = getattr(self, "p", None) or {}
         out = {}
-        for key in self.p.get("project_memory", {}).get("required") or []:
+        for key in profile.get("project_memory", {}).get("required") or []:
             try:
                 out[key] = self.store.recall(key)
             except Exception:
@@ -1091,6 +1149,7 @@ class Worker:
                 ctx["parent_operator_answer"] = parent["operator_answer"]
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
+            ctx["citation_gaps"] = self.citation_gaps(tree, m)
         if step in ("protect-tests", "implement", "reproduce"):
             ctx["test_files"] = self.test_files(tree)
         if step == "protect-tests":

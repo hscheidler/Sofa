@@ -386,6 +386,12 @@ class AddressedFindingTests(unittest.TestCase):
         self.assertIsNone(reason)
 
 
+# c1 guard constant: the fresh conflict record writer (src/sofa/promote.py, merge()'s first-conflict
+# branch) must write exactly these keys; a key it drops, renames or adds breaks every consumer of the
+# record - the resolver turn, the round cap and a resumed run all read named keys.
+CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
+
+
 class MergeConflictTests(unittest.TestCase):
     """Done criteria c1/c2/c5: a conflicted integration is recorded as a machine-readable outcome, the
     resolver turn sees the three-way diff of each conflicted path only, and a resolved conflict re-enters
@@ -535,6 +541,21 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(p.merge(t, m), "merge-conflict")
         self.assertEqual(m["impl"]["merge_conflict"]["round"], 1)
         self.assertNotIn("park_reason", m)
+
+    def test_first_conflict_writes_the_exact_record_key_set(self):
+        # c1: the fresh record writer (src/sofa/promote.py) must write exactly
+        # {"paths", "base", "ours", "theirs", "round"}. A writer that drops, renames or adds a
+        # key fails here; every pre-existing case only reads individual keys, so an extra key
+        # kept the whole class green before this guard existed.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        record = m["impl"]["merge_conflict"]
+        self.assertEqual(set(record), CONFLICT_RECORD_KEYS)
+        self.assertEqual(record["paths"], ["src/sofa/x.py"])
+        self.assertEqual(record["round"], 1)
 
     def test_a_repeated_conflict_parks_at_the_round_cap(self):
         # The cap is the mechanical stop the removed park-on-conflict provided: a conflict that survived the
@@ -990,6 +1011,44 @@ class FollowupIdempotencyTests(unittest.TestCase):
         self.assertEqual(first["id"], "sofa-new-1")
         self.assertEqual(second["id"], "sofa-ex-0")
         self.assertEqual(len(created), 1)
+
+
+class SequentialFanoutGuardTests(unittest.TestCase):
+    """C6: one review step keeps at most one verifier turn in flight.
+
+    promote.py:139-143 loops the perspectives sequentially. The guard stubs model_turn, counts
+    calls in flight across 8 perspectives and fails if a wrong change fans the turns out
+    concurrently (a thread pool over the same loop) so several verifier turns overlap."""
+
+    def test_8_perspectives_run_at_most_one_verifier_turn_in_flight(self):
+        import time
+        p = promoter()
+        names = ["perspective-%d" % i for i in range(8)]
+        p.perspectives = lambda m: (names, 3)              # the risk tables select 8 reviewers
+        inflight, started, max_inflight = [], [], 0
+
+        def model_turn(task, step, context, **kwargs):
+            nonlocal max_inflight
+            inflight.append(context["assigned_perspective"])
+            max_inflight = max(max_inflight, len(inflight))
+            started.append(context["assigned_perspective"])
+            time.sleep(0.03)      # widen the window so a concurrent caller must land in it
+            inflight.pop()
+            return {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.tree_of = lambda m: "/wt"
+        p.git = lambda tree, *args: "HEAD0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        self.assertEqual(p.validate(t), "merge")    # an all-LGTM round still routes to merge
+        self.assertEqual(started, names)     # every perspective got its turn, in declared order
+        self.assertEqual(max_inflight, 1,
+                         "promote.py:139-143 must run the perspective turns one at a time")
 
 
 if __name__ == "__main__":
