@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-d939d08d88bf5e2fb4ea92b6e54f71ed",
-  "rev": 12,
+  "rev": 23,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-d939d08d88bf5e2fb4ea92b6e54f71ed",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.related-tasks:1",
-    "sofa:next-implement"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-14T20:16:27Z",
+  "updated": "2026-12-15T02:41:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -123,14 +123,14 @@
         "src/sofa/promote.py:557-559 (self.git(self.repo, *args), unchanged)",
         "tests/sofa/test_implement.py:31 (Worker fixture, unchanged)"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "fae65b54fd8246c79aa9c90c415e6f76",
       "approval_required": false,
       "impl": {
         "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
         "branch": "sofa/task-sofa-d939d08d88bf5e2fb4ea92b6e54f71ed",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d939d08d88bf5e2fb4ea92b6e54f71ed",
-        "head": "95d69c7c7ecb8b85aa44298dca49cd5453238da4",
+        "head": "6bff4a1254360afc506801d3ccdd6b4672a5058c",
         "candidate_ids": [
           "sofa-03998eebcc38e79a5462e84d7c92c130",
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
@@ -252,25 +252,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_zero_arg_git_refuses_without_spawning_a_subprocess (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess)",
-                "IndexError: tuple index out of range",
-                "FAILED (errors=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 792,
-                "passed": 791,
-                "failed": 1
+                "passed": 792
               },
-              "failures": [
-                "test_zero_arg_git_refuses_without_spawning_a_subprocess"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -549,7 +541,276 @@
             },
             "evidence": "Case pins exact argv from implement.py:601-602 plus capture_output/text, and Refused wording 'git rev-parse exited 128' from :604. Mutation changes one argv token; equality assert fails while git itself still succeeds, so only this guard catches it."
           }
-        ]
+        ],
+        "implement_head": "6bff4a1254360afc506801d3ccdd6b4672a5058c",
+        "guard_proofs": [
+          {
+            "criterion": "C1",
+            "case": "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C5",
+            "case": "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1",
+              "verdict": "pass",
+              "evidence": "Behavior executed at head 6bff4a1. Guard case test_zero_arg_git_refuses_without_spawning_a_subprocess green inside full suite (792/792, exit 0): zero-arg Worker.git raises Refused, subprocess.run never called (tests/sofa/test_worker_git_guard.py:24-30). Mutation proof pass: defanged guard `if args is None:` made that very case fail, so the sensor is real. Red before change recorded: reproduce last_check 790 passed / 1 error, ERROR IndexError: tuple index out of range. Refused type only asserted, wording not asserted \u2014 fix message 'git: no command given' compatible. Named repro module's single-case command result not separately recorded in inputs; scored from executed suite plus proof."
+            },
+            {
+              "id": "C2",
+              "verdict": "pass",
+              "evidence": "unit-tests at head 6bff4a1: 792/792 passed, exit 0, unfiltered discover command unchanged. No failure in tests/sofa/test_implement.py, controller, worktree or promote caller paths \u2014 all green inside suite. Baseline 790/790 green at base 2663395 accepted as recorded. Delta +2 = new guard cases only; no existing case lost."
+            },
+            {
+              "id": "C3",
+              "verdict": "pass",
+              "evidence": "python -m ruff check . exit 0 at head. Diagnostics empty. Baseline exit 0, diagnostics empty. No new diagnostic, no suppression change (pyproject.toml untouched by diff)."
+            },
+            {
+              "id": "C4",
+              "verdict": "pass",
+              "evidence": "python -m mypy src/sofa src/ottoman src/diwan exit 0 at head. Diagnostics empty. Baseline same. No new diagnostic, no config change."
+            },
+            {
+              "id": "C5",
+              "verdict": "pass",
+              "evidence": "Diff read: one hunk in src/sofa/implement.py only. Guard `if not args: raise Refused(\"git: no command given\")` is first statements of Worker.git, precedes subprocess.run. subprocess.run argv lines unchanged (context, not edited). rc!=0 Refused message unchanged, still names args[0] and exit code. No caller hunk; .git( call sites untouched; Refused class untouched at src/diwan/__init__.py:14. Guard case test_nonempty_args_keep_the_git_argv_and_rc_refusal_format green at head and its argv-token mutation proof failed it \u2014 pins the unchanged contract."
+            },
+            {
+              "id": "C6",
+              "verdict": "pass",
+              "evidence": "Implement diff touches no existing test file. tests/sofa/test_worker_git_no_args.py absent from diff: content unchanged by fix. Only test addition is new file tests/sofa/test_worker_git_guard.py \u2014 additions intact."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Small diff, six criteria. One sitting, no overflow.",
+            "missing": "Per-criterion bound-case outputs absent from inputs. C1 named-command result not recorded.",
+            "wanted": "Runner to append each bound case command, exit status and output beside guard proofs.",
+            "cost": "Effort went to reading diff and proofs. Reconciling test count 790 to 792 against repro lineage cost most.",
+            "friction": "Test inventory carries many false _FailedTest placeholders. Unusable for case-presence checks.",
+            "cheaper": "yes",
+            "notes": "Verdicts rest on runner-executed checks and mutation proofs, not model claims. Inventory noise documented so later steps do not trust it."
+          },
+          "handover": {
+            "done": "Verified change for sofa-d939d08d88bf5e2fb4ea92b6e54f71ed at head 6bff4a1254360afc506801d3ccdd6b4672a5058c. All six criteria pass. Integrity sensors-intact. No corrective round owed.",
+            "remains": "Runner advances: verify-quality, then review-prepare and pull request on same head.",
+            "next": "Run verify-quality at head 6bff4a1254360afc506801d3ccdd6b4672a5058c using this verification record.",
+            "decided": "C1 scored pass from executed guard case, mutation proof and recorded red-before; named repro module's single-case run not in inputs. Rejected: fail for that missing output \u2014 behavior is carried by the green unfiltered suite and the proof. Baseline 790/790 accepted per revision-bound rule.",
+            "invariants": "Guard stays first statements of Worker.git (src/sofa/implement.py:600-601) before subprocess.run. git argv and rc!=0 Refused format unchanged. tests/sofa/test_worker_git_no_args.py protected, never edit or delete.",
+            "verified": "Runner executed: lint exit 0, mypy exit 0, unit suite 792/792 at head; baseline 790/790 at base 2663395; two guard mutation proofs pass. Diff read line by line; no shell of my own.",
+            "assumed": "Head suite 792 = baseline 790 + 2 new guard cases; reproduction module not collected in this lineage. Red-before evidence taken from recorded reproduce run, not re-executed here."
+          }
+        },
+        "prediction": {
+          "probability": 0.9,
+          "checklist": {
+            "review-behavior": "Guard is sole behavior change. implement.py head :606-607 `if not args: raise Refused(\"git: no command given\")` precedes subprocess.run :608-609. Zero-arg previously IndexError at rc branch args[0]; now typed refusal, no spawn. All 46 `.git(` sites untouched; argv, cwd handling, rc!=0 message unchanged. Nonempty calls keep old path per diff: no other hunk.",
+            "review-test-evidence": "Protected tests/sofa/test_worker_git_no_args.py absent from diff \u2014 C6 pass. New tests/sofa/test_worker_git_guard.py pins zero-arg Refused + no spawn (run.assert_not_called), exact git argv, rc refusal naming args[0] and exit code. Static trace: Worker.git(None,'/tmp') -> self=None, cwd='/tmp', args=() -> guard fires pre-spawn; Worker.git(None,'/repo','rev-parse','HEAD') -> argv matches expected list exactly. No unittest run output supplied; C1-C4 not executed in this step; return 'abc123' and 'exited 128' assertions rest on unchanged code outside diff.",
+            "review-readability": "Two-line guard, message matches spec string exactly. Test file: docstring names task id, comments cite C1/C5, small `_completed` helper. No renames, no dead code, no public API change. ruff/mypy not run here; diff adds no names outside tests. Criteria cite stale lines (:600-601); diff hunk places guard :606-607 \u2014 bookkeeping drift, not code defect.",
+            "review-error-handling": "Refused unchanged at src/diwan/__init__.py:14. Guard eliminates IndexError on args[0] in rc branch for empty argv; args[0] now always valid. Refusal precedes spawn \u2014 no orphan git process. rc!=0 path and message format unchanged (old :604). Nonempty-arg failure path untouched."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One hunk plus one test file. Static review, one sitting.",
+            "missing": "No head 6bff4a1 checkout available. No captured unittest output. Criteria C1-C4 unrunnable in this step.",
+            "wanted": "Runner-supplied head worktree path. Saved suite-run output for head.",
+            "cost": "Most effort reading diff and new test file. Some re-deriving unbound-call binding Worker.git(None,'/tmp'). Some reconciling stale criteria line numbers.",
+            "friction": "Criteria line numbers stale vs diff hunks (:600-601 vs :606-607). Forced re-derivation of guard position.",
+            "cheaper": "unsure",
+            "notes": "Self=None pattern in new tests is a trap: looks like extra git arg, actually self binding. Miss -> false reject. Two guard-test assertions unverifiable from diff alone; recorded as assumption, not finding."
+          },
+          "handover": {
+            "done": "Review complete for task sofa-d939d08d88bf5e2fb4ea92b6e54f71ed, base 2663395 -> head 6bff4a1. Diff read in full. C5, C6 pass by inspection. Zero open findings.",
+            "remains": "Execute C1-C4 on head checkout. Confirm guard-test assertions ('abc123' return, 'exited 128' refusal text) against real head code. Obtain worktree from runner first.",
+            "next": "Get head worktree from runner; run `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`; expect green.",
+            "decided": "Criteria line drift (:600-601 vs hunk :606-607) treated as bookkeeping, not defect. Rejected opening finding: code matches spec. Worker.git(None,'/repo',...) judged correct unbound call, not misuse.",
+            "invariants": "tests/sofa/test_worker_git_no_args.py protected, untouched by diff. src/diwan/__init__.py:14 Refused unmoved. 32 implement.py + 14 promote.py `.git(` sites unchanged. Guard message fixed string 'git: no command given'.",
+            "verified": "Diff inspected line by line: guard precedes subprocess.run, single implement.py hunk, no protected-file hunk. Binding traced statically: Worker.git(None,'/tmp') -> args=() -> guard fires pre-spawn; mock run.assert_not_called holds.",
+            "assumed": "Guard-test assertions match unchanged return value and rc refusal text outside diff. Suite green on head per task spec; no run output seen. ruff/mypy clean on new test file."
+          }
+        },
+        "review": {
+          "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
+          "head": "6bff4a1254360afc506801d3ccdd6b4672a5058c",
+          "stat": "src/sofa/implement.py               |  2 ++\n tests/sofa/test_worker_git_guard.py | 51 +++++++++++++++++++++++++++++++++++++\n 2 files changed, 53 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 792,
+                  "passed": 792
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C1",
+                "verdict": "pass",
+                "evidence": "Behavior executed at head 6bff4a1. Guard case test_zero_arg_git_refuses_without_spawning_a_subprocess green inside full suite (792/792, exit 0): zero-arg Worker.git raises Refused, subprocess.run never called (tests/sofa/test_worker_git_guard.py:24-30). Mutation proof pass: defanged guard `if args is None:` made that very case fail, so the sensor is real. Red before change recorded: reproduce last_check 790 passed / 1 error, ERROR IndexError: tuple index out of range. Refused type only asserted, wording not asserted \u2014 fix message 'git: no command given' compatible. Named repro module's single-case command result not separately recorded in inputs; scored from executed suite plus proof."
+              },
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "unit-tests at head 6bff4a1: 792/792 passed, exit 0, unfiltered discover command unchanged. No failure in tests/sofa/test_implement.py, controller, worktree or promote caller paths \u2014 all green inside suite. Baseline 790/790 green at base 2663395 accepted as recorded. Delta +2 = new guard cases only; no existing case lost."
+              },
+              {
+                "id": "C3",
+                "verdict": "pass",
+                "evidence": "python -m ruff check . exit 0 at head. Diagnostics empty. Baseline exit 0, diagnostics empty. No new diagnostic, no suppression change (pyproject.toml untouched by diff)."
+              },
+              {
+                "id": "C4",
+                "verdict": "pass",
+                "evidence": "python -m mypy src/sofa src/ottoman src/diwan exit 0 at head. Diagnostics empty. Baseline same. No new diagnostic, no config change."
+              },
+              {
+                "id": "C5",
+                "verdict": "pass",
+                "evidence": "Diff read: one hunk in src/sofa/implement.py only. Guard `if not args: raise Refused(\"git: no command given\")` is first statements of Worker.git, precedes subprocess.run. subprocess.run argv lines unchanged (context, not edited). rc!=0 Refused message unchanged, still names args[0] and exit code. No caller hunk; .git( call sites untouched; Refused class untouched at src/diwan/__init__.py:14. Guard case test_nonempty_args_keep_the_git_argv_and_rc_refusal_format green at head and its argv-token mutation proof failed it \u2014 pins the unchanged contract."
+              },
+              {
+                "id": "C6",
+                "verdict": "pass",
+                "evidence": "Implement diff touches no existing test file. tests/sofa/test_worker_git_no_args.py absent from diff: content unchanged by fix. Only test addition is new file tests/sofa/test_worker_git_guard.py \u2014 additions intact."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Small diff, six criteria. One sitting, no overflow.",
+              "missing": "Per-criterion bound-case outputs absent from inputs. C1 named-command result not recorded.",
+              "wanted": "Runner to append each bound case command, exit status and output beside guard proofs.",
+              "cost": "Effort went to reading diff and proofs. Reconciling test count 790 to 792 against repro lineage cost most.",
+              "friction": "Test inventory carries many false _FailedTest placeholders. Unusable for case-presence checks.",
+              "cheaper": "yes",
+              "notes": "Verdicts rest on runner-executed checks and mutation proofs, not model claims. Inventory noise documented so later steps do not trust it."
+            },
+            "handover": {
+              "done": "Verified change for sofa-d939d08d88bf5e2fb4ea92b6e54f71ed at head 6bff4a1254360afc506801d3ccdd6b4672a5058c. All six criteria pass. Integrity sensors-intact. No corrective round owed.",
+              "remains": "Runner advances: verify-quality, then review-prepare and pull request on same head.",
+              "next": "Run verify-quality at head 6bff4a1254360afc506801d3ccdd6b4672a5058c using this verification record.",
+              "decided": "C1 scored pass from executed guard case, mutation proof and recorded red-before; named repro module's single-case run not in inputs. Rejected: fail for that missing output \u2014 behavior is carried by the green unfiltered suite and the proof. Baseline 790/790 accepted per revision-bound rule.",
+              "invariants": "Guard stays first statements of Worker.git (src/sofa/implement.py:600-601) before subprocess.run. git argv and rc!=0 Refused format unchanged. tests/sofa/test_worker_git_no_args.py protected, never edit or delete.",
+              "verified": "Runner executed: lint exit 0, mypy exit 0, unit suite 792/792 at head; baseline 790/790 at base 2663395; two guard mutation proofs pass. Diff read line by line; no shell of my own.",
+              "assumed": "Head suite 792 = baseline 790 + 2 new guard cases; reproduction module not collected in this lineage. Red-before evidence taken from recorded reproduce run, not re-executed here."
+            }
+          },
+          "prediction": {
+            "probability": 0.9,
+            "checklist": {
+              "review-behavior": "Guard is sole behavior change. implement.py head :606-607 `if not args: raise Refused(\"git: no command given\")` precedes subprocess.run :608-609. Zero-arg previously IndexError at rc branch args[0]; now typed refusal, no spawn. All 46 `.git(` sites untouched; argv, cwd handling, rc!=0 message unchanged. Nonempty calls keep old path per diff: no other hunk.",
+              "review-test-evidence": "Protected tests/sofa/test_worker_git_no_args.py absent from diff \u2014 C6 pass. New tests/sofa/test_worker_git_guard.py pins zero-arg Refused + no spawn (run.assert_not_called), exact git argv, rc refusal naming args[0] and exit code. Static trace: Worker.git(None,'/tmp') -> self=None, cwd='/tmp', args=() -> guard fires pre-spawn; Worker.git(None,'/repo','rev-parse','HEAD') -> argv matches expected list exactly. No unittest run output supplied; C1-C4 not executed in this step; return 'abc123' and 'exited 128' assertions rest on unchanged code outside diff.",
+              "review-readability": "Two-line guard, message matches spec string exactly. Test file: docstring names task id, comments cite C1/C5, small `_completed` helper. No renames, no dead code, no public API change. ruff/mypy not run here; diff adds no names outside tests. Criteria cite stale lines (:600-601); diff hunk places guard :606-607 \u2014 bookkeeping drift, not code defect.",
+              "review-error-handling": "Refused unchanged at src/diwan/__init__.py:14. Guard eliminates IndexError on args[0] in rc branch for empty argv; args[0] now always valid. Refusal precedes spawn \u2014 no orphan git process. rc!=0 path and message format unchanged (old :604). Nonempty-arg failure path untouched."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One hunk plus one test file. Static review, one sitting.",
+              "missing": "No head 6bff4a1 checkout available. No captured unittest output. Criteria C1-C4 unrunnable in this step.",
+              "wanted": "Runner-supplied head worktree path. Saved suite-run output for head.",
+              "cost": "Most effort reading diff and new test file. Some re-deriving unbound-call binding Worker.git(None,'/tmp'). Some reconciling stale criteria line numbers.",
+              "friction": "Criteria line numbers stale vs diff hunks (:600-601 vs :606-607). Forced re-derivation of guard position.",
+              "cheaper": "unsure",
+              "notes": "Self=None pattern in new tests is a trap: looks like extra git arg, actually self binding. Miss -> false reject. Two guard-test assertions unverifiable from diff alone; recorded as assumption, not finding."
+            },
+            "handover": {
+              "done": "Review complete for task sofa-d939d08d88bf5e2fb4ea92b6e54f71ed, base 2663395 -> head 6bff4a1. Diff read in full. C5, C6 pass by inspection. Zero open findings.",
+              "remains": "Execute C1-C4 on head checkout. Confirm guard-test assertions ('abc123' return, 'exited 128' refusal text) against real head code. Obtain worktree from runner first.",
+              "next": "Get head worktree from runner; run `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`; expect green.",
+              "decided": "Criteria line drift (:600-601 vs hunk :606-607) treated as bookkeeping, not defect. Rejected opening finding: code matches spec. Worker.git(None,'/repo',...) judged correct unbound call, not misuse.",
+              "invariants": "tests/sofa/test_worker_git_no_args.py protected, untouched by diff. src/diwan/__init__.py:14 Refused unmoved. 32 implement.py + 14 promote.py `.git(` sites unchanged. Guard message fixed string 'git: no command given'.",
+              "verified": "Diff inspected line by line: guard precedes subprocess.run, single implement.py hunk, no protected-file hunk. Binding traced statically: Worker.git(None,'/tmp') -> args=() -> guard fires pre-spawn; mock run.assert_not_called holds.",
+              "assumed": "Guard-test assertions match unchanged return value and rc refusal text outside diff. Suite green on head per task spec; no run output seen. ruff/mypy clean on new test file."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_worker_git_no_args.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_no_args.WorkerGitNoArgsTest.test_zero_arg_git_raises_refused",
+              "expected": "pass; zero-arg Worker.git raises Refused (type only, message wording not asserted); before change: ERROR IndexError: tuple index out of range",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py, src/sofa/implement.py:600",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "full suite passes; no failure in tests/sofa/test_implement.py, tests/sofa/test_controller_*.py, worktree/promote paths that call Worker.git with args; baseline 790 passed / 1 error at last_check",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "pyproject.toml:8-16",
+              "check": "python -m ruff check .",
+              "expected": "exit 0, no new diagnostic",
+              "id": "C3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "pyproject.toml:18-33",
+              "check": "python -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "exit 0, no new diagnostic",
+              "id": "C4",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/implement.py:600-604",
+              "check": "diff review of src/sofa/implement.py: guard precedes subprocess.run; no caller edited; git argv and rc!=0 Refused format unchanged; Refused still src/diwan/__init__.py:14",
+              "expected": "guard at :600-601; no other hunk; no change to 46 `.git(` call sites",
+              "id": "C5",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "tests/sofa/test_worker_git_no_args.py",
+              "check": "protected set: reproduction test file not edited or deleted by the fix task",
+              "expected": "tests/sofa/test_worker_git_no_args.py content identical before/after fix",
+              "id": "C6",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-d939d08d88bf5e2fb4ea92b6e54f71ed",
+          "head": "6bff4a1254360afc506801d3ccdd6b4672a5058c",
+          "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
+          "opened": true,
+          "number": 172,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/172"
+        }
       }
     }
   },
