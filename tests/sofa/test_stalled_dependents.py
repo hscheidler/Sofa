@@ -32,11 +32,12 @@ class StalledDependentsTests(unittest.TestCase):
         return report.build(store, repo / "ledger.db", str(repo), "sofa")
 
     def dependent(self, store, prereq_id, title="dependent task"):
-        return store.create(title=title, description="d", issue_type="task",
-                            labels=["sofa:q-ready-for-implementation"],
-                            metadata={"sofa": {"next_step": "implement", "parent": "sofa-entry"}}), None and None or store.create(
-            title=title, description="d", issue_type="task",
-            labels=["sofa:q-ready-for-implementation"])
+        """A ready-queue task that waits on `prereq_id`, so a stall is attributable to that prerequisite."""
+        dependent = store.create(title=title, description="d", issue_type="task",
+                                 labels=["sofa:q-ready-for-implementation"],
+                                 metadata={"sofa": {"next_step": "implement", "parent": "sofa-entry"}})
+        store.link(dependent["id"], prereq_id, "blocks")
+        return dependent
 
     def test_parked_prerequisite_names_dependent(self):
         repo, store = self.store()
@@ -48,7 +49,9 @@ class StalledDependentsTests(unittest.TestCase):
                                  metadata={"sofa": {"next_step": "implement", "parent": "sofa-entry"}})
         store.link(dependent["id"], prereq["id"], "blocks")
         data = self.build(repo, store)
-        entries = [e for e in data["stalled"] if e["dependent"] == dependent["id"]]
+        # `or []` keeps a missing section an assertion failure on this case, not a KeyError error: the guard must
+        # fail on its own evidence, or the red proof cannot tell this case from an unrelated breakage.
+        entries = [e for e in (data.get("stalled") or []) if e["dependent"] == dependent["id"]]
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["prerequisite"], prereq["id"])
         self.assertEqual(entries[0]["state"], "parked")
@@ -57,6 +60,25 @@ class StalledDependentsTests(unittest.TestCase):
         self.assertIn(prereq["id"], text)
         self.assertIn(dependent["id"], text)
         self.assertIn("parked", text)
+
+    def test_parked_prerequisite_without_a_reason_uses_the_documented_fallback(self):
+        # The reason arm has two paths: a recorded park_reason, and the documented fallback. A fixture that always
+        # records one leaves the fallback unexecuted, so a regressed fallback renders an empty reason and every
+        # other guard still passes.
+        repo, store = self.store()
+        prereq = store.create(title="parked prereq", description="d", issue_type="task",
+                              metadata={"sofa": {"next_step": "parked"}})
+        dependent = self.dependent(store, prereq["id"])
+        data = self.build(repo, store)
+        entries = [e for e in (data.get("stalled") or []) if e["dependent"] == dependent["id"]]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["prerequisite"], prereq["id"])
+        self.assertEqual(entries[0]["state"], "parked")
+        self.assertEqual(entries[0]["reason"], "parked without a recorded reason")
+        text = report.render(data)
+        self.assertIn(prereq["id"], text)
+        self.assertIn(dependent["id"], text)
+        self.assertIn("parked without a recorded reason", text)
 
     def test_held_prerequisite_names_dependent(self):
         repo, store = self.store()
@@ -67,7 +89,7 @@ class StalledDependentsTests(unittest.TestCase):
                                  metadata={"sofa": {"next_step": "implement", "parent": "sofa-entry"}})
         store.link(dependent["id"], prereq["id"], "blocks")
         data = self.build(repo, store)
-        entries = [e for e in data["stalled"] if e["dependent"] == dependent["id"]]
+        entries = [e for e in (data.get("stalled") or []) if e["dependent"] == dependent["id"]]
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["prerequisite"], prereq["id"])
         self.assertEqual(entries[0]["state"], "held")
@@ -97,15 +119,15 @@ class StalledDependentsTests(unittest.TestCase):
                                labels=["sofa:q-ready-for-implementation"])
         store.link(d_plain["id"], plain["id"], "blocks")
         data = self.build(repo, store)
-        stalled = data["stalled"]
+        stalled = data.get("stalled") or []
         dependents = {e["dependent"] for e in stalled}
         self.assertEqual(dependents, {d_parked["id"], d_held["id"], d_both["id"]})
         self.assertNotIn(d_plain["id"], dependents)
-        self.assertEqual(data["internal"]["stalled"], 3)
-        self.assertEqual(data["internal"]["stalled"], len(stalled))
+        self.assertEqual(data["internal"].get("stalled"), 3)
+        self.assertEqual(data["internal"].get("stalled"), len(stalled))
         text = report.render(data)
         self.assertIn("STALLED DEPENDENTS (3)", text)
-        self.assertIn(d_plain["id"], text) is None or self.assertNotIn("dep plain waits", text)
+        self.assertNotIn(d_plain["id"], text)
 
     def test_failed_work_count_agrees_with_stalled_attribution(self):
         repo, store = self.store()
@@ -117,9 +139,32 @@ class StalledDependentsTests(unittest.TestCase):
         data = self.build(repo, store)
         self.assertEqual(data["internal"]["failed_work"], 1)
         self.assertEqual([p["id"] for p in data["parked"]], [prereq["id"]])
-        entries = [e for e in data["stalled"] if e["dependent"] == dependent["id"]]
+        entries = [e for e in (data.get("stalled") or []) if e["dependent"] == dependent["id"]]
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["state"], "parked")
+
+    def test_a_closed_prerequisite_does_not_unstall_a_held_one(self):
+        # prerequisite_state's closed arm is what keeps a satisfied prerequisite out of `outstanding`: without it a
+        # closed row falls through to 'open', the mixed dependent is silently dropped from the section, and the
+        # operator loses the attribution for the one prerequisite that still holds it.
+        repo, store = self.store()
+        closed = store.create(title="closed prereq", description="d", issue_type="task")
+        held = store.create(title="held prereq", description="d", issue_type="task",
+                            labels=["sofa:needs-inspection"])
+        dependent = self.dependent(store, closed["id"])
+        store.link(dependent["id"], held["id"], "blocks")
+        store.close(closed["id"], "done")
+        data = self.build(repo, store)
+        entries = [e for e in (data.get("stalled") or []) if e["dependent"] == dependent["id"]]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["prerequisite"], held["id"])
+        self.assertEqual(entries[0]["state"], "held")
+        self.assertEqual(entries[0]["reason"], "held")
+        self.assertEqual(data["internal"].get("stalled"), 1)
+        text = report.render(data)
+        self.assertIn("STALLED DEPENDENTS (1)", text)
+        self.assertIn(held["id"], text)
+        self.assertIn(dependent["id"], text)
 
 
 if __name__ == "__main__":
