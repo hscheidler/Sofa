@@ -201,7 +201,11 @@ def validate_profile(p, voc):
     require(set(pool) == {project} and next(iter(pool.values()))["pool"] == "shared-across-all-work-classes",
             f"expected one shared {project} budget")
     budgets = p["budgets"]
-    require(budgets["providers"]["strata"]["concurrency_max"] == 1 and
+    # The strata provider's concurrency is a positive integer, not pinned to 1. It was 1 while the classifier
+    # was the operator's single-slot local model and the scheduler sized its worker pool to match; the alias is
+    # now a hosted, multi-slot route, so the policy pins only the metering mode, never the slot count. Pin it to
+    # 1 again only if the model moves back to a genuinely single-slot server.
+    require(positive_int(budgets["providers"]["strata"]["concurrency_max"]) and
             set(budgets["providers"]["strata"]["metering"]) == {"tokens", "iterations"} and
             budgets["budget_refusal"]["metering_needs_database"] is True and
             budgets["on_metering_unavailable"] == "pause-and-notify", "unsafe M1 metering policy")

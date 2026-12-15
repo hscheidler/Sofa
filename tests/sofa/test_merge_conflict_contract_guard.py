@@ -43,3 +43,11 @@ class MergeConflictRegistrationGuard(unittest.TestCase):
         self.assertIn("merge-conflict", graph)
         self.assertIn("merge-conflict", p["steps"])
         self.assertIn("merge-conflict", VALIDATE_MODEL)
+
+    def test_the_dispatcher_accepts_every_validate_cursor(self):
+        # `plan()` refuses a validate-and-merge cursor absent from VALIDATE_STEPS, while `promote.validate`
+        # routes exactly REVIEW/MERGE/CONFLICT. A cursor in one set but not the other strands the step with
+        # "unknown validation step" the moment the profile declares it, so the two must name the same steps.
+        from sofa.implement import VALIDATE_STEPS
+        from sofa.promote import CONFLICT, MERGE, REVIEW
+        self.assertEqual(VALIDATE_STEPS, {REVIEW, MERGE, CONFLICT})

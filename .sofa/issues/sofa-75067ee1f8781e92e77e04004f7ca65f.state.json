@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "id": "sofa-75067ee1f8781e92e77e04004f7ca65f",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:task-sofa-75067ee1f8781e92e77e04004f7ca65f",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-14T11:48:54Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "7927d94a7831465daa40cd4781837704",
+      "parent": "sofa-vntrm7d4l6cqgln4",
+      "base": "72493183a237c96c33af9bb8222bd977e60a481f",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- No inverse of open_decision: src/sofa/decisions.py:17; only decide/tick unwind (decisions.py:99-115). Confirmed by grep.\n- resolve_gate called only decisions.py:101. Close paths skip it. storage.py:98 close has no teardown. promote.py:449 close_item drops sofa:waiting label but never resolves gate.\n- report.py:285 counts sofa:waiting over all issues; closed waiters inflate human-gate.\n- Invariant gate-open-iff-waiting audited at recovery.py:288; violation emits 'decision and native gate disagree'.\n- tests/sofa/test_decisions.py:40 proves open gate blocks readiness; stale gate self-blocks waiter.\n- Runner last_check: 755 pass, 1 error; error is AttributeError controller.open_item \u2014 sensor broken, not clean red. Reproduction not truly executed.\n- Severity: primary readiness path blocked; workaround exists (manual store.resolve_gate, storage.py:190); regular occurrence (two live cases, any close/advance of gated item). Major boundary: workaround + regular occurrence. Not critical: workaround exists, no data corruption.\n- Risk high: repair pass migrates persisted decision/gate state across close, advance and reconcile paths; existing coverage thin (test_decision_unwind errors); rollback needs re-raising gates.\n- Cost m: touchpoints decisions.py, storage.py, promote.py, report.py, reconcile pass, two test files; one component; tests extended; no API change.\n- Priority: impact high raises (self-blocked items, wrong counts). Effort m lowers slightly. Risk high lowers. Net: high \u2014 blocked readiness path with two live cases outweighs moderate effort.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "blocked",
+        "likelihood": "regular",
+        "measurement": "runner last_check: unit-tests 755 passed / 1 error (tests.sofa.test_decision_unwind.DecisionUnwindOnCloseTest.test_closing_gated_waiter_supersedes_pair, AttributeError: module 'sofa.controller' has no attribute 'open_item')",
+        "performance_only": false,
+        "priority": "high",
+        "question": "",
+        "reversibility": "coordinated",
+        "rollback": "- Revert patch restores code paths. Repaired state persists: closed gates stay closed, terminal decisions stay terminal. Recovery = manual open_decision re-raise, storage.py:190. Evidence: static read only; no migration test run.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Restores gate-open-iff-waiting invariant; unblocks self-blocked items; fixes human-gate count."
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_decision_unwind.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind.DecisionUnwindOnCloseTest.test_closing_gated_waiter_supersedes_pair",
+          "expected": "Sensor recreated on the real API (store.create -> open_decision -> store.close(status='superseded')). Passes only if after close: 'sofa:waiting' absent, decision.state=='superseded', native gate status=='closed', ('blocks' edge still present in storage). Today invalid: file absent at 0fc0fbd and 7249318 (git cat-file fatal) and runner saw AttributeError module sofa.controller has no attribute open_item. Must first fail on the state assertion, not on an AttributeError.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/decisions.py",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All exit 0, zero new ruff/mypy diagnostics, full suite green (756/756 once C1-C4,C7 are valid). Base: ruff 0, mypy 0, 755 pass / 1 error (broken sensor).",
+          "id": "C8",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-vntrm7d4l6cqgln4",
+          "parent-child"
+        ],
+        [
+          "sofa-01c689e5fa417309e58d1b7877e130b5",
+          "validates"
+        ],
+        [
+          "sofa-2aa969b6a3d9fee8cf73994ad86eeb4a",
+          "validates"
+        ],
+        [
+          "sofa-73faea7ea9fb2a7a1c8f299f61d834f1",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_decision_unwind.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "7927d94a7831465daa40cd4781837704",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-qflxzhb3pwgdx7by",
+        "run": "7927d94a7831465daa40cd4781837704",
+        "owner": "vscode",
+        "question": "Approve high risk for Recreate the unwind reproduction test on the real API? Rollback: - Revert patch restores code paths. Repaired state persists: closed gates stay closed, terminal decisions stay terminal. Recovery = manual open_decision re-raise, storage.py:190. Evidence: static read only; no migration test run.",
+        "deadline": "2026-12-21T11:42:49+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates.",
+        "at": "2026-12-14T11:48:54.369746+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-qflxzhb3pwgdx7by",
+          "run": "7927d94a7831465daa40cd4781837704",
+          "owner": "vscode",
+          "question": "Approve high risk for Recreate the unwind reproduction test on the real API? Rollback: - Revert patch restores code paths. Repaired state persists: closed gates stay closed, terminal decisions stay terminal. Recovery = manual open_decision re-raise, storage.py:190. Evidence: static read only; no migration test run.",
+          "deadline": "2026-12-21T11:42:49+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates.",
+          "at": "2026-12-14T11:48:54.369746+00:00"
+        }
+      ],
+      "operator_answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates."
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind.DecisionUnwindOnCloseTest.test_closing_gated_waiter_supersedes_pair -> Sensor recreated on the real API (store.create -> open_decision -> store.close(status='superseded')). Passes only if after close: 'sofa:waiting' absent, decision.state=='superseded', native gate status=='closed', ('blocks' edge still present in storage). Today invalid: file absent at 0fc0fbd and 7249318 (git cat-file fatal) and runner saw AttributeError module sofa.controller has no attribute open_item. Must first fail on the state assertion, not on an AttributeError.\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All exit 0, zero new ruff/mypy diagnostics, full suite green (756/756 once C1-C4,C7 are valid). Base: ruff 0, mypy 0, 755 pass / 1 error (broken sensor).",
+  "master_sha256": "d86fa77a36ff9dd36857749854456ad7af354eec440e2bca3a15f9caf4d71f54"
+}

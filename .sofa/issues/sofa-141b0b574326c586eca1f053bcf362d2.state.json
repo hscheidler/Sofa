@@ -1,0 +1,1035 @@
+{
+  "schema": 1,
+  "id": "sofa-141b0b574326c586eca1f053bcf362d2",
+  "rev": 29,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-141b0b574326c586eca1f053bcf362d2",
+    "sofa:deferred:implement.verify-quality:1",
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
+  ],
+  "updated": "2026-12-14T20:56:49Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "0d27427fc62e485b97db9d6ea97755f2",
+      "parent": "sofa-pxljybqnzopflcut",
+      "base": "aecacf4eecded404b87c211b834deaee9106a613",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- `src/sofa/checks.py:63-67` plain `subprocess.run(..., shell=True, timeout=timeout)`.\n- `src/sofa/checks.py:75` TimeoutExpired handler records 124 only.\n- grep checks.py: no start_new_session, no killpg (inspect ran).\n- Runner last_check: test_timeout_kills_forked_grandchildren FAIL, survivors [406904,406905].\n- Prior probes: leak alive at 798de3c and aecacf4 bounds.\n- git blame: 798de3c introduced executor; pre-existing-unrelated.\n- Dedupe unique; sofa-ulmk6krg5khgttsd differs (output loss, not group kill).\n- Severity match: real defect, workaround, rare occurrence, localized blast radius = minor boundary. Impact degraded: CPU/file hold, verdict stays correct (exit 124), not wrong-result.\n- Risk medium: caller-visible side-effect change in shared executor; rejected low (behavior change exceeds local pinned fix boundary).\n- Cost s: `_subprocess`/`run` + one new test file; new test is local coverage, rejected m.\n- Priority factors: impact low (rare degraded path); effort small (raises); risk low-medium (raises). Balance = low; rejected backlog because small low-risk change on boundary, though affected forking caller unidentified.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren (runner last_check FAIL)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Do any configured project-check commands actually fork/compound? No affected production caller confirmed; only synthetic repro.",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert fix commit restores child-only kill. Signature `run(tree, commands, *, timeout=1800, execute=_subprocess)` unchanged. Already-leaked orphans die with sandbox. No data or consumer effect.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Check timeouts stop leaking processes. Sandbox tree stays clean for later criteria."
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_check_timeout_grandchildren.py (reproduction sensor, recorded red: survivors [406904,406905])",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren",
+          "expected": "Test passes: no marker process survives in /proc after run() records exit 124 for a forking command at 1s timeout.",
+          "id": "c1-timeout-grandchildren-dead",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py:94-101",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+          "expected": "exit == 124, passed false; TimeoutExpired from a custom execute still recorded as not-run.",
+          "id": "c2-timeout-record-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks",
+          "expected": "All 5 pass/fail, counts, diagnostics and command-order tests stay green; passed False on first failure.",
+          "id": "c3-run-public-behavior",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_process_check_commands_guard.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_process_check_commands_guard",
+          "expected": "Lint, types and full unfiltered unittest lines still present in config/process/process.sofa.yaml.",
+          "id": "c4-check-commands-pinned",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml lint command",
+          "check": "python -m ruff check .",
+          "expected": "exit 0, no new diagnostic.",
+          "id": "c5-lint",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml types command",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0, no new diagnostic (os.killpg / signal typed).",
+          "id": "c6-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml unit-tests command",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "OK, 0 failures, total == passed (full-unfiltered-suite-passed).",
+          "id": "c7-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_check_timeout_grandchildren.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren",
+          "expected": "A fast compound command still returns its exit code and output; start_new_session does not change success-path result.",
+          "id": "c8-no-session-leak-on-success",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/checks.py:69",
+          "check": "git diff shows no change to run() signature `run(tree, commands, *, timeout=1800, execute=_subprocess)` or callers src/sofa/implement.py:681,713.",
+          "expected": "Signature and call sites byte-identical.",
+          "id": "c9-signature-compat",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-pxljybqnzopflcut",
+          "parent-child"
+        ],
+        [
+          "sofa-3c201722d3dfdc0ecdfa67fec367340d",
+          "validates"
+        ],
+        [
+          "sofa-703f7149c11cd4ab2c20fa0bf4b48170",
+          "validates"
+        ],
+        [
+          "sofa-3715a58290015f054b7093d810821357",
+          "validates"
+        ],
+        [
+          "sofa-4426c889e2863e9242a7b1332fb6c21d",
+          "validates"
+        ],
+        [
+          "sofa-2aab56e887c6d468f7a4a3af68dfcbbd",
+          "validates"
+        ],
+        [
+          "sofa-2739db84040e3acb376d78ef0a52a228",
+          "validates"
+        ],
+        [
+          "sofa-c7f14ba5d0f2fea2005497dcdefe56f7",
+          "validates"
+        ],
+        [
+          "sofa-15350733245c52c36f46b818644488d9",
+          "validates"
+        ],
+        [
+          "sofa-de18b6cd082ae96c6b462928b1e06215",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/checks.py:8-9 (imports)",
+        "src/sofa/checks.py:63-66 (_subprocess)",
+        "src/sofa/checks.py:69-76 (run timeout branch, read-only)",
+        "tests/sofa/test_check_timeout_grandchildren.py (new)",
+        "tests/sofa/test_checks.py:95 (must stay green)",
+        "src/sofa/implement.py:681,713 (callers, unchanged)"
+      ],
+      "next_step": "adversarial-review",
+      "released_by": "0d27427fc62e485b97db9d6ea97755f2",
+      "approval_required": false,
+      "impl": {
+        "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
+        "branch": "sofa/task-sofa-141b0b574326c586eca1f053bcf362d2",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-141b0b574326c586eca1f053bcf362d2",
+        "head": "82496945dad50472112b761908d3e8edcb39ccf4",
+        "candidate_ids": [
+          "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
+          "sofa-109855f97936e074ecc0e1e80b10e0e6",
+          "sofa-1a8254a1b72deb6a595f476d6ec9c54d",
+          "sofa-2125dcd55cb710c63a18dbe424adc828",
+          "sofa-23682e9072aa6f06296eadf66e4e717c",
+          "sofa-27536c6b9bd4e9aac83395775b0a582e",
+          "sofa-27e640d214af4ce56597bee237e418a0",
+          "sofa-2de210c854b5807dc7b2c687cfcab1cf",
+          "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+          "sofa-312847e32ce2f7e590bc03c8071bd684",
+          "sofa-36d24ddeb8d595da6d00c638df24378b",
+          "sofa-3b8159eeb2bcda1fa6bf77fed1840257",
+          "sofa-47f35aeb199151639752103425f57bb8",
+          "sofa-4e732f8a1310bb6864d4013583ec8285",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-516055360f372e6333ec22656cc33775",
+          "sofa-53377801dd951c86fb47fce5fe0206c7",
+          "sofa-540ffc524d2aba7290710e2f121a5624",
+          "sofa-57b4edd026ce4a1c21f846122cfefbe9",
+          "sofa-57c4c26944f425db28f7246802539a2e",
+          "sofa-5eca74dca2125d31b6e2c8cc5147c9c5",
+          "sofa-5fccfb20e3564c38b705a24a136c2b5f",
+          "sofa-630f321bcf4be24ebc96f533fbcd3b5f",
+          "sofa-6471fdbda7b431c322ea3c4fff70a920",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-69edae4f1f48cee4848c64552c77f110",
+          "sofa-6cc47a584277072f95f34c670476911c",
+          "sofa-76104dd1affb96211e28a35a06ade772",
+          "sofa-7a2e87191895f8270c8a74f0a0ddc03e",
+          "sofa-7fb467e13e1475e5fb7e8984e4f37039",
+          "sofa-7fcbb3ba129c9cd00424df69bb22c5f8",
+          "sofa-844099d9a3e32210793f05d6f0c60899",
+          "sofa-85a08c042d157b0811a29ac1442c143c",
+          "sofa-85d7da5a48305e18e04ae5d1cb48febe",
+          "sofa-876882f29bee5d112c0b57ccdcece77e",
+          "sofa-8c134e5305e97c1cc55bf548f8c85499",
+          "sofa-8e6e8b76b64e31f5df494cad387b945b",
+          "sofa-9c69aecfd5388a548a1c28382fe29ef4",
+          "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
+          "sofa-a379f64c1e8bc49b2f1e61c5c73eddce",
+          "sofa-a7c2df87656c952d759acad688ac29d9",
+          "sofa-a881082dd56a16655c98c91b2564cbfe",
+          "sofa-a916d679c10d06d81fcc86f940530c4c",
+          "sofa-aafae29a01b09e2a3e62a901e02c5948",
+          "sofa-ae0171e6cbc74b9a153685910098cfbc",
+          "sofa-b1975a3a75a4ef06807cf8543f79653e",
+          "sofa-b320555f9a5d4c27ed80ea31cb273519",
+          "sofa-b418262bed716c1050925149955d3ed2",
+          "sofa-b526c5c823d9953c9b4ea27ac4d2d115",
+          "sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
+          "sofa-b9249078206508255d2178ac0bd142ae",
+          "sofa-c3544e9a6bf25cc05d56dde3aadb59d4",
+          "sofa-c5503e064be569c7dcac46e94f2708e1",
+          "sofa-c5993fcdffd1f3dbaddb9a030ac973bf",
+          "sofa-c5e2043ae563d45457e26940a11f2903",
+          "sofa-ca2aaa141a7b577934abeea61104f32b",
+          "sofa-ce147b7be0354fc3212c26815e261e38",
+          "sofa-ceebfabc358d02d5f3557fa37c25a0bc",
+          "sofa-d1bab6d1cc03bbf32d3f1809176d8d6e",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d4433eb7a7dbc72e1dd1fee9d242cce5",
+          "sofa-d47d0a8b7b43d8db25dad2402b760f40",
+          "sofa-d519c802c9299112ee5e2d97e62505a2",
+          "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
+          "sofa-d63b8383ba8beced5cdba58e7bb2694e",
+          "sofa-e038fc3d02808e33910742e2bfcae316",
+          "sofa-e48e6b7bd921b94bf9bfe661f17cc167",
+          "sofa-e796460b9adb1da65eb9f47211cc2bc2",
+          "sofa-ef18a0fb01660909b7d97c903fa1aa70",
+          "sofa-ef4a9f6cab769159d5b60312130db2e0",
+          "sofa-f0fe467098edb52c2e0022a0a642a4c2",
+          "sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+          "sofa-f3a05307becace81fd7c8ed51bd02538",
+          "sofa-f7e9b2ab802d64b9a53a2c4100114dc7",
+          "sofa-fc225d065e1aeae275dc5a6dc10111a4",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sy6llyqkxqbpvyzz"
+        ],
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 764,
+                "passed": 764
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 761,
+                "passed": 761
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "guard_pending": "unit-tests: FAIL: test_timeout_kills_forked_grandchildren (tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren) | AssertionError: Lists differ: ['533049'] != [] | FAILED (failures=1)",
+        "pending_guard_cases": [
+          "test_timeout_kills_forked_grandchildren"
+        ],
+        "protection_head": "d6798eb75c4fa5ed51dcebf1ce91872a583df18f",
+        "test_inventory": [
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
+          "tests.install.test_install.InstallTests.test_declared_modules_match_the_tree",
+          "tests.install.test_install.InstallTests.test_documented_install_contract_is_pinned",
+          "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+          "tests.install.test_install.InstallTests.test_installed_launcher_from_source_is_lf",
+          "tests.install.test_install.InstallTests.test_launcher_still_runs",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_import_fails_closed",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_metadata_fails_closed",
+          "tests.install.test_install.InstallTests.test_vendored_set_round_trips",
+          "unittest.loader._FailedTest.tests.ottoman.test_store",
+          "unittest.loader._FailedTest.tests.sofa.test_alarm",
+          "unittest.loader._FailedTest.tests.sofa.test_candidate_checks",
+          "tests.sofa.test_carry.CompleteTests.test_complete_true_when_every_expected_part_present",
+          "tests.sofa.test_carry.InputKeyTests.test_key_covers_every_input",
+          "tests.sofa.test_carry.LoadTests.test_mismatched_key_discards_parts",
+          "tests.sofa.test_carry.PutTests.test_put_truncates_and_persists_one_part",
+          "tests.sofa.test_check_timeout_grandchildren.CheckCompoundSuccessPathTest.test_compound_command_success_path_unchanged",
+          "tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren",
+          "tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible",
+          "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+          "tests.sofa.test_checks.CheckTests.test_a_failed_check_with_no_named_diagnostic_keeps_the_output",
+          "tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass",
+          "tests.sofa.test_checks.CheckTests.test_counts_reads_the_unittest_summary",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_ignore_ansi_and_read_ruff_and_mypy",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_a_qualified_exception_without_an_error_suffix",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header",
+          "tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names",
+          "tests.sofa.test_chufu_init_budget_guard.ChufuInitBudgetGuard.test_invalid_init_still_fails_on_step_timeout_and_keeps_the_operator_anchor",
+          "tests.sofa.test_context_management_guard.ContextManagementGuardTest.test_opencode_compaction_stays_disabled",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_concurrency",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_cursors",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_deferrals",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_ledger_gate",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_lifecycle",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_retry",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_slot",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_tick",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_budget_exhaustion_records_not_run_for_remaining",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_executable_check_runs_in_tree_and_records",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_output_capped_at_line_boundary",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
+          "tests.sofa.test_criterion_checks_guard.ExecutedNonzeroTests.test_nonzero_exit_is_recorded_as_executed",
+          "tests.sofa.test_criterion_checks_guard.FailureContainmentTests.test_unexpected_error_leaves_earlier_and_later_records",
+          "tests.sofa.test_criterion_checks_guard.ProseShapeTests.test_parenthesised_and_lowercase_prose_is_not_run",
+          "unittest.loader._FailedTest.tests.sofa.test_dashboard",
+          "tests.sofa.test_dashboard_cli_guard_pins.DashboardCliGuardPins.test_the_dashboard_cli_sensor_set_is_intact",
+          "tests.sofa.test_dashboard_design_guard.DashboardDesignDocGuardTest.test_c1_design_doc_contract",
+          "tests.sofa.test_dashboard_design_needles_guard.DashboardDesignNeedlesGuardTest.test_c1_design_doc_unpinned_needles",
+          "tests.sofa.test_dashboard_docstring_guard.DashboardDocstringGuard.test_docstring_states_loopback_only_serving",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_dashboard_design_guard_files_stay_unweakened",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_loopback_contract_is_pinned_statically",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_no_network_claim_is_retargeted_not_duplicated",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_readonly_write_sensor_stays_intact",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes",
+          "unittest.loader._FailedTest.tests.sofa.test_decisions",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_duplicate_chain",
+          "unittest.loader._FailedTest.tests.sofa.test_experiment",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_documented_signals_are_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_does_not_open_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_even_when_the_transcript_disagrees",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_on_the_text_that_is_recorded",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_with_unreadable_transcript_is_classified_on_its_own_text",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_transient_error_without_a_transcript_is_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_values_win_over_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_incidental_429_in_fatal_text_is_not_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_module_contract_is_pinned_directly",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_oversized_unterminated_line_is_skipped_without_aborting_retirement",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_pre_column_ledger_migrates_and_doubly_migrated_ledger_opens",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_reason_only_retirement_records_interrupted_with_a_nonblank_error",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_without_worker_error_records_interrupted",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_transcript_is_classified_transient_and_fails_run",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_written_content_cannot_abort_retirement",
+          "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
+          "tests.sofa.test_failure_policy.MissingLadderBoundary.test_no_progress_without_a_ladder_parks_naming_the_ladder",
+          "tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budget_and_keeps_the_model",
+          "tests.sofa.test_failure_policy.NoLedgerPolicyBoundary.test_decide_takes_no_store_or_ledger_handle",
+          "tests.sofa.test_failure_policy.NoProgressModelReroute.test_no_progress_reroutes_to_the_next_stronger_model",
+          "tests.sofa.test_failure_policy.TransientBackoffContract.test_transient_error_retries_with_the_first_profile_delay",
+          "tests.sofa.test_failure_policy.WrongDirectionReview.test_progress_with_budget_left_parks_for_human_review",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_missing_or_empty_delays_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_unreadable_delay_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_without_retry_parks_naming_the_delay",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_admin",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_context",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_local_json",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_price_headroom",
+          "unittest.loader._FailedTest.tests.sofa.test_implement",
+          "unittest.loader._FailedTest.tests.sofa.test_implement_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_instance_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_intake",
+          "tests.sofa.test_intake_contract.TestCheckoutSubdirectorySemantics.test_checkout_may_be_a_subdirectory_of_a_git_work_tree",
+          "tests.sofa.test_intake_contract.TestIntakeBlockedChannel.test_blocked_failure_exits_nonzero_with_intake_blocked_prefix",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_configured_checkout_is_accepted",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_mismatch_names_configured_and_actual",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_without_layout_the_b_tree_checkout_is_required",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_default_sandbox_keeps_revision_and_capacity",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_defaults_stay_byte_identical_without_layout",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_layout_drives_checkout_workdir_path_and_mount",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_mount_check_uses_configured_destination_and_volume",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+          "unittest.loader._FailedTest.tests.sofa.test_memory_graph",
+          "unittest.loader._FailedTest.tests.sofa.test_merge_conflict_contract_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_model_timing",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_main_table_pins_the_sofa_scan",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_no_suppression_keys_in_mypy_tables",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_sofa_yaml_import_lines_are_untouched",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_yaml_missing_imports_stay_scoped_to_the_override",
+          "unittest.loader._FailedTest.tests.sofa.test_output_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_planner",
+          "unittest.loader._FailedTest.tests.sofa.test_planning",
+          "unittest.loader._FailedTest.tests.sofa.test_planning_pool",
+          "unittest.loader._FailedTest.tests.sofa.test_preflight",
+          "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+          "unittest.loader._FailedTest.tests.sofa.test_profile",
+          "unittest.loader._FailedTest.tests.sofa.test_profile_declared",
+          "unittest.loader._FailedTest.tests.sofa.test_project_config_pair_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file_title",
+          "unittest.loader._FailedTest.tests.sofa.test_project_gc",
+          "unittest.loader._FailedTest.tests.sofa.test_project_optional_arg",
+          "unittest.loader._FailedTest.tests.sofa.test_promote",
+          "tests.sofa.test_provider_budget.IntervalTests.test_no_usable_rate_polls_at_the_slow_end",
+          "tests.sofa.test_provider_budget.IntervalTests.test_the_interval_follows_the_predicted_time_left",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unlimited_key_reports_none",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unreadable_budget_is_refused",
+          "tests.sofa.test_provider_budget.RemainingTests.test_falls_back_to_limit_remaining_without_a_budget_entry",
+          "tests.sofa.test_provider_budget.RemainingTests.test_reads_the_effective_budget",
+          "tests.sofa.test_reaper.ReaperTests.test_a_missing_command_is_a_usage_error",
+          "tests.sofa.test_reaper.ReaperTests.test_an_orphaned_grandchild_is_waited_out",
+          "tests.sofa.test_reaper.ReaperTests.test_the_child_status_is_preserved",
+          "unittest.loader._FailedTest.tests.sofa.test_recovery",
+          "unittest.loader._FailedTest.tests.sofa.test_report",
+          "unittest.loader._FailedTest.tests.sofa.test_report_corrupt_ledger",
+          "unittest.loader._FailedTest.tests.sofa.test_report_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_report_regression_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_normalization",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_parity",
+          "unittest.loader._FailedTest.tests.sofa.test_report_tableless_ledger",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_every_declared_pin_carries_an_upper_bound",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_promised_ruff_and_mypy_range_pins_are_declared",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_pyyaml_pin_stays_first_and_unchanged",
+          "tests.sofa.test_requirements_recovery_guard.InterruptedInitRecoveryBulletTest.test_operator_recovery_section_carries_the_interrupted_init_bullet",
+          "tests.sofa.test_research.RememberResearchTests.test_it_persists_the_digest_on_the_item",
+          "tests.sofa.test_research.ResearchCarryTests.test_a_log_with_no_tool_results_yields_nothing",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_keeps_the_newest_evidence_when_over_the_limit",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_a_non_executable_research_python_env_falls_through",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_a_non_executable_venv_candidate_is_skipped",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_research_python_env_wins_over_the_tools_and_the_path",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_resolver_probes_no_subprocess",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_tools_pycheck_python_is_the_next_choice",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_the_tools_venv_runtime_python_wins_over_pycheck_and_path",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_with_nothing_resolved_anywhere_the_result_is_none",
+          "tests.sofa.test_research.ResearchPythonOrderTests.test_without_tools_binaries_python3_comes_from_the_path",
+          "tests.sofa.test_research.SandboxCommandUntouchedGuard.test_sandbox_command_still_selects_bwrap_and_never_carries_the_research_env",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_bytecode_writing_is_disabled_in_every_sandbox",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_python_prepends_its_directory_ahead_of_the_path",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_pythonpath_is_set_only_inside_the_source_branch",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_tmp_binds_a_writable_tmp_before_remount_ro",
+          "tests.sofa.test_research.SandboxTmpAndInterpreterGuard.test_without_tmp_there_is_no_tmp_bind_and_the_default_argv_holds",
+          "tests.sofa.test_research_sandbox_doc_guard.ResearchSandboxRecordGuard.test_process_profile_notes_research_checks_may_execute_python",
+          "tests.sofa.test_research_sandbox_doc_guard.ResearchSandboxRecordGuard.test_requirements_security_records_research_sandbox_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_research_search_filters",
+          "unittest.loader._FailedTest.tests.sofa.test_review_resume_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_route_call_sites",
+          "unittest.loader._FailedTest.tests.sofa.test_route_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_runner",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_no_matching_row_is_rejected_with_found_zero",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_relative_checkout_resolves_to_the_labelled_container",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_selects_the_matching_row_among_two",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_two_matching_rows_are_rejected_with_found_two",
+          "tests.sofa.test_scope_check_binding_guard.ScopeCheckBindingGuard.test_c8_both_docs_name_scope_check_for_the_scope_step",
+          "unittest.loader._FailedTest.tests.sofa.test_serve_explicit_port",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_http_exception",
+          "unittest.loader._FailedTest.tests.sofa.test_shortlist_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_storage",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_baseless_class_holding_test_methods_is_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_case_class_holding_test_methods_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_class_inheriting_a_local_case_is_still_a_case",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_collected_module_with_only_uncollected_test_holders_is_named",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_module_with_no_test_holder_is_out_of_scope",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_method_of_an_unresolvable_base_class_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_every_legal_test_case_header_shape_is_read_as_a_case",
+          "unittest.loader._FailedTest.tests.sofa.test_tasklist",
+          "unittest.loader._FailedTest.tests.sofa.test_triggers"
+        ],
+        "guards": [
+          {
+            "criterion": "c1-timeout-grandchildren-dead",
+            "path": "tests/sofa/test_check_timeout_grandchildren.py",
+            "case": "tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren",
+            "wrong_change": "timeout kills only the direct child shell (os.kill instead of the process group), so the forked grandchild survives, keeps holding the captured pipes, and run() cannot return until the sleeper exits by itself",
+            "mutation": {
+              "path": "src/sofa/checks.py",
+              "old": "os.killpg(p.pid, signal.SIGKILL)",
+              "new": "os.kill(p.pid, signal.SIGKILL)"
+            },
+            "evidence": "re-declared after the first proof stayed green. flaw of draft one: it scanned /proc only after run() returned, and under the mutation run() returns only after the leaked sleeper exits (~30s), so the scan saw nothing. edited case now measures run()'s return time: ~1s with the group kill, ~30s under the mutation; assertLess(15) fails there. old matches checks.py exactly once on the landed tree, so the proof runs normally, not skipped as stale-pending."
+          },
+          {
+            "criterion": "c2-timeout-record-unchanged",
+            "path": "tests/sofa/test_checks.py",
+            "case": "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+            "wrong_change": "run() swallows TimeoutExpired and records exit 0 / pass instead of exit 124 not-pass",
+            "mutation": {
+              "path": "src/sofa/checks.py",
+              "old": "            exit_code, output = 124, \"timed out\"",
+              "new": "            exit_code, output = 0, \"timed out\""
+            },
+            "evidence": "existing case, unchanged. preimage matches run()'s 124 branch exactly once (the run_criteria branch records a reason, not this string). case green on the landed tree, fails under the mutation."
+          },
+          {
+            "criterion": "c3-run-public-behavior",
+            "path": "tests/sofa/test_checks.py",
+            "case": "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+            "wrong_change": "a diagnostic no longer fails a check when the process exits zero",
+            "mutation": {
+              "path": "src/sofa/checks.py",
+              "old": "        passed = exit_code == 0 and not diags and (",
+              "new": "        passed = exit_code == 0 and ("
+            },
+            "evidence": "existing case pins run()'s pass/fail judgement; under the mutation the diagnosed lint check passes and the case fails. preimage matches once."
+          },
+          {
+            "criterion": "c4-check-commands-pinned",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "profile drops or filters the full unfiltered unit-tests command",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+              "new": "# unit-tests command dropped (c4 mutation proof)"
+            },
+            "evidence": "existing pin guard; assertIn fails when the command line is removed. preimage matches the yaml exactly once."
+          },
+          {
+            "criterion": "c5-lint",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "the change leaves an unused import (F401) or undefined name (F821) in src/sofa/checks.py",
+            "mutation": {
+              "path": "src/sofa/checks.py",
+              "old": "import time",
+              "new": "import time\nimport socket  # unused-import probe for c5"
+            },
+            "evidence": "existing repository-wide ruff guard fails under the F401 mutation. preimage `import time` appears exactly once in the landed import block (os, re, signal, subprocess, time)."
+          },
+          {
+            "criterion": "c6-types",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "killpg/signal plumbing mis-typed so mypy fails on src/sofa/checks.py",
+            "mutation": {
+              "path": "src/sofa/checks.py",
+              "old": "import time",
+              "new": "import time\n\n_TYPE_PROBE: int = \"mypy-probe: c6\""
+            },
+            "evidence": "existing repository-wide mypy guard fails on the [assignment] error; runtime-neutral, suite still imports. preimage matches once."
+          },
+          {
+            "criterion": "c7-full-suite",
+            "path": "tests/sofa/test_checks.py",
+            "case": "tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+            "wrong_change": "run() accepts a filtered or empty suite as a pass (full-unfiltered-suite-passed rule dropped)",
+            "mutation": {
+              "path": "src/sofa/checks.py",
+              "old": "        passed = exit_code == 0 and not diags and (\n            not full or bool(found and found[\"total\"] > 0 and found[\"total\"] == found[\"passed\"]))",
+              "new": "        passed = exit_code == 0 and not diags"
+            },
+            "evidence": "existing case; under the mutation a Ran-0/OK summary passes and the case fails. two-line preimage matches checks.py exactly once."
+          },
+          {
+            "criterion": "c8-no-session-leak-on-success",
+            "path": "tests/sofa/test_check_timeout_grandchildren.py",
+            "case": "tests.sofa.test_check_timeout_grandchildren.CheckCompoundSuccessPathTest.test_compound_command_success_path_unchanged",
+            "wrong_change": "the success path narrows: stderr no longer merged into the returned output",
+            "mutation": {
+              "path": "src/sofa/checks.py",
+              "old": "return p.returncode, (out or \"\") + (err or \"\")",
+              "new": "return p.returncode, (out or \"\")"
+            },
+            "evidence": "case unchanged (green pre-implement and green now). previous proof failed only because its preimage named the old subprocess.run return line, which implement rewrote to the Popen shape, so the edit did not apply. re-declared against the landed return line, matches exactly once; under it the case's assertIn(\"err1\", output) fails."
+          },
+          {
+            "criterion": "c9-signature-compat",
+            "path": "tests/sofa/test_check_timeout_grandchildren.py",
+            "case": "tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible",
+            "wrong_change": "run()'s public signature drifts (renamed keyword, keyword-only drift, changed default timeout)",
+            "mutation": {
+              "path": "src/sofa/checks.py",
+              "old": "def run(tree, commands, *, timeout=1800, execute=_subprocess):",
+              "new": "def run(tree, commands, *, timeout=3600, execute=_subprocess):"
+            },
+            "evidence": "inspect-based pin for the callers at src/sofa/implement.py:681,713. preimage matches the landed def exactly once; under the mutation the default check fails."
+          }
+        ],
+        "implement_head": "82496945dad50472112b761908d3e8edcb39ccf4",
+        "guard_proofs": [
+          {
+            "criterion": "c1-timeout-grandchildren-dead",
+            "case": "tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c2-timeout-record-unchanged",
+            "case": "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c3-run-public-behavior",
+            "case": "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c4-check-commands-pinned",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "path": "config/process/process.sofa.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c5-lint",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c6-types",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c7-full-suite",
+            "case": "tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c8-no-session-leak-on-success",
+            "case": "tests.sofa.test_check_timeout_grandchildren.CheckCompoundSuccessPathTest.test_compound_command_success_path_unchanged",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c9-signature-compat",
+            "case": "tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "corrections": 1,
+        "last_correction": "guard proof failed: c1-timeout-grandchildren-dead (tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren, src/sofa/checks.py): the guard stayed green under the mutation | c8-no-session-leak-on-success (tests.sofa.test_check_timeout_grandchildren.CheckCompoundSuccessPathTest.test_compound_command_success_path_unchanged, src/sofa/checks.py): the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/checks.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"Revision-bound project checks: run the profile's `project_checks.<project>.commands` in a candidate\n2: worktree and judge the result \u2014 the evidence the local merge metric needs.\n3: \n4: Chufu's Catch2 path stays in candidate_checks; this runs any project's declared commands (for Sofa: ruff,\n5: mypy, the unittest suite) and reads their output. run() never executes a command from a work item or a\n6: model; run_criteria() runs only the `check` strings of kind=executable done criteria in the candidate tree\n7: under `timeout` and the wall `budget`, and never an empty or prose check (see _is_shell_command).\n8: \"\"\"\n9: \n10: import os\n11: import re\n12: import signal\n13: import subprocess\n14: import time\n15: \n16: ANSI = re.compile(r\"\\x1b\\[[0-?]*[ -/]*[@-~]\")\n17: # Lines that fail a check even when the process exits zero: a compiler/linter/type diagnostic, a unittest\n18: # failure line, a traceback, or a sanitizer report.\n19: DIAGNOST",
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1-timeout-grandchildren-dead",
+              "verdict": "pass",
+              "evidence": "Case in runner inventory: tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren.\nFull suite executed: exit 0, 764/764 passed \u2014 case ran green.\nGuard mutation proof pass: os.kill direct-child mutation made this exact case fail.\nRed before change recorded at reproduce: survivors [406904,406905]; green after.\nDiff lands the fix: src/sofa/checks.py:71-72 Popen start_new_session=True; :77 os.killpg(p.pid, SIGKILL); :81 re-raise so run() records 124."
+            },
+            {
+              "id": "c2-timeout-record-unchanged",
+              "verdict": "pass",
+              "evidence": "tests/sofa/test_checks.py absent from implement diff \u2014 case unchanged.\nCase in inventory; full suite exit 0, 764/764.\nGuard proof pass: '124'\u2192'0' mutation made this case fail.\nrun() TimeoutExpired\u2192124 branch untouched by diff; custom execute still recorded 124."
+            },
+            {
+              "id": "c3-run-public-behavior",
+              "verdict": "pass",
+              "evidence": "All CheckTests cases in inventory; module green inside full suite exit 0, 764/764.\nGuard proof pass: 'not diags' judgement mutation failed this case.\nDiff edits only _subprocess and imports; run() pass/fail judgement lines untouched."
+            },
+            {
+              "id": "c4-check-commands-pinned",
+              "verdict": "pass",
+              "evidence": "config/process/process.sofa.yaml not in diff; supplied source still carries lint, types, full unfiltered unit-tests lines.\nGuard case in inventory; suite green 764/764.\nMutation proof pass: dropped unit-tests command failed the guard."
+            },
+            {
+              "id": "c5-lint",
+              "verdict": "pass",
+              "evidence": "Runner executed python -m ruff check .: exit 0, no diagnostics.\nBaseline identical: exit 0, no diagnostics. No new diagnostic.\nGuard proof pass: unused-import mutation failed the repository guard."
+            },
+            {
+              "id": "c6-types",
+              "verdict": "pass",
+              "evidence": "Runner executed python -m mypy src/sofa src/ottoman src/diwan: exit 0, no diagnostics.\nBaseline identical. killpg/signal plumbing typed cleanly.\nGuard proof pass: _TYPE_PROBE mutation failed the guard."
+            },
+            {
+              "id": "c7-full-suite",
+              "verdict": "pass",
+              "evidence": "Runner executed PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py': exit 0, 764 total, 764 passed \u2014 total==passed, OK.\nBaseline 761/761; +3 = the three new cases, none removed.\nGuard proof pass: filtered/empty-suite mutation failed the pin case."
+            },
+            {
+              "id": "c8-no-session-leak-on-success",
+              "verdict": "pass",
+              "evidence": "CheckCompoundSuccessPathTest in inventory; module green in suite 764/764.\nCase asserts success path: exit 0, out1 and err1 merged; run() exit 3 still reported not-pass.\nGuard proof pass: stderr-drop return mutation failed assertIn('err1')."
+            },
+            {
+              "id": "c9-signature-compat",
+              "verdict": "pass",
+              "evidence": "Diff context keeps 'def run(tree, commands, *, timeout=1800, execute=_subprocess):' (src/sofa/checks.py:84) byte-identical.\nsrc/sofa/implement.py:681,713 not in diff \u2014 callers untouched.\nRunSignatureCompatTests in inventory, green in suite.\nGuard proof pass: default 1800\u21923600 mutation failed the pin case."
+            }
+          ],
+          "scope": "Changed files: src/sofa/checks.py, tests/sofa/test_check_timeout_grandchildren.py (new). Both declared touchpoints. No file outside touchpoints. Read-only touchpoint (run() timeout branch) untouched by diff.",
+          "reproduction": "Before: red at reproduce \u2014 marker survivors [406904,406905] in /proc. After: green \u2014 case ran inside full suite, exit 0, no survivors, run() returns ~1s. Specificity: guard proof shows direct-child-only kill (os.kill) makes the case fail, so it fails for this defect.",
+          "diagnostics": "Before (baseline b3cda37, same commands): lint exit 0 empty, types exit 0 empty, unit 761/761. After (head 8249694): lint exit 0 empty, types exit 0 empty, unit 764/764. Build configuration unchanged \u2014 same three commands, no flag or suppression change; no new diagnostic.",
+          "design_promises": [
+            "run() public signature and default timeout unchanged: diff context line + green RunSignatureCompatTests + callers not in diff.",
+            "Timeout still recorded exit 124 / not-pass: _subprocess re-raises TimeoutExpired (checks.py:81); test_a_timeout_is_not_a_pass green.",
+            "Output contract stdout+stderr merged kept: return line (out or '')+(err or '') (checks.py:82); c8 guard proven.",
+            "Profile check commands untouched: process.sofa.yaml not in diff; command-pin guard green and mutation-proven."
+          ],
+          "unverifiable": [],
+          "coverage": "Read: implement diff, src/sofa/checks.py, tests/sofa/test_check_timeout_grandchildren.py, tests/sofa/test_checks.py, three guard modules, config/process/process.sofa.yaml, src/sofa/implement.py (callers). Runner executed: lint, types, full suite (764/764, exit 0) and 9 mutation proofs, all 'pass' with named cases. Count arithmetic confirms no test removed: 761+3=764. Not reached: bodies of the ~40 modules listed as unittest.loader._FailedTest placeholders in the inventory (e.g. tests.sofa.test_alarm) \u2014 pre-existing enumerator placeholders; executed suite contradicts failures there (total==passed) and no criterion binds them.",
+          "retrospective": {
+            "fit": "Right-sized. One sitting, no overflow.",
+            "missing": "Post-implement line map for checks.py: touchpoints and criteria carry pre-change numbers, shifted by the two added import lines.",
+            "wanted": "Touchpoints re-anchored after implement, or symbol-only citations accepted as primary.",
+            "cost": "Reading diff plus five supplied sources. Hand-counting hunk lines for citation numbers. No retries.",
+            "friction": "Criteria cite pre-implementation line numbers (e.g. checks.py:74-76); verifier must re-derive offsets.",
+            "cheaper": "unsure",
+            "notes": "none"
+          },
+          "handover": {
+            "done": "Implement commit 8249694 on sofa/task-sofa-141b0b574326c586eca1f053bcf362d2. Group SIGKILL on timeout in src/sofa/checks.py _subprocess (start_new_session, killpg, re-raise). New sensor tests/sofa/test_check_timeout_grandchildren.py (3 cases). All 9 criteria pass. Suite 764/764, lint/types exit 0. 9/9 guard mutation proofs pass. Integrity sensors-intact.",
+            "remains": "verify-quality, then review-prepare, then pull request (existing order).",
+            "next": "Run verify-quality on diff base b3cda37..8249694; read src/sofa/checks.py _subprocess first.",
+            "decided": "Verdicts taken from runner-executed results only, never implementer claims. Rejected: re-running checks myself \u2014 no shell; runner evidence is the contract. Accepted baseline 761/761 as green-at-base evidence.",
+            "invariants": "Do not edit tests/sofa/test_checks.py, the three guard modules, or tests/sofa/test_check_timeout_grandchildren.py. Keep run(tree, commands, *, timeout=1800, execute=_subprocess) signature. Keep TimeoutExpired\u2192124 recording in run(). Keep lint/types/unit-tests lines in config/process/process.sofa.yaml.",
+            "verified": "Full suite exit 0, 764/764 passed. Lint and mypy exit 0, no diagnostics. All nine mutation proofs: guard case failed under its mutation. Baseline executed at b3cda37: 761/761.",
+            "assumed": "Inventory's unittest.loader._FailedTest rows are enumeration placeholders, not failing cases \u2014 executed suite total==passed contradicts failures; no criterion binds those modules."
+          }
+        },
+        "prediction": {
+          "probability": 0.88,
+          "checklist": {
+            "review-behavior": "src/sofa/checks.py:68-84: Popen + start_new_session; killpg(p.pid, SIGKILL) on TimeoutExpired; re-raise keeps run() 124 branch src/sofa/checks.py:74-76 intact. Success path returns (returncode, out+err) same concat; c8 pins exit 0 and exit 3 plus merged output. run() signature + callers src/sofa/implement.py:681,713 unchanged (c9). c1 recorded red on head (survivors [406904,406905]); group kill removes sleeper; expect green.",
+            "review-test-evidence": "tests/sofa/test_check_timeout_grandchildren.py: c1 marker rides argv, sleeper ignores SIGTERM, /proc cmdline scan, 5s poll, 15s elapsed guard, addCleanup kills stragglers. Sensor proven discriminating: red on head, mechanism matches defect. c8 success-path compound command. c9 inspect.signature pins keyword-only params + default 1800. tests/sofa/test_checks.py:95 custom-execute timeout still 124 (c2). Suite commands c3-c7 unchanged.",
+            "review-readability": "src/sofa/checks.py:10,12 imports alphabetical (os, re, signal, subprocess). Comments state why: session leader so forks die together; ProcessLookupError = group pre-exited. Test docstrings map to criteria ids c1/c8/c9. Poll loop 50x0.1s named in comment. No magic numbers.",
+            "review-error-handling": "ProcessLookupError swallowed (group exited before kill). TimeoutExpired re-raised, run() contract preserved. Second communicate() reaps leader, drains pipes. Residual: double-forked daemon escaping group can hold pipe write-end; second communicate() has no timeout, could block. Rare, minor, not reject. POSIX-only (killpg, start_new_session); project Linux-only (tests scan /proc)."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One diff, nine criteria, four perspectives. One sitting.",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "Reading diff. Tracing killpg and communicate re-entry semantics. Matching test command shape to recorded red.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "c1 recorded-red doubles as proof run() accepts {'name','cmd'} shape. Pipe-drain edge unexercised by tests."
+          },
+          "handover": {
+            "done": "Reviewed diff task sofa-141b0b574326c586eca1f053bcf362d2, head 8249694. Mapped 9 criteria to 4 perspectives. Prediction 0.88 issued. No LGTM (prediction step only).",
+            "remains": "1. Runner executes c1-c8. 2. Review step issues verdict. 3. Merge or rework per verdict.",
+            "next": "Run PYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren (c1 sensor) first.",
+            "decided": "killpg-after-TimeoutExpired correct; rejected direct-child kill (leaves grandchildren; that is the defect). ProcessLookupError swallow correct; rejected re-raise (group may pre-exit legitimately).",
+            "invariants": "run() signature src/sofa/checks.py unchanged. tests/sofa/test_checks.py:95 green. New test file = protected reproduction sensor after task. Callers src/sofa/implement.py:681,713 untouched.",
+            "verified": "Logic traced from diff text only. No execution (prediction step). c1 red pre-fix recorded in criteria (survivors listed).",
+            "assumed": "typeshed types Popen(text=True).communicate as tuple[str,str]. Linux-only target. Ruff tolerates long lines; head has same-length lines."
+          }
+        },
+        "review": {
+          "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
+          "head": "82496945dad50472112b761908d3e8edcb39ccf4",
+          "stat": "src/sofa/checks.py                             |  20 ++++-\n tests/sofa/test_check_timeout_grandchildren.py | 111 +++++++++++++++++++++++++\n 2 files changed, 128 insertions(+), 3 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 764,
+                  "passed": 764
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1-timeout-grandchildren-dead",
+                "verdict": "pass",
+                "evidence": "Case in runner inventory: tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren.\nFull suite executed: exit 0, 764/764 passed \u2014 case ran green.\nGuard mutation proof pass: os.kill direct-child mutation made this exact case fail.\nRed before change recorded at reproduce: survivors [406904,406905]; green after.\nDiff lands the fix: src/sofa/checks.py:71-72 Popen start_new_session=True; :77 os.killpg(p.pid, SIGKILL); :81 re-raise so run() records 124."
+              },
+              {
+                "id": "c2-timeout-record-unchanged",
+                "verdict": "pass",
+                "evidence": "tests/sofa/test_checks.py absent from implement diff \u2014 case unchanged.\nCase in inventory; full suite exit 0, 764/764.\nGuard proof pass: '124'\u2192'0' mutation made this case fail.\nrun() TimeoutExpired\u2192124 branch untouched by diff; custom execute still recorded 124."
+              },
+              {
+                "id": "c3-run-public-behavior",
+                "verdict": "pass",
+                "evidence": "All CheckTests cases in inventory; module green inside full suite exit 0, 764/764.\nGuard proof pass: 'not diags' judgement mutation failed this case.\nDiff edits only _subprocess and imports; run() pass/fail judgement lines untouched."
+              },
+              {
+                "id": "c4-check-commands-pinned",
+                "verdict": "pass",
+                "evidence": "config/process/process.sofa.yaml not in diff; supplied source still carries lint, types, full unfiltered unit-tests lines.\nGuard case in inventory; suite green 764/764.\nMutation proof pass: dropped unit-tests command failed the guard."
+              },
+              {
+                "id": "c5-lint",
+                "verdict": "pass",
+                "evidence": "Runner executed python -m ruff check .: exit 0, no diagnostics.\nBaseline identical: exit 0, no diagnostics. No new diagnostic.\nGuard proof pass: unused-import mutation failed the repository guard."
+              },
+              {
+                "id": "c6-types",
+                "verdict": "pass",
+                "evidence": "Runner executed python -m mypy src/sofa src/ottoman src/diwan: exit 0, no diagnostics.\nBaseline identical. killpg/signal plumbing typed cleanly.\nGuard proof pass: _TYPE_PROBE mutation failed the guard."
+              },
+              {
+                "id": "c7-full-suite",
+                "verdict": "pass",
+                "evidence": "Runner executed PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py': exit 0, 764 total, 764 passed \u2014 total==passed, OK.\nBaseline 761/761; +3 = the three new cases, none removed.\nGuard proof pass: filtered/empty-suite mutation failed the pin case."
+              },
+              {
+                "id": "c8-no-session-leak-on-success",
+                "verdict": "pass",
+                "evidence": "CheckCompoundSuccessPathTest in inventory; module green in suite 764/764.\nCase asserts success path: exit 0, out1 and err1 merged; run() exit 3 still reported not-pass.\nGuard proof pass: stderr-drop return mutation failed assertIn('err1')."
+              },
+              {
+                "id": "c9-signature-compat",
+                "verdict": "pass",
+                "evidence": "Diff context keeps 'def run(tree, commands, *, timeout=1800, execute=_subprocess):' (src/sofa/checks.py:84) byte-identical.\nsrc/sofa/implement.py:681,713 not in diff \u2014 callers untouched.\nRunSignatureCompatTests in inventory, green in suite.\nGuard proof pass: default 1800\u21923600 mutation failed the pin case."
+              }
+            ],
+            "scope": "Changed files: src/sofa/checks.py, tests/sofa/test_check_timeout_grandchildren.py (new). Both declared touchpoints. No file outside touchpoints. Read-only touchpoint (run() timeout branch) untouched by diff.",
+            "reproduction": "Before: red at reproduce \u2014 marker survivors [406904,406905] in /proc. After: green \u2014 case ran inside full suite, exit 0, no survivors, run() returns ~1s. Specificity: guard proof shows direct-child-only kill (os.kill) makes the case fail, so it fails for this defect.",
+            "diagnostics": "Before (baseline b3cda37, same commands): lint exit 0 empty, types exit 0 empty, unit 761/761. After (head 8249694): lint exit 0 empty, types exit 0 empty, unit 764/764. Build configuration unchanged \u2014 same three commands, no flag or suppression change; no new diagnostic.",
+            "design_promises": [
+              "run() public signature and default timeout unchanged: diff context line + green RunSignatureCompatTests + callers not in diff.",
+              "Timeout still recorded exit 124 / not-pass: _subprocess re-raises TimeoutExpired (checks.py:81); test_a_timeout_is_not_a_pass green.",
+              "Output contract stdout+stderr merged kept: return line (out or '')+(err or '') (checks.py:82); c8 guard proven.",
+              "Profile check commands untouched: process.sofa.yaml not in diff; command-pin guard green and mutation-proven."
+            ],
+            "unverifiable": [],
+            "coverage": "Read: implement diff, src/sofa/checks.py, tests/sofa/test_check_timeout_grandchildren.py, tests/sofa/test_checks.py, three guard modules, config/process/process.sofa.yaml, src/sofa/implement.py (callers). Runner executed: lint, types, full suite (764/764, exit 0) and 9 mutation proofs, all 'pass' with named cases. Count arithmetic confirms no test removed: 761+3=764. Not reached: bodies of the ~40 modules listed as unittest.loader._FailedTest placeholders in the inventory (e.g. tests.sofa.test_alarm) \u2014 pre-existing enumerator placeholders; executed suite contradicts failures there (total==passed) and no criterion binds them.",
+            "retrospective": {
+              "fit": "Right-sized. One sitting, no overflow.",
+              "missing": "Post-implement line map for checks.py: touchpoints and criteria carry pre-change numbers, shifted by the two added import lines.",
+              "wanted": "Touchpoints re-anchored after implement, or symbol-only citations accepted as primary.",
+              "cost": "Reading diff plus five supplied sources. Hand-counting hunk lines for citation numbers. No retries.",
+              "friction": "Criteria cite pre-implementation line numbers (e.g. checks.py:74-76); verifier must re-derive offsets.",
+              "cheaper": "unsure",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "Implement commit 8249694 on sofa/task-sofa-141b0b574326c586eca1f053bcf362d2. Group SIGKILL on timeout in src/sofa/checks.py _subprocess (start_new_session, killpg, re-raise). New sensor tests/sofa/test_check_timeout_grandchildren.py (3 cases). All 9 criteria pass. Suite 764/764, lint/types exit 0. 9/9 guard mutation proofs pass. Integrity sensors-intact.",
+              "remains": "verify-quality, then review-prepare, then pull request (existing order).",
+              "next": "Run verify-quality on diff base b3cda37..8249694; read src/sofa/checks.py _subprocess first.",
+              "decided": "Verdicts taken from runner-executed results only, never implementer claims. Rejected: re-running checks myself \u2014 no shell; runner evidence is the contract. Accepted baseline 761/761 as green-at-base evidence.",
+              "invariants": "Do not edit tests/sofa/test_checks.py, the three guard modules, or tests/sofa/test_check_timeout_grandchildren.py. Keep run(tree, commands, *, timeout=1800, execute=_subprocess) signature. Keep TimeoutExpired\u2192124 recording in run(). Keep lint/types/unit-tests lines in config/process/process.sofa.yaml.",
+              "verified": "Full suite exit 0, 764/764 passed. Lint and mypy exit 0, no diagnostics. All nine mutation proofs: guard case failed under its mutation. Baseline executed at b3cda37: 761/761.",
+              "assumed": "Inventory's unittest.loader._FailedTest rows are enumeration placeholders, not failing cases \u2014 executed suite total==passed contradicts failures; no criterion binds those modules."
+            }
+          },
+          "prediction": {
+            "probability": 0.88,
+            "checklist": {
+              "review-behavior": "src/sofa/checks.py:68-84: Popen + start_new_session; killpg(p.pid, SIGKILL) on TimeoutExpired; re-raise keeps run() 124 branch src/sofa/checks.py:74-76 intact. Success path returns (returncode, out+err) same concat; c8 pins exit 0 and exit 3 plus merged output. run() signature + callers src/sofa/implement.py:681,713 unchanged (c9). c1 recorded red on head (survivors [406904,406905]); group kill removes sleeper; expect green.",
+              "review-test-evidence": "tests/sofa/test_check_timeout_grandchildren.py: c1 marker rides argv, sleeper ignores SIGTERM, /proc cmdline scan, 5s poll, 15s elapsed guard, addCleanup kills stragglers. Sensor proven discriminating: red on head, mechanism matches defect. c8 success-path compound command. c9 inspect.signature pins keyword-only params + default 1800. tests/sofa/test_checks.py:95 custom-execute timeout still 124 (c2). Suite commands c3-c7 unchanged.",
+              "review-readability": "src/sofa/checks.py:10,12 imports alphabetical (os, re, signal, subprocess). Comments state why: session leader so forks die together; ProcessLookupError = group pre-exited. Test docstrings map to criteria ids c1/c8/c9. Poll loop 50x0.1s named in comment. No magic numbers.",
+              "review-error-handling": "ProcessLookupError swallowed (group exited before kill). TimeoutExpired re-raised, run() contract preserved. Second communicate() reaps leader, drains pipes. Residual: double-forked daemon escaping group can hold pipe write-end; second communicate() has no timeout, could block. Rare, minor, not reject. POSIX-only (killpg, start_new_session); project Linux-only (tests scan /proc)."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One diff, nine criteria, four perspectives. One sitting.",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "Reading diff. Tracing killpg and communicate re-entry semantics. Matching test command shape to recorded red.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "c1 recorded-red doubles as proof run() accepts {'name','cmd'} shape. Pipe-drain edge unexercised by tests."
+            },
+            "handover": {
+              "done": "Reviewed diff task sofa-141b0b574326c586eca1f053bcf362d2, head 8249694. Mapped 9 criteria to 4 perspectives. Prediction 0.88 issued. No LGTM (prediction step only).",
+              "remains": "1. Runner executes c1-c8. 2. Review step issues verdict. 3. Merge or rework per verdict.",
+              "next": "Run PYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren (c1 sensor) first.",
+              "decided": "killpg-after-TimeoutExpired correct; rejected direct-child kill (leaves grandchildren; that is the defect). ProcessLookupError swallow correct; rejected re-raise (group may pre-exit legitimately).",
+              "invariants": "run() signature src/sofa/checks.py unchanged. tests/sofa/test_checks.py:95 green. New test file = protected reproduction sensor after task. Callers src/sofa/implement.py:681,713 untouched.",
+              "verified": "Logic traced from diff text only. No execution (prediction step). c1 red pre-fix recorded in criteria (survivors listed).",
+              "assumed": "typeshed types Popen(text=True).communicate as tuple[str,str]. Linux-only target. Ruff tolerates long lines; head has same-length lines."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_check_timeout_grandchildren.py (reproduction sensor, recorded red: survivors [406904,406905])",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren",
+              "expected": "Test passes: no marker process survives in /proc after run() records exit 124 for a forking command at 1s timeout.",
+              "id": "c1-timeout-grandchildren-dead",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py:94-101",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+              "expected": "exit == 124, passed false; TimeoutExpired from a custom execute still recorded as not-run.",
+              "id": "c2-timeout-record-unchanged",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks",
+              "expected": "All 5 pass/fail, counts, diagnostics and command-order tests stay green; passed False on first failure.",
+              "id": "c3-run-public-behavior",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_process_check_commands_guard.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_process_check_commands_guard",
+              "expected": "Lint, types and full unfiltered unittest lines still present in config/process/process.sofa.yaml.",
+              "id": "c4-check-commands-pinned",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml lint command",
+              "check": "python -m ruff check .",
+              "expected": "exit 0, no new diagnostic.",
+              "id": "c5-lint",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml types command",
+              "check": "python -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "exit 0, no new diagnostic (os.killpg / signal typed).",
+              "id": "c6-types",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml unit-tests command",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "OK, 0 failures, total == passed (full-unfiltered-suite-passed).",
+              "id": "c7-full-suite",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_check_timeout_grandchildren.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren",
+              "expected": "A fast compound command still returns its exit code and output; start_new_session does not change success-path result.",
+              "id": "c8-no-session-leak-on-success",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/checks.py:69",
+              "check": "git diff shows no change to run() signature `run(tree, commands, *, timeout=1800, execute=_subprocess)` or callers src/sofa/implement.py:681,713.",
+              "expected": "Signature and call sites byte-identical.",
+              "id": "c9-signature-compat",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-141b0b574326c586eca1f053bcf362d2",
+          "head": "82496945dad50472112b761908d3e8edcb39ccf4",
+          "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
+          "opened": true,
+          "number": 164,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/164"
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren -> Test passes: no marker process survives in /proc after run() records exit 124 for a forking command at 1s timeout.\nPYTHONPATH=src python -m unittest tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass -> exit == 124, passed false; TimeoutExpired from a custom execute still recorded as not-run.\nPYTHONPATH=src python -m unittest tests.sofa.test_checks -> All 5 pass/fail, counts, diagnostics and command-order tests stay green; passed False on first failure.\nPYTHONPATH=src python -m unittest tests.sofa.test_process_check_commands_guard -> Lint, types and full unfiltered unittest lines still present in config/process/process.sofa.yaml.\npython -m ruff check . -> exit 0, no new diagnostic.\npython -m mypy src/sofa src/ottoman src/diwan -> exit 0, no new diagnostic (os.killpg / signal typed).\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> OK, 0 failures, total == passed (full-unfiltered-suite-passed).\nPYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren -> A fast compound command still returns its exit code and output; start_new_session does not change success-path result.\ngit diff shows no change to run() signature `run(tree, commands, *, timeout=1800, execute=_subprocess)` or callers src/sofa/implement.py:681,713. -> Signature and call sites byte-identical.",
+  "master_sha256": "54f089c24aaec15314f2a183c6bf6057f32e19bd3679c6ab5431e365a9d4c485",
+  "notes": "Planning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged"
+}

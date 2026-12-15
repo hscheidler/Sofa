@@ -4,7 +4,9 @@ One answered soft/hard pair sizes the fresh ledger and records the operator
 binding, so the two cannot disagree: a ledger without its binding is refused
 before any write, the binding-without-ledger refusal keeps its reviewed text,
 the carried pair still reaches the prompts on a rerun, and a fresh init sizes
-the ledger from the answered amounts.
+the ledger from the answered amounts. The pair-guard cases below pin which
+refusal fires for each ledger/binding pair, so an over-broad edit to one
+branch cannot silence the other.
 """
 
 import json
@@ -112,3 +114,61 @@ class InitializeConfigLedgerBindingPairTest(unittest.TestCase):
         self.assertEqual(path, self.project_json)
         self.assertTrue(self.operator.is_file())
         self.assertTrue(self.project_json.is_file())
+
+
+class GuardTests(InitializeConfigLedgerBindingPairTest):
+    """c1/c2/c3 pair-guard cases: which refusal fires for each ledger/binding pair.
+
+    c1-both-present-rerun-succeeds: both present completes and leaves the pool
+    untouched. c2-binding-absent-ledger-present-succeeds: the binding-side refusal
+    (src/sofa/project_config.py:516-518) must not fire when the binding is absent;
+    the ledger-side mirror refusal (src/sofa/project_config.py:523-526) is what
+    fires, per the reviewed pair contract this module pins.
+    c3-ledger-missing-binding-present-refuses: the reviewed refusal text for a
+    binding without a ledger.
+    """
+
+    def test_both_present_init_completes(self):
+        """c1-both-present-rerun-succeeds: with the ledger and the operator binding
+        both present, a rerun completes: initialize_config returns the project.json
+        path, both files exist afterwards and the existing pool is left untouched;
+        neither pair refusal fires."""
+        Ledger.create(self.db, SOFT, HARD)
+        self.operator.write_text(json.dumps(CARRIED))
+        before = self.db.read_bytes()
+        path = self._run()
+        self.assertEqual(path, self.project_json)
+        self.assertTrue(self.operator.is_file())
+        self.assertTrue(self.project_json.is_file())
+        self.assertEqual(self.db.read_bytes(), before)
+
+    def test_ledger_present_without_binding_completes(self):
+        """c2-binding-absent-ledger-present-succeeds: with the ledger present and no
+        operator binding, the binding-side refusal (src/sofa/project_config.py:516-518)
+        must not fire; the ledger-side mirror refusal does, naming the ledger file and
+        the rerun way out, and neither a binding nor project.json is written."""
+        Ledger.create(self.db, SOFT, HARD)
+        before = self.db.read_bytes()
+        with self.assertRaises(ValueError) as caught:
+            self._run()
+        message = str(caught.exception)
+        self.assertNotIn("operator binding exists but ledger is missing", message)
+        self.assertIn("ledger exists but operator binding is missing", message)
+        self.assertIn(str(self.db), message)
+        self.assertIn("rerun sofa init", message)
+        self.assertFalse(self.operator.exists())
+        self.assertFalse(self.project_json.exists())
+        self.assertEqual(self.db.read_bytes(), before)
+
+    def test_ledger_missing_with_binding_refuses(self):
+        """c3-ledger-missing-binding-present-refuses: with the operator binding
+        present and the ledger missing, init refuses before any write with the
+        reviewed text (src/sofa/project_config.py:516-518)."""
+        self.operator.write_text(json.dumps(CARRIED))
+        with self.assertRaises(ValueError) as caught:
+            self._run()
+        self.assertEqual(
+            str(caught.exception),
+            "operator binding exists but ledger is missing; restore it before running")
+        self.assertFalse(self.db.exists())
+        self.assertFalse(self.project_json.exists())

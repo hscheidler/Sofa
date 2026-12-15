@@ -165,6 +165,39 @@ class DeferralCapTests(unittest.TestCase):
         self.assertNotIn('sofa:needs-inspection', fake.row['labels'])
         self.assertNotIn('attempt 1/', fake.row['notes'])
 
+    def test_a_timeout_with_a_pending_request_defers_instead_of_charging_a_retry(self):
+        # A provider call that times out leaves its request pending and the pool paused as unreconciled. The
+        # worker's transcript says TimeoutError: timed out - a provider-side transient. It must defer without
+        # charging the item a retry, while the pending request is retired as interrupted and the pause clears.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = Path(tmp.name)
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        run = ledger.admit([_pin()])
+        ledger.begin_request(run, ROUTE, 10, 10)
+        ledger.pause('unreconciled provider request')
+        fake = FakeStore()
+        steps = {NAME: {'queue': 'fixture'}}
+        log = repo / 'step.jsonl'
+        log.write_text(json.dumps({'event': 'worker.error', 'error': 'TimeoutError: timed out'}) + "\n",
+                       encoding='utf-8')
+        with ExitStack() as stack:
+            stack.enter_context(patch('sofa.controller.state_dir', return_value=repo))
+            stack.enter_context(patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'))
+            stack.enter_context(patch('sofa.controller.activity'))
+            stack.enter_context(patch('sofa.controller._store', lambda r: fake))
+            outcome, reason = recover_planning_attempt(repo, {}, steps, active=(ITEM, NAME), step_log=str(log))
+        self.assertEqual(outcome, 'step.deferred')
+        self.assertIn('timed out', reason)
+        self.assertEqual([l for l in fake.row['labels'] if l.startswith('sofa:deferred:')],
+                         [f'sofa:deferred:{NAME}:1'])
+        self.assertFalse(any(l.startswith('sofa:retry:') for l in fake.row['labels']))
+        self.assertNotIn('attempt 1/', fake.row['notes'])
+        self.assertIn('no retry charged', fake.row['notes'])
+        self.assertEqual(ledger.get(run)['state'], 'failed')
+        self.assertEqual(ledger.usage(run)[0]['state'], 'interrupted')
+        self.assertIsNone(ledger.paused_reason())
+
 
 class DeferBackoffTests(unittest.TestCase):
     """A refused (429) request grows its wait so a lingering request's single slot is not hammered."""

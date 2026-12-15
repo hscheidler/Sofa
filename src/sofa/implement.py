@@ -54,6 +54,10 @@ STEP_KEYS = {
     "adversarial-review": ["verdict", "change_risk", "evidence", "findings"],
 }
 VALIDATE_MODEL = frozenset({"adversarial-review", "merge-conflict"})
+# Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the
+# compute `merge`. `promote.validate` routes exactly these three; a step missing here strands with "unknown
+# validation step" even after the profile declares it.
+VALIDATE_STEPS = VALIDATE_MODEL | {"merge"}
 # The work class a task was classified as maps to a Conventional Commits type, so the subject line alone
 # tells a reader what the change is.
 COMMIT_TYPE = {"defect": "fix", "enhancement": "feat", "refactoring": "refactor", "ktlo": "chore",
@@ -845,7 +849,9 @@ class Worker:
         if not base:
             return set()
         try:
-            changed = self.git(tree, "diff", "--name-only", base, "--", "tests").splitlines()
+            head = self.git(tree, "rev-parse", "HEAD")
+            changed = self.git(tree, "diff", "--name-only", self.diff_base(tree, base, head), "--",
+                               "tests").splitlines()
         except Refused:
             return set()
         return {Path(path).stem for path in changed if path.endswith(".py")}
@@ -867,9 +873,27 @@ class Worker:
         A task that reaches merge, integrates main and then reworks carries main's commits on its branch; the
         newest merge's second parent is the most recent upstream tip, and excluding it keeps main's own test
         edits out of the integrity verdict. The second parent is read from the graph, so no branch name is
-        assumed."""
-        merges = self.git(tree, "rev-list", "--merges", base + ".." + head).split()
+        assumed.
+
+        Only first-parent merges count: main's own PR merge commits are ancestors of the merged tip, not merges
+        the branch made, so following the first-parent chain names the branch's newest merge with main."""
+        merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
         return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+
+    def diff_base(self, tree, base, head):
+        """The base a branch's own change is diffed against.
+
+        A branch that merged main carries all of main's commits since the original base; diffing ``base..head``
+        would include every unrelated change main made (megabytes of diff in a review or implement context, and
+        false scope). The newest upstream tip merged into the branch is the right base for the change itself, so
+        use it when one exists; a branch that never merged main still diffs from its recorded base."""
+        if not base or not head:
+            return base
+        try:
+            upstream = self.merged_upstream(tree, base, head)
+        except Refused:
+            return base
+        return upstream or base
 
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
@@ -920,9 +944,11 @@ class Worker:
         impl = m.setdefault("impl", {})
         base = impl.get("base") or self.git(tree, "rev-parse", "HEAD")
         head = self.git(tree, "rev-parse", "HEAD")
+        # Diff against the merged upstream tip when the branch integrated main, not the old base: diffing
+        # base..head would include every main commit since the task branched.
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
-                   base=base, head=head, diff=self.git(tree, "diff", base, head))
+                   base=base, head=head, diff=self.git(tree, "diff", self.diff_base(tree, base, head), head))
         if m.get("operator_answer"):
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
@@ -1288,7 +1314,9 @@ class Worker:
         impl = m.setdefault("impl", {})
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         # Keep only the diffstat in the record: the full diff is read live for review and would bloat the bead.
-        impl["review"] = dict(base=base, head=head, stat=self.git(tree, "diff", "--stat", base, head),
+        # The stat is over the branch's own change, excluding any upstream main commits it integrated.
+        impl["review"] = dict(base=base, head=head,
+                              stat=self.git(tree, "diff", "--stat", self.diff_base(tree, base, head), head),
                               checks=impl.get("last_check"), verification=impl.get("verification"),
                               prediction=impl.get("prediction"), criteria=m.get("done_criteria", []))
         impl["pull_request"] = self.push_and_open(task, m, tree, head)
@@ -1308,21 +1336,32 @@ class Worker:
             return info
         api = f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
         headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        number = url = None
         try:
             data, _ = local_json(api + "/pulls", headers,
                                  {"head": branch, "base": self.op.get("forge_base_branch", "main"),
                                   "title": task["title"], "body": self.review_body(task, m)}, 30)
-            info.update(opened=True, number=data.get("number"), url=data.get("html_url"))
+            number, url = data.get("number"), data.get("html_url")
         except HTTPError as exc:
             if exc.code == 409:  # a retry of a round that already opened the pull request
                 existing = self.find_pull_request(branch) or {}
-                info.update(opened=True, number=existing.get("number"), url=existing.get("html_url"),
-                            note="pull request already open")
+                number, url = existing.get("number"), existing.get("html_url")
+                info["note"] = "pull request already open"
             else:
                 # A misconfigured or under-scoped token must be visible, not a silently pushed branch.
                 raw = exc.read()
                 body = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
                 raise Refused("forge refused the pull request: HTTP %s %s" % (exc.code, body[:200])) from exc
+        if not number:
+            # `merge` refuses when the record claims an open pull request but names none, so a create that named
+            # no number must never be recorded as opened. Adopt a forge pull request for the branch if one exists;
+            # otherwise leave opened=False with a note, which parks the item for a person instead of holding it.
+            existing = self.find_pull_request(branch) or {}
+            number, url = existing.get("number"), existing.get("html_url") or url
+        if number:
+            info.update(opened=True, number=number, url=url)
+        else:
+            info["note"] = "the forge returned no pull-request number for branch " + branch
         return info
 
     def review_body(self, task, m):
@@ -1370,17 +1409,27 @@ class Worker:
         parts = match[2].split("/")
         return dict(host=match[1], owner="/".join(parts[:-1]), repo=parts[-1])
 
+    # The forge caps a pull-request page at 50 regardless of the `limit` asked, so an old pull request for a
+    # long-lived branch is not on page 1: walk the pages, or a 409 "already exists" is read as "none" and the
+    # pull-request number is lost (sofa-e796460b's PR #80 sat on page 2 and merge held).
+    PR_PAGE_LIMIT = 20
+
     def find_pull_request(self, branch):
         """The open or merged pull request whose head is this branch, or None."""
         remote, token = self.remote(), self.forge_token()
         if not (remote and token and branch):
             return None
-        data, _ = local_json(f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
-                             "/pulls?state=all&limit=100",
-                             {"Authorization": "token " + token, "Accept": "application/json"}, None, 30)
-        for pr in data if isinstance(data, list) else []:
-            if (pr.get("head") or {}).get("ref") == branch:
-                return pr
+        api = (f"https://{remote['host']}/api/v1/repos/{remote['owner']}/{remote['repo']}"
+               "/pulls?state=all&limit=50")
+        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        for page in range(1, self.PR_PAGE_LIMIT + 1):
+            data, _ = local_json(f"{api}&page={page}", headers, None, 30)
+            rows = data if isinstance(data, list) else []
+            for pr in rows:
+                if (pr.get("head") or {}).get("ref") == branch:
+                    return pr
+            if len(rows) < 50:
+                break
         return None
 
     def forge_token(self):
@@ -1524,7 +1573,7 @@ def plan(repo, private, log, path, process, step):
     elif process == "internal-defect":
         need(step == "reproduce", "unknown defect step: " + step)
     else:
-        need(step in ("adversarial-review", "merge"), "unknown validation step: " + step)
+        need(step in VALIDATE_STEPS, "unknown validation step: " + step)
     cfg, template, _ = load_workflow(repo)
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
     if stamp != os.environ["SOFA_CONFIG_PIN"]:

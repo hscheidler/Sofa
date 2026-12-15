@@ -841,6 +841,88 @@ class ModelInventoryUrlGuardTests(unittest.TestCase):
                         model_inventory("http://127.0.0.1:8080/v1")
 
 
+class ModelInventoryWiringTests(unittest.TestCase):
+    """c1-new-direct-test: the real `model_inventory` must drive `local_json`.
+
+    Every init case mocks `model_inventory` wholesale, so no existing case
+    reaches the wiring at src/sofa/project_config.py:271: the
+    `_local_v1_models_url(base)` fetch and its (url, headers, None, 10)
+    positional arguments. These cases patch only `local_json` (bound at
+    src/sofa/project_config.py:13) and assert the full four-argument call
+    tuple, so the named wrong changes fail instead of passing silently:
+    an altered or dropped timeout (c2), a discarded `headers` mapping
+    (c2, c4) and a base whose trailing slash is not stripped (c3).
+    """
+
+    def test_model_inventory_passes_the_exact_local_json_tuple(self):
+        """c1/c2/c4: the real `model_inventory` drives `local_json` with exactly
+        (url, {}, None, 10). Asserting the whole call object, not only
+        `call_args[0][0]`, makes a narrowed or widened timeout and a dropped
+        headers mapping fail here instead of passing silently."""
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        with mock.patch("sofa.project_config.local_json",
+                        return_value=({"data": [{"id": "m"}]}, {})) as fetch:
+            models = model_inventory("http://127.0.0.1:4123/v1")
+        self.assertEqual(models, {"m": {"id": "m"}})
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(fetch.call_args,
+                         mock.call("http://127.0.0.1:4123/v1/models", {}, None, 10))
+        self.assertEqual(fetch.call_args[1], {})
+
+    def test_trailing_slash_base_and_headers_reach_local_json_unharmed(self):
+        """c2/c3/c4: a base with a trailing slash reaches `local_json` as one
+        single-slash `/v1/models` URL, and the caller's headers arrive as the
+        second positional argument with the same timeout."""
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        with mock.patch("sofa.project_config.local_json",
+                        return_value=({"data": [{"id": "m"}]}, {})) as fetch:
+            model_inventory("http://127.0.0.1:4123/v1/",
+                            headers={"Authorization": "Bearer x"})
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(
+            fetch.call_args,
+            mock.call("http://127.0.0.1:4123/v1/models",
+                      {"Authorization": "Bearer x"}, None, 10))
+
+    def test_plain_headers_are_forwarded_not_dropped(self):
+        """c2/c4: a headers mapping without a bearer prefix is still forwarded
+        unchanged; a `{}` that replaces `headers or {}` fails here."""
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        with mock.patch("sofa.project_config.local_json",
+                        return_value=({"data": [{"id": "m"}]}, {})) as fetch:
+            model_inventory("http://127.0.0.1:4123/v1",
+                            headers={"Authorization": "x"})
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(
+            fetch.call_args,
+            mock.call("http://127.0.0.1:4123/v1/models", {"Authorization": "x"}, None, 10))
+
+    def test_the_local_url_guard_runs_before_any_fetch(self):
+        """c3/c4: the real `model_inventory` runs `_local_v1_models_url` first, so
+        a refused base raises the reviewed ValueError text and `local_json` is
+        never called."""
+        from unittest import mock
+
+        from sofa.project_config import model_inventory
+
+        with mock.patch("sofa.project_config.local_json") as fetch:
+            with self.assertRaises(ValueError) as ctx:
+                model_inventory("http://example.com:4123/v1")
+        self.assertEqual(str(ctx.exception),
+                         "use a local OpenAI-compatible HTTP URL with a port and /v1; "
+                         "no credentials in the URL")
+        self.assertEqual(fetch.call_count, 0)
+
+
 if __name__ == "__main__":
 
     unittest.main()
