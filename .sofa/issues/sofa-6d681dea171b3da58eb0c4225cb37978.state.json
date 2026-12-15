@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "id": "sofa-6d681dea171b3da58eb0c4225cb37978",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-6d681dea171b3da58eb0c4225cb37978",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-14T14:12:04Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "1f84b91217404365b03261df0b15ee8e",
+      "parent": "sofa-tqgwlhchavyzwnkp",
+      "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Class: enhancement. Reporter asks new check, not repair. Reporter words: \"nothing is broken today\".\nConfirmed in checkout 0b0c9357: config/gateway/strata.yaml:44-56 glm route rate 8.0e-8/2.6e-7, cap 0.08/0.26, comment names list $0.074/$0.24. Sibling deepseek strata.yaml:26-38 rate 5.0e-8/3.0e-7, cap 0.05/0.30, comment list $0.045/$0.25.\nConfirmed gap: no list-price constant anywhere. grep 0.074/0.24 hits only strata.yaml:48 comment; grep headroom in git ls-files empty.\nConfirmed: tests/sofa/test_gateway_price_headroom.py absent. 100 test files tracked, no headroom file.\nConfirmed reserve/settle both use declared rate: src/diwan/__init__.py:486-488 worst case, src/diwan/__init__.py:507-509 settle cost, rates from src/sofa/project_config.py:70-79 openrouter_rates.\nNot confirmed: PR #122 guard body asserting only cap>rate*1e6. Branch absent, reporter-supplied.\nSeverity: minor criteria 'missing diagnostic', impact prospective-benefit, occurrence only on future catalog edit -> rare. Not major: no caller affected today.\nRisk low: change is one config file + one new test, no src/ change, no public API. Local rollback restores state.\nCost s: <=3 touchpoints, no test rewrite, no API change.\nPriority low: impact prospective (no blocked workflow); cost s lowers nothing; risk low lowers nothing. No identified current beneficiary.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "prospective-benefit",
+        "likelihood": "rare",
+        "measurement": "none. Runner evidence block empty.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does PR #122 land first? If so extend its guard case instead of adding new file tests/sofa/test_gateway_price_headroom.py.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert config/gateway/strata.yaml price_floors key and delete guard test. No data, no runtime consumer. Not run here.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Guard hardening only. No live breakage. Pins rate>=list-price half of reserve guarantee."
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py::test_every_priced_route_declares_a_floor",
+          "check": "New test: every model_list row whose model starts `openrouter/` and has nonzero input/output_cost_per_token or max_price has an entry in price_floors; absent entry -> fail with alias",
+          "expected": "present for deepseek/deepseek-v4.1-flash-1017 and z-ai/glm-5.3-flash; vacuous for zero-price rows; red at 0b0c935 (no price_floors key; grep hits only strata.yaml:35,48 comments)",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py::test_declared_rate_not_below_list_floor",
+          "check": "New test: Decimal(str(input_cost_per_token))*1e6 >= floor.prompt and same for completion",
+          "expected": "glm 0.08>=0.074, 0.26>=0.24; deepseek 0.05>=0.045, 0.30>=0.25; raising floor above rate -> named failure",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py::test_cap_above_rate_and_floor",
+          "check": "New test: max_price.prompt > rate*1e6 and > floor.prompt; same completion",
+          "expected": "glm 0.08>0.08 false today -> strict > must be >= rate and > floor; glm cap 0.08 == rate 0.08 per strata.yaml:51,54, so use cap >= rate and cap > floor",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "Reviewer confirms case name states both halves (rate>=floor, cap>max(rate,floor)) and failure text names alias, field, declared, floor",
+          "expected": "name and message match assertion",
+          "id": "C7",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:331-333",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit-zero, no new diagnostic (config/process/process.sofa.yaml:331-333)",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:333",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' full unfiltered suite",
+          "expected": "all pass on candidate revision; test_gateway_admin, test_model_timing, test_gateway_context unchanged and green",
+          "id": "C5",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-tqgwlhchavyzwnkp",
+          "parent-child"
+        ],
+        [
+          "sofa-e3f708cdbcf0877ad6068a1247e85464",
+          "validates"
+        ],
+        [
+          "sofa-e28850542fe99071874f860db86d7e42",
+          "validates"
+        ],
+        [
+          "sofa-437d22cd960f0d8751d9a16576ff3a91",
+          "validates"
+        ],
+        [
+          "sofa-21151b9b661d66a9cfa17ecbc2d0dd0a",
+          "validates"
+        ],
+        [
+          "sofa-940d6cbaf8071a662331a297f3447b52",
+          "validates"
+        ],
+        [
+          "sofa-e77c15226e1c1d3a3212dba0a041ec44",
+          "validates"
+        ],
+        [
+          "sofa-de8707b4483687dfe6a5def70656710d",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_gateway_price_headroom.py (new file, 3 cases)",
+        "config/gateway/strata.yaml (price_floors read-only)",
+        "tests/sofa/test_report_protection.py:1-40 (style reference)"
+      ],
+      "next_step": "worktree",
+      "released_by": "1f84b91217404365b03261df0b15ee8e",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "New test: every model_list row whose model starts `openrouter/` and has nonzero input/output_cost_per_token or max_price has an entry in price_floors; absent entry -> fail with alias -> present for deepseek/deepseek-v4.1-flash-1017 and z-ai/glm-5.3-flash; vacuous for zero-price rows; red at 0b0c935 (no price_floors key; grep hits only strata.yaml:35,48 comments)\nNew test: Decimal(str(input_cost_per_token))*1e6 >= floor.prompt and same for completion -> glm 0.08>=0.074, 0.26>=0.24; deepseek 0.05>=0.045, 0.30>=0.25; raising floor above rate -> named failure\nNew test: max_price.prompt > rate*1e6 and > floor.prompt; same completion -> glm 0.08>0.08 false today -> strict > must be >= rate and > floor; glm cap 0.08 == rate 0.08 per strata.yaml:51,54, so use cap >= rate and cap > floor\nReviewer confirms case name states both halves (rate>=floor, cap>max(rate,floor)) and failure text names alias, field, declared, floor -> name and message match assertion\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> exit-zero, no new diagnostic (config/process/process.sofa.yaml:331-333)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' full unfiltered suite -> all pass on candidate revision; test_gateway_admin, test_model_timing, test_gateway_context unchanged and green",
+  "master_sha256": "6e63833e909f0a72d11dc1259305a2cdd89e0802935f11d390d6d6944858323f"
+}
