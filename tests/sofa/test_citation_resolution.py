@@ -183,6 +183,45 @@ class LazyReadCase(unittest.TestCase):
         self.assertEqual(resolve(tree, "f.py:1-2"), "")
 
 
+class StrictReadFailureCase(unittest.TestCase):
+    """C2: in strict mode a read failure is a refusal, not a skip; default stays a skip."""
+
+    def test_read_failure_refuses_in_strict_mode(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        with mock.patch("sofa.citations._read_text", return_value=None):
+            refusal = resolve(tree, "f.py:1-3", strict=True)
+        self.assertTrue(
+            refusal.startswith("cited source unreadable at base revision: "),
+            refusal,
+        )
+        with mock.patch("sofa.citations._read_text", return_value=None):
+            self.assertEqual(resolve(tree, "f.py:1-3"), "")
+
+
+class StrictUnparseableCase(unittest.TestCase):
+    """C3: in strict mode an unparseable source refuses instead of skipping."""
+
+    def test_pathological_source_refuses_in_strict_mode(self):
+        deep = "(" * 5000 + "1" + ")" * 5000 + "\n"
+        tree = _make_tree({"deep.py": deep})
+        self.addCleanup(shutil.rmtree, tree, True)
+        refusal = resolve(tree, "deep.py:TABLE", strict=True)
+        self.assertTrue(
+            refusal.startswith("cited source unparseable at base revision: "),
+            refusal,
+        )
+
+
+class StrictVerifiedCase(unittest.TestCase):
+    """C4: strict must not refuse a checkable citation; a verified range is accepted."""
+
+    def test_readable_range_accepts_empty_in_strict_mode(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        self.assertEqual(resolve(tree, "f.py:1-3", strict=True), "")
+
+
 class ReadFailureCase(unittest.TestCase):
     def test_read_failure_degrades_to_skip(self):
         tree = _make_tree({"f.py": "a\nb\nc\n"})
