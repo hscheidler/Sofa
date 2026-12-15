@@ -75,13 +75,73 @@ class CloseContractSourceGuard(unittest.TestCase):
         self.assertEqual(skeleton_a, skeleton_b, "one fixed template only")
         self.assertNotIn("http", skeleton_a, "the fixed template must not add a URL")
         self.assertNotIn("://", skeleton_a, "the fixed template must not add a host")
+        before = len(capture.calls)
         for bad_number in (0, -1, 7.5, "7", None):
-            with self.assertRaises(Exception):
-                forge.close(API, TOKEN, bad_number, "r")
+            with self.assertRaises(ValueError):
+                with install(forge, capture):
+                    forge.close(API, TOKEN, bad_number, "r")
+        self.assertEqual(len(capture.calls), before,
+                         "a refused number must never reach the forge")
         boundary = Capture()
         with install(forge, boundary):
             forge.close(API, TOKEN, 1, "ok")
         self.assertTrue(boundary.calls, "a valid PR number must reach the forge")
+
+
+class Refusal(Exception):
+    """The transport's failure signal, as the gateway raises it."""
+
+
+class Flaky(Capture):
+    """A capture that records the attempt, then refuses URLs matching fail_when."""
+
+    def __init__(self, fail_when):
+        super().__init__()
+        self.fail_when = fail_when
+
+    def __call__(self, url, headers=None, body=None, *args, **kwargs):
+        self.calls.append({"url": url, "body": body})
+        if self.fail_when(url):
+            raise Refusal("forge refused the request: " + url)
+        return {}, 200
+
+
+class FailurePropagationGuard(unittest.TestCase):
+    """c16: a forge refusal or failure must surface to the caller, never silently
+    succeed (finding 513bc9f70a84). The gateway raises on refusal, so close and
+    reopen propagate; the reason comment is posted only after the state change
+    succeeded, so a failed comment leaves the PR closed without a reason."""
+
+    def test_c16_refused_state_change_propagates_and_blocks_the_comment(self):
+        forge = module()
+        refused = Flaky(lambda url: "/pulls/" in url)
+        with install(forge, refused):
+            with self.assertRaises(Refusal):
+                forge.close(API, TOKEN, 7, "park it")
+        self.assertEqual([c for c in refused.calls if c["url"] == API + "/pulls/7"],
+                         [{"url": API + "/pulls/7", "body": {"state": "closed"}}],
+                         "the refused state change must have been attempted once")
+        self.assertEqual(refused.comments(), [],
+                         "no reason comment may follow a refused state change")
+        reopen_refused = Flaky(lambda url: "/pulls/" in url)
+        with install(forge, reopen_refused):
+            with self.assertRaises(Refusal):
+                forge.reopen(API, TOKEN, 7)
+        self.assertEqual([c for c in reopen_refused.calls if c["url"] == API + "/pulls/7"],
+                         [{"url": API + "/pulls/7", "body": {"state": "open"}}])
+
+    def test_c16_failed_reason_post_leaves_the_state_change_done(self):
+        forge = module()
+        flaky = Flaky(lambda url: "/comments" in url)
+        with install(forge, flaky):
+            with self.assertRaises(Refusal):
+                forge.close(API, TOKEN, 7, "park it")
+        state = [c for c in flaky.calls if c["url"] == API + "/pulls/7"]
+        self.assertEqual(state, [{"url": API + "/pulls/7", "body": {"state": "closed"}}],
+                         "the state change must be applied and first")
+        self.assertEqual([c for c in flaky.calls if "/comments" in c["url"]],
+                         [{"url": API + "/issues/7/comments", "body": {"body": flaky.body_sent}}],
+                         "the failed reason post must have been attempted once")
 
 
 class CloseWireContractGuard(unittest.TestCase):
