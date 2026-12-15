@@ -167,6 +167,36 @@ def resolvable(store, item):
     return True
 
 
+def close_kind(reason):
+    """The kind of a close, for "did this repeat the same terminal?": the leading word, lowercased."""
+    return " ".join(str(reason or "").split()).split(" ")[0].lower() if reason else ""
+
+
+def reopened_after_close(store, item):
+    """The last close event if the item was reopened since, else None - the record of a reversed action.
+
+    A person reopening a closed item is a decision the pipeline must not silently undo: re-applying the same
+    terminal repeats the action that was reversed, so it needs a reason of its own. Reads the event log because
+    a reopen can arrive through any path (an operator script, ``Tracker.reopen``); the current state alone cannot
+    tell a never-closed item from a reopened one.
+    """
+    last_close = None
+    reopened = False
+    try:
+        events = list(store.history(item))
+    except (AttributeError, TypeError):
+        # A store without a usable event log (a lite caller, a test double) cannot answer the question: fail open
+        # (treat as never reopened) rather than break a close. The real Store keeps the log.
+        return None
+    for event in events:
+        kind = event.get("event")
+        if kind == "closed":
+            last_close, reopened = event, False
+        elif kind == "open":
+            reopened = last_close is not None
+    return last_close if reopened else None
+
+
 def shortlist(item, pool, *, limit=12, cap=1500):
     """The pool entries most similar to the item (TF-IDF cosine), nearest first.
 
@@ -687,6 +717,10 @@ def project(store, iid, run, actor, trace, pin, out):
                     persist(store, original)
                     m["duplicate_of"] = original["id"]
                     reason = "Duplicate of " + original["id"] + ": " + out["evidence"]
+                    if m.get("reversal_question"):
+                        # The close repeats a reversed action; the operator's accepted justification is part of
+                        # the action, so it lives in the close reason with the decision.
+                        reason += " | Reversal accepted: " + str(m.get("operator_answer") or "no reason recorded")
                 elif decision == "unresolved":
                     question = out["question"]
                 else:
@@ -694,9 +728,12 @@ def project(store, iid, run, actor, trace, pin, out):
                     if q is None:
                         # The classifier returned a class the profile no longer routes (e.g. after an intake
                         # edit): close with the reason instead of crashing the projection and orphaning the item.
-                        q, reason = "closed-with-reason", f"classifier returned unrouted work class {m['work_class']!r}"
+                        q, reason = ("closed-with-reason", "Other work class: classifier returned unrouted "
+                                     f"work class {m['work_class']!r}")
                     elif q.startswith("closed-"):
-                        reason = out["evidence"]
+                        # `out["evidence"]` explains why the item is not a duplicate. The reason the item left the
+                        # backlog is its classification (e.g. work_class=other), not the dedupe search log.
+                        reason = "Other work class: " + (m.get("evidence") or out["evidence"])
                     elif q in policy["entry_steps"]:
                         nxt = policy["entry_steps"][q]
                     else:
@@ -750,6 +787,18 @@ def project(store, iid, run, actor, trace, pin, out):
                 m["planned_tasks"] = [child_task(store, item, run, pin, t, criteria(m["done_criteria"]),
                                                  m["assessment"], diagnostic=False) for t in out["tasks"]]
                 nxt = "planned"
+            # Repeating a reversed action needs its own reason. An item that was closed and then reopened must not
+            # be silently closed the same way again: the model must say why the reopen was wrong and the close
+            # was right, so a person decides. Once that decision is answered (operator_answer set) the close
+            # proceeds and the reason carries the justification - a reopen is never undone without a word.
+            if reason and "reversal_question" not in m:
+                prior = reopened_after_close(store, iid)
+                if prior and close_kind(prior.get("reason")) == close_kind(reason):
+                    m["reversal_question"] = question = (
+                        "This item was reopened after it was closed as %r. Repeating that close repeats a reversed "
+                        "action: state why the reopen was wrong and the close was right, or reject to keep it open."
+                        % " ".join(str(prior.get("reason") or "").split())[:160])
+                    reason = None
             m.update(step_runs=[*m.get("step_runs", []), trace], last_step_run=run, process_version=pin["version"])
             # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
             m.pop("research_carry", None)

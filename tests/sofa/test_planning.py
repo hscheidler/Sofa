@@ -187,6 +187,27 @@ class PlanningRules(unittest.TestCase):
             # The close reason lives only on the close event (schema `close_reason`), never duplicated in metadata.
             store.close.assert_called_once_with("sofa-x", "Not reproduced: the new test passes")
 
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_class_other_closes_with_its_classification_reason_not_dedupe_evidence(self):
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                    "metadata": {"sofa": {"next_step": "dedupe", "work_class": "other", "disposition": "assessed",
+                                          "evidence": "metadata edit of a closed task, not code behavior"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.return_value = item
+            pin = {"step": "dedupe", "queue": "internal-issues", "next": "closed",
+                   "process": "internal-intake", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {"other": "closed-with-reason"}, "entry_steps": {}}}
+            planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                             {"decision": "unique", "evidence": "Candidates checked: sofa-a, sofa-b", "compared": ["a"]})
+            store.close.assert_called_once()
+            reason = store.close.call_args.args[1]
+            self.assertTrue(reason.startswith("Other work class: "), reason)
+            self.assertIn("metadata edit of a closed task", reason)
+            self.assertNotIn("Candidates checked", reason)
+
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates
         answered = ["Does the added test pin the current message, or the destination wording?"]
