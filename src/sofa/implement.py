@@ -8,6 +8,8 @@ separate pinned routes, so the ledger's model-independence rule is satisfied wit
 
 A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,
 check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.
+A worktree whose ``.git`` link is gone is quarantined aside - renamed, never deleted, so uncommitted work
+survives - and rebuilt on the task branch, logging ``implement.worktree_quarantined`` with issue and path.
 Nothing here runs a command named by a work item or a model.
 """
 
@@ -679,7 +681,7 @@ class Worker:
             try:
                 self.relink_worktree(tree, branch)
             except Refused as exc:
-                self.quarantine_worktree(tree, "git link unusable: " + str(exc)[:160], task["id"])
+                self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
             base = self.git(self.repo, "rev-parse", "HEAD")
