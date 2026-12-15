@@ -1068,14 +1068,6 @@ class AccountingTests(unittest.TestCase):
             self.assertEqual(set(restarted.unavailable), {"other:free"})
             self.assertGreater(restarted.unavailable["other:free"][0] - time.monotonic(), 7000)
 
-    def test_planning_serves_the_step_nearest_ready_for_implementation_first(self):
-        from sofa.controller import Controller
-        planning = {"p.intake": dict(queue="q"), "p.dedupe": dict(queue="q"), "p.plan-tasks": dict(queue="q")}
-        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, planning).ordered_steps()],
-                         ["p.plan-tasks", "p.dedupe", "p.intake"])
-        commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
-        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()], ["first", "second"])
-
     def test_planning_steps_that_write_code_facing_output_can_read_the_source(self):
         from sofa.research import RESEARCH_STEPS
         self.assertGreaterEqual(RESEARCH_STEPS, {"separate-defects", "classify", "classify-indirect", "dedupe",
@@ -1383,6 +1375,55 @@ class AccountingTests(unittest.TestCase):
         context["_shown"] = set()
         with self.assertRaisesRegex(Refused, "compared original"):
             checked_output({"step": "dedupe", "policy": {}}, {"metadata": {"sofa": {}}}, dict(out), context)
+        self.ledger.cancel(run, "end fixture")
+
+    def test_a_named_search_refusal_reaches_the_model_and_the_step_continues(self):
+        # C4: a bad search_issues argument must reach the model as the appended tool message
+        # body {"error": "invalid search_issues arguments: <field> <rule>"}, and the step must
+        # continue to the next round instead of failing. The refused call must never reach the
+        # tracker, and the named field and rule must survive into the tool message it reads.
+        # Mutation that must fail this case: src/sofa/gateway.py
+        # {"error": str(exc)} -> {"error": "tool call refused"}.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+
+        served = []
+
+        def tracker(query, **kwargs):
+            served.append(query)
+            return ["m1"]
+
+        bad = {"id": "call-1", "type": "function", "function": {"name": "search_issues",
+               "arguments": json.dumps({"path": "  ", "then_answer": True})}}
+        good = {"id": "call-2", "type": "function", "function": {"name": "search_issues",
+                "arguments": json.dumps({"query": "durable", "then_answer": True})}}
+        replies = [("tool_calls", {"tool_calls": [bad]}), ("tool_calls", {"tool_calls": [good]}),
+                   ("stop", {"content": "{}"})]
+        rounds = []
+        route = {**FREE, "max_output_tokens": 10000}
+
+        def infer(request, route, messages, cap, **kwargs):
+            rounds.append([m for m in messages if m.get("role") == "tool"])
+            reason, msg = replies.pop(0)
+            return request, route, 5, 5, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        run = self.ledger.admit([{**pin("dedupe", routes=[route], iterations=4), "tokens": 100000}])
+        bodies = []
+        _, _, _, reply = _completion(self.ledger, run, route, Mock(infer=infer),
+                                     [{"role": "user", "content": "Dedupe."}], None, Path("fixture"),
+                                     lambda event, **kw: bodies.append(kw["body"]), {},
+                                     time.monotonic() + 30, 0, tracker)
+        self.assertEqual(bodies[0],
+                         {"error": "invalid search_issues arguments: path empty after stripping"})
+        self.assertEqual(bodies[1], {"matches": ["m1"], "total": 1,
+                                     "truncated": False, "window_seconds": 0})
+        self.assertEqual(len(rounds[1]), 1)   # the refusal was handed back as the tool message
+        self.assertEqual(rounds[1][0]["tool_call_id"], "call-1")  # its own call
+        self.assertIn("invalid search_issues arguments: path empty after stripping",
+                      rounds[1][0]["content"])
+        self.assertEqual(served, ["durable"])  # the refused call never reached the tracker
+        self.assertEqual(reply["content"], "{}")   # the step continued to the final round, not failed
         self.ledger.cancel(run, "end fixture")
 
     def test_stream_sends_keepalive_comments_while_the_provider_works(self):
@@ -2149,5 +2190,85 @@ def _planning_settings(context_tokens):
                 host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
                                  min_free_disk_bytes=0),
                 step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
+
+
+class TestPlanning(unittest.TestCase):
+    """protect-tests guards for planning_order-driven served order
+    (sofa-109855f97936e074ecc0e1e80b10e0e6). test_planning_steps_follow_the_declared_order
+    guards C2: with scheduling.planning_order declared, project_planner.steps returns
+    the emitted keys in the declared order, drops declared-but-unemitted keys, refuses
+    an emitted key missing from the list, and keeps emission order without the key.
+    test_controller_keeps_the_declared_step_order guards C3: ordered_steps() serves the
+    configured dict order for planning queue maps, with no inferred reversal.
+    test_controller_serves_commands_in_map_order guards C6: command workflows keep their
+    configured order. C2 and C3 are red at base by design (pre-implementation
+    acceptance tests); they go green on the candidate."""
+
+    def _steps(self, planning_order):
+        from sofa import project_planner
+        profile = {
+            "project": "fixture",
+            "processes": [{"name": "internal-intake", "in": "internal-issues",
+                           "graph": "separate-defects -> dedupe"}],
+            "steps": {"separate-defects": {"mechanism": "model", "skill": "route-work-item"},
+                      "dedupe": {"mechanism": "model", "skill": "identify-duplicates"}},
+        }
+        if planning_order is not None:
+            profile["scheduling"] = {"planning_order": planning_order}
+        op = {"timeout": 60, "model": "fixture-model"}
+        versions = {"skills/route-work-item/SKILL.md": "v1",
+                    "skills/identify-duplicates/SKILL.md": "v2"}
+        bindings = (op, profile, dict.fromkeys(versions, "unused"), versions, "stamp",
+                    "fixture", "fixture")
+        template = {"processes": ["internal-intake"]}
+        with (patch.object(project_planner, "bindings", return_value=bindings),
+              patch.object(project_planner, "project_models", return_value={})):
+            return project_planner.steps(Path("/fixture"), {"models": {}}, template)
+
+    def test_planning_steps_follow_the_declared_order(self):
+        # C2: the declared list, not graph emission, decides the served dict order.
+        declared = ["internal-intake.dedupe", "internal-intake.separate-defects",
+                    "implement.worktree"]
+        steps = self._steps(declared)
+        self.assertEqual(list(steps),
+                         ["internal-intake.dedupe", "internal-intake.separate-defects"])
+        raw = self._steps(None)
+        self.assertEqual(list(raw),
+                         ["internal-intake.separate-defects", "internal-intake.dedupe"])
+        with self.assertRaisesRegex(ValueError, "internal-intake.dedupe"):
+            self._steps(["internal-intake.separate-defects"])
+        # Every undeclared emitted key is named in one message, so one config edit suffices.
+        with self.assertRaisesRegex(ValueError,
+                                    r"separate-defects.*dedupe|dedupe.*separate-defects"):
+            self._steps([])
+        # A present but empty list is not "no declared order": it declares nothing and must be refused.
+        with self.assertRaisesRegex(ValueError, "scheduling.planning_order"):
+            self._steps([])
+        # A bare string is not a declared order either; refuse it by name, not with a bare KeyError.
+        with self.assertRaisesRegex(ValueError, "scheduling.planning_order"):
+            self._steps("internal-intake.dedupe")
+        # A repeated key leaves the served position ambiguous: the position map would keep the
+        # last index silently, so refuse it and name the repeated key.
+        with self.assertRaisesRegex(ValueError, "repeats step key.*internal-intake.dedupe"):
+            self._steps(["internal-intake.dedupe", "internal-intake.separate-defects",
+                         "internal-intake.dedupe"])
+
+    def test_controller_keeps_the_declared_step_order(self):
+        # C3: queue maps are served in configured order; the served reversal lives in
+        # planning_order, never inferred here. Red at base: controller.py:578 reverses.
+        from sofa.controller import Controller
+        planning = {"p.intake": dict(queue="q"), "p.dedupe": dict(queue="q"),
+                    "p.plan-tasks": dict(queue="q")}
+        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, planning).ordered_steps()],
+                         ["p.intake", "p.dedupe", "p.plan-tasks"])
+
+    def test_controller_serves_commands_in_map_order(self):
+        # C6: command workflows (no `queue`) keep their configured order, unchanged from
+        # the assertion this case carries out of
+        # test_planning_serves_the_step_nearest_ready_for_implementation_first.
+        from sofa.controller import Controller
+        commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
+        self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()],
+                         ["first", "second"])
 
 
