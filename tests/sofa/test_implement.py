@@ -495,6 +495,31 @@ class MutationOccursTests(unittest.TestCase):
         self.assertFalse(mutation_occurs(self._tree(), "src/absent.py", "x"))
 
 
+class InventoryStampSitesTests(unittest.TestCase):
+    """C6: every site that stores the test inventory also stores the revision stamp
+    from the same tree, and the verify-done context passes the stored stamp beside
+    the ids. Grep-level pairing over src/sofa/implement.py, as the criterion allows."""
+
+    def test_every_collection_site_sets_the_stamp_from_the_same_tree(self):
+        import sofa.implement
+        source = Path(sofa.implement.__file__).read_text(encoding="utf-8")
+        lines = source.splitlines()
+        sites = [i for i, line in enumerate(lines)
+                 if 'test_inventory"] = self.test_inventory(tree)' in line]
+        self.assertGreaterEqual(len(sites), 3,
+                                "expected the protect, check-build and apply_model_step collection sites")
+        for i in sites:
+            window = "\n".join(lines[i:i + 3])
+            self.assertIn('test_inventory_revision"] = self.test_inventory_revision(tree)', window,
+                          "line %d stores the inventory without the revision stamp from the same tree"
+                          % (i + 1))
+        for i, line in enumerate(lines):
+            if 'ctx["test_inventory"] = impl.get("test_inventory", [])' in line:
+                window = "\n".join(lines[i:i + 2])
+                self.assertIn('ctx["test_inventory_revision"] = impl.get("test_inventory_revision", "")',
+                              window, "line %d passes no stored stamp to the verify-done context" % (i + 1))
+
+
 class WorktreeRelinkTests(unittest.TestCase):
     """A host-side `git worktree prune` reaches this repo's `.git` from another namespace (the repo is
     bind-mounted into the container) and cannot resolve the container-local task-worktree paths, so it removes
