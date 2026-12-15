@@ -53,3 +53,41 @@ class RouteParallelCapsTest(unittest.TestCase):
         with mock.patch.object(project_config, "gateway_rows",
                                side_effect=ValueError("unreadable catalog")):
             self.assertEqual(project_config.route_parallel_caps(), {})
+
+    def test_non_positive_or_non_numeric_cap_sits_at_the_floor(self):
+        "A cap of 0, a negative cap and a non-numeric cap sit at the floor 1; a positive cap is untouched."
+        rows = [_row("alpha", cap=0), _row("beta", cap=-3), _row("gamma", cap="n/a"),
+                _row("delta", cap=8)]
+        with mock.patch.object(project_config, "gateway_rows", return_value=rows):
+            self.assertEqual(project_config.route_parallel_caps(),
+                             {"alpha": 1, "beta": 1, "gamma": 1, "delta": 8})
+
+    def test_non_representable_cap_sits_at_the_floor_per_row(self):
+        "An infinite cap (YAML `.inf`) floors that alias at 1 and leaves the other aliases intact."
+        rows = [_row("alpha", cap=float("inf")), _row("beta", cap=float("-inf")),
+                _row("delta", cap=8)]
+        with mock.patch.object(project_config, "gateway_rows", return_value=rows):
+            self.assertEqual(project_config.route_parallel_caps(),
+                             {"alpha": 1, "beta": 1, "delta": 8})
+
+    def test_catalog_payload_that_is_not_a_list_degrades_to_an_empty_map(self):
+        "A parsed-but-degenerate model_list (null, scalar, string, mapping) degrades to {} instead of raising."
+        for payload in (None, 3, "model_list", {"model_name": "alpha"}):
+            with self.subTest(payload=payload):
+                with mock.patch.object(project_config, "gateway_rows", return_value=payload):
+                    self.assertEqual(project_config.route_parallel_caps(), {})
+
+    def test_parser_error_outside_the_oserror_valueerror_family_degrades_to_empty(self):
+        "The reader's parser failure type is outside (OSError, ValueError), so the boundary must still return {}."
+        class _CatalogParseError(Exception):
+            "Stands in for the YAML parser's own error type raised behind gateway_rows()."
+
+        with mock.patch.object(project_config, "gateway_rows",
+                               side_effect=_CatalogParseError("bad indentation in strata.yaml")):
+            self.assertEqual(project_config.route_parallel_caps(), {})
+
+    def test_rows_without_a_mapping_or_params_are_skipped(self):
+        "A non-mapping row and a row whose litellm_params is not a mapping are skipped, not raised on."
+        rows = ["not-a-row", {"litellm_params": "not-a-mapping"}, _row("alpha", cap=8)]
+        with mock.patch.object(project_config, "gateway_rows", return_value=rows):
+            self.assertEqual(project_config.route_parallel_caps(), {"alpha": 8})

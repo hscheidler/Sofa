@@ -69,6 +69,61 @@ def gateway_rows():
     return load_yaml(local_file(SHARED/"config"/"gateway", "strata.yaml").read_text())["model_list"]
 
 
+def route_parallel_caps():
+    """{alias: cap} from the installed catalog's `litellm_params.max_parallel_requests`.
+
+    The profile's per-provider key lumps every hosted alias together, so a burst on one
+    alias either blocks unrelated work or misses the verifier fan-out. LiteLLM's own
+    `max_parallel_requests` is the limit it enforces per deployment, so the admission
+    bound is read from the catalog row, never guessed from the route name. A row that
+    lists no cap, or no positive integer cap, sits at the floor 1: an alias the catalog
+    does not bound is never more permissive than the default. A row without a
+    `litellm_params.model_name` alias is skipped, because there is no alias to bound.
+    An unreadable catalog returns {} so the caller records route.cap_unavailable and its
+    `caps.get(alias, 1)` fallback admits one turn instead of failing the tick. Every catalog
+    state that cannot yield the alias->cap map degrades the same way: a read error, a parser
+    error outside the OSError/ValueError family, and a payload that parses but is not a list
+    (`model_list:` left null, or a scalar) all return {} instead of escaping and failing the
+    tick. The degrade promise is total, because the caller relies on the empty map rather than
+    on catching anything itself. Degrading totally and flooring per row are two layers, not
+    one: the total degrade covers a catalog that cannot be read or is not a list of rows, and
+    the per-row floor covers a cap the row cannot represent as a positive integer -- a
+    non-numeric cap raises ValueError or TypeError, `.inf`/`-.inf` raises OverflowError -- so a
+    single misconfigured row never discards the caps of the rest of the catalog.
+    """
+    try:
+        rows = gateway_rows()
+        # A wrong-shaped payload is raised here on purpose so it takes the same degrade path as a
+        # raised read error; the loop below stays inside this same boundary.
+        if not isinstance(rows, list):
+            raise ValueError("catalog model_list is not a list of rows")
+        caps: dict[str, int] = {}
+        # The iteration stays inside the read boundary: a row shape that raises while being
+        # unwrapped returns {} like every other unusable catalog state, so the caller's
+        # caps.get(alias, 1) fallback still admits one turn instead of failing the tick.
+        for row in rows:
+            params = row.get("litellm_params") if isinstance(row, dict) else None
+            alias = params.get("model_name") if isinstance(params, dict) else None
+            if not isinstance(alias, str) or not alias:
+                continue
+            # The floor lives in one per-row clause, so a bad cap floors that alias alone and leaves
+            # the rest of the catalog intact: `.get(..., 1)` covers an absent key, `int()` a
+            # non-numeric cap, the tuple covers `.inf`/`-.inf` (a plausible spelling for "unlimited")
+            # which raises OverflowError, and `max()` clamps a zero or negative cap up to the floor.
+            try:
+                cap = int(params.get("max_parallel_requests", 1))
+            except (TypeError, ValueError, OverflowError):
+                cap = 1
+            caps[alias] = max(1, cap)
+    # The read boundary names Exception on purpose: load_yaml() behind gateway_rows() raises a
+    # parser-specific type that (OSError, ValueError, KeyError, TypeError) does not cover, and an
+    # unreadable catalog must degrade to a one-turn admission rather than fail the tick.
+    # gateway_binding() widens the same way for the same fail-soft reason.
+    except Exception:
+        return {}
+    return caps
+
+
 def openrouter_rates():
     """{alias: (input_usd_per_token, output_usd_per_token)} for the installed OpenRouter deployments."""
     rates = {}
