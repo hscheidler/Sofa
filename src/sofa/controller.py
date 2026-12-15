@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
 from .storage import StoreError
+from . import store_commit
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
 from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, project_models,
@@ -56,6 +57,8 @@ CURSOR_RECONCILE_SECONDS = 120
 # call tick explicitly, but the controller also owns a live project: without this timer a gate whose deadline
 # elapsed, or a decision persisted before its gate was resolved, stayed waiting forever in controller mode.
 DECISIONS_TICK_SECONDS = 60
+# The Store commit/push cadence. The first tick always evaluates because __init__ sets store_at to 0.
+STORE_TICK_SECONDS = 60
 # The pool pause a live controller clears on its own: `ledger_gate` retires every worker-less reservation and
 # then clears this pause once no request is pending. While the controller is running and every pending request
 # belongs to one of its active steps it is a wait, not a fault, so `sofa status` must not report it as one.
@@ -684,6 +687,7 @@ class Controller:
         self.idle = False
         self.ready_empty = None
         self.poll_at = 0
+        self.store_at = 0
         self.last_blocker = None
         self.awake_at = 0
         # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
@@ -1054,6 +1058,50 @@ class Controller:
             return ("controller.recovered", error)
         return None
 
+    def store_tick(self):
+        """Save and push the Store on its own cadence without ever failing the controller."""
+        now = time.monotonic()
+        if now < self.store_at:
+            return
+        repo = self.repo
+        try:
+            settings = store_commit.settings(repo) or {}
+            raw = settings.get("interval", STORE_TICK_SECONDS)
+        except ERRORS as exc:
+            self.store_at = now + STORE_TICK_SECONDS
+            activity("store.settings_failed", error=str(exc))
+            return
+        # A malformed interval must land on the settings_failed path: int() raises TypeError, ValueError and
+        # OverflowError, none of which the narrow ERRORS tuple catches, and an escaping fault would leave
+        # store_at unreset, so the cadence re-fired on every 2 s poll (advance's catch-all only records
+        # store.tick_failed). A non-finite interval such as float('inf') is exactly such a case.
+        try:
+            interval = max(STORE_TICK_SECONDS, int(raw))
+        except (TypeError, ValueError, OverflowError):
+            self.store_at = now + STORE_TICK_SECONDS
+            activity("store.settings_failed", error=f"invalid interval: {raw!r}")
+            return
+        self.store_at = now + interval
+        try:
+            if not store_commit.due(repo, time.time()):
+                return
+        except ERRORS as exc:
+            activity("store.due_failed", error=str(exc))
+            return
+        try:
+            store_commit.save(repo)
+            store_commit.sync(repo)
+        except Refused as exc:
+            reason = str(exc)
+            if "conflict" in reason.lower():
+                activity("store.conflict", reason=reason)
+            else:
+                activity("store.push_deferred", reason=reason)
+        except ERRORS as exc:
+            activity("store.failed", error=str(exc))
+        else:
+            activity("store.committed", repo=str(repo))
+
     def advance(self, force=False):
         for worker in list(self.workers.values()):
             name = worker.info["step"]
@@ -1082,6 +1130,11 @@ class Controller:
         if self.draining or time.monotonic() < self.poll_at:
             return
         self.poll_at = time.monotonic() + 2
+        if time.monotonic() >= self.store_at:
+            try:
+                self.store_tick()
+            except Exception as exc:  # noqa: BLE001 - a Store cadence fault must never escape advance
+                activity("store.tick_failed", error=str(exc))
         if self.pool_models:
             try:
                 self.enforce_daily_budgets()
