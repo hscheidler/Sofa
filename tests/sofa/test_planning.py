@@ -187,6 +187,94 @@ class PlanningRules(unittest.TestCase):
             # The close reason lives only on the close event (schema `close_reason`), never duplicated in metadata.
             store.close.assert_called_once_with("sofa-x", "Not reproduced: the new test passes")
 
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_design_verdict_on_enhancement_opens_one_gate_and_routes_to_the_human_gate(self):
+        # A2/A3: an enhancement whose design answer carries the not-intended-design verdict asks the operator
+        # through one open decision and waits at the human gate; the design text itself is still recorded.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [], "title": "Gate\nthe design verdict", "description": "d",
+                    "metadata": {"sofa": {"next_step": "design", "work_class": "enhancement"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            pin = {"step": "design", "queue": "internal-enhancements", "next": "define-done",
+                   "process": "enhancement", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            with patch("sofa.decisions.open_decision") as open_gate:
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                                 {"design": "Serve the read paths", "design_verdict": "not-intended-design"})
+            open_gate.assert_called_once()
+            args = open_gate.call_args.args
+            question, resume = args[3], args[6]
+            self.assertIn("sofa-x", question)
+            self.assertIn("Gate the design verdict", question)
+            self.assertIn("not-intended-design", question)
+            self.assertEqual(resume, "design")
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "human-gate")
+            self.assertEqual(m["design"], "Serve the read paths")
+            self.assertEqual(m["step_runs"], ["trace-1"])
+            self.assertNotIn("park_reason", m)
+            store.close.assert_not_called()
+            update = store.update.call_args
+            self.assertIn("sofa:waiting", update.kwargs["add"])
+            self.assertNotIn("sofa:q-failed-work", update.kwargs["add"])
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_a_repeated_design_verdict_after_overrule_parks(self):
+        # A4: after the operator overruled the verdict (an approved decision is recorded), the same verdict
+        # repeated by the model is a question asked again: park visibly instead of opening a third gate.
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [], "title": "t", "description": "d",
+                    "metadata": {"sofa": {"next_step": "design", "work_class": "enhancement"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.side_effect = lambda iid: item
+            pin = {"step": "design", "queue": "internal-enhancements", "next": "define-done",
+                   "process": "enhancement", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+            out = {"design": "Serve the read paths", "design_verdict": "not-intended-design"}
+            with patch("sofa.decisions.open_decision") as open_gate:
+                planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin, out)
+                asked = open_gate.call_args.args[3]
+                item["metadata"]["sofa"]["decisions"] = [
+                    {"state": "approved", "question": asked, "answer": "Approved: ship it as designed."}]
+                planning.project(store, "sofa-x", "run-2", "sofa", "trace-2", pin, out)
+            self.assertEqual(open_gate.call_count, 1)          # the repeat never opens another gate
+            m = item["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "parked")
+            self.assertIn("repeated an answered question", m["park_reason"])
+
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_a_design_verdict_on_non_enhancement_work_does_not_gate(self):
+        # A5: the verdict question is an enhancement-only route; a defect or refactoring item keeps the
+        # process's normal continuation, with no decision and no waiting label.
+        from sofa import planning
+        for cls, queue in (("defect", "internal-defects"), ("refactoring", "refactoring")):
+            with self.subTest(work_class=cls):
+                with tempfile.TemporaryDirectory() as tmp:
+                    (Path(tmp) / ".sofa").mkdir()
+                    item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                            "title": "t", "description": "d",
+                            "metadata": {"sofa": {"next_step": "design", "work_class": cls}}}
+                    store = Mock(workspace=Path(tmp))
+                    store.issue.side_effect = lambda iid: item
+                    pin = {"step": "design", "queue": queue, "next": "define-done",
+                           "process": "enhancement", "version": "v1",
+                           "policy": {**self.policy, "class_queues": {}, "entry_steps": {}}}
+                    with patch("sofa.decisions.open_decision") as open_gate:
+                        planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                                         {"design": "d", "design_verdict": "not-intended-design"})
+                    open_gate.assert_not_called()
+                    m = item["metadata"]["sofa"]
+                    self.assertEqual(m["next_step"], "define-done")
+                    self.assertNotIn("park_reason", m)
+                    update = store.update.call_args
+                    self.assertNotIn("sofa:waiting", update.kwargs["add"])
+                    self.assertNotIn("sofa:q-failed-work", update.kwargs["add"])
+
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates
         answered = ["Does the added test pin the current message, or the destination wording?"]
