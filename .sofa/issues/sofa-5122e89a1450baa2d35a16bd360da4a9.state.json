@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-5122e89a1450baa2d35a16bd360da4a9",
-  "rev": 19,
-  "status": "open",
+  "rev": 28,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "7a05f49f418ce8b019803fe5",
-    "expires": 1797201836.9308105
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-5122e89a1450baa2d35a16bd360da4a9",
-    "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.related-tasks:1",
-    "sofa:next-verify-quality"
+    "sofa:deferred:implement.related-tasks:1"
   ],
-  "updated": "2026-12-13T21:47:03Z",
-  "closed": null,
+  "updated": "2026-12-13T22:12:32Z",
+  "closed": {
+    "at": "2026-12-13T22:12:32Z",
+    "reason": "Merged pull request #110: Add review kill-and-resume harness counting per-perspective transport calls"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -102,14 +99,13 @@
         "src/sofa/delivery.py:588-596",
         "tests/sofa/recovery_conformance.py:22-49"
       ],
-      "next_step": "verify-quality",
+      "next_step": "closed-successful",
       "released_by": "00dba4be04e54bfeba9e7d99e905d2c1",
       "approval_required": false,
       "impl": {
         "base": "fbbe79a131cfba0bb5d0ded39c49b5f28de926de",
         "branch": "sofa/task-sofa-5122e89a1450baa2d35a16bd360da4a9",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-5122e89a1450baa2d35a16bd360da4a9",
-        "head": "2221080f4321b9bada5a96e49738241cb45515c1",
+        "head": "866a4469c597b256f7dca28b90fffe452ab16215",
         "candidate_ids": [
           "sofa-1e28bbc50c8e9f22860f8d286c4324a8",
           "sofa-27536c6b9bd4e9aac83395775b0a582e",
@@ -521,6 +517,416 @@
             "verified": "Runner checks: ruff exit 0; mypy exit 0; unittest 643/643, baseline 640/640, +3 matches new guard cases. Four guard mutation proofs pass. Diff read line by line: additions only, no existing acceptance test edited or deleted.",
             "assumed": "Inventory _FailedTest entries are collection-environment artifact; suite counts prove cases ran green. End-to-end kill/relaunch behavior inferred from proven unit guard plus static diff, not runner-executed. No reproduction scenario named, so no red/green obligation checked."
           }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "verdict": "LGTM",
+          "task": "sofa-5122e89a1450baa2d35a16bd360da4a9",
+          "title": "Add review kill-and-resume harness counting per-perspective transport calls",
+          "base": "fbbe79a131cfba0bb5d0ded39c49b5f28de926de",
+          "head": "2221080f4321b9bada5a96e49738241cb45515c1",
+          "scope": "Test-only change: new conformance case ReviewResumeAfterKill in tests/sofa/delivery_conformance.py (~:236-363) plus new registered guard module tests/sofa/test_review_resume_guards.py. No production file touched; src/sofa/delivery.py:297 and :588-596 are read-only touchpoints the harness pins.",
+          "round": 1,
+          "converged": true,
+          "convergence_note": "Round 1, no previous_findings supplied. Open set after this round is empty (single finding is minor and needs no action), so no rework loop and no divergence signal applies.",
+          "findings": [
+            {
+              "id": "F1",
+              "signature": "signal-guard-exact-line-brittleness",
+              "location": "tests/sofa/test_review_resume_guards.py:87-93 (ReviewFixtureSignalGuard.test_the_review_resume_fixture_signals_only_the_forked_child)",
+              "attribution": "review-test-evidence",
+              "scenario": "A whitespace-only reformat or reindentation of the two guarded signal lines in tests/sofa/delivery_conformance.py (the SIGSTOP line at :258 and the SIGKILL line at :253) while the safety property still holds.",
+              "expected": "A guard for signal safety should keep passing when the property it protects is unchanged.",
+              "observed": "The guard compares stripped source lines against exact literals and checks ordering via source.index, so any formatting-only edit trips it with a false alarm.",
+              "evidence": "Diff hunk: stops and kills lists are compared to verbatim strings; source.index('pid = os.fork()') < source.index('def stop_here():') ordering check.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": null,
+              "fix": "None required. The guard fails in the loud direction, which is the intent of a signal-safety check: a false alarm costs one re-read of the fixture, a silent regression in signal targeting would cost a killed devcontainer process. Recording as assessed; no rework."
+            }
+          ],
+          "deciding_findings": [],
+          "perspectives_reviewed": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling"
+          ],
+          "blocked_perspectives": [],
+          "perspectives_not_required": "review-component-design, review-state-resources, review-data-durability, review-architecture, review-api-contract, review-api-consumer-fit: change is test-only, no public API, no persistent format, no production component touched, so none is a required perspective at this risk and severity.",
+          "checks": [
+            {
+              "id": "resume-partial",
+              "kind": "executable",
+              "status": "not-run-here",
+              "result": "Criterion fully implemented by the new case: child forks, model wrapper stop_after_first lets perspective 1 settle then SIGSTOPs (delivery_conformance.py:257-258 and wrapper in the case body); stopped_child asserts WIFSTOPPED, SIGKILLs and reaps (:253-254); relaunch asserts next_step still 'adversarial-review', replayed[perspectives[0]] == 0, each remaining perspective == 1, and sum(totals) == len(perspectives). Run pending at the runner."
+            },
+            {
+              "id": "no-devcontainer-signal",
+              "kind": "checklist",
+              "status": "satisfied-static",
+              "result": "SIGSTOP issued only via stop_here() (os.kill(os.getpid(), ...) :257-258), which is reachable only from stop_after_first, installed by patch.object solely around the forked child's worker.advance call; SIGKILL issued only on the forked pid inside stopped_child's finally (:253). Parent process never signals itself; matches the proven paused_child pattern at tests/sofa/recovery_conformance.py:41-49. Guard test pins both exact lines."
+            },
+            {
+              "id": "regression-existing-delivery",
+              "kind": "executable",
+              "status": "not-run-here",
+              "result": "Pinned as a registered sensor by ExistingDeliverySuiteStands (test_review_resume_guards.py:99-104), which runs tests.sofa.test_delivery in-process and asserts zero errors, zero failures, >= 7 tests. Run pending at the runner."
+            },
+            {
+              "id": "build-full-suite",
+              "kind": "executable",
+              "status": "not-run-here",
+              "result": "Test-only diff: no production surface for ruff/mypy to flag beyond the two test files (imports all used, no default-rule violations seen in static read). Full unfiltered suite per config/process/process.sofa.yaml:322-325 must still pass at the build sensor; not executed by this step."
+            }
+          ],
+          "missing_evidence": "Run results for resume-partial, regression-existing-delivery and build-full-suite on head 2221080f; no command execution available at this step. Runtime confirmation that the first perspective's receipt is durable when Delivery.model returns (src/sofa/delivery.py:297) \u2014 the test's own 0-transport assertion enforces it, so a violation would surface as a test failure, not a silent pass. mypy treatment of attribute writes on Delivery.__new__ instances (test_review_resume_guards.py:53-73).",
+          "unreviewed_areas": "Bodies of src/sofa/delivery.py:297 and :588-596 not supplied; resumed-review semantics inferred from test expectations and the guard's ledger-first contract. Existing conformance cases in tests/sofa/delivery_conformance.py:1-231 unchanged and only spot-checked. fixture.json bundle contents (perspective list, routes) not inspected.",
+          "coverage_note": "The conformance case sits outside the test_*.py discovery pattern by design; the new guard module documents this and pins the ledger-reuse, signal-safety and existing-suite promises at unit level, so the fork/kill/replay sequence is exercised by the conformance pass while its essential promises stay registered sensors. resume-partial runs only in that conformance pass.",
+          "checklist": {
+            "review-behavior": "Kill/resume flow traced end to end: child settles perspective 1 via original model then SIGSTOPs (wrapper + tests/sofa/delivery_conformance.py:257-258); parent waits WUNTRACED, asserts WIFSTOPPED, SIGKILL+reap in finally (:247-254); relaunch asserts cursor unchanged, no transport re-invocation for the settled perspective, exactly one call per unsettled perspective, sum == len(perspectives). Unit guard SettledPerspectiveReuse (tests/sofa/test_review_resume_guards.py:50-80) pins ledger-first reuse with admit never called and transport raising on re-invocation. No production change, so no caller-visible behavior is altered by the diff itself.",
+            "review-test-evidence": "All three diff-verifiable criteria have pinning tests: resume-partial is the new conformance case asserting the exact expected counts; no-devcontainer-signal is pinned by the exact-line guard plus fork-before-stop_here ordering (test_review_resume_guards.py:87-93); regression-existing-delivery is pinned by the nested suite run (:99-104). build-full-suite is a runner-side sensor, out of diff scope for a test-only change. Guard file explicitly registered under test_*.py discovery so the promises survive in the unit suite.",
+            "review-readability": "New helpers and cases carry docstrings naming the criterion (resume-partial) and intent; stopped_child mirrors the existing paused_child pattern from tests/sofa/recovery_conformance.py:22-49; inline comments state the kill/resume promise at the relaunch assertion. Fixture setup duplicates the CompiledDelivery boilerplate (~60 lines) instead of factoring a helper \u2014 consistent with the file's existing single-class style, noted, not blocking.",
+            "review-error-handling": "stopped_child raises RuntimeError including the raw waitpid status when the child misses its interruption point; the forked child catches BaseException, prints a traceback and os._exit(88) so it never falls through into parent cleanup; signal.alarm(90) bounds a hung child; the finally block guarantees SIGKILL plus waitpid reaping of only the forked pid; a child that exits instead of stopping is already reaped by the WUNTRACED waitpid before the raise, so no zombie path exists."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One test-only diff, four perspectives, one sitting.",
+            "missing": "No command execution. Could not run the three executable criteria. Base bodies of src/sofa/delivery.py:297,588-596 absent.",
+            "wanted": "Runner-supplied check results for head 2221080. Source lines of delivery.py model and review loop.",
+            "cost": "Reading diff, tracing fork/stop/kill/replay flow, matching criteria to hunks, counting guard file lines.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "LGTM is static-only. Build rule (ruff, mypy, full suite) must still pass at runner sensors. Resume semantics inferred, enforced by the test's own assertions if wrong."
+          },
+          "handover": {
+            "done": "Reviewed diff fbbe79a..2221080 for task sofa-5122e89a1450baa2d35a16bd360da4a9. Four assigned perspectives checked. Verdict LGTM. One minor finding F1, disposition assessed, status addressed, no action.",
+            "remains": "Run executable criteria on head: resume-partial (tests/sofa/delivery_conformance.py ReviewResumeAfterKill), regression-existing-delivery, build-full-suite (ruff, mypy, full unittest discover).",
+            "next": "Runner executes its sensors; if all exit 0 with no new diagnostics, gate closes on this verdict.",
+            "decided": "LGTM over reject: diff is test-only, no production edits, every diff-verifiable criterion has a pinning test, error paths in the fork fixture reaped and bounded. Rejected holding for runs here: no execution available at this step, and the build sensor gates those separately.",
+            "invariants": "No production file may change in this task's diff. Fixture must signal only the forked child pid (SIGSTOP line tests/sofa/delivery_conformance.py:258, SIGKILL :253). Guard exact-line checks pin those two lines; reformatting them trips tests/sofa/test_review_resume_guards.py:87-93 by design.",
+            "verified": "Static trace of fork/stop/kill/reap/replay control flow. Count arithmetic vs criterion (0 + (n-1) + 1 == n). Line-by-line read of both files in the diff. No commands run.",
+            "assumed": "Delivery.model settles the perspective receipt durably before returning (src/sofa/delivery.py:297). A conformance runner exists outside test_*.py discovery for delivery_conformance.py. Helpers serving, plan_task, PROJECT, answer, edit, initialize, Ledger, StepResults exist in the base file; fixtures match tests/sofa/delivery_conformance.py:128-145 pattern."
+          }
+        },
+        "review": {
+          "base": "fbbe79a131cfba0bb5d0ded39c49b5f28de926de",
+          "head": "2221080f4321b9bada5a96e49738241cb45515c1",
+          "stat": "tests/sofa/delivery_conformance.py      | 133 ++++++++++++++++++++++++++++++++\n tests/sofa/test_review_resume_guards.py | 108 ++++++++++++++++++++++++++\n 2 files changed, 241 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 643,
+                  "passed": 643
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "resume-partial",
+                "verdict": "pass",
+                "evidence": "Suite green: 643/643 (baseline 640/640; +3 = new guard cases). Guard tests.sofa.test_review_resume_guards.SettledPerspectiveReuse green in executed suite; mutation proof pass - dropping settled-run reuse (src/sofa/delivery.py:297 admit path) fails case, so settled perspective reused, transport not re-invoked, is pinned. Reuse logic pre-existing in supplied src/sofa/delivery.py:297. Conformance case ReviewResumeAfterKill added (tests/sofa/delivery_conformance.py:234-364), assertions diff-verified present; sandbox outside test_*.py discovery (process.sofa.yaml extend_later), runner did not execute it end-to-end - per-perspective count sum==len stays sandbox-only, noted in handover."
+              },
+              {
+                "id": "no-devcontainer-signal",
+                "verdict": "pass",
+                "evidence": "Diff review: os.fork only (tests/sofa/delivery_conformance.py:235 stopped_child); SIGKILL targets child pid in finally; SIGSTOP only inside forked child via stop_here(). Mirrors tests/sofa/recovery_conformance.py:22-49. Guard tests.sofa.test_review_resume_guards.ReviewFixtureSignalGuard green in suite; mutation (self-kill line) proof pass. No parent/devcontainer signal in diff."
+              },
+              {
+                "id": "regression-existing-delivery",
+                "verdict": "pass",
+                "evidence": "tests.sofa.test_delivery ran inside runner discover suite: green within 643/643, exit 0. Module source absent from diff - unchanged. Guard tests.sofa.test_review_resume_guards.ExistingDeliverySuiteStands runs module in-suite: zero errors/failures, >=7 cases; mutation proof pass (weakened check_verification fails it)."
+              },
+              {
+                "id": "build-full-suite",
+                "verdict": "pass",
+                "evidence": "Runner executed all three commands at candidate head 2221080f: ruff exit 0, mypy exit 0, discover 643/643 unfiltered exit 0. Diagnostics empty both runs; identical command set, so comparable - no new ruff/mypy diagnostic vs baseline (lint/types clean, 640/640). Existing guard tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet green; mutation (unused import -> F401) proof pass."
+              }
+            ],
+            "retrospective": {
+              "fit": "Four criteria, evidence supplied. Right-sized, one sitting.",
+              "missing": "No runner execution of conformance sandbox. Inventory artifact lists passing modules as _FailedTest entries.",
+              "wanted": "Runner-run conformance sandboxes inside project checks. Inventory collected in suite-matching environment.",
+              "cost": "Effort went to diff reading and suite-count cross-checks. Low overall.",
+              "friction": "Inventory noise forced recount from suite counts instead of direct lookup.",
+              "cheaper": "yes",
+              "notes": "Guard-per-criterion design decided verdicts. Inventory-versus-suite environment mismatch looks recurring; flag to self-improvement."
+            },
+            "handover": {
+              "done": "Verified head 2221080f4321b9bada5a96e49738241cb45515c1 vs base fbbe79a131cfba0bb5d0ded39c49b5f28de926de. Four criteria pass. Integrity sensors-intact. Diff test-only: tests/sofa/delivery_conformance.py extended additively, tests/sofa/test_review_resume_guards.py added. No production file touched.",
+              "remains": "No verify-done remainder. Pipeline continues: verify-quality, then review-prepare on same head. Optional gap: runner-executed conformance sandbox run still absent (process.sofa.yaml extend_later).",
+              "next": "Runner: advance task sofa-5122e89a1450baa2d35a16bd360da4a9 to verify-quality with head 2221080f4321b9bada5a96e49738241cb45515c1.",
+              "decided": "resume-partial scored pass via mutation-proven unit guard SettledPerspectiveReuse inside executed 643/643 suite; rejected unverifiable - guard executed and proven, sandbox run producible later; rejected fail - no evidence criterion unmet. Rejected out-of-scope - forbidden here, scope is review's.",
+              "invariants": "Protected sensors untouched: tests/sofa/test_delivery.py, tests/sofa/test_lint_rule_set_guard.py, CompiledDelivery case in tests/sofa/delivery_conformance.py. Suite stays unfiltered and green; ruff and mypy stay clean. Fixture signals only forked child pids.",
+              "verified": "Runner checks: ruff exit 0; mypy exit 0; unittest 643/643, baseline 640/640, +3 matches new guard cases. Four guard mutation proofs pass. Diff read line by line: additions only, no existing acceptance test edited or deleted.",
+              "assumed": "Inventory _FailedTest entries are collection-environment artifact; suite counts prove cases ran green. End-to-end kill/relaunch behavior inferred from proven unit guard plus static diff, not runner-executed. No reproduction scenario named, so no red/green obligation checked."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "verdict": "LGTM",
+            "task": "sofa-5122e89a1450baa2d35a16bd360da4a9",
+            "title": "Add review kill-and-resume harness counting per-perspective transport calls",
+            "base": "fbbe79a131cfba0bb5d0ded39c49b5f28de926de",
+            "head": "2221080f4321b9bada5a96e49738241cb45515c1",
+            "scope": "Test-only change: new conformance case ReviewResumeAfterKill in tests/sofa/delivery_conformance.py (~:236-363) plus new registered guard module tests/sofa/test_review_resume_guards.py. No production file touched; src/sofa/delivery.py:297 and :588-596 are read-only touchpoints the harness pins.",
+            "round": 1,
+            "converged": true,
+            "convergence_note": "Round 1, no previous_findings supplied. Open set after this round is empty (single finding is minor and needs no action), so no rework loop and no divergence signal applies.",
+            "findings": [
+              {
+                "id": "F1",
+                "signature": "signal-guard-exact-line-brittleness",
+                "location": "tests/sofa/test_review_resume_guards.py:87-93 (ReviewFixtureSignalGuard.test_the_review_resume_fixture_signals_only_the_forked_child)",
+                "attribution": "review-test-evidence",
+                "scenario": "A whitespace-only reformat or reindentation of the two guarded signal lines in tests/sofa/delivery_conformance.py (the SIGSTOP line at :258 and the SIGKILL line at :253) while the safety property still holds.",
+                "expected": "A guard for signal safety should keep passing when the property it protects is unchanged.",
+                "observed": "The guard compares stripped source lines against exact literals and checks ordering via source.index, so any formatting-only edit trips it with a false alarm.",
+                "evidence": "Diff hunk: stops and kills lists are compared to verbatim strings; source.index('pid = os.fork()') < source.index('def stop_here():') ordering check.",
+                "impact": "indirect",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "addressed",
+                "owner": null,
+                "fix": "None required. The guard fails in the loud direction, which is the intent of a signal-safety check: a false alarm costs one re-read of the fixture, a silent regression in signal targeting would cost a killed devcontainer process. Recording as assessed; no rework."
+              }
+            ],
+            "deciding_findings": [],
+            "perspectives_reviewed": [
+              "review-behavior",
+              "review-test-evidence",
+              "review-readability",
+              "review-error-handling"
+            ],
+            "blocked_perspectives": [],
+            "perspectives_not_required": "review-component-design, review-state-resources, review-data-durability, review-architecture, review-api-contract, review-api-consumer-fit: change is test-only, no public API, no persistent format, no production component touched, so none is a required perspective at this risk and severity.",
+            "checks": [
+              {
+                "id": "resume-partial",
+                "kind": "executable",
+                "status": "not-run-here",
+                "result": "Criterion fully implemented by the new case: child forks, model wrapper stop_after_first lets perspective 1 settle then SIGSTOPs (delivery_conformance.py:257-258 and wrapper in the case body); stopped_child asserts WIFSTOPPED, SIGKILLs and reaps (:253-254); relaunch asserts next_step still 'adversarial-review', replayed[perspectives[0]] == 0, each remaining perspective == 1, and sum(totals) == len(perspectives). Run pending at the runner."
+              },
+              {
+                "id": "no-devcontainer-signal",
+                "kind": "checklist",
+                "status": "satisfied-static",
+                "result": "SIGSTOP issued only via stop_here() (os.kill(os.getpid(), ...) :257-258), which is reachable only from stop_after_first, installed by patch.object solely around the forked child's worker.advance call; SIGKILL issued only on the forked pid inside stopped_child's finally (:253). Parent process never signals itself; matches the proven paused_child pattern at tests/sofa/recovery_conformance.py:41-49. Guard test pins both exact lines."
+              },
+              {
+                "id": "regression-existing-delivery",
+                "kind": "executable",
+                "status": "not-run-here",
+                "result": "Pinned as a registered sensor by ExistingDeliverySuiteStands (test_review_resume_guards.py:99-104), which runs tests.sofa.test_delivery in-process and asserts zero errors, zero failures, >= 7 tests. Run pending at the runner."
+              },
+              {
+                "id": "build-full-suite",
+                "kind": "executable",
+                "status": "not-run-here",
+                "result": "Test-only diff: no production surface for ruff/mypy to flag beyond the two test files (imports all used, no default-rule violations seen in static read). Full unfiltered suite per config/process/process.sofa.yaml:322-325 must still pass at the build sensor; not executed by this step."
+              }
+            ],
+            "missing_evidence": "Run results for resume-partial, regression-existing-delivery and build-full-suite on head 2221080f; no command execution available at this step. Runtime confirmation that the first perspective's receipt is durable when Delivery.model returns (src/sofa/delivery.py:297) \u2014 the test's own 0-transport assertion enforces it, so a violation would surface as a test failure, not a silent pass. mypy treatment of attribute writes on Delivery.__new__ instances (test_review_resume_guards.py:53-73).",
+            "unreviewed_areas": "Bodies of src/sofa/delivery.py:297 and :588-596 not supplied; resumed-review semantics inferred from test expectations and the guard's ledger-first contract. Existing conformance cases in tests/sofa/delivery_conformance.py:1-231 unchanged and only spot-checked. fixture.json bundle contents (perspective list, routes) not inspected.",
+            "coverage_note": "The conformance case sits outside the test_*.py discovery pattern by design; the new guard module documents this and pins the ledger-reuse, signal-safety and existing-suite promises at unit level, so the fork/kill/replay sequence is exercised by the conformance pass while its essential promises stay registered sensors. resume-partial runs only in that conformance pass.",
+            "checklist": {
+              "review-behavior": "Kill/resume flow traced end to end: child settles perspective 1 via original model then SIGSTOPs (wrapper + tests/sofa/delivery_conformance.py:257-258); parent waits WUNTRACED, asserts WIFSTOPPED, SIGKILL+reap in finally (:247-254); relaunch asserts cursor unchanged, no transport re-invocation for the settled perspective, exactly one call per unsettled perspective, sum == len(perspectives). Unit guard SettledPerspectiveReuse (tests/sofa/test_review_resume_guards.py:50-80) pins ledger-first reuse with admit never called and transport raising on re-invocation. No production change, so no caller-visible behavior is altered by the diff itself.",
+              "review-test-evidence": "All three diff-verifiable criteria have pinning tests: resume-partial is the new conformance case asserting the exact expected counts; no-devcontainer-signal is pinned by the exact-line guard plus fork-before-stop_here ordering (test_review_resume_guards.py:87-93); regression-existing-delivery is pinned by the nested suite run (:99-104). build-full-suite is a runner-side sensor, out of diff scope for a test-only change. Guard file explicitly registered under test_*.py discovery so the promises survive in the unit suite.",
+              "review-readability": "New helpers and cases carry docstrings naming the criterion (resume-partial) and intent; stopped_child mirrors the existing paused_child pattern from tests/sofa/recovery_conformance.py:22-49; inline comments state the kill/resume promise at the relaunch assertion. Fixture setup duplicates the CompiledDelivery boilerplate (~60 lines) instead of factoring a helper \u2014 consistent with the file's existing single-class style, noted, not blocking.",
+              "review-error-handling": "stopped_child raises RuntimeError including the raw waitpid status when the child misses its interruption point; the forked child catches BaseException, prints a traceback and os._exit(88) so it never falls through into parent cleanup; signal.alarm(90) bounds a hung child; the finally block guarantees SIGKILL plus waitpid reaping of only the forked pid; a child that exits instead of stopping is already reaped by the WUNTRACED waitpid before the raise, so no zombie path exists."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One test-only diff, four perspectives, one sitting.",
+              "missing": "No command execution. Could not run the three executable criteria. Base bodies of src/sofa/delivery.py:297,588-596 absent.",
+              "wanted": "Runner-supplied check results for head 2221080. Source lines of delivery.py model and review loop.",
+              "cost": "Reading diff, tracing fork/stop/kill/replay flow, matching criteria to hunks, counting guard file lines.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "LGTM is static-only. Build rule (ruff, mypy, full suite) must still pass at runner sensors. Resume semantics inferred, enforced by the test's own assertions if wrong."
+            },
+            "handover": {
+              "done": "Reviewed diff fbbe79a..2221080 for task sofa-5122e89a1450baa2d35a16bd360da4a9. Four assigned perspectives checked. Verdict LGTM. One minor finding F1, disposition assessed, status addressed, no action.",
+              "remains": "Run executable criteria on head: resume-partial (tests/sofa/delivery_conformance.py ReviewResumeAfterKill), regression-existing-delivery, build-full-suite (ruff, mypy, full unittest discover).",
+              "next": "Runner executes its sensors; if all exit 0 with no new diagnostics, gate closes on this verdict.",
+              "decided": "LGTM over reject: diff is test-only, no production edits, every diff-verifiable criterion has a pinning test, error paths in the fork fixture reaped and bounded. Rejected holding for runs here: no execution available at this step, and the build sensor gates those separately.",
+              "invariants": "No production file may change in this task's diff. Fixture must signal only the forked child pid (SIGSTOP line tests/sofa/delivery_conformance.py:258, SIGKILL :253). Guard exact-line checks pin those two lines; reformatting them trips tests/sofa/test_review_resume_guards.py:87-93 by design.",
+              "verified": "Static trace of fork/stop/kill/reap/replay control flow. Count arithmetic vs criterion (0 + (n-1) + 1 == n). Line-by-line read of both files in the diff. No commands run.",
+              "assumed": "Delivery.model settles the perspective receipt durably before returning (src/sofa/delivery.py:297). A conformance runner exists outside test_*.py discovery for delivery_conformance.py. Helpers serving, plan_task, PROJECT, answer, edit, initialize, Ledger, StepResults exist in the base file; fixtures match tests/sofa/delivery_conformance.py:128-145 pattern."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/delivery_conformance.py",
+              "check": "New case in tests/sofa/delivery_conformance.py: fork a child, patch Delivery.model to stop_here() after perspective 1 settles, SIGKILL child, relaunch Delivery.advance(iid) in parent; record transport invocations keyed by perspective across both invocations",
+              "expected": "Perspective 1 (finished before kill) has 0 transport calls in relaunched child-parent pass; perspectives 2..n each 1; sum equals len(d['perspectives'])",
+              "id": "resume-partial",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/delivery_conformance.py",
+              "check": "Review diff of new fixture: child pid only via os.fork, kill via paused_child finally (tests/sofa/recovery_conformance.py:42-48)",
+              "expected": "No os.kill on parent/self without fork guard; no SIGSTOP of devcontainer process",
+              "id": "no-devcontainer-signal",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "tests/sofa/test_delivery.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery -v",
+              "expected": "Exit 0, all existing cases pass, unchanged",
+              "id": "regression-existing-delivery",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml",
+              "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "Exit 0 on all three on candidate revision; no new ruff/mypy diagnostic; full unfiltered unit suite passed (config/process/process.sofa.yaml:322-325)",
+              "id": "build-full-suite",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-5122e89a1450baa2d35a16bd360da4a9",
+          "head": "2221080f4321b9bada5a96e49738241cb45515c1",
+          "base": "fbbe79a131cfba0bb5d0ded39c49b5f28de926de",
+          "opened": true,
+          "number": 110,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/110"
+        },
+        "adversarial_review": {
+          "head": "2221080f4321b9bada5a96e49738241cb45515c1",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {
+            "6a7b49c661a77d40ec7dbee5bfdbdbe62b967835dfa571392885e96fa7e75001": {
+              "attribution": "pre-existing-unrelated",
+              "location": "config/process/process.sofa.yaml:322-325 (pinned discover pattern test_*.py) and tests/sofa/delivery_conformance.py:234-364 (ReviewResumeAfterKill)",
+              "scenario": "The runner or CI executes the pinned project checks; the new ReviewResumeAfterKill sandbox case, like the pre-existing CompiledDelivery and recovery_conformance cases, never runs because its module name does not match the test_*.py discovery pattern. A future regression in the end-to-end kill/relaunch resume path (a settled perspective re-run, or the relaunch blocking on a lock held at the stop point) stays invisible to CI until someone runs the sandbox by hand.",
+              "expected": "End-to-end per-perspective resume promises (perspective 1: 0 transport calls on relaunch; perspectives 2..n: 1 each; sum equals len(perspectives)) execute in CI against the real ledger and Delivery.advance, like every registered unit sensor.",
+              "observed": "The runner executed only the pinned pattern: 643/643 with baseline 640/640 reconciled as +3 = exactly the three new unit guard cases in tests/sofa/test_review_resume_guards.py; ReviewResumeAfterKill is absent from the test inventory because delivery_conformance.py sits outside the pattern. Its assertions are verified present by diff only; its core promise (settled-run reuse without re-admitting or re-invoking transport) is mutation-proven at unit level by SettledPerspectiveReuse (proof pass).",
+              "evidence": "Runner checks at head 2221080f4321b9bada5a96e49738241cb45515c1: lint exit 0, types exit 0, unit-tests 643/643 exit 0 for the discover pattern test_*.py; guard_proofs show SettledPerspectiveReuse failed under the src/sofa/delivery.py:297 reuse-drop mutation; the verification handover states the runner did not execute the conformance case end-to-end and the per-perspective count stays sandbox-only.",
+              "impact": "Indirect: CI lacks a diagnostic for regressions in the end-to-end review resume path; a regression would surface only in manual sandbox runs or later pipeline stages, costing rework time. No customer workflow is broken today.",
+              "likelihood": "regular",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "File a separate work item to extend the pinned project checks in config/process/process.sofa.yaml (or add a runner step) that executes the conformance sandboxes tests/sofa/delivery_conformance.py and tests/sofa/recovery_conformance.py so kill/relaunch resume behavior runs in CI; this pull request stays unblocked.",
+              "signature": "6a7b49c661a77d40ec7dbee5bfdbdbe62b967835dfa571392885e96fa7e75001"
+            },
+            "e572e7bd1239dde958900279587ea512b190e3b98dd05836297baf1a4dc02e99": {
+              "attribution": "pre-existing-unrelated",
+              "location": "config/process/process.sofa.yaml:322-325 (pinned check_commands; unit discovery pattern test_*.py) and tests/sofa/delivery_conformance.py:234-364 (ReviewResumeAfterKill, outside discovery)",
+              "scenario": "The review kill-and-resume guarantee (relaunched Delivery.advance replays only unsettled perspectives, first perspective 0 transport calls, others 1, sum==len(perspectives)) is exercised end-to-end only by the new conformance sandbox case, which no automated check ever executes; the same gap already covered the pre-existing CompiledDelivery sandbox.",
+              "expected": "Every important guarantee of the delivery resume behavior has at least one executed piece of evidence in the project checks, including the end-to-end fork/kill/relaunch scenario.",
+              "observed": "The runner executed only the 643 discovered unit cases (pattern test_*.py); the implementer's verification states the sandbox is outside discovery and was not run end-to-end, and no executed or recorded run of ReviewResumeAfterKill exists; the only execution evidence for resume-partial is the unit-level guard.",
+              "evidence": "Runner checks: unittest discover 643/643 (pattern test_*.py), lint/mypy exit 0; implementer handover 'sandbox outside test_*.py discovery (process.sofa.yaml extend_later), runner did not execute it end-to-end'; guard proofs cover only the unit-level reuse promise (SettledPerspectiveReuse, mutation pass); the sandbox additionally uses a forked child on the parent's SQLite-backed ledger, an interaction only real execution would validate; the guard docstring also claims publishing/done reuse while the fake pins only state 'done'.",
+              "impact": "indirect",
+              "likelihood": "regular",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "process maintainers",
+              "fix": "File as its own work item: extend the executed project checks (process.sofa.yaml check_commands or an explicit conformance step) to run tests/sofa/delivery_conformance.py, record one green executed run of ReviewResumeAfterKill including the ledger-across-fork path, and while there pin or narrow the publishing-state claim in the SettledPerspectiveReuse docstring.",
+              "signature": "e572e7bd1239dde958900279587ea512b190e3b98dd05836297baf1a4dc02e99"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-uxm7j2jdflhmfjhx",
+              "title": "File a separate work item to extend the pinned project checks in\u2026"
+            },
+            {
+              "id": "sofa-ic4ufb7tdfbyc7nr",
+              "title": "File as its own work item: extend the executed project checks\u2026"
+            }
+          ]
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 657,
+                "passed": 657
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }

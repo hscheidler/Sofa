@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-ec9818824346d4ea82d7ccd915669a78",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-ec9818824346d4ea82d7ccd915669a78",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-13T23:25:01Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "534391594b284813b18607cd8c0c8ae2",
+      "parent": "sofa-jntlntozpo5bjbyq",
+      "base": "d1e9e79a3c27f1d13028b9814cb57f9296c9e1b3",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "gateway.py:174-182 raises one generic NotDispatched for 404; controller.py:722-723 stores only (until, reason) per model and emits model.deferred; 13 such events reported in one session, not rerun here.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the typed raise and the extra event; the generic NotDispatched path at gateway.py:182 restores prior behavior.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Next max-price 404 is named as a route fault in the log instead of an anonymous model.deferred."
+      },
+      "pool": "chufu",
+      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_route_health.py::test_max_price_404_reports_route_and_routing_step",
+          "check": "In a test, point the bridge at a stub HTTP server returning 404 with body {error:{message:'No endpoints found that satisfy the max price for this request', metadata:{provider_specific_fields:{metadata:{failed_routing_step:'Filter by Max Price'}}}}} and call gateway.infer for the glm route; capture the raised exception and the activity() emissions from the controller deferral path.",
+          "expected": "Exception is RouteUnroutable (still a NotDispatched), its message keeps the provider text, and exactly one model.route_refused event carries model=z-ai/glm-5.3-flash, failed_routing_step=Filter by Max Price and the provider message; no model.deferred is emitted without a route_refused alongside it.",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_route_health.py::test_404_without_metadata_and_5xx_defer_with_named_stage",
+          "check": "Feed a 404 whose body lacks metadata and a plain 500 through the same stub; assert both still defer and the event carries a route-refusal stage of 'unknown' (404) / 'upstream' (5xx).",
+          "expected": "No exception escapes as step failure; each event names the route and a routing stage, so a 404 and a 5xx are distinguishable in the controller log.",
+          "id": "c2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-jntlntozpo5bjbyq",
+          "discovered-from"
+        ],
+        [
+          "sofa-7060131e35fe47b718b4bda281bc54f5",
+          "validates"
+        ],
+        [
+          "sofa-73b437285c04060882b97a198ddc582e",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "534391594b284813b18607cd8c0c8ae2",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "In a test, point the bridge at a stub HTTP server returning 404 with body {error:{message:'No endpoints found that satisfy the max price for this request', metadata:{provider_specific_fields:{metadata:{failed_routing_step:'Filter by Max Price'}}}}} and call gateway.infer for the glm route; capture the raised exception and the activity() emissions from the controller deferral path. -> Exception is RouteUnroutable (still a NotDispatched), its message keeps the provider text, and exactly one model.route_refused event carries model=z-ai/glm-5.3-flash, failed_routing_step=Filter by Max Price and the provider message; no model.deferred is emitted without a route_refused alongside it.\nFeed a 404 whose body lacks metadata and a plain 500 through the same stub; assert both still defer and the event carries a route-refusal stage of 'unknown' (404) / 'upstream' (5xx). -> No exception escapes as step failure; each event names the route and a routing stage, so a 404 and a 5xx are distinguishable in the controller log.",
+  "master_sha256": "9adf27acd7c343b37e3da5e795a7746f932ed8153a2126289ca498ec72eee6ea"
+}

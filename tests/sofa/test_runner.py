@@ -156,6 +156,119 @@ class SnapshotBranchTests(unittest.TestCase):
                                       capture_output=True, text=True).stdout
                 self.assertIn("branch change", diff)
 
+    def test_an_impl_branch_only_in_metadata_is_carried_into_the_refs(self):
+        # C2 sensor: the item carries its task branch only in metadata.impl.branch. Contract for the runner
+        # helper: referenced_branch_text(title, description, metadata) returns
+        # title + "\n" + description + "\n" + str(carried or ""), never whole metadata. Wrong change guarded:
+        # the ref text stays title+description only, so the branch is never searched and never fetched. Red
+        # until the implement step adds the helper: today runner.py:563 passes title+description only.
+        from sofa.research import referenced_branches, snapshot
+        from sofa.runner import referenced_branch_text
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "main")
+            revision = git("rev-parse", "HEAD")
+            branch = "sofa/task-sofa-" + "c" * 32
+            git("checkout", "-q", "-b", branch)
+            (repo / "README.md").write_text("impl change\n")
+            git("commit", "-am", "impl change")
+            git("update-ref", "refs/remotes/origin/" + branch, git("rev-parse", "HEAD"))
+            git("checkout", "-q", revision)
+
+            item = {"title": "Reconcile the carried task branch",
+                    "description": "Diff the branch against the revision.",
+                    "metadata": {"impl": {"branch": branch}}}
+            text = referenced_branch_text(item["title"], item["description"], item["metadata"])
+            self.assertEqual(referenced_branches(repo, text), [branch])
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, "f" * 32))
+            with snapshot(tree, revision, referenced_branches(repo, text), repo) as source:
+                history = Path(source).parent / "git"
+                diff = subprocess.run(["git", "--git-dir", str(history), "--work-tree", str(source),
+                                       "diff", "refs/remotes/origin/" + branch],
+                                      capture_output=True, text=True).stdout
+                self.assertIn("impl change", diff)
+
+    def test_an_impl_branch_without_an_origin_ref_fetches_nothing(self):
+        # C3 sensor: the carried branch has no refs/remotes/origin ref, so referenced_branches returns []
+        # and the snapshot stays revision-only with no fetch. The metadata also names an unrelated branch
+        # that DOES have an origin ref: least privilege means only impl.branch is searched, so a helper
+        # that encodes whole metadata would fetch that unrelated branch and fail this case.
+        from sofa.research import referenced_branches, snapshot
+        from sofa.runner import referenced_branch_text
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "main")
+            revision = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/sofa/task-sofa-" + "e" * 32, revision)
+            carried = "sofa/task-sofa-" + "d" * 32   # no origin ref for this one
+            item = {"title": "Reconcile a branch outside this sandbox",
+                    "description": "The ref is absent in this checkout.",
+                    "metadata": {"impl": {"branch": carried}, "related": "sofa/task-sofa-" + "e" * 32}}
+            text = referenced_branch_text(item["title"], item["description"], item["metadata"])
+            self.assertEqual(referenced_branches(repo, text), [])
+            state = root / "state"
+            state.mkdir()
+            tree = Path(worktree(state, repo, revision, "0" * 32))
+            with snapshot(tree, revision, referenced_branches(repo, text), repo) as source:
+                history = Path(source).parent / "git"
+                head = subprocess.run(["git", "--git-dir", str(history), "rev-parse", "--verify", "--quiet",
+                                       "refs/remotes/origin/" + carried], capture_output=True, text=True)
+                self.assertNotEqual(head.returncode, 0)   # nothing fetched: snapshot is revision-only
+
+    def test_referenced_branches_keeps_the_origin_only_filter(self):
+        # C4 regression guard for the promised read-only boundary (research.py referenced_branches): only
+        # refs/remotes/origin refs count. A task branch that exists only as a local ref in the operator
+        # checkout is not carried, so a mutation dropping the origin/ prefix fails here.
+        from sofa.research import referenced_branches
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo = root / "repo"
+            repo.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "user.name", "Fixture")
+            git("config", "commit.gpgsign", "false")
+            (repo / "README.md").write_text("main\n")
+            git("add", "README.md")
+            git("commit", "-m", "main")
+            branch = "sofa/task-sofa-" + "9" * 32
+            git("branch", branch)   # local ref only; no refs/remotes/origin ref
+            text = f"Orphaned branch `{branch}` recorded with a local ref only."
+            self.assertEqual(referenced_branches(repo, text), [])
+
     def test_the_work_item_tracker_is_not_exposed_in_the_snapshot(self):
         # The tracker lives in the repository, so a whole-revision checkout would expose every other work item
         # and a step's source search could surface one and answer about the wrong item. The tracker is dropped;
@@ -990,25 +1103,26 @@ class AccountingTests(unittest.TestCase):
         # C4: one advance fills every free worker slot, and never more than the limit allows. The total cap is
         # the delivery workers plus the dedicated classifier worker(s).
         from sofa.controller import Controller
+        from sofa.storage import Store
         folder = self.path.parent
-        claims = iter([dict(id="item-1", title="first", labels=[]),
-                       dict(id="item-2", title="second", labels=[]),
-                       dict(id="item-3", title="third", labels=[])])
-        def ready(repo, env, steps, name, claim=False):
-            return [dict(id="next", title="queued", labels=[])] if not claim else [next(claims)]
-        steps = {"p.intake": dict(queue="intake", cursor="intake", timeout_seconds=60),
-                 "p.dedupe": dict(queue="dedupe", cursor="dedupe", timeout_seconds=60)}
-        with (patch("sofa.controller.ready", side_effect=ready),
-              patch("sofa.controller.new_step_log", return_value=folder/"planner.jsonl"),
+        store = Store(folder)
+        labels = ["sofa:q-intake", "sofa:next-intake", "sofa:q-dedupe", "sofa:next-dedupe"]
+        for iid, title in (("item-1", "first"), ("item-2", "second"), ("item-3", "third")):
+            store.create(id=iid, title=title, issue_type="task", labels=list(labels))
+        steps = {"p.intake": dict(type="task", queue="intake", cursor="intake", timeout_seconds=60),
+                 "p.dedupe": dict(type="task", queue="dedupe", cursor="dedupe", timeout_seconds=60)}
+        with (patch("sofa.controller.new_step_log", return_value=folder/"planner.jsonl"),
               patch("sofa.controller.activity"),
               patch("sofa.project_planner.health", return_value=("local", None, [], None)),
               patch("sofa.controller.subprocess.Popen")):
             # 2 delivery slots + 1 classifier slot
             controller = Controller(folder, {"SOFA_MAX_WORKERS": "3", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.decisions_at = controller.cursor_at = float("inf")
             controller.advance()
             self.assertIn("item-1", controller.workers)
             self.assertIn("item-2", controller.workers)
             controller = Controller(folder, {"SOFA_MAX_WORKERS": "1", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.decisions_at = controller.cursor_at = float("inf")
             controller.advance()
             self.assertEqual(set(controller.workers), {"item-3"})
 
@@ -1558,6 +1672,136 @@ class PlanningMeteringTests(unittest.TestCase):
         self.assertTrue(self.ledger.begin_request(run, route, 1, bundle["tokens"] - 1))
 
 
+class ScopeCheckBundleGuard(unittest.TestCase):
+    """Protect-tests guards for the scope-check rebind: four cases, one per guarded fact.
+    test_scope_check_step_bundles_the_scope_check_skill guards C2: the enhancement
+    scope-check step bundles the scope-check skill with its SKILL.md version.
+    test_classify_step_keeps_the_classify_work_items_skill guards C2: classify keeps
+    classify-work-items. test_the_sofa_profile_binds_the_scope_check_skill guards C3:
+    load_profile resolves exactly one scope-check/SKILL.md whose metadata name matches
+    the skill id; the pre-existing tests.sofa.test_profile profile case also fails
+    under the same C3 mutation and is left untouched.
+    test_scope_check_gate_route_and_contract_stay_unchanged guards C9: the enhancement
+    out-of-scope gate route and the scope-check contract wording stay byte-identical."""
+
+    def test_scope_check_step_bundles_the_scope_check_skill(self):
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        self.assertEqual(p["steps"]["scope-check"]["skill"], "scope-check")
+        # The rebind keeps the step's inputs and cost band: config/process/process.sofa.yaml:140-141.
+        self.assertEqual(p["steps"]["scope-check"]["requires"], ["item", "item.problem"])
+        self.assertEqual(p["steps"]["scope-check"]["cost"], "s")
+        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="enhancement", step="scope-check", gate_owner="owner")
+        self.assertEqual(bundle["skill"], "scope-check")
+        self.assertTrue(any("/scope-check/SKILL.md" in key for key in versions))
+
+    def test_classify_step_keeps_the_classify_work_items_skill(self):
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="internal-defect", step="classify", gate_owner="owner")
+        self.assertEqual(bundle["skill"], "classify-work-items")
+
+    def test_the_sofa_profile_binds_the_scope_check_skill(self):
+        # C3 sensor: the sofa profile loads with the scope-check skill bound; its
+        # SKILL.md resolves exactly once and the metadata name matches the skill id.
+        from sofa.profile import ROOT, load_profile, resource
+
+        p, versions = load_profile(name="sofa")
+        self.assertEqual(p["steps"]["scope-check"]["skill"], "scope-check")
+        keys = [key for key in versions if key.endswith("/scope-check/SKILL.md")]
+        self.assertEqual(len(keys), 1)
+        raw = resource(ROOT, keys[0]).read_bytes().decode("utf-8-sig")
+        lines = raw.splitlines()
+        self.assertEqual(lines[0], "---")
+        closing = lines.index("---", 1)
+        self.assertIn("name: scope-check", "\n".join(lines[1:closing]))
+
+    def test_scope_check_gate_route_and_contract_stay_unchanged(self):
+        from sofa.planning import CONTRACTS
+        from sofa.profile import load_profile
+
+        p, _ = load_profile(name="sofa")
+        process = next(proc for proc in p["processes"] if proc["name"] == "enhancement")
+        self.assertEqual(process["routes"]["scope-check"], {"out-of-scope": "human-gate"})
+        self.assertEqual(
+            CONTRACTS["scope-check"],
+            "Return in_scope (boolean), reason and evidence. An internal out-of-scope item names the scope "
+            "change to ask the product owner; an external one closes with an "
+            "explanation to the reporter.")
+
+
+class ScopeCheckVocabularyGuard(unittest.TestCase):
+    """protect-tests guards for the scope-check vocabulary narrowing (sofa-477f8de0d1ecf89b0882dc858a56b24e).
+    test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary guards C1:
+    the scope-check prompt carries the scope-check skill text and no classification
+    vocabulary. test_dedupe_and_classify_keep_their_vocabulary pins the promise that dedupe
+    keeps its empty vocabulary and classify keeps the full one. Both cases fail while
+    src/sofa/runner.py:156 still treats scope-check like the classify steps.
+    test_scope_check_answer_schema_requires_only_in_scope_and_reason guards C4: the
+    scope-check output schema keeps exactly in_scope (boolean) and reason (string)."""
+
+    def test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary(self):
+        # C1 sensor: bundle_for_step(process="enhancement", step="scope-check") must carry
+        # the scope-check skill text and inject neither the Project vocabulary heading nor
+        # any classify/severity/risk/cost/priority rating block. Fails while the dedupe-only
+        # empty branch at src/sofa/runner.py:156 has not been extended to scope-check,
+        # because the classification vocabulary is then appended after that heading.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="enhancement", step="scope-check", gate_owner="owner")
+        self.assertIn("Scope-check", bundle["prompt"])
+        for heading in ("Project vocabulary:", "Classify severity", "Classify risk",
+                        "Estimate implementation cost", "Derive priority"):
+            self.assertNotIn(heading, bundle["prompt"])
+
+    def test_dedupe_and_classify_keep_their_vocabulary(self):
+        # Boundary the change promises to keep: the exemption stays on dedupe (its prompt
+        # still gets no Project vocabulary block) and classify keeps the full classification
+        # vocabulary. Fails if the branch is rewritten instead of extended (dedupe loses the
+        # exemption) or if classify/classify-indirect are swept into the exemption.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        dedupe = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="internal-intake", step="dedupe", gate_owner="owner")
+        self.assertNotIn("Project vocabulary:", dedupe["prompt"])
+        classify = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                   lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                   process="internal-defect", step="classify", gate_owner="owner")
+        self.assertIn("Project vocabulary:", classify["prompt"])
+
+    def test_scope_check_answer_schema_requires_only_in_scope_and_reason(self):
+        # C4 sensor: answer_schema(bundle) for scope-check requires exactly in_scope
+        # (boolean) and reason (string) beside the common retrospective and hand-over
+        # blocks. Fails if the schema gains a key (e.g. evidence) or a field type changes.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import answer_schema, bundle_for_step
+
+        p, versions = load_profile(name="sofa")
+        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                 process="enhancement", step="scope-check", gate_owner="owner")
+        schema = answer_schema(bundle)
+        self.assertEqual(set(schema["properties"]) - {"handover", "retrospective"}, {"in_scope", "reason"})
+        self.assertEqual(set(schema["required"]) - {"handover", "retrospective"}, {"in_scope", "reason"})
+        self.assertEqual(schema["properties"]["in_scope"], {"type": "boolean"})
+        self.assertEqual(schema["properties"]["reason"], {"type": "string"})
+
+
 class LedgerRemainingTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -1743,6 +1987,159 @@ class PlannerSettingsContextTokensTests(unittest.TestCase):
                                          process="imported-refactoring", step="plan-tasks", gate_owner="owner")
         route, = bundle["routes"]
         self.assertEqual(route["context_tokens"], 131072)
+
+
+class SearchRefusalRuleNamingGuard(unittest.TestCase):
+    """protect-tests guards for naming each failing search_issues rule in the refusal.
+
+    BAD_INPUTS holds one distinct bad input per validation cause of search()
+    (src/sofa/research.py:63-73). C1: test_every_search_refusal_cause_still_refuses.
+    C2: test_search_refusal_messages_are_pairwise_distinct. C3:
+    test_search_refusal_prefix_and_clause_are_stable. C5:
+    test_search_refusal_never_echoes_values_and_caps_the_key. C6 is carried by the
+    existing test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown;
+    test_valid_search_keeps_the_return_shape adds only its unpinned shape half and
+    test_empty_query_with_a_filter_stays_valid pins the empty-query-with-a-filter
+    boundary. C2, C3 and C5 stay red against the unchanged tree by design: they
+    state the contract the change must implement, never today's output.
+    """
+
+    PREFIX = "invalid search_issues arguments"
+    BAD_INPUTS = [
+        ("args-not-object", "7"),
+        ("missing-then-answer", '{"query": "x"}'),
+        ("unexpected-key", json.dumps({"query": "x", "then_answer": True, "extra": 1})),
+        ("then-answer-not-bool", json.dumps({"query": "x", "then_answer": "yes"})),
+        ("query-not-string", json.dumps({"query": 1, "then_answer": True})),
+        ("query-too-long", json.dumps({"query": "a" * 2001, "then_answer": True})),
+        ("query-nul", json.dumps({"query": "a\x00b", "then_answer": True})),
+        ("path-not-string", json.dumps({"path": 1, "then_answer": True})),
+        ("path-empty", json.dumps({"path": "  ", "then_answer": True})),
+        ("path-nul", json.dumps({"path": "a\x00", "then_answer": True})),
+        ("path-too-long", json.dumps({"path": "p" * 4097, "then_answer": True})),
+        ("labels-not-list", json.dumps({"labels": "x", "then_answer": True})),
+        ("labels-too-many", json.dumps({"labels": ["l%d" % i for i in range(9)], "then_answer": True})),
+        ("label-not-string", json.dumps({"labels": [1], "then_answer": True})),
+        ("label-empty", json.dumps({"labels": ["  "], "then_answer": True})),
+        ("label-too-long", json.dumps({"labels": ["L" * 129], "then_answer": True})),
+        ("label-nul", json.dumps({"labels": ["a\x00b"], "then_answer": True})),
+        ("label-charset", json.dumps({"labels": ["a b!"], "then_answer": True})),
+        ("closed-invalid", json.dumps({"query": "x", "closed": "all", "then_answer": True})),
+        ("seconds-not-int", json.dumps({"query": "x", "closed_within_seconds": 1.5, "then_answer": True})),
+        ("seconds-negative", json.dumps({"query": "x", "closed_within_seconds": -1, "then_answer": True})),
+        ("no-filter", '{"query": " ", "then_answer": true}'),
+    ]
+
+    def refusals(self):
+        from sofa.research import search
+
+        def tracker(*_args, **_kwargs):
+            raise AssertionError("a bad search_issues input must refuse before the tracker runs")
+
+        found = []
+        for name, raw in self.BAD_INPUTS:
+            with self.assertRaises(Refused, msg=name) as caught:
+                search(tracker, {"name": "search_issues", "arguments": raw})
+            found.append((name, str(caught.exception)))
+        return found
+
+    def test_every_search_refusal_cause_still_refuses(self):
+        # C1: one distinct bad input per cause; each must still raise Refused, so
+        # splitting the compound guards into per-rule raises drops no condition.
+        self.assertGreaterEqual(len(self.refusals()), 20)
+
+    def test_search_refusal_messages_are_pairwise_distinct(self):
+        # C2: no two refusal causes share byte-identical text. Red today: every
+        # raise emits the same bare "invalid search_issues arguments".
+        messages = [text for _name, text in self.refusals()]
+        self.assertEqual(len(set(messages)), len(messages))
+
+    def test_search_refusal_prefix_and_clause_are_stable(self):
+        # C3: the prefix stays byte-stable, exactly one ": " clause follows, the
+        # clause starts lowercase, and the documented rules keep their clause text.
+        exact = {"missing-then-answer": "missing argument then_answer",
+                 "unexpected-key": "unexpected argument extra",
+                 "then-answer-not-bool": "then_answer must be a boolean",
+                 "query-not-string": "query must be a string",
+                 "query-too-long": "query over 2000 characters",
+                 "query-nul": "query contains NUL",
+                 "path-not-string": "path must be a string",
+                 "path-empty": "path empty after stripping",
+                 "path-nul": "path contains NUL",
+                 "labels-not-list": "labels must be a list",
+                 "label-not-string": "labels element must be a string",
+                 "label-empty": "labels element empty after stripping",
+                 "label-nul": "labels element contains NUL",
+                 "no-filter": "query empty after stripping"}
+        field = {"args-not-object": "argument", "path-too-long": "path",
+                 "labels-too-many": "labels", "label-too-long": "labels",
+                 "label-charset": "labels", "closed-invalid": "closed",
+                 "seconds-not-int": "closed", "seconds-negative": "closed"}
+        for name, text in self.refusals():
+            self.assertTrue(text.startswith(self.PREFIX), name)
+            rest = text[len(self.PREFIX):]
+            self.assertTrue(rest.startswith(": "), name)
+            self.assertEqual(rest.count(": "), 1, name)
+            clause = rest[2:]
+            self.assertTrue(clause and clause[0].islower(), name)
+            if name in exact:
+                self.assertEqual(clause, exact[name], name)
+            else:
+                self.assertIn(field[name], clause, name)
+
+    def test_search_refusal_never_echoes_values_and_caps_the_key(self):
+        # C5: a refused 2001-char query is never echoed; an unknown argument name
+        # is echoed only as up to 40 printable characters; no control characters.
+        for _name, text in self.refusals():
+            self.assertTrue(text.isprintable(), repr(text))
+        found = dict(self.refusals())
+        self.assertNotIn("a" * 8, found["query-too-long"])
+        key = "k" * 150 + "\x01" + "z" * 49
+        from sofa.research import search
+        raw = json.dumps({"query": "x", "then_answer": True, key: 1})
+        with self.assertRaises(Refused) as caught:
+            search(lambda *_args, **_kwargs: [], {"name": "search_issues", "arguments": raw})
+        text = str(caught.exception)
+        self.assertNotIn(key, text)
+        self.assertIn("k" * 40, text)
+        self.assertNotIn("k" * 41, text)
+        self.assertNotIn("z", text)
+
+    def test_valid_search_keeps_the_return_shape(self):
+        # C6 companion: the happy path keeps {matches, total, truncated,
+        # window_seconds} plus the then_answer echo; renaming refusals must not
+        # disturb it. Green before the change.
+        from sofa.research import search
+        seen = []
+
+        def tracker(query, **kwargs):
+            seen.append((query, kwargs))
+            return ["m1", "m2"]
+
+        value, then_answer = search(tracker, {"name": "search_issues",
+                                              "arguments": json.dumps({"query": "x", "then_answer": True})})
+        self.assertEqual(value, {"matches": ["m1", "m2"], "total": 2, "truncated": False,
+                                 "window_seconds": 0})
+        self.assertIs(then_answer, True)
+        self.assertEqual(seen, [("x", {})])
+
+    def test_empty_query_with_a_filter_stays_valid(self):
+        # Boundary: an empty query refuses only when no other filter is present;
+        # path, labels and closed searches keep accepting an empty query.
+        from sofa.research import search
+        calls = []
+
+        def tracker(*args, **kwargs):
+            calls.append((args, kwargs))
+            return []
+
+        for arguments in ({"path": "src/x.py", "then_answer": False},
+                          {"labels": ["a"], "then_answer": False},
+                          {"closed": "only", "then_answer": False}):
+            value, _flag = search(tracker, {"name": "search_issues",
+                                            "arguments": json.dumps(arguments)})
+            self.assertEqual(value["matches"], [])
+        self.assertEqual(len(calls), 3)
 
 
 def _planning_settings(context_tokens):

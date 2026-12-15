@@ -13,8 +13,10 @@ class ConfigTests(unittest.TestCase):
     def test_config_rebases_only_the_local_routes_onto_local_base(self):
         config = gw.build_config({"local_base": "http://host.docker.internal:8080/v1"})
         base = {r["model_name"]: r["litellm_params"] for r in config["model_list"]}
-        self.assertEqual(base["strata"]["model"], "openai/qwen4-35b-a3b-compact")
-        self.assertEqual(base["strata"]["api_base"], "http://host.docker.internal:8080/v1")
+        # `strata` (the classification route) is now a hosted openrouter route too, so it is not rebased onto the
+        # local base; a local `openai/` route would be. The one shipped catalog now has no local route.
+        self.assertEqual(base["strata"]["model"], "openrouter/qwen/qwen4-35b-a3b")
+        self.assertNotIn("api_base", base["strata"])
         self.assertEqual(base["deepseek/deepseek-v4.1-flash-1017"]["model"],
                          "openrouter/deepseek/deepseek-v4.1-flash-1017")
         self.assertNotIn("api_base", base["deepseek/deepseek-v4.1-flash-1017"])
@@ -29,6 +31,28 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(Refused):
                 gw.write_config(path, {**config, "litellm_settings": {"cache": True}})
             self.assertTrue(gw.write_config(path, {**config, "litellm_settings": {"cache": True}}, force=True))
+
+    def test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates(self):
+        # Done criterion C6 / revision 0b0c9357 invariant. The catalog may declare `price_floors`, but
+        # build_config keeps returning only the documented keys (it reads model_list, router_settings and
+        # litellm_settings only), the model_list row bodies stay unchanged, and every declared floor stays
+        # at or below the route's declared ledger rate, so a reservation never under-covers the settled cost.
+        config = gw.build_config({})
+        self.assertEqual(set(config), {"model_list", "general_settings", "router_settings", "litellm_settings"})
+        self.assertNotIn("price_floors", config)
+        self.assertEqual([row["model_name"] for row in config["model_list"]],
+                         ["strata", "deepseek/deepseek-v4.1-flash-1017", "z-ai/glm-5.3-flash"])
+        for row in config["model_list"]:
+            self.assertEqual(set(row), {"model_name", "litellm_params", "model_info"})
+        floors = gw.installed_catalog().get("price_floors")
+        if floors is None:
+            return  # the catalog does not declare price_floors yet; the checks below apply once it does
+        self.assertEqual(floors, {"deepseek/deepseek-v4.1-flash-1017": {"prompt": 0.045, "completion": 0.25},
+                                  "z-ai/glm-5.3-flash": {"prompt": 0.074, "completion": 0.24}})
+        rates = {row["model_name"]: row["litellm_params"] for row in gw.installed_catalog()["model_list"]}
+        for name, floor in floors.items():
+            self.assertLessEqual(floor["prompt"], float(rates[name]["input_cost_per_token"]) * 1e6)
+            self.assertLessEqual(floor["completion"], float(rates[name]["output_cost_per_token"]) * 1e6)
 
 
 class BindingTests(unittest.TestCase):

@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "id": "sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-14T23:15:58Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "8a5bbc1eaebd4345b045d4b9dfaa9049",
+      "parent": "sofa-zbnzckz7lkqg6d4r",
+      "base": "4e750c016b3bbd632e9b2c6ccd6878fd7cd0dbf7",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Operator verified branch 7e160c0f: reject path real, records rejected_head, sends to rework, resets local only, pushes nothing. Reject path correct, out of scope.\n- Real defect is publication: src/sofa/promote.py:648-649 pushes `--force-with-lease` with no explicit `<ref>:<expect>`; lease depends on refs/remotes/origin/<branch>.\n- Operator: task worktree fresh, initial open ad-hoc, no remote-tracking ref, lease can refuse.\n- Same shape at src/sofa/implement.py:1266 (`-u origin branch`).\n- src/sofa/implement.py:608-621 ensure_worktree never fetches or reconciles remote task branch.\n- Coverage thin: tests/sofa/test_promote.py:438,469,523,548,572 stub push_branch. No divergence test at HEAD (ls empty).\n- Impact degraded not wrong-result: publish stalls, rejected work recoverable.\n- Likelihood rare: only unresolvable-conflict reject, secondary path.\n- Severity boundary: broken secondary path, rare occurrence -> minor.\n- Risk boundary: thin coverage of changed behavior -> high.\n- Cost: push_branch plus possibly push_and_open plus one new test file. Tests extended beyond local coverage -> m, not s.\n- Priority factors: impact low (rare, recovery pointer); cost m; risk high. Balance lands low.\n- Backlog rule not applied. Not a performance item.\n- Scope: reject/reset stays untouched per answer. scope_changes_cost false.\n- Related candidate only: sofa-n5nedv3sm6ddlu6l (different component, no link asserted).\n- Not checked: real git push against forge; lease behavior with absent tracking ref not executed here.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "reproduction.test_ref=tests/sofa/test_promote_publish_divergence_guard.py; file absent at HEAD 4e750c0 (ls). impl.last_check unit-tests FAIL test_publish_path_tolerates_diverged_remote; work tree work/sofa-zbnzckz7lkqg6d4r no longer exists.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert changes the push invocation only. Single site src/sofa/promote.py:648-649, second site src/sofa/implement.py:1266. - No store migration, no on-disk format, no consumer contract. - Remote rejected head stays recoverable via impl.merge_conflict.rejected_head plus reflog (operator statement). - Not verified here: forge-side reflog retention.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Stops publish refusal after conflict reject. Rework round republishes. rejected_head stays recovery pointer."
+      },
+      "pool": "chufu",
+      "process_version": "a3eb4d03c32e8e0f417cfff2e521b3265265856be2f1f082f5274929ed0178d0",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/promote.py:478-491, src/sofa/promote.py:644-649",
+          "check": "Read rework/publication path for any write clearing impl.merge_conflict.rejected_head before a successful publish",
+          "expected": "rejected_head survives until the task is reworked and published; no earlier clear.",
+          "id": "C6-rejected-head-recoverable",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote -v",
+          "expected": "All existing promote tests pass unchanged (push_branch stubs at tests/sofa/test_promote.py:438,469,523,548,572 untouched).",
+          "id": "C7-existing-promote-tests-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All three green; no new ruff/mypy/unittest diagnostic versus baseline (last_check: 791 passed, 1 failed only in the absent-divergence guard).",
+          "id": "C8-build-clean",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml",
+          "check": "Confirm C7 is part of the full suite in C8, no filter used",
+          "expected": "Full unfiltered suite run, not a subset.",
+          "id": "C9-existing-promote-tests-green-repeat",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-zbnzckz7lkqg6d4r",
+          "parent-child"
+        ],
+        [
+          "sofa-98966c94ac03c26af39f84219ba89eb5",
+          "validates"
+        ],
+        [
+          "sofa-1edab2f002cb04635020e8d5d7e6192f",
+          "validates"
+        ],
+        [
+          "sofa-37a4b898de005703ce50fa334968a20e",
+          "validates"
+        ],
+        [
+          "sofa-84f7621d1da4f9ed4069da9ec166a529",
+          "validates"
+        ],
+        [
+          "sofa-6f542f2d0113e4974ec34de5585da7b0",
+          "blocks"
+        ],
+        [
+          "sofa-740de81e3093077bcc2f42c1dcea4303",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_promote.py",
+        "src/sofa/promote.py:449-499",
+        "config/process/process.sofa.yaml"
+      ],
+      "next_step": "worktree",
+      "released_by": "8a5bbc1eaebd4345b045d4b9dfaa9049",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-ybvmzxlcvzsxeumb",
+        "run": "8a5bbc1eaebd4345b045d4b9dfaa9049",
+        "owner": "vscode",
+        "question": "Approve high risk for Pin rejected_head recoverability and full-suite green? Rollback: - Revert changes the push invocation only. Single site src/sofa/promote.py:648-649, second site src/sofa/implement.py:1266. - No store migration, no on-disk format, no consumer contract. - Remote rejected head stays recoverable via impl.merge_conflict.rejected_head plus reflog (operator statement). - Not verified here: forge-side reflog retention.",
+        "deadline": "2026-12-21T23:07:41+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates.",
+        "at": "2026-12-14T23:15:58.653873+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-ybvmzxlcvzsxeumb",
+          "run": "8a5bbc1eaebd4345b045d4b9dfaa9049",
+          "owner": "vscode",
+          "question": "Approve high risk for Pin rejected_head recoverability and full-suite green? Rollback: - Revert changes the push invocation only. Single site src/sofa/promote.py:648-649, second site src/sofa/implement.py:1266. - No store migration, no on-disk format, no consumer contract. - Remote rejected head stays recoverable via impl.merge_conflict.rejected_head plus reflog (operator statement). - Not verified here: forge-side reflog retention.",
+          "deadline": "2026-12-21T23:07:41+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates.",
+          "at": "2026-12-14T23:15:58.653873+00:00"
+        }
+      ],
+      "operator_answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates."
+    }
+  },
+  "acceptance_criteria": "Read rework/publication path for any write clearing impl.merge_conflict.rejected_head before a successful publish -> rejected_head survives until the task is reworked and published; no earlier clear.\nPYTHONPATH=src python -m unittest tests.sofa.test_promote -v -> All existing promote tests pass unchanged (push_branch stubs at tests/sofa/test_promote.py:438,469,523,548,572 untouched).\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All three green; no new ruff/mypy/unittest diagnostic versus baseline (last_check: 791 passed, 1 failed only in the absent-divergence guard).\nConfirm C7 is part of the full suite in C8, no filter used -> Full unfiltered suite run, not a subset.",
+  "master_sha256": "c25908938a01f4f920acddce1c985fe45d68af42b4bff26d239ddbde2920368a"
+}

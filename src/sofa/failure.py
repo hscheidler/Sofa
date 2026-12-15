@@ -30,12 +30,19 @@ TRANSIENT_SIGNALS = (
     "model_unavailable",
     "deployment unavailable",
     "deployment_unavailable",
+    "unavailable",
     "rate limit",
     "rate_limit",
+    "rate limited",
+    "too many requests",
+    "no inference",
     "interrupted turn",
     "interrupted_turn",
     "timeout",
     "timed out",
+    "connection",
+    "bad gateway",
+    "gateway upstream error",
     "settings reload",
     "settings_reload",
     # A concurrent writer briefly holding the SQLite ledger must be retried, not parked as fatal.
@@ -47,9 +54,34 @@ TRANSIENT_SIGNALS = (
     # reservation and clears the pause, so a step refused by it should defer, not fail and charge a retry.
     "unreconciled provider request",
     # The same pause, refused at request time: `begin_request` raises this when the pool it reads is paused (or
-    # the run is no longer reserved), which is a pre-inference refusal — nothing was generated — so it must
+    # the run is no longer reserved), which is a pre-inference refusal - nothing was generated - so it must
     # defer like the pause itself instead of charging the item a retry for a provider-side stall.
     "run not admitted or project paused",
+    # A provider/model answer that did not arrive as the step expected is a transient refusal: retrying is the
+    # right response and the item is not at fault. These match report.TRANSIENT so retirement and reporting
+    # agree; without them a truncated answer charged the item a retry and held it for inspection.
+    "did not return a single complete response",
+    "did not return plain assistant text",
+    "did not finish the answer",
+    "assistant reply is not a single json object",
+    "tool call markup as final text",
+    "unexpected tools or non text provider output",
+    "incomplete handover",
+    "unknown protection verdict",
+    "unknown test integrity",
+    "missing text",
+    "edit would overwrite",
+    "empty response",
+    "non json response",
+    # The gateway/implement corrective re-ask refused a model formatting slip (empty reply, prose, a missing
+    # required key or a wrong value type). The provider/model did not answer the step, not the work item, so
+    # defer instead of charging a retry and eventually holding for inspection.
+    "your last reply",
+    "stopped before completion",
+    # A worker pins the workflow stamp at launch and refuses when the config on disk changed under it (e.g. a
+    # deploy syncs config before draining). report.failure_class already calls this transient; the retirement
+    # path must agree, so the step defers until the relaunch instead of charging the item a retry.
+    "project settings changed",
 )
 
 # Bare status numbers are matched on token boundaries, so an incidental 4290 is not a rate limit.

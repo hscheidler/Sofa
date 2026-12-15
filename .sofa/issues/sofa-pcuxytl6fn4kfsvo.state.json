@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "id": "sofa-pcuxytl6fn4kfsvo",
+  "rev": 13,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-14T15:19:30Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "9ae0515202e2d3e4eacc35e6d70920f8d565dcab",
+        "entry_sha256": "68bf9aca702058b7558ba99237e3866a6b711ed1d1336aa328394329f17a2ce9"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-115d64400a5dd9e97c7e6251ea638b3c",
+        "pull_request": 116,
+        "signature": "9e47e511b1c82774918b0f7021099cdb79f9d1a686435aa70cef868425f595e0",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "- `find_followup` at src/sofa/promote.py:246-255 wraps `self.store.list()` in `try/except Exception: return None` (src/sofa/promote.py:249-251).\n- `file_followup` docstring promises \"Idempotent on the finding's signature\" (src/sofa/promote.py:259), yet treats `None` from `find_followup` as \"no existing\" and falls through to `self.store.create(...)` at src/sofa/promote.py:265-266 and src/sofa/promote.py:283-286.\n- So read failure equals \"no duplicate\", breaking the stated once-only contract. Contract mismatch, not new capability.\n- No test covers a failing `store.list()`; grep of tests/sofa/test_promote.py shows only title/report follow-up tests (tests/sofa/test_promote.py:218-235).\n- Reporter's observation (PR #116 review finding, pre-existing-unrelated) matches what I read; nothing run.",
+      "step_runs": [
+        "4d6278238217476c895f3b237346de65",
+        "2b30136f9f9048aab2aad7d084dbe862"
+      ],
+      "last_step_run": "675f950f728e4eaab2baa8597d66abf3",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "worktree",
+      "duplicate_sources": {
+        "sofa-l2ko7odxyayqmbr5": "Independently found by the review of sofa-115d64400a5dd9e97c7e6251ea638b3c (pull request #116) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/promote.py:248-251 (find_followup, try/except around self.store.list()); unchanged from base f09bf8b5\nscenario: A re-review files a follow-up while the work-item store transiently fails list() (locked or partially readable ledger) but still accepts create(): find_followup returns None, file_followup treats it as 'nothing filed' and creates a second copy of an already-filed follow-up.\nexpected: A store read failure is distinguishable from a clean miss: it either propagates so file_followup aborts before creating, or the caller is told the probe was inconclusive; an already-filed follow-up is never filed twice.\nobserved: except Exception: return None makes an unreadable store indistinguishable from 'nothing filed', so the duplicate the follow-up guard exists to prevent can still be created when the store half-fails.\nevidence: The try/except appears as unchanged context lines in the head hunk and is present at base f09bf8b5; consequence follows from reading file_followup's sole use of the None return. Not reproduced by execution (needs a store that fails list but succeeds create).\nsuggested fix: Let store.list() failures propagate out of find_followup (or return a distinct inconclusive sentinel) so file_followup aborts instead of creating a duplicate; keep returning None only for a clean miss.",
+        "sofa-xeypc4c3eykcpnta": "Independently found by the review of sofa-115d64400a5dd9e97c7e6251ea638b3c (pull request #116) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/promote.py:249-253 (find_followup try/except Exception -> return None; unchanged context lines in this diff) feeding the create path at src/sofa/promote.py:268-286 (file_followup)\nscenario: store.list() raises transiently (for example one unreadable or undecodable row) while an item with the same external_ref is already filed: find_followup swallows the error and returns None, file_followup reads None as 'not filed' and creates a second item with the same external_ref. The probe-then-create window is also unserialized, so concurrent filings of the same signature could both miss (caller concurrency not evidenced; noted as secondary).\nexpected: A probe that could not be completed must not be read as a negative: the read error surfaces, or the create is refused, so an already-filed follow-up cannot be duplicated by a failed probe.\nobserved: except Exception returns None on any list failure (context lines identical on both sides of the diff hunk); file_followup then proceeds to load_workflow and store.create. Pre-existing on base f09bf8b5; this change neither caused nor widened it \u2014 the added legacy ref does not alter the failure path.\nevidence: Diff context lines at src/sofa/promote.py:249-253; file_followup early-return-then-create structure at :268-286; the tests' FollowupStore shows store.create is the only duplicate backstop, with no error path for a failed list.\nsuggested fix: Filed as its own work item, never part of this pull request: make the probe fail closed \u2014 find_followup propagates the list failure (or file_followup refuses to create when the probe did not complete) \u2014 and record the serialization assumption for probe-then-create.",
+        "sofa-ed25knsfycleszsf": "Independently found by the review of sofa-115d64400a5dd9e97c7e6251ea638b3c (pull request #116) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/promote.py find_followup, try/except around store.list() (unchanged context lines of the head diff; the same swallow is present at base f09bf8b5)\nscenario: A re-review calls file_followup while the store transiently fails list(): the probe swallows the exception and returns None, the already-filed follow-up is invisible, and file_followup creates a second item for the same finding, with no record that the dedup probe could not run.\nexpected: A store failure during the dedup probe is distinguishable from 'not filed': at minimum the failure is recorded (diagnostic or log) before returning None, so duplicate creation on a failed probe is traceable and the caller can decide whether to proceed.\nobserved: 'except Exception: return None' converts any store.list() failure into 'no follow-up filed'; file_followup then proceeds to create; nothing records the swallowed failure.\nevidence: Unchanged context lines in the head diff (try / rows = self.store.list() / except Exception / return None); identical code at base; store implementation not supplied, so list()-fails-while-create-succeeds is unmeasured.\nsuggested fix: File as its own work item: in find_followup, record the store.list() failure before returning None and document that a failed probe degrades to 'may file a duplicate'. Check to run first: inspect the store implementation for whether list() can fail while create() succeeds, and whether duplicate creates on failed probes are detectable downstream.",
+        "sofa-nculezjllgjtsh2l": "Independently found by the review of sofa-115d64400a5dd9e97c7e6251ea638b3c (pull request #116) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/promote.py find_followup, try/except Exception -> return None (head ~253-257; present unchanged in base f09bf8b5, visible as context in the supplied diff)\nscenario: During a re-review, file_followup probes the store while store.list() raises (unreadable or transiently failing store backend); the finding is actually already filed in that store.\nexpected: A store-read failure must be distinguishable from 'not found': the probe must not report nothing-filed on a failed read, so the caller cannot create a duplicate item for a finding that exists.\nobserved: Any exception from store.list() is swallowed and find_followup returns None; file_followup treats that as not-filed and creates a second item under the same signature \u2014 the exact duplicate the probe guard exists to prevent.\nevidence: Broad except present in supplied head source and untouched by this change (diff hunk context shows the identical try/except at base f09bf8b5). Established by static reading of the diff, not executed.\nsuggested fix: File as its own work item, not part of this PR: narrow the except in find_followup to the specific store-unavailable error class (or return a distinct cannot-read outcome) so a failed read is never treated as not-found; pin with a test that a failing store read cannot lead to a create.",
+        "sofa-zya3cijxklmosko7": "Independently found by the review of sofa-115d64400a5dd9e97c7e6251ea638b3c (pull request #116) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/promote.py:248-251 (find_followup 'except Exception: return None' feeding file_followup's create path)\nscenario: The follow-up store read fails (transient b-tree error, lock contention, unreadable store) while a follow-up for the finding already exists. find_followup swallows the exception and returns None, indistinguishable from 'no match', so file_followup proceeds to create a second follow-up item for an already-filed finding.\nexpected: An unreadable store must not mint duplicates: the read failure should be distinguished from 'no match' - fail closed (propagate or return a sentinel that blocks filing), retry transient errors, or record the fail-open choice explicitly as intended behavior with the duplicate risk accepted.\nobserved: try: rows = self.store.list() / except Exception: return None (unchanged context lines in the diff; present on base). file_followup then creates a new item with external_ref=sofa:review-finding:<cause key> even though one may already be filed. This diff did not cause it and does not worsen it; the probe widening is orthogonal to the swallow path.\nevidence: Diff context at promote.py:247-251 and the unchanged create path (guards[0].evidence: 'file_followup only has external_ref=ref in create'). Static reasoning only - no executed failure reproduction; the real store's failure modes were not in the supplied inputs.\nsuggested fix: File as its own work item, outside this pull request: make the dedup probe fail closed on store read failure (propagate, sentinel, or retry), or document the deliberate fail-open with the accepted duplicate risk. Never hold this change on it."
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "placeholder",
+        "compared": [
+          "sofa-2tbc2zgnxrwglqaz",
+          "sofa-35qvdp5g6jhstv53",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-bzdbcy376tc46kms",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-ed25knsfycleszsf",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-i2vdj32sxgmb2fos",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-pwxavnpwkbmhlbfz",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-uzki6545icvlhump",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-wvy2a2dztikesnva",
+          "sofa-xeypc4c3eykcpnta",
+          "sofa-zya3cijxklmosko7"
+        ]
+      },
+      "impl": {
+        "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
+        "branch": "sofa/task-sofa-pcuxytl6fn4kfsvo",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-pcuxytl6fn4kfsvo",
+        "head": "b3cda375f23275beb2450f05008e44f0ff2690ce",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release)",
+                "AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 761,
+                "passed": 760,
+                "failed": 1
+              },
+              "failures": [
+                "test_controller_claim_refresh_release"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "park_reason": "baseline checks failed: unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAILED (failures=1)"
+    }
+  },
+  "master_sha256": "819305678bd236e8e4f1c8116942c5bf61cd00f945eb9ff3344a4f7f5a427db7"
+}
