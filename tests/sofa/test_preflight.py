@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch, mock
+from unittest.mock import Mock, patch
 
 from sofa import preflight, project_config, report
 from sofa.baseline import run_baseline
@@ -289,7 +289,7 @@ class ConfigRegistryDerivationTests(unittest.TestCase):
     ]
 
     def setUp(self):
-        patcher = mock.patch.object(project_config, "gateway_rows", return_value=self.ROWS)
+        patcher = patch.object(project_config, "gateway_rows", return_value=self.ROWS)
         patcher.start()
         self.addCleanup(patcher.stop)
 
