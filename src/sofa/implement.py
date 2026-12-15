@@ -679,7 +679,7 @@ class Worker:
             try:
                 self.relink_worktree(tree, branch)
             except Refused as exc:
-                self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
+                self.quarantine_worktree(tree, "git link unusable: " + str(exc)[:160], task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
             base = self.git(self.repo, "rev-parse", "HEAD")
