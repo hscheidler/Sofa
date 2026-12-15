@@ -513,11 +513,16 @@ class InventoryStampSitesTests(unittest.TestCase):
             self.assertIn('test_inventory_revision"] = self.test_inventory_revision(tree)', window,
                           "line %d stores the inventory without the revision stamp from the same tree"
                           % (i + 1))
-        for i, line in enumerate(lines):
-            if 'ctx["test_inventory"] = impl.get("test_inventory", [])' in line:
-                window = "\n".join(lines[i:i + 2])
-                self.assertIn('ctx["test_inventory_revision"] = impl.get("test_inventory_revision", "")',
-                              window, "line %d passes no stored stamp to the verify-done context" % (i + 1))
+        # Existence first: a pairing check that runs only when the line is found passes vacuously when a
+        # later edit deletes the pass-through, so the guard would stop sensing the behavior it claims.
+        passes = [i for i, line in enumerate(lines)
+                  if 'ctx["test_inventory"] = impl.get("test_inventory", [])' in line]
+        self.assertEqual(len(passes), 1,
+                         "expected exactly one verify-done pass-through of the stored inventory")
+        for i in passes:
+            window = "\n".join(lines[i:i + 2])
+            self.assertIn('ctx["test_inventory_revision"] = impl.get("test_inventory_revision", "")',
+                          window, "line %d passes no stored stamp to the verify-done context" % (i + 1))
 
 
 class WorktreeRelinkTests(unittest.TestCase):
