@@ -122,5 +122,36 @@ class ReconcileTimerTest(unittest.TestCase):
             self.assertEqual(len(calls), 1)             # paced: not again immediately
 
 
+class DecisionsTickTimerTest(unittest.TestCase):
+    """The controller runs decisions.tick on a timer so gate expiry and decision replay self-heal without a
+    relaunch; the experiment loop and decisions CLI are not the only dispatchers."""
+
+    def _controller(self, decisions_at):
+        c = controller.Controller.__new__(controller.Controller)
+        c.repo = Path("/nonexistent")
+        c.decisions_at = decisions_at
+        return c
+
+    def test_it_ticks_decisions_when_due_and_paces_the_next_pass(self):
+        import time
+        from sofa import decisions
+        calls, events = [], []
+        c = self._controller(time.monotonic() + 1000)   # not due yet
+        with patch.object(decisions, "tick", lambda store: calls.append(store) or []), \
+                patch.object(controller, "_store", lambda repo: "store"), \
+                patch.object(controller, "activity",
+                             lambda event, **fields: events.append((event, fields))):
+            c.maybe_tick_decisions()
+            self.assertEqual(calls, [])                 # not due: nothing scanned
+            c.decisions_at = 0
+            with patch.object(decisions, "tick", lambda store: calls.append(store) or [{"state": "approved"}]):
+                c.maybe_tick_decisions()
+            self.assertEqual(calls, ["store"])
+            self.assertGreater(c.decisions_at, time.monotonic())
+            self.assertEqual(events[0][0], "decisions.ticked")
+            c.maybe_tick_decisions()
+            self.assertEqual(len(calls), 1)             # paced: not again immediately
+
+
 if __name__ == "__main__":
     unittest.main()

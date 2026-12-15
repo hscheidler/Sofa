@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "id": "sofa-740de81e3093077bcc2f42c1dcea4303",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-740de81e3093077bcc2f42c1dcea4303",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-14T23:15:58Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "8a5bbc1eaebd4345b045d4b9dfaa9049",
+      "parent": "sofa-zbnzckz7lkqg6d4r",
+      "base": "4e750c016b3bbd632e9b2c6ccd6878fd7cd0dbf7",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Operator verified branch 7e160c0f: reject path real, records rejected_head, sends to rework, resets local only, pushes nothing. Reject path correct, out of scope.\n- Real defect is publication: src/sofa/promote.py:648-649 pushes `--force-with-lease` with no explicit `<ref>:<expect>`; lease depends on refs/remotes/origin/<branch>.\n- Operator: task worktree fresh, initial open ad-hoc, no remote-tracking ref, lease can refuse.\n- Same shape at src/sofa/implement.py:1266 (`-u origin branch`).\n- src/sofa/implement.py:608-621 ensure_worktree never fetches or reconciles remote task branch.\n- Coverage thin: tests/sofa/test_promote.py:438,469,523,548,572 stub push_branch. No divergence test at HEAD (ls empty).\n- Impact degraded not wrong-result: publish stalls, rejected work recoverable.\n- Likelihood rare: only unresolvable-conflict reject, secondary path.\n- Severity boundary: broken secondary path, rare occurrence -> minor.\n- Risk boundary: thin coverage of changed behavior -> high.\n- Cost: push_branch plus possibly push_and_open plus one new test file. Tests extended beyond local coverage -> m, not s.\n- Priority factors: impact low (rare, recovery pointer); cost m; risk high. Balance lands low.\n- Backlog rule not applied. Not a performance item.\n- Scope: reject/reset stays untouched per answer. scope_changes_cost false.\n- Related candidate only: sofa-n5nedv3sm6ddlu6l (different component, no link asserted).\n- Not checked: real git push against forge; lease behavior with absent tracking ref not executed here.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "reproduction.test_ref=tests/sofa/test_promote_publish_divergence_guard.py; file absent at HEAD 4e750c0 (ls). impl.last_check unit-tests FAIL test_publish_path_tolerates_diverged_remote; work tree work/sofa-zbnzckz7lkqg6d4r no longer exists.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert changes the push invocation only. Single site src/sofa/promote.py:648-649, second site src/sofa/implement.py:1266. - No store migration, no on-disk format, no consumer contract. - Remote rejected head stays recoverable via impl.merge_conflict.rejected_head plus reflog (operator statement). - Not verified here: forge-side reflog retention.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Stops publish refusal after conflict reject. Rework round republishes. rejected_head stays recovery pointer."
+      },
+      "pool": "chufu",
+      "process_version": "a3eb4d03c32e8e0f417cfff2e521b3265265856be2f1f082f5274929ed0178d0",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/implement.py:1256-1267",
+          "check": "Same fake-git test for Implement.push_and_open argv",
+          "expected": "Push argv contains explicit `--force-with-lease=refs/heads/<branch>:<old-sha>` (with `-u`) and never a blind force.",
+          "id": "C3-push-and-open-explicit-lease",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-zbnzckz7lkqg6d4r",
+          "parent-child"
+        ],
+        [
+          "sofa-b71819312eed3e96ec2f06200ff1d55e",
+          "validates"
+        ],
+        [
+          "sofa-6f542f2d0113e4974ec34de5585da7b0",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/implement.py:1256-1267",
+        "tests/sofa/test_promote_publish_divergence_guard.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "8a5bbc1eaebd4345b045d4b9dfaa9049",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-s3vv22flqctrjr5a",
+        "run": "8a5bbc1eaebd4345b045d4b9dfaa9049",
+        "owner": "vscode",
+        "question": "Approve high risk for Route push_and_open through explicit lease helper? Rollback: - Revert changes the push invocation only. Single site src/sofa/promote.py:648-649, second site src/sofa/implement.py:1266. - No store migration, no on-disk format, no consumer contract. - Remote rejected head stays recoverable via impl.merge_conflict.rejected_head plus reflog (operator statement). - Not verified here: forge-side reflog retention.",
+        "deadline": "2026-12-21T23:07:35+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates.",
+        "at": "2026-12-14T23:15:58.532929+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-s3vv22flqctrjr5a",
+          "run": "8a5bbc1eaebd4345b045d4b9dfaa9049",
+          "owner": "vscode",
+          "question": "Approve high risk for Route push_and_open through explicit lease helper? Rollback: - Revert changes the push invocation only. Single site src/sofa/promote.py:648-649, second site src/sofa/implement.py:1266. - No store migration, no on-disk format, no consumer contract. - Remote rejected head stays recoverable via impl.merge_conflict.rejected_head plus reflog (operator statement). - Not verified here: forge-side reflog retention.",
+          "deadline": "2026-12-21T23:07:35+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates.",
+          "at": "2026-12-14T23:15:58.532929+00:00"
+        }
+      ],
+      "operator_answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates."
+    }
+  },
+  "acceptance_criteria": "Same fake-git test for Implement.push_and_open argv -> Push argv contains explicit `--force-with-lease=refs/heads/<branch>:<old-sha>` (with `-u`) and never a blind force.",
+  "master_sha256": "bb1017c09547358e76dcbe8460448ac170fca973b4c451c9840d3af2bf7d4f85"
+}

@@ -533,8 +533,11 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             "and read-only git commands (log, blame, show, grep, ls-files) work there for history. "
             "The checkout's HEAD is only the repository's latest commit, not the work item: never infer which "
             "item you are doing from the commit log — it is the item described in this message. "
-            "When the item names its own sofa/task-* branch, that branch is available as origin/<branch>: diff it "
-            "against the revision (git diff origin/<branch>) to see exactly what the branch changed. "
+            "When the item names its own sofa/task-* branch, that branch is present as origin/<branch> only if "
+            "that remote ref exists: verify it with git rev-parse --verify --quiet origin/<branch> before "
+            "diffing, then diff it against the revision (git diff origin/<branch>) to see exactly what the "
+            "branch changed. If the ref is absent, the branch is outside this sandbox: "
+            "its absence is not a question for a human, and asking one about it is wrong. "
             + ("The issue tracker is not in /source: use the search_issues function to look for other open issues "
                "that describe the same work. " if tracker else "")
             + ("A project memory graph is available: read one note with the read_memory function (key=), or the "

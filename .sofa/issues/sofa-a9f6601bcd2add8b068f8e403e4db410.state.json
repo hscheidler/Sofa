@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "sofa-a9f6601bcd2add8b068f8e403e4db410",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-a9f6601bcd2add8b068f8e403e4db410",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-14T16:47:14Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "109a203a536e4efbaf961ac30faab04a",
+      "parent": "sofa-ulmk6krg5khgttsd",
+      "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/sofa/checks.py:63-66 capture; :75-76 handler drops payload; :87-88 record has no output key. Bisect evidence: exc.output holds partial bytes measured on Python 3.13.5 POSIX. tests/sofa/test_checks.py:95-101 pins exit 124 only. Operator decision sofa-v4iojxrv64ar7rkp binds partial-output semantics.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the patch; record returns to empty output on timeout. No stored data or format changes.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Timed-out check records become diagnosable: reader sees the bytes the check wrote before the kill."
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_checks.py (new case next to test_a_timeout_is_not_a_pass)",
+          "check": "Test runs `run()` with `execute` raising `subprocess.TimeoutExpired(cmd, timeout, output=b'probe-wrote-before-hang\\n')` (text-mode variant with str output too).",
+          "expected": "Record for that check has exit 124, passed false, and its output text contains 'probe-wrote-before-hang'.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "Test raises `TimeoutExpired` with output=None (current tests/sofa/test_checks.py:95-101 uses no payload) and a timeout with empty output.",
+          "expected": "No crash; output key present as empty string; exit 124; passed false.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "End-to-end: real `_subprocess` runs a shell command that echoes 'probe-wrote-before-hang' then sleeps past a short timeout.",
+          "expected": "Report record exit 124 and output contains 'probe-wrote-before-hang' (ANSI-stripped).",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "Mutation: revert handler to `exit_code, output = 124, \"timed out\"` and rerun C1/C3.",
+          "expected": "New cases fail on the output assertion; exit-124 assertion still passes.",
+          "id": "C4",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ulmk6krg5khgttsd",
+          "discovered-from"
+        ],
+        [
+          "sofa-446f4feeeb7f63b32159f4bc66728fb2",
+          "validates"
+        ],
+        [
+          "sofa-b78ea5bb6e47449773de42570bf317de",
+          "validates"
+        ],
+        [
+          "sofa-5827cc8cbf9e675c8040153b860f1047",
+          "validates"
+        ],
+        [
+          "sofa-668d0c2a7412e0edef18db0ff0453713",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "109a203a536e4efbaf961ac30faab04a",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Test runs `run()` with `execute` raising `subprocess.TimeoutExpired(cmd, timeout, output=b'probe-wrote-before-hang\\n')` (text-mode variant with str output too). -> Record for that check has exit 124, passed false, and its output text contains 'probe-wrote-before-hang'.\nTest raises `TimeoutExpired` with output=None (current tests/sofa/test_checks.py:95-101 uses no payload) and a timeout with empty output. -> No crash; output key present as empty string; exit 124; passed false.\nEnd-to-end: real `_subprocess` runs a shell command that echoes 'probe-wrote-before-hang' then sleeps past a short timeout. -> Report record exit 124 and output contains 'probe-wrote-before-hang' (ANSI-stripped).\nMutation: revert handler to `exit_code, output = 124, \"timed out\"` and rerun C1/C3. -> New cases fail on the output assertion; exit-124 assertion still passes.",
+  "master_sha256": "ab15aab7500caff55e81c0da35b68c7f749ffdb6a7516eec1aa52d0e1a0c598c"
+}
