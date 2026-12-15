@@ -572,3 +572,121 @@ class PullReadyLatchTests(unittest.TestCase):
             controller.pull_ready_edge()
         self.assertEqual(edges, ["ready-empty-1", "ready-empty-2"])
 
+
+class TriggerRequestPathTests(unittest.TestCase):
+    """Done criterion c6 (sofa-85d7da5a48305e18e04ae5d1cb48febe): the manual
+    and event trigger request path through serve_clients
+    (src/sofa/controller.py:952-995).
+
+    Added before the seam exists: the pre-implementation acceptance guard the
+    implement step is measured against, so it is red until the change lands.
+    Pinned contract (task sofa-85d7..., decided before implementation):
+
+    - serve_clients accepts a dict control request {"trigger": kind,
+      "key": caller idempotency key, "body": ...} with kind "manual" or
+      "event": the request dict is appended to the controller's
+      trigger_requests queue under c.lock and the client is answered with
+      {"state": "accepted"}; nothing is fired and no Store write happens on
+      the responder thread.
+    - the controller drains trigger_requests in advance and evaluates every
+      queued request through the same idempotent fire path as the scheduled
+      kinds (triggers.enqueue_fire keyed by the caller key, parent
+      str(repo)), so one item is created per caller key and a replayed key
+      is accepted without a second item; the queue is empty after a drain.
+    """
+
+    def test_manual_and_event_requests_use_same_trigger_path(self) -> None:
+        import socket
+        import threading
+
+        from sofa.controller import Controller, message, send, serve_clients
+        from sofa.triggers import Trigger, fire_key
+
+        class Recorder:
+            """Duck Store for the shared fire path; duplicate create refused."""
+
+            def __init__(self) -> None:
+                self.items: dict[str, dict] = {}
+                self.creates = 0
+
+            def create(self, **fields: object) -> None:
+                self.creates += 1
+                if fields["id"] in self.items:
+                    from sofa.storage import StoreError
+
+                    raise StoreError(f"item {fields['id']} already exists")
+                self.items[fields["id"]] = dict(fields)
+
+            def issue(self, item_id: str) -> dict:
+                return dict(self.items[item_id])
+
+        store = Recorder()
+        controller = Controller.__new__(Controller)
+        controller.repo = "/tmp/sofa-trigger-request-guard"
+        controller.steps = {}
+        controller.lock = threading.Lock()
+        controller.trigger_requests = []
+
+        class OneShotListener:
+            """serve_clients reads c.listener; a second accept ends the loop."""
+
+            def __init__(self, client: socket.socket) -> None:
+                self.client = client
+                self.calls = 0
+
+            def accept(self) -> tuple[socket.socket, None]:
+                self.calls += 1
+                if self.calls == 1:
+                    return self.client, None
+                raise OSError("no further clients")
+
+        operator, controller_end = socket.socketpair()
+        try:
+            send(controller_end, {"trigger": "manual", "key": "k1",
+                                  "body": "manual fire body"})
+            controller.listener = OneShotListener(controller_end)
+            serve_clients(controller, threading.Event())
+            with operator.makefile("rb") as stream:
+                reply = message(stream)
+        finally:
+            operator.close()
+            controller_end.close()
+        # Accepted, not fired: one reply, and the responder thread wrote
+        # nothing to the Store.
+        self.assertEqual(reply, {"state": "accepted"})
+        self.assertEqual(store.creates, 0)
+        with controller.lock:
+            queued = list(controller.trigger_requests)
+            self.assertEqual(len(queued), 1)
+            self.assertEqual(queued[0]["trigger"], "manual")
+            self.assertEqual(queued[0]["key"], "k1")
+
+        # The drain runs the same idempotent fire path: one item per caller
+        # key, the id minted through fire_key.
+        controller.drain_trigger_requests(store)
+        first, = store.items
+        self.assertEqual(
+            first, fire_key(controller.repo, Trigger(kind="manual"), 0.0, "k1")
+        )
+        self.assertEqual(store.creates, 1)
+
+        # A replayed caller key is accepted without a second item.
+        with controller.lock:
+            controller.trigger_requests.append(
+                {"trigger": "manual", "key": "k1", "body": "manual fire body"}
+            )
+        controller.drain_trigger_requests(store)
+        self.assertEqual(store.creates, 1)
+        self.assertEqual(len(store.items), 1)
+
+        # An event request is the same path with its own caller key.
+        with controller.lock:
+            controller.trigger_requests.append(
+                {"trigger": "event", "key": "k2", "body": "event fire body"}
+            )
+        controller.drain_trigger_requests(store)
+        self.assertEqual(store.creates, 2)
+        self.assertEqual(len(store.items), 2)
+        with controller.lock:
+            self.assertEqual(controller.trigger_requests, [])
+
