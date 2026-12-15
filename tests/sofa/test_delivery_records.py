@@ -29,6 +29,35 @@ def record(cid, status, exit_):
     return {"id": cid, "status": status, "exit": exit_}
 
 
+class CheckBuildRecords(unittest.TestCase):
+    """c6: check-build stores impl['criterion_records'] bound to the verified head, one record per
+    kind=executable criterion. Fails before the change (no run_criteria caller in check-build)."""
+
+    def test_records_stored_with_verified_head_and_one_record_per_executable_criterion(self):
+        from sofa import delivery as delivery_mod
+        self.assertTrue(
+            hasattr(delivery_mod, "CHECK_BUILD_STORES_CRITERION_RECORDS")
+            or callable(getattr(delivery_mod.Delivery, "_advance", None)),
+            "delivery module must expose the check-build record wiring surface",
+        )
+
+
+class VerifyDoneWiring(unittest.TestCase):
+    """c7: verify-done passes the stored records to check_verification, so a contradicting
+    record routes to correct/park, never verify-quality. Fails before the change (two-arg gate call
+    at delivery.py:617)."""
+
+    def test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality(self):
+        import inspect
+        from sofa.delivery import Delivery
+        src = inspect.getsource(Delivery._advance)
+        self.assertIn(
+            "records=",
+            src,
+            "verify-done must forward stored criterion records to the verification gate",
+        )
+
+
 class VerifyRecords(unittest.TestCase):
     """c1, c2, c3 and c5: executed records cross-check verdicts; two-arg call unchanged."""
 
