@@ -53,12 +53,18 @@ class ChangedCommandHelpTests(unittest.TestCase):
                 env=dict(os.environ, PYTHONPATH=str(_SRC), COLUMNS="200"))
         self.assertEqual(probe.returncode, 0, probe.stderr)
         self.assertRegex(probe.stdout, r"\[project\]")
-        self.assertIn(_DEFAULT_HELP, probe.stdout)
+        # Referee-authorised contract change for sofa-54b8ee63: the root
+        # sentence now lives once on _PROJECT_HELP
+        # (src/sofa/project.py:184) and only optional sites print it, so a
+        # required site such as launch keeps [project] but no sentence.
+        self.assertNotIn(_DEFAULT_HELP, probe.stdout)
 
-    def test_every_other_changed_command_help_offers_the_default(self):
+    def test_every_other_changed_command_help_omits_the_default_sentence(self):
         # C2-all-commands-help: status, shutdown, init and import-chufu-todo
         # parsed through sofa.project with sys.argv patched; each exits 0 and
-        # its help offers [project] and the current-directory default.
+        # its help offers [project]. These are required sites, so the shared
+        # default sentence is not printed (referee exception, sofa-54b8ee63,
+        # criterion C4: optional sites file/report/dashboard keep it).
         for command in ("status", "shutdown", "init", "import-chufu-todo"):
             with mock.patch.dict(os.environ, {"COLUMNS": "200"}):
                 with self.subTest(command=command):
@@ -69,7 +75,10 @@ class ChangedCommandHelpTests(unittest.TestCase):
                                 project.main()
                     self.assertEqual(stopped.exception.code, 0)
                     self.assertRegex(out.getvalue(), r"\[project\]")
-                    self.assertIn(_DEFAULT_HELP, out.getvalue())
+                    # Required site: the argument is still declared once
+                    # through _add_project_argument, but its help text is
+                    # terse (src/sofa/project.py:184-195).
+                    self.assertNotIn(_DEFAULT_HELP, out.getvalue())
 
 
 class OmissionDispatchTests(unittest.TestCase):
