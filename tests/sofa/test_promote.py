@@ -387,8 +387,11 @@ class AddressedFindingTests(unittest.TestCase):
 
 
 # The exact key set a merge_conflict record must carry through every hand-off: the park spread
-# (src/sofa/promote.py merge, round cap) rewrites it, and the resolver turn (resolve_conflict)
-# reads it into the turn context. A key dropped or added at either side is the drift caught below.
+# (src/sofa/promote.py merge, the CONFLICT_ROUNDS cap at :414) rewrites it, and the resolver turn
+# (resolve_conflict, context built at :466-473) reads it into the turn context. A key dropped or
+# added at either side is the drift caught below: a park spread replaced by a fresh {"paths": ...}
+# record loses base/ours/theirs/round, and a reader-side rename loses the value before the turn
+# sees it. Both writers are pinned by the exact set, never by the fields one test happens to read.
 CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
 
 
