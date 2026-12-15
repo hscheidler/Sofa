@@ -259,6 +259,154 @@ def stop_here():
     os.kill(os.getpid(), signal.SIGSTOP)
 
 
+class DeliveryGatePersonContract(unittest.TestCase):
+    """C4: a blocked-review question must still reach a person through gate()."""
+
+    def test_blocked_review_question_opens_exactly_one_person_gate(self):
+        bundles = json.loads(Path("fixture.json").read_text())
+        with tempfile.TemporaryDirectory(prefix="sofa-gate-person-", dir="/var/tmp") as tmp:
+            root = Path(tmp)
+            src, issues, state, home = (root / n for n in ("source", "issues", "state", "home"))
+            for p in (src, issues, home):
+                p.mkdir()
+            token = root / "token"
+            token.touch(mode=0o600)
+            token.write_text(secrets.token_hex(32))
+            with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+                            XDG_STATE_HOME=str(home / "state"), BD_NON_INTERACTIVE="1", DO_NOT_TRACK="1"):
+                for path in (issues, src):
+                    git(path, "init", "-q")
+                    git(path, "config", "user.name", "Sofa conformance")
+                    git(path, "config", "user.email", "fixture@localhost")
+                for path, content in PROJECT.items():
+                    f = src / path
+                    f.parent.mkdir(exist_ok=True)
+                    f.write_text(content)
+                    if path.endswith(".sh"):
+                        f.chmod(0o755)
+                git(src, "add", ".")
+                git(src, "commit", "-qm", "gate person fixture")
+                base = git(src, "rev-parse", "HEAD")
+                initialize(state, src, base)
+                try:
+                    with serving(issues, token) as store:
+                        ledger = Ledger.create(state / "ledger.db", 1, 2)
+                        model = StepResults()
+                        model.traces = set()
+                        worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model,
+                                          transport=model.transport,
+                                          select_route=lambda step, i: bundles[step]["routes"][int(step != "implement")])
+                        policy = bundles["implement"]["policy"]
+                        iid = plan_task(store, base, policy, "Gate person task", "medium")
+                        def meta():
+                            return store.issue(iid)["metadata"]["sofa"]
+                        def advance(output=None, **kw):
+                            if output is not None:
+                                model.output = {**answer(), **output}
+                            return worker.advance(iid, **kw)
+                        advance(dict(related=[], evidence="read the native links"))
+                        advance(dict(verdict="protected", guards=[dict(criterion="value",
+                            path="test/unit.cpp", case="nonnegative value", mutation=edit(0, -1),
+                            wrong_change="negative return", evidence="compiled unit assertion")], edits=[]))
+                        advance(dict(edits=[edit(0, 1)]))
+                        advance()
+                        advance(dict(integrity="sensors-intact", criteria=[dict(id="value", verdict="pass",
+                            evidence="nonnegative value ran in the checked binary")]))
+                        advance(dict(probability=.8, checklist=dict.fromkeys(
+                            bundles["verify-quality"]["checklist"], "inspected diff")))
+                        advance(open_review=True)
+                        finding = dict(attribution="introduced", location="value.h:1", scenario="positive value",
+                                       expected="additional guard", observed="test missing", evidence="diff",
+                                       impact="none-observed", likelihood="once", severity="minor",
+                                       disposition="fix", owner=iid, fix="add coverage",
+                                       **{"source-trust": "confirmed-in-code", "evidence-strength": "static-reasoning"})
+                        advance(dict(verdict="blocked", change_risk="medium", evidence="missing evidence",
+                                     findings=[finding]))
+                        m = meta()
+                        self.assertEqual(m["next_step"], "human-gate")
+                        decision = m["decision"]
+                        self.assertEqual(decision["state"], "waiting")
+                        self.assertEqual(decision["resume"], "adversarial-review")
+                        self.assertEqual(decision["revision"], m["delivery"]["head"])
+                        self.assertEqual(len(store.gates_for(iid)), 1)
+                        self.assertIn("Resolve missing review evidence", decision["question"])
+                finally:
+                    pass
+
+
+class MergeApprovalRouting(unittest.TestCase):
+    """C11: the merge approval stays a direct gate and records the approval gate id."""
+
+    def test_merge_approval_gate_stays_direct_and_records_approval_gate(self):
+        bundles = json.loads(Path("fixture.json").read_text())
+        with tempfile.TemporaryDirectory(prefix="sofa-merge-approval-", dir="/var/tmp") as tmp:
+            root = Path(tmp)
+            src, issues, state, home = (root / n for n in ("source", "issues", "state", "home"))
+            for p in (src, issues, home):
+                p.mkdir()
+            token = root / "token"
+            token.touch(mode=0o600)
+            token.write_text(secrets.token_hex(32))
+            with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+                            XDG_STATE_HOME=str(home / "state"), BD_NON_INTERACTIVE="1", DO_NOT_TRACK="1"):
+                for path in (issues, src):
+                    git(path, "init", "-q")
+                    git(path, "config", "user.name", "Sofa conformance")
+                    git(path, "config", "user.email", "fixture@localhost")
+                for path, content in PROJECT.items():
+                    f = src / path
+                    f.parent.mkdir(exist_ok=True)
+                    f.write_text(content)
+                    if path.endswith(".sh"):
+                        f.chmod(0o755)
+                git(src, "add", ".")
+                git(src, "commit", "-qm", "merge approval fixture")
+                base = git(src, "rev-parse", "HEAD")
+                initialize(state, src, base)
+                try:
+                    with serving(issues, token) as store:
+                        ledger = Ledger.create(state / "ledger.db", 1, 2)
+                        model = StepResults()
+                        model.traces = set()
+                        worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model,
+                                          transport=model.transport, approval_paths=["value.h"],
+                                          select_route=lambda step, i: bundles[step]["routes"][int(step != "implement")])
+                        policy = bundles["implement"]["policy"]
+                        iid = plan_task(store, base, policy, "Merge approval task", "low")
+                        def meta():
+                            return store.issue(iid)["metadata"]["sofa"]
+                        def advance(output=None, **kw):
+                            if output is not None:
+                                model.output = {**answer(), **output}
+                            return worker.advance(iid, **kw)
+                        advance(dict(related=[], evidence="read the native links"))
+                        advance(dict(verdict="protected", guards=[dict(criterion="value",
+                            path="test/unit.cpp", case="nonnegative value", mutation=edit(0, -1),
+                            wrong_change="negative return", evidence="compiled unit assertion")], edits=[]))
+                        advance(dict(edits=[edit(0, 1)]))
+                        advance()
+                        advance(dict(integrity="sensors-intact", criteria=[dict(id="value", verdict="pass",
+                            evidence="nonnegative value ran in the checked binary")]))
+                        advance(dict(probability=.8, checklist=dict.fromkeys(
+                            bundles["verify-quality"]["checklist"], "inspected diff")))
+                        advance(open_review=True)
+                        advance(dict(verdict="LGTM", change_risk="low", evidence="checked assigned scope",
+                                     findings=[]))
+                        m = meta()
+                        self.assertEqual(m["next_step"], "human-gate")
+                        decision = m["decision"]
+                        self.assertEqual(decision["resume"], "merge")
+                        self.assertEqual(decision["revision"], m["delivery"]["head"])
+                        self.assertEqual(m["delivery"]["approval_gate"], decision["id"])
+                        self.assertNotIn("approval_gate", {k for k in m["delivery"] if k != "approval_gate"})
+                        decide(store, iid, decision["id"], "approved", "operator", "Reviewed exact head")
+                        m = meta()
+                        self.assertEqual(m["decision"]["state"], "approved")
+                        self.assertEqual(store.issue(decision["id"])["status"], "closed")
+                finally:
+                    pass
+
+
 class ReviewResumeAfterKill(unittest.TestCase):
     """resume-partial: a review child killed after the first perspective settles must not re-run it."""
 
