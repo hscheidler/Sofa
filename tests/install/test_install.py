@@ -312,5 +312,54 @@ class NoToolLinkTest(unittest.TestCase):
         self.assertEqual(parameters, ["source", "prefix", "gateway"])
 
 
+class RevisionMarkerTest(unittest.TestCase):
+    """C3-revision-marker: install() records the installed revision.
+
+    Added by the protect-tests step of task sofa-aa9b67add16c0999cd9000bdb157d23e
+    (acceptance test written before implementation, high risk):
+    install() into a prefix from a git checkout writes
+    prefix/libexec/sofa/.revision with `git rev-parse HEAD` of that source,
+    and "unknown" when the source is not a git checkout. The marker file path
+    is read directly, independent of deploy.py. ExistingArtifactsTest stays
+    untouched. Protected: do not edit, skip or delete.
+    """
+
+    def test_c3_revision_marker_is_the_git_head(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = _source(root)
+            git_env = dict(
+                os.environ,
+                GIT_AUTHOR_NAME="c3",
+                GIT_AUTHOR_EMAIL="c3@example.com",
+                GIT_COMMITTER_NAME="c3",
+                GIT_COMMITTER_EMAIL="c3@example.com",
+            )
+
+            def git(*argv):
+                return subprocess.run(
+                    ["git", *argv], cwd=src, env=git_env,
+                    capture_output=True, text=True, check=True)
+
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-q", "-m", "c3")
+            head = git("rev-parse", "HEAD").stdout.strip()
+            self.assertTrue(head)
+
+            prefix = root / "prefix"
+            installer.install(src, prefix)
+            marker = prefix / "libexec" / "sofa" / ".revision"
+            self.assertTrue(marker.is_file())
+            self.assertEqual(marker.read_text(encoding="utf-8").strip(), head)
+
+            plain_src = _source(root / "plain")
+            plain_prefix = root / "plain-prefix"
+            installer.install(plain_src, plain_prefix)
+            plain_marker = plain_prefix / "libexec" / "sofa" / ".revision"
+            self.assertTrue(plain_marker.is_file())
+            self.assertEqual(plain_marker.read_text(encoding="utf-8").strip(), "unknown")
+
+
 if __name__ == '__main__':
     unittest.main()
