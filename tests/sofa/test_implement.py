@@ -394,6 +394,9 @@ class StepTests(unittest.TestCase):
         w = worker()
         self.assertEqual(w.route("implement")["max_output_tokens"], OP["output"])
         self.assertGreater(w.route("protect-tests")["max_output_tokens"], OP["output"])
+        # merge-conflict emits long exact-edit JSON after reasoning too, and stays on the implementer model.
+        self.assertGreater(w.route("merge-conflict")["max_output_tokens"], OP["output"])
+        self.assertEqual(w.route("merge-conflict")["model"], OP["model"])
 
     def test_an_explicit_verifier_output_wins_over_the_default(self):
         w = worker()
@@ -853,7 +856,7 @@ class ModelTurnTests(unittest.TestCase):
         task = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
         with mock.patch("sofa.project_planner.StaticModel", Gateway), \
                 mock.patch.object(impl, "bundle_for_step",
-                                  lambda *a, **k: {"prompt": "do the step", "step": step}):
+                                  lambda *a, **k: {"prompt": "do the step", "step": step, "delivery": True}):
             return prompts, w.model_turn(task, step, {})
 
     def test_an_empty_assistant_reply_is_reasked_once(self):
@@ -874,6 +877,21 @@ class ModelTurnTests(unittest.TestCase):
         import json
         with self.assertRaisesRegex(Refused, "criteria"):
             self._run("verify-done", [json.dumps({"integrity": "sensors-intact"})])
+
+    def test_malformed_edits_are_rejected_and_reasked_instead_of_crashing(self):
+        import json
+        good = {"edits": [{"path": "src/sofa/x.py", "old": "a", "new": "b"}]}
+        malformed = {"edits": [{"path": "src/sofa/x.py", "old": "a", "new": "b"}, "garbage", "more"]}
+        prompts, (output, _run) = self._run("implement", [json.dumps(malformed), json.dumps(good)])
+        self.assertEqual(2, len(prompts))
+        self.assertIn("edits must be an array", prompts[1][-1]["content"])
+        self.assertEqual(output["edits"], good["edits"])
+
+    def test_merge_conflict_is_told_to_reason_concisely(self):
+        import json
+        prompts, _ = self._run("merge-conflict", [json.dumps(
+            {"outcome": "unresolvable", "edits": [], "reason": "cannot reconcile"})])
+        self.assertIn("Reason concisely.", prompts[0][1]["content"])
 
     def test_the_verify_done_context_carries_the_recorded_baseline(self):
         # A criterion that asks a module be green at a base revision is verified against the baseline the runner

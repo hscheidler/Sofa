@@ -408,6 +408,11 @@ class Worker:
                 model = alias
                 rates = openrouter_rates().get(alias, rates)
             output = op["output"]
+            if step == "merge-conflict":
+                # The resolver also reasons before emitting exact-edit JSON; a 32k implementer cap can be
+                # exhausted by deliberation before the edits finish, truncating the answer. Give it the same
+                # long-answer headroom as the verifier.
+                output = max(output, DEFAULT_VERIFIER_OUTPUT_TOKENS)
         return dict(provider="strata", model=model, version=model, options={}, input_usd_per_token=rates[0],
                     output_usd_per_token=rates[1], max_output_tokens=output)
 
@@ -435,7 +440,7 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
-        if step in ("related-tasks", "protect-tests", "implement"):
+        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
             # edits are exact-diff; short reasoning is the right trade.
