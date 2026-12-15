@@ -253,6 +253,26 @@ def validate_profile(p, voc):
                     f"invalid correction loop: {process['name']}")
         for q, step in process.get("resume_at", {}).items():
             require(q in inputs and step in graph, f"invalid resume route: {q} -> {step}")
+    # `scheduling.planning_order` is optional: a profile without it keeps
+    # loading. When present, every entry names a graph step of a declared
+    # process, exactly once, so a typo fails at load instead of serving a
+    # missing step. The order itself is data; validation must not rewrite it.
+    # Key optional: guarded by test_planning_order_absent_stays_legal.
+    # Bad entry rejected here: test_planning_order_rejects_invalid_values.
+    if "planning_order" in p["scheduling"]:
+        order = p["scheduling"]["planning_order"]
+        require(isinstance(order, list) and order, "invalid scheduling.planning_order")
+        processes = {proc["name"]: proc for proc in p["processes"]}
+        seen: set[str] = set()
+        for key in order:
+            require(isinstance(key, str), "invalid scheduling.planning_order entry")
+            proc, sep, step = key.partition(".")
+            require(sep and step and "." not in step, f"invalid planning_order key: {key}")
+            require(proc in processes, f"unknown planning_order process: {proc}")
+            graph = [s.strip() for s in processes[proc]["graph"].split("->")]
+            require(step in graph, f"unknown planning_order step: {key}")
+            require(key not in seen, f"duplicate planning_order key: {key}")
+            seen.add(key)
     routes_by_name = {proc["name"]: proc for proc in p["processes"]}
     required_routes = [
         ("internal-intake", "dedupe", "duplicate", "closed-duplicate"),
