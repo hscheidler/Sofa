@@ -408,6 +408,11 @@ class Worker:
                 model = alias
                 rates = openrouter_rates().get(alias, rates)
             output = op["output"]
+            if step == "merge-conflict":
+                # The resolver also reasons before emitting exact-edit JSON; a 32k implementer cap can be
+                # exhausted by deliberation before the edits finish, truncating the answer. Give it the same
+                # long-answer headroom as the verifier.
+                output = max(output, DEFAULT_VERIFIER_OUTPUT_TOKENS)
         return dict(provider="strata", model=model, version=model, options={}, input_usd_per_token=rates[0],
                     output_usd_per_token=rates[1], max_output_tokens=output)
 
@@ -435,7 +440,7 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
-        if step in ("related-tasks", "protect-tests", "implement"):
+        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
             # edits are exact-diff; short reasoning is the right trade.
@@ -831,9 +836,19 @@ class Worker:
             except Refused:
                 pass
 
+    @staticmethod
+    def proof_needs_protection(proof):
+        """A failed/weak proof, or a stale-old rejected mutation the protection step must re-declare."""
+        return (proof.get("proof") in ("fail", "weak")
+                or (proof.get("proof") == "rejected" and proof.get("reason") == "stale-old"))
+
     def proof_failures(self, proofs):
-        parts = ["%s (%s, %s): %s" % (p.get("criterion"), p.get("case"), p.get("path"), p.get("detail"))
-                 for p in proofs if p.get("proof") in ("fail", "weak")]
+        parts = []
+        for p in proofs:
+            if not self.proof_needs_protection(p):
+                continue
+            detail = p.get("detail") or ("mutation rejected (" + str(p.get("reason") or "rejected") + ")")
+            parts.append("%s (%s, %s): %s" % (p.get("criterion"), p.get("case"), p.get("path"), detail))
         return "guard proof failed: " + " | ".join(parts) if parts else "guard proof failed"
 
     def test_inventory(self, tree):
@@ -1113,7 +1128,7 @@ class Worker:
                 impl["test_inventory"] = self.test_inventory(tree)
                 # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason.
                 proofs = impl["guard_proofs"] = self.prove_guards(tree, m)
-                if any(p.get("proof") in ("fail", "weak") for p in proofs):
+                if any(self.proof_needs_protection(p) for p in proofs):
                     # The guard or its mutation is at fault, and only the protection step may change a guard
                     # test; send it back there to re-declare the sensor rather than asking the implementer to
                     # guess at a test it is not allowed to touch.

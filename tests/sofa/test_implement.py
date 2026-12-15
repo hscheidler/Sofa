@@ -9,6 +9,7 @@ from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedu
                             guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt,
                             next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
 from diwan import Refused
+from sofa.delivery import DELIVERY_CONTRACTS
 from sofa.runner import result
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
@@ -119,6 +120,17 @@ class GuardPendingTests(unittest.TestCase):
         kept = dedupe_guards(guards)
         self.assertEqual([g["case"] for g in kept], ["tests.a.Guard.test_x", "tests.a.Guard.test_y"])
         self.assertEqual(kept[0]["mutation"]["old"], "a")   # the first declaration wins
+
+
+class ProtectContractTests(unittest.TestCase):
+    """D1 touchpoint: the protect-tests contract must state the permitted set."""
+
+    def test_the_protect_tests_contract_states_the_permitted_set(self):
+        # D1: the protect-tests sentence must itself name the permitted set, so the implementer
+        # cannot read 'permitted' from some other contract and edit a file it was never given.
+        sentence = DELIVERY_CONTRACTS["protect-tests"]
+        self.assertIn("declared touchpoints", sentence)
+        self.assertIn("new-test allowance", sentence)
 
 
 class TestInventoryTests(unittest.TestCase):
@@ -382,6 +394,9 @@ class StepTests(unittest.TestCase):
         w = worker()
         self.assertEqual(w.route("implement")["max_output_tokens"], OP["output"])
         self.assertGreater(w.route("protect-tests")["max_output_tokens"], OP["output"])
+        # merge-conflict emits long exact-edit JSON after reasoning too, and stays on the implementer model.
+        self.assertGreater(w.route("merge-conflict")["max_output_tokens"], OP["output"])
+        self.assertEqual(w.route("merge-conflict")["model"], OP["model"])
 
     def test_an_explicit_verifier_output_wins_over_the_default(self):
         w = worker()
@@ -587,6 +602,23 @@ class StepTests(unittest.TestCase):
             {"criterion": "C2", "case": "X.z", "path": "b.py", "proof": "weak", "detail": "not on its case"}])
         self.assertIn("C2", text)
         self.assertIn("not on its case", text)
+        self.assertNotIn("C1", text)
+
+    def test_a_stale_rejected_mutation_blocks_check_build_back_to_protection(self):
+        w = worker()
+        proofs = [
+            {"criterion": "C1", "case": "X.y", "path": "a.py", "proof": "pass", "detail": "ok"},
+            {"criterion": "C5", "case": "X.probe", "path": "src/a.py", "proof": "rejected",
+             "reason": "stale-old"},
+            {"criterion": "C6", "case": "X.pending", "path": "tests/t.py", "proof": "rejected",
+             "reason": "did-not-apply"},
+        ]
+        self.assertTrue(w.proof_needs_protection(proofs[1]))
+        self.assertFalse(w.proof_needs_protection(proofs[0]))
+        self.assertFalse(w.proof_needs_protection(proofs[2]))
+        text = w.proof_failures(proofs)
+        self.assertIn("C5", text)
+        self.assertIn("stale-old", text)
         self.assertNotIn("C1", text)
 
     def test_verification_failures_is_explicit_and_actionable(self):
@@ -841,7 +873,7 @@ class ModelTurnTests(unittest.TestCase):
         task = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
         with mock.patch("sofa.project_planner.StaticModel", Gateway), \
                 mock.patch.object(impl, "bundle_for_step",
-                                  lambda *a, **k: {"prompt": "do the step", "step": step}):
+                                  lambda *a, **k: {"prompt": "do the step", "step": step, "delivery": True}):
             return prompts, w.model_turn(task, step, {})
 
     def test_an_empty_assistant_reply_is_reasked_once(self):
@@ -862,6 +894,21 @@ class ModelTurnTests(unittest.TestCase):
         import json
         with self.assertRaisesRegex(Refused, "criteria"):
             self._run("verify-done", [json.dumps({"integrity": "sensors-intact"})])
+
+    def test_malformed_edits_are_rejected_and_reasked_instead_of_crashing(self):
+        import json
+        good = {"edits": [{"path": "src/sofa/x.py", "old": "a", "new": "b"}]}
+        malformed = {"edits": [{"path": "src/sofa/x.py", "old": "a", "new": "b"}, "garbage", "more"]}
+        prompts, (output, _run) = self._run("implement", [json.dumps(malformed), json.dumps(good)])
+        self.assertEqual(2, len(prompts))
+        self.assertIn("edits must be an array", prompts[1][-1]["content"])
+        self.assertEqual(output["edits"], good["edits"])
+
+    def test_merge_conflict_is_told_to_reason_concisely(self):
+        import json
+        prompts, _ = self._run("merge-conflict", [json.dumps(
+            {"outcome": "unresolvable", "edits": [], "reason": "cannot reconcile"})])
+        self.assertIn("Reason concisely.", prompts[0][1]["content"])
 
     def test_the_verify_done_context_carries_the_recorded_baseline(self):
         # A criterion that asks a module be green at a base revision is verified against the baseline the runner

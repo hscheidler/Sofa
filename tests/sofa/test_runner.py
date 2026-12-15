@@ -1103,25 +1103,26 @@ class AccountingTests(unittest.TestCase):
         # C4: one advance fills every free worker slot, and never more than the limit allows. The total cap is
         # the delivery workers plus the dedicated classifier worker(s).
         from sofa.controller import Controller
+        from sofa.storage import Store
         folder = self.path.parent
-        claims = iter([dict(id="item-1", title="first", labels=[]),
-                       dict(id="item-2", title="second", labels=[]),
-                       dict(id="item-3", title="third", labels=[])])
-        def ready(repo, env, steps, name, claim=False):
-            return [dict(id="next", title="queued", labels=[])] if not claim else [next(claims)]
-        steps = {"p.intake": dict(queue="intake", cursor="intake", timeout_seconds=60),
-                 "p.dedupe": dict(queue="dedupe", cursor="dedupe", timeout_seconds=60)}
-        with (patch("sofa.controller.ready", side_effect=ready),
-              patch("sofa.controller.new_step_log", return_value=folder/"planner.jsonl"),
+        store = Store(folder)
+        labels = ["sofa:q-intake", "sofa:next-intake", "sofa:q-dedupe", "sofa:next-dedupe"]
+        for iid, title in (("item-1", "first"), ("item-2", "second"), ("item-3", "third")):
+            store.create(id=iid, title=title, issue_type="task", labels=list(labels))
+        steps = {"p.intake": dict(type="task", queue="intake", cursor="intake", timeout_seconds=60),
+                 "p.dedupe": dict(type="task", queue="dedupe", cursor="dedupe", timeout_seconds=60)}
+        with (patch("sofa.controller.new_step_log", return_value=folder/"planner.jsonl"),
               patch("sofa.controller.activity"),
               patch("sofa.project_planner.health", return_value=("local", None, [], None)),
               patch("sofa.controller.subprocess.Popen")):
             # 2 delivery slots + 1 classifier slot
             controller = Controller(folder, {"SOFA_MAX_WORKERS": "3", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.decisions_at = controller.cursor_at = float("inf")
             controller.advance()
             self.assertIn("item-1", controller.workers)
             self.assertIn("item-2", controller.workers)
             controller = Controller(folder, {"SOFA_MAX_WORKERS": "1", "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.decisions_at = controller.cursor_at = float("inf")
             controller.advance()
             self.assertEqual(set(controller.workers), {"item-3"})
 

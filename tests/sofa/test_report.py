@@ -32,6 +32,15 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(outcome({"close_reason": "some other note"}), "some other note")
         self.assertEqual(outcome({}), "closed-without-reason")
 
+    def test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category(self):
+        self.assertEqual(outcome({"close_reason": "Other work class: metadata edit, not code"}), "other")
+        legacy = {"close_reason": "Candidates checked: sofa-a. no duplicate remained.",
+                  "metadata": {"sofa": {"work_class": "other", "dedupe": {"decision": "unique"}}}}
+        self.assertEqual(outcome(legacy), "other")
+        denied = {"close_reason": "Abandoned: denied by operator",
+                  "metadata": {"sofa": {"work_class": "other", "dedupe": {"decision": "unique"}}}}
+        self.assertEqual(outcome(denied), "abandoned")
+
     def test_failure_class_separates_transient_from_fatal(self):
         self.assertEqual(failure_class("HTTPError: HTTP Error 429: Too Many Requests"), "transient")
         self.assertEqual(failure_class(

@@ -65,6 +65,7 @@ OUTCOMES = (
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
     ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
+    ("other", ("other work class",)),
     ("superseded", ("superseded", "already present", "already implemented", "already exists", "already at",
                     "already does", "already done", "obsolete", "no longer needed", "no candidate")),
     ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
@@ -92,6 +93,15 @@ def outcome(issue):
     low = reason.lower()
     if low.startswith("duplicate"):
         return "duplicate"
+    # A work_class=other item is closed because it is not code work, not because its dedupe evidence happened to
+    # contain a superseded word ("already", "no candidate"). Older closures used the dedupe evidence as the close
+    # reason; keep them in the same category unless a real terminal close reason supersedes it.
+    if low.startswith("other work class"):
+        return "other"
+    if (meta.get("work_class") == "other" and (meta.get("dedupe") or {}).get("decision") == "unique"
+            and not low.startswith(("abandoned", "not reproduced", "not reproducible", "fixed directly",
+                                    "duplicate", "superseded"))):
+        return "other"
     for name, needles in OUTCOMES:
         if any(n in low for n in needles):
             return name
