@@ -46,6 +46,34 @@ class DefineDoneSurfaceTests(unittest.TestCase):
         output = _define_done(_criterion("executable", "PYTHONPATH=src python -m sofa.project list"))
         self.assertEqual(output["criteria"][0]["check"], "PYTHONPATH=src python -m sofa.project list")
 
+    def test_executable_criterion_that_does_not_run_the_new_subcommand_is_refused(self):
+        # A shell command that never names the registered subcommand does not run the new surface: the
+        # token-naming condition is the half that makes "runs it" true, so pin it against regression.
+        with self.assertRaises(Refused) as refused:
+            _define_done(_criterion("executable", "python -m pytest -q tests/sofa/test_project.py"))
+        self.assertEqual(str(refused.exception),
+                         "new subcommand needs an executable criterion that runs it")
+
+    def test_executable_criterion_with_a_prose_check_is_refused(self):
+        # kind=executable alone does not make a claim executable: a prose check naming the token never runs
+        # under checks._is_shell_command, so the surface is never executed. Pin that clause of the guard.
+        with self.assertRaises(Refused) as refused:
+            _define_done(_criterion("executable", "the list subcommand is wired into the parser"))
+        self.assertEqual(str(refused.exception),
+                         "new subcommand needs an executable criterion that runs it")
+
+    def test_mention_of_an_existing_command_does_not_arm_the_guard(self):
+        # A design that references an existing command in prose registers no new subcommand, so it must
+        # pass through with checklist criteria: refusing it would cost a rework round and point the fix
+        # at a surface that does not exist.
+        design = "Make the report renderer sort rows stably; the sofa report command output order changes."
+        item = {"id": "sofa-surface-guard", "metadata": {"sofa": {"assessment": dict(ASSESSMENT)}}}
+        pin = {"step": "define-done", "policy": {}}
+        output = planning.checked_output(pin, item, {
+            "design": design,
+            "criteria": [_criterion("checklist", "the report rows are sorted stably")]}, {})
+        self.assertEqual(output["design"], design)
+
 
 if __name__ == "__main__":
     unittest.main()
