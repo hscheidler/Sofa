@@ -54,6 +54,11 @@ class Step4RevisionPinIntentGuard(unittest.TestCase):
             pending,
             "step 4 must state the caveat is recorded but not yet executed/enforced",
         )
+        self.assertIn(
+            "never validated",
+            t4,
+            "step 4 must state the pinned check is never validated by running the sha",
+        )
 
     def test_step4_does_not_claim_the_pin_is_validated_or_enforced(self) -> None:
         """Decision contract: the author reads recorded-not-yet-enforced, never validated."""
