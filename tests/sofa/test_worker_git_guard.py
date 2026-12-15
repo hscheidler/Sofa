@@ -1,0 +1,51 @@
+"""Regression guards for the empty-argv guard in Worker.git (sofa-d939d08d88bf5e2fb4ea92b6e54f71ed).
+
+The protected reproduction sensor (tests/sofa/test_worker_git_no_args.py) pins that zero-arg
+Worker.git raises Refused; it is not touched here. These cases pin the boundaries promised
+around it: valid calls keep the documented git argv, the rc!=0 refusal keeps naming args[0],
+and the zero-arg refusal spawns no subprocess.
+"""
+import unittest
+from unittest import mock
+
+from diwan import Refused
+from sofa.implement import Worker
+
+
+def _completed(returncode, stdout="", stderr=""):
+    return type("Completed", (), {"returncode": returncode, "stdout": stdout, "stderr": stderr})()
+
+
+class WorkerGitGuardTests(unittest.TestCase):
+    def test_zero_arg_git_refuses_without_spawning_a_subprocess(self):
+        # Criterion C1: zero-arg Worker.git raises Refused with no subprocess spawned. The
+        # refusal must precede subprocess.run, or the rc!=0 branch raises IndexError on args[0].
+        with mock.patch("sofa.implement.subprocess.run") as run:
+            with self.assertRaises(Refused):
+                Worker.git(None, "/tmp")
+        run.assert_not_called()
+
+    def test_nonempty_args_keep_the_git_argv_and_rc_refusal_format(self):
+        # Criterion C5: the git argv and the rc!=0 refusal format are unchanged.
+        calls = []
+
+        def fake_run(argv, **kwargs):
+            index = len(calls)
+            calls.append((list(argv), kwargs))
+            return _completed(0 if index == 0 else 128, stdout="abc123\n", stderr="fatal: bad rev-parse")
+
+        with mock.patch("sofa.implement.subprocess.run", fake_run):
+            self.assertEqual(Worker.git(None, "/repo", "rev-parse", "HEAD"), "abc123")
+            with self.assertRaises(Refused) as refused:
+                Worker.git(None, "/repo", "rev-parse", "HEAD")
+        argv, kwargs = calls[0]
+        self.assertEqual(argv, ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                                "-C", "/repo", "rev-parse", "HEAD"])
+        self.assertTrue(kwargs.get("capture_output"))
+        self.assertTrue(kwargs.get("text"))
+        self.assertIn("rev-parse", str(refused.exception))
+        self.assertIn("exited 128", str(refused.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

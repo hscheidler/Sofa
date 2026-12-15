@@ -73,6 +73,10 @@ TRANSIENT_SIGNALS = (
     "edit would overwrite",
     "empty response",
     "non json response",
+    # The gateway/implement corrective re-ask refused a model formatting slip (empty reply, prose, a missing
+    # required key or a wrong value type). The provider/model did not answer the step, not the work item, so
+    # defer instead of charging a retry and eventually holding for inspection.
+    "your last reply",
     "stopped before completion",
     # A worker pins the workflow stamp at launch and refuses when the config on disk changed under it (e.g. a
     # deploy syncs config before draining). report.failure_class already calls this transient; the retirement
