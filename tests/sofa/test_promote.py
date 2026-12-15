@@ -1072,5 +1072,15 @@ class BaseProbeTests(unittest.TestCase):
         self.assertFalse([c for c in store.calls if c["op"] == "create"])
 
 
+class RouteSplitTests(unittest.TestCase):
+    def test_decide_keeps_the_four_way_route_after_the_route_split(self):
+        w = promoter()
+        self.assertEqual(w.decide({"p": report("LGTM", [])}, ["p"])[0], "accept")
+        self.assertEqual(w.decide({"p": report("LGTM", [finding("minor")])}, ["p"])[0], "polish")
+        self.assertEqual(w.decide({"p": report("LGTM", [finding("major")])}, ["p"])[0], "rework")
+        self.assertEqual(w.decide({"p": report("reject", [finding("critical")])}, ["p"])[0], "gate")
+        self.assertEqual(w.decide({"p": report("reject", [finding("minor")])}, ["p"])[0], "rework")
+
+
 if __name__ == "__main__":
     unittest.main()
