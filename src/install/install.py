@@ -141,8 +141,15 @@ def install_gateway(prefix):
             return None
     # Bare `litellm` lacks the proxy extras (websockets, prisma, ...) the server needs. Importing
     # the server module is the definitive check, so an existing partial venv is repaired.
-    if subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
-                      capture_output=True).returncode == 0:
+    try:
+        probe = subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
+                               capture_output=True)
+    except OSError as exc:
+        # A venv python that lost its execute bit or vanished raises at exec time. Degrade like a
+        # failed venv create, never reroute to a pip repair, and never abort the whole install.
+        _log(f"gateway probe failed ({exc}); remove {target} and reinstall with --gateway")
+        return None
+    if probe.returncode == 0:
         _log(f"gateway present: {binary}")
         return target
     _log(f"installing the LiteLLM gateway (needs network): {target}")
