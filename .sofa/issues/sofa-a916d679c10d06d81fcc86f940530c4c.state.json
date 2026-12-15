@@ -1,18 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-a916d679c10d06d81fcc86f940530c4c",
-  "rev": 33,
+  "rev": 36,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5641a2861674fd5ae4c45d9e",
+    "expires": 1797378133.223386
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a916d679c10d06d81fcc86f940530c4c",
     "sofa:retry:implement.protect-tests:1",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T12:14:42Z",
+  "updated": "2026-12-15T22:42:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -79,7 +84,7 @@
         "src/sofa/delivery.py",
         "tests/sofa/delivery_conformance.py"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "6831a3bd1b4e4be583f7894b085a7bdc",
       "approval_required": true,
       "decision": {
@@ -531,7 +536,7 @@
           "unittest.loader._FailedTest.tests.sofa.test_tasklist",
           "unittest.loader._FailedTest.tests.sofa.test_triggers"
         ],
-        "corrections": 5,
+        "corrections": 0,
         "last_correction": "guard proof failed: C4 (tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line, src/sofa/delivery.py): mutation rejected (stale-old)",
         "guards": [
           {
@@ -576,9 +581,33 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           }
-        ]
+        ],
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Stale guard preimage, not a code or permission defect. Registered C4 mutation old-preimage reads `asked = PERSON_ONLY_PREFIX + text(question, \"gate question\") + \" \" + d[\"head\"]`, but the implemented head composes the question directly: `asked = PERSON_ONLY_PREFIX + question + \" \" + d[\"head\"]` (src/sofa/delivery.py, gate(); diff hunk at ~line 432). The mutation cannot be applied at head 6be03f8, so the proof rejects stale-old; the C11 guard proof passed at the same head. The implementer even documented the literal composition choice in the code comment, so the registered guard spec drifted from the code, not vice versa. Fixable at protect-tests by re-deriving the mutation preimage; no file access widening needed.",
+            "instruction": "Re-register the C4 guard mutation for tests/sofa/test_gates.py with the old preimage exactly matching the implemented line `asked = PERSON_ONLY_PREFIX + question + \" \" + d[\"head\"]` in src/sofa/delivery.py (new preimage = the same line minus PERSON_ONLY_PREFIX), keep the prefix-drop wrong_change unchanged, then re-run the guard proof and the full lint/types/unit check set.",
+            "allowed_paths": [],
+            "request": "Correction limit 4 reached: guard proof failed: C4 (tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line, src/sofa/delivery.py): mutation rejected (stale-old)",
+            "at": "2026-12-15T22:42:13Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Stale guard preimage, not a code or permission defect. Registered C4 mutation old-preimage reads `asked = PERSON_ONLY_PREFIX + text(question, \"gate question\") + \" \" + d[\"head\"]`, but the implemented head composes the question directly: `asked = PERSON_ONLY_PREFIX + question + \" \" + d[\"head\"]` (src/sofa/delivery.py, gate(); diff hunk at ~line 432). The mutation cannot be applied at head 6be03f8, so the proof rejects stale-old; the C11 guard proof passed at the same head. The implementer even documented the literal composition choice in the code comment, so the registered guard spec drifted from the code, not vice versa. Fixable at protect-tests by re-deriving the mutation preimage; no file access widening needed.",
+          "instruction": "Re-register the C4 guard mutation for tests/sofa/test_gates.py with the old preimage exactly matching the implemented line `asked = PERSON_ONLY_PREFIX + question + \" \" + d[\"head\"]` in src/sofa/delivery.py (new preimage = the same line minus PERSON_ONLY_PREFIX), keep the prefix-drop wrong_change unchanged, then re-run the guard proof and the full lint/types/unit check set.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 4 reached: guard proof failed: C4 (tests.sofa.test_gates.PersonOnlyGateQuestionTest.test_person_only_question_opens_gate_with_only_person_line, src/sofa/delivery.py): mutation rejected (stale-old)"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "test_person_only_question_opens_gate_with_only_person_line -> exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate\nreview diff: open_decision remains only gate constructor; release_task/merge approval untouched -> grep open_decision shows only decisions.py constructors + gates.raise_gate call",

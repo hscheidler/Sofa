@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-c67b553c7824b0ff4dad58b28d0b8c41",
-  "rev": 43,
+  "rev": 48,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -10,10 +10,11 @@
     "sofa:task-sofa-c67b553c7824b0ff4dad58b28d0b8c41",
     "sofa:deferred:implement.related-tasks:1",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
-    "sofa:next-referee",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.referee:1",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T20:11:34Z",
+  "updated": "2026-12-15T22:23:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,9 +75,10 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/forge.py"
+        "src/sofa/forge.py",
+        "tests/sofa/test_forge_close_guard.py"
       ],
-      "next_step": "referee",
+      "next_step": "protect-tests",
       "released_by": "4cdbe704c520483db9b1d2f4e658c6fe",
       "approval_required": true,
       "decision": {
@@ -1098,14 +1100,27 @@
           "df04046d4dc7072253cec5c11ed730a00bfb64120418329a426e1124ddcde09e": "Cannot resolve in this change: guard test is protected and outside permitted files. src/sofa/forge.py already validates int>0; the guard-loop seam/exception pin is a test defect for protect-tests."
         },
         "referee_rounds": 1,
-        "referee_request": {
-          "kind": "protected_test_exception",
-          "reason": "Correction limit 4 reached: the guard test(s) tests/sofa/test_forge_close_guard.py are protected and outside this task's permitted files (src/sofa/forge.py); protect-tests must extend them",
-          "resume": "protect-tests",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "protected_test_exception",
+            "decision": "allow_exception",
+            "root_cause": "Permission boundary, not implementation failure.\n- Findings df04046d4dc7, 513bc9f70a84, b701c1a2800e prescribe fixes inside tests/sofa/test_forge_close_guard.py only.\n- Guard file protected; permitted files: src/sofa/forge.py.\n- Diff already carries required guard edits: c14 invalid-number loop moved inside install() seam with ValueError + no-calls assertion (df04046d4dc7), two new FailurePropagationGuard failure-path cases (513bc9f70a84), partial-failure docstring in close() (b701c1a2800e).\n- Correction budget spent hitting the protection, so loop exhausted.\n- Suite red 793 passed, 1 error: test_c16_failed_reason_post_leaves_the_state_change_done references flaky.body_sent; Flaky class in tests/sofa/test_forge_close_guard.py never sets body_sent.\n- Repair is test-file-only; src/sofa/forge.py matches c14/c16.\n- All guard edits strengthen guards; none weaken; single-file exception fits.",
+            "instruction": "In tests/sofa/test_forge_close_guard.py, repair test_c16_failed_reason_post_leaves_the_state_change_done by replacing the undefined flaky.body_sent with the literal expected comment body 'Sofa closed this pull request without merging. Reason: park it', keep every existing guard case and assertion unweakened, then rerun lint, mypy and the full unit suite.",
+            "allowed_paths": [
+              "tests/sofa/test_forge_close_guard.py"
+            ],
+            "request": "Correction limit 4 reached: the guard test(s) tests/sofa/test_forge_close_guard.py are protected and outside this task's permitted files (src/sofa/forge.py); protect-tests must extend them",
+            "at": "2026-12-15T21:19:22Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Permission boundary, not implementation failure.\n- Findings df04046d4dc7, 513bc9f70a84, b701c1a2800e prescribe fixes inside tests/sofa/test_forge_close_guard.py only.\n- Guard file protected; permitted files: src/sofa/forge.py.\n- Diff already carries required guard edits: c14 invalid-number loop moved inside install() seam with ValueError + no-calls assertion (df04046d4dc7), two new FailurePropagationGuard failure-path cases (513bc9f70a84), partial-failure docstring in close() (b701c1a2800e).\n- Correction budget spent hitting the protection, so loop exhausted.\n- Suite red 793 passed, 1 error: test_c16_failed_reason_post_leaves_the_state_change_done references flaky.body_sent; Flaky class in tests/sofa/test_forge_close_guard.py never sets body_sent.\n- Repair is test-file-only; src/sofa/forge.py matches c14/c16.\n- All guard edits strengthen guards; none weaken; single-file exception fits.",
+          "instruction": "In tests/sofa/test_forge_close_guard.py, repair test_c16_failed_reason_post_leaves_the_state_change_done by replacing the undefined flaky.body_sent with the literal expected comment body 'Sofa closed this pull request without merging. Reason: park it', keep every existing guard case and assertion unweakened, then rerun lint, mypy and the full unit suite.",
+          "decision": "allow_exception",
           "paths": [
             "tests/sofa/test_forge_close_guard.py"
-          ],
-          "round": 1
+          ]
         }
       },
       "park_reason": "Correction limit 4 reached: the guard test(s) tests/sofa/test_forge_close_guard.py are protected and outside this task's permitted files (src/sofa/forge.py); protect-tests must extend them",
@@ -1119,5 +1134,5 @@
   },
   "acceptance_criteria": "read new src/sofa/forge.py close(): reason clamped to 500 chars, whitespace-collapsed, fixed template, no host/URL interpolation; PR number validated int>0 -> untrusted reason cannot inject forged markdown links or path segments\nhuman gate A1: confirm forge accepts PATCH /pulls/{n} {state:closed|open} -> answer recorded; false -> comment-only fallback, PR visible as parked_open",
   "master_sha256": "b8b96b2220233e7f446d81c398f635368dfbe5b4df81ea7e9d36b0a00ae5e44c",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 1; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

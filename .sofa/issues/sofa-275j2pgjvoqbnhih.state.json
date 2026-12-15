@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "sofa-275j2pgjvoqbnhih",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "48f5d946bb21846384980264",
+    "expires": 1797379404.656547
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:q-internal-defects",
+    "sofa:next-reproduce"
+  ],
+  "updated": "2026-12-15T23:05:53Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f546c7f41c6ebaa6efe43be4f062780039ad3da9",
+        "entry_sha256": "c0318bf095ad23211108b2a9cb07219675209b2cd8cc401e6461087cce4f5fda"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
+        "pull_request": 183,
+        "signature": "14eb9b025b511f5ecdc48a2e2d190ff60ecdac8a71bf5bc3f80faaffed0e863f",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/sofa/runner.py:143-153 (stall_seconds) and :201 (bundle_for_step); consumers of bundle['stall_seconds'] (source absent from the supplied workspace)"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Item claims consumer absent and value None. Both wrong at inspected checkout.\n- src/sofa/runner.py:190 builds \"stall_seconds\": duration(settings[\"stall_timeout\"]) (item cited :143-153/:201; numbers drifted).\n- src/sofa/operator.py:40-42 duration() returns 0 for any value not matching r\"([1-9][0-9]*)(s|m|h|d)\"; None gives 0, never None.\n- src/sofa/recovery.py:183-185 need(type(stall_seconds) is int and stall_seconds > 0 ...) \"invalid stall/backoff bounds\"; recovery.py:200 from_profile passes b[\"stall_seconds\"].\n- So shipped default stall_timeout: null (config/operator.example.yaml:35) yields 0 and Recovery construction fails; no None path exists.\n- Tests only exercise positive values: tests/sofa/test_recovery.py:35, :56, tests/sofa/recovery_conformance.py:97. None test none found.\nReporter observations vs mine: reporter observed only missing consumer and unexercised None handling; I observed duration->0 and the >0 guard. Not run: no test executed; HEAD of /source inspected, not revision f546c7f4. Unknown: whether a later revision changed operator.duration or Recovery guards, and whether any caller filters null stall_timeout before bundling.",
+      "step_runs": [
+        "79087ca9a5b745ab94f0c650be88ae2f",
+        "62e19d846c47469ba17c3b2d10cfd87c"
+      ],
+      "last_step_run": "a2e23bf43c31474984bd913f7f6c1b11",
+      "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
+      "next_step": "reproduce",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Premise fails at inspected checkout; no candidate is same work.\n- cursor src/sofa/runner.py:190 sets stall_seconds = duration(settings[\"stall_timeout\"]).\n- src/sofa/operator.py:40-42 duration() returns 0 when value matches no r\"([1-9][0-9]*)(s|m|h|d)\"; None yields 0, never None.\n- src/sofa/recovery.py:183-185 guard requires int stall_seconds > 0, so 0 with default stall_timeout: null (config/operator.example.yaml:37) raises \"invalid stall/backoff bounds\".\n- src/sofa/operator.py:123-128 validates stall_timeout only when key present; null still passes config-time check, so the failure is real but is a different defect (null -> 0 -> refused), not a None-tolerant consumer.\n- No code reads bundle[\"stall_seconds\"] except src/sofa/recovery.py:200 from_profile; no None path exists to pin.\n- Tests exercise positive values only: tests/sofa/test_recovery.py:35, :56; tests/sofa/recovery_conformance.py:97.",
+        "compared": [
+          "sofa-2bziu5u3clcajqkx",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-4qlrvoyacfytirqh",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-a2xfacp4as6lu67h",
+          "sofa-aft2cdwigt4c7xgr",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-h76tcd3uaq23fte3",
+          "sofa-hacvhit4wxkt6wne",
+          "sofa-lel7qrnaryeopmuc",
+          "sofa-lu24llhgrthp2skq",
+          "sofa-mmei4pwrxkir22ea",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-uzki6545icvlhump",
+          "sofa-vqm2v3ranldffc37",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-x3m5rklnnsix2ohe",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-zf22fou3j2acqw6h",
+          "sofa-zgtxf6ehhft772zt",
+          "sofa-zik53d74o7aq6yy4",
+          "sofa-zv5v5jjcaoxzdwhp"
+        ]
+      }
+    }
+  },
+  "master_sha256": "d50e12fa55a07d52a00b360fdab6c8b72de780030c6ca9934982ad2d4349bb99"
+}

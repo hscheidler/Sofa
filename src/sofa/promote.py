@@ -87,12 +87,20 @@ _ADDRESSED_MARKERS = ("no further action", "not merge-blocking", "not merge bloc
 
 def finding_status(finding):
     """Whether a finding still needs work. Prefer the reviewer's explicit `status`; else read the owner's action
-    statement. Default `open`, so an unmarked finding is never silently dropped."""
-    status = " ".join(str((finding or {}).get("status") or "").lower().split())
+    statement, and for a model that emitted `status: none` for a restated resolved finding, also its observed
+    result and fix text. Default `open`, so an unmarked finding is never silently dropped."""
+    finding = finding or {}
+    status = " ".join(str(finding.get("status") or "").lower().split())
     if status in FINDING_STATUS:
         return status
-    owner = " ".join(str((finding or {}).get("owner") or "").lower().split())
-    return "addressed" if any(m in owner for m in _ADDRESSED_MARKERS) else "open"
+    owner = " ".join(str(finding.get("owner") or "").lower().split())
+    if any(m in owner for m in _ADDRESSED_MARKERS):
+        return "addressed"
+    if not status or status == "none":
+        text = " ".join(str(finding.get(k) or "") for k in ("observed", "fix")).lower()
+        if any(m in text for m in _ADDRESSED_MARKERS):
+            return "addressed"
+    return "open"
 
 
 # The four outcomes of a review, worst last. `accept` merges as-is; `polish` fixes the minor findings and
@@ -145,9 +153,16 @@ class Promoter(Worker):
                        diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
+                       # The revision the inventory was collected from travels beside the list: a bare list
+                       # reads as fresh, so a reviewer cannot tell a stale snapshot from a new collection.
+                       # str(... or "") hands text for an explicit null, never None posing as a revision.
+                       test_inventory_revision=str(impl.get("test_inventory_revision") or ""),
                        implementer_responses=impl.get("review_responses"),
                        checks=(impl.get("last_check") or {}).get("checks"),
-                       previous_findings=(impl.get("adversarial_review") or {}).get("findings", {}))
+                       # Only the previous round's still-open findings are worth restating. Passing every
+                       # accumulated finding (including hundreds of addressed echoes) floods the prompt and makes
+                       # reviewers re-emit resolved history under fresh signatures.
+                       previous_findings=previous.get("open", {}))
         reports, last_run = {}, None
         for name in names:
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),

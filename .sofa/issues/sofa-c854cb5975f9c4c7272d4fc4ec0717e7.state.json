@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-c854cb5975f9c4c7272d4fc4ec0717e7",
-  "rev": 49,
+  "rev": 50,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-c854cb5975f9c4c7272d4fc4ec0717e7",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T13:54:15Z",
+  "updated": "2026-12-15T20:59:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -83,7 +84,7 @@
         "tests/sofa/test_report_protection.py",
         "tests/sofa/test_gateway_price_headroom.py"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "f9084dbed6864f8791912fb5517dcff2",
       "approval_required": true,
       "decision": {
@@ -1303,9 +1304,22 @@
             "fix": "Add the pool-block cases the task description already promises to tests/sofa/test_preflight.py (ConfigTests or a sibling class, patching project_config.gateway_rows with the two-provider ROWS): project_models accepts {planner, pools} ; raises ValueError on an unknown pool name; on a verifier not in pools.verification; on a verifier in pools.implementation; and on verifier == planner \u2014 then rerun the pinned suite so the delta reflects the new cases.",
             "signature": "a68fa34378e65f0411b0d9dffc171caea45e5c164f4425ad94aba57bb4e6ef15"
           }
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 4: review rejected: major src/sofa/project_config.py:347-427 (_pools_block, project_models pools/verifier branches); missing cases in tests/sofa/test_preflight.py: Add committed cases in tests/sofa/test_preflight.py (ConfigRegistryDerivationTests or a sibling) that patch project_config.gateway_rows with the existing ROWS fixture and call project_models with: (1) a valid pools block (accepted, verifier in pools.verification), (2) an unknown pool name (assertVal | minor src/sofa/project_config.py gateway_providers docstring (head ~:108-120): Reword the gateway_providers docstring to match rsplit: the name is the last segment - the model itself for a single-segment route like 'vertex/beta' (result 'beta'), and the model leaf with the vendor namespace stripped for a namespaced route like 'openrouter/lab/alpha' (result 'alpha', not 'lab/al | minor src/sofa/project_config.py openrouter_rates (head ~:93-105): Rename openrouter_rates to a name matching its registry-wide behavior (e.g. priced_rates) and update its call sites, or, if openrouter-only semantics are required by callers, restore an explicit provider=='openrouter' filter via model_entry and document why. | minor src/sofa/project_config.py project_models verifier branch (head ~:401-410, with _pools_block ~:366-395): Make the distinction explicit: have _pools_block return None (or a sentinel) for an absent block versus {} for a present one, branch on that, and either reject a present-but-empty pools block nam",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
         }
       },
-      "park_reason": "Correction limit 4: review rejected: major src/sofa/project_config.py:347-427 (_pools_block, project_models pools/verifier branches); missing cases in tests/sofa/test_preflight.py: Add committed cases in tests/sofa/test_preflight.py (ConfigRegistryDerivationTests or a sibling) that patch project_config.gateway_rows with the existing ROWS fixture and call project_models with: (1) a valid pools block (accepted, verifier in pools.verification), (2) an unknown pool name (assertVal | minor src/sofa/project_config.py gateway_providers docstring (head ~:108-120): Reword the gateway_providers docstring to match rsplit: the name is the last segment - the model itself for a single-segment route like 'vertex/beta' (result 'beta'), and the model leaf with the vendor namespace stripped for a namespaced route like 'openrouter/lab/alpha' (result 'alpha', not 'lab/al | minor src/sofa/project_config.py openrouter_rates (head ~:93-105): Rename openrouter_rates to a name matching its registry-wide behavior (e.g. priced_rates) and update its call sites, or, if openrouter-only semantics are required by callers, restore an explicit provider=='openrouter' filter via model_entry and document why. | minor src/sofa/project_config.py project_models verifier branch (head ~:401-410, with _pools_block ~:366-395): Make the distinction explicit: have _pools_block return None (or a sentinel) for an absent block versus {} for a present one, branch on that, and either reject a present-but-empty pools block naming config/models/models.yaml or add a one-line comment stating that an empty block intentionally falls b | unknown src/sofa/project_config.py:348-368 (_pools_block) and src/sofa/project_config.py:381-405 (project_models pools branch): Add the promised pool-block cases to tests/sofa/test_preflight.py: (a) project_models accepts a planner+verifier+pools block with verifier in pools.verification; (b) rejects a verifier not in pools.verification; (c) rejects verifier in pools.implementation; (d) rejects an unknown pool name with the  | major src/sofa/project_config.py:347-405 (_pools_block and the pools/verifier branches of project_models): Add the pool-block cases the task description already promises to tests/sofa/test_preflight.py (ConfigTests or a sibling class, patching project_config.gateway_rows with the two-provider ROWS): project_models accepts {planner, pools} ; raises ValueError on an unknown pool name; on a verifier not in "
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "`python -m unittest tests.sofa.test_preflight` plus an assertion on `project_config.gateway_providers()`, `local_models()`, `report._upstream_providers()` over a two-provider registry -> All three derive provider/kind from the registry model entry, not the `openai/`/`openrouter/` prefix; `_upstream_providers()` returns an entry for the local `strata` member too (today it omits it). `project_models` accepts a `pools` block, rejects a verifier outside `pools.verification`, rejects verifier == implementation, rejects an unknown pool, and no longer refuses providers other than openrouter (`project_config.py:325-343`).\n`python -m ruff check .` then `python -m mypy src/sofa src/ottoman src/diwan` then `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> Exit zero on the candidate revision, full unfiltered suite, no new ruff/mypy diagnostic. Applies to every task (config/process/process.sofa.yaml:330-334). Environment caveat: sandbox-only errors (`getpwuid(): uid not found: 1000`, `sqlite3 disk I/O error`, missing `/workspaces`) are pre-existing here and must be shown pre-existing, not masked.",

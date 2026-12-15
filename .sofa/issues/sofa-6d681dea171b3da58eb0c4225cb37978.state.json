@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-6d681dea171b3da58eb0c4225cb37978",
-  "rev": 20,
+  "rev": 21,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-6d681dea171b3da58eb0c4225cb37978",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T15:43:50Z",
+  "updated": "2026-12-15T21:06:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -123,7 +124,7 @@
         "config/gateway/strata.yaml (price_floors read-only)",
         "tests/sofa/test_report_protection.py:1-40 (style reference)"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "1f84b91217404365b03261df0b15ee8e",
       "approval_required": false,
       "impl": {
@@ -658,9 +659,22 @@
             "proof": "weak",
             "detail": "the suite failed, but not on the guard's own case"
           }
-        ]
+        ],
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 2 reached: guard proof failed: C3 routing cap stays at or above the declared rate and strictly above the price_floors list price, so routing is capped but never blocked (test_cap_above_rate_and_floor, config/gateway/strata.yaml): the suite failed, but not on the guard's own case",
+          "resume": "protect-tests",
+          "paths": [],
+          "round": 1
+        }
       },
-      "park_reason": "Correction limit 2 reached: guard proof failed: C3 routing cap stays at or above the declared rate and strictly above the price_floors list price, so routing is capped but never blocked (test_cap_above_rate_and_floor, config/gateway/strata.yaml): the suite failed, but not on the guard's own case"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "New test: every model_list row whose model starts `openrouter/` and has nonzero input/output_cost_per_token or max_price has an entry in price_floors; absent entry -> fail with alias -> present for deepseek/deepseek-v4.1-flash-1017 and z-ai/glm-5.3-flash; vacuous for zero-price rows; red at 0b0c935 (no price_floors key; grep hits only strata.yaml:35,48 comments)\nNew test: Decimal(str(input_cost_per_token))*1e6 >= floor.prompt and same for completion -> glm 0.08>=0.074, 0.26>=0.24; deepseek 0.05>=0.045, 0.30>=0.25; raising floor above rate -> named failure\nNew test: max_price.prompt > rate*1e6 and > floor.prompt; same completion -> glm 0.08>0.08 false today -> strict > must be >= rate and > floor; glm cap 0.08 == rate 0.08 per strata.yaml:51,54, so use cap >= rate and cap > floor\nReviewer confirms case name states both halves (rate>=floor, cap>max(rate,floor)) and failure text names alias, field, declared, floor -> name and message match assertion\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> exit-zero, no new diagnostic (config/process/process.sofa.yaml:331-333)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' full unfiltered suite -> all pass on candidate revision; test_gateway_admin, test_model_timing, test_gateway_context unchanged and green",

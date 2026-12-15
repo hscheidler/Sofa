@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-c0e294d738e68aef636f3bc4250ce962",
-  "rev": 18,
+  "rev": 19,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-c0e294d738e68aef636f3bc4250ce962",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T16:39:45Z",
+  "updated": "2026-12-15T21:09:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -97,7 +98,7 @@
         "src/install/install.py:146-148 (pip block, read-only, must stay byte-identical)",
         "tests/install/test_install_gateway_probe_timeout_guard.py (protected sensor, read-only)"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "d902d45da39545d59a6f03747a0f43cc",
       "approval_required": false,
       "impl": {
@@ -646,9 +647,22 @@
             "evidence": "case patches subprocess.run to return returncode 0, asserts install_gateway returns the gateway target with exactly one subprocess call (probe only, pip never invoked); plus the guard module itself is collected by the discovery command, so the full unittest run is the sensor for the remaining criteria"
           }
         ],
-        "implement_head": "4ee1b65cae98070fbc43e60ec44757999001d87c"
+        "implement_head": "4ee1b65cae98070fbc43e60ec44757999001d87c",
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 2 reached: check-build failed: unit-tests: ERROR: tests.install.test_install_gateway_probe_timeout_guard (unittest.loader._FailedTest.tests.install.test_install_gateway_probe_timeout_guard) | ImportError: Failed to import test module: tests.install.test_install_gateway_probe_timeout_guard | ModuleNotFoundError: No module named 'install.install'; 'install' is not a package",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
+        }
       },
-      "park_reason": "Correction limit 2 reached: check-build failed: unit-tests: ERROR: tests.install.test_install_gateway_probe_timeout_guard (unittest.loader._FailedTest.tests.install.test_install_gateway_probe_timeout_guard) | ImportError: Failed to import test module: tests.install.test_install_gateway_probe_timeout_guard | ModuleNotFoundError: No module named 'install.install'; 'install' is not a package"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.install.test_install_gateway_probe_timeout_guard (reproduction sensor, present on task branch only) -> exit 0; regex 'timeout\\s*=' matches the install_gateway probe subprocess.run call\ngrep -n 'except (subprocess.TimeoutExpired' src/install/install.py && grep -n 'timeout=' around probe block -> probe call wrapped in try/except that catches TimeoutExpired; probe carries an explicit timeout argument\ngrep -n 'check=True, timeout=1800' src/install/install.py -> exit 0; pip repair call unchanged\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> 937 total, 0 failed; no new ruff/mypy diagnostic from python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan",
