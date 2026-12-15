@@ -436,6 +436,42 @@ class TrackerTests(unittest.TestCase):
         self.assertFalse((self.tracker.issues / f"{tombstoned['id']}.md").exists())
         self.assertFalse((self.tracker.issues / f"{tombstoned['id']}.state.json").exists())
 
+    def test_reconcile_reports_a_corrupt_history_and_keeps_the_rest_of_the_report(self):
+        # _missing_pair promises a corrupt log is reported instead of raised: a health sweep that stops at the
+        # first damaged file hides every problem behind it. An unparseable line and a line that parses to a
+        # non-object are both damage, and neither may cost the operator the rest of the report.
+        unparseable = self.tracker.create(title="unparseable")
+        (self.tracker.issues / f"{unparseable['id']}.md").unlink()
+        (self.tracker.issues / f"{unparseable['id']}.state.json").unlink()
+        (self.tracker.history_dir / f"{unparseable['id']}.jsonl").write_text(
+            json.dumps({"at": "1970-01-01T00:00:00Z", "rev": 1, "event": "created"}) + "\nnot json at all\n",
+            encoding="utf-8")
+        non_object = self.tracker.create(title="non-object")
+        (self.tracker.issues / f"{non_object['id']}.md").unlink()
+        (self.tracker.issues / f"{non_object['id']}.state.json").unlink()
+        (self.tracker.history_dir / f"{non_object['id']}.jsonl").write_text(
+            json.dumps({"at": "1970-01-01T00:00:00Z", "rev": 1, "event": "created"}) + "\n123\n",
+            encoding="utf-8")
+        # A second, unrelated problem proves the sweep did not stop at the first damaged file.
+        self.tracker.memory_put("dangling-source", "text", links=["missing-key"])
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any("unreadable history" in problem and unparseable["id"] in problem for problem in problems),
+            problems)
+        self.assertTrue(
+            any("unreadable history" in problem and non_object["id"] in problem for problem in problems),
+            problems)
+        self.assertTrue(
+            any("memory/dangling-source.md" in problem and "missing-key" in problem
+                for problem in problems), problems)
+        # Reported, never repaired: the damaged bytes stay on disk and nothing is recreated from them.
+        self.assertIn("not json at all",
+                      (self.tracker.history_dir / f"{unparseable['id']}.jsonl").read_text(encoding="utf-8"))
+        self.assertIn("123",
+                      (self.tracker.history_dir / f"{non_object['id']}.jsonl").read_text(encoding="utf-8"))
+        self.assertFalse((self.tracker.issues / f"{unparseable['id']}.md").exists())
+        self.assertFalse((self.tracker.issues / f"{non_object['id']}.md").exists())
+
     def test_reconcile_is_idempotent(self):
         # C7: on a clean fixture a second reconcile() returns [] and touches
         # nothing - no re-adoption, no re-parking, no rewritten bytes.
