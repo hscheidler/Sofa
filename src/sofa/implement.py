@@ -603,6 +603,8 @@ class Worker:
 
     # --- git and checks ------------------------------------------------------------------
     def git(self, cwd, *args):
+        if not args:
+            raise Refused("git: no command given")
         p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
                             "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
         if p.returncode:
