@@ -63,6 +63,17 @@ CONFLICT_ROUNDS = 2
 GATE_SECONDS = 7 * 86400
 ATTRIBUTION = ("introduced", "newly-exposed", "pre-existing-unrelated")
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
+
+
+def severity_rank(finding):
+    """Where a finding's severity sits on SEVERITY, for the newcomer comparison.
+
+    A review record persisted before `finding()` normalized it can carry a severity outside SEVERITY; ranking
+    that as worse than `unknown` escalates it instead of raising ValueError inside the review step."""
+    severity = finding.get("severity") if isinstance(finding, dict) else None
+    return SEVERITY.index(severity) if severity in SEVERITY else len(SEVERITY)
+
+
 # A finding's own state: `open` needs work now, `addressed` is already fixed or no longer applies, `follow-up`
 # is filed as its own item. Only `open` findings decide the review: a re-stated finding the implementer already
 # closed is reported for the record but must not force another rework.
@@ -131,7 +142,7 @@ class Promoter(Worker):
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         context = dict(task=task["id"], title=task["title"], description=task["description"],
                        criteria=m.get("done_criteria", []), base=base, head=head,
-                       diff=self.git(tree, "diff", base, head),
+                       diff=self.git(tree, "diff", self.diff_base(tree, base, head), head),
                        verification=impl.get("verification"), guards=impl.get("guards", []),
                        guard_proofs=impl.get("guard_proofs", []), test_inventory=impl.get("test_inventory", []),
                        implementer_responses=impl.get("review_responses"),
@@ -179,16 +190,34 @@ class Promoter(Worker):
         return self.open_gate(task, m, question, last_run)
 
     @staticmethod
-    def review_convergence(previous, open_findings, limit=2):
+    def review_convergence(prior, open_findings, limit=2):
         """Why a rework review should go to a person, or None. A finding the reviewer re-states as still open gets
-        another rework — immediate escalation is not for that. Escalate only when the *open* set grows (a genuinely
-        new problem), or a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
-        if previous.get("decision") != "rework":
+        another rework — immediate escalation is not for that. Escalate only on a genuinely new problem: a finding
+        the previous round did not have, or one whose severity worsened to major, critical or unknown. Also escalate
+        when a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
+        if prior.get("decision") != "rework":
             return None, {}
-        prior = previous["open"] if "open" in previous else (previous.get("findings") or {})
-        if len(open_findings) > len(prior):
-            return "the open findings grew from %d to %d" % (len(prior), len(open_findings)), {}
-        survived = dict(previous.get("survived") or {})
+        previous_open = prior["open"] if "open" in prior else (prior.get("findings") or {})
+        newcomers = [f for k, f in open_findings.items()
+                     if k not in previous_open or severity_rank(f) > severity_rank(previous_open[k])]
+        worst = ""
+        for newcomer in newcomers:
+            # Both sides of the comparison rank through severity_rank, so an out-of-vocabulary severity
+            # (a reviewer emitting "high") escalates as unknown instead of raising ValueError here.
+            rank = severity_rank(newcomer)
+            severity = SEVERITY[rank] if rank < len(SEVERITY) else "unknown"
+            if severity in ("major", "critical", "unknown") and (
+                    not worst or SEVERITY.index(severity) > SEVERITY.index(worst)):
+                worst = severity
+        if worst:
+            if len(open_findings) > len(previous_open):
+                return ("the open findings grew from %d to %d and include a new %s finding"
+                        % (len(previous_open), len(open_findings), worst)), {}
+            # A worsened restatement keeps the count equal; "grew from 1 to 1" would be a false claim in the
+            # gate text a person reads, so name the worsening instead of growth.
+            return ("the open findings did not grow (%d now, %d before) but include a finding that worsened "
+                    "to %s" % (len(open_findings), len(previous_open), worst)), {}
+        survived = dict(prior.get("survived") or {})
         stale = 0
         for sig in open_findings:
             survived[sig] = survived.get(sig, 0) + 1
@@ -285,9 +314,6 @@ class Promoter(Worker):
         # filed and silently creates a duplicate work item instead of returning the first one.
         need(ref.startswith("sofa:review-finding:") and ref.removeprefix("sofa:review-finding:") == key,
              "review follow-up ref is not sofa:review-finding:<signature>: " + ref)
-        existing = self.find_followup(ref)
-        if existing:
-            return existing
         _, template, _ = load_workflow(self.repo)
         source = (load_profile(name=template.get("profile") or template.get("planner") or "mvp")[0].get("source")
                   or {}).get("path") or "internal"
@@ -309,8 +335,23 @@ class Promoter(Worker):
             "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
             "origin": {"kind": "review-finding", "task": task["id"], "pull_request": number,
                        "signature": key, "severity": finding.get("severity"),
-                       "attribution": finding.get("attribution")}}}
+                       "attribution": finding.get("attribution"),
+                       "location": finding.get("location")}}}
         title = self.followup_title(finding, task)
+        # Same finding signature -> the exact item a re-review filed. A different signature describing the same
+        # problem at the same place, or the same problem in the same words (a review across several pull requests
+        # re-finds one defect) -> an existing item too: add this occurrence's evidence to it instead of filing a
+        # second copy that intake would only close as a duplicate later.
+        existing = self.find_followup(ref)
+        if existing:
+            return existing
+        from .planning import add_occurrence, already_filed
+        problem = already_filed(self.store, title, body, location=finding.get("location"))
+        if problem:
+            add_occurrence(self.store, problem["id"], body)
+            self.log("review.followup_reused", issue=task["id"], followup=problem["id"],
+                     severity=finding.get("severity"))
+            return {"id": problem["id"], "title": problem.get("title") or title}
         saved = self.store.create(title=title[:200], description=body, issue_type="chore", external_ref=ref,
                                   labels=["sofa:q-internal-issues"], metadata=metadata)
         try:

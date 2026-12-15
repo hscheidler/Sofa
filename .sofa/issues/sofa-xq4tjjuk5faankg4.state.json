@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-xq4tjjuk5faankg4",
-  "rev": 2,
-  "status": "open",
+  "rev": 26,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-14T02:42:34Z",
-  "closed": null,
+  "updated": "2026-12-15T00:00:10Z",
+  "closed": {
+    "at": "2026-12-14T12:38:33Z",
+    "reason": "Duplicate of sofa-2tbc2zgnxrwglqaz: - All candidates share one root problem: runner test_inventory emits unittest.loader._FailedTest rows instead of real cases.\n- Same component: src/sofa/implement.py:756-774 test_inventory. Same fix: collect with suite env (PYTHONPATH=src) so modules resolve.\n- Item title/expected match sofa-2tbc2zgnxrwglqaz: 'collect the inventory with the same environment as the unit-test check (PYTHONPATH=src...) and confirm ... case ids appear'.\n- Rejected as different work: sofa-gmpjdtdpiurs7bbv (wrong artifact pointer in criterion C1) - different component, different fix.\n- Collector already sets env['PYTHONPATH']=<tree>/src and top_level_dir='.' (implement.py:768-771); test tests/sofa/test_implement.py:123-138 asserts no FailedTest rows; commits e5cf668, fb3c8d2 exist. Confirms same component as candidates, not a separate defect.\n- Search: search_issues query 'test inventory unittest.loader._FailedTest PYTHONPATH collect inventory'; 8 hits, all inventory-collection duplicates. Plus 3 runner candidates same wording. Coverage unknown: items older than 30-day window not searched."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -26,8 +30,74 @@
         "signature": "1127056e9cde54e8e1a7bbdd2955ee196e78f601204d31e41f4becbfc43bd0bf",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "- Reporter observation only. Task-supplied test_inventory lists ~50 modules as unittest.loader._FailedTest, incl. tests/sofa/test_runner.py, tests/sofa/test_profile.py. Suite check supplied as 645/645 exit 0.\n- Verified src/sofa/implement.py:756-774. test_inventory sets env['PYTHONPATH']=<tree>/src (implement.py:768-770) and discovers tests with top_level_dir='.' (implement.py:765-767). Matches config/process/process.sofa.yaml:333 unit-tests command.\n- Verified git log. Commit e5cf668 'Collect the test inventory from the top level' exists; message states the placeholder fix.\n- Verified tests/sofa/test_implement.py:123-138 TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders. Asserts real case id and zero FailedTest rows.\n- Residual defect I verified, not reported. implement.py:770-774 discards stderr and returns [] on non-zero returncode. Placeholder ids pass through with no import error text. implement.py:1192-1205 pending_guard consumes 'unittest.loader._FailedTest.' rows as a skip signal. So 'name the import error' is unimplemented; placeholders stay opaque.\n- Callers re-collect and read the same list: implement.py:912, 1008, 1076, 1377, 1389. No import-error field exists anywhere.\n- Not reproduced here. Local discover run in /source returned unittest.loader._FailedTest.tests because local python3 lacks project deps. Inconclusive about the runner environment.\n- Unknown. Whether the task's stale inventory predates e5cf668; no run of the collector at e3b1a98 with project deps installed.",
+      "step_runs": [
+        "46e3f96444e941d2a0333357369606ec",
+        "4b9fed60c3754d8c9a1c2a875ae5bd20",
+        "81a74e9eb5594edea1026fb35f6fd746"
+      ],
+      "last_step_run": "b3c9feaded8c49ce940000151b42409e",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "decision": {
+        "id": "sofa-rv5c54wthxperrny",
+        "run": "325a65d71c984da39e1481561420c0e8",
+        "owner": "vscode",
+        "question": "Open src/sofa/implement.py:756-774 and ask the owner the deciding question below; do not re-apply the PYTHONPATH fix.",
+        "deadline": "2026-12-21T12:11:01+00:00",
+        "state": "approved",
+        "queue": "internal-issues",
+        "resume": "separate-defects",
+        "actor": "vscode",
+        "answer": "Distinct, pre-existing-unrelated defect filed from PR #118's review; route it from intake. This is not an owner decision and the gate states no question ('ask the owner the deciding question below'): the maintainable fix is to make the test-inventory collection not depend on the caller's PYTHONPATH, rather than re-apply the PYTHONPATH fix. The router should take this technical choice itself, not escalate it.",
+        "at": "2026-12-14T12:19:13.806612+00:00"
+      },
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-ij5g7jdsgd2uxajb": "Independently found by the review of sofa-9b3a28c821dafdbade2c4e1dcb58662d (pull request #117) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: test_inventory supplied to review (unittest.loader._FailedTest rows for tests.sofa.test_dashboard, tests.sofa.test_project_optional_arg, tests.sofa.test_project_file_title and ~30 other modules)\nscenario: The runner or a later verification consumer reads the collected inventory and concludes that the modules carrying this change's error-path guards (and many suite modules) fail to load, discounting or duplicating the green evidence.\nexpected: The collected inventory lists exactly the modules the executed discovery run collects at the revision under review, with provenance recorded.\nobserved: The inventory carries loader-failure rows while the executed candidate run is 651/651 exit 0 - loader failures would have failed the run - so the rows are stale, exactly as verify-done already recorded in verification.not_verified and handover.remains ('file inventory-staleness item for the runner'); this is a restatement of a problem the previous round already reported in verify output, not a genuinely new finding, so it is not divergence.\nevidence: Supplied test_inventory rows read; executed runner checks in verification.coverage (651/651 candidate, 641/641 baseline, both exit 0) directly contradict the rows; the contradiction is arithmetic and recorded by the runner itself.\nsuggested fix: Re-collect the test inventory at the candidate revision and record its provenance; until then treat executed check results, not inventory rows, as decisive for module collection.",
+        "sofa-2jtujbqrtjtnu7xy": "Independently found by the review of sofa-9b3a28c821dafdbade2c4e1dcb58662d (pull request #117) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: process runner test-inventory snapshot supplied with this task (rows such as unittest.loader._FailedTest.tests.sofa.test_dashboard, tests.sofa.test_project_optional_arg, tests.sofa.test_project_file_title)\nscenario: A reviewer, verify step or protection audit consumes the supplied per-case inventory to judge module health or coverage on this or a future change.\nexpected: Inventory rows must match the check environment at the audited revision: a listed module either enumerates its cases or its loader failure is real there.\nobserved: Roughly thirty rows are loader failures while the executed run collects the same modules green: suite 651/651 exit 0, delta 641+10=651 accounts for all ten new cases, and the executed C4/C5 mutation proofs ran cases from test_dashboard and test_project_optional_arg. The contradiction is unexplained and has now appeared in two consecutive rounds; a genuinely failing-to-load module could hide among rows assumed stale.\nevidence: Supplied test_inventory compared against checks[].counts (651/651 exit 0) and guard_proofs in this input; not caused by this diff \u2014 the collection step is unchanged by it.\nsuggested fix: Re-collect the inventory in the check environment at the audited revision and record provenance (command, revision, environment) with the snapshot; treat loader-failure rows as hard signals unless the snapshot's provenance explains them. Filed as its own item; must not hold this pull request.",
+        "sofa-zgc4tvzorx2lp5sc": "Independently found by the review of sofa-9b3a28c821dafdbade2c4e1dcb58662d (pull request #117) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: runner-collected test inventory (input test_inventory), e.g. unittest.loader._FailedTest rows for tests.sofa.test_dashboard, tests.sofa.test_project_optional_arg and roughly forty other modules\nscenario: Reviewers and guard accounting consume the runner's test inventory to reason about coverage, case membership and weakening.\nexpected: The inventory lists the modules and cases that actually collect in the check environment.\nobserved: Dozens of _FailedTest loader rows, including modules proven to execute this round: tests.sofa.test_dashboard (its CLI case ran under the executed C4 mutation proof) and tests.sofa.test_project_optional_arg (its five cases are the 641 to 646 delta with failures empty). The inventory is stale for the environment the suite ran in.\nevidence: Executed unit suite 646/646 (baseline 641/641, failures empty); executed guard_proofs ran cases from both named modules; count arithmetic 641+5=646 contradicts the loader-failure rows.\nsuggested fix: File as its own work item, never part of this pull request: re-collect the inventory with the same interpreter and PYTHONPATH as the executed 646/646 run, reconcile every _FailedTest row against actually executed modules, and record which collection step produced the stale set.",
+        "sofa-sqsy2kyhtnogbmmo": "Independently found by the review of sofa-4b4f1436976a9eddcb0c4566d9fda6c9 (pull request #118) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: test inventory collection step (supplied test_inventory: unittest.loader._FailedTest.tests.sofa.test_runner, unittest.loader._FailedTest.tests.sofa.test_profile, and ~50 further modules listed the same way)\nscenario: A reviewer or verify step consults the test inventory to confirm a guard case exists and ran \u2014 here the four ScopeCheckBundleGuard cases in tests/sofa/test_runner.py and the C3 profile cases in tests/sofa/test_profile.py.\nexpected: The inventory lists the collected test cases of the suite as they ran in the executed unit-tests check.\nobserved: The inventory lists whole existing modules as unittest.loader._FailedTest entries (import failed at collection time), so per-case membership for tests/sofa/test_runner.py and tests/sofa/test_profile.py cannot be confirmed from the inventory; the executed run (PYTHONPATH=src python -m unittest discover -s tests -t .) passed 645/645 including those modules, so the executed check result is the deciding evidence and this PR's criteria are verified.\nevidence: Supplied test_inventory contains unittest.loader._FailedTest.tests.sofa.test_runner and .tests.sofa.test_profile among ~50 such entries; supplied unit-tests check: 645 passed of 645, exit 0, command 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py'; the implementer retrospective names the same mismatch and asks for inventory collection with PYTHONPATH=src.\nsuggested fix: File a separate operations item (never part of this pull request): collect the test inventory with the same environment as the suite run (PYTHONPATH=src, same discovery command), so every module resolves and the inventory lists real cases instead of loader._FailedTest placeholders."
+      },
+      "decisions": [
+        {
+          "id": "sofa-rv5c54wthxperrny",
+          "run": "325a65d71c984da39e1481561420c0e8",
+          "owner": "vscode",
+          "question": "Open src/sofa/implement.py:756-774 and ask the owner the deciding question below; do not re-apply the PYTHONPATH fix.",
+          "deadline": "2026-12-21T12:11:01+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "separate-defects",
+          "actor": "vscode",
+          "answer": "Distinct, pre-existing-unrelated defect filed from PR #118's review; route it from intake. This is not an owner decision and the gate states no question ('ask the owner the deciding question below'): the maintainable fix is to make the test-inventory collection not depend on the caller's PYTHONPATH, rather than re-apply the PYTHONPATH fix. The router should take this technical choice itself, not escalate it.",
+          "at": "2026-12-14T12:19:13.806612+00:00"
+        }
+      ],
+      "operator_answer": "Distinct, pre-existing-unrelated defect filed from PR #118's review; route it from intake. This is not an owner decision and the gate states no question ('ask the owner the deciding question below'): the maintainable fix is to make the test-inventory collection not depend on the caller's PYTHONPATH, rather than re-apply the PYTHONPATH fix. The router should take this technical choice itself, not escalate it.",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "- All candidates share one root problem: runner test_inventory emits unittest.loader._FailedTest rows instead of real cases.\n- Same component: src/sofa/implement.py:756-774 test_inventory. Same fix: collect with suite env (PYTHONPATH=src) so modules resolve.\n- Item title/expected match sofa-2tbc2zgnxrwglqaz: 'collect the inventory with the same environment as the unit-test check (PYTHONPATH=src...) and confirm ... case ids appear'.\n- Rejected as different work: sofa-gmpjdtdpiurs7bbv (wrong artifact pointer in criterion C1) - different component, different fix.\n- Collector already sets env['PYTHONPATH']=<tree>/src and top_level_dir='.' (implement.py:768-771); test tests/sofa/test_implement.py:123-138 asserts no FailedTest rows; commits e5cf668, fb3c8d2 exist. Confirms same component as candidates, not a separate defect.\n- Search: search_issues query 'test inventory unittest.loader._FailedTest PYTHONPATH collect inventory'; 8 hits, all inventory-collection duplicates. Plus 3 runner candidates same wording. Coverage unknown: items older than 30-day window not searched.",
+        "compared": [
+          "sofa-2tbc2zgnxrwglqaz",
+          "sofa-5mgj5tl5qeelwto3",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-7nm34moerskz2w37",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-olqtgcmdg2vo3smx",
+          "sofa-pwxavnpwkbmhlbfz",
+          "sofa-qp6aiqzlujhkzgwd",
+          "sofa-s52zbuytpbhhafe7",
+          "sofa-ti6krszbzowt3pll",
+          "sofa-uv3jszbbnzwnccie"
+        ]
+      },
+      "duplicate_of": "sofa-5r2ergzivpubhjc6"
     }
   },
-  "master_sha256": "a1af6fb59960e15f86d8086bfd3c74bb30e9a2b4d18c83fa78e5f03f0782870b"
+  "master_sha256": "2e133579d339d6f0603b49eb485a8b1fb4acfaa843b283a58549e55825ab49ef",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }

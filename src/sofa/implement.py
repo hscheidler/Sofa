@@ -8,6 +8,8 @@ separate pinned routes, so the ledger's model-independence rule is satisfied wit
 
 A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,
 check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.
+A worktree whose ``.git`` link is gone is quarantined aside - renamed, never deleted, so uncommitted work
+survives - and rebuilt on the task branch, logging ``implement.worktree_quarantined`` with issue and path.
 Nothing here runs a command named by a work item or a model.
 """
 
@@ -71,6 +73,8 @@ OUT_QUEUE = "pull-request"
 CORRECTION_DEFAULT = 2
 # A reproduction attempt whose test the runner cannot trust gets one informed retry, then a person.
 REPRODUCE_ATTEMPTS = 2
+# A quarantine name (`<id>.broken-<stamp>`) takes a numeric suffix on collision; after this many, give up.
+QUARANTINE_SUFFIX_MAX = 99
 
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-or-v1-|gh[pousr]_)[A-Za-z0-9]{16,}")
 
@@ -278,6 +282,31 @@ def dedupe_guards(guards):
     return out
 
 
+def unknown_case_message(cases, inventory, permitted):
+    """Name why each guard case is not in the inventory: a case whose module collected nothing is a module that
+    did not import (``did not collect``), while one whose module collected other cases is merely ``absent from
+    the inventory``. The two want different repairs, so the message separates them and repeats the task's
+    permitted files, which is what the next protection turn needs in order to repair itself."""
+    missed, absent = [], []
+    for case in cases:
+        name = str(case or "")
+        module = name.rsplit(".", 2)[0] if name.count(".") >= 2 else ""
+        if module and any(entry == module or entry.startswith(module + ".") for entry in inventory):
+            absent.append(name)
+        else:
+            missed.append(name)
+    parts = []
+    if missed:
+        parts.append("%s did not collect: the test module failed to import or was never discovered"
+                     % ", ".join(missed))
+    if absent:
+        parts.append("%s absent from the inventory: the module collected, but no case carries that name"
+                     % ", ".join(absent))
+    return ("the guard case(s) are not registered tests in the inventory; " + " | ".join(parts)
+            + "; the task's permitted files are " + permitted
+            + "; use a supplied case name or add the test in edits")
+
+
 def budget_note(cap):
     """Tell a reasoning model how to split a completion budget it cannot count: the hard cap covers reasoning
     plus answer, so state a reserve for the answer instead of equating the cap with the thinking allowance."""
@@ -321,6 +350,29 @@ def reproduction_verdict(new_cases, report, edited_paths=()):
         red = ", ".join(sorted(failures)[:6]) or "nothing"
         return "wrong-failure", f"the checks are red but not on the new test; inspected {seen}; failing {red}"
     return "green", "the new test passes on the current revision"
+
+
+def mutation_occurs(tree, path, old):
+    """True only when the exact ``old`` preimage is present in the tree's file at ``path``.
+
+    The staleness precheck runs before any worktree is created, so a guard whose declared preimage the
+    implementation already rewrote is rejected instead of being retried as an ambiguous edit. A missing file,
+    a symlink (a proof may never write through a link) and an undecodable file are all False, so only the tree's
+    own regular file can satisfy the check.
+    """
+    if not (isinstance(old, str) and old):
+        return False
+    value = str(path or "")
+    parts = PurePosixPath(value).parts
+    if not parts or PurePosixPath(value).is_absolute() or ".." in parts:
+        return False
+    fp = Path(tree) / value
+    if fp.is_symlink() or not fp.is_file():
+        return False
+    try:
+        return old in fp.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 class Worker:
@@ -385,6 +437,11 @@ class Worker:
                 model = alias
                 rates = openrouter_rates().get(alias, rates)
             output = op["output"]
+            if step == "merge-conflict":
+                # The resolver also reasons before emitting exact-edit JSON; a 32k implementer cap can be
+                # exhausted by deliberation before the edits finish, truncating the answer. Give it the same
+                # long-answer headroom as the verifier.
+                output = max(output, DEFAULT_VERIFIER_OUTPUT_TOKENS)
         return dict(provider="strata", model=model, version=model, options={}, input_usd_per_token=rates[0],
                     output_usd_per_token=rates[1], max_output_tokens=output)
 
@@ -412,7 +469,7 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
-        if step in ("related-tasks", "protect-tests", "implement"):
+        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
             # edits are exact-diff; short reasoning is the right trade.
@@ -603,6 +660,8 @@ class Worker:
 
     # --- git and checks ------------------------------------------------------------------
     def git(self, cwd, *args):
+        if not args:
+            raise Refused("git: no command given")
         p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
                             "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
         if p.returncode:
@@ -616,8 +675,13 @@ class Worker:
         if tree.exists() and not self.worktree_ok(tree):
             # A `git worktree prune` run from the other namespace that also reaches this `.git` cannot resolve
             # these container-local paths, so it deletes the admin dir while leaving the directory. Re-link in
-            # place rather than recreate, so an uncommitted edit survives.
-            self.relink_worktree(tree, branch)
+            # place rather than recreate, so an uncommitted edit survives. A directory whose `.git` link is gone
+            # cannot be re-linked: quarantine it (renamed aside, never deleted) and let the create branch below
+            # rebuild the worktree, so a lost link never leaves the task permanently unclaimable.
+            try:
+                self.relink_worktree(tree, branch)
+            except Refused as exc:
+                self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
             base = self.git(self.repo, "rev-parse", "HEAD")
@@ -659,6 +723,30 @@ class Worker:
         (admin / "commondir").write_text("../..\n", encoding="utf-8")
         self.git(tree, "read-tree", "HEAD")
         return tree
+
+    def quarantine_worktree(self, tree, reason, issue):
+        """Move an unusable worktree aside so the task can be recreated, keeping every file it holds.
+
+        Rename, never delete: the directory may carry uncommitted work only the operator knows about, so the
+        failed tree survives as `<id>.broken-<stamp>` (with `-1`, `-2` ... on collision) for inspection. The
+        stale registration is then pruned so `git worktree add` can claim the path again; a prune that cannot
+        run is logged rather than swallowed, and never blocks the recovery.
+        """
+        tree = Path(tree)
+        stamp = re.sub(r"[^A-Za-z0-9_.-]", "", str(self.stamp or "quarantine")) or "quarantine"
+        target = tree.parent / (tree.name + ".broken-" + stamp)
+        n = 0
+        while target.exists() and n < QUARANTINE_SUFFIX_MAX:
+            n += 1
+            target = tree.parent / ("%s.broken-%s-%d" % (tree.name, stamp, n))
+        need(not target.exists(), "no free quarantine name for " + str(tree))
+        os.rename(tree, target)
+        try:
+            self.git(self.repo, "worktree", "prune")
+        except Refused as exc:
+            self.log("implement.worktree_prune_failed", issue=issue, error=str(exc)[:200])
+        self.log("implement.worktree_quarantined", issue=issue, path=str(target), reason=reason)
+        return target
 
     @staticmethod
     def protect_is_fresh(impl, tree_head):
@@ -722,10 +810,13 @@ class Worker:
         from .checks import run as run_checks
         return run_checks(tree, self.p["project_checks"][self.p["project"]]["commands"], timeout=self.op["timeout"])
 
-    def prove_guards(self, tree, m):
+    def prove_guards(self, tree, m, rejected=None):
         """Execute each declared guard's mutation in a disposable worktree and confirm the guard's own case
         fails. A guard that stays green under the wrong change is not a sensor, so this runs deterministically
-        here rather than being asserted by a model. Returns one record per guard.
+        here rather than being asserted by a model. Returns one record per guard; a guard whose mutation cannot
+        apply — its ``old`` absent from the tree, or an apply that failed ambiguously — is recorded as
+        rejected and goes to the caller's ``rejected`` list when one is supplied, and into the returned proofs
+        otherwise, so no guard ever disappears from the report without a trace.
 
         A guard whose case was red before implementation (a to-be-implemented acceptance test) declares its
         mutation against the pre-implementation code that implement rewrote, so that mutation may no longer
@@ -739,14 +830,68 @@ class Worker:
         pending = {str(case).split(".")[-1] for case in impl.get("pending_guard_cases") or []}
         commands = self.p["project_checks"][self.p["project"]]["commands"]
         unit = [c for c in commands if c.get("expect") == "full-unfiltered-suite-passed"] or commands[-1:]
+        # Proofs are carried across an interruption of this step, but only for what they were proved against:
+        # the carry key is the tree HEAD plus a digest of the guards' declarations and of the check commands the
+        # proof ran, so a new commit, a re-declared mutation or a changed command re-proves every guard (a proof
+        # of other inputs proves nothing here) while a resumed pass pays at most the one guard in flight.
+        # The HEAD is read lazily: a pass in which every guard is rejected before any worktree is created (a
+        # stale preimage) must touch no git state at all, so the HEAD is asked for only once a carried proof or a
+        # fresh pass actually needs it.
+        declared = [[str(g.get("case") or ""), g.get("mutation")] for g in guards]
+        digest = hashlib.sha256(encode({"guards": declared, "unit": unit}).encode("utf-8")).hexdigest()
+        head: list[str] = [""]
+
+        def tree_head():
+            if not head[0]:
+                head[0] = self.git(tree, "rev-parse", "HEAD")
+            return head[0]
+
+        carry = impl.get("guard_proof_carry") or {}
+        carried: dict[str, dict] = {}
+        # The cases the carry could replay, read without any git call, so an all-rejected pass stays inert.
+        carry_cases = {str((p or {}).get("case") or "") for p in carry.get("proofs") or []
+                       if (p or {}).get("proof") == "pass"} - {""}
+        loaded: list[bool] = [False]
+
+        def load_carried():
+            if not loaded[0]:
+                loaded[0] = True
+                if carry.get("head") == tree_head() and carry.get("digest") == digest:
+                    for proof in carry.get("proofs") or []:
+                        case = str((proof or {}).get("case") or "")
+                        # Only a pass is evidence a resumed pass may replay. A failed proof must be re-run, so
+                        # a transient failure (a timeout under the mutation run) is never latched at one HEAD.
+                        if case and proof.get("proof") == "pass":
+                            carried.setdefault(case, proof)
+            return carried
         proofs = []
+        # The caller's list when one is supplied, the returned proofs otherwise: the production call
+        # prove_guards(tree, m) passes no list, and a rejected record silently dropped there would hide a guard
+        # whose pinned code implement rewrote — base reported such a guard as a failed proof, so that
+        # visibility is restored rather than lost.
+        unproven = rejected if rejected is not None else proofs
         for guard in guards:
+            case = str(guard.get("case") or "")
+            if case and case in carry_cases and case in load_carried():
+                proofs.append(carried[case])
+                continue
             proof = self.prove_guard(tree, guard, unit)
+            if proof.get("proof") == "rejected":
+                unproven.append(proof)
+                continue
             stale = (str(guard.get("case") or "").split(".")[-1] in pending
                      and proof.get("proof") == "fail" and "did not apply" in str(proof.get("detail")))
             if stale:
+                # One policy for both unappliable shapes: an apply that failed ambiguously on a pending guard is
+                # surfaced with its own reason instead of vanishing from the report.
+                unproven.append(dict(proof, proof="rejected", reason="did-not-apply"))
                 continue
             proofs.append(proof)
+            if case and proof.get("proof") == "pass":
+                carried[case] = proof
+                # Put each proof immediately: an interrupted pass must not lose the guards already proved.
+                impl["guard_proof_carry"] = {"head": tree_head(), "digest": digest,
+                                             "proofs": list(carried.values())}
         return proofs
 
     def prove_guard(self, tree, guard, unit):
@@ -760,6 +905,12 @@ class Worker:
         if not (isinstance(mutation, dict) and mutation.get("path") and mutation.get("old")):
             return dict(entry, proof="fail",
                         detail="the guard declares no executable {path,old,new} mutation; prose cannot be proven")
+        if not mutation_occurs(tree, touchpoint_path(mutation.get("path")), mutation.get("old")):
+            # The declared preimage is gone from the tree: the guard's mutation is stale. No worktree is added
+            # and no check runs; the record names why so the caller can carry it to protection instead of a
+            # blind retry of an ambiguous edit.
+            return dict(entry, proof="rejected", reason="stale-old",
+                        head_excerpt=self.mutation_hint(tree, guard, mutation))
         scratch = Path(tree).parent / ("mutation-" + uuid.uuid4().hex)
         try:
             self.git(self.repo, "worktree", "add", "--quiet", "--detach", str(scratch),
@@ -788,9 +939,19 @@ class Worker:
             except Refused:
                 pass
 
+    @staticmethod
+    def proof_needs_protection(proof):
+        """A failed/weak proof, or a stale-old rejected mutation the protection step must re-declare."""
+        return (proof.get("proof") in ("fail", "weak")
+                or (proof.get("proof") == "rejected" and proof.get("reason") == "stale-old"))
+
     def proof_failures(self, proofs):
-        parts = ["%s (%s, %s): %s" % (p.get("criterion"), p.get("case"), p.get("path"), p.get("detail"))
-                 for p in proofs if p.get("proof") in ("fail", "weak")]
+        parts = []
+        for p in proofs:
+            if not self.proof_needs_protection(p):
+                continue
+            detail = p.get("detail") or ("mutation rejected (" + str(p.get("reason") or "rejected") + ")")
+            parts.append("%s (%s, %s): %s" % (p.get("criterion"), p.get("case"), p.get("path"), detail))
         return "guard proof failed: " + " | ".join(parts) if parts else "guard proof failed"
 
     def test_inventory(self, tree):
@@ -839,6 +1000,26 @@ class Worker:
                     continue
         return out
 
+    def citation_gaps(self, tree, m):
+        """Name each cited path the tree cannot present, instead of skipping it silently.
+
+        ``sources`` drops a missing, symlinked or undecodable citation so one bad artifact cannot fail a
+        step; that silence hid a criterion whose artifact does not exist at the base revision. Report the
+        same skipped set here, from the same bounded citation walk, so the model is told the body is absent
+        rather than left to assume its content.
+        """
+        gaps = {}
+        for path in citation_paths(m):
+            fp = Path(tree) / path
+            if fp.is_symlink() or not fp.is_file():
+                gaps[path] = "cited but absent at base revision"
+                continue
+            try:
+                fp.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                gaps[path] = "cited but absent at base revision"
+        return gaps
+
     def test_files(self, tree):
         base = tree / "tests"
         return sorted(p.relative_to(tree).as_posix() for p in base.rglob("*.py")) if base.is_dir() else []
@@ -849,7 +1030,9 @@ class Worker:
         if not base:
             return set()
         try:
-            changed = self.git(tree, "diff", "--name-only", base, "--", "tests").splitlines()
+            head = self.git(tree, "rev-parse", "HEAD")
+            changed = self.git(tree, "diff", "--name-only", self.diff_base(tree, base, head), "--",
+                               "tests").splitlines()
         except Refused:
             return set()
         return {Path(path).stem for path in changed if path.endswith(".py")}
@@ -871,9 +1054,27 @@ class Worker:
         A task that reaches merge, integrates main and then reworks carries main's commits on its branch; the
         newest merge's second parent is the most recent upstream tip, and excluding it keeps main's own test
         edits out of the integrity verdict. The second parent is read from the graph, so no branch name is
-        assumed."""
-        merges = self.git(tree, "rev-list", "--merges", base + ".." + head).split()
+        assumed.
+
+        Only first-parent merges count: main's own PR merge commits are ancestors of the merged tip, not merges
+        the branch made, so following the first-parent chain names the branch's newest merge with main."""
+        merges = self.git(tree, "rev-list", "--first-parent", "--merges", base + ".." + head).split()
         return self.git(tree, "rev-parse", merges[0] + "^2") if merges else None
+
+    def diff_base(self, tree, base, head):
+        """The base a branch's own change is diffed against.
+
+        A branch that merged main carries all of main's commits since the original base; diffing ``base..head``
+        would include every unrelated change main made (megabytes of diff in a review or implement context, and
+        false scope). The newest upstream tip merged into the branch is the right base for the change itself, so
+        use it when one exists; a branch that never merged main still diffs from its recorded base."""
+        if not base or not head:
+            return base
+        try:
+            upstream = self.merged_upstream(tree, base, head)
+        except Refused:
+            return base
+        return upstream or base
 
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
@@ -906,9 +1107,14 @@ class Worker:
             return []
 
     def project_memory(self):
-        """The declared project memories (project_memory); a missing key is reported, not assumed."""
+        """The declared project memories (project_memory); a missing key is reported, not assumed.
+
+        ``context`` is also assembled on a Worker that was never through ``__init__`` (the citation fixture uses
+        ``Worker.__new__``), and an unbound profile declares no memory: reading the profile must not raise there.
+        """
+        profile = getattr(self, "p", None) or {}
         out = {}
-        for key in self.p.get("project_memory", {}).get("required") or []:
+        for key in profile.get("project_memory", {}).get("required") or []:
             try:
                 out[key] = self.store.recall(key)
             except Exception:
@@ -924,9 +1130,11 @@ class Worker:
         impl = m.setdefault("impl", {})
         base = impl.get("base") or self.git(tree, "rev-parse", "HEAD")
         head = self.git(tree, "rev-parse", "HEAD")
+        # Diff against the merged upstream tip when the branch integrated main, not the old base: diffing
+        # base..head would include every main commit since the task branched.
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
-                   base=base, head=head, diff=self.git(tree, "diff", base, head))
+                   base=base, head=head, diff=self.git(tree, "diff", self.diff_base(tree, base, head), head))
         if m.get("operator_answer"):
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
@@ -941,6 +1149,7 @@ class Worker:
                 ctx["parent_operator_answer"] = parent["operator_answer"]
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
+            ctx["citation_gaps"] = self.citation_gaps(tree, m)
         if step in ("protect-tests", "implement", "reproduce"):
             ctx["test_files"] = self.test_files(tree)
         if step == "protect-tests":
@@ -1048,7 +1257,7 @@ class Worker:
                 impl["test_inventory"] = self.test_inventory(tree)
                 # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason.
                 proofs = impl["guard_proofs"] = self.prove_guards(tree, m)
-                if any(p.get("proof") in ("fail", "weak") for p in proofs):
+                if any(self.proof_needs_protection(p) for p in proofs):
                     # The guard or its mutation is at fault, and only the protection step may change a guard
                     # test; send it back there to re-declare the sensor rather than asking the implementer to
                     # guess at a test it is not allowed to touch.
@@ -1119,13 +1328,15 @@ class Worker:
                 return self.correct(task, m, "the mutation for %s is prose; give a {path,old,new} edit to production "
                                              "code that makes the guard case fail (a description cannot be executed)"
                                     % ", ".join(map(str, prose)), nxt="protect-tests")
+            inventory = impl["test_inventory"]
             unknown = [g.get("case") for g in guards
-                       if impl["test_inventory"] and not self.known_case(g.get("case"), impl["test_inventory"])
-                       and not self.pending_guard(g, impl["test_inventory"])]
+                       if inventory and not self.known_case(g.get("case"), inventory)
+                       and not self.pending_guard(g, inventory)]
             if unknown:
-                return self.correct(task, m, "the guard case(s) %s are not registered tests in the inventory; use a "
-                                             "supplied case name or add the test in edits"
-                                    % ", ".join(map(str, unknown)), nxt="protect-tests")
+                permitted = (", ".join(sorted({touchpoint_path(t) for t in m.get("touchpoints") or []}))
+                             or "none declared")
+                return self.correct(task, m, unknown_case_message(unknown, inventory, permitted),
+                                    nxt="protect-tests")
             impl["guards"] = dedupe_guards(guards)
             return "implement"
         if step == "implement":
@@ -1292,7 +1503,9 @@ class Worker:
         impl = m.setdefault("impl", {})
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
         # Keep only the diffstat in the record: the full diff is read live for review and would bloat the bead.
-        impl["review"] = dict(base=base, head=head, stat=self.git(tree, "diff", "--stat", base, head),
+        # The stat is over the branch's own change, excluding any upstream main commits it integrated.
+        impl["review"] = dict(base=base, head=head,
+                              stat=self.git(tree, "diff", "--stat", self.diff_base(tree, base, head), head),
                               checks=impl.get("last_check"), verification=impl.get("verification"),
                               prediction=impl.get("prediction"), criteria=m.get("done_criteria", []))
         impl["pull_request"] = self.push_and_open(task, m, tree, head)

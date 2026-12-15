@@ -6,12 +6,21 @@ import unittest
 from pathlib import Path
 
 from sofa.baseline import APPLICATION, CHECKS
-from sofa.profile import (load_profile, project_check_commands, project_checks,
-                          resolve_check_plan)
+from sofa.profile import (load_yaml, load_profile, project_check_commands,
+                          project_checks, resolve_check_plan, validate_profile)
 from sofa.project_config import resolve_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "config" / "workflows"
+
+
+def _vocabulary():
+    """The four vocabulary files, loaded the way `load_profile` loads them."""
+    voc = {}
+    for name in ("estimate-bands", "risk", "severity", "priority"):
+        data = load_yaml((ROOT / "config" / "process" / (name + ".yaml")).read_bytes())
+        voc[name] = data["bands" if name == "estimate-bands" else "levels"]
+    return voc
 
 
 class ProfileTests(unittest.TestCase):
@@ -22,6 +31,95 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(p["project"], project)
                 self.assertTrue(p["processes"] and p["steps"])
                 self.assertTrue(any(k.endswith("/SKILL.md") for k in versions))
+
+    def test_planning_order_declares_served_keys(self):
+        """c1: both shipped profiles load; every `scheduling.planning_order`
+        entry is a string `proc.step` with `proc` in `processes` and `step`
+        in that process graph; no duplicate; nonempty. Red before the
+        change: the key is absent and the read fails with `KeyError`."""
+        for name in ("mvp", "sofa"):
+            with self.subTest(name=name):
+                p, _ = load_profile(name=name)
+                order = p["scheduling"]["planning_order"]
+                self.assertTrue(order, f"{name}: planning_order is empty")
+                processes = {proc["name"]: proc for proc in p["processes"]}
+                seen = set()
+                for key in order:
+                    self.assertIsInstance(key, str, f"{name}: {key!r} not a string")
+                    proc, sep, step = key.partition(".")
+                    self.assertTrue(sep and step and "." not in step,
+                                    f"{name}: {key!r} is not a proc.step key")
+                    self.assertIn(proc, processes, f"{name}: unknown process {proc!r}")
+                    graph = [s.strip() for s in processes[proc]["graph"].split("->")]
+                    self.assertIn(step, graph,
+                                  f"{name}: {step!r} not a graph step of {proc}")
+                    self.assertNotIn(key, seen,
+                                     f"{name}: duplicate planning_order key {key!r}")
+                    seen.add(key)
+
+    def test_planning_order_equals_the_served_step_reversal(self):
+        """c8: the declared planning_order equals the exact reverse of
+        today's served emission (project_planner.py:71-131): every planning
+        graph is emitted forward and `reproduce` is emitted last, so the
+        reverse starts with `internal-defect.reproduce`, then
+        validate-and-merge and implement reversed, then the planning groups
+        reversed. The design-sketch order (merge, adversarial-review or
+        reproduce after implement) fails here."""
+        groups = ["internal-intake", "internal-defect", "unreproducible", "enhancement",
+                  "imported-refactoring", "imported-ktlo", "implement", "validate-and-merge"]
+        for name in ("mvp", "sofa"):
+            with self.subTest(name=name):
+                p, _ = load_profile(name=name)
+                by_name = {proc["name"]: proc for proc in p["processes"]}
+                emitted = []
+                for proc_name in groups:
+                    graph = [s.strip() for s in by_name[proc_name]["graph"].split("->")]
+                    for step in graph:
+                        if proc_name == "internal-defect" and step == "reproduce":
+                            continue
+                        emitted.append(f"{proc_name}.{step}")
+                emitted.append("internal-defect.reproduce")
+                self.assertEqual(p["scheduling"]["planning_order"],
+                                 list(reversed(emitted)))
+
+    def test_planning_order_absent_stays_legal(self):
+        """The key is optional: a profile without `scheduling.planning_order`
+        still validates, so project-local profiles keep loading. Guards the
+        wrong change of making the key required."""
+        voc = _vocabulary()
+        for name in ("mvp", "sofa"):
+            with self.subTest(name=name):
+                p, _ = load_profile(name=name)
+                p["scheduling"].pop("planning_order", None)
+                validate_profile(p, voc)
+
+    def test_planning_order_rejects_invalid_values(self):
+        """The only legal value is a nonempty list of unique `proc.step`
+        strings over the declared processes and graphs: empty, duplicate,
+        non-string, unknown-process and unknown-step values raise
+        `ValueError` at load. Red until the validation exists."""
+        voc = _vocabulary()
+        p, _ = load_profile(name="mvp")
+        saved = p["scheduling"].get("planning_order")
+        bad = [
+            [],
+            ["implement"],
+            ["implement.implement", "implement.implement"],
+            [42],
+            ["nosuch.implement"],
+            ["implement.nosuch"],
+        ]
+        for order in bad:
+            with self.subTest(order=order):
+                p["scheduling"]["planning_order"] = order
+                try:
+                    with self.assertRaises(ValueError):
+                        validate_profile(p, voc)
+                finally:
+                    if saved is None:
+                        p["scheduling"].pop("planning_order", None)
+                    else:
+                        p["scheduling"]["planning_order"] = saved
 
     def test_sofa_native_template_extends_the_default(self):
         p, _ = load_profile(name="sofa")
@@ -645,6 +743,45 @@ class ProfileTests(unittest.TestCase):
             with self.subTest(profile=profile):
                 with self.assertRaisesRegex(ValueError, "missing sofa project checks"):
                     project_check_commands(profile, "sofa")
+
+    ROTATION_PERSPECTIVES = (
+        "review-journey-correctness",
+        "review-journey-recovery",
+        "review-privacy",
+        "review-production-operations",
+        "review-protocol-contract",
+        "review-protocol-resilience",
+        "review-security-access-control",
+        "review-security-attack-surface",
+        "review-security-memory-concurrency",
+        "review-build-supply-chain",
+        "review-release-recovery",
+    )
+
+    def test_sofa_review_skills_bind_the_25_rotation_perspectives(self):
+        """c6: the Sofa profile's review_skills carries the 14 shipped names plus
+        the 11 rotation perspectives, and every one of them resolves to exactly
+        one config/skills/review/<name>/SKILL.md. `load_profile` raises unless
+        every bound name resolves (src/sofa/profile.py:425-441), so reaching the
+        subset assert proves the resolution must-hold; the resolved names are the
+        exact keys the delivery perspectives map derives at src/sofa/runner.py:189
+        (`for k in p["review_skills"]`). Red before the change: the 11 names are
+        absent from review_skills. Guards dropping, mistyping or not appending a
+        rotation name, and the verify-quality checklist / risk-effect
+        perspectives subset rules staying resolvable over the extended set."""
+        p, _ = load_profile(name="sofa")
+        skills = set(p["review_skills"])
+        missing = [name for name in self.ROTATION_PERSPECTIVES if name not in skills]
+        self.assertEqual(
+            missing, [],
+            "review_skills must bind the rotation perspectives; missing: " + ", ".join(missing))
+        self.assertEqual(len(p["review_skills"]), 25)
+        self.assertEqual(sorted(p["review_skills"][:14]), sorted(
+            ["review-behavior", "review-test-evidence", "review-readability",
+             "review-error-handling", "review-component-design", "review-state-resources",
+             "review-data-durability", "review-architecture", "review-api-contract",
+             "review-api-consumer-fit", "review-documentation", "review-performance",
+             "review-security-input-handling", "review-build-reproducibility"]))
 
     def test_validate_and_merge_conflict_route_pins_rework(self):
         """c8-guard: validate-and-merge declares `merge.conflict: rework` and

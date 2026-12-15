@@ -27,11 +27,25 @@ criteria, stop and report a configuration error instead of choosing.
    pass. A design that cannot be checked against the code base is not a
    design: mark it unresolved and route the question to Ask a Human.
 
+   A change that only makes a string or a contract truthful resolves by matching
+   the realised system - remove or correct the stale name - not by adding a stub.
+   Registering a real surface (a new subcommand, an API) is that surface's own
+   item's work: a minimal placeholder added here ships a half-built command and
+   duplicates the item that already owns it.
+
 3. Derive the criteria from the requirement rather than the symptom. Each one is
    about the finished product: "the reported scenario
    no longer produces the reported symptom", "this behaviour still holds after
    the change", "this function returns the documented range for these inputs".
    Order them so the cheapest check runs first.
+
+   When the change adds or changes a caller-visible surface - a CLI subcommand,
+   a public function, an API endpoint - at least one criterion must EXECUTE that
+   surface: run the command, call the function, hit the endpoint. A criterion
+   that only asserts the surface's text or its help listing is the symptom, not
+   the requirement: "the usage line names every subcommand" stays green while
+   the named command crashes on its first line. Every named surface gets a
+   criterion that runs it.
 
 4. Make every criterion machine-checkable. For each, name the check that
    measures it: a test, a build warning, a static analyzer diagnostic, a
