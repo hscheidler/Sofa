@@ -701,12 +701,34 @@ class Worker:
                 self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
-            base = self.git(self.repo, "rev-parse", "HEAD")
             if branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split():
+                start = None
                 self.git(self.repo, "worktree", "add", "--quiet", str(tree), branch)
             else:
-                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), base)
-            impl["base"] = base
+                # When a parked task's worktree and local branch were removed by cleanup, its pushed branch and
+                # reviewed HEAD still exist (remote-tracking ref or the recorded impl.head). Rebuilding the branch
+                # from the repository's current HEAD would silently replace the task change with main and make
+                # the recorded base..head diff include every commit since the old base. Prefer the existing work;
+                # fall back to the recorded base, and only then to the current HEAD.
+                start = None
+                for ref in ("refs/remotes/origin/" + branch, impl.get("head"), impl.get("base")):
+                    if not ref:
+                        continue
+                    try:
+                        start = self.git(self.repo, "rev-parse", "--verify", ref + "^{commit}")
+                        break
+                    except Refused:
+                        continue
+                if start is None:
+                    start = self.git(self.repo, "rev-parse", "HEAD")
+                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), start)
+            if not impl.get("base"):
+                anchor = start or self.git(tree, "rev-parse", "HEAD")
+                try:
+                    impl["base"] = self.git(self.repo, "merge-base", anchor,
+                                            self.git(self.repo, "rev-parse", "HEAD"))
+                except Refused:
+                    impl["base"] = anchor
         impl.update(branch=branch, tree=str(tree), head=self.git(tree, "rev-parse", "HEAD"))
         return tree
 
