@@ -307,6 +307,44 @@ class SnapshotBranchTests(unittest.TestCase):
                 self.assertTrue((exposed / "README.md").exists())
 
 
+class DispatchCarriedRefGuard(unittest.TestCase):
+    """protect-tests guards for the carried-ref task (c6 + the helper's 'when present' contract).
+
+    test_dispatch_wires_the_carried_helper_into_referenced_branches pins that dispatch builds
+    referenced_branches' second argument with the named runner helper over the item data and computes
+    refs only when research is true. It fails for the named wrong changes: an inline
+    title+description concat at the call site (drops the carried impl.branch, so a reconciliation
+    item's snapshot fetches nothing) and an unconditional refs computation (impl.branch leaks onto
+    non-research dispatch paths). test_referenced_branch_text_without_impl_branch_carries_nothing
+    pins the helper's documented boundary: without an impl.branch the text is title + description
+    only - no crash on a missing or non-dict impl, and no metadata content leaks into the searched
+    text.
+    """
+
+    def test_dispatch_wires_the_carried_helper_into_referenced_branches(self):
+        import inspect
+        from sofa.runner import dispatch
+        source = inspect.getsource(dispatch)
+        wired = ("refs = (referenced_branches(checkout, referenced_branch_text(\n"
+                 "            data[\"title\"], data[\"description\"], data[\"metadata\"])) if research else [])")
+        self.assertIn(wired, source)
+        # The named-helper call is not an inline concat over data; a revert to
+        # referenced_branches(checkout, data["title"] + "\n" + data["description"]) fails here.
+        self.assertNotIn("referenced_branches(checkout, data[\"title\"]", source)
+
+    def test_referenced_branch_text_without_impl_branch_carries_nothing(self):
+        from sofa.runner import referenced_branch_text
+        bare = "Title\nBody.\n"
+        self.assertEqual(referenced_branch_text("Title", "Body.", None), bare)
+        self.assertEqual(referenced_branch_text("Title", "Body.", {}), bare)
+        self.assertEqual(referenced_branch_text("Title", "Body.", {"impl": "not-a-dict"}), bare)
+        self.assertEqual(referenced_branch_text("Title", "Body.", {"impl": {}}), bare)
+        self.assertEqual(referenced_branch_text("Title", "Body.", {"impl": {"branch": ""}}), bare)
+        self.assertEqual(
+            referenced_branch_text("Title", "Body.", {"impl": {"branch": "sofa/task-sofa-" + "a" * 32}}),
+            "Title\nBody.\nsofa/task-sofa-" + "a" * 32)
+
+
 class ReadMemoryTests(unittest.TestCase):
     def test_memory_call_reads_a_key_or_links(self):
         from sofa.research import memory_call
