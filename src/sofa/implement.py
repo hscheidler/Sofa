@@ -698,14 +698,39 @@ class Worker:
         pending = {str(case).split(".")[-1] for case in impl.get("pending_guard_cases") or []}
         commands = self.p["project_checks"][self.p["project"]]["commands"]
         unit = [c for c in commands if c.get("expect") == "full-unfiltered-suite-passed"] or commands[-1:]
+        # Proofs are carried across an interruption of this step, but only for what they were proved against:
+        # the carry key is the tree HEAD plus a digest of the guards' declarations and of the check commands the
+        # proof ran, so a new commit, a re-declared mutation or a changed command re-proves every guard (a proof
+        # of other inputs proves nothing here) while a resumed pass pays at most the one guard in flight.
+        head = self.git(tree, "rev-parse", "HEAD")
+        declared = [[str(g.get("case") or ""), g.get("mutation")] for g in guards]
+        key = dict(head=head,
+                   digest=hashlib.sha256(encode({"guards": declared, "unit": unit}).encode("utf-8")).hexdigest())
+        carry = impl.get("guard_proof_carry") or {}
+        carried = {}
+        if carry.get("head") == key["head"] and carry.get("digest") == key["digest"]:
+            for proof in carry.get("proofs") or []:
+                case = str((proof or {}).get("case") or "")
+                # Only a pass is evidence a resumed pass may replay. A failed proof must be re-run, so a
+                # transient failure (a timeout under the mutation run) is never latched at an unchanged HEAD.
+                if case and proof.get("proof") == "pass":
+                    carried.setdefault(case, proof)
         proofs = []
         for guard in guards:
+            case = str(guard.get("case") or "")
+            if case and case in carried:
+                proofs.append(carried[case])
+                continue
             proof = self.prove_guard(tree, guard, unit)
             stale = (str(guard.get("case") or "").split(".")[-1] in pending
                      and proof.get("proof") == "fail" and "did not apply" in str(proof.get("detail")))
             if stale:
                 continue
             proofs.append(proof)
+            if case and proof.get("proof") == "pass":
+                carried[case] = proof
+                # Put each proof immediately: an interrupted pass must not lose the guards already proved.
+                impl["guard_proof_carry"] = {**key, "proofs": list(carried.values())}
         return proofs
 
     def prove_guard(self, tree, guard, unit):
