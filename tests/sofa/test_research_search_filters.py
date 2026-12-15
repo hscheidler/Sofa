@@ -206,3 +206,86 @@ class ClosedWindow(unittest.TestCase):
         self.assertEqual([r["id"] for r in fresh], ["w-recent"])
         self.assertEqual(fresh.window_seconds, 60)
         self.assertEqual(ctx["_shown"], {"w-mid", "w-recent"})
+
+
+class PoolBuildForEveryResearchStep(unittest.TestCase):
+    """Acceptance guards for C6 and C2 (protect-tests):
+
+    test_step_context_builds_the_pool_for_every_research_step fails for the
+    wrong change of confining the pool build to the dedupe branch; the
+    change must give every RESEARCH_STEPS name _pool, _shown,
+    window_seconds and a working tracker search.
+    test_search_row_projects_the_full_pool_metadata fails for a search row
+    that drops path, labels, status, closed_at, type or links, or loses the
+    description cut at 800; filtered and ranked matches must carry the same
+    nine keys.
+    """
+
+    def test_step_context_builds_the_pool_for_every_research_step(self):
+        # C6: step_context pins the pool build to no single step: every name in
+        # RESEARCH_STEPS gets _pool, _shown and window_seconds, and
+        # tracker_for(ctx) is not None so search_issues is offered. The visible
+        # prompt keys still never carry the pool. Wrong change guarded: the
+        # pool build stays scoped to dedupe only, leaving every other research
+        # step with no _pool/_shown and tracker_for(ctx) None.
+        from sofa.planning import step_context
+
+        pool_input = [
+            {"id": "peer-1", "title": "Flush WAL durability", "description": "LogManager::Flush fsync WAL",
+             "labels": [], "status": "open", "closed_at": None, "type": "defect", "links": [],
+             "path": "src/sofa/runner.py",
+             "metadata": {"sofa": {"source": {"path": "src/sofa/runner.py"}}}},
+            {"id": "peer-2", "title": "Persist LSN", "description": "WAL header keeps the LSN",
+             "labels": [], "status": "open", "closed_at": None, "type": "defect", "links": [],
+             "path": "src/sofa/runner.py",
+             "metadata": {"sofa": {"source": {"path": "src/sofa/runner.py"}}}},
+        ]
+        store = FakeStore(pool_input)
+        item = {"id": "new", "title": "Flush() should block until durable",
+                "description": "LogManager::Flush returns before the WAL is fsynced."}
+        pin = {"step": "classify", "policy": {"recent_seconds": 86400},
+               "source_path": "src/sofa/runner.py"}
+        ctx = step_context(store, item, pin, None)
+        self.assertEqual([r["id"] for r in ctx["_pool"]], ["peer-1", "peer-2"])
+        self.assertEqual(ctx["_shown"], set())
+        self.assertEqual(ctx["window_seconds"], 86400)
+        self.assertIsNotNone(tracker_for(ctx))
+        self.assertEqual([r["id"] for r in tracker_for(ctx)("Flush WAL")], ["peer-1", "peer-2"])
+        self.assertFalse(any(key.startswith("_") for key in ctx))
+
+    def test_search_row_projects_the_full_pool_metadata(self):
+        # C2: both search branches return the same row shape. Wrong change
+        # guarded: a row drops path, labels, status, closed_at, type or links
+        # (or loses the description[:800] cut).
+        pool = [row("full-1", "Flush WAL durability", "durable " * 900,
+                    labels=["sofa:q-internal-defects"], status="closed",
+                    closed_at="2099-01-01T00:00:00Z")]
+        pool[0]["type"] = "defect"
+        pool[0]["links"] = [{"type": "blocks", "target_id": "other-1"}]
+        ranked = tracker_for(context(pool))("durability")
+        self.assertEqual([r["id"] for r in ranked], ["full-1"])
+        filtered = tracker_for(context(pool))("durability", path="src/sofa/runner.py")
+        for found in (ranked, filtered):
+            self.assertEqual(set(found[0]),
+                             {"id", "title", "description", "path", "labels", "status",
+                              "closed_at", "type", "links"})
+            self.assertEqual(found[0]["type"], "defect")
+            self.assertEqual(found[0]["links"], [{"type": "blocks", "target_id": "other-1"}])
+            self.assertEqual(found[0]["path"], "src/sofa/runner.py")
+            self.assertEqual(found[0]["labels"], ["sofa:q-internal-defects"])
+            self.assertEqual((found[0]["status"], found[0]["closed_at"]),
+                             ("closed", "2099-01-01T00:00:00Z"))
+            self.assertLessEqual(len(found[0]["description"]), 800)
+        ranked_window = tracker_for(context(pool))("durability")
+        self.assertEqual((ranked_window.total, ranked_window.truncated), (1, False))
+        self.assertGreaterEqual(ranked_window.window_seconds, 0)
+
+
+class FakeStore:
+    """Just the list() rows() needs for the pool projection."""
+
+    def __init__(self, records):
+        self.records = records
+
+    def list(self, **kwargs):
+        return self.records

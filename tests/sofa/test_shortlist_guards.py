@@ -64,3 +64,15 @@ class TrackerSearchGuards(unittest.TestCase):
                          {"id", "title", "description", "path", "labels", "status", "closed_at",
                           "type", "links"})
         self.assertEqual(context["_shown"], {r["id"] for r in found})
+
+    def test_tracker_search_never_exceeds_the_pinned_limit(self):
+        # Boundary half of C8: the ranked search returns at most limit=8 rows
+        # even against a larger pool, so a caller cannot be handed the whole
+        # tracker. Wrong change guarded: dropping the shortlist limit (or the
+        # cap) at the call site lets rows-08..rows-11 through.
+        pool = [row(f"rows-{i:02d}", "Flush WAL durability", "durable " * 900) for i in range(12)]
+        context = {"_pool": pool, "_shown": set()}
+        found = tracker_for(context)("durable")
+        self.assertEqual(len(found), 8)
+        self.assertTrue(all(len(r["description"]) <= 800 for r in found))
+        self.assertEqual(context["_shown"], {r["id"] for r in found})
