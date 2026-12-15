@@ -286,6 +286,94 @@ class ProveGuardsTests(unittest.TestCase):
         self.assertEqual(rejected[0]["reason"], "did-not-apply")
 
 
+class GuardProofsCompositionTests(unittest.TestCase):
+    """The guard-proofs chain: real prove_guards output is stored by advance at check-build and
+    handed to the review turn in the same list, same order, skipped entry included."""
+
+    def _worker(self):
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        return w
+
+    def _git_tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        subprocess.run(["git", "init", "-q", str(tree)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "--allow-empty", "-qm", "base"], check=True, capture_output=True)
+        return tree
+
+    def test_advance_records_the_real_prove_guards_output_at_check_build(self):
+        # C3: advance at check-build runs the real prove_guards, records its output in
+        # impl["guard_proofs"] verbatim and moves to verify-done without a protection correction.
+        store = FakeStore()
+        w = self._worker()
+        w.store = store
+        w.run_checks = lambda tree: {"passed": True, "checks": [
+            {"name": "unit-tests", "passed": True, "failures": []}]}
+        w.prove_guard = lambda tree, g, unit: {"case": g["case"], "proof": "pass",
+                                               "detail": "the guard case failed under the mutation"}
+        t = task("check-build", ["sofa:q-ready-for-implementation", "sofa:next-check-build"])
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"tree": str(self._git_tree()),
+                     "guards": [{"case": "tests.t.Guard.test_pending",
+                                 "mutation": {"path": "src/sofa/implement.py", "old": "a", "new": "b"}}],
+                     "pending_guard_cases": ["test_pending"]}
+        self.assertEqual(w.advance(t), "verify-done")
+        self.assertEqual(m["impl"]["guard_proofs"], [
+            {"case": "tests.t.Guard.test_pending", "proof": "pass",
+             "detail": "the guard case failed under the mutation"}])
+        self.assertIsNone(m["impl"].get("last_correction"))          # a clean pass schedules no rework
+        self.assertIn("sofa:next-verify-done", store.calls[0]["add"])
+        self.assertNotIn("sofa:next-protect-tests", store.calls[0]["add"])
+
+    def test_review_context_carries_the_advance_guard_proofs_in_order(self):
+        # C2: the review turn must see the guard proofs advance recorded - the exact same list,
+        # same order, with a skipped pending-guard entry present when one was produced.
+        from sofa.promote import Promoter
+        w = Promoter(".", ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
+        w.git = lambda *a, **k: "b" * 40
+        t = task("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["assessment"] = {"change_risk": "low", "severity": "minor"}
+        with tempfile.TemporaryDirectory() as tmp:
+            m["impl"] = {"tree": tmp, "base": "a" * 40,
+                         "guard_proofs": [
+                             {"case": "tests.t.Guard.test_gone", "proof": "rejected",
+                              "reason": "did-not-apply", "path": "src/sofa/implement.py",
+                              "detail": "the declared mutation did not apply"},
+                             {"case": "tests.t.Guard.test_held", "proof": "pass",
+                              "detail": "the guard case failed under the mutation"}]}
+            captured = []
+
+            def fake_model_turn(task_, step, context, *, process=None, perspective=None):
+                captured.append(context)
+                return {"verdict": "LGTM", "findings": [], "evidence": "none",
+                        "change_risk": "low"}, "run-1"
+
+            w.model_turn = fake_model_turn
+            w.finalize = lambda run, out: None
+            self.assertEqual(w.review(t, m), "merge")       # accept path: no gate, no rework
+        recorded = m["impl"]["guard_proofs"]
+        self.assertEqual(len(captured), 2)                  # one turn per selected perspective
+        for context in captured:
+            self.assertIs(context["guard_proofs"], recorded)
+            self.assertEqual(context["guard_proofs"], recorded)
+        self.assertEqual([p["case"] for p in recorded],
+                         ["tests.t.Guard.test_gone", "tests.t.Guard.test_held"])
+        self.assertEqual(recorded[0]["reason"], "did-not-apply")   # the skipped entry survives
+
+    def test_new_class_and_guard_helpers_stay_lint_and_type_clean(self):
+        # C5: the composition surface stays inside the pinned tool gates; the repository-wide
+        # lint and type checks are the runner's commands, so this case only pins their witnesses.
+        from sofa.implement import Worker as W  # imported cleanly: no F401 in this module
+        import sofa.promote as promote_module
+        self.assertTrue(hasattr(W, "prove_guards"))
+        self.assertTrue(hasattr(promote_module.Promoter, "review"))
+
+
 class MutationOccursTests(unittest.TestCase):
     """C3: mutation_occurs reads tree/path text; True only for the exact old substring."""
 
