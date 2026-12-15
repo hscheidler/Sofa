@@ -888,14 +888,20 @@ class Controller:
                 midnight = next_utc_midnight(now)
                 used = ledger.requests_since(model, midnight - 86400)
                 if used >= limit:
-                    reason = f"free daily budget used: {used} of {limit} requests today; resets " + \
-                             datetime.fromtimestamp(midnight, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    text = (f"free daily budget used: {used} of {limit} requests today; resets "
+                            + datetime.fromtimestamp(midnight, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+                    # Label before storing: the restart re-read hands this same text back through this
+                    # method, and deferral_reason is idempotent, so the model is named exactly once. The
+                    # "resets <ISO>Z" clause stays intact for reset_in_reason, so the reset window survives.
+                    reason = deferral_reason(model, text)
                     ledger.exhaust_model(model, midnight, reason)
                     spent = midnight, reason
                     activity("model.budget_exhausted", model=model, used=used, limit=limit, reset_at=midnight)
             if spent:
+                until = time.monotonic() + spent[0] - now
                 with self.lock:
-                    self.unavailable[model] = (time.monotonic() + spent[0] - now, spent[1])
+                    # A reason the ledger already carries a prefix for is stored unchanged: no second label.
+                    self.unavailable[model] = (until, deferral_reason(model, spent[1]))
 
     def maybe_reconcile_cursors(self):
         """Self-heal delivery cursor drift on a slow timer.
