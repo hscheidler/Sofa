@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-26e47f40066fdf2a622da04eca1807b1",
-  "rev": 36,
+  "rev": 37,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,9 +11,10 @@
     "sofa:deferred:implement.related-tasks:1",
     "sofa:retry:implement.protect-tests:1",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T13:51:28Z",
+  "updated": "2026-12-15T20:14:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -120,7 +121,7 @@
         "src/diwan/__init__.py:312",
         "src/sofa/decisions.py:51"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "630ce1042d694f5caa6ad12e2425daa6",
       "approval_required": false,
       "impl": {
@@ -989,9 +990,25 @@
             "fix": "In tests/sofa/test_dashboard_control_contract_guard.py add (CONTROLLER_MODULE, \"def launch(\") to the DELEGATE_SYMBOLS tuple. This one line both completes the promised pin and settles the unverified existence claim: the next suite run goes red if src/sofa/controller.py defines no launch, in which case correct the doc's restart row and no-execution section to the real symbol instead. Keep the needle ':617' as is. Both guard files in this change stay otherwise untouched.",
             "signature": "4b364165bf42ec48b3194c2065f23ef534418a6290852e76ce93ee0a9b1e3246"
           }
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "protected_test_exception",
+          "reason": "Correction limit 2 reached: the guard test(s) tests/sofa/test_dashboard_control_contract_guard.py are protected and outside this task's permitted files (docs/design/dashboard-design.md, docs/design/requirements.md, src/diwan/__init__.py, src/sofa/controller.py, src/sofa/dashboard.py, src/sofa/decisions.py, tests/sofa/test_dashboard_design_guard.py, tests/sofa/test_dashboard_design_needles_guard.py); protect-tests must extend them",
+          "resume": "protect-tests",
+          "paths": [
+            "tests/sofa/test_dashboard_control_contract_guard.py"
+          ],
+          "round": 1
         }
       },
-      "park_reason": "Correction limit 2 reached: the guard test(s) tests/sofa/test_dashboard_control_contract_guard.py are protected and outside this task's permitted files (docs/design/dashboard-design.md, docs/design/requirements.md, src/diwan/__init__.py, src/sofa/controller.py, src/sofa/dashboard.py, src/sofa/decisions.py, tests/sofa/test_dashboard_design_guard.py, tests/sofa/test_dashboard_design_needles_guard.py); protect-tests must extend them"
+      "park_reason": "Correction limit 2 reached: the guard test(s) tests/sofa/test_dashboard_control_contract_guard.py are protected and outside this task's permitted files (docs/design/dashboard-design.md, docs/design/requirements.md, src/diwan/__init__.py, src/sofa/controller.py, src/sofa/dashboard.py, src/sofa/decisions.py, tests/sofa/test_dashboard_design_guard.py, tests/sofa/test_dashboard_design_needles_guard.py); protect-tests must extend them",
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_dashboard_design_guard tests.sofa.test_dashboard_design_needles_guard -> 2 tests OK: rewritten doc still carries every pinned literal (report.py, controller.py, diwan/__init__.py, /api/snapshot, /transcript, 127.0.0.1, 'no writes', 'no secrets', root route row, 'transcript confinement', 'no execution'); observed OK before change\ngrep -Ei 'never a control surface|observation surface' docs/design/dashboard-design.md; expect exit 1 (no match), and grep -c '/api/control' returns >=1 -> the contradicting 'never a control' claim is gone; a control route is documented\ndoc threat-limit section states handler-scope 'no writes'/'no execution' and delegates \u00a73c actions to existing controller/ledger/decision entry points -> the two pinned limits survive and the \u00a73c control contract does not contradict them; the reading is explicit, not inferred\ngrep -n 'no implementation yet' docs/design/dashboard-design.md; expect exit 1, and grep -n 'dashboard.py' finds the existing module -> the stale 'no implementation yet' status is corrected; doc acknowledges src/sofa/dashboard.py:87 build/render ships\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> lint exit-zero, types exit-zero, full unfiltered suite passes with no new diagnostic (project_checks.sofa)",

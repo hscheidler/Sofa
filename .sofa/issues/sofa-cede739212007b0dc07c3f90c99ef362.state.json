@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-cede739212007b0dc07c3f90c99ef362",
-  "rev": 57,
+  "rev": 58,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-cede739212007b0dc07c3f90c99ef362",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T11:11:45Z",
+  "updated": "2026-12-15T20:13:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -142,7 +143,7 @@
         "src/sofa/profile.py (new helper signal_outcomes)",
         "tests/sofa/test_profile.py (ProfileTests)"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "a3e696945cae466cbc98eba795eb9a97",
       "approval_required": false,
       "impl": {
@@ -1658,9 +1659,23 @@
             }
           ],
           "passed": false
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 3: review rejected: minor tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order(): Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather | minor src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard: Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this  | trivial tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4): Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change.",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
         }
       },
-      "park_reason": "Correction limit 3: review rejected: minor tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order(): Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather | minor src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard: Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this  | trivial tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4): Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change."
+      "park_reason": "Correction limit 3: review rejected: minor tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order(): Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather | minor src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard: Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this  | trivial tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4): Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change.",
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "`git diff --name-only <base>...HEAD` \u2014 changed-path set -> subset of {src/sofa/profile.py, tests/sofa/test_profile.py}; no config/process/*.yaml, no src/sofa/promote.py\n`PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_both_project_profiles_validate_and_bind_skills` -> pass before and after; both mvp and sofa load unchanged\ndeepcopy load_profile(\"mvp\"); set validate-and-merge routes merge = {conflict: rework}; call validate_profile with loaded vocabulary -> red before (accepted today \u2014 no signals check at profile.py:233-252); green after: ValueError matching `invalid merge.conflict route` naming the missing signal\ndict-signal step: route verify-done outcome `sensors-intact` (declared in integrity values) \u2192 accepted; route `unknown-signal` \u2192 rejected -> accepted / ValueError; helper unions dict values\nsignal-less step route (mvp classify: {clarification-needed: human-gate}) still validates -> no new ValueError; steps without `signals` stay exempt\nmutate validate-and-merge routes merge.fail \u2192 human-gate; call validate_profile -> ValueError `invalid merge.fail route: expected rework` \u2014 existing pin precedence and message unchanged\n`python -m ruff check .` ; `python -m mypy src/sofa src/ottoman src/diwan` ; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> all exit zero, full unfiltered suite passed, no new ruff/mypy diagnostic on same candidate revision\ngrep `park_reason = \"merge conflict with main` in src/sofa/promote.py; confirm promoter parking unchanged -> match at promote.py:370-371; mvp and sofa conflict disposition documented as promoter-side",

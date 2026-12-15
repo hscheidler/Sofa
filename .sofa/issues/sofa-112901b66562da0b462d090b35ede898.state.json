@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-112901b66562da0b462d090b35ede898",
-  "rev": 62,
+  "rev": 63,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-112901b66562da0b462d090b35ede898",
     "sofa:deferred:implement.verify-done:3",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T11:16:26Z",
+  "updated": "2026-12-15T20:13:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -125,7 +126,7 @@
         "tests/sofa/test_research.py",
         "tests/sofa/test_research_refusal.py"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "1f7f1030fe04445daadd0dd09e91cbca",
       "approval_required": false,
       "impl": {
@@ -1022,9 +1023,23 @@
           "rejected_head": "7d815bac741f5cc1c7791adde3eada43c4dc07f3"
         },
         "corrections": 3,
-        "last_correction": "unresolvable merge conflict: resolver could not reconcile the hunks"
+        "last_correction": "unresolvable merge conflict: resolver could not reconcile the hunks",
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 2: unresolvable merge conflict: resolver could not reconcile the hunks",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
+        }
       },
-      "park_reason": "Correction limit 2: unresolvable merge conflict: resolver could not reconcile the hunks"
+      "park_reason": "Correction limit 2: unresolvable merge conflict: resolver could not reconcile the hunks",
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "`cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_research_search_filters` \u2014 existing search-filter guards for the same `search()` surface -> 3 tests OK before and after the change; the refactor must not alter path/label/envelope behaviour\n`cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_research` \u2014 sibling validator guards -> 13 tests OK unchanged\nScript calling `search(lambda q,**k: [], {\"name\":\"search_issues\",\"arguments\":json.dumps(args)})` with each bad-args case (then_answer non-bool, blank path, blank label) and one valid case -> each bad case raises `Refused` with message exactly `invalid search_issues arguments`; valid case returns the envelope dict, no raise. Recorded before change: args/path/labels -> `invalid search_issues arguments`, ok -> NO-REFUSAL\n`python -c 'ast'` count of `ast.Constant` equal to `\"invalid search_issues arguments\"` in src/sofa/research.py -> drops from 3 to 0 (all clauses reference the single `_SEARCH_ARGS` constant); measured before change: 3\n`cd /source && python -m unittest discover -s tests -t . -p 'test_*.py'` \u2014 full unfiltered suite with PYTHONPATH=src -> all green, no new failure or error vs base\n`python -m ruff check src/sofa/research.py` and `python -m mypy src/sofa/research.py` -> no new diagnostic. NOT run successfully here: ruff failed writing `/source/.ruff_cache` (read-only checkout), mypy crashed `--show-traceback` report \u2014 record as unverified in this sandbox, must run in a writable workspace",

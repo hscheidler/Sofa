@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-ecb934ee744538b4f42898fe43e6902b",
-  "rev": 44,
+  "rev": 45,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -10,9 +10,10 @@
     "sofa:task-sofa-ecb934ee744538b4f42898fe43e6902b",
     "sofa:retry:implement.protect-tests:2",
     "sofa:deferred:implement.verify-done:1",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T09:12:33Z",
+  "updated": "2026-12-15T20:08:38Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -110,7 +111,7 @@
         "tests/sofa/test_diff_render.py",
         "src/sofa/candidate_checks.py:23"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "1b606565653944a6b5534313ecca4f5e",
       "approval_required": true,
       "decision": {
@@ -1719,9 +1720,25 @@
             "fix": "Reset section state at file boundaries: on a line starting 'diff --git ' set inside=False (and emit verbatim); then treat '--- '/'+++ ' as verbatim headers only when inside is False, so a hunk body line beginning with the header prefixes is classified by its kind char ('-' \u2192 '      |-\u2026', '+' \u2192 '%6d|+\u2026'). Extend tests/sofa/test_diff_render.py C1 or C6 with a deleted line '-- foo' and an added line '++ foo' to pin the fix.",
             "signature": "bdba7214f33797d574c5cd45f11bcb822a9b829a81494469bf52bb737053a419"
           }
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "protected_test_exception",
+          "reason": "Correction limit 4 reached: the guard test(s) tests/sofa/test_diff_git_guard.py are protected and outside this task's permitted files (src/sofa/candidate_checks.py, src/sofa/diff.py, tests/sofa/test_diff_render.py); protect-tests must extend them",
+          "resume": "protect-tests",
+          "paths": [
+            "tests/sofa/test_diff_git_guard.py"
+          ],
+          "round": 1
         }
       },
-      "park_reason": "Correction limit 4 reached: the guard test(s) tests/sofa/test_diff_git_guard.py are protected and outside this task's permitted files (src/sofa/candidate_checks.py, src/sofa/diff.py, tests/sofa/test_diff_render.py); protect-tests must extend them"
+      "park_reason": "Correction limit 4 reached: the guard test(s) tests/sofa/test_diff_git_guard.py are protected and outside this task's permitted files (src/sofa/candidate_checks.py, src/sofa/diff.py, tests/sofa/test_diff_render.py); protect-tests must extend them",
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "`number_diff` on a fixed unified-diff string equals a byte-exact numbered fixture (added line, unchanged line, deletion) -> Exact expected bytes: `\"%6d|+text\"`, `\"%6d| text\"`, deleted line `\"      |-text\"` with blank gutter; fixture test `tests/sofa/test_diff_render.py` green\nFixture repo (two commits): change at head line 50 of 100-line file, `context=12` -> Head lines 38..62 present with numbers; 37 and 63 absent; exactly 12 unchanged lines each side\nNumbered output for an added line at a known head index -> That line carries exactly that head number; citation is a lookup, not arithmetic\nOversized render (`limit` small) and binary-only / empty diff -> `diff-elided`/`diff-truncated` markers present, no cut line mid-text; empty diff returns empty string; binary header verbatim\n`render_diff` over text containing `\\r`, ESC, NUL, other C0/C1; `--no-color` honoured -> No ESC or control byte in output; tab preserved",
