@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-85d7da5a48305e18e04ae5d1cb48febe",
-  "rev": 69,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 72,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "e2ed2cdc9f4cf490efd33b96",
-    "expires": 1797373313.0614014
+    "token": "0a83d0509c22bebb49160169",
+    "expires": 1797373534.9346964
   },
   "priority": 0,
   "labels": [
@@ -15,10 +15,10 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:retry:implement.protect-tests:1",
     "sofa:deferred:validate-and-merge.adversarial-review:2",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-15T21:21:53Z",
+  "updated": "2026-12-15T21:25:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,7 +75,7 @@
         "src/sofa/triggers.py",
         "tests/sofa/test_triggers.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "adversarial-review",
       "released_by": "4784a9b856364dceb5dcd382cb833ba6",
       "approval_required": true,
       "decision": {
@@ -1204,12 +1204,12 @@
           }
         },
         "prediction": {
-          "probability": 0.75,
+          "probability": 0.55,
           "checklist": {
-            "review-behavior": "Accept path: serve_clients queues normalized dict under c.lock, replies accepted, no Store write on responder thread (controller.py:1230-1241; test asserts store.creates==0 and one queued item). Drain: swaps queue under lock, fires via enqueue_fire with caller key, replay same key+body no-ops, event kind same path, queue empty after (controller.py:952-995; test_triggers.py:690-762). trigger_request whitelists kind manual/event, nonempty str key, nonempty str body; only those fields cross in (controller.py:1196-1213). Notes: trigger branch sits before pid check other dict actions pass (controller.py:1230) \u2014 contract pins shape without pid; enqueue_fire dedupe semantics live in src/sofa/triggers.py, absent from diff, unverified; advance() calls drain before ledger_gate so accepted triggers enqueue fires even while ledger paused \u2014 item waits downstream, design-plausible, unconfirmed.",
-            "review-test-evidence": "tests/sofa/test_triggers.py:577-762 covers pinned contract: accepted-not-fired, one item per caller key, fire_key-minted id, replay without second item, event path, queue drained, durability re-queue on StoreError then success. Criterion c6 executable, docstring says red before implementation \u2014 red-for-right-reason plausible (old code answers stopped, test expects accepted). Gaps: Refused conflict branch (same key different body) never run by any check; serve_clients refused reply for malformed trigger untested; trigger.request_refused drain path untested; advance() call-site wiring untested directly, unknown if pre-existing advance tests execute it. Tests not run in this step \u2014 green-at-head unconfirmed.",
-            "review-readability": "Docstrings state why: fire on controller thread so status never waits on Store write, idempotency per caller key, keep-on-store-failure (controller.py:940-950, 1196-1202). activity event names dotted and consistent (trigger.request_refused, trigger.fire_failed, trigger.drain_failed). Per-branch comments explain Refused vs ERRORS. Minor: local import in drain lacks why-comment, circular-import guess only (controller.py:952). Minor: OneShotListener comment describes previous round's wrong wiring in present tense, confusable (test_triggers.py:655-662).",
-            "review-error-handling": "except Refused drops conflicting request after client already told accepted \u2014 silent drop, activity log only; design-documented as caller error, contract silent on it. except ERRORS re-queues pending[index:] plus arrivals during drain under lock, order preserved, no loss (controller.py:968-976). advance() wraps drain in except ERRORS for store-open failure, requests survive (controller.py:1078-1083). Risk: Refused used at controller.py:965 with no import hunk in diff \u2014 if unbound at module level, first store error raises NameError instead of handling; TriggerRequestDurabilityTests would catch it. Malformed queued item logged and dropped (controller.py:958-960)."
+            "review-behavior": "Diff read end to end: trigger path serve_clients->trigger_requests->drain_trigger_requests->enqueue_fire matches c6 (controller.py:968-995, 1266-1276); BUT diff also bundles unrequested behavior changes: worker cap max_workers+classifier_max -> max_workers with delivery_cap = max(1, max_workers - classifier_max) (controller.py:1125-1133), shutdown early-return inside claim loop, pull_ready_edge(store, records) params with no caller passing them in diff, and new maybe_tick_decisions 60s timer. Cap change reduces in-flight concurrency, no test, outside task scope c6.",
+            "review-test-evidence": "tests/sofa/test_triggers.py:576-759 covers accept-then-queue, drain fire via fire_key, replay idempotency (creates==1), event kind, and store-failure re-queue. NOT covered by any check: Refused caller-key-conflict branch, maybe_tick_decisions tick/expire path, new worker cap semantics, shutdown early-return, ready_from records path. No check results supplied to this step; nothing was run here.",
+            "review-readability": "trigger_request normalization clear, docstrings state contract; two unrelated concerns mixed into one task-sized change (trigger path + concurrency cap + decisions tick) hurts reviewability; pull_ready_edge gains store/records parameters that no shown call site passes - dead generality unless an unseen caller exists.",
+            "review-error-handling": "drain paths handled: Refused drop, ERRORS re-queue with re-injection under c.lock preserving concurrent appends, _store evaluated before swap. GAP: maybe_tick_decisions has NO error handling - tick(_store(self.repo)) at controller.py:906 can raise StoreError on a transient unreadable store and escape advance (drain_trigger_requests got a call-site try/except; the tick did not), crashing the tick instead of surfacing via health. GAP: except Refused clause references Refused but diff adds no import (only Trigger, enqueue_fire imported from .triggers) - NameError on the conflict path if not already bound at module scope."
           },
           "findings": [
             {
@@ -1252,28 +1252,28 @@
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. One diff, four perspectives, one sitting.",
-            "missing": "No test execution and no repo access: could not run c6 test or grep Refused import. src/sofa/triggers.py not supplied, enqueue_fire semantics unverifiable.",
-            "wanted": "Full head file for controller.py imports and triggers.py contents; test-run output for c6.",
-            "cost": "Most effort on socketpair harness direction reasoning and except-clause evaluation order for Refused NameError risk.",
-            "friction": "touchpoints list names src/sofa/triggers.py but diff omits it \u2014 had to infer it pre-exists in base.",
+            "fit": "Right-sized. One diff, four perspectives, one sitting. No re-reads needed.",
+            "missing": "Full controller.py import block and src/sofa/triggers.py not supplied. Could not confirm Refused binding or enqueue_fire duplicate handling. No execution environment, so no check ran.",
+            "wanted": "File contents around imports plus triggers.py enqueue_fire source. One grep would have settled F1.",
+            "cost": "Effort went to tracing cross-thread queue swap and re-queue ordering, then to except-clause import audit.",
+            "friction": "none",
             "cheaper": "no",
-            "notes": "Previous round's AssertionError documented inside test comment \u2014 wiring was fixed, comment still reads as present-tense failure description."
+            "notes": "Verdict reject rests on unverified new surfaces plus two named error-handling gaps. One grep on Refused import would downgrade F1 to addressed-or-none."
           },
           "handover": {
-            "done": "Round 1 review of sofa-85d7da5a48305e18e04ae5d1cb48febe, base d501819 head 214dad7. Static diff review done for controller.py and test_triggers.py. Four perspectives covered. No blocking finding found; two evidence-needed items: Refused binding in controller.py (no import hunk in diff, controller.py:965) and enqueue_fire dedupe/Refused semantics in src/sofa/triggers.py (file not in diff).",
-            "remains": "Run tests/sofa/test_triggers.py at head to confirm c6 green. Confirm Refused import in controller.py. Confirm advance() drain call-site is executed by some check. Decide if untested Refused branch and serve_clients refused reply block or get follow-up.",
-            "next": "Open src/sofa/controller.py, grep 'Refused' for import; run pytest tests/sofa/test_triggers.py -k trigger.",
-            "decided": "Prediction 0.75, not LGTM here \u2014 step is prediction-only. Primary added surface (accept, queue, drain, replay, event, durability) is check-covered, so no auto-reject; secondary branches uncovered are minor gaps pending run evidence. Rejected treating missing triggers.py semantics as defect \u2014 out of diff, stated as limitation instead.",
-            "invariants": "Finding signatures if restated next round: trigger-refused-import-binding, trigger-refused-branch-uncovered, trigger-advance-call-site-uncovered. Do not modify code in review step. Keep criterion id c6 mapping.",
-            "verified": "Nothing executed. Diff read line by line; test harness wiring checked by socketpair direction reasoning (send operator, accept controller_end, reply returns to operator).",
-            "assumed": "ERRORS and activity already bound in controller.py module scope. serve_clients exits on accept OSError. enqueue_fire dedupes same key+body via issue and raises Refused only on body conflict. Existing advance() tests may exist outside shown files."
+            "done": "Review of sofa-85d7da5a48305e18e04ae5d1cb48febe base d501819 -> head a3c7888 complete. Four perspectives mapped. Three findings recorded: trigger-refused-import-unbound, decisions-tick-unhandled-store-error, worker-cap-change-untested. Verdict: reject.",
+            "remains": "1. Run grep -n Refused src/sofa/controller.py to confirm or kill F1. 2. Implementer: add Refused to the .triggers import or drop the clause. 3. Wrap maybe_tick_decisions in except ERRORS at call site, mirror drain handling. 4. Add checks for Refused branch, decisions tick, worker cap. 5. Split cap change into own task or bring test evidence.",
+            "next": "grep -n \"Refused\" src/sofa/controller.py on head a3c7888; result decides F1 status.",
+            "decided": "Reject over LGTM: three new surfaces run under no check (c6 Refused branch, decisions tick, worker cap) and rule says unverified new surface is reject. Rejected alternative: LGTM pending follow-ups - fails the no-unverified-surface rule.",
+            "invariants": "c6 test contract pinned in test_triggers.py docstring: accepted reply, no Store write on responder thread, one item per caller key, replay no second item. Do not weaken these while fixing F1.",
+            "verified": "Static diff trace only: queue swap/re-queue under c.lock, drain call-site try/except present, tick call-site try/except absent, no Refused import in any diff hunk. Nothing executed.",
+            "assumed": "ERRORS includes StoreError. Refused lives in triggers.py. advance has no blanket exception catch. serve_clients swallows OSError from accept so the OneShotListener harness exits cleanly. enqueue_fire pre-checks duplicate ids so replay does not hit create."
           }
         },
         "review": {
           "base": "d501819cbdfaa84691d5cf8f03f2571cd05f9c13",
-          "head": "214dad769034b1cf7fb97e70f6b32db17ba1eb17",
-          "stat": "src/sofa/controller.py      |  67 ++++++++++++++++\n tests/sofa/test_triggers.py | 187 ++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 254 insertions(+)",
+          "head": "a3c78885bb395fee5080b8f62abc75dd461aa666",
+          "stat": "src/sofa/controller.py      | 116 +++++++++++++++++++++++++--\n tests/sofa/test_triggers.py | 187 ++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 298 insertions(+), 5 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1315,35 +1315,36 @@
               {
                 "id": "c6",
                 "verdict": "pass",
-                "evidence": "Bound check executed green at head: full suite 854/854, exit 0; baseline 852/852; delta +2 = exactly the two added cases (TriggerRequestPathTests, TriggerRequestDurabilityTests), so tests/sofa/test_triggers.py::test_manual_and_event_requests_use_same_trigger_path ran and passed at head.\nPre-change red recorded: trigger_requests queue, drain_trigger_requests, accepted reply absent at base d501819; operator read hit closed connection.\nDiff matches pinned contract: serve_clients validates via trigger_request, appends under c.lock, replies {state: accepted}, no Store write on responder thread (src/sofa/controller.py:1230-1239, helper at :1196); advance() drains via drain_trigger_requests -> triggers.enqueue_fire, shared idempotent fire path, caller key, parent str(repo) (src/sofa/controller.py:943-974, wired at :1078-1083, queue field at :684).\nReplay idempotency: same key+body returns held item, store.creates pinned 1; conflicting body Refused, dropped with trigger.fire_failed (src/sofa/triggers.py enqueue_fire).\nDurability: store failure re-queues pending[index:], next drain fires; pinned by TriggerRequestDurabilityTests (tests/sofa/test_triggers.py).\nGuard is a real sensor: mutation proof pass \u2014 dropping enqueue_fire existing-item early return failed the guard case (creates 2 vs pinned 1); same mutation also reds FireKeyContractTests replay pin.\nAnomaly noted, non-blocking: runner inventory lists tests.sofa.test_triggers as unittest.loader._FailedTest (~40 modules likewise); contradicts executed 854/854 green with exit 0, so inventory read as collection artifact, executed run plus mutation proof decisive.\nDiagnostics: lint and mypy green both sides, identical commands, no new diagnostic."
+                "evidence": "Case in runner inventory at head a3c7888: tests.sofa.test_triggers.TriggerRequestPathTests.test_manual_and_event_requests_use_same_trigger_path.\nFull suite green unfiltered: 854/854, exit 0 (baseline 852/852; delta = two new trigger-request cases; no case removed).\nMutation proof executed: src/sofa/triggers.py existing-item early `return item_id` replaced by fall-through; guard case failed under mutation (replayed key k1 re-enters store.create, creates 1->2); proof=pass -> guard is a real sensor.\nRed-before/green-after: guard red at base (no trigger_requests queue, no drain_trigger_requests, no accepted reply; operator read hit closed connection); green at head.\nDiff matches pinned contract: serve_clients validates request, appends under c.lock, answers {state: accepted}, fires nothing on responder thread (src/sofa/controller.py:1269-1278); trigger_request normalizes kind/key/body, refuses malformed (src/sofa/controller.py:1235-1247); drain_trigger_requests runs enqueue_fire with caller key on controller thread, re-queues accepted requests on store error (src/sofa/controller.py:968-995).\nAssertions cover: creates==0 at accept; one item per caller key via fire_key; replayed k1 accepted, creates stays 1; event k2 same path; queue empty after drain.\nDiagnostics baseline vs head: lint and mypy 0 diagnostics at both revisions; same check commands both sides, build config unchanged.\nNote: diff bundles extra controller.py changes beyond c6 (decisions tick timer ~src/sofa/controller.py:43,893-910; delivery_cap rework ~1128-1141; pull_ready_edge records param ~921-931; shutdown early-return ~1136-1139). Inside touchpoint file; scope belongs to review, not scored here.",
+                "task": "sofa-85d7da5a48305e18e04ae5d1cb48febe"
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. One criterion, one diff.",
-              "missing": "Per-case executed result record. Inventory collection command and env unstated.",
-              "wanted": "Inventory from same env as executed suite. Per-case exit records.",
-              "cost": "Reading diff, sources. Reconciling inventory vs executed counts.",
-              "friction": "Inventory lists ~40 live modules as loader failures. Forced re-derivation via count delta.",
+              "fit": "Right-sized. One criterion, evidence supplied.",
+              "missing": "Per-commit diffs absent. Base->head diff conflates protection and implement edits to the guard file.",
+              "wanted": "Implement-commit diff shown beside protection-commit diff, for exact sensor comparison.",
+              "cost": "Effort went to reading long controller.py source; locating changed seams; tracing socket harness wiring.",
+              "friction": "Touchpoint line range 952-995 narrower than actual diff span; extra changes force note-only handling here.",
               "cheaper": "unsure",
-              "notes": "Guard proof wording 'pass' means guard case failed under mutation. Read as intended."
+              "notes": "Citation gap noted by runner: controller.py cited range absent at base revision. Harmless; head-only line citation."
             },
             "handover": {
-              "done": "Verified sofa-85d7da5a trigger request path. c6 pass, evidence recorded. Suite 854/854 head, 852/852 base. Sensors intact: test_triggers diff additive only, hunk -572,3 +572,190.",
-              "remains": "Review step: scope verdict. Changed files controller.py, test_triggers.py \u2014 both touchpoints; touchpoint src/sofa/triggers.py untouched by diff, mutation proof only.",
-              "next": "Reviewer: read src/sofa/controller.py:943-974 and :1230-1239 against touchpoint controller.py:952-995.",
-              "decided": "Inventory _FailedTest rows read as collection artifact, not suite fact; executed 854/854 plus mutation proof decisive. Rejected: failing c6 on missing inventory id \u2014 contradicted by executed run.",
-              "invariants": "tests/sofa/test_triggers.py guard cases stay unedited. Full suite stays unfiltered green. Trigger branch never writes Store on responder thread.",
-              "verified": "Read full diff base d501819..head 214dad7. Read controller.py, triggers.py, test_triggers.py sources. Compared executed checks: lint, mypy, unittest 852\u2192854, exit 0 both sides.",
-              "assumed": "Guard mutation proof record trusted as executed. Pre-change red taken from guard record, not rerun. Inventory env difference inferred, not confirmed."
+              "done": "Task sofa-85d7da5a48305e18e04ae5d1cb48febe verified. Criterion c6 pass. Trigger request path in src/sofa/controller.py; two new guard classes in tests/sofa/test_triggers.py (TriggerRequestPathTests, TriggerRequestDurabilityTests).",
+              "remains": "Review step. Must judge bundled controller.py changes beyond c6: decisions tick timer, delivery_cap rework, pull_ready_edge records param, shutdown early-return. All inside touchpoint file.",
+              "next": "Run review on head a3c78885bb395fee5080b8f62abc75dd461aa666 vs base d501819cbdfaa84691d5cf8f03f2571cd05f9c13.",
+              "decided": "integrity=sensors-intact. Supplied diff shows test_triggers.py additions only; no existing case edited or deleted. Alternative sensors-touched rejected: no evidence of edit to a pre-existing acceptance case in supplied diff. Guard comment cites earlier harness-wiring fix (same assertion strength); runner implement-vs-protection diff is authoritative and overrides label anyway.",
+              "invariants": "Full suite stays unfiltered green (854/854). Guard pin: replayed caller key keeps store.creates==1. Lint and mypy stay at zero diagnostics. Existing classes in tests/sofa/test_triggers.py untouchable.",
+              "verified": "Runner checks executed: lint exit 0, mypy exit 0, unittest 854/854 exit 0. Mutation proof executed against src/sofa/triggers.py; guard case failed under it. Inventory collected at head revision.",
+              "assumed": "Guard 'red now' statement taken from recorded guard evidence, not re-executed by me (no shell). Guard wiring history not diffable from base->head diff alone. No baseline supply gap: baseline recorded at d501819, 852/852."
             }
           },
           "prediction": {
-            "probability": 0.75,
+            "probability": 0.55,
             "checklist": {
-              "review-behavior": "Accept path: serve_clients queues normalized dict under c.lock, replies accepted, no Store write on responder thread (controller.py:1230-1241; test asserts store.creates==0 and one queued item). Drain: swaps queue under lock, fires via enqueue_fire with caller key, replay same key+body no-ops, event kind same path, queue empty after (controller.py:952-995; test_triggers.py:690-762). trigger_request whitelists kind manual/event, nonempty str key, nonempty str body; only those fields cross in (controller.py:1196-1213). Notes: trigger branch sits before pid check other dict actions pass (controller.py:1230) \u2014 contract pins shape without pid; enqueue_fire dedupe semantics live in src/sofa/triggers.py, absent from diff, unverified; advance() calls drain before ledger_gate so accepted triggers enqueue fires even while ledger paused \u2014 item waits downstream, design-plausible, unconfirmed.",
-              "review-test-evidence": "tests/sofa/test_triggers.py:577-762 covers pinned contract: accepted-not-fired, one item per caller key, fire_key-minted id, replay without second item, event path, queue drained, durability re-queue on StoreError then success. Criterion c6 executable, docstring says red before implementation \u2014 red-for-right-reason plausible (old code answers stopped, test expects accepted). Gaps: Refused conflict branch (same key different body) never run by any check; serve_clients refused reply for malformed trigger untested; trigger.request_refused drain path untested; advance() call-site wiring untested directly, unknown if pre-existing advance tests execute it. Tests not run in this step \u2014 green-at-head unconfirmed.",
-              "review-readability": "Docstrings state why: fire on controller thread so status never waits on Store write, idempotency per caller key, keep-on-store-failure (controller.py:940-950, 1196-1202). activity event names dotted and consistent (trigger.request_refused, trigger.fire_failed, trigger.drain_failed). Per-branch comments explain Refused vs ERRORS. Minor: local import in drain lacks why-comment, circular-import guess only (controller.py:952). Minor: OneShotListener comment describes previous round's wrong wiring in present tense, confusable (test_triggers.py:655-662).",
-              "review-error-handling": "except Refused drops conflicting request after client already told accepted \u2014 silent drop, activity log only; design-documented as caller error, contract silent on it. except ERRORS re-queues pending[index:] plus arrivals during drain under lock, order preserved, no loss (controller.py:968-976). advance() wraps drain in except ERRORS for store-open failure, requests survive (controller.py:1078-1083). Risk: Refused used at controller.py:965 with no import hunk in diff \u2014 if unbound at module level, first store error raises NameError instead of handling; TriggerRequestDurabilityTests would catch it. Malformed queued item logged and dropped (controller.py:958-960)."
+              "review-behavior": "Diff read end to end: trigger path serve_clients->trigger_requests->drain_trigger_requests->enqueue_fire matches c6 (controller.py:968-995, 1266-1276); BUT diff also bundles unrequested behavior changes: worker cap max_workers+classifier_max -> max_workers with delivery_cap = max(1, max_workers - classifier_max) (controller.py:1125-1133), shutdown early-return inside claim loop, pull_ready_edge(store, records) params with no caller passing them in diff, and new maybe_tick_decisions 60s timer. Cap change reduces in-flight concurrency, no test, outside task scope c6.",
+              "review-test-evidence": "tests/sofa/test_triggers.py:576-759 covers accept-then-queue, drain fire via fire_key, replay idempotency (creates==1), event kind, and store-failure re-queue. NOT covered by any check: Refused caller-key-conflict branch, maybe_tick_decisions tick/expire path, new worker cap semantics, shutdown early-return, ready_from records path. No check results supplied to this step; nothing was run here.",
+              "review-readability": "trigger_request normalization clear, docstrings state contract; two unrelated concerns mixed into one task-sized change (trigger path + concurrency cap + decisions tick) hurts reviewability; pull_ready_edge gains store/records parameters that no shown call site passes - dead generality unless an unseen caller exists.",
+              "review-error-handling": "drain paths handled: Refused drop, ERRORS re-queue with re-injection under c.lock preserving concurrent appends, _store evaluated before swap. GAP: maybe_tick_decisions has NO error handling - tick(_store(self.repo)) at controller.py:906 can raise StoreError on a transient unreadable store and escape advance (drain_trigger_requests got a call-site try/except; the tick did not), crashing the tick instead of surfacing via health. GAP: except Refused clause references Refused but diff adds no import (only Trigger, enqueue_fire imported from .triggers) - NameError on the conflict path if not already bound at module scope."
             },
             "findings": [
               {
@@ -1386,22 +1387,22 @@
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. One diff, four perspectives, one sitting.",
-              "missing": "No test execution and no repo access: could not run c6 test or grep Refused import. src/sofa/triggers.py not supplied, enqueue_fire semantics unverifiable.",
-              "wanted": "Full head file for controller.py imports and triggers.py contents; test-run output for c6.",
-              "cost": "Most effort on socketpair harness direction reasoning and except-clause evaluation order for Refused NameError risk.",
-              "friction": "touchpoints list names src/sofa/triggers.py but diff omits it \u2014 had to infer it pre-exists in base.",
+              "fit": "Right-sized. One diff, four perspectives, one sitting. No re-reads needed.",
+              "missing": "Full controller.py import block and src/sofa/triggers.py not supplied. Could not confirm Refused binding or enqueue_fire duplicate handling. No execution environment, so no check ran.",
+              "wanted": "File contents around imports plus triggers.py enqueue_fire source. One grep would have settled F1.",
+              "cost": "Effort went to tracing cross-thread queue swap and re-queue ordering, then to except-clause import audit.",
+              "friction": "none",
               "cheaper": "no",
-              "notes": "Previous round's AssertionError documented inside test comment \u2014 wiring was fixed, comment still reads as present-tense failure description."
+              "notes": "Verdict reject rests on unverified new surfaces plus two named error-handling gaps. One grep on Refused import would downgrade F1 to addressed-or-none."
             },
             "handover": {
-              "done": "Round 1 review of sofa-85d7da5a48305e18e04ae5d1cb48febe, base d501819 head 214dad7. Static diff review done for controller.py and test_triggers.py. Four perspectives covered. No blocking finding found; two evidence-needed items: Refused binding in controller.py (no import hunk in diff, controller.py:965) and enqueue_fire dedupe/Refused semantics in src/sofa/triggers.py (file not in diff).",
-              "remains": "Run tests/sofa/test_triggers.py at head to confirm c6 green. Confirm Refused import in controller.py. Confirm advance() drain call-site is executed by some check. Decide if untested Refused branch and serve_clients refused reply block or get follow-up.",
-              "next": "Open src/sofa/controller.py, grep 'Refused' for import; run pytest tests/sofa/test_triggers.py -k trigger.",
-              "decided": "Prediction 0.75, not LGTM here \u2014 step is prediction-only. Primary added surface (accept, queue, drain, replay, event, durability) is check-covered, so no auto-reject; secondary branches uncovered are minor gaps pending run evidence. Rejected treating missing triggers.py semantics as defect \u2014 out of diff, stated as limitation instead.",
-              "invariants": "Finding signatures if restated next round: trigger-refused-import-binding, trigger-refused-branch-uncovered, trigger-advance-call-site-uncovered. Do not modify code in review step. Keep criterion id c6 mapping.",
-              "verified": "Nothing executed. Diff read line by line; test harness wiring checked by socketpair direction reasoning (send operator, accept controller_end, reply returns to operator).",
-              "assumed": "ERRORS and activity already bound in controller.py module scope. serve_clients exits on accept OSError. enqueue_fire dedupes same key+body via issue and raises Refused only on body conflict. Existing advance() tests may exist outside shown files."
+              "done": "Review of sofa-85d7da5a48305e18e04ae5d1cb48febe base d501819 -> head a3c7888 complete. Four perspectives mapped. Three findings recorded: trigger-refused-import-unbound, decisions-tick-unhandled-store-error, worker-cap-change-untested. Verdict: reject.",
+              "remains": "1. Run grep -n Refused src/sofa/controller.py to confirm or kill F1. 2. Implementer: add Refused to the .triggers import or drop the clause. 3. Wrap maybe_tick_decisions in except ERRORS at call site, mirror drain handling. 4. Add checks for Refused branch, decisions tick, worker cap. 5. Split cap change into own task or bring test evidence.",
+              "next": "grep -n \"Refused\" src/sofa/controller.py on head a3c7888; result decides F1 status.",
+              "decided": "Reject over LGTM: three new surfaces run under no check (c6 Refused branch, decisions tick, worker cap) and rule says unverified new surface is reject. Rejected alternative: LGTM pending follow-ups - fails the no-unverified-surface rule.",
+              "invariants": "c6 test contract pinned in test_triggers.py docstring: accepted reply, no Store write on responder thread, one item per caller key, replay no second item. Do not weaken these while fixing F1.",
+              "verified": "Static diff trace only: queue swap/re-queue under c.lock, drain call-site try/except present, tick call-site try/except absent, no Refused import in any diff hunk. Nothing executed.",
+              "assumed": "ERRORS includes StoreError. Refused lives in triggers.py. advance has no blanket exception catch. serve_clients swallows OSError from accept so the OneShotListener harness exits cleanly. enqueue_fire pre-checks duplicate ids so replay does not hit create."
             }
           },
           "criteria": [
@@ -1416,7 +1417,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-85d7da5a48305e18e04ae5d1cb48febe",
-          "head": "214dad769034b1cf7fb97e70f6b32db17ba1eb17",
+          "head": "a3c78885bb395fee5080b8f62abc75dd461aa666",
           "base": "d501819cbdfaa84691d5cf8f03f2571cd05f9c13",
           "opened": true,
           "number": 175,

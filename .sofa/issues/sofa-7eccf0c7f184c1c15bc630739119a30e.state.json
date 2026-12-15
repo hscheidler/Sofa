@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "id": "sofa-7eccf0c7f184c1c15bc630739119a30e",
+  "rev": 3,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "efce0f60479ba964384314d6",
+    "expires": 1797374420.8103094
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-7eccf0c7f184c1c15bc630739119a30e",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-15T21:40:20Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "4447dd0d402543ecb962c273a549fde8",
+      "parent": "sofa-im7ymlhzfrqb2pzs",
+      "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Checked /source HEAD b0ad433f. grep egress/outbound/sensor in docs/design/dashboard-design.md returns only loopback :49, no execution :70, checklist rows :81,:87. tests/sofa/test_dashboard.py has only _LOOPBACK_BIND at :33 used at :456; no _OUTBOUND/_NETWORK. `git rev-parse --verify --quiet origin/sofa-task-69edae4f1f48cee4848c64552c77f110` rc=1: PR #165 branch outside sandbox. Reporter's _OUTBOUND alternation at tests/sofa/test_dashboard.py:38-43 and strength case :534+ therefore unverified, reported-only. Operator answer sofa-nt2kbya5vq4puwry binding: document canonical dotted coverage; tripwire expansion deferred, so no recall-gap fix priced here. Severity criteria matched: documentation/contract-clarity change, no behavior, wrong-result rule not triggered. Risk low boundary matched: no public API, docs-only, local revert.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert one docs commit. No data, no runtime code, no consumers. Evidence: change touches docs/design/dashboard-design.md and a test comment only.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Docs say dashboard is loopback-only and no-execution (docs/design/dashboard-design.md:49,70) but never state egress sensor scope. Contributor cannot tell which outbound idioms tripwire catches. Owner-accepted fix is one doc sentence plus matching sensor comment."
+      },
+      "pool": "chufu",
+      "process_version": "d82357fd58412dbeb895ba172b4f649b8bc0b3fc99b7d9a5181c2769140865ad",
+      "done_criteria": [
+        {
+          "artifact": "docs/design/dashboard-design.md",
+          "check": "python - <<'PY'\nimport pathlib,re\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nassert 'no egress' in t\nassert 'canonical dotted' in t\nfor w in ('from-import','socket.connect','subprocess'):\n    assert w in t, w\nprint('ok')\nPY",
+          "expected": "exit 0: doc carries a 'no egress' threat-limit bullet naming canonical dotted coverage and the three out-of-scope idioms",
+          "id": "C1-doc-scope-bullet",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/dashboard-design.md",
+          "check": "python - <<'PY'\nimport pathlib,re\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nsec=t.split('## Threat limits')[1].split('## Contract checklist')[0]\nbullets=len(re.findall(r'^- \\*\\*', sec, re.M))\nline=[l for l in t.splitlines() if 'under \"Threat limits\"' in l][0]\nword={'four':4,'five':5,'six':6}[line.split('the ')[1].split(' ')[0]]\nassert bullets==word,(bullets,line)\nprint('ok',bullets)\nPY",
+          "expected": "exit 0: checklist count word equals threat-limit bullet count (4 before change, 5 after)",
+          "id": "C2-bullet-count-consistent",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/dashboard.py",
+          "check": "test -z \"$(grep -nE 'urllib\\.request|urlopen|urlretrieve|requests\\.|httpx\\.|aiohttp|socket\\.create_connection|socket\\.socket|subprocess' src/sofa/dashboard.py)\"",
+          "expected": "exit 0: guarantee text is true at candidate revision; zero outbound idioms in dashboard.py",
+          "id": "C3-guarantee-true-at-revision",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/dashboard-design.md",
+          "check": "python - <<'PY'\nimport pathlib\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nassert 'loopback' in t and '127.0.0.1' in t and 'no writes' in t and 'no secrets' in t and 'no execution' in t and 'transcript confinement' in t\nprint('ok')\nPY",
+          "expected": "exit 0: pins held by tests/sofa/test_dashboard_design_guard.py and test_dashboard_design_needles_guard.py survive (5 pinned bullets: adds one, edits none)",
+          "id": "C4-existing-design-pins-intact",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/dashboard-design.md",
+          "check": "git diff --name-only",
+          "expected": "only docs/design/dashboard-design.md (no src/, no tests/, no config/)",
+          "id": "C5-diff-docs-only",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/dashboard-design.md",
+          "check": "python - <<'PY'\nimport pathlib\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nl=[x for x in t.splitlines() if 'tripwire' in x.lower() or 'sensor' in x.lower()]\nassert sum(1 for x in l if 'canonical dotted' in x)<=1\nprint('ok')\nPY",
+          "expected": "exit 0: scope stated once; no duplicate restatement (doc rule: each element stated once)",
+          "id": "C6-no-duplicate-restatement",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-im7ymlhzfrqb2pzs",
+          "parent-child"
+        ],
+        [
+          "sofa-ed1696c29c7797ea81027dd42a3a547b",
+          "validates"
+        ],
+        [
+          "sofa-902fffc8a842d601a324717001f796ea",
+          "validates"
+        ],
+        [
+          "sofa-fca2994c4e394e1f644833dfc9b86ec4",
+          "validates"
+        ],
+        [
+          "sofa-1b7d23c9a128597cd02d487e75e2faea",
+          "validates"
+        ],
+        [
+          "sofa-be6adbbaa00934bdfcd3e836abf9e5f6",
+          "validates"
+        ],
+        [
+          "sofa-c5ed579ea710fe1c5cf97ab8397e0f1f",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "docs/design/dashboard-design.md:56-70",
+        "docs/design/dashboard-design.md:82"
+      ],
+      "next_step": "worktree",
+      "released_by": "4447dd0d402543ecb962c273a549fde8",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "python - <<'PY'\nimport pathlib,re\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nassert 'no egress' in t\nassert 'canonical dotted' in t\nfor w in ('from-import','socket.connect','subprocess'):\n    assert w in t, w\nprint('ok')\nPY -> exit 0: doc carries a 'no egress' threat-limit bullet naming canonical dotted coverage and the three out-of-scope idioms\npython - <<'PY'\nimport pathlib,re\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nsec=t.split('## Threat limits')[1].split('## Contract checklist')[0]\nbullets=len(re.findall(r'^- \\*\\*', sec, re.M))\nline=[l for l in t.splitlines() if 'under \"Threat limits\"' in l][0]\nword={'four':4,'five':5,'six':6}[line.split('the ')[1].split(' ')[0]]\nassert bullets==word,(bullets,line)\nprint('ok',bullets)\nPY -> exit 0: checklist count word equals threat-limit bullet count (4 before change, 5 after)\ntest -z \"$(grep -nE 'urllib\\.request|urlopen|urlretrieve|requests\\.|httpx\\.|aiohttp|socket\\.create_connection|socket\\.socket|subprocess' src/sofa/dashboard.py)\" -> exit 0: guarantee text is true at candidate revision; zero outbound idioms in dashboard.py\npython - <<'PY'\nimport pathlib\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nassert 'loopback' in t and '127.0.0.1' in t and 'no writes' in t and 'no secrets' in t and 'no execution' in t and 'transcript confinement' in t\nprint('ok')\nPY -> exit 0: pins held by tests/sofa/test_dashboard_design_guard.py and test_dashboard_design_needles_guard.py survive (5 pinned bullets: adds one, edits none)\ngit diff --name-only -> only docs/design/dashboard-design.md (no src/, no tests/, no config/)\npython - <<'PY'\nimport pathlib\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nl=[x for x in t.splitlines() if 'tripwire' in x.lower() or 'sensor' in x.lower()]\nassert sum(1 for x in l if 'canonical dotted' in x)<=1\nprint('ok')\nPY -> exit 0: scope stated once; no duplicate restatement (doc rule: each element stated once)",
+  "master_sha256": "d3b50a33b2ac700d2a475e5548db951271b021502aea09dc2afa34fd45ef2957"
+}
