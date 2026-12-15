@@ -361,7 +361,7 @@ def result(text, bundle):
     return value
 
 
-def validate_step(pin, item, bundle, context, text):
+def validate_step(pin, item, bundle, context, text, tree=None):
     """The step's own contract check for the corrective loop.
 
     The JSON shape check (`result`) is blind to a nested slip the step contract rejects (an empty task
@@ -373,7 +373,12 @@ def validate_step(pin, item, bundle, context, text):
     if bundle["step"] != "separate-defects":
         from .planning import checked_output
         try:
-            return checked_output(pin, item, value, context)
+            # Four-argument callers stay green: planning.checked_output's optional `tree` keyword is used
+            # only when a snapshot exists to resolve citations against (tests/sofa/test_runner.py:1028-1029,
+            # tests/sofa/test_planning.py:57, tests/sofa/test_output_contract.py:46-52).
+            if tree is None:
+                return checked_output(pin, item, value, context)
+            return checked_output(pin, item, value, context, tree=tree)
         except Refused as exc:
             raise ValueError(str(exc)) from exc
     return value
@@ -711,9 +716,15 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         deadline = time.monotonic() + bundle["timeout"]
         schema = answer_schema(bundle)
 
+        # Named apart from the `source` metadata dict read in the ready loop above: re-annotating that
+        # inferred dict as str|None is a mypy no-redef error, and shadowing it here hides the snapshot
+        # handle from a reader.
+        answer_tree: str | None = None
+
         def validate(text):
-            """The step's own contract check, run inside the loop so a slip is re-asked without losing evidence."""
-            return validate_step(pin, item, bundle, context, text)
+            """The step's own contract check, run inside the loop so a slip is re-asked without losing
+            evidence; the tree is the snapshot the answer's citations resolve against."""
+            return validate_step(pin, item, bundle, context, text, tree=answer_tree)
         for index, route in enumerate(routes):
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
             try:
@@ -722,9 +733,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     raise Refused("step deadline reached")
                 cap = None if output_cap is None else min(output_cap, route["max_output_tokens"])
                 from .research import snapshot
-                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as source, \
+                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as answer_tree, \
                         bridge(ledger, run, route, alias, gateway, cap, record=record,
-                               source=source, deadline=deadline, tracker=tracker_for(context),
+                               source=answer_tree, deadline=deadline, tracker=tracker_for(context),
                                memory=memory, schema=schema, validate=validate,
                                final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
                     text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
@@ -735,7 +746,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                 output = result(text, bundle)
                 if planning:
                     from .planning import checked_output
-                    output = checked_output(pin, item, output, context)
+                    # Same rule as validate_step: hand the snapshot tree over only when the run opened one.
+                    output = (checked_output(pin, item, output, context) if answer_tree is None
+                              else checked_output(pin, item, output, context, tree=answer_tree))
                 ledger.complete(run, output)
                 break
             except BudgetExceeded:
