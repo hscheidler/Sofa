@@ -662,8 +662,14 @@ class Worker:
     def git(self, cwd, *args):
         if not args:
             raise Refused("git: no command given")
-        p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
-                            "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+        try:
+            p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                                "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+        except (OSError, subprocess.SubprocessError) as exc:
+            # A spawn failure (no git binary, exhausted process table) is the same class of environment fault as
+            # a nonzero exit, and every caller catches only Refused; normalize it here so a raw OSError cannot
+            # escape past a handler that expects the refusal.
+            raise Refused("git %s failed: %s: %s" % (args[0], type(exc).__name__, exc)) from exc
         if p.returncode:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
