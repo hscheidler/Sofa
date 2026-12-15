@@ -7,6 +7,7 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+from .checks import _is_shell_command
 from .storage import StoreError
 from diwan import Refused, encode
 
@@ -57,7 +58,9 @@ CONTRACTS = {
     "classify-indirect": CLASSIFY + " The work_class is refactoring or ktlo, whose customer value is "
                          "indirect, so assessment.impact is indirect.",
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
-                   "kind is executable or checklist. Include the original reproduction sensor when present.",
+                   "kind is executable or checklist. Include the original reproduction sensor when present. "
+                   "A design that adds a caller-visible subcommand needs an executable criterion that runs "
+                   "that subcommand; a checklist or --help-only criterion does not run it.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
@@ -248,6 +251,22 @@ def shortlist(item, pool, *, limit=12, cap=1500):
     return [{"id": r["id"], "title": r["title"], "description": r["description"][:cap]} for r in best]
 
 
+# One definition of a dedupe pool row: the projection and every consumer select on these keys, so a
+# renamed or dropped key must fail in one place (tests/sofa/test_pool_row.py) instead of drifting
+# between the tracker search and the pool that backs it.
+POOL_KEYS = frozenset({'id', 'title', 'description', 'path', 'labels', 'status', 'closed_at'})
+
+
+def pool_row(record):
+    """Project one tracker record onto POOL_KEYS: path comes from metadata.sofa.source; labels come from the
+    record's top-level labels key, copied so a caller cannot mutate the stored record through the row."""
+    sofa = (record.get("metadata") or {}).get("sofa") or {}
+    source = sofa.get("source") or {}
+    return {"id": record["id"], "title": record["title"], "description": record["description"],
+            "path": source.get("path"), "labels": list(record.get("labels") or []),
+            "status": record["status"], "closed_at": record.get("closed_at")}
+
+
 def step_context(store, item, pin, observation):
     ctx = {}
     if observation is not None:
@@ -278,10 +297,7 @@ def step_context(store, item, pin, observation):
                     sofa.get("untrusted") or sofa.get("duplicate_of") or
                     (r["status"] == "closed" and not _fresh_closed(closed_at, since))):
                 continue
-            pool.append({"id": r["id"], "title": r["title"], "description": r["description"],
-                         "path": (sofa.get("source") or {}).get("path"),
-                         "labels": list(r.get("labels") or []), "status": r["status"],
-                         "closed_at": closed_at})
+            pool.append(pool_row(r))
         ctx["candidates"] = shortlist(item, pool)
         ctx["window_seconds"] = pin["policy"]["recent_seconds"]
         # Not sent to the model: the pool backs its tracker search, and the IDs it has been shown are the only
@@ -362,6 +378,32 @@ def criteria(values):
             text(c.get(k), k)
         found[key] = c
     return found
+
+
+# A design adds a caller-visible subcommand by registering it: `add_parser("list")` is how this repo's
+# designs state a new surface. Only that registration signal arms the requirement. A design that merely
+# mentions an existing command in prose ("run sofa report to confirm") adds no surface, so reading every
+# `sofa <word>` occurrence as a new subcommand refused legitimate non-surface answers.
+_ADD_PARSER = re.compile(r"""add_parser\(\s*['"]([A-Za-z][\w-]*)['"]""")
+
+
+def requires_executable_surface(design, criteria):
+    """Refuse a newly registered subcommand whose criteria never run it.
+
+    A checklist criterion, or one that only asks for ``--help``, never executes the surface: the step
+    would record it as verified while nothing ever called it. The accepting check must be a shell
+    command (checks._is_shell_command) that names the subcommand, so the surface is really exercised.
+    """
+    names = {m.group(1) for m in _ADD_PARSER.finditer(design)}
+    if not names:
+        return None
+    for c in criteria.values():
+        check = c.get("check") or ""
+        if c.get("kind") != "executable" or "--help" in check or not _is_shell_command(check):
+            continue
+        if names & set(re.findall(r"[A-Za-z0-9][\w-]*", check)):
+            return None
+    raise Refused("new subcommand needs an executable criterion that runs it")
 
 
 def plan(values, defined):
@@ -480,6 +522,7 @@ def checked_output(pin, item, output, ctx):
         need(plannable(m["assessment"]), "unassessed work cannot define done")
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
+        requires_executable_surface(output["design"], defined)
         sensor = m.get("reproduction", {}).get("test_ref")
         if sensor:
             # The criterion artifact and the reproduction sensor name the same file; a model naturally appends a

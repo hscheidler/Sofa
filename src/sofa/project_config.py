@@ -1,4 +1,8 @@
-"""Project declarations select resources; only the operator binds executable commands and endpoints."""
+"""Project declarations select resources; only the operator binds executable commands and endpoints.
+
+The ledger pool and the operator binding are one pair: `initialize_config` refuses a project holding only one
+of them before it asks anything, so a half-configured pair is repaired rather than answered past.
+"""
 
 import getpass
 import hashlib
@@ -469,6 +473,16 @@ def limit(label, default):
     return value
 
 
+def _refuse_ledger_without_binding(db):
+    """Refuse a project whose ledger exists without the operator binding that approved it.
+
+    A pool with no binding still holds the operator's money, so init neither adopts nor re-sizes it, and no
+    binding is written to justify it. One message, one raising site: the hoisted check and the ledger block
+    both call this, so the two places cannot drift apart on the text an operator reads.
+    """
+    raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
+
+
 def initialize_config(repo, choice=None):
     folder = repo/".sofa"
     if folder.is_symlink():
@@ -486,6 +500,12 @@ def initialize_config(repo, choice=None):
         if "planner" not in read_json(source) or (private/"operator.json").is_file():
             return path
         choice = "chufu"
+    db = ledger_path(repo)
+    if db.exists() and not (private/"operator.json").exists():
+        # Hoisted above the interview: a ledger-without-binding project is not something the operator should be
+        # able to answer prompts past, so the refusal fires before the workflow and the gateway/model/owner/budget
+        # prompts, and nothing is written on the way out.
+        _refuse_ledger_without_binding(db)
     default = "chufu" if repo == Path("/workspaces/b-tree") else "none"
     if choice is None:
         import sys
@@ -595,7 +615,6 @@ def initialize_config(repo, choice=None):
         if missing := extra.keys() - inventory.keys():
             raise ValueError("classification gateway does not advertise: " + ", ".join(sorted(missing)))
     from diwan import Ledger
-    db = ledger_path(repo)
     # One answered pair feeds both the ledger pool and the operator binding written below, so a fresh ledger and
     # operator.json cannot disagree about the spending authority the operator approved (project_config.py:399-402
     # carries the prior pair forward on a rerun).
@@ -610,9 +629,9 @@ def initialize_config(repo, choice=None):
         # the spending authority the operator already approved.
         Ledger.create(db, soft, hard)
     elif not (private/"operator.json").exists():
-        # Mirror of the refusal above: a pool with no binding still holds the operator's money, so init neither
-        # adopts nor re-sizes it, and no binding is written to justify it. Name the path and the way out.
-        raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
+        # Mirror of the hoisted refusal, kept in the ledger block so the pair reads the same way at both ends of
+        # init; the message lives in one place so the two refusals cannot drift (project_config.py:524 text).
+        _refuse_ledger_without_binding(db)
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",

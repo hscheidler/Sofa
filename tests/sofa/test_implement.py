@@ -286,6 +286,146 @@ class ProveGuardsTests(unittest.TestCase):
         self.assertEqual(rejected[0]["reason"], "did-not-apply")
 
 
+class GuardProofsCompositionTests(unittest.TestCase):
+    """The guard-proofs chain: real prove_guards output is stored by advance at check-build and
+    handed to the review turn in the same list, same order, skipped entry included."""
+
+    def _worker(self):
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        return w
+
+    def _git_tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        subprocess.run(["git", "init", "-q", str(tree)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "--allow-empty", "-qm", "base"], check=True, capture_output=True)
+        return tree
+
+    def test_advance_records_the_real_prove_guards_output_at_check_build(self):
+        # C3: advance at check-build runs the real prove_guards, records its output in
+        # impl["guard_proofs"] verbatim and moves to verify-done without a protection correction.
+        store = FakeStore()
+        w = self._worker()
+        w.store = store
+        w.run_checks = lambda tree: {"passed": True, "checks": [
+            {"name": "unit-tests", "passed": True, "failures": []}]}
+        w.prove_guard = lambda tree, g, unit: {"case": g["case"], "proof": "pass",
+                                               "detail": "the guard case failed under the mutation"}
+        t = task("check-build", ["sofa:q-ready-for-implementation", "sofa:next-check-build"])
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"tree": str(self._git_tree()),
+                     "guards": [{"case": "tests.t.Guard.test_pending",
+                                 "mutation": {"path": "src/sofa/implement.py", "old": "a", "new": "b"}}],
+                     "pending_guard_cases": ["test_pending"]}
+        self.assertEqual(w.advance(t), "verify-done")
+        self.assertEqual(m["impl"]["guard_proofs"], [
+            {"case": "tests.t.Guard.test_pending", "proof": "pass",
+             "detail": "the guard case failed under the mutation"}])
+        self.assertIsNone(m["impl"].get("last_correction"))          # a clean pass schedules no rework
+        self.assertIn("sofa:next-verify-done", store.calls[0]["add"])
+        self.assertNotIn("sofa:next-protect-tests", store.calls[0]["add"])
+        # The other half of the filter: a proof that needs protection routes back to the protection step,
+        # never forward to verify-done. A case that only ever sees a passing proof stays green when
+        # src/sofa/implement.py:1046-1048 stops consulting the proofs, so drive the protective branch too.
+        held = FakeStore()
+        w2 = self._worker()
+        w2.store = held
+        w2.run_checks = lambda tree: {"passed": True, "checks": [
+            {"name": "unit-tests", "passed": True, "failures": []}]}
+        w2.prove_guard = lambda tree, g, unit: {"case": g["case"], "proof": "weak",
+                                                "detail": "the suite failed, but not on the guard's own case"}
+        t2 = task("check-build", ["sofa:q-ready-for-implementation", "sofa:next-check-build"])
+        m2 = t2["metadata"]["sofa"]
+        m2["impl"] = {"tree": str(self._git_tree()),
+                      "guards": [{"case": "tests.t.Guard.test_pending",
+                                  "mutation": {"path": "src/sofa/implement.py", "old": "a", "new": "b"}}]}
+        self.assertEqual(w2.advance(t2), "protect-tests")
+        self.assertEqual(m2["impl"]["guard_proofs"], [
+            {"case": "tests.t.Guard.test_pending", "proof": "weak",
+             "detail": "the suite failed, but not on the guard's own case"}])
+        self.assertEqual(m2["next_step"], "protect-tests")
+        self.assertIn("sofa:next-protect-tests", held.calls[0]["add"])
+        self.assertNotIn("sofa:next-verify-done", held.calls[0]["add"])
+
+    def test_review_context_carries_the_advance_guard_proofs_in_order(self):
+        # C2: the review turn must see the guard proofs advance recorded - the exact same list,
+        # same order, with a skipped pending-guard entry present when one was produced.
+        from sofa.promote import Promoter
+        w = Promoter(".", ".", FakeStore(), None, OP, {}, {}, {}, "stamp", "x", None)
+        w.git = lambda *a, **k: "b" * 40
+        t = task("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        # Promoter.review reads the item's title and description into the review context; the shared task()
+        # fixture carries neither, so the review turn would raise KeyError: 'title' before any turn ran.
+        t.update(title="Guard proofs compose into review",
+                 description="the review reads the proofs advance recorded")
+        m = t["metadata"]["sofa"]
+        m["assessment"] = {"change_risk": "low", "severity": "minor"}
+        with tempfile.TemporaryDirectory() as tmp:
+            m["impl"] = {"tree": tmp, "base": "a" * 40,
+                         "guard_proofs": [
+                             {"case": "tests.t.Guard.test_gone", "proof": "rejected",
+                              "reason": "did-not-apply", "path": "src/sofa/implement.py",
+                              "detail": "the declared mutation did not apply"},
+                             {"case": "tests.t.Guard.test_held", "proof": "pass",
+                              "detail": "the guard case failed under the mutation"}]}
+            captured = []
+
+            def fake_model_turn(task_, step, context, *, process=None, perspective=None):
+                captured.append(context)
+                return {"verdict": "LGTM", "findings": [], "evidence": "none",
+                        "change_risk": "low"}, "run-1"
+
+            w.model_turn = fake_model_turn
+            w.finalize = lambda run, out: None
+            self.assertEqual(w.review(t, m), "merge")       # accept path: no gate, no rework
+        recorded = m["impl"]["guard_proofs"]
+        self.assertEqual(m["next_step"], "merge")           # accepted without rework or a gate
+        self.assertEqual(len(captured), 2)                  # one turn per selected perspective
+        for context in captured:
+            self.assertIs(context["guard_proofs"], recorded)
+            self.assertEqual(context["guard_proofs"], recorded)
+        self.assertEqual([p["case"] for p in recorded],
+                         ["tests.t.Guard.test_gone", "tests.t.Guard.test_held"])
+        self.assertEqual(recorded[0]["reason"], "did-not-apply")   # the skipped entry survives
+
+    def test_new_class_and_guard_helpers_stay_lint_and_type_clean(self):
+        # C5: the composition surface stays inside the pinned tool gates; the repository-wide
+        # lint and type checks are the runner's commands, so this case only pins their witnesses.
+        from sofa.implement import Worker as W  # imported cleanly: no F401 in this module
+        import sofa.promote as promote_module
+        self.assertTrue(hasattr(W, "prove_guards"))
+        self.assertTrue(hasattr(promote_module.Promoter, "review"))
+        # The proof filter is part of this surface. Pin both sides of it, so a mutation of
+        # src/sofa/implement.py:980 fails here rather than only in some neighbouring case.
+        self.assertTrue(W.proof_needs_protection({"case": "tests.t.Guard.test_a", "proof": "weak"}))
+        self.assertFalse(W.proof_needs_protection({"case": "tests.t.Guard.test_a", "proof": "pass"}))
+        self.assertFalse(W.proof_needs_protection(
+            {"case": "tests.t.Guard.test_a", "proof": "rejected", "reason": "did-not-apply"}))
+        # And drive the check-build filter itself, so a mutation that stops it consulting the proofs is a
+        # failure of this case, not a green run with a wrong route.
+        held = FakeStore()
+        w = self._worker()
+        w.store = held
+        w.run_checks = lambda tree: {"passed": True, "checks": [
+            {"name": "unit-tests", "passed": True, "failures": []}]}
+        w.prove_guard = lambda tree, g, unit: {"case": g["case"], "proof": "weak",
+                                               "detail": "the suite failed, but not on the guard's own case"}
+        t = task("check-build", ["sofa:q-ready-for-implementation", "sofa:next-check-build"])
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"tree": str(self._git_tree()),
+                     "guards": [{"case": "tests.t.Guard.test_probe",
+                                 "mutation": {"path": "src/sofa/implement.py", "old": "a", "new": "b"}}]}
+        self.assertEqual(w.advance(t), "protect-tests")
+        self.assertEqual(m["impl"]["guard_proofs"], [
+            {"case": "tests.t.Guard.test_probe", "proof": "weak",
+             "detail": "the suite failed, but not on the guard's own case"}])
+        self.assertIn("sofa:next-protect-tests", held.calls[0]["add"])
+
+
 class MutationOccursTests(unittest.TestCase):
     """C3: mutation_occurs reads tree/path text; True only for the exact old substring."""
 
@@ -468,6 +608,70 @@ class WorktreeRelinkTests(unittest.TestCase):
         w.prove_guards(".", m)                     # a changed check command re-proves too
         self.assertEqual(len(calls), 3)
         self.assertEqual(calls[-1], ("tests.t.Guard.test_one", "a2"))
+
+
+class QuarantineTests(unittest.TestCase):
+    """A worktree whose git link itself is gone cannot be re-linked: ensure_worktree must quarantine it
+    (renamed aside, never deleted, so untracked work survives for inspection) and recreate the task tree,
+    instead of refusing and leaving the task permanently unclaimable."""
+
+    def _g(self, *args, cwd):
+        subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True)
+
+    def _repo_with_worktree(self, tmp):
+        repo, state = Path(tmp) / "repo", Path(tmp) / "state"
+        repo.mkdir()
+        self._g("init", "-q", "-b", "main", cwd=repo)
+        (repo / "f.txt").write_text("hi\n", encoding="utf-8")
+        self._g("add", "-A", cwd=repo)
+        self._g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init", cwd=repo)
+        tree = state / "work" / "sofa-1"
+        self._g("worktree", "add", "-q", "-b", "sofa/task-sofa-1", str(tree), cwd=repo)
+        return repo, state, tree
+
+    def test_an_untracked_file_survives_a_quarantined_worktree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, state, tree = self._repo_with_worktree(tmp)
+            w = worker()
+            w.repo, w.state = repo, state
+            task = {"id": "sofa-1", "metadata": {"sofa": {}}}
+            m = task["metadata"]["sofa"]
+            m["impl"] = {"tree": str(tree)}
+            (tree / "keep.txt").write_text("precious\n", encoding="utf-8")
+            (tree / ".git").unlink()          # the link itself is gone: relink is impossible
+            self.assertFalse(w.worktree_ok(tree))
+            events = []
+            w.log = lambda event, **fields: events.append((event, fields))
+            w.ensure_worktree(task, m)         # must quarantine, not raise and not delete
+            self.assertTrue(w.worktree_ok(tree))       # the task tree was rebuilt and is usable
+            self.assertEqual(w.tree_of(m), tree)
+            quarantined = state / "work" / "sofa-1.broken-stamp"
+            self.assertTrue(quarantined.is_dir())       # moved aside, never deleted
+            self.assertEqual((quarantined / "keep.txt").read_text(encoding="utf-8"), "precious\n")
+            # The recovery is recorded with the issue, the quarantine path and the reason: the rename alone is
+            # the operator's only trace of a lost worktree, so a silent recovery is not a recovery.
+            self.assertEqual([event for event, _ in events], ["implement.worktree_quarantined"])
+            fields = events[0][1]
+            self.assertEqual(fields["issue"], "sofa-1")
+            self.assertEqual(fields["path"], str(quarantined))
+            self.assertIn("no git link", fields["reason"])
+
+    def test_a_broken_worktree_is_made_usable_without_a_second_refusal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, state, tree = self._repo_with_worktree(tmp)
+            w = worker()
+            w.repo, w.state = repo, state
+            task = {"id": "sofa-1", "metadata": {"sofa": {}}}
+            m = task["metadata"]["sofa"]
+            (tree / ".git").unlink()          # the link itself is gone: relink is impossible
+            w.ensure_worktree(task, m)
+            self.assertTrue(w.worktree_ok(tree))
+            w.ensure_worktree(task, m)         # a second pass must not refuse the now-usable tree
+            self.assertTrue(w.worktree_ok(tree))
+            self.assertEqual(w.tree_of(m), tree)
+            self.assertEqual(w.git(tree, "rev-parse", "--abbrev-ref", "HEAD"), "sofa/task-sofa-1")
+            broken = sorted(p.name for p in (state / "work").iterdir() if ".broken-" in p.name)
+            self.assertEqual(broken, ["sofa-1.broken-stamp"])   # one quarantine, never a second
 
 
 class StepTests(unittest.TestCase):
