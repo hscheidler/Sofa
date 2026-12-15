@@ -4,6 +4,7 @@ the next attempt of the same step, so the work is not repeated from scratch."""
 import json
 import os
 import tempfile
+import time
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
@@ -261,6 +262,80 @@ class SandboxTmpAndInterpreterGuard(unittest.TestCase):
                      self._argv(tmp=Path(tmpdir) / "s", python=Path(tmpdir) / "p/bin/python"))
         for argv in argvs:
             self.assertEqual(self._env(argv).get("PYTHONDONTWRITEBYTECODE"), "1")
+
+
+class InspectDescriptionContractGuard(unittest.TestCase):
+    """C11-description-updated. The inspect_source description keeps the promises it already
+    documents and, once the runtime contract lands, must state it: python available,
+    PYTHONPATH=/source/src when /source is mounted, cwd /source, a 10 s wall, merged stderr
+    and a reported exit code."""
+
+    def test_the_inspect_description_states_the_documented_runtime_contract(self):
+        text = research.INSPECT["function"]["description"]
+        # Kept boundary: the update must not drop what the description documents today.
+        self.assertIn("/source", text)
+        self.assertIn("Git revision", text)
+        self.assertIn("truncated", text)
+        self.assertIn("no other branch, remote or network", text)
+        self.assertIn("then_answer", text)
+        # C11: the documented runtime contract, asserted unconditionally. A conditional guard
+        # stayed green when the sentences were deleted from src/sofa/research.py:33-38, so every
+        # promised token is required here and removing any one of them turns this guard red.
+        low = text.lower()
+        self.assertIn("python is available", low)
+        self.assertIn("PYTHONPATH=/source/src", text)
+        self.assertTrue("cwd" in low or "working directory" in low)
+        self.assertTrue("10 s" in text or "10-second" in text or "10 seconds" in low)
+        self.assertIn("stderr", low)
+        self.assertTrue("exit code" in low or "exit status" in low)
+
+
+class InspectTmpWiringGuard(unittest.TestCase):
+    """C8-tmp-cleanup. Whatever per-attempt tmp inspect() passes to the sandbox is a sibling
+    of the source tree (never inside the read-only /source, never the host /tmp), exists
+    before the argv is built, and is gone when inspect() returns; host /tmp stays untouched.
+    The 10 s wall and the result shape are kept."""
+
+    def test_inspect_wiring_keeps_the_wall_and_passes_a_per_attempt_sibling_tmp(self):
+        call = {"name": "inspect_source",
+                "arguments": json.dumps({"command": "true", "then_answer": False})}
+        seen = {}
+
+        def fake_sandbox(_source=None, **kwargs):
+            seen.update(kwargs)
+            if seen.get("tmp") is not None:
+                seen["tmp_existed_at_call"] = Path(seen["tmp"]).is_dir()
+            return ["/bin/true"]
+
+        def fake_run(_argv, **kwargs):
+            seen["run_timeout"] = kwargs.get("timeout")
+            return mock.Mock(returncode=0)
+
+        with tempfile.TemporaryDirectory() as base:
+            source = Path(base) / "source"
+            source.mkdir()
+            before = frozenset(os.listdir("/tmp"))
+            with mock.patch.object(research, "sandbox_command", fake_sandbox), \
+                    mock.patch.object(research.subprocess, "run", fake_run):
+                result, answer = research.inspect(source, call, time.monotonic() + 60)
+            self.assertEqual(frozenset(os.listdir("/tmp")), before)
+            # Kept boundary: the run stays on a 10 s wall and the result shape stays.
+            self.assertGreater(seen["run_timeout"], 0)
+            self.assertLessEqual(seen["run_timeout"], 10)
+            self.assertEqual(result.get("exit_code"), 0)
+            self.assertFalse(answer)
+            self.assertLessEqual({"exit_code", "output", "lines", "truncated"}, set(result))
+            self.assertLessEqual(set(result), {"exit_code", "output", "lines", "truncated", "note"})
+            # C8: the tmp wiring, asserted unconditionally: dropping the scratch dir or the
+            # resolved interpreter from the sandbox call turns this guard red.
+            self.assertIsNotNone(seen.get("tmp"), "inspect() must pass a per-attempt tmp")
+            tmp = Path(seen["tmp"])
+            self.assertEqual(tmp.parent, source.parent)
+            self.assertTrue(seen["tmp_existed_at_call"])
+            self.assertFalse(tmp.exists())
+            resolved = research.research_python()
+            if resolved is not None:
+                self.assertEqual(seen.get("python"), resolved)
 
 
 if __name__ == "__main__":

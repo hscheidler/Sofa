@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-c6f865f138ac87811289fc13db3a9052",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-c6f865f138ac87811289fc13db3a9052",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-14T15:17:07Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "a824675ff6ce46e99e363d1b185d2375",
+      "parent": "sofa-i2vdj32sxgmb2fos",
+      "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/sofa/storage.py:35-38 prefers existing flat closed_at with no format check (read). src/ottoman/store.py:29 MASTER_KEYS excludes closed_at; store.py:192-199 writes it verbatim. No in-repo caller writes it, so likelihood rare.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the guarded parse and activity call in _shape; shape output unchanged, no stored data touched.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Names the bad record and its origin once, at the seam every consumer crosses."
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_storage.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_storage -v (new case: Store.update(set={'closed_at':'not-a-timestamp','status':'closed'}) then store.issue(id))",
+          "expected": "No exception from issue()/list(); one activity line event=issue.closed_at_invalid with issue id and raw 'not-a-timestamp'; returned closed_at unchanged.",
+          "id": "c1-flagged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_storage.py",
+          "check": "Same module: closed_at '2000-01-01T00:00:00Z' and a closed row from Store.close()",
+          "expected": "No issue.closed_at_invalid line for either; existing ShapeTests still pass.",
+          "id": "c2-clean",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-i2vdj32sxgmb2fos",
+          "discovered-from"
+        ],
+        [
+          "sofa-8462d4f3addb495c18db1d2995aff197",
+          "validates"
+        ],
+        [
+          "sofa-245a1ad9f13253ef5b365ae142549a30",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "a824675ff6ce46e99e363d1b185d2375",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_storage -v (new case: Store.update(set={'closed_at':'not-a-timestamp','status':'closed'}) then store.issue(id)) -> No exception from issue()/list(); one activity line event=issue.closed_at_invalid with issue id and raw 'not-a-timestamp'; returned closed_at unchanged.\nSame module: closed_at '2000-01-01T00:00:00Z' and a closed row from Store.close() -> No issue.closed_at_invalid line for either; existing ShapeTests still pass.",
+  "master_sha256": "c2f9e906492bacc3abd5768755cd9a0df91aee448b23ba9994784840dc5555e8"
+}

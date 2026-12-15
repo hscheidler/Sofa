@@ -1,15 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-tqgwlhchavyzwnkp",
-  "rev": 2,
+  "rev": 22,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.define-done:1"
   ],
-  "updated": "2026-12-14T04:25:40Z",
+  "updated": "2026-12-14T15:11:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,8 +27,167 @@
         "signature": "81b9dac94e02b9cfcb340b406671c7aa44bad9fe691c5de7a5beefbc1ae38d54",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Item requests new capability, not repair of broken behavior: add pinned list-price floor assertion to headroom guard and rename/add the guard case. Reporter's own words: \"nothing is broken today\"; head values satisfy the guarantee. Verified in checkout 0b0c9357: config/gateway/strata.yaml:44-53 is the glm route (input_cost_per_token 8.0e-8, output_cost_per_token 2.6e-7, comment names list price $0.074/$0.24, max_price prompt 0.08 / completion 0.26); deepseek sibling at strata.yaml:28-36 (5.0e-8 / 3.0e-7, cap 0.05/0.30) with comment \"list price ($0.045/$0.25)\". Reporter's example (rate 5.0e-8 with cap 0.09) matches the deepseek rate value. Missing check: tests/sofa/test_gateway_price_headroom.py does not exist at this revision \u2014 `git ls-files` = 272 files, no match; grep for strictly_above, prompt_cap, price_headroom, 0.074 in tests/ returns nothing; only docs mention strata. Commit 958e189 (glm cap raise) touched config/gateway/strata.yaml only, 5+/4-, no test file. No refs exist (`git for-each-ref` empty), so PR #122 / task-sofa-157e9fd... branch is absent. Reporter's observations about the guard's assertions are unverified here.",
+      "step_runs": [
+        "63c06bcff58b42ebbc6d4b4095e7c14c",
+        "2a325a32568a4032ac82e3ead2e26d60",
+        "aebf5288a79e4972a26d5b395eebc1e0",
+        "21733198e3ba4ff69c6cc799a97433f6",
+        "82f04bb647594806988069b9df4322d4",
+        "2298ac17ebe44add91ace19256d84a2e",
+        "57b77f387d3b469886a4ac29fb37696f",
+        "96257b70b9ec4f51a433d03f6756371b"
+      ],
+      "last_step_run": "1f84b91217404365b03261df0b15ee8e",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Checked 8+8+4 issue searches: 'headroom guard list-price floor', 'test_gateway_price_headroom.py', 'headroom', '0.074 list price floor'. No candidate asserts list-price floor.\nClosest rejections:\n- sofa-jntlntozpo5bjbyq: routing 404 fix, capped price. Not test hardening. Different component.\n- sofa-ve5ec4ibu23xegn4: deepseek cap==rate pin. Different invariant half.\n- sofa-m756uv7rulmwqsm5: cap>rate rollout scope. Not list floor.\nSource confirms gap exists: config/gateway/strata.yaml:48 names list price $0.074/$0.24, strata.yaml:49-50 rates 8.0e-8/2.6e-7, strata.yaml:55 cap 0.08/0.26. No pinned floor constant in tree.\nGuard file absent at revision: git ls-files has no tests/sofa/test_gateway_price_headroom.py. Follow-up not yet landed.\nNote: this is test/guard extension, not code fix.",
+        "compared": [
+          "sofa-3bm3y4vv4pjzwvv5",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-m756uv7rulmwqsm5",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-sz4z5mwfe63olx7l",
+          "sofa-ve5ec4ibu23xegn4",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-xbbsuk4zkbkhew3h"
+        ]
+      },
+      "problem": "Goal: every priced route's ledger reservation must stay >= settled cost.\nObserved reserve base: declared input/output_cost_per_token. src/sofa/project_config.py:72-80 reads rates from config/gateway/strata.yaml; src/sofa/project_planner.py:385-389 passes them into the pin; src/diwan/__init__.py:484-486 computes worst-case cost from those rates. Settled cost (diwan:509-510) uses the same rates, so a declared rate below the model's real price silently under-covers.\nGap: nothing in tree pins declared rate >= real list price. str mt grep 'list price' hits only comments config/gateway/strata.yaml:35,48. Only guard shape possible from config is cap > rate; that passes while rate < real price. So a catalog edit (e.g. rate 5.0e-8, cap 0.09) keeps routing working and quietly breaks the guarantee the glm comment states (strata.yaml:47-48).\nScenario class: every `openrouter/` route in config/gateway/strata.yaml, not just glm. deepseek route strata.yaml:28-36 has the same shape (rate 5.0e-8/3.0e-7, cap 0.05/0.30, comment list $0.045/$0.25). Commit 958e189 message says deepseek declared 0.05/0.30 is stale vs a fetched 0.15/0.60 \u2014 a possibly live instance, unverified here.\nRequested edit is partial: pinning constants 0.074/0.24 in the test guard catches one glm regression only. It does not cover deepseek, nor a future edit that moves rate and constant together. Class-wide options for design: put the floor constant in config next to the rate, or derive the reserve from max_price cap so drift cannot under-cover.\nNo current breakage: head values satisfy guarantee (0.08/0.26 >= 0.074/0.24, strata.yaml:49-50,55). Reporter says \"nothing is broken today\". Work class: enhancement (guard/test hardening), not defect.\nNo Ask a Human filed: intent is clear. Deciding question for design only: pin external list price as a config constant, or reserve from max_price cap instead?\nEvidence gap: tests/sofa/test_gateway_price_headroom.py does not exist at revision 0b0c9357 (git ls-files 272 files, no match; PR #122 branch absent). The claim the guard asserts only cap > rate*1e6 is reporter-supplied and unverified here.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Hardening the headroom guard for config/gateway/strata.yaml is work on this project's own tracked config and test suite, not another product. The stated project guarantee ('a reservation never under-covers the settled cost', config/gateway/strata.yaml:47-48) is one this project owns, so adding a check for the rate-versus-list-price half falls inside it. I found no milestone deferral that covers price-guard hardening; the open points (pin a constant vs reserve from max_price, deepseek coverage) are design choices taken by later steps, not a scope change to ask the product owner for. Caveat: the named guard file tests/sofa/test_gateway_price_headroom.py does not exist at revision 0b0c9357, so its contents are reporter-supplied and unverified."
+      },
+      "design": "Chosen: price floors as catalog data in config/gateway/strata.yaml, enforced by one new class-wide guard test. Earlier design (sofa metadata) kept; extend, not rewrite.\n\nDelta vs prior pass: criteria made concrete with ids/artifacts; red-before state recorded as docs-only floor (config/gateway/strata.yaml:35,48). Test run NOT reproduced here (toolchain broken, see handover). Unchanged: rejected alternatives.\n\nRequirement: guarantee 'a reservation never under-covers the settled cost' (config/gateway/strata.yaml:47-48) must cover rate>=list-price half, not only cap>rate.\n- R1 pin 0.074/0.24 in test only -> CORRECTED. glm-only; duplicates price; deepseek same shape (strata.yaml:35 cap 0.05/0.30, list $0.045/$0.25).\n- R2 name case for asserted invariant -> MET: rate>=floor and cap>max(rate,floor).\n- R3 all priced openrouter rows -> MET.\n- R4 reserve from max_price cap -> REJECTED. Settle uses declared rate (src/diwan/__init__.py:509-510).\n- R5 guard file exists -> CORRECTED. tests/sofa/test_gateway_price_headroom.py absent at 0b0c935 (`git ls-files | grep headroom` empty).\n- R6 runtime refusal at gateway start -> DEFERRED. Blocks all instances on stale catalog.\n\nParts:\n1. config/gateway/strata.yaml - new top-level `price_floors` map beside model_list (strata.yaml:2):\n   deepseek/deepseek-v4.1-flash-1017: {prompt: 0.045, completion: 0.25}\n   z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}\n   USD per million, same scale as max_price (strata.yaml:36,54). build_config rebuilds only model_list/router_settings/litellm_settings (src/sofa/gateway_admin.py:52-67), so top-level sibling never reaches LiteLLM. Install copies file verbatim (src/install/install.py:112).\n2. tests/sofa/test_gateway_price_headroom.py - new unittest, reads repo strata.yaml via Path(__file__).parents[2], Decimal(str(x)). Cases: every openrouter row with nonzero rate or cap has floor (zero-price `:free` and `strata` local row exempt, rate 0 at strata.yaml:10-11); rate*1e6 >= floor side; cap > rate*1e6 and > floor; failure names alias, field, declared, floor. Style per tests/sofa/test_report_protection.py.\n\nBoundaries: no src/ change; ledger reserve/settle math untouched (src/diwan/__init__.py:484-486,509-510); build_config output shape unchanged; existing tests/sofa/test_gateway_admin.py stays green (reads model_list only).\n\nRejected: test-only constants (glm-only); cap-derived reserve (settle uses rate); model_info.list_price (leaks to LiteLLM); runtime refusal (deferred).\n\nAccepted risk: coordinated rate+floor edit passes; only in-tree comment is source of external truth. Guard covers repo file, not operator-edited installed copy.\n\nUnresolved, routed to Ask a Human: deepseek declared rate 5.0e-8 is stale vs commit 958e189's fetched $0.15/$0.60 (git show 958e189). If true, deepseek already under-covers; floor 0.045/0.25 would pin the stale value. Owner must give real deepseek list price before the floor is committed.",
+      "assessment": {
+        "basis": "Class: enhancement. Reporter asks new check, not repair. Reporter words: \"nothing is broken today\".\nConfirmed in checkout 0b0c9357: config/gateway/strata.yaml:44-56 glm route rate 8.0e-8/2.6e-7, cap 0.08/0.26, comment names list $0.074/$0.24. Sibling deepseek strata.yaml:26-38 rate 5.0e-8/3.0e-7, cap 0.05/0.30, comment list $0.045/$0.25.\nConfirmed gap: no list-price constant anywhere. grep 0.074/0.24 hits only strata.yaml:48 comment; grep headroom in git ls-files empty.\nConfirmed: tests/sofa/test_gateway_price_headroom.py absent. 100 test files tracked, no headroom file.\nConfirmed reserve/settle both use declared rate: src/diwan/__init__.py:486-488 worst case, src/diwan/__init__.py:507-509 settle cost, rates from src/sofa/project_config.py:70-79 openrouter_rates.\nNot confirmed: PR #122 guard body asserting only cap>rate*1e6. Branch absent, reporter-supplied.\nSeverity: minor criteria 'missing diagnostic', impact prospective-benefit, occurrence only on future catalog edit -> rare. Not major: no caller affected today.\nRisk low: change is one config file + one new test, no src/ change, no public API. Local rollback restores state.\nCost s: <=3 touchpoints, no test rewrite, no API change.\nPriority low: impact prospective (no blocked workflow); cost s lowers nothing; risk low lowers nothing. No identified current beneficiary.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "prospective-benefit",
+        "likelihood": "rare",
+        "measurement": "none. Runner evidence block empty.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does PR #122 land first? If so extend its guard case instead of adding new file tests/sofa/test_gateway_price_headroom.py.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert config/gateway/strata.yaml price_floors key and delete guard test. No data, no runtime consumer. Not run here.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Guard hardening only. No live breakage. Pins rate>=list-price half of reserve guarantee."
+      },
+      "research_carry": "- `cd /source && git log --oneline -3 && echo ---- && sed -n '1,80p' config/gateway/strata.yaml && echo ---- && sed -n '1,120p' src/sofa/gateway_admin.py` -> 0b0c935 Merge pull request 'Record research sandbox TMPDIR and interpreter grant' (#123) from sofa/task-sofa-1dfcffb2a4a2df7e9a38e9a722a21821 into main 9d0c3ba Merge remote-tracking branch 'origin/main' into sofa/task-sofa-1dfcffb2a4a2df7e9a38e9a722a21821 c564a7c chore: Record research sandbox TMPDIR and interpreter grant ---- # Operator-owned LiteLLM deployment. Run on the same host as Strata. mo\n- `cd /source && sed -n '1,120p' src/sofa/project_config.py && echo ---- && sed -n '320,400p' src/sofa/project_config.py && echo ---- && sed -n '460,530p' src/diwan/__init__.py` -> \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\"\"\" import getpass import hashlib import json import os import re import shutil import tempfile from http.client import HTTPException from pathlib import Path from urllib.error import HTTPError from urllib.parse import urlsplit from diwan import Refused from .gateway import local_json LIB = Path(__f\n- `cd /source && ls tests/sofa | head -40 && echo ---- && sed -n '1,40p' tests/sofa/test_report_protection.py && echo ---- && grep -n \"protected\" -r .sofa/memory/conventions.md config/process/process.sofa.yaml 2>/dev/null | head -20` -> __init__.py controller_conformance.py delivery_conformance.py experiment_conformance.py m12_sandbox.py m13_sandbox.py m14_real_probe.py m14_sandbox.py m15_sandbox.py m16_sandbox.py opencode_conformance.py planning_conformance.py project_conformance.py project_planner_conformance.py recovery_conformance.py step_conformance.py store_conformance.py test_alarm.py test_candidate_checks.py test_carry.py\n- `cd /source && sed -n '320,345p' config/process/process.sofa.yaml && echo ---- && grep -rn \"strata.yaml\" tests/ | head -20 && ls .sofa/memory 2>/dev/null` -> # --- Project checks ---------------------------------------------------- # `check-build` is the project's own build with every check enabled, run in the # Linux container. Sofa is a Python project with no linter or CI configured in # the repository yet, so this profile adds ruff and mypy alongside the unit # suite. `candidate_checks` generalizes over these names; the Chufu commands stay # in proc\n- `cd /source && sed -n '1,60p' .sofa/memory/conventions.md && echo ---- && grep -n \"protect\" -n config/process/process.sofa.yaml | head -20` -> --- schema: 1 key: conventions created: '2026-12-12T21:30:00Z' expires: null status: active source: [] links: - project - process - inventory supersedes: [] --- How code and tests in this repository are written. Agent-facing index; the enforced rule is the tool config (pyproject.toml + config/process/process.sofa.yaml project_checks.sofa), which is the authority. Layout src/{sofa,ottoman,diwan,ins\n- `cd /source && sed -n '160,200p' config/process/process.sofa.yaml && echo --- && grep -rn \"protected_tests\\|protected:\" config/ .sofa/ 2>/dev/null | head` -> requires: [item, item.design, project_vocabulary.risk, project_vocabulary.severity], cost: m, retry: { max: 3, delays: [5m, 15m] } } plan-tasks: { mechanism: model, role: work, skill: plan-and-tasks, requires: [item, item.design, item.done_criteria, project_vocabulary], after_step: define-done, cost: m, retry: { max: 3, delays: [5m, 15m] } } # \u00a71i producers scan-toolchain: { mechanism: compute, ro\n- `cd /source && grep -rn \"model_list\" tests/ src/sofa/gateway_admin.py | head -30 && echo ---- && grep -rn \"max_price\" src/ tests/ | head -20` -> tests/sofa/test_report_protection.py:28:model_list: tests/sofa/test_report_protection.py:32:model_list: tests/sofa/test_gateway_admin.py:15: base = {r[\"model_name\"]: r[\"litellm_params\"] for r in config[\"model_list\"]} tests/sofa/test_experiment.py:57: self.assertCountEqual([r[\"model_info\"][\"id\"] for r in config[\"model_list\"]], rows.keys()) tests/sofa/test_model_timing.py:25: for row in yaml.safe_lo\n- `cd /source && sed -n '1,40p' .sofa/memory/component-gateway.md && echo ---- && grep -n \"ruff\\|line-length\\|select\" pyproject.toml | head -20 && echo ---- && grep -rn \"def load_yaml\" -A15 src/sofa/profile.py` -> --- schema: 1 key: component-gateway created: '2026-12-12T07:38:34Z' expires: null status: active source: [] links: - architecture - budget-model supersedes: [] --- src/sofa/gateway.py - the metered model bridge and LiteLLM client (infer() enforces max_parallel_requests and reads the authoritative receipt). gateway_admin.py - the machine-level LiteLLM gateway: one endpoint, one OpenRouter key and \n- `cd /source && sed -n '1,60p' tests/sofa/test_model_timing.py && echo ---- && sed -n '1,40p' tests/sofa/test_gateway_admin.py` -> \"\"\"Every shipped gateway alias declares a context window. Planning and classification routes carry the alias's declared context window from ``config/models/planner-timing.json`` (requirement 455: the threshold depends on the model variation). A shipped gateway alias with no entry makes every route on it refuse before the ledger admits the run. The delivered \"per-model context_tokens\" task added th\n- `cd /source && grep -rn \"openrouter_rates\" src/ tests/ | head && echo ---- && sed -n '375,395p' src/sofa/project_planner.py` -> src/sofa/project_config.py:72:def openrouter_rates(): src/sofa/project_config.py:482: rates = openrouter_rates() src/sofa/implement.py:29: openrouter_rates) src/sofa/implement.py:382: rates = openrouter_rates().get(alias, rates) ---- `context_tokens` comes from planner-timing.json's entry for the route's own model, so an alias with no positive integer window is refused by name here \u2014 before dispat",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py::test_every_priced_route_declares_a_floor",
+          "check": "New test: every model_list row whose model starts `openrouter/` and has nonzero input/output_cost_per_token or max_price has an entry in price_floors; absent entry -> fail with alias",
+          "expected": "present for deepseek/deepseek-v4.1-flash-1017 and z-ai/glm-5.3-flash; vacuous for zero-price rows; red at 0b0c935 (no price_floors key; grep hits only strata.yaml:35,48 comments)",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py::test_declared_rate_not_below_list_floor",
+          "check": "New test: Decimal(str(input_cost_per_token))*1e6 >= floor.prompt and same for completion",
+          "expected": "glm 0.08>=0.074, 0.26>=0.24; deepseek 0.05>=0.045, 0.30>=0.25; raising floor above rate -> named failure",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py::test_cap_above_rate_and_floor",
+          "check": "New test: max_price.prompt > rate*1e6 and > floor.prompt; same completion",
+          "expected": "glm 0.08>0.08 false today -> strict > must be >= rate and > floor; glm cap 0.08 == rate 0.08 per strata.yaml:51,54, so use cap >= rate and cap > floor",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:331-333",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit-zero, no new diagnostic (config/process/process.sofa.yaml:331-333)",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:333",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' full unfiltered suite",
+          "expected": "all pass on candidate revision; test_gateway_admin, test_model_timing, test_gateway_context unchanged and green",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_admin.py::ConfigTests",
+          "check": "Regression guard: gateway_admin.build_config({}) keys and model_list row bodies unchanged after price_floors added",
+          "expected": "same model_list content as at 0b0c935; price_floors absent from returned dict",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "Reviewer confirms case name states both halves (rate>=floor, cap>max(rate,floor)) and failure text names alias, field, declared, floor",
+          "expected": "name and message match assertion",
+          "id": "C7",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C6",
+            "C4",
+            "C5"
+          ],
+          "depends_on": [],
+          "description": "In config/gateway/strata.yaml add a new top-level `price_floors:` map as a sibling of `model_list` (insert after the glm row, line 57, before `router_settings:` line 59). Entries, USD per million tokens, same scale as max_price (strata.yaml:37,55):\n- `deepseek/deepseek-v4.1-flash-1017: {prompt: 0.045, completion: 0.25}` (from comment strata.yaml:35)\n- `z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}` (from comment strata.yaml:48)\nNo src/ change. build_config reads only model_list/router_settings/litellm_settings (src/sofa/gateway_admin.py:52-67), so price_floors must not appear in its returned dict; install copies the file verbatim (strata.yaml consumed via installed_catalog, gateway_admin.py:40-42). Add a one-line comment stating the map pins the model's external list price so ledger reserve (declared rate) stays >= real price.\nInvariant afterwards: build_config({}) keys and model_list bodies identical to revision 0b0c9357; existing suite green.\nGreen on own head: config-only change, no test depends on price_floors yet.",
+          "key": "T1",
+          "title": "Declare price_floors for priced openrouter routes in the gateway catalog",
+          "touchpoints": [
+            "config/gateway/strata.yaml:57-59 (new price_floors key)",
+            "src/sofa/gateway_admin.py:52-67 (build_config, unchanged)",
+            "tests/sofa/test_gateway_admin.py:12-25 (ConfigTests, regression evidence)"
+          ]
+        },
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C7",
+            "C4",
+            "C5"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Create tests/sofa/test_gateway_price_headroom.py as a unittest module, style per tests/sofa/test_report_protection.py (module docstring, stdlib only, yaml.safe_load). Load repo catalog via `Path(__file__).parents[2]/'config'/'gateway'/'strata.yaml'` and read `price_floors` (T1) plus `model_list`.\nSelection rule: rows whose `litellm_params.model` starts with `openrouter/` and whose input/output_cost_per_token or max_price is nonzero; exempt zero-price rows (`strata` local route, cost 0, strata.yaml:9-10).\nCases:\n- test_every_priced_route_declares_a_floor (C1): missing price_floors entry for a selected row fails naming the alias.\n- test_declared_rate_not_below_list_floor (C2): Decimal(str(input_cost_per_token))*1_000_000 >= Decimal(str(floor.prompt)) and same for completion; message names alias, field, declared, floor.\n- test_cap_above_rate_and_floor (C3): max_price.prompt >= rate*1e6 AND max_price.prompt > floor.prompt; same completion. Strict `>` against rate would fail glm (cap 0.08 == rate 0.08, strata.yaml:49-55), so cap>=rate and cap>floor.\nCase names state both halves of the guarantee; failure text names alias, field, declared value, floor (C7).\nInvariant afterwards: tests pass on head values (glm 0.08>=0.074/0.26>=0.24; deepseek 0.05>=0.045/0.30>=0.25); raising a floor above its rate or dropping a floor entry makes exactly the named case fail.",
+          "key": "T2",
+          "title": "New headroom guard test asserting rate>=floor and cap>max(rate,floor)",
+          "touchpoints": [
+            "tests/sofa/test_gateway_price_headroom.py (new file, 3 cases)",
+            "config/gateway/strata.yaml (price_floors read-only)",
+            "tests/sofa/test_report_protection.py:1-40 (style reference)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-de8707b4483687dfe6a5def70656710d",
+        "sofa-6d681dea171b3da58eb0c4225cb37978"
+      ]
     }
   },
-  "master_sha256": "5f141c56494b02026f9c2cb4832eec14da860ec156f43ced5a7794c0b3356053"
+  "master_sha256": "5f141c56494b02026f9c2cb4832eec14da860ec156f43ced5a7794c0b3356053",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

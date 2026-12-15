@@ -1,0 +1,32 @@
+"""Guards for the three process lessons from the broken `sofa list` release.
+
+`sofa list` shipped crashing: a defect whose metavar fix added a minimal `list` subparser, whose criteria only
+checked the usage *string*, and whose review saw the coverage gap but returned LGTM. Three guidance sentences
+close the gap; a refactor that drops one must fail here.
+"""
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class ProcessGuidanceTests(unittest.TestCase):
+    def _norm(self, rel):
+        return " ".join((ROOT / rel).read_text(encoding="utf-8").split())
+
+    def test_define_done_requires_executing_a_caller_visible_surface(self):
+        text = self._norm("config/skills/process/define-done/SKILL.md")
+        self.assertIn("at least one criterion must EXECUTE that surface", text)
+        self.assertIn("Every named surface gets a criterion that runs it.", text)
+
+    def test_define_done_forbids_stubbing_another_items_surface(self):
+        text = self._norm("config/skills/process/define-done/SKILL.md")
+        self.assertIn("A change that only makes a string or a contract truthful resolves by matching the "
+                      "realised system", text)
+        self.assertIn("not by adding a stub", text)
+        self.assertIn("is that surface's own item's work", text)
+
+    def test_review_rejects_an_unexecuted_change(self):
+        text = self._norm("config/skills/review/review-change-coordinator/SKILL.md")
+        self.assertIn("the change's own new path is not executed by any check", text)
+        self.assertIn("is a **reject**", text)

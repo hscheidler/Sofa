@@ -7,9 +7,11 @@ lands (documented in the criteria); the implementing step may not edit this
 file.
 """
 import json
+import time
 import unittest
 
-from sofa.research import search
+from diwan import Refused
+from sofa.research import SEARCH, search
 from sofa.runner import tracker_for
 
 
@@ -99,3 +101,107 @@ class Envelope(unittest.TestCase):
         self.assertFalse(last)
         self.assertEqual((response["total"], response["truncated"], response["matches"]),
                          (0, False, []))
+
+
+def _tracker(calls):
+    def tracker(query, **kwargs):
+        calls.append((query, kwargs))
+        return []
+    return tracker
+
+
+def _call(tracker, **args):
+    return search(tracker, {"name": "search_issues", "arguments": json.dumps(args)})
+
+
+class ArgumentGuards(unittest.TestCase):
+    def test_the_documented_arguments_are_accepted_and_the_rest_refused(self):
+        # C2 guard: the contract is the documented search_issues tool, never
+        # the behaviour today's code happens to produce. {query, then_answer}
+        # is accepted; query may be omitted when one of path, labels, closed
+        # or closed_within_seconds is present. Unknown arguments, an empty
+        # query without any filter, a non-list labels value, more than 8
+        # labels, labels outside [A-Za-z0-9_.:-]+ or longer than 128, closed
+        # outside {"only", "exclude"}, a negative or non-integer
+        # closed_within_seconds, and a NUL or overlong query or path are
+        # refused with Refused("invalid search_issues arguments") before the
+        # tracker is ever called. A recording fake tracker stands in for
+        # tracker_for so this guard judges research.search's own validation.
+        calls = []
+        result, then_answer = _call(_tracker(calls), query="rank", then_answer=True)
+        self.assertTrue(then_answer)
+        self.assertEqual(set(result), {"matches", "total", "truncated", "window_seconds"})
+        self.assertEqual(calls, [("rank", {})])
+        for args in ({"path": "src/sofa/runner.py", "then_answer": True},
+                     {"labels": ["sofa:a"], "then_answer": True},
+                     {"closed": "only", "then_answer": True},
+                     {"closed_within_seconds": 5, "then_answer": True}):
+            calls.clear()
+            _call(_tracker(calls), **args)
+            self.assertEqual(len(calls), 1, args)
+        refusals = [
+            {"query": "x", "then_answer": True, "unknown": 1},
+            {"query": "   ", "then_answer": True},
+            {"query": "x\0", "then_answer": True},
+            {"query": "x" * 2001, "then_answer": True},
+            {"query": "x", "then_answer": True, "labels": "a"},
+            {"query": "x", "then_answer": True, "labels": ["ok", "bad label!"]},
+            {"query": "x", "then_answer": True, "labels": ["n" * 129]},
+            {"query": "x", "then_answer": True, "labels": [f"l{i}" for i in range(9)]},
+            {"query": "x", "then_answer": True, "closed": "both"},
+            {"query": "x", "then_answer": True, "closed_within_seconds": -1},
+            {"query": "x", "then_answer": True, "closed_within_seconds": 1.5},
+            {"path": "a\0b", "then_answer": True},
+            {"path": "p" * 4097, "then_answer": True},
+        ]
+        for args in refusals:
+            with self.assertRaises(Refused, msg=args):
+                _call(_tracker([]), **args)
+
+    def test_the_search_schema_declares_the_closed_arguments(self):
+        # C2 guard: SEARCH documents the closed contract to the model: query
+        # is optional, closed is the {"only", "exclude"} enum and
+        # closed_within_seconds is a non-negative integer.
+        parameters = SEARCH["function"]["parameters"]
+        self.assertEqual(parameters["required"], ["then_answer"])
+        self.assertEqual(parameters["properties"]["closed"],
+                         {"type": "string", "enum": ["only", "exclude"]})
+        self.assertEqual(parameters["properties"]["closed_within_seconds"],
+                         {"type": "integer", "minimum": 0})
+
+
+class ClosedWindow(unittest.TestCase):
+    def test_closed_filters_narrow_the_windowed_pool_and_report_the_effective_window(self):
+        # C5 guard: closed=only keeps closed rows inside the effective window,
+        # closed=exclude drops them by pool status, closed_within_seconds may
+        # shrink the policy window but never widen it, and window_seconds
+        # reports the window actually used. A closed row with no usable stamp
+        # is inside no window.
+        pool = [row("w-open", "Open row", "body"),
+                row("w-nostamp", "Closed without stamp", "body", status="closed"),
+                row("w-recent", "Recent closed", "body", status="closed",
+                    closed_at=time.time() - 30),
+                row("w-mid", "Mid closed", "body", status="closed",
+                    closed_at=time.time() - 120),
+                row("w-old", "Old closed", "body", status="closed",
+                    closed_at=time.time() - 7200)]
+        ctx = {**context(pool), "window_seconds": 3600}
+        only = tracker_for(ctx)("closed", closed="only")
+        self.assertEqual([r["id"] for r in only], ["w-mid", "w-recent"])
+        self.assertEqual(only.window_seconds, 3600)
+        narrowed = tracker_for({**ctx, "_shown": set()})(
+            "closed", closed="only", closed_within_seconds=60)
+        self.assertEqual([r["id"] for r in narrowed], ["w-recent"])
+        self.assertEqual(narrowed.window_seconds, 60)
+        clamped = tracker_for({**ctx, "_shown": set()})(
+            "closed", closed="only", closed_within_seconds=86400)
+        self.assertEqual([r["id"] for r in clamped], ["w-mid", "w-recent"])
+        self.assertEqual(clamped.window_seconds, 3600)
+        exclude = tracker_for({**ctx, "_shown": set()})("closed", closed="exclude")
+        self.assertEqual([r["id"] for r in exclude], ["w-open"])
+        self.assertEqual(exclude.window_seconds, 3600)
+        fresh = tracker_for(context(pool))("closed", closed="only",
+                                           closed_within_seconds=60)
+        self.assertEqual([r["id"] for r in fresh], ["w-recent"])
+        self.assertEqual(fresh.window_seconds, 60)
+        self.assertEqual(ctx["_shown"], {"w-mid", "w-recent"})
