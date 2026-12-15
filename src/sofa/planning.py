@@ -449,6 +449,24 @@ def citation_gate(tree, texts):
             raise Refused(refusal)
 
 
+def bound_tree(pin, ctx, tree):
+    """The base-revision snapshot the citation gate resolves against, or None when none exists.
+
+    The snapshot travels with the step: the caller that builds the pin already holds the base revision, so it
+    binds the tree there (``pin["tree"]``) or on the step context (``ctx["tree"]``) and the gate arms through
+    the same call that caller already makes - no second argument to thread, so a forgetful call site cannot
+    silently skip validation once the pin carries the snapshot. An explicit argument wins. None everywhere
+    means no snapshot exists here (a lite caller, a unit test); a gated step then fails closed.
+    """
+    if tree is not None:
+        return tree
+    for holder in (pin, ctx):
+        candidate = holder.get("tree") if isinstance(holder, dict) else None
+        if candidate is not None:
+            return candidate
+    return None
+
+
 def _criterion_texts(defined):
     return [part for c in defined.values() for part in (c["check"], c["expected"], c["artifact"])]
 
@@ -459,6 +477,14 @@ def _task_texts(tasks):
 
 
 def checked_output(pin, item, output, ctx, *, tree=None):
+    """``tree`` is the base-revision snapshot; a gated step without one refuses.
+
+    The snapshot travels with the step: the caller that built the pin binds it there
+    (``pin["tree"]``) or on the step context (``ctx["tree"]``), so the production path arms through
+    the same four-argument call it already makes. An explicit argument wins. A gated step that finds no
+    snapshot anywhere fails closed instead of passing unchecked.
+    """
+    tree = bound_tree(pin, ctx, tree)
     step, policy = pin["step"], pin["policy"]
     if step in GATED_STEPS and not tree:
         raise Refused(CITATION_TREE_REQUIRED)
@@ -569,8 +595,10 @@ def checked_output(pin, item, output, ctx, *, tree=None):
                  "missing regression sensor")
     elif step == "plan-tasks":
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
-        plan(output.get("tasks"), criteria(m["done_criteria"]))
+        defined = criteria(m["done_criteria"])
+        plan(output.get("tasks"), defined)
         citation_gate(tree, _task_texts(output["tasks"]))
+        citation_gate(tree, _criterion_texts(defined))
     elif step == "understand-problem":
         output["problem"] = structured_text(output.get("problem"), "problem statement")
     elif step == "scope-check":
