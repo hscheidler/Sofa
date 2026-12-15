@@ -79,6 +79,52 @@ class VerifierRoutePriceHeadroomTest(unittest.TestCase):
             f"completion cap {completion_cap}/M must stay strictly above the declared rate {completion_rate}/M")
 
 
+class DeepseekPriceRuleTest(unittest.TestCase):
+    """The deepseek route's documented rule: declared rate == routing cap, both x1e6.
+
+    Written from the documented contract (the catalog comment and the design
+    rule), not from current output. Values may be re-derived by an operator
+    confirmed change, but equality must hold on both sides afterwards, so a
+    reservation never under-covers the settled cost.
+    """
+
+    def test_deepseek_declared_rate_equals_routing_cap(self):
+        catalog = installed_catalog()
+        rows = [r for r in catalog["model_list"] if r["model_name"] == "deepseek/deepseek-v4.1-flash-1017"]
+        self.assertEqual(len(rows), 1, "exactly one deepseek catalog entry expected")
+        params = rows[0]["litellm_params"]
+        cap = params["extra_body"]["provider"]["max_price"]
+        self.assertEqual(Decimal(str(params["input_cost_per_token"])) * PER_MILLION,
+                         Decimal(str(cap["prompt"])),
+                         "deepseek prompt cap must equal the declared input rate x1e6")
+        self.assertEqual(Decimal(str(params["output_cost_per_token"])) * PER_MILLION,
+                         Decimal(str(cap["completion"])),
+                         "deepseek completion cap must equal the declared output rate x1e6")
+
+    def test_stale_deepseek_list_price_claim_is_gone(self):
+        text = project_config.local_file(
+            project_config.SHARED / "config" / "gateway", "strata.yaml").read_text()
+        self.assertNotIn("$0.045/$0.25", text,
+                         "stale unverified deepseek list price claim must be removed or re-sourced")
+
+
+class LedgerRateSourceTest(unittest.TestCase):
+    """Ledger cost accounting reads both declared cost fields (read-only boundary)."""
+
+    def test_openrouter_rates_read_both_declared_cost_fields(self):
+        row = {"model_name": "lab/route",
+               "litellm_params": {"model": "openrouter/lab/route",
+                                  "input_cost_per_token": 2.0e-8,
+                                  "output_cost_per_token": 3.0e-8}}
+        local = {"model_name": "local/route", "litellm_params": {"model": "openai/local/route"}}
+        original = project_config.gateway_rows
+        project_config.gateway_rows = lambda: [row, local]
+        try:
+            self.assertEqual(project_config.openrouter_rates(), {"lab/route": (2.0e-8, 3.0e-8)})
+        finally:
+            project_config.gateway_rows = original
+
+
 class CatalogBoundaryGuardTest(unittest.TestCase):
 
     def test_untouched_blocks_stay_pinned(self):
