@@ -386,8 +386,9 @@ class AddressedFindingTests(unittest.TestCase):
         self.assertIsNone(reason)
 
 
-# c1 guard constant: the fresh conflict record writer (src/sofa/promote.py, reached on a first
-# conflict) must write exactly these keys; a key it drops, renames or adds breaks every consumer.
+# c1 guard constant: the fresh conflict record writer (src/sofa/promote.py, merge()'s first-conflict
+# branch) must write exactly these keys; a key it drops, renames or adds breaks every consumer of the
+# record - the resolver turn, the round cap and a resumed run all read named keys.
 CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
 
 
