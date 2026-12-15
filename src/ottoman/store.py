@@ -465,7 +465,14 @@ class Tracker:
         """
         problems = []
         for path in sorted(self.issues.glob("*.md")):
-            front, _ = _split_master(path.read_text(encoding="utf-8"))
+            # One unreadable master must not cost the operator every problem behind it: the sweep is a health
+            # report, so the file is named and the loop continues. UnicodeDecodeError and IssueError are
+            # ValueErrors; malformed YAML raises yaml.YAMLError, which is not one and must be caught explicitly.
+            try:
+                front, _ = _split_master(path.read_text(encoding="utf-8"))
+            except (ValueError, OSError, yaml.YAMLError):
+                problems.append(f"unreadable master: {path.name}")
+                continue
             iid = front.get("id")
             if not iid or str(iid) != Path(str(iid)).name:
                 # An id that is not a file stem would build a path outside issues/: name it, touch nothing.
