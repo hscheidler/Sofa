@@ -121,8 +121,15 @@ class ReportTests(unittest.TestCase):
                  "metadata": {"sofa": {"decision": {"state": "waiting"}}}}
         live = {"id": "sofa-live", "status": "open", "labels": ["sofa:waiting"],
                 "metadata": {"sofa": {"decision": {"state": "waiting"}}}}
+        # A label left behind after the decision stopped waiting is not counted either: counting labels alone
+        # would report a question nobody can answer, so the decision state decides on an open item too. This is
+        # the case that separates the fix from the label-only count (open + sofa:waiting + decision approved).
+        answered = {"id": "sofa-answered", "status": "open", "labels": ["sofa:waiting"],
+                    "metadata": {"sofa": {"decision": {"state": "approved"}}}}
         self.assertEqual(build_over([stale, live])["internal"]["human_gate"], 1)
         self.assertEqual(build_over([stale])["internal"]["human_gate"], 0)
+        self.assertEqual(build_over([answered])["internal"]["human_gate"], 0)
+        self.assertEqual(build_over([stale, live, answered])["internal"]["human_gate"], 1)
 
     def test_abandoned_is_a_clean_outcome_category(self):
         self.assertEqual(outcome({"close_reason": "Abandoned: stale failed-work (parked: correction limit)"}),
