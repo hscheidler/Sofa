@@ -457,7 +457,7 @@ def tracker_for(context):
     """
     if "_pool" not in context:
         return None
-    from .planning import shortlist
+    from .planning import POOL_KEYS, pool_row, shortlist
     window = int(context.get("window_seconds") or 0)
 
     def closed_recent(row, seconds):
@@ -497,12 +497,24 @@ def tracker_for(context):
             context["_shown"].update(r["id"] for r in found)
             return SearchResults(found, total=len(found), truncated=False, window_seconds=effective)
         wanted = set(labels or ())
-        matching = [r for r in context["_pool"]
-                    if (path is None or r.get("path") == path)
-                    and wanted <= set(r.get("labels") or [])
-                    and (closed != "only" or (r.get("status") == "closed"
+
+        def fields(row):
+            # Read every pool field through POOL_KEYS, the definition
+            # planning.pool_row also uses: a renamed or dropped key must fail
+            # here instead of silently selecting nothing.
+            if "path" not in row:
+                row = pool_row(row)
+            return {key: row.get(key) for key in POOL_KEYS}
+
+        matching = []
+        for row in context["_pool"]:
+            r = fields(row)
+            if ((path is None or r["path"] == path)
+                    and wanted <= set(r["labels"] or [])
+                    and (closed != "only" or (r["status"] == "closed"
                                               and closed_recent(r, effective)))
-                    and (closed != "exclude" or r.get("status") != "closed")]
+                    and (closed != "exclude" or r["status"] != "closed")):
+                matching.append(r)
         matching.sort(key=lambda r: r["id"])
         total = len(matching)
         rows: list[dict[str, object]] = [

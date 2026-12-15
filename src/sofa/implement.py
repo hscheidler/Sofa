@@ -8,6 +8,8 @@ separate pinned routes, so the ledger's model-independence rule is satisfied wit
 
 A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,
 check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.
+A worktree whose ``.git`` link is gone is quarantined aside - renamed, never deleted, so uncommitted work
+survives - and rebuilt on the task branch, logging ``implement.worktree_quarantined`` with issue and path.
 Nothing here runs a command named by a work item or a model.
 """
 
@@ -975,6 +977,19 @@ class Worker:
         except (OSError, subprocess.SubprocessError):
             return []
 
+    def test_inventory_revision(self, tree):
+        """The revision the collected case ids were collected at, so a stale snapshot is visible.
+
+        ``test_inventory`` returns the ids alone; a caller that stores them with this stamp can tell an
+        inventory collected at an old head from one collected at the reviewed head. A tree that is not a git
+        repository yields the empty string (``git`` refuses it) instead of raising, because an inventory can
+        legitimately be collected outside version control.
+        """
+        try:
+            return self.git(tree, "rev-parse", "HEAD")
+        except Refused:
+            return ""
+
     # --- context for the model -----------------------------------------------------------
     def normalize_touchpoint(self, raw):
         """A planner touchpoint may be a path with a line range or a trailing slash; take the path part."""
@@ -997,6 +1012,26 @@ class Worker:
                 except (OSError, UnicodeDecodeError):
                     continue
         return out
+
+    def citation_gaps(self, tree, m):
+        """Name each cited path the tree cannot present, instead of skipping it silently.
+
+        ``sources`` drops a missing, symlinked or undecodable citation so one bad artifact cannot fail a
+        step; that silence hid a criterion whose artifact does not exist at the base revision. Report the
+        same skipped set here, from the same bounded citation walk, so the model is told the body is absent
+        rather than left to assume its content.
+        """
+        gaps = {}
+        for path in citation_paths(m):
+            fp = Path(tree) / path
+            if fp.is_symlink() or not fp.is_file():
+                gaps[path] = "cited but absent at base revision"
+                continue
+            try:
+                fp.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                gaps[path] = "cited but absent at base revision"
+        return gaps
 
     def test_files(self, tree):
         base = tree / "tests"
@@ -1085,9 +1120,14 @@ class Worker:
             return []
 
     def project_memory(self):
-        """The declared project memories (project_memory); a missing key is reported, not assumed."""
+        """The declared project memories (project_memory); a missing key is reported, not assumed.
+
+        ``context`` is also assembled on a Worker that was never through ``__init__`` (the citation fixture uses
+        ``Worker.__new__``), and an unbound profile declares no memory: reading the profile must not raise there.
+        """
+        profile = getattr(self, "p", None) or {}
         out = {}
-        for key in self.p.get("project_memory", {}).get("required") or []:
+        for key in profile.get("project_memory", {}).get("required") or []:
             try:
                 out[key] = self.store.recall(key)
             except Exception:
@@ -1122,6 +1162,7 @@ class Worker:
                 ctx["parent_operator_answer"] = parent["operator_answer"]
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
+            ctx["citation_gaps"] = self.citation_gaps(tree, m)
         if step in ("protect-tests", "implement", "reproduce"):
             ctx["test_files"] = self.test_files(tree)
         if step == "protect-tests":
