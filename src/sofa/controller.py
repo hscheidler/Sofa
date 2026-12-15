@@ -39,6 +39,10 @@ DEFER_BACKOFF_CAP = 300
 # How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
 # launch path reconciles once; a runtime requeue or crash can drift them again).
 CURSOR_RECONCILE_SECONDS = 120
+# How often the controller replays or expires waiting gate decisions. The experiment loop and the decisions CLI
+# call tick explicitly, but the controller also owns a live project: without this timer a gate whose deadline
+# elapsed, or a decision persisted before its gate was resolved, stayed waiting forever in controller mode.
+DECISIONS_TICK_SECONDS = 60
 # The pool pause a live controller clears on its own: `ledger_gate` retires every worker-less reservation and
 # then clears this pause once no request is pending. While the controller is running and every pending request
 # belongs to one of its active steps it is a wait, not a fault, so `sofa status` must not report it as one.
@@ -672,6 +676,7 @@ class Controller:
         # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
         # step with the recorded next_step again, so also reconcile on a slow timer during the run.
         self.cursor_at = 0
+        self.decisions_at = 0
         self.awake = []
         self.force = False
         # The listener is served from a second thread (see serve()): a long advance() must not make a
@@ -882,6 +887,24 @@ class Controller:
         if reconcile_cursors(self.repo, self.env, self.steps):
             activity("cursors.reconciled", reason="cursor labels realigned with recorded next_step")
 
+    def maybe_tick_decisions(self):
+        """Replay or expire waiting gate decisions on a slow timer.
+
+        `decisions.tick` closes a gate whose waiter already carries a terminal decision (crash between the two
+        persists) and expires gates past their deadline. The experiment loop and CLI call it, but the controller
+        dispatches planning steps itself, so without this timer those gates wait forever. Paced because the
+        store scan is full, not indexed.
+        """
+        now = time.monotonic()
+        if now < self.decisions_at:
+            return
+        self.decisions_at = now + DECISIONS_TICK_SECONDS
+        from .decisions import tick
+        resolved = tick(_store(self.repo))
+        if resolved:
+            activity("decisions.ticked", reason="replayed or expired waiting gates",
+                     states=[d.get("state") for d in resolved])
+
     def pull_ready_edge(self):
         '''Fire one intake pull per empty episode of the ready-for-implementation queue.
 
@@ -1040,6 +1063,7 @@ class Controller:
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         self.pull_ready_edge()
+        self.maybe_tick_decisions()
         if not self.ledger_gate():
             return
         remaining = self.provider_budget()
