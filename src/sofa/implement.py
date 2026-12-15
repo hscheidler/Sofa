@@ -19,7 +19,7 @@ import sys
 from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
-from .delivery import check_verification
+from .delivery import check_verification, run_criteria
 from .gateway import NotDispatched, answer_problem, local_json
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
@@ -1291,8 +1291,12 @@ class Worker:
                 self.log("implement.integrity_reconciled", issue=task["id"],
                          reported=out.get("integrity"), computed=computed)
                 out["integrity"] = computed
+            # The runner executes the criteria in its own worktree and stores the records, so a ``pass`` verdict
+            # rests on a run this process made, not on the verifier's word.
+            executions = run_criteria(tree, criteria(m["done_criteria"]))
+            out = dict(out, executions=executions)
             impl["verification"] = out
-            if check_verification(out, criteria(m["done_criteria"])):
+            if check_verification(out, criteria(m["done_criteria"]), executions=executions):
                 return "verify-quality"
             if self.verification_unverifiable(out):
                 # The verifier found no failed criterion; it could not obtain evidence. That is not a change the

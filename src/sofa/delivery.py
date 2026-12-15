@@ -179,11 +179,13 @@ def builtin_sensor(path):
             or path in (".clang-tidy", "CMakePresets.json"))
 
 
-def check_verification(output, defined, records=None):
-    """Gate the verify-done reply, optionally cross-checked against executed criterion records.
+def check_verification(output, defined, *, executions=None):
+    """Gate the verify-done reply, cross-checked against the criterion records the runner executed.
 
-    ``records`` maps a criterion id to ``{id, status, exit}``; ``None`` means the caller holds no
-    run records, so only the reply's own shape decides.
+    ``executions`` maps a criterion id to ``{id, status, exit}`` for what the runner executed; ``None`` means the
+    caller holds no run records at all. A ``pass`` on an ``executable`` criterion then needs a record with
+    ``status == "executed"`` and ``exit == 0``: a missing mapping, a missing record and a ``not-run`` record are
+    all refused, so a folded verdict cannot stand in for a run nobody made.
     """
     # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
     # KeyError, if it ever reaches this projection without being re-asked first.
@@ -193,17 +195,94 @@ def check_verification(output, defined, records=None):
     for r in rows:
         need(r["verdict"] in ("pass", "fail", "unverifiable") and text(r["evidence"], "criterion evidence"),
              "invalid criterion verdict")
-    # A verdict is only as good as the run behind it: an executed record with a nonzero exit contradicts a
-    # ``pass`` or ``unverifiable`` verdict. A ``not-run`` record contradicts nothing, so it adds no rule, and the
-    # two-argument call keeps today's shape check for a caller that has no records to compare against.
+    # A verdict is only as good as the run behind it. An executable criterion may be marked ``pass`` only when the
+    # runner's record shows it executed with exit 0; an executed record with a nonzero exit contradicts the
+    # ``pass`` (and ``unverifiable``) that cites it. A ``not-run`` record contradicts nothing on its own, but it
+    # also never satisfies a ``pass``, which is the whole point of the requirement.
+    # The durable record is re-read at acceptance, so a corrupted mapping (a list or a string where an
+    # id-to-record map belongs) must refuse cleanly here instead of raising AttributeError out of `.get` and
+    # crashing the merge with no named reason.
+    records = executions if isinstance(executions, dict) else {}
     contradicted = set()
-    if records is not None:
-        for r in rows:
-            rec = records.get(r["id"]) or {}
-            if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
-                contradicted.add(r["id"])
+    for r in rows:
+        # A verdict row citing an id the done criteria do not carry is a corrupted reply or record. Name it as a
+        # refusal instead of raising a bare KeyError out of the projection, which aborts a merge with no reason.
+        need(not isinstance(defined, dict) or r["id"] in defined, "criterion verdict outside the done criteria")
+        criterion = defined[r["id"]] if isinstance(defined, dict) else None
+        if not isinstance(criterion, dict) or criterion.get("kind") != "executable":
+            continue
+        # A truthy non-dict record value (a string left by a future writer) must refuse as a missing record, the
+        # same defence run_criteria applies on the writer side, never raise AttributeError out of `.get`.
+        rec = records.get(r["id"])
+        rec = rec if isinstance(rec, dict) else {}
+        if r["verdict"] == "pass":
+            need(rec.get("status") == "executed" and rec.get("exit") == 0,
+                 "criterion passed without an executed check")
+        if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
+            contradicted.add(r["id"])
     return (output["integrity"] == "sensors-intact"
             and all(r["verdict"] == "pass" and r["id"] not in contradicted for r in rows))
+
+
+def _criteria_executor():
+    """The runner-side criterion executor and why it is missing (``""`` when it is present).
+
+    Imported inside the call rather than at module scope so a check module that itself imports this one still
+    loads. A module that cannot be imported, or a helper that was renamed, is reported as a cause: the ``not-run``
+    records then say why no run happened instead of degrading silently to "nothing was executed".
+    """
+    try:
+        from . import checks as _checks
+    except ImportError as exc:
+        return None, "checks module unavailable: " + type(exc).__name__
+    executor = getattr(_checks, "run_criteria", None)
+    return executor, "" if executor is not None else "checks.run_criteria is missing or renamed"
+
+
+def run_criteria(tree, defined, *, executor=None):
+    """Execute each executable criterion in ``tree`` and return ``{id: {id, status, exit, reason?}}``.
+
+    A criterion's ``check`` is prose, never a command, so nothing here feeds it to a shell: the run goes through
+    the runner's own executor (``checks.run_criteria``) when one exists. Anything else - a non-``executable``
+    kind, no executor, or an executor that raises - is recorded ``not-run`` rather than left out, because an
+    absent record would be indistinguishable from a criterion that never needed a run, and the gate refuses a
+    ``pass`` on both. Records are keyed per criterion id, so a refusal can name the criterion it refused, and a
+    ``not-run`` record carries a ``reason`` (the executor's own, or the failure this adapter caught) so an operator
+    can tell an executor fault from a criterion nobody ran: the gate reads only ``status`` and ``exit``.
+    """
+    if executor is not None:
+        run, failure = executor, ""
+    else:
+        run, failure = _criteria_executor()
+    produced = None
+    if run is not None:
+        try:
+            produced = run(tree, defined)
+        except Exception as exc:
+            # Fail closed, but name the cause: a deterministic executor fault must not read like a criterion that
+            # simply was not executed, or the correction round carries nothing an implementer can act on.
+            failure = "executor raised %s: %s" % (type(exc).__name__, str(exc)[:200])
+            produced = None
+    produced = produced if isinstance(produced, dict) else {}
+    records = {}
+    # Only a mapping keyed by criterion id can say which criteria are executable; a set-shaped argument names
+    # the criteria but not their kind, so it yields no record instead of a TypeError on a set lookup.
+    if not isinstance(defined, dict):
+        return records
+    for cid in sorted(defined, key=str):
+        criterion = defined[cid]
+        if not isinstance(criterion, dict) or criterion.get("kind") != "executable":
+            continue
+        rec = produced.get(cid)
+        rec = rec if isinstance(rec, dict) else {}
+        status = rec.get("status") if rec.get("status") in ("executed", "not-run") else "not-run"
+        record = {"id": cid, "status": status, "exit": rec.get("exit") if status == "executed" else None}
+        if status != "executed":
+            # A not-run record names its cause: the executor's own reason when it gave one, else the failure this
+            # adapter caught. check_verification reads only status and exit, so the gate contract is unchanged.
+            record["reason"] = str(rec.get("reason") or failure or "the executor recorded no cause")[:300]
+        records[cid] = record
+    return records
 
 
 def inventory(report):
@@ -450,9 +529,20 @@ class Delivery:
         base, head = d["base"], d["head"]
         clean(tree, head)
         files = files_at(tree, head)
-        need(base != head and d.get("proofs") and {g["criterion"] for g in d["proofs"]} == set(criteria(m["done_criteria"]))
+        # The execution records travel with the verification reply: a ``pass`` on an executable criterion is
+        # accepted only when the runner's own record shows that criterion executed and exited clean. It is asked
+        # before the other candidate evidence, so a verification that was never executed is refused with the
+        # reason that names it instead of a generic missing-evidence message.
+        verification = d.get("verification") or {}
+        executions = verification.get("executions") if isinstance(verification, dict) else None
+        # A record assembled without ``done_criteria`` must reach the gate as a refusal from the coverage check
+        # below, not as an exception raised before the execution check runs; the same holds for a record that
+        # carries no verification reply at all, so the check is guarded by ``isinstance`` and by ``bool``.
+        defined_criteria = criteria(m.get("done_criteria") or [])
+        verified = bool(verification) and check_verification(verification, defined_criteria, executions=executions)
+        need(base != head and d.get("proofs") and {g["criterion"] for g in d["proofs"]} == set(defined_criteria)
              and d["review"]["verdict"] == "LGTM" and d["review"]["head"] == head
-             and d["verification"]["head"] == head and check_verification(d["verification"], criteria(m["done_criteria"]))
+             and verification.get("head") == head and verified
              and all(files.get(p) == blob for p, blob in d["protected"].items()),
              "missing independent verification, protected sensor or LGTM on this candidate")
         need(review_result(d["review"]["reports"], d["perspectives"])[0] == "LGTM", "missing required review")
@@ -631,10 +721,14 @@ class Delivery:
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
             nxt = "verify-done"
         elif step == "verify-done":
-            context.update(checks=d["precheck"], guards=d["guards"])
+            # The runner executes the criteria first, before the verifier is asked: the records are what makes a
+            # ``pass`` checkable, and they are durable in the delivery record so acceptance can re-read them.
+            executions = run_criteria(tree, defined)
+            context.update(checks=d["precheck"], guards=d["guards"], executions=executions)
+            d["verification"] = dict(d.get("verification") or {}, head=head, executions=executions)
             out = invoke(step)
-            d["verification"] = dict(out, head=head)
-            if not check_verification(out, defined):
+            d["verification"] = dict(out, head=head, executions=executions)
+            if not check_verification(out, defined, executions=executions):
                 self.correct(task, step, "unmet criterion or test integrity")
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
             nxt = "verify-quality"
