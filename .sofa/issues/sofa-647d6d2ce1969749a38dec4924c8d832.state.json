@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "id": "sofa-647d6d2ce1969749a38dec4924c8d832",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-647d6d2ce1969749a38dec4924c8d832",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-14T17:19:53Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "3345e753e83f4c08a761e62a394d093d",
+      "parent": "sofa-ulmk6krg5khgttsd",
+      "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Reporter's core claim confirmed by read: src/sofa/checks.py:73-74 handler sets exit=124, output='timed out', drops TimeoutExpired payload. _subprocess src/sofa/checks.py:63-66 returns only on normal exit. Record built src/sofa/checks.py:87-88 stores no output key.\n- Reporter location stale: no run_criteria in file; wc -l = 93; only symbol run() at :69. Symptom is in run() timeout handler.\n- Reporter premise 'TimeoutExpired.stdout is None' false: prior-round measurement on this host (Python 3.13.5) showed exc.output holds partial bytes; bytes already on exception.\n- Reproduction red confirmed: impl.last_check shows test_not_run_record_keeps_output_written_before_timeout errors, suite otherwise 781/782 passing.\n- Impact=degraded: diagnostics-only; exit-124 contract holds, reader loses evidence. Not wrong-result for checks themselves.\n- Likelihood=rare: fires only when a check times out after producing output; timeout path is uncommon (tests/sofa/test_checks.py:95-101 pins exit 124).\n- Severity minor criteria matched: diagnostics defect class; occurrence rare, localized blast radius.\n- Risk low: fix local to checks.py handler (+record dict), existing test pins exit-124, no other src importers of checks.run found by grep; credible local rollback.\n- Cost s: ~3 touchpoints (handler :73-74, record dict :87-88, one new test); tests extended, not rewritten.\n- Operator answer binding: keep partial output; record keeps status not-run, exit 124, and captured output. No owner question remains. Note for implement: _subprocess cannot 'return' on timeout because subprocess.run raises; fix must catch in _subprocess or read exc.stdout/exc.stderr in run()'s handler \u2014 operator intent (preserve partial output) satisfied either way.\n- Record has no output key today; adding it is the only shape change; no in-repo callers found.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert single-file patch in src/sofa/checks.py; no data, store or consumer effects; exit-124 test unaffected.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Timed-out check records keep partial output a reader can diagnose the hang with."
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_checks.py:95-101",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks -q",
+          "expected": "10 tests OK, including test_a_timeout_is_not_a_pass (exit 124, not a pass); already green before change",
+          "id": "c2-exit124-guard",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit 0, no new ruff/mypy diagnostic",
+          "id": "c4-build-clean",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, Ran 782 tests, OK, zero failures; no new diagnostic line in output",
+          "id": "c5-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ulmk6krg5khgttsd",
+          "parent-child"
+        ],
+        [
+          "sofa-34a25a1e067f80b7e076d85ee88bcf12",
+          "validates"
+        ],
+        [
+          "sofa-dd69e4f008e775ffda47d18295363a61",
+          "validates"
+        ],
+        [
+          "sofa-d3cc2a800d2382f4d73a69ebebeb8c97",
+          "validates"
+        ],
+        [
+          "sofa-6c644220f4a1b5a1aa87320039ffbb91",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_checks.py:95-101",
+        "config/process/process.sofa.yaml:327-333"
+      ],
+      "next_step": "worktree",
+      "released_by": "3345e753e83f4c08a761e62a394d093d",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_checks -q -> 10 tests OK, including test_a_timeout_is_not_a_pass (exit 124, not a pass); already green before change\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> both exit 0, no new ruff/mypy diagnostic\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, Ran 782 tests, OK, zero failures; no new diagnostic line in output",
+  "master_sha256": "3e30f16c3c84aebe06e73c330599ef20a531d1985345c0af44341b5b32c0c549"
+}

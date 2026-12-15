@@ -23,6 +23,29 @@ class ShapeTests(unittest.TestCase):
             self.assertEqual(rows[made["id"]]["description"], "the body text")
             self.assertEqual(store.update(made["id"], set={"status": "open"})["description"], "the body text")
 
+    def test_ready_from_matches_ready_for_one_scan_counting(self):
+        # `health` counts every step's ready set from ONE store read (`records` + `ready_from`) instead of one
+        # full scan per step (`ready`), which made `sofa status` take minutes. The in-memory filter must agree
+        # with `ready`, blocks included.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Store(repo)
+            labels = ["sofa:q-ready-for-implementation"]
+            a = store.create(title="A", description="a", issue_type="task", labels=list(labels))
+            b = store.create(title="B", description="b", issue_type="task", labels=list(labels))
+            c = store.create(title="C", description="c", issue_type="task", labels=list(labels))
+            store.link(b["id"], c["id"], "blocks")          # b waits on open c
+            one = sorted(r["id"] for r in store.ready(type="task", labels=labels))
+            many = sorted(r["id"] for r in store.ready_from(store.records(), labels=labels, type="task"))
+            self.assertEqual(one, many)
+            self.assertIn(a["id"], many)                    # a has no prerequisite
+            self.assertNotIn(b["id"], many)
+            store.close(c["id"])
+            after = sorted(r["id"] for r in store.ready_from(store.records(), labels=labels, type="task"))
+            self.assertEqual(after, sorted(r["id"] for r in store.ready(type="task", labels=labels)))
+            self.assertIn(b["id"], after)                   # a closed prerequisite no longer blocks
+
     def test_links_returns_typed_edges(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
@@ -64,6 +87,73 @@ class ClaimTests(unittest.TestCase):
             self.assertIsNotNone(claimed)
             self.assertEqual(claimed["id"], clean["id"])
             self.assertIsNone(store.issue(held["id"])["assignee"])
+
+
+class ReadyOrderTests(unittest.TestCase):
+    @staticmethod
+    def record(iid, *, priority=2, created="2026-01-01T00:00:00Z", parent=None, labels=("sofa:q-x",),
+               status="open", implement_head=None):
+        sofa = {}
+        if parent:
+            sofa["parent"] = parent
+        if implement_head:
+            sofa["impl"] = {"implement_head": implement_head}
+        return {"id": iid, "type": "task", "status": status, "priority": priority, "created": created,
+                "labels": list(labels), "links": [], "metadata": {"sofa": sofa} if sofa else {}}
+
+    def test_priority_beats_age_and_completion(self):
+        started = self.record("sofa-started", priority=1, created="2026-01-01T00:00:00Z", parent="p1")
+        sibling = self.record("sofa-done", parent="p1", labels=(), implement_head="abc")
+        fresh = self.record("sofa-fresh", priority=0, created="2026-02-01T00:00:00Z", parent="p2")
+        ordered = Store._order([started, fresh], records=[started, sibling, fresh])
+        self.assertEqual([r["id"] for r in ordered], ["sofa-fresh", "sofa-started"])
+
+    def test_started_issue_tasks_precede_a_new_issue_of_the_same_priority(self):
+        remaining = self.record("sofa-remaining", priority=1, created="2026-02-01T00:00:00Z", parent="p1")
+        done = self.record("sofa-done", parent="p1", labels=(), implement_head="abc")
+        new_issue = self.record("sofa-new", priority=1, created="2026-01-01T00:00:00Z", parent="p2")
+        ordered = Store._order([remaining, new_issue], records=[remaining, done, new_issue])
+        self.assertEqual([r["id"] for r in ordered], ["sofa-remaining", "sofa-new"])
+
+    def test_age_orders_new_issues_of_the_same_priority(self):
+        older = self.record("sofa-old", priority=2, created="2026-01-01T00:00:00Z", parent="p-old")
+        newer = self.record("sofa-newer", priority=2, created="2026-02-01T00:00:00Z", parent="p-new")
+        ordered = Store._order([newer, older], records=[newer, older])
+        self.assertEqual([r["id"] for r in ordered], ["sofa-old", "sofa-newer"])
+
+    def test_a_completed_or_advanced_child_marks_its_issue_started(self):
+        for evidence in ("closed", "advanced"):
+            with self.subTest(evidence=evidence):
+                remaining = self.record("sofa-rem-" + evidence, priority=1, created="2026-02-01T00:00:00Z",
+                                        parent="p1")
+                child = self.record("sofa-child-" + evidence, parent="p1", labels=(),
+                                    status="closed" if evidence == "closed" else "open")
+                if evidence == "advanced":
+                    child["metadata"]["sofa"]["next_step"] = "check-build"
+                new_issue = self.record("sofa-new-" + evidence, priority=1, created="2026-01-01T00:00:00Z",
+                                        parent="p2")
+                ordered = Store._order([remaining, new_issue], records=[remaining, child, new_issue])
+                self.assertEqual([r["id"] for r in ordered], ["sofa-rem-" + evidence, "sofa-new-" + evidence])
+
+    def test_store_ready_and_claim_use_the_same_completion_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            store = Store(repo)
+            store.create(id="sofa-parent1", title="started issue", description="d", issue_type="feature")
+            store.create(id="sofa-parent2", title="new issue", description="d", issue_type="feature")
+            store.create(id="sofa-done", title="done task", description="d", issue_type="task",
+                         metadata={"sofa": {"parent": "sofa-parent1", "impl": {"implement_head": "abc"}}})
+            store.create(id="sofa-rem", title="remaining task", description="d", issue_type="task",
+                         priority=1, labels=["sofa:q-x"],
+                         metadata={"sofa": {"parent": "sofa-parent1", "next_step": "worktree"}})
+            store.create(id="sofa-new", title="new task", description="d", issue_type="task",
+                         priority=1, labels=["sofa:q-x"],
+                         metadata={"sofa": {"parent": "sofa-parent2", "next_step": "worktree"}})
+            self.assertEqual([r["id"] for r in store.ready(labels=["sofa:q-x"], type="task")],
+                             ["sofa-rem", "sofa-new"])
+            claimed = store.claim_ready_from(store.records(), "sofa", labels=["sofa:q-x"], type="task",
+                                             step="worktree")
+            self.assertEqual(claimed["id"], "sofa-rem")
 
 
 class MemoryTests(unittest.TestCase):

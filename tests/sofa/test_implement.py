@@ -9,6 +9,7 @@ from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedu
                             guard_cases, guard_edits, guard_only_failures, integrity_verdict, line_excerpt,
                             next_step, normalized_verdict, output_cap, reproduction_verdict, safe_path, verdict_of)
 from diwan import Refused
+from sofa.delivery import DELIVERY_CONTRACTS
 from sofa.runner import result
 
 OP = dict(model="deepseek/deepseek-v4.1-flash-1017", verifier_model="z-ai/glm-5.3-flash", output=16384,
@@ -121,6 +122,17 @@ class GuardPendingTests(unittest.TestCase):
         self.assertEqual(kept[0]["mutation"]["old"], "a")   # the first declaration wins
 
 
+class ProtectContractTests(unittest.TestCase):
+    """D1 touchpoint: the protect-tests contract must state the permitted set."""
+
+    def test_the_protect_tests_contract_states_the_permitted_set(self):
+        # D1: the protect-tests sentence must itself name the permitted set, so the implementer
+        # cannot read 'permitted' from some other contract and edit a file it was never given.
+        sentence = DELIVERY_CONTRACTS["protect-tests"]
+        self.assertIn("declared touchpoints", sentence)
+        self.assertIn("new-test allowance", sentence)
+
+
 class TestInventoryTests(unittest.TestCase):
     def test_inventory_lists_real_cases_not_failed_placeholders(self):
         # A wrong discovery root imports tests/<pkg> as the package itself, so every module that imports the
@@ -181,8 +193,8 @@ class CancelTests(unittest.TestCase):
 class ProveGuardsTests(unittest.TestCase):
     def test_a_pending_guard_is_proved_when_its_mutation_still_applies(self):
         # A guard that was red before implementation declares its mutation against code implement rewrote. A
-        # mutation that no longer applies is skipped (the feature passing the case proves it), but one that STILL
-        # applies must be proven and recorded: a reviewer needs the machine-readable proof to see it is a sensor.
+        # stale old is rejected before any worktree and reaches the caller's rejected list instead of the
+        # proofs; a mutation that still applies is proven and keeps its record in the proofs.
         w = worker()
         w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
             {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
@@ -190,22 +202,125 @@ class ProveGuardsTests(unittest.TestCase):
 
         def fake(tree, g, unit):
             proved.append(g["case"])
-            stale = g["case"].endswith("test_stale")
-            return {"case": g["case"], "proof": "fail" if stale else "pass",
-                    "detail": "the declared mutation did not apply: edit preimage is missing or ambiguous"
-                    if stale else "the guard case failed under the mutation"}
+            if g["case"].endswith("test_stale"):
+                return {"case": g["case"], "proof": "rejected", "reason": "stale-old",
+                        "path": "src/sofa/implement.py", "head_excerpt": "1: def prove_guard"}
+            return {"case": g["case"], "proof": "pass",
+                    "detail": "the guard case failed under the mutation"}
         w.prove_guard = fake
+        rejected = []
         m = {"impl": {"guards": [{"case": "tests.t.Guard.test_stale"},
                                  {"case": "tests.t.Guard.test_applies"},
                                  {"case": "tests.t.Guard.test_green"}],
                       "pending_guard_cases": ["test_stale", "test_applies"]}}
-        out = w.prove_guards(".", m)
-        # every guard is attempted, including the pending ones; the stale pending guard is dropped, the rest keep
-        # their record.
+        out = w.prove_guards(".", m, rejected)
+        # every guard is attempted, including the pending ones; the rejected stale old reaches the caller's
+        # rejected list, the rest keep their record in the proofs.
         self.assertEqual(proved, ["tests.t.Guard.test_stale", "tests.t.Guard.test_applies",
                                   "tests.t.Guard.test_green"])
         self.assertEqual([p["case"] for p in out],
                          ["tests.t.Guard.test_applies", "tests.t.Guard.test_green"])
+        self.assertEqual([r["case"] for r in rejected], ["tests.t.Guard.test_stale"])
+        self.assertEqual(rejected[0]["reason"], "stale-old")
+
+    def test_stale_mutation_old_is_rejected_before_worktree(self):
+        # C1: a guard whose mutation.old is absent from the tree is rejected before any worktree is created
+        # and before any check runs. The record carries proof='rejected', reason='stale-old', the mutation's
+        # path and a head_excerpt hint; it reaches the caller's rejected list and stays out of the proofs.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "src" / "sofa").mkdir(parents=True)
+        (tree / "src" / "sofa" / "implement.py").write_text(
+            "def prove_guard(self, tree, guard, unit): return 1", encoding="utf-8")
+        # The hint must come from the mutation's own path, not another file in the tree.
+        (tree / "src" / "implement.py").write_text("def prove_guard(self, tree, guard, unit):\n    return 1\n",
+                                                   encoding="utf-8")
+        touched = []
+        w.git = lambda *a, **k: touched.append(a) or "0" * 40
+        guard = {"criterion": "C1", "case": "tests.t.Guard.test_stale",
+                 "mutation": {"path": "src/sofa/implement.py", "old": "STALE OLD PREIMAGE", "new": "x"}}
+        rejected = []
+        out = w.prove_guards(tree, {"impl": {"guards": [guard]}}, rejected)
+        self.assertEqual(touched, [])                       # no worktree add, no check run
+        self.assertEqual([p["case"] for p in out], [])      # absent from the returned proofs list
+        self.assertEqual([r["case"] for r in rejected], ["tests.t.Guard.test_stale"])
+        record = rejected[0]
+        self.assertEqual(record["proof"], "rejected")
+        self.assertEqual(record["reason"], "stale-old")
+        self.assertEqual(record["criterion"], "C1")
+        self.assertEqual(record["path"], "src/sofa/implement.py")
+        self.assertTrue(record["head_excerpt"].startswith("1: "))
+        self.assertIn("def prove_guard", record["head_excerpt"])
+
+
+    def test_a_stale_guard_stays_visible_on_the_production_two_arg_call(self):
+        # advance() calls prove_guards(tree, m) with no list. A rejected record must not vanish there: the
+        # verifier and the protection path would lose the only signal that implement rewrote a guard's preimage.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.prove_guard = lambda tree, g, unit: {"case": g["case"], "proof": "rejected", "reason": "stale-old",
+                                               "path": "src/sofa/implement.py", "head_excerpt": "1: def x"}
+        out = w.prove_guards(".", {"impl": {"guards": [{"case": "tests.t.Guard.test_stale"}]}})
+        self.assertEqual([p["case"] for p in out], ["tests.t.Guard.test_stale"])
+        self.assertEqual(out[0]["reason"], "stale-old")
+
+    def test_an_unappliable_pending_guard_is_surfaced_not_dropped(self):
+        # A pending guard whose preimage is present but whose apply failed ambiguously takes the same route as
+        # an outright stale preimage: the caller's list receives the record, with its own reason.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.prove_guard = lambda tree, g, unit: {"case": g["case"], "proof": "fail",
+                                               "detail": "the declared mutation did not apply: ambiguous"}
+        rejected = []
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_pending"}],
+                      "pending_guard_cases": ["test_pending"]}}
+        self.assertEqual(w.prove_guards(".", m, rejected), [])
+        self.assertEqual([r["case"] for r in rejected], ["tests.t.Guard.test_pending"])
+        self.assertEqual(rejected[0]["proof"], "rejected")
+        self.assertEqual(rejected[0]["reason"], "did-not-apply")
+
+
+class MutationOccursTests(unittest.TestCase):
+    """C3: mutation_occurs reads tree/path text; True only for the exact old substring."""
+
+    def _tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name)
+
+    def test_mutation_occurs_true_at_head(self):
+        from sofa.implement import mutation_occurs
+        tree = self._tree()
+        (tree / "src" / "sofa").mkdir(parents=True)
+        (tree / "src" / "sofa" / "implement.py").write_text("def prove_guard():\n    return 1\n",
+                                                            encoding="utf-8")
+        self.assertTrue(mutation_occurs(tree, "src/sofa/implement.py", "    return 1\n"))
+
+    def test_mutation_occurs_false_when_absent(self):
+        from sofa.implement import mutation_occurs
+        tree = self._tree()
+        (tree / "src").mkdir()
+        (tree / "src" / "implement.py").write_text("a = 1\n", encoding="utf-8")
+        self.assertFalse(mutation_occurs(tree, "src/implement.py", "return 2"))
+
+    def test_mutation_occurs_false_for_symlink(self):
+        from sofa.implement import mutation_occurs
+        tree = self._tree()
+        (tree / "src").mkdir()
+        (tree / "real.py").write_text("target = 1\n", encoding="utf-8")
+        (tree / "src" / "link.py").symlink_to(tree / "real.py")
+        # The link's target holds the old, so following the link would answer True.
+        self.assertFalse(mutation_occurs(tree, "src/link.py", "target = 1"))
+
+    def test_mutation_occurs_false_for_missing_file(self):
+        from sofa.implement import mutation_occurs
+        self.assertFalse(mutation_occurs(self._tree(), "src/absent.py", "x"))
 
 
 class WorktreeRelinkTests(unittest.TestCase):
@@ -279,6 +394,9 @@ class StepTests(unittest.TestCase):
         w = worker()
         self.assertEqual(w.route("implement")["max_output_tokens"], OP["output"])
         self.assertGreater(w.route("protect-tests")["max_output_tokens"], OP["output"])
+        # merge-conflict emits long exact-edit JSON after reasoning too, and stays on the implementer model.
+        self.assertGreater(w.route("merge-conflict")["max_output_tokens"], OP["output"])
+        self.assertEqual(w.route("merge-conflict")["model"], OP["model"])
 
     def test_an_explicit_verifier_output_wins_over_the_default(self):
         w = worker()
@@ -484,6 +602,23 @@ class StepTests(unittest.TestCase):
             {"criterion": "C2", "case": "X.z", "path": "b.py", "proof": "weak", "detail": "not on its case"}])
         self.assertIn("C2", text)
         self.assertIn("not on its case", text)
+        self.assertNotIn("C1", text)
+
+    def test_a_stale_rejected_mutation_blocks_check_build_back_to_protection(self):
+        w = worker()
+        proofs = [
+            {"criterion": "C1", "case": "X.y", "path": "a.py", "proof": "pass", "detail": "ok"},
+            {"criterion": "C5", "case": "X.probe", "path": "src/a.py", "proof": "rejected",
+             "reason": "stale-old"},
+            {"criterion": "C6", "case": "X.pending", "path": "tests/t.py", "proof": "rejected",
+             "reason": "did-not-apply"},
+        ]
+        self.assertTrue(w.proof_needs_protection(proofs[1]))
+        self.assertFalse(w.proof_needs_protection(proofs[0]))
+        self.assertFalse(w.proof_needs_protection(proofs[2]))
+        text = w.proof_failures(proofs)
+        self.assertIn("C5", text)
+        self.assertIn("stale-old", text)
         self.assertNotIn("C1", text)
 
     def test_verification_failures_is_explicit_and_actionable(self):
@@ -738,7 +873,7 @@ class ModelTurnTests(unittest.TestCase):
         task = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
         with mock.patch("sofa.project_planner.StaticModel", Gateway), \
                 mock.patch.object(impl, "bundle_for_step",
-                                  lambda *a, **k: {"prompt": "do the step", "step": step}):
+                                  lambda *a, **k: {"prompt": "do the step", "step": step, "delivery": True}):
             return prompts, w.model_turn(task, step, {})
 
     def test_an_empty_assistant_reply_is_reasked_once(self):
@@ -760,6 +895,21 @@ class ModelTurnTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "criteria"):
             self._run("verify-done", [json.dumps({"integrity": "sensors-intact"})])
 
+    def test_malformed_edits_are_rejected_and_reasked_instead_of_crashing(self):
+        import json
+        good = {"edits": [{"path": "src/sofa/x.py", "old": "a", "new": "b"}]}
+        malformed = {"edits": [{"path": "src/sofa/x.py", "old": "a", "new": "b"}, "garbage", "more"]}
+        prompts, (output, _run) = self._run("implement", [json.dumps(malformed), json.dumps(good)])
+        self.assertEqual(2, len(prompts))
+        self.assertIn("edits must be an array", prompts[1][-1]["content"])
+        self.assertEqual(output["edits"], good["edits"])
+
+    def test_merge_conflict_is_told_to_reason_concisely(self):
+        import json
+        prompts, _ = self._run("merge-conflict", [json.dumps(
+            {"outcome": "unresolvable", "edits": [], "reason": "cannot reconcile"})])
+        self.assertIn("Reason concisely.", prompts[0][1]["content"])
+
     def test_the_verify_done_context_carries_the_recorded_baseline(self):
         # A criterion that asks a module be green at a base revision is verified against the baseline the runner
         # already ran, so the verify-done context must carry it.
@@ -771,6 +921,50 @@ class ModelTurnTests(unittest.TestCase):
         task = {"id": "sofa-1", "title": "t", "description": "d", "metadata": {"sofa": sofa}}
         ctx = w.context(task, sofa, "verify-done", ".")
         self.assertEqual(ctx["baseline"]["revision"], "b" * 40)
+
+
+class UnknownRejectionGuardTests(unittest.TestCase):
+    """C3/C6: the rejections a protection or implement turn reads must name their cause and repeat the
+    task's permitted files, so the next turn can repair itself from the message alone."""
+
+    def test_unknown_case_rejection_names_the_cause_and_permitted_files(self):
+        # C3: an unknown guard case is rejected with a message that separates a module that did not
+        # collect (import failure) from a case name absent from a collected module's inventory, and
+        # repeats the task's permitted files. The generic pre-change message fails this guard.
+        w, t = worker(), task("protect-tests")
+        m = t["metadata"]["sofa"]
+        m["touchpoints"] = ["sofa/profile.py", "tests/test_profile.py"]
+        w.git = lambda *a, **k: "0" * 40
+        w.test_inventory = lambda tree: ["tests.sofa.test_profile.ConfigTests.test_pins"]
+        out = {"verdict": "protected", "edits": [], "guards": [
+            {"case": "tests.sofa.test_ghost.GhostTests.test_x",
+             "mutation": {"path": "src/sofa/profile.py", "old": "a", "new": "b"}},
+            {"case": "tests.sofa.test_profile.ConfigTests.test_no_such_name",
+             "mutation": {"path": "src/sofa/profile.py", "old": "a", "new": "b"}}]}
+        self.assertEqual(w.apply_model_step(t, m, "protect-tests", out, None), "protect-tests")
+        msg = m["impl"]["last_correction"]
+        self.assertIn("did not collect", msg)             # module absent from the inventory
+        self.assertIn("absent from the inventory", msg)   # module collected, case name missing
+        self.assertIn("GhostTests.test_x", msg)
+        self.assertIn("test_no_such_name", msg)
+        self.assertIn("sofa/profile.py", msg)
+
+    def test_out_of_scope_rejection_lists_the_permitted_files(self):
+        # C6: the implement out-of-scope rejection keeps listing the task's permitted files — the phrase
+        # alone does not tell the next turn what it may edit, so the listed set is pinned here too.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["touchpoints"] = ["sofa/profile.py", "tests/test_profile.py"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "sofa").mkdir()
+            (tree / "sofa" / "runner.py").write_text("# existing\n", encoding="utf-8")
+            out = {"edits": [{"path": "sofa/runner.py", "old": "old", "new": "new"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
+        msg = m["impl"]["last_correction"]
+        self.assertIn("outside the task's permitted files", msg)
+        self.assertIn("sofa/profile.py", msg)
+        self.assertIn("tests/test_profile.py", msg)
 
 
 if __name__ == "__main__":

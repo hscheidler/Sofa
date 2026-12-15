@@ -50,6 +50,13 @@ The server binds `127.0.0.1` and nothing else. There is no host flag, no
 so the dashboard cannot be reached from another machine. A port already in
 use is a startup error, not a reason to bind elsewhere.
 
+Network contract: locality only. This is a loopback listener, not a client:
+the server makes no outbound request to any remote host, and a test guard
+(`tests/sofa/test_dashboard_no_outbound_guard.py`) flags an added client call
+in `src/sofa/dashboard.py`. The claim is bounded on purpose: it is not a
+product no-exfiltration guarantee, only a statement about this server's own
+code path.
+
 ## Threat limits
 
 - **no writes.** Every route is `GET`. The handler rejects other methods with
