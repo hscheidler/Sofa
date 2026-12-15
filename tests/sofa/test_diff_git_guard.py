@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 from sofa import candidate_checks
+from sofa.diff import render_diff
 
 
 class GitContractGuard(unittest.TestCase):
@@ -26,6 +27,23 @@ class GitContractGuard(unittest.TestCase):
         self.assertEqual(argv[:7], fixed)
         self.assertEqual(argv[7:], ["diff", "a", "b"])
         self.assertEqual(kwargs, {"input": None})
+
+    def test_render_diff_calls_git_with_the_fixed_diff_argv(self):
+        with mock.patch.object(candidate_checks, "git", return_value="") as call:
+            render_diff("/tree", "base0", "head0", context=12, limit=1000)
+        (argv,), kwargs = call.call_args
+        self.assertEqual(argv, ("/tree", "diff", "--no-ext-diff", "--no-color",
+                                "--no-renames", "-U12", "base0", "head0"))
+        self.assertEqual(kwargs, {})
+
+    def test_render_diff_flows_the_context_into_the_U_flag(self):
+        with mock.patch.object(candidate_checks, "git", return_value="") as call:
+            render_diff("/tree", "base0", "head0", context=3, limit=1000)
+        (argv,), kwargs = call.call_args
+        self.assertIn("-U3", argv)
+        self.assertEqual(argv[0], "/tree")
+        self.assertEqual(argv[-2:], ("base0", "head0"))
+        self.assertEqual(kwargs, {})
 
 
 if __name__ == "__main__":
