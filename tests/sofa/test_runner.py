@@ -1427,6 +1427,7 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(bodies[1], {"matches": ["m1"], "total": 1,
                                      "truncated": False, "window_seconds": 0})
         self.assertEqual(len(rounds[1]), 1)   # the refusal was handed back as the tool message
+        self.assertEqual(rounds[1][0]["tool_call_id"], "call-1")  # its own call
         self.assertIn("invalid search_issues arguments: path empty after stripping",
                       rounds[1][0]["content"])
         self.assertEqual(served, ["durable"])  # the refused call never reached the tracker
