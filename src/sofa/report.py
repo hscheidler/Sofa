@@ -177,7 +177,18 @@ def _ledger(path):
     with closing(_read_only(path)) as db:
         if not _has_runs_table(db):
             return {}
-        runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
+        # A ledger written before step runs carried a progress mark has no `progress` column. Probed on this
+        # same read-only connection, so the report reads both layouts and migrates neither.
+        columns = {row[1] for row in db.execute("PRAGMA table_info(runs)")}
+        if "progress" in columns:
+            # Waste is a failed run that stopped before any step made progress; a failed run that had made
+            # progress was resumed and failed later, so it is not waste.
+            runs = {s: n for s, n in db.execute(
+                "SELECT state, COUNT(*) FROM runs"
+                " WHERE state != 'failed' OR COALESCE(progress, 0) = 0"
+                " GROUP BY state")}
+        else:
+            runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
         cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
                 for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
                                     " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2"

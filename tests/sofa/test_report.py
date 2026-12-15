@@ -1,5 +1,6 @@
 """The read-only status report: output classification, failure class and queue-structured rendering."""
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -64,6 +65,32 @@ class ReportTests(unittest.TestCase):
                       'Refused: non-JSON response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 502): "<html>"'):
             with self.subTest(error=error):
                 self.assertEqual(failure_class(error), "transient")
+
+    def test_failed_run_with_progress_is_not_waste(self):
+        # A failed run that already made progress was resumed and failed later; it is not waste.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE runs (state TEXT, progress INTEGER)")
+                db.executemany("INSERT INTO runs (state, progress) VALUES (?, ?)",
+                               [("failed", 1), ("failed", 0), ("done", 1)])
+                db.execute("CREATE TABLE requests (route TEXT, input INTEGER, output INTEGER, cost INTEGER)")
+            ledger = report._ledger(path)
+        self.assertEqual(ledger["runs"]["failed"], 1)
+        self.assertEqual(ledger["runs"]["done"], 1)
+
+    def test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste(self):
+        # Inverted-filter guard: a failed run with progress 0 must still be counted.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE runs (state TEXT, progress INTEGER)")
+                db.executemany("INSERT INTO runs (state, progress) VALUES (?, ?)",
+                               [("failed", 0), ("done", 1)])
+                db.execute("CREATE TABLE requests (route TEXT, input INTEGER, output INTEGER, cost INTEGER)")
+            ledger = report._ledger(path)
+        self.assertEqual(ledger["runs"]["failed"], 1)
+        self.assertEqual(ledger["runs"]["done"], 1)
 
     def test_a_parked_item_without_the_label_is_still_counted(self):
         issues = [{"id": "sofa-x", "status": "open", "labels": [], "metadata": {"sofa": {
@@ -173,6 +200,20 @@ class ReportTests(unittest.TestCase):
         self.assertIn("strata", text)
         self.assertIn("Total", text)          # the total is a row in the table, not a separate line
         self.assertIn("$2.0000", text)
+
+
+class WasteAccountingTests(unittest.TestCase):
+    def test_a_ledger_without_a_progress_column_still_reads(self):
+        # Older ledgers have no progress column; the unfiltered count must still read.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE runs (state TEXT)")
+                db.executemany("INSERT INTO runs (state) VALUES (?)", [("failed",), ("done",)])
+                db.execute("CREATE TABLE requests (route TEXT, input INTEGER, output INTEGER, cost INTEGER)")
+            ledger = report._ledger(path)
+        self.assertEqual(ledger["runs"]["failed"], 1)
+        self.assertEqual(ledger["runs"]["done"], 1)
 
 
 def step_error(error):
