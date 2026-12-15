@@ -63,6 +63,17 @@ CONFLICT_ROUNDS = 2
 GATE_SECONDS = 7 * 86400
 ATTRIBUTION = ("introduced", "newly-exposed", "pre-existing-unrelated")
 SEVERITY = ("trivial", "minor", "major", "critical", "unknown")
+
+
+def severity_rank(finding):
+    """Where a finding's severity sits on SEVERITY, for the newcomer comparison.
+
+    A review record persisted before `finding()` normalized it can carry a severity outside SEVERITY; ranking
+    that as worse than `unknown` escalates it instead of raising ValueError inside the review step."""
+    severity = finding.get("severity") if isinstance(finding, dict) else None
+    return SEVERITY.index(severity) if severity in SEVERITY else len(SEVERITY)
+
+
 # A finding's own state: `open` needs work now, `addressed` is already fixed or no longer applies, `follow-up`
 # is filed as its own item. Only `open` findings decide the review: a re-stated finding the implementer already
 # closed is reported for the record but must not force another rework.
@@ -179,16 +190,34 @@ class Promoter(Worker):
         return self.open_gate(task, m, question, last_run)
 
     @staticmethod
-    def review_convergence(previous, open_findings, limit=2):
+    def review_convergence(prior, open_findings, limit=2):
         """Why a rework review should go to a person, or None. A finding the reviewer re-states as still open gets
-        another rework — immediate escalation is not for that. Escalate only when the *open* set grows (a genuinely
-        new problem), or a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
-        if previous.get("decision") != "rework":
+        another rework — immediate escalation is not for that. Escalate only on a genuinely new problem: a finding
+        the previous round did not have, or one whose severity worsened to major, critical or unknown. Also escalate
+        when a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
+        if prior.get("decision") != "rework":
             return None, {}
-        prior = previous["open"] if "open" in previous else (previous.get("findings") or {})
-        if len(open_findings) > len(prior):
-            return "the open findings grew from %d to %d" % (len(prior), len(open_findings)), {}
-        survived = dict(previous.get("survived") or {})
+        previous_open = prior["open"] if "open" in prior else (prior.get("findings") or {})
+        newcomers = [f for k, f in open_findings.items()
+                     if k not in previous_open or severity_rank(f) > severity_rank(previous_open[k])]
+        worst = ""
+        for newcomer in newcomers:
+            # Both sides of the comparison rank through severity_rank, so an out-of-vocabulary severity
+            # (a reviewer emitting "high") escalates as unknown instead of raising ValueError here.
+            rank = severity_rank(newcomer)
+            severity = SEVERITY[rank] if rank < len(SEVERITY) else "unknown"
+            if severity in ("major", "critical", "unknown") and (
+                    not worst or SEVERITY.index(severity) > SEVERITY.index(worst)):
+                worst = severity
+        if worst:
+            if len(open_findings) > len(previous_open):
+                return ("the open findings grew from %d to %d and include a new %s finding"
+                        % (len(previous_open), len(open_findings), worst)), {}
+            # A worsened restatement keeps the count equal; "grew from 1 to 1" would be a false claim in the
+            # gate text a person reads, so name the worsening instead of growth.
+            return ("the open findings did not grow (%d now, %d before) but include a finding that worsened "
+                    "to %s" % (len(open_findings), len(previous_open), worst)), {}
+        survived = dict(prior.get("survived") or {})
         stale = 0
         for sig in open_findings:
             survived[sig] = survived.get(sig, 0) + 1

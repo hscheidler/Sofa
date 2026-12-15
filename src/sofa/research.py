@@ -65,37 +65,81 @@ SEARCH = {"type": "function", "function": {
                    "additionalProperties": False}}}
 
 
+def _refuse(field, rule):
+    """Name the one search_issues rule a bad call broke; a caller must read which field and which rule."""
+    return Refused(f"invalid search_issues arguments: {field} {rule}")
+
+
 def search(tracker, function):
-    args = json.loads(function["arguments"])
+    # A tool call whose arguments are not JSON is a turn the model can correct, not a step failure: refuse it the
+    # same way the shape checks below do, so the gateway hands the refusal back as the tool result
+    # (gateway.py:652-658 catches Refused). A bare JSONDecodeError/TypeError escapes that handler and fails the
+    # whole research step.
+    try:
+        args = json.loads(function["arguments"])
+    except (TypeError, ValueError) as exc:
+        raise Refused("invalid search_issues arguments") from exc
     allowed = {"query", "then_answer", "path", "labels", "closed", "closed_within_seconds"}
-    if (not isinstance(args, dict) or "then_answer" not in args or set(args) - allowed
-            or type(args["then_answer"]) is not bool):
-        raise Refused("invalid search_issues arguments")
+    if not isinstance(args, dict):
+        raise _refuse("arguments", "must be an object")
+    if "then_answer" not in args:
+        raise _refuse("missing", "argument then_answer")
+    unexpected = sorted(set(args) - allowed)
+    if unexpected:
+        # Echo only a bounded printable prefix: an unknown key is caller text and may carry control characters.
+        name = "".join(ch for ch in unexpected[0] if ch.isprintable())[:40] or "?"
+        raise _refuse("unexpected", f"argument {name}")
+    if type(args["then_answer"]) is not bool:
+        raise _refuse("then_answer", "must be a boolean")
     query = args.get("query")
-    if query is not None and (not isinstance(query, str) or len(query) > 2000 or "\0" in query):
-        raise Refused("invalid search_issues arguments")
+    if query is not None:
+        if not isinstance(query, str):
+            raise _refuse("query", "must be a string")
+        if len(query) > 2000:
+            raise _refuse("query", "over 2000 characters")
+        if "\0" in query:
+            raise _refuse("query", "contains NUL")
     path = args.get("path")
-    if path is not None and (not isinstance(path, str) or not path.strip() or "\0" in path
-                             or len(path) > 4096):
-        raise Refused("invalid search_issues arguments")
+    if path is not None:
+        if not isinstance(path, str):
+            raise _refuse("path", "must be a string")
+        if not path.strip():
+            raise _refuse("path", "empty after stripping")
+        if "\0" in path:
+            raise _refuse("path", "contains NUL")
+        if len(path) > 4096:
+            raise _refuse("path", "over 4096 characters")
     labels = args.get("labels")
-    if labels is not None and (not isinstance(labels, list) or len(labels) > 8
-                               or any(not isinstance(label, str) or not label.strip() or len(label) > 128
-                                      or "\0" in label or not re.fullmatch(r"[A-Za-z0-9_.:-]+", label)
-                                      for label in labels)):
-        raise Refused("invalid search_issues arguments")
+    if labels is not None:
+        if not isinstance(labels, list):
+            raise _refuse("labels", "must be a list")
+        if len(labels) > 8:
+            raise _refuse("labels", "over 8 elements")
+        for label in labels:
+            if not isinstance(label, str):
+                raise _refuse("labels", "element must be a string")
+            if not label.strip():
+                raise _refuse("labels", "element empty after stripping")
+            if len(label) > 128:
+                raise _refuse("labels", "element over 128 characters")
+            if "\0" in label:
+                raise _refuse("labels", "element contains NUL")
+            if not re.fullmatch(r"[A-Za-z0-9_.:-]+", label):
+                raise _refuse("labels", "element has invalid characters")
     closed = args.get("closed")
     if closed is not None and closed not in ("only", "exclude"):
-        raise Refused("invalid search_issues arguments")
+        raise _refuse("closed", "must be only or exclude")
     closed_within_seconds = args.get("closed_within_seconds")
-    if closed_within_seconds is not None and (type(closed_within_seconds) is not int
-                                             or closed_within_seconds < 0):
-        raise Refused("invalid search_issues arguments")
+    if closed_within_seconds is not None:
+        if type(closed_within_seconds) is not int:
+            raise _refuse("closed_within_seconds", "must be an integer")
+        if closed_within_seconds < 0:
+            raise _refuse("closed_within_seconds", "must be non-negative")
     if query is None:
         query = ""
     if (not query.strip() and path is None and not labels and closed is None
             and closed_within_seconds is None):
-        raise Refused("invalid search_issues arguments")
+        raise _refuse("query", "empty after stripping")
     if closed is None:
         # closed_within_seconds alone selects no recency filter, so dispatch the base query: a narrowing that
         # filtered nothing must never be reported in window_seconds.
