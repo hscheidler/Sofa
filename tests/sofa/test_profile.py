@@ -744,6 +744,45 @@ class ProfileTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing sofa project checks"):
                     project_check_commands(profile, "sofa")
 
+    ROTATION_PERSPECTIVES = (
+        "review-journey-correctness",
+        "review-journey-recovery",
+        "review-privacy",
+        "review-production-operations",
+        "review-protocol-contract",
+        "review-protocol-resilience",
+        "review-security-access-control",
+        "review-security-attack-surface",
+        "review-security-memory-concurrency",
+        "review-build-supply-chain",
+        "review-release-recovery",
+    )
+
+    def test_sofa_review_skills_bind_the_25_rotation_perspectives(self):
+        """c6: the Sofa profile's review_skills carries the 14 shipped names plus
+        the 11 rotation perspectives, and every one of them resolves to exactly
+        one config/skills/review/<name>/SKILL.md. `load_profile` raises unless
+        every bound name resolves (src/sofa/profile.py:425-441), so reaching the
+        subset assert proves the resolution must-hold; the resolved names are the
+        exact keys the delivery perspectives map derives at src/sofa/runner.py:189
+        (`for k in p["review_skills"]`). Red before the change: the 11 names are
+        absent from review_skills. Guards dropping, mistyping or not appending a
+        rotation name, and the verify-quality checklist / risk-effect
+        perspectives subset rules staying resolvable over the extended set."""
+        p, _ = load_profile(name="sofa")
+        skills = set(p["review_skills"])
+        missing = [name for name in self.ROTATION_PERSPECTIVES if name not in skills]
+        self.assertEqual(
+            missing, [],
+            "review_skills must bind the rotation perspectives; missing: " + ", ".join(missing))
+        self.assertEqual(len(p["review_skills"]), 25)
+        self.assertEqual(sorted(p["review_skills"][:14]), sorted(
+            ["review-behavior", "review-test-evidence", "review-readability",
+             "review-error-handling", "review-component-design", "review-state-resources",
+             "review-data-durability", "review-architecture", "review-api-contract",
+             "review-api-consumer-fit", "review-documentation", "review-performance",
+             "review-security-input-handling", "review-build-reproducibility"]))
+
     def test_validate_and_merge_conflict_route_pins_rework(self):
         """c8-guard: validate-and-merge declares `merge.conflict: rework` and
         the required-route check rejects a profile missing that route. Red
