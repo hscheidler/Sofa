@@ -54,7 +54,13 @@ criteria, stop and report a configuration error instead of choosing.
    to a documented contract, requirement, or a decision item. Where nothing
    documents the expectation, record the ambiguity and route it to Ask a
    Human instead of choosing one: guessing lets a test assert the symptom and
-   stay green through a fix.
+   stay green through a fix. A revision pin (a sha recorded beside a
+   criterion) records intent only: until execution is wired, `run_criteria`
+   still runs the pinned check against the candidate tree, so the pin is
+   recorded and not yet enforced; the pinned check is never validated by
+   running the sha.
+   Say so in the criterion rather than implying the check ran at the pinned
+   revision.
 
 5. Write the pre-implementation acceptance tests. These run before the code
    changes: they define what a change must prove.
