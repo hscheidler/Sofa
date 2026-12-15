@@ -2223,3 +2223,21 @@ class TestPlanning(unittest.TestCase):
                          ["first", "second"])
 
 
+class ProjectBriefInResearchPrompt(unittest.TestCase):
+    """protect-tests guard for C7: the rewritten inspect_source description must state
+    that the command runs as /bin/sh -c, that multiline and heredoc strings are valid
+    shell input, and that tool-call markup is refused before execution. Red at base
+    by design: the sentences describe the description the implement step must write,
+    never today's output. The kept-token boundary stays with the existing
+    InspectDescriptionContractGuard in tests/sofa/test_research.py."""
+
+    def test_inspect_documents_shell_form(self):
+        from sofa.research import INSPECT
+        description = INSPECT["function"]["description"]
+        self.assertIn("/bin/sh -c", description)
+        self.assertIn("multiline", description)
+        self.assertIn("heredoc", description)
+        self.assertIn("tool-call markup is refused before execution", description)
+
+
+
