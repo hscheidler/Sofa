@@ -2,10 +2,13 @@
 
 A guard that was red before implementation declares its mutation against code the implement step
 rewrites, so a mutation that no longer applies is expected: the feature passing the case proves it,
-and the fail record leaves the proofs. That drop must stay deliberate and scoped - only a PENDING
-case, and only a fail whose detail says the mutation did not apply - otherwise a real failed proof
-is mishandled. It is also never silent: the record reaches the caller's rejected list tagged
-did-not-apply, and the production two-arg call keeps it in the returned proofs relabelled rejected.
+and the fail record leaves the proofs. An absent preimage is caught earlier, by the mutation_occurs
+precheck that records stale-old before any worktree is created (src/sofa/implement.py, prove_guard);
+a preimage that is present but whose apply still fails on a PENDING case reaches this branch. That
+drop must stay deliberate and scoped - only a PENDING case, and only a fail whose detail says the
+mutation did not apply - otherwise a real failed proof is mishandled. It is also never silent: the
+record reaches the caller's rejected list tagged did-not-apply, and the production two-arg call
+keeps it in the returned proofs relabelled rejected.
 """
 import unittest
 
@@ -30,6 +33,8 @@ def unit_config():
 
 
 class PendingStaleDropTests(unittest.TestCase):
+    """C4, C5 and C6 of task sofa-ca2aaa141a7b577934abeea61104f32b: the drop, its case scope, its limit."""
+
     def test_pending_case_with_a_stale_mutation_is_attempted_once_and_dropped(self):
         # C4. A pending case whose mutation no longer applies is attempted exactly once, and its fail
         # record leaves the recorded proofs: the feature passing the red-until-implement case proves it,
