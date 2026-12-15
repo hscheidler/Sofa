@@ -246,11 +246,25 @@ class DeferralReasonLabelTests(unittest.TestCase):
             r"^strata: gateway rate-limited the request \(HTTP 429\); no inference \(retry in \d+s\)$")
 
 
+class DeferralReasonHelperTests(unittest.TestCase):
+    """The pure helper is the one place the model label is added, so it must add it exactly once."""
+
+    def test_the_helper_labels_once_and_keeps_a_model_less_reason_unchanged(self):
+        from sofa.controller import deferral_reason
+        reason = "gateway rate-limited the request (HTTP 429); no inference"
+        self.assertEqual(deferral_reason("strata", reason), "strata: " + reason)
+        # The ledger re-read feeds a labelled reason back in; a second prefix would render 'strata: strata:'.
+        self.assertEqual(deferral_reason("strata", "strata: " + reason), "strata: " + reason)
+        self.assertEqual(deferral_reason(None, reason), reason)
+        self.assertEqual(deferral_reason("", reason), reason)
+
+
 class StatusRenderTests(unittest.TestCase):
     """The status render contract for deferred models.
 
     Each value keeps the '%s (retry in %ds)' shape and names its model; an expired deferral is dropped from
-    unavailable_models, and the key itself is absent when nothing is deferred.
+    unavailable_models, and the key itself is absent when nothing is deferred. The live entry is produced by
+    defer_model itself, so a deferral that stops naming its model fails here and not only in a hand-seeded map.
     """
 
     def _controller(self, unavailable):
@@ -266,24 +280,44 @@ class StatusRenderTests(unittest.TestCase):
         controller.draining = False
         controller.error = None
         controller.unavailable = dict(unavailable)
+        # defer_model reads the per-model backoff map, so the render tests need it too.
+        controller.defer_backoff = {}
         return ctl, controller
 
-    def test_an_expired_deferral_is_dropped_and_an_empty_map_omits_the_key(self):
-        # Sensor for criterion C2: the render site keeps its contract while the deferral labelling lands.
-        ctl, controller = self._controller({
-            "strata": (time.monotonic() + 42,
-                       "strata: gateway rate-limited the request (HTTP 429); no inference"),
-            "stale": (time.monotonic() - 1, "stale: an expired refusal"),
-        })
+    def _defer(self, ctl, controller, reason="gateway rate-limited the request (HTTP 429); no inference"):
+        # Drive the real defer_model: the rendered value must come from the same labelling the ledger stores.
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(
+                ctl, "Ledger", lambda path: SimpleNamespace(exhaust_model=lambda *a: None)))
+            stack.enter_context(patch.object(ctl, "ledger_path", return_value="/tmp/x"))
+            stack.enter_context(patch.object(ctl, "activity"))
+            controller.defer_model("strata", reason)
+
+    def test_the_unavailable_models_render_contract_is_unchanged(self):
+        # Sensor for criterion C2: the value names its model, keeps the '(retry in Ns)' suffix, and an expired
+        # deferral disappears while a live one stays.
+        ctl, controller = self._controller({})
+        self._defer(ctl, controller)
+        controller.unavailable["stale"] = (time.monotonic() - 1, "stale: an expired refusal")
         with patch.object(ctl, "activity"):
             rendered = controller.status()["unavailable_models"]
         self.assertEqual(set(rendered), {"strata"})
-        self.assertRegex(
-            rendered["strata"],
-            r"^strata: gateway rate-limited the request \(HTTP 429\); no inference \(retry in \d+s\)$")
-        empty = self._controller({})
+        self.assertNotIn("stale", rendered)
+        self.assertRegex(rendered["strata"],
+                         r"^strata: gateway rate-limited the request \(HTTP 429\); "
+                         r"no inference \(retry in \d+s\)$")
+
+    def test_an_expired_deferral_is_dropped_and_an_empty_map_omits_the_key(self):
+        # No deferral at all means no unavailable_models key: an idle controller must not render an empty map
+        # as if a model were blocked, and a deferral whose wait elapsed must leave the map too.
+        ctl, controller = self._controller({})
         with patch.object(ctl, "activity"):
-            self.assertNotIn("unavailable_models", empty.status())
+            self.assertNotIn("unavailable_models", controller.status())
+        self._defer(ctl, controller)
+        reason = controller.unavailable["strata"][1]
+        controller.unavailable["strata"] = (time.monotonic() - 1, reason)
+        with patch.object(ctl, "activity"):
+            self.assertNotIn("unavailable_models", controller.status())
 
 
 class DeferBackoffTests(unittest.TestCase):
