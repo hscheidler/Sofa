@@ -436,6 +436,9 @@ def plan(values, defined):
 # are claims about the base revision, and the runner holds the snapshot tree those claims are read
 # against. A refused citation must not reach a gate as if it had been checked, and a gated step with
 # no snapshot cannot be checked at all, so it fails closed instead of passing unchecked.
+# Merge with main keeps main's scan of design, criteria and touchpoints and keeps this change's
+# fail-closed refusal, keyword-only tree argument and task title/description scan; main's
+# skip-when-no-tree branch is superseded because a gated step without a snapshot must refuse.
 GATED_STEPS = frozenset({"define-done", "plan-tasks"})
 CITATION_TREE_REQUIRED = "citation gate needs the base-revision snapshot"
 
