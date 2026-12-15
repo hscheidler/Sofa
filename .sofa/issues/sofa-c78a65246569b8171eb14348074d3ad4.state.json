@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "sofa-c78a65246569b8171eb14348074d3ad4",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-c78a65246569b8171eb14348074d3ad4",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-14T11:10:33Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "a62982faa1654e90975895d283409c88",
+      "parent": "sofa-pxljybqnzopflcut",
+      "base": "aecacf4eecded404b87c211b834deaee9106a613",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "src/sofa/checks.py:63-67 plain subprocess.run shell=True, no start_new_session; src/sofa/checks.py:75-76 timeout sets exit 124 output 'timed out' only; no killpg in checks.py (grep src/sofa: killpg only opencode.py:184, controller.py:1145); reproduction red run test_timeout_kills_forked_grandchildren survivors [406904,406905]; src/sofa/implement.py:681-683 run_checks calls this executor.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert checks.py timeout branch and test; exit 124 and existing report keys restored; no data migration.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Timeout record names pgid and kill scope; next leak visible in the report, not only in /proc."
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "tests/sofa/test_checks.py: run() with a forking compound command, timeout=1, real executor",
+          "expected": "report['checks'][0]['timeout']['pgid'] equals the spawned group id and timeout['group_killed'] is True; exit stays 124",
+          "id": "timeout-pgid-recorded",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "tests/sofa/test_checks.py: run() with an injected executor raising subprocess.TimeoutExpired and no group handling",
+          "expected": "record says group_killed False (no pgid), so a child-only kill is distinguishable from a group kill at exit 124",
+          "id": "child-only-kill-distinguished",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_check_timeout_grandchildren.py",
+          "check": "tests/sofa/test_check_timeout_grandchildren.py::test_timeout_kills_forked_grandchildren",
+          "expected": "no marker process survives after the timeout record is written",
+          "id": "grandchildren-reaped",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-pxljybqnzopflcut",
+          "discovered-from"
+        ],
+        [
+          "sofa-9c50c1e16e551ebaba4e5d7baeae6591",
+          "validates"
+        ],
+        [
+          "sofa-349de7ecb65a66a503c8e4e7ec8d62b5",
+          "validates"
+        ],
+        [
+          "sofa-7ffcd4fb52eaaa6b2e8d118924611b52",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "a62982faa1654e90975895d283409c88",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "tests/sofa/test_checks.py: run() with a forking compound command, timeout=1, real executor -> report['checks'][0]['timeout']['pgid'] equals the spawned group id and timeout['group_killed'] is True; exit stays 124\ntests/sofa/test_checks.py: run() with an injected executor raising subprocess.TimeoutExpired and no group handling -> record says group_killed False (no pgid), so a child-only kill is distinguishable from a group kill at exit 124\ntests/sofa/test_check_timeout_grandchildren.py::test_timeout_kills_forked_grandchildren -> no marker process survives after the timeout record is written",
+  "master_sha256": "10f292785022ffcfc5a3039afa5e27262c7524bc357f889911225d806c7a037e"
+}

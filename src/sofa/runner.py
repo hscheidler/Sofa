@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 from contextlib import nullcontext
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
@@ -341,7 +341,7 @@ def result(text, bundle):
         # An implementation step's evidence is its own step keys (edits, verdicts, guards); the retrospective
         # and hand-over blocks are wanted but not load-bearing, so a model that omits or malforms one must not
         # fail the step and waste a whole metered turn and its baseline checks.
-        return _delivery_result(value)
+        return _delivery_result(value, step)
     if step == "separate-defects":
         try:
             value["evidence"] = structured_text(value.get("evidence"), "category evidence")
@@ -383,8 +383,33 @@ def _report_block(block, fields):
     return {k: block[k] if isinstance(block.get(k), str) and block[k].strip() else "none" for k in fields}
 
 
-def _delivery_result(value):
-    """Normalize a delivery step's common blocks without rejecting the reply."""
+def _delivery_result(value, step=""):
+    """Normalize a delivery step's common blocks and reject malformed nested step keys.
+
+    The top-level schema only checks the step keys' outer types. A model can still emit an array whose
+    members are strings (observed: an edits list tail of garbage strings); the runner would then crash with
+    AttributeError while applying edits instead of asking the model to fix its answer. Validate the nested
+    shapes here so model_turn re-asks once in the same run.
+    """
+    edits = value.get("edits")
+    if edits is not None and (not isinstance(edits, list)
+                              or not all(isinstance(e, dict)
+                                         and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
+                                         for e in edits)):
+        raise ValueError(f"{step}: edits must be an array of path/old/new string objects")
+    guards = value.get("guards")
+    if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
+        raise ValueError(f"{step}: guards must be an array of objects")
+    criteria = value.get("criteria")
+    if criteria is not None and (not isinstance(criteria, list)
+                                 or not all(isinstance(c, dict)
+                                            and all(isinstance(c.get(k), str)
+                                                    for k in ("id", "verdict", "evidence"))
+                                            for c in criteria)):
+        raise ValueError(f"{step}: criteria must be an array of id/verdict/evidence string objects")
+    checklist = value.get("checklist")
+    if checklist is not None and not isinstance(checklist, dict):
+        raise ValueError(f"{step}: checklist must be an object")
     for name, fields in REPORT_CONTRACT.items():
         value[name] = _report_block(value.get(name), fields)
     allowed = REPORT_ENUM["retrospective.cheaper"]
@@ -419,33 +444,83 @@ class SearchResults(list[dict[str, object]]):
 
 
 def tracker_for(context):
-    """A read-only tracker search for steps whose evidence carries the open-issue pool; None otherwise.
+    """A read-only tracker search for steps whose evidence carries the issue pool; None otherwise.
 
     The model may name only issues it has been shown, so every search result is recorded in context["_shown"].
-    A keyword-only path or labels filter selects the pool directly instead of ranking by wording.
+    A path or labels filter selects the pool directly instead of ranking by wording. closed=only keeps closed
+    rows inside the window; closed=exclude drops closed rows by pool status. Only closed=only runs the recency
+    filter, so only it narrows the window: closed_within_seconds may shrink the policy window but never widen
+    it. closed_within_seconds without closed, or with closed=exclude, is ignored and window_seconds reports the
+    policy window actually used.
     """
     if "_pool" not in context:
         return None
     from .planning import shortlist
     window = int(context.get("window_seconds") or 0)
 
-    def search(query, *, path=None, labels=None):
-        if path is None and not labels:
+    def closed_recent(row, seconds):
+        stamp = row.get("closed_at")
+        if stamp is None:
+            return False
+        if isinstance(stamp, datetime):
+            # A store may write a naive stamp in UTC; treat it as UTC so the window boundary does not
+            # depend on the host clock's local offset.
+            when = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).timestamp()
+        elif isinstance(stamp, (int, float)) and not isinstance(stamp, bool):
+            when = float(stamp)
+        elif isinstance(stamp, str):
+            try:
+                parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            except ValueError:
+                return False
+            when = (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).timestamp()
+        else:
+            return False
+        # Reject a forged or clock-skewed closed_at: a future stamp is inside no window.
+        return 0 <= time.time() - when <= seconds
+
+    def search(query, *, path=None, labels=None, closed=None, closed_within_seconds=None):
+        if closed is not None and closed not in ("only", "exclude"):
+            raise Refused("invalid search_issues arguments")
+        if closed_within_seconds is not None and (type(closed_within_seconds) is not int
+                                                 or closed_within_seconds < 0):
+            raise Refused("invalid search_issues arguments")
+        effective = window
+        # Only closed=only consults closed_recent, so only it may narrow the window: exclude returns rows of any
+        # age and must report the policy window, not a narrowing that filtered nothing.
+        if closed == "only" and closed_within_seconds is not None:
+            effective = closed_within_seconds if window <= 0 else min(window, closed_within_seconds)
+        if path is None and not labels and closed is None:
             found = shortlist({"title": query, "description": ""}, context["_pool"], limit=8, cap=800)
             context["_shown"].update(r["id"] for r in found)
-            return SearchResults(found, total=len(found), truncated=False, window_seconds=window)
+            return SearchResults(found, total=len(found), truncated=False, window_seconds=effective)
         wanted = set(labels or ())
         matching = [r for r in context["_pool"]
                     if (path is None or r.get("path") == path)
-                    and wanted <= set(r.get("labels") or [])]
+                    and wanted <= set(r.get("labels") or [])
+                    and (closed != "only" or (r.get("status") == "closed"
+                                              and closed_recent(r, effective)))
+                    and (closed != "exclude" or r.get("status") != "closed")]
         matching.sort(key=lambda r: r["id"])
         total = len(matching)
         rows: list[dict[str, object]] = [
             {"id": r["id"], "title": r["title"], "description": r["description"][:800]}
             for r in matching[:100]]
         context["_shown"].update(r["id"] for r in rows)
-        return SearchResults(rows, total=total, truncated=total > 100, window_seconds=window)
+        return SearchResults(rows, total=total, truncated=total > 100, window_seconds=effective)
     return search
+
+
+def referenced_branch_text(title, description, metadata):
+    """The text a research snapshot searches for the item's carried task branch.
+
+    Only the item's own impl.branch is appended: searching whole metadata would fetch any `sofa/task-*` token
+    the record happens to carry (least privilege), and `research.referenced_branches` still returns [] for a
+    branch with no refs/remotes/origin ref, so an absent carried branch fetches nothing.
+    """
+    impl = (metadata or {}).get("impl")
+    carried = impl.get("branch") if isinstance(impl, dict) else None
+    return title + "\n" + description + "\n" + str(carried or "")
 
 
 def _remember_research(store, item_id, step_log):
@@ -586,8 +661,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         from .research import CLASSIFIERS, referenced_branches
         data = {k: item[k] for k in ("id", "title", "description", "metadata")}
         # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
-        # diff it against the revision.
-        refs = referenced_branches(checkout, data["title"] + "\n" + data["description"]) if research else []
+        # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose.
+        refs = (referenced_branches(checkout, referenced_branch_text(
+            data["title"], data["description"], data["metadata"])) if research else [])
         memory = None
         if research and store.memory_keys():
             # Offer the memory graph only when the project keeps notes: read one by key, or the notes linking to a key.

@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-xeypc4c3eykcpnta",
-  "rev": 2,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-14T02:43:13Z",
-  "closed": null,
+  "updated": "2026-12-14T12:30:47Z",
+  "closed": {
+    "at": "2026-12-14T12:30:47Z",
+    "reason": "Duplicate of sofa-pcuxytl6fn4kfsvo: Search: search_issues text queries \"find_followup store.list() fail closed duplicate probe\", \"promote.py followup probe\", \"find_followup fail closed\"; 3 calls, 8 rows each, window 2592000s (30 days). Source read in /source. Item sofa-xeypc4c3eykcpnta: probe swallow at src/sofa/promote.py:246-253 (rows = self.store.list() / except Exception / return None), caller at src/sofa/promote.py:265 treats None as not-filed, create at src/sofa/promote.py:286. Candidate sofa-pcuxytl6fn4kfsvo: same file, same block (cites 254-257), same scenario (list() fails, find_followup returns None, file_followup creates second item), same fix (fail closed on store.list() exceptions). One fix in find_followup resolves both; same root problem, same component. So not merely similar text. Candidate sofa-zya3cijxklmosko7 describes the identical defect too (src/sofa/promote.py:248-251); chose sofa-pcuxytl6fn4kfsvo as original by candidate rank. Item already holds duplicate_sources for sofa-ed25knsfycleszsf and sofa-nculezjllgjtsh2l, so this is one long duplicate chain. Unknown: candidate status/open and duplicate_of flags (search rows carry no status), so cannot prove the named original is not itself a duplicate."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -26,8 +29,59 @@
         "signature": "a8e3d2f2e1dd358fb305877dd4546f4cc9d8ecee6d1ac0f7050c9532a735c07d",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Verified in /source: `find_followup` at src/sofa/promote.py wraps `self.store.list()` in `try/except Exception: return None`, so any list failure is indistinguishable from \"no match\"; `file_followup` in the same file treats that None as \"not filed\", then calls load_workflow and `self.store.create(..., external_ref=ref)` with only signature-based idempotency. Reporter's own claim about the tests' FollowupStore having no list-error path is unverified: `grep -rn \"FollowupStore\\|find_followup\" tests` at revision 3b7a959 returned nothing, so no such test file exists at that path. Behavior differs from the stated contract (a failed probe must not read as negative), so this is a defect, not a new capability. Concurrency/serialization claim remains unproven \u2014 no caller-level concurrency evidence checked.",
+      "step_runs": [
+        "460323767dc84711ae544134d49dec17",
+        "45279e622cae4239aaacd3a72b86413c"
+      ],
+      "last_step_run": "4cbc935439fb4965844d845e11dd804c",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-ed25knsfycleszsf": "Independently found by the review of sofa-115d64400a5dd9e97c7e6251ea638b3c (pull request #116) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/promote.py find_followup, try/except around store.list() (unchanged context lines of the head diff; the same swallow is present at base f09bf8b5)\nscenario: A re-review calls file_followup while the store transiently fails list(): the probe swallows the exception and returns None, the already-filed follow-up is invisible, and file_followup creates a second item for the same finding, with no record that the dedup probe could not run.\nexpected: A store failure during the dedup probe is distinguishable from 'not filed': at minimum the failure is recorded (diagnostic or log) before returning None, so duplicate creation on a failed probe is traceable and the caller can decide whether to proceed.\nobserved: 'except Exception: return None' converts any store.list() failure into 'no follow-up filed'; file_followup then proceeds to create; nothing records the swallowed failure.\nevidence: Unchanged context lines in the head diff (try / rows = self.store.list() / except Exception / return None); identical code at base; store implementation not supplied, so list()-fails-while-create-succeeds is unmeasured.\nsuggested fix: File as its own work item: in find_followup, record the store.list() failure before returning None and document that a failed probe degrades to 'may file a duplicate'. Check to run first: inspect the store implementation for whether list() can fail while create() succeeds, and whether duplicate creates on failed probes are detectable downstream.",
+        "sofa-nculezjllgjtsh2l": "Independently found by the review of sofa-115d64400a5dd9e97c7e6251ea638b3c (pull request #116) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/promote.py find_followup, try/except Exception -> return None (head ~253-257; present unchanged in base f09bf8b5, visible as context in the supplied diff)\nscenario: During a re-review, file_followup probes the store while store.list() raises (unreadable or transiently failing store backend); the finding is actually already filed in that store.\nexpected: A store-read failure must be distinguishable from 'not found': the probe must not report nothing-filed on a failed read, so the caller cannot create a duplicate item for a finding that exists.\nobserved: Any exception from store.list() is swallowed and find_followup returns None; file_followup treats that as not-filed and creates a second item under the same signature \u2014 the exact duplicate the probe guard exists to prevent.\nevidence: Broad except present in supplied head source and untouched by this change (diff hunk context shows the identical try/except at base f09bf8b5). Established by static reading of the diff, not executed.\nsuggested fix: File as its own work item, not part of this PR: narrow the except in find_followup to the specific store-unavailable error class (or return a distinct cannot-read outcome) so a failed read is never treated as not-found; pin with a test that a failing store read cannot lead to a create."
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Search: search_issues text queries \"find_followup store.list() fail closed duplicate probe\", \"promote.py followup probe\", \"find_followup fail closed\"; 3 calls, 8 rows each, window 2592000s (30 days). Source read in /source. Item sofa-xeypc4c3eykcpnta: probe swallow at src/sofa/promote.py:246-253 (rows = self.store.list() / except Exception / return None), caller at src/sofa/promote.py:265 treats None as not-filed, create at src/sofa/promote.py:286. Candidate sofa-pcuxytl6fn4kfsvo: same file, same block (cites 254-257), same scenario (list() fails, find_followup returns None, file_followup creates second item), same fix (fail closed on store.list() exceptions). One fix in find_followup resolves both; same root problem, same component. So not merely similar text. Candidate sofa-zya3cijxklmosko7 describes the identical defect too (src/sofa/promote.py:248-251); chose sofa-pcuxytl6fn4kfsvo as original by candidate rank. Item already holds duplicate_sources for sofa-ed25knsfycleszsf and sofa-nculezjllgjtsh2l, so this is one long duplicate chain. Unknown: candidate status/open and duplicate_of flags (search rows carry no status), so cannot prove the named original is not itself a duplicate.",
+        "compared": [
+          "sofa-2tbc2zgnxrwglqaz",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-7yxswncpy6ufu2ft",
+          "sofa-arcoq7lqqwvtksp6",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-jcxd3ot5fl25cbxe",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-pfsqe7pdfghz6x7o",
+          "sofa-pwxavnpwkbmhlbfz",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rcszqlhmfnvni3t5",
+          "sofa-uzki6545icvlhump",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-wvy2a2dztikesnva",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-zya3cijxklmosko7",
+          "sofa-zzwrup3sazkfkpm3"
+        ]
+      },
+      "duplicate_of": "sofa-pcuxytl6fn4kfsvo"
     }
   },
-  "master_sha256": "67d89b4d75157b4419c7a24d66eedc17750c8e1bcfbe887ba390c4717f26f867"
+  "master_sha256": "c5efaed8627fe242b28e4687b3f5f67227ffcab8df6fc704bac00846f5e2413f"
 }

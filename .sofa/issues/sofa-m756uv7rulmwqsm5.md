@@ -10,6 +10,10 @@ external_ref: sofa:review-finding:7c4ad2d959cb6b464bf0c28e9f62e6fd5b358009f4eaa7
 links:
 - type: discovered-from
   target: sofa-157e9fd2824f26611808bdcdd55124c4
+- type: blocks
+  target: sofa-q3oyyq6e43z5xyz2
+- type: duplicates
+  target: sofa-ve5ec4ibu23xegn4
 attachments: []
 ---
 

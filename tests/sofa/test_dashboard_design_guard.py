@@ -16,6 +16,7 @@ REQUIRED_NEEDLES = (
     "/transcript",
     # Loopback-only serving and threat limits.
     "127.0.0.1",
+    "no outbound",
     "no writes",
     "no secrets",
 )
