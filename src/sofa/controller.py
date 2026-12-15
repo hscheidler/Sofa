@@ -1055,6 +1055,10 @@ class Controller:
         from .research import CLASSIFIERS as CLASSIFIERS_SET
         delivery_cap = self.max_workers
         for name, spec in self.ordered_steps():
+            if self.draining or self.force or force:
+                # A shutdown can arrive while this advance() is walking the steps. Return before claiming
+                # another item; the next tick interrupts in-flight workers when force is set.
+                return
             if len(self.workers) >= self.max_workers + self.classifier_max:
                 break
             classifiers = self.classifiers_running()

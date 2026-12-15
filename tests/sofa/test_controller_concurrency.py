@@ -94,6 +94,37 @@ class OncePerPollProbeTests(unittest.TestCase):
             {issue: self._spec(worker)["step"] for issue, worker in c.workers.items()},
             {"item-first": "first", "item-second": "second"})
 
+    def test_a_shutdown_during_advance_stops_claiming_more_steps(self):
+        # A force shutdown or graceful drain can arrive while advance() is between steps (slow Store
+        # probes). It must stop dispatching instead of claiming every remaining eligible step first.
+        for flag in ("draining", "force"):
+            with self.subTest(flag=flag), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                root = Path(tmp).resolve()
+                holder = {}
+                calls = []
+
+                def probe(repo, env, steps, name, claim=False):
+                    calls.append((name, bool(claim)))
+                    if claim:
+                        setattr(holder["c"], flag, True)
+                    return [dict(id="item-" + str(name), title=str(name), labels=[])]
+
+                steps = {"first": dict(queue="first", cursor="first", timeout_seconds=60),
+                         "second": dict(queue="second", cursor="second", timeout_seconds=60)}
+                with (mock.patch("sofa.controller.ready", side_effect=probe),
+                      mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
+                      mock.patch("sofa.controller.activity"),
+                      mock.patch("sofa.project_planner.health", return_value=("local", None, [], None)),
+                      mock.patch("sofa.controller.subprocess.Popen")):
+                    c = controller.Controller(root, {"SOFA_MAX_WORKERS": "3",
+                                                     "SOFA_STEP_LOG_DIR": str(root)}, steps)
+                    holder["c"] = c
+                    c.advance()
+                claims = [name for name, claim in calls if claim]
+                self.assertEqual(len(claims), 1)
+                self.assertEqual(calls, [(claims[0], False), (claims[0], True)])
+                self.assertEqual(set(c.workers), {"item-" + claims[0]})
+
 
 if __name__ == "__main__":
     unittest.main()
