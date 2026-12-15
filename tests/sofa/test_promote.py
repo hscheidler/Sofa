@@ -951,5 +951,43 @@ class FollowupIdempotencyTests(unittest.TestCase):
         self.assertEqual(len(created), 1)
 
 
+class SequentialFanoutGuardTests(unittest.TestCase):
+    """C6: one review step keeps at most one verifier turn in flight.
+
+    promote.py:139-143 loops the perspectives sequentially. The guard stubs model_turn, counts
+    calls in flight across 8 perspectives and fails if a wrong change fans the turns out
+    concurrently (a thread pool over the same loop) so several verifier turns overlap."""
+
+    def test_8_perspectives_run_at_most_one_verifier_turn_in_flight(self):
+        import time
+        p = promoter()
+        names = ["perspective-%d" % i for i in range(8)]
+        p.perspectives = lambda m: (names, 3)              # the risk tables select 8 reviewers
+        inflight, started, max_inflight = [], [], 0
+
+        def model_turn(task, step, context, **kwargs):
+            nonlocal max_inflight
+            inflight.append(context["assigned_perspective"])
+            max_inflight = max(max_inflight, len(inflight))
+            started.append(context["assigned_perspective"])
+            time.sleep(0.03)      # widen the window so a concurrent caller must land in it
+            inflight.pop()
+            return {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        p.tree_of = lambda m: "/wt"
+        p.git = lambda tree, *args: "HEAD0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        self.assertEqual(p.validate(t), "merge")    # an all-LGTM round still routes to merge
+        self.assertEqual(sorted(started), sorted(names))     # every perspective got its turn
+        self.assertEqual(max_inflight, 1,
+                         "promote.py:139-143 must run the perspective turns one at a time")
+
+
 if __name__ == "__main__":
     unittest.main()
