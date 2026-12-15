@@ -30,9 +30,12 @@ DELIVERY_CONTRACTS = {
                      "guards: one {criterion,path,case,wrong_change,mutation,evidence} per criterion. case is a "
                      "registered unit test name from the supplied inventory, or one your edits add; mutation is a "
                      "{path,old,new} literal edit to production code that must make that case fail (old matches "
-                     "exactly once) - a prose description is not a mutation and cannot be proven. If the inventory "
-                     "already holds a case for the criterion, return protected and reference that case instead of "
-                     "adding a duplicate. Only new tests may be added to the protected tree. " + EDIT,
+                     "exactly once) - a prose description is not a mutation and cannot be proven. old is an "
+                     "exact preimage of the merged head text, or an empty old for a new-file edit; a stale "
+                     "preimage comes back as a correction, not a skip. The permitted set is the task's "
+                     "declared touchpoints plus the new-test allowance. If the inventory already holds a case "
+                     "for the criterion, return protected and reference that case instead of adding a duplicate. "
+                     "Only new tests may be added to the protected tree. " + EDIT,
     "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. Return outcome resolved or "
                       "unresolvable, the resolution as edits, and reason. resolved means the resolution is correct "
@@ -181,7 +184,12 @@ def builtin_sensor(path):
             or path in (".clang-tidy", "CMakePresets.json"))
 
 
-def check_verification(output, defined):
+def check_verification(output, defined, records=None):
+    """Gate the verify-done reply, optionally cross-checked against executed criterion records.
+
+    ``records`` maps a criterion id to ``{id, status, exit}``; ``None`` means the caller holds no
+    run records, so only the reply's own shape decides.
+    """
     # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
     # KeyError, if it ever reaches this projection without being re-asked first.
     need(output.get("integrity") in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
@@ -190,7 +198,17 @@ def check_verification(output, defined):
     for r in rows:
         need(r["verdict"] in ("pass", "fail", "unverifiable") and text(r["evidence"], "criterion evidence"),
              "invalid criterion verdict")
-    return output["integrity"] == "sensors-intact" and all(r["verdict"] == "pass" for r in rows)
+    # A verdict is only as good as the run behind it: an executed record with a nonzero exit contradicts a
+    # ``pass`` or ``unverifiable`` verdict. A ``not-run`` record contradicts nothing, so it adds no rule, and the
+    # two-argument call keeps today's shape check for a caller that has no records to compare against.
+    contradicted = set()
+    if records is not None:
+        for r in rows:
+            rec = records.get(r["id"]) or {}
+            if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
+                contradicted.add(r["id"])
+    return (output["integrity"] == "sensors-intact"
+            and all(r["verdict"] == "pass" and r["id"] not in contradicted for r in rows))
 
 
 def inventory(report):
