@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-cede739212007b0dc07c3f90c99ef362",
-  "rev": 58,
+  "rev": 60,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7d56baeb197b89fe94fe3b6e",
+    "expires": 1797372696.633544
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-cede739212007b0dc07c3f90c99ef362",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
-    "sofa:next-referee",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T20:13:32Z",
+  "updated": "2026-12-15T21:12:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -143,13 +147,13 @@
         "src/sofa/profile.py (new helper signal_outcomes)",
         "tests/sofa/test_profile.py (ProfileTests)"
       ],
-      "next_step": "referee",
+      "next_step": "implement",
       "released_by": "a3e696945cae466cbc98eba795eb9a97",
       "approval_required": false,
       "impl": {
-        "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
+        "base": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
         "branch": "sofa/task-sofa-cede739212007b0dc07c3f90c99ef362",
-        "head": "5db670e303ff4682d1667aacecb26c8374cad663",
+        "head": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
@@ -1567,7 +1571,7 @@
             "signature": "a2dfd32c2512d9f118a315fff6dbaa626885df0c5240e210a3601b076c3d1254"
           }
         },
-        "corrections": 4,
+        "corrections": 0,
         "last_correction": "review rejected: minor tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order(): Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather | ",
         "review_responses": {
           "b9bac28b2851da396801ab7c798a94b1a06c973d71e5b8c216374e2b842df860": "signal_outcomes already rejects bare-string and scalar-group shapes with step-named ValueError; edit adds string-element checks so no malformed declaration silently exempts a step."
@@ -1661,12 +1665,24 @@
           "passed": false
         },
         "referee_rounds": 1,
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 3: review rejected: minor tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order(): Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather | minor src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard: Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this  | trivial tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4): Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change.",
-          "resume": "implement",
-          "paths": [],
-          "round": 1
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cede739212007b0dc07c3f90c99ef362",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Scope creep, not a permission gap. Diff beyond task prescription: src/sofa/profile.py gained PLANNING_GROUPS/planning_order, tests/sofa/test_profile.py gained four planning-order tests plus ModelInventoryWiringTests. Evidence: review finding 769b8b5c \u2014 only equality test compares profile.py against a copy of itself, no criterion grades the machinery; task text says 'Edit src/sofa/profile.py only, inside validate_profile's per-process loop'. Docstring labels c1/c8 and c1-c4 misattributed (finding a2dfd32c) \u2014 they ride on the unplanned machinery. signal_outcomes() returns None for every malformed shape, so a routed undeclared outcome on such a step passes silently (finding b9bac28b, helper hunk @@ -45). Steps-loop read @@ -346 never fires: both shape guards route the step, so the per-process loop raises first (finding bd8793f9). All prescribed fixes stay inside src/sofa/profile.py and tests/sofa/test_profile.py \u2014 paths already in touchpoints. Previous loop spent budget on unplanned additions instead of these.",
+            "instruction": "Retry implement with the open findings' fixes: strip PLANNING_GROUPS/planning_order, its validation block, the load_profile setdefault and the four planning-order tests from this PR (review option b, keeps within task scope and makes docstring-label finding vanish), correct the ModelInventoryWiringTests docstring criterion labels, reserve None in signal_outcomes() strictly for the absent signals key and reject bare-string and dict-of-scalar shapes with a step-named ValueError, and add the unrouted-malformed-signals guard case asserting that error.",
+            "allowed_paths": [],
+            "request": "Correction limit 3: review rejected: minor tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order(): Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather | minor src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard: Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this  | trivial tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4): Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change.",
+            "at": "2026-12-15T21:11:36Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Scope creep, not a permission gap. Diff beyond task prescription: src/sofa/profile.py gained PLANNING_GROUPS/planning_order, tests/sofa/test_profile.py gained four planning-order tests plus ModelInventoryWiringTests. Evidence: review finding 769b8b5c \u2014 only equality test compares profile.py against a copy of itself, no criterion grades the machinery; task text says 'Edit src/sofa/profile.py only, inside validate_profile's per-process loop'. Docstring labels c1/c8 and c1-c4 misattributed (finding a2dfd32c) \u2014 they ride on the unplanned machinery. signal_outcomes() returns None for every malformed shape, so a routed undeclared outcome on such a step passes silently (finding b9bac28b, helper hunk @@ -45). Steps-loop read @@ -346 never fires: both shape guards route the step, so the per-process loop raises first (finding bd8793f9). All prescribed fixes stay inside src/sofa/profile.py and tests/sofa/test_profile.py \u2014 paths already in touchpoints. Previous loop spent budget on unplanned additions instead of these.",
+          "instruction": "Retry implement with the open findings' fixes: strip PLANNING_GROUPS/planning_order, its validation block, the load_profile setdefault and the four planning-order tests from this PR (review option b, keeps within task scope and makes docstring-label finding vanish), correct the ModelInventoryWiringTests docstring criterion labels, reserve None in signal_outcomes() strictly for the absent signals key and reject bare-string and dict-of-scalar shapes with a step-named ValueError, and add the unrouted-malformed-signals guard case asserting that error.",
+          "decision": "retry",
+          "paths": []
         }
       },
       "park_reason": "Correction limit 3: review rejected: minor tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order(): Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather | minor src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard: Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this  | trivial tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4): Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change.",

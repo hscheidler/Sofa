@@ -1,16 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-a5049b6ec202196f07e5f0598684d0a1",
-  "rev": 47,
+  "rev": 53,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4572dda2c2a055816752d5c0",
+    "expires": 1797372686.8181531
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-a5049b6ec202196f07e5f0598684d0a1",
-    "sofa:q-failed-work"
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T17:56:34Z",
+  "updated": "2026-12-15T21:13:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -124,13 +129,12 @@
         "src/sofa/promote.py:414 park spread",
         "src/sofa/promote.py:466-473 resolver context"
       ],
-      "next_step": "parked",
+      "next_step": "referee",
       "released_by": "8fae5124ba034f0c820a35858251a3cd",
       "approval_required": false,
       "impl": {
         "base": "9ef6aa372fdd88ca23b060a7785a3f5343880e9a",
         "branch": "sofa/task-sofa-a5049b6ec202196f07e5f0598684d0a1",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a5049b6ec202196f07e5f0598684d0a1",
         "head": "e383a6d4cea1af6814e1ec58192186ffa251e8ab",
         "candidate_ids": [
           "sofa-016bb3905a642ac2948091b256127b1b",
@@ -728,8 +732,8 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 2,
-        "last_correction": "guard proof failed: c7 (tests.sofa.test_promote.MergeConflictTests.test_the_key_set_cases_assert_the_exact_set_not_a_weaker_read, tests/sofa/test_promote.py): mutation rejected (stale-old)",
+        "corrections": 3,
+        "last_correction": "checks failed after resolving the conflict: lint: F811 Redefinition of unused `test_first_conflict_writes_the_exact_record_key_set` from line 553 | --> tests/sofa/test_promote.py:583:9 | |",
         "verification": {
           "integrity": "sensors-intact",
           "criteria": [
@@ -1144,47 +1148,54 @@
             "tests/sofa/test_promote.py"
           ],
           "base": "9ef6aa372fdd88ca23b060a7785a3f5343880e9a",
-          "ours": "c1e422a6ec6395d6f1ecddd464bbe800844dab1b",
-          "theirs": "5a3f190bb3822aa6ce5966fca8243481121380e8",
-          "round": 2
+          "ours": "e383a6d4cea1af6814e1ec58192186ffa251e8ab",
+          "theirs": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
+          "round": 1
         },
         "merge_check": {
           "checks": [
             {
               "name": "lint",
               "command": "python -m ruff check .",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "F811 Redefinition of unused `test_first_conflict_writes_the_exact_record_key_set` from line 553",
+                "--> tests/sofa/test_promote.py:583:9",
+                "|",
+                "581 |         self.assertIn(\"sofa:q-failed-work\", store.calls[-1][\"add\"])",
+                "582 |",
+                "583 |     def test_first_conflict_writes_the_exact_record_key_set(self):",
+                "|         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `test_first_conflict_writes_the_exact_record_key_set` redefined here",
+                "584 |         # c1: the fresh record writer (src/sofa/promote.py) must write exactly",
+                "585 |         # {\"paths\", \"base\", \"ours\", \"theirs\", \"round\"}. A writer that drops, renames or adds a",
+                "554 |         # c1: the fresh record writer (src/sofa/promote.py) must write exactly",
+                "555 |         # {\"paths\", \"base\", \"ours\", \"theirs\", \"round\"}. A writer that drops, renames or adds a",
+                "help: Remove definition: `test_first_conflict_writes_the_exact_record_key_set`",
+                "Found 1 error."
+              ],
               "counts": null,
               "failures": [],
-              "passed": true
-            },
-            {
-              "name": "types",
-              "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": null,
-              "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": {
-                "total": 1074,
-                "passed": 1074
-              },
-              "failures": [],
-              "passed": true
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 2: checks failed after resolving the conflict: lint: F811 Redefinition of unused `test_first_conflict_writes_the_exact_record_key_set` from line 553 | --> tests/sofa/test_promote.py:583:9 | |",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
         }
       },
-      "park_reason": "unresolvable merge conflict with main after 2 round(s): tests/sofa/test_promote.py"
+      "remediation": {
+        "actions": [
+          "merge",
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "Seed m[\"impl\"][\"merge_conflict\"]={paths,base,ours,theirs,round:2} as tests/sofa/test_promote.py:504; p.integrate_main returns conflict; assertEqual(set(mc), CONFLICT_RECORD_KEYS), round==2, result \"parked\" -> Park spread preserves the same 5 keys; red if park branch stops preserving a key or adds one\nAfter first conflict, call p.validate(t) with stubs from tests/sofa/test_promote.py:452-459; capture context; assertEqual(set(m[\"impl\"][\"merge_conflict\"]), CONFLICT_RECORD_KEYS) and context carries base/ours/theirs/round/paths -> Resolver turn receives the same 5-key record; red if reader-side shape drifts\nPYTHONPATH=src python -m unittest tests.sofa.test_promote.MergeConflictTests -v -> All existing 10 tests stay green (observed green at f8a4a0a now: 10 tests OK in 0.067s)\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Exit zero, full unfiltered suite passed, no new ruff/mypy diagnostic\ngit diff --stat vs base -> Only additions inside tests/sofa/test_promote.py; no src/ change; tests/sofa/test_merge_conflict_contract_guard.py untouched\nRead each new case: it pins a written record, not a read requirement; comment names the failing drift -> Each case names one writer and the drift it catches; no assertion weaker than exact set",

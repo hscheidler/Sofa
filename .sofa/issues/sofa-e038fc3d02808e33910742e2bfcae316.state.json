@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-e038fc3d02808e33910742e2bfcae316",
-  "rev": 50,
-  "status": "open",
-  "assignee": null,
+  "rev": 55,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c6a042b1ec0e0c2f42bbcaec",
-    "expires": 1797369255.4494364
+    "token": "a967fdb45fe7606fd8e7ebf3",
+    "expires": 1797373214.7085106
   },
   "priority": 0,
   "labels": [
@@ -16,10 +16,10 @@
     "sofa:deferred:implement.implement:1",
     "sofa:deferred:implement.verify-quality:1",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
-    "sofa:next-implement",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
   ],
-  "updated": "2026-12-15T20:41:27Z",
+  "updated": "2026-12-15T21:20:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -131,7 +131,7 @@
         "src/sofa/promote.py:296 (decide, read only)",
         "tests/sofa/test_promote_resume.py (new)"
       ],
-      "next_step": "implement",
+      "next_step": "referee",
       "released_by": "c5f4d697d29c41b988426b8cb8af713e",
       "approval_required": true,
       "decision": {
@@ -167,7 +167,7 @@
         "base": "72493183a237c96c33af9bb8222bd977e60a481f",
         "branch": "sofa/task-sofa-e038fc3d02808e33910742e2bfcae316",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e038fc3d02808e33910742e2bfcae316",
-        "head": "88a960733f6d54863ffeb0a8ffc57bb858a61630",
+        "head": "7c5f67bf5d351086429caf010e20292fd13ff1d1",
         "candidate_ids": [
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
           "sofa-109f7ddc9d8534d5a0378fa963c3823d",
@@ -280,8 +280,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 679,
-                "passed": 679
+                "total": 684,
+                "passed": 684
               },
               "failures": [],
               "passed": true
@@ -829,8 +829,13 @@
           "tests.sofa.test_promote.WorkItemTests.test_an_open_task_keeps_the_work_item_open",
           "tests.sofa.test_promote.WorkItemTests.test_an_unplanned_entry_is_left_alone",
           "tests.sofa.test_promote.WorkItemTests.test_the_last_task_closes_the_work_item",
+          "tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_check_change_alone_invalidates_carry",
+          "tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_failed_complete_save_never_posts_a_comment",
           "tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_partial_pass_never_writes_a_verdict",
+          "tests.sofa.test_promote_resume.ReviewResumeGuards.test_a_replayed_complete_review_does_not_comment_or_rerun",
+          "tests.sofa.test_promote_resume.ReviewResumeGuards.test_an_inventory_change_alone_invalidates_carry",
           "tests.sofa.test_promote_resume.ReviewResumeGuards.test_checks_or_inventory_change_invalidates_carry",
+          "tests.sofa.test_promote_resume.ReviewResumeGuards.test_cleanup_drops_every_review_resume_key",
           "tests.sofa.test_promote_resume.ReviewResumeGuards.test_interrupted_review_posts_exactly_one_comment",
           "tests.sofa.test_promote_resume.ReviewResumeGuards.test_new_head_discards_carried_reports",
           "tests.sofa.test_promote_resume.ReviewResumeGuards.test_review_resumes_at_first_unfinished_perspective",
@@ -1074,9 +1079,9 @@
             "wrong_change": "A partial pass writes its partial verdict set into impl['adversarial_review'] as it goes, instead of only persisting the carry marked complete=false."
           }
         ],
-        "implement_head": "88a960733f6d54863ffeb0a8ffc57bb858a61630",
-        "corrections": 4,
-        "last_correction": "review rejected: minor src/sofa/promote.py:158-168 (`posted = impl.get(\"review_posted_head\") == head`; `if not (posted and replayed): self.comment(...)`) and tests/sofa/test_promote_resume.py: Add a guard case in tests/sofa/test_promote_resume.py: run one complete attempt (no interrupt), then call attempt() again at the same head/key and assert the second attempt makes zero model_turn calls, posts zero comments, and leaves impl['adversarial_review'] verdicts unchanged; a mutation proof fl | mino",
+        "implement_head": "7c5f67bf5d351086429caf010e20292fd13ff1d1",
+        "corrections": 5,
+        "last_correction": "guard proof failed: c5 an interrupted review posts its comment exactly once across attempts, only when the verdict set completes (tests.sofa.test_promote_resume.ReviewResumeGuards.test_interrupted_review_posts_exactly_one_comment, src/sofa/promote.py): mutation rejected (stale-old)",
         "guard_proofs": [
           {
             "criterion": "c4 review resumes at the first unfinished perspective (task sofa-e038fc3d02808e33910742e2bfcae316)",
@@ -1089,8 +1094,9 @@
             "criterion": "c5 an interrupted review posts its comment exactly once across attempts, only when the verdict set completes",
             "case": "tests.sofa.test_promote_resume.ReviewResumeGuards.test_interrupted_review_posts_exactly_one_comment",
             "path": "src/sofa/promote.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "proof": "rejected",
+            "reason": "stale-old",
+            "head_excerpt": "1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import hashlib\n11: import json\n12: import re\n13: from pathlib import Path\n14: from urllib.error import HTTPError\n15: \n16: from .delivery import review_result\n17: from .decisions import open_decision\n18: from .gateway import local_json\n19: from diwan import PROJECT_ACTOR as ACTOR, Refused\n20: from .planning import cursor_labels, need"
           },
           {
             "criterion": "c6 a new head discards carried reports",
@@ -1114,21 +1120,14 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "test_inventory_revision": "88a960733f6d54863ffeb0a8ffc57bb858a61630",
+        "test_inventory_revision": "7c5f67bf5d351086429caf010e20292fd13ff1d1",
         "guard_proof_carry": {
-          "head": "88a960733f6d54863ffeb0a8ffc57bb858a61630",
+          "head": "7c5f67bf5d351086429caf010e20292fd13ff1d1",
           "digest": "e3ce81ae70af15e70ed987cb10bd549e91ccf6412f5fb8fa2bf6e2489ad573a9",
           "proofs": [
             {
               "criterion": "c4 review resumes at the first unfinished perspective (task sofa-e038fc3d02808e33910742e2bfcae316)",
               "case": "tests.sofa.test_promote_resume.ReviewResumeGuards.test_review_resumes_at_first_unfinished_perspective",
-              "path": "src/sofa/promote.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation"
-            },
-            {
-              "criterion": "c5 an interrupted review posts its comment exactly once across attempts, only when the verdict set completes",
-              "case": "tests.sofa.test_promote_resume.ReviewResumeGuards.test_interrupted_review_posts_exactly_one_comment",
               "path": "src/sofa/promote.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation"
@@ -1800,6 +1799,19 @@
             "fix": "In cleanup(), add impl.pop('review_posted_head', None) beside the review_carry pop, and extend the carry-cleanup guard case to assert both keys are gone after cleanup.",
             "signature": "6d3e1c7a2fa8d9fd6755d64a95f3141c8f397233670dd1bf389e6edb65010740"
           }
+        },
+        "review_responses": {
+          "6d3e1c7a2fa8d9fd6755d64a95f3141c8f397233670dd1bf389e6edb65010740": "cleanup now pops review_posted_head beside review_carry (src/sofa/promote.py cleanup); new case test_cleanup_drops_every_review_resume_key asserts both gone.",
+          "84bcd3a338351f384bc4b5805388085f2aae04725e08a4b2f7d5d4dde95eb48a": "new case test_a_replayed_complete_review_does_not_comment_or_rerun: second attempt at same head/key, zero model_turn calls, comments stay [7], verdicts unchanged.",
+          "ca17d28e18b192a237cbb79bd8d642160775e4742a68faec2826e1c6cc95faf9": "added test_a_check_change_alone_invalidates_carry and test_an_inventory_change_alone_invalidates_carry; existing joint case kept untouched so the protected c7 guard is not edited.",
+          "fd3bd2c9dca3be6e1483d5c0178ae8a73d50b0d1113794a269140773220f4692": "save_review_carry returns bool; complete save gates both comment sites via announce (src/sofa/promote.py review); new case test_a_failed_complete_save_never_posts_a_comment with FailingStore asserts no comment and the failure logged."
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 4 reached: guard proof failed: c5 an interrupted review posts its comment exactly once across attempts, only when the verdict set completes (tests.sofa.test_promote_resume.ReviewResumeGuards.test_interrupted_review_posts_exactly_one_comment, src/sofa/promote.py): mutation rejected (stale-old)",
+          "resume": "protect-tests",
+          "round": 1
         }
       }
     }
