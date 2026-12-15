@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-mlzbts3ak35nyz2v",
-  "rev": 26,
+  "rev": 32,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:next-define-done"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-14T07:25:35Z",
+  "updated": "2026-12-15T17:23:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -28,11 +28,13 @@
         "a8c0ad43006c4b1486671ebb9b11ddf3",
         "dc83fb4d4a624b7392b04b093cdb045d",
         "cfdaf6ae110e460eac2da39879b83aff",
-        "bc103ebb0e9f4c51b527c2c948c4bb8f"
+        "bc103ebb0e9f4c51b527c2c948c4bb8f",
+        "0b46fc344c2b42f589f1423370669518",
+        "833f94d13a844320836f9fc23a634ea7"
       ],
-      "last_step_run": "0488e525b97a404dae2925a36f8bc708",
-      "process_version": "742c3b1b7678f5c89e08030ff185d86c5e8c251cc42f92b9e07e244ea3ab03fa",
-      "next_step": "define-done",
+      "last_step_run": "bce96d870e494b29ad761a6ac229bd5c",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched tracker twice: `self-deploy \u2026 deploy`, `reinstall \u2026 launcher`. 12 candidates returned; 10 inspected by title+description.\nNo candidate asks for install+relaunch after N merges.\nCode check: `/source`: grep `self_deploy|after_merges|deployable|deployed_revision`: 0 hits src, tests, config.\n`src/install/install.py:45 install(source,prefix,gateway)`; :157 `--prefix`. Reinstall primitive exists.\n`src/sofa/promote.py:554 refresh_main`: fetch + ff-only merge only. No reinstall, no relaunch.\n`src/sofa/controller.py:448` raises relaunch hint only.\nClosest candidates rejected:\n`sofa-jepavbh3xeqw4vg3` resumable steps: shares drain/relaunch context; fixes interruption, not deploy. Different root cause.\n`sofa-gi2qradecz3dmace` ledger wedge: relaunch mentioned as non-fix; cause is unreconciled ledger run.\n`sofa-n5nedv3sm6ddlu6l`, `sofa-35qvdp5g6jhstv53`, `sofa-ryb333yz22or23mn`, `sofa-dlr2g4hy4gusqyqs`, `sofa-epq2wvcu5yjrrpjl`, `sofa-2o5jswaavfo35xoa`, `sofa-ngg7pgy3c4wipkvn`: different components and fixes.\nNo candidate names self-deploy, after_merges, deployable paths, or installed-revision record.\nNot duplicate, not related-blocking.",
@@ -110,7 +112,7 @@
         }
       ],
       "operator_answer": "Evidence is available: self_deploy / after_merges / deployable have ZERO hits in src, config and tests (the keys do not exist yet -- the design introduces them). The deploy mechanism is confirmed: install.py:45 install(source, prefix) and src/install/sofa:6 (libexec/sofa first on sys.path). The design is written (src/sofa/deploy.py with DEPLOYABLE paths, a launcher re-exec, an installed-revision marker). Proceed to define-done.",
-      "design": "Chosen approach: a `src/sofa/deploy.py` module owned by the controller, plus a launcher re-exec, plus an installed-revision marker.\n\nParts\n- `src/sofa/deploy.py` (new): `DEPLOYABLE = (\"src/\",\"tests/\",\"config/\",\"pyproject.toml\",\"README.md\",\"docs/\",\"requirements.txt\")`, `settings(repo)` (after_merges int, 0 disables, default 1), `installed_prefix()` (pattern of `project_config.py:17-19`), `installed_revision(prefix)` (read `libexec/sofa/.revision`), `head(repo)`, `pending(repo)` (derived count), `state(repo)`/`write_state`, `install(repo,prefix)`, `run(repo,env)`.\n- `src/install/install.py`: after package copy, write `prefix/libexec/sofa/.revision` = `git rev-parse HEAD` of `source` (fallback `unknown`). Existing layout, dirs and modes unchanged (`tests/install/test_install.py:82-120`).\n- `src/sofa/controller.py`: `status()` (:652) gains `self_deploy` block; `advance()` (:881) checks deploy only when `self.workers` empty and not draining; `serve()` (:1079) after the `finally` releases the instance, when a deploy was requested call `deploy.run` (exec, never returns); `launch()` (:1164) recovers an interrupted deploy before starting, and after `start_controller` readiness (:1247) confirms revision and resets counter.\n- `config/process/process.sofa.yaml`: `self_deploy: {after_merges: 1}`; `src/sofa/profile.py` `validate_profile` (:183) accepts and validates the key (positive int or 0). Absent key = default 1.\n- `src/sofa/report.py` `build` (:251): read `deploy.json` from `log_dir` (already `state_dir`, `project.py:284`) and print one `self deploy` line; no signature change.\n\nCounting (corrects the request's increment rule)\n- `pending = git rev-list --count <installed>..HEAD -- <DEPLOYABLE>`. Derived, not incremented. Survives crash/restart, counts merges made while controller was down, excludes `.sofa`-only commits with no bookkeeping. `installed == unknown`/absent = one pending deploy (bootstrap).\n- Rejected simpler increment-on-merge: loses counts across restart and double-counts a retried merge (`promote.py:389` runs on every merge retry).\n\nDeploy at safe point, order\n1. `advance()` sees pending >= N and `not self.workers`, sets `self.deploy=True`, `self.draining=True`, writes `{state: \"deploying\", target: HEAD}` (mode 600) to `state_dir/deploy.json`. No `--force`; an in-flight step just delays the check.\n2. loop breaks at `c.draining and not c.workers` (:1111); `finally` cancels, releases instance marker (:1122-1128).\n3. `deploy.run`: `git fetch origin main` + `merge --ff-only origin/main` (same as `promote.py:554`, `.sofa` never reset), `install(repo, prefix)` in-process, write `deployed_revision=target`, then `os.execv(sys.argv[0], [launcher,\"launch\",repo])` \u2014 launcher path is the absolute `sys.argv[0]` the controller was started with (`controller.py:1141`).\n4. Install failure: log `deploy.failed`, state `failed`, keep target; next launch retries install, no exec.\n5. `launch()` recovery: state in {`pending`,`deploying`,`failed`} and pending>=N \u2192 install before start. Confirmation: after readiness, if installed revision == state target, write `{state:\"deployed\", pending cleared}`; counter resets only there. Crash between install and exec leaves state `deploying`, so next launch reinstalls idempotently and confirms.\n\nAlternatives rejected\n- External supervisor/systemd: grep for systemd/Restart/watchdog found none; adds a platform dependency and a second owner of the socket.\n- `importlib.reload` / in-process module swap: leaves module state, workers, listeners and `sys.path` stale; does not replace the process at all.\n- Spawn replacement child, then exit: two controllers race the single socket (`controller.py:117`, `bind` EADDRINUSE at :1203); exec keeps one process identity.\n\nUX\n- `sofa status` adds one object: `pending_merges`, `deployed_revision`, `installed_revision`, `target_revision`, `state` (`disabled|idle|pending|deploying|failed|deployed`), `after_merges`. Reporter sees plain values, no new command.\n- Report line `self deploy: N pending, running rrrrrrr (target ttttttt)`; empty state prints `self deploy: disabled` or `none`.\n- Events in controller log: `deploy.requested`, `deploy.installed`, `deploy.relaunched`, `deploy.failed`.\n- Primary flow: file change \u2192 Sofa merges it \u2192 on next idle tick factory reinstalls and relaunches itself \u2192 `sofa status` then shows the merged revision. Operator does nothing.\n- Comparators: Kubernetes rollout (drain, replace, health confirm) for order; Nix/Guix `nixos-rebuild switch` for install-then-exec; both reject in-place reload. Matches dashboard's read-only shape (`dashboard.py:232`).\n- Budget: `sofa status` adds one small JSON read, under its existing 5 s socket timeout (`controller.py:178`).\n\nSecurity\n- Trust boundary: merged `src/` runs as the operator on relaunch. That trust already exists; gate stays adversarial review + protected tests (`promote.py` merge path). The design adds no new input.\n- Inputs: `after_merges` (profile YAML, int validated, 0..N); revisions (git output, hashed/hex validated); `deploy.json` (own state dir, mode 600); launcher path (absolute, `is_file`, `os.access X_OK` before exec, same checks as `controller.py:67`).\n- No shell: `os.execv`/`subprocess` list form only. No network. No caller-supplied path: prefix from installed module location. Symlink refusal inherited from `install.py:53`.\n- Resource exhaustion: install is one idempotent copy; exec loop bounded by pending dropping to 0 after confirm; if pending never drops, add a guard that refuses a second deploy until `installed_revision == target`.\n\nPerformance\n- One `git rev-list --count` per idle poll (2 s, `controller.py:906`) at most; cache for 30 s. Install copies the same file set as today (no measurable change). Downtime = install copy + launch checks + `unshare` probe (`controller.py:1239`), seconds; deploy only at zero workers, so no step is interrupted and no reservation is orphaned.\n- Boundary: huge history \u2014 `rev-list --count` is one git call, still O(commits since install), normally < 10. Concurrent: moot, single controller. Empty: no installed revision \u2192 bootstrap deploy once.\n\nTrade-offs and risks accepted\n- Restart is a real process outage; a relaunch that fails startup leaves no controller until the next manual launch. Mitigation: install before exec, unchanged startup checks, state `failed` visible in status.\n- `execv` inherits the controller env; the relaunch must not loop on a broken new revision. Accepted: one attempt per pending target; same revision is not retried after a failed start unless the state says `failed` or operator launches.\n- New state file is a persisted format; treated as internal and versioned (`schema_version`).\n- Risk: high (lifecycle/exec across controller+installer, no existing tests for it, one-way-ish restart). No public CLI contract change; `status` output gains a key.\n\nConstraints and invariants\n- `install()` output layout unchanged; `tests/install/test_install.py` stays green.\n- Drain stays graceful; `--force` untouched (`controller.py:1053`).\n- `.sofa` is never reset by the sync; sync is fetch + ff-only (`promote.py:554`).\n- `launch` reuse rule unchanged except revision comparison: `current[\"workflow_version\"] == version(steps)` (:1186) keeps working.\n\nAssumptions (explicit)\n- Launcher lives at the absolute `sys.argv[0]` the controller was started with and accepts `launch <repo>`; if false, exec target must come from the installed prefix `bin/sofa`.\n- `.revision` sits beside package dirs under `libexec/sofa`; false \u2192 move it to `share/sofa/revision` and read via `SHARED` (`project_config.py:19`).\n- `validate_profile` tolerates an added key only after editing it; false today means config load fails until `profile.py` is changed in the same commit.\n- Implicit: every deployable change requires the full deployable set installed together (no partial module install); install already copies all packages (`install.py:40`).\n- Implicit: the controller can `exec` after `instance.release`; if the marker is stale, `instance.probe` removes it (`instance.py:169`).\n\nRequirement reconciliation\n- Count own merges touching deployable paths \u2014 met, corrected to a derived git count (crash-safe, no double count).\n- Deploy at safe point, sync + reinstall + relaunch, graceful drain, no `--force` \u2014 met; relaunch via exec of launcher.\n- Resumable long step \u2014 deferred: resumability is separate work (dedupe named `sofa-jepavbh3xeqw4vg3`); this design waits to the existing per-step deadline.\n- `self_deploy.after_merges: 1`, positive int, 0 disables, process/profile config \u2014 met, corrected: process profile YAML (`.sofa/project.json` is shape-locked to `{workflow,skills,models}` at `project_config.py:185`), absent = 1.\n- Record installed revision, crash retried on next launch, counter resets only after successful relaunch \u2014 met via `.revision` + `deploy.json` + launch confirmation.\n- Visible in `sofa status` / report \u2014 met.\n- Scope: owner approved (decision `sofa-ht7wbbknw7pp577n`), overriding requirements.md deployment boundary.\n\nQuestions to Ask a Human: none; the executable path and config home were decided from source.\n\nCoverage\n- Read: `src/install/install.py`, `src/install/sofa`, `src/sofa/promote.py:340-400,545-560`, `src/sofa/controller.py` (workflow, status, advance, serve, launch, lifecycle, diagnostics), `src/sofa/project.py:176-315`, `src/sofa/project_config.py:17-60,183-240`, `src/sofa/instance.py`, `src/sofa/report.py:1-120,251-270`, `src/sofa/dashboard.py:194-250`, `src/sofa/profile.py:374-405`, `config/process/process.sofa.yaml`, `tests/install/test_install.py`.\n- Not reached: real `~/devtools` prefix layout, launcher outside the repo, any deploy tests (none exist), how Codeberg merge ordering interacts with a fetch during deploy.",
+      "design": "Module src/sofa/deploy.py owned by controller. Launcher re-exec plus installed-revision marker.\n\nParts\n- src/sofa/deploy.py new: DEPLOYABLE=(\"src/\",\"tests/\",\"config/\",\"pyproject.toml\",\"README.md\",\"docs/\",\"requirements.txt\"); settings(repo) default 1, 0 disables; installed_revision(prefix) reads libexec/sofa/.revision; head(repo); pending(repo); state/write_state in state_dir/deploy.json; install(repo,prefix); run(repo,env).\n- src/install/install.py:45 after package copy write prefix/libexec/sofa/.revision from git rev-parse HEAD, fallback unknown. Layout unchanged tests/install/test_install.py.\n- src/sofa/controller.py: status() :643 gains self_deploy block; advance() :881 checks deploy only when self.workers empty and not draining; serve() :1111 break, finally :1122 release, then deploy.run exec; launch() :1164 recovers interrupted deploy, after readiness :1247 confirms revision and resets counter.\n- config/process/process.sofa.yaml adds self_deploy: {after_merges: 1}; profile.py:183 validate_profile accepts positive int or 0, absent = 1.\n- src/sofa/report.py:251 build reads deploy.json from log_dir, one `self deploy` line, no signature change.\n\nCounting\n- pending = git rev-list --count <installed>..HEAD -- DEPLOYABLE. Derived, crash-safe, counts merges while down, excludes .sofa-only, no double count on retry (promote.py:389).\n- installed absent/unknown => one bootstrap deploy.\n\nDeploy order\n1 advance() pending>=N and no workers: deploy=True, draining=True, deploy.json {state:deploying,target:HEAD} mode 600. No --force.\n2 loop breaks when c.draining and not c.workers :1111; finally releases instance :1122-1128.\n3 deploy.run: fetch origin main + merge --ff-only origin/main (same as promote.py:554; .sofa never reset), install(repo,prefix), write deployed_revision, os.execv launcher [launcher, \"launch\", repo].\n4 install fails: state failed, keep target, log deploy.failed, no exec; next launch retries.\n5 launch recovery: state pending/deploying/failed and pending>=N => install before start; after readiness revision==target => state deployed, counter reset only there.\n\nBoundaries\n- Public CLI: no new subcommand; status JSON gains one key.\n- install() output layout, modes, symlink refusal install.py:53 unchanged.\n- Drain graceful, force escalation untouched :1053.\n- .sofa never reset; sync is fetch + ff-only.\n- launch reuse rule current[\"workflow_version\"]==version(steps) :1186 stays.\n\nRejected alternative: external supervisor/systemd (no hits repo-wide, adds platform dependency and second socket owner). Rejected increment-on-merge counter (loses count across restart, promote retry double-counts). Rejected importlib.reload (stale modules/sys.path, process not replaced). Rejected spawn-child-then-exit (two controllers race socket, bind EADDRINUSE :1203).\n\nRisk: high. Public status contract gains key, lifecycle+exec across controller/installer, no existing deploy tests, relaunch needs operator to restore. Human gate required. Reversibility coordinated: reinstall prior revision + manual launch (install.py:45).\n\nUnresolved: launcher path = absolute sys.argv[0] and accepts `launch <repo>`. Not verified; C6 test must pin it, fallback prefix/bin/sofa.",
       "research_carry": "- `grep -rn \"self_deploy\\|after_merges\\|deployable\\|deployed_revision\" /source/src /source/tests /source/config 2>/dev/null | head -30; echo \"---grep-done---\"` -> ---grep-done---\n- `sed -n '1,25p' /source/src/install/sofa; echo \"---\"; sed -n '40,60p' /source/src/install/install.py; echo \"---\"; sed -n '145,165p' /source/src/install/install.py` -> #!/usr/bin/python3 -I import sys from pathlib import Path prefix = Path(__file__).resolve().parents[1] library = prefix / \"libexec\" / \"sofa\" sys.path.insert(0, str(library if library.is_dir() else prefix)) from sofa.project import main sys.exit(main()) --- for path in sorted(package_dir.rglob(\"*.py\")): files.append((path, path.relative_to(source / \"src\"))) return files def install(source, prefix, \n- `sed -n '545,570p' /source/src/sofa/promote.py; echo \"---\"; sed -n '440,460p' /source/src/sofa/controller.py; echo \"---\"; sed -n '640,670p' /source/src/sofa/controller.py; echo \"---\"; sed -n '1155,1180p' /source/src/sofa/controller.py; echo \"---\"; sed -n '1020,1065p' /source/src/sofa/controller.py` -> # the implementation is not thrown away. The phrase \"temporarily unavailable\" routes the step to # a transient retry rather than a fatal hold. raise Refused(\"forge merge is temporarily unavailable and will be retried: HTTP %s %s\" % (exc.code, body[:160])) from exc if exc.code in (405, 423): # not mergeable: a conflict or a required check is red return False raise Refused(f\"forge refused the merge:\n- `grep -rn \"systemd\\|watchdog\\|Restart\" /source 2>/dev/null | head -15; echo \"---\"; grep -rn \"deploy\\|update\" /source/src/sofa/project.py /source/src/sofa/controller.py 2>/dev/null | head -15; echo \"---\"; ls /source/tests/install 2>/dev/null` -> /source/docs/design/process-definition.md:279:correction would exceed the cap, park in `failed-work` for operator review. Restarts and queue /source/README.md:183:transcripts; attempts without a result do not get a retrospective. Restart recovery uses the /source/tests/sofa/recovery_conformance.py:112: def watchdog(): /source/tests/sofa/recovery_conformance.py:129: self.assertEqual(watchdog(), \"st\n- `read_memory` -> ",
       "assessment": {
         "basis": "Class enhancement. Owner answer sofa-ht7wbbknw7pp577n overrides requirements.md deployment boundary. Grep self_deploy/after_merges/deployable = 0 hits src tests config. install.py:45 install(source,prefix) exists. src/install/sofa:6 inserts prefix/libexec/sofa first on sys.path. promote.py:554 refresh_main fetch+ff-only only. controller.py:448 relaunch hint only. controller.py:881 advance, :1095 drain break, :1164 launch are three touchpoints. No deploy tests: tests/install holds test_install.py only. Severity not applicable, no behavior deviation reported. Reporter said capability absent, grep confirms.",
@@ -131,7 +133,235 @@
         "severity": "not-applicable",
         "source_trust": "confirmed-in-code",
         "value": "Owner-requested capability. Merged self-change reaches running factory. Operator manual deploy stops."
-      }
+      },
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/deploy.py:pending",
+          "check": "new test tests/sofa/test_deploy.py::PendingTests; temp git repo; commits touching src/ and .sofa/",
+          "expected": "pending()=0 for .sofa-only commit; 1 for src/ commit; .revision absent => >=1 bootstrap",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/profile.py:183 validate_profile",
+          "check": "tests/sofa/test_deploy.py::SettingsTests loads config/process/process.sofa.yaml and variants",
+          "expected": "absent key => 1; 0 => disabled; -1/\"x\"/true => Refused",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:45 install()",
+          "check": "new case added to tests/install/test_install.py (ExistingArtifactsTest untouched); install() into temp prefix from temp git repo",
+          "expected": "prefix/libexec/sofa/.revision == git HEAD; existing layout/modes unchanged",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:643 status()",
+          "check": "execute surface: call `sofa status` (project CLI) against temp controller state; parse JSON",
+          "expected": "self_deploy object present with after_merges, pending_merges, installed_revision, deployed_revision, target_revision, state; no new subcommand",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:881 advance()",
+          "check": "tests/sofa/test_deploy.py::SafePointTests with fake pending count and fake worker",
+          "expected": "worker present => no deploy request; workers empty => deploy=True, draining=True, deploy.json mode 600",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:1079 serve() finally, deploy.run",
+          "check": "tests/sofa/test_deploy.py::DeployOrderTests records git/install/exec calls",
+          "expected": "fetch origin main -> merge --ff-only -> install -> single os.execv; list argv, no shell; .sofa untouched",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:1164 launch()",
+          "check": "tests/sofa/test_deploy.py::RecoveryTests: deploy.json state=deploying, target=T, .revision=T",
+          "expected": "next launch reinstalls idempotently, confirms, counter resets only there",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/deploy.py:run",
+          "check": "tests/sofa/test_deploy.py::FailureTests: install raises",
+          "expected": "state=failed kept, no exec, deploy.failed logged; next launch retries install",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/report.py:251 build()",
+          "check": "execute report.build on temp log_dir with/without deploy.json",
+          "expected": "prints `self deploy: N pending, running r (target t)`; empty => `self deploy: none`; build signature unchanged",
+          "id": "C9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:1053 drain guard",
+          "check": "grep -n 'force' src/sofa/controller.py; run tests/sofa/test_controller_lifecycle.py and tests/sofa/test_controller_concurrency.py",
+          "expected": "no new --force path; drain escalates only on force; suites green",
+          "id": "C10",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/install/test_install.py:1",
+          "check": "run tests/install/test_install.py::ExistingArtifactsTest unedited",
+          "expected": "green before and after change; file not edited",
+          "id": "C11",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1"
+          ],
+          "depends_on": [],
+          "description": "New src/sofa/deploy.py. DEPLOYABLE tuple (src/, tests/, config/, pyproject.toml, README.md, docs/, requirements.txt). head(repo), installed_revision(prefix) reads libexec/sofa/.revision, pending(repo) = `git rev-list --count <installed>..HEAD -- <DEPLOYABLE>`, installed absent/unknown => >=1 bootstrap. read_state/write_state on state_dir(repo)/deploy.json (project_config.py:41), chmod 600, reuse write_json atomic (project_config.py:145). No controller edits. New tests/sofa/test_deploy.py::PendingTests with temp git repo, .sofa-only commit vs src/ commit.",
+          "key": "T1",
+          "title": "deploy.py core: deployable set, revision, pending count, state file",
+          "touchpoints": [
+            "src/sofa/deploy.py (new)",
+            "src/sofa/project_config.py:41 state_dir",
+            "src/sofa/project_config.py:145 write_json",
+            "tests/sofa/test_deploy.py (new)"
+          ]
+        },
+        {
+          "criteria": [
+            "C3"
+          ],
+          "depends_on": [],
+          "description": "install.py:45 install(): after package copy write prefix/libexec/sofa/.revision from `git rev-parse HEAD` of source, fallback \"unknown\". put() layout, modes, symlink refusal (install.py:53-70) unchanged. Add one case to tests/install/test_install.py installing from temp git repo; ExistingArtifactsTest untouched. Independent of deploy.py; test reads the marker file path directly.",
+          "key": "T2",
+          "title": "install() records installed revision marker",
+          "touchpoints": [
+            "src/install/install.py:45 install()",
+            "src/install/install.py:53 put()",
+            "tests/install/test_install.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C2"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "src/sofa/profile.py:183 validate_profile accepts optional self_deploy block: after_merges type int, 0 disables, positive enables; -1/\"x\"/true => ValueError via require(). Reuse positive_int (profile.py:44) plus explicit zero. config/process/process.sofa.yaml gains top-level self_deploy: {after_merges: 1}. deploy.settings(profile_doc) returns after_merges with absent => 1. SettingsTests loads real yaml and variants; also pins that the new top-level key passes whatever loader reads the process profile.",
+          "key": "T3",
+          "title": "self_deploy config: profile validation and process.sofa.yaml",
+          "touchpoints": [
+            "src/sofa/profile.py:183 validate_profile",
+            "src/sofa/profile.py:44 positive_int",
+            "src/sofa/deploy.py settings()",
+            "config/process/process.sofa.yaml",
+            "tests/sofa/test_deploy.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C9"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "src/sofa/report.py:251 build() reads deploy.json from log_dir via deploy.read_state, returns self_deploy dict. render() (report.py:317) adds one line `self deploy: N pending, running r (target t)`; empty => `self deploy: none`. build() signature (store, ledger_path, log_dir, project) unchanged. Parallel with T3.",
+          "key": "T7",
+          "title": "report shows pending self-change count and revisions",
+          "touchpoints": [
+            "src/sofa/report.py:251 build()",
+            "src/sofa/report.py:317 render()",
+            "tests/sofa/test_deploy.py ReportTests"
+          ]
+        },
+        {
+          "criteria": [
+            "C4",
+            "C5"
+          ],
+          "depends_on": [
+            "T1",
+            "T3"
+          ],
+          "description": "controller.py status() (~:643) gains self_deploy block: after_merges, pending_merges, installed_revision, deployed_revision, target_revision, state. No new subcommand; `sofa status` JSON only. advance() (~:881) before the drain return: when settings pending>=N and self.workers empty and not draining and state not deploying => set draining=True, write deploy.json {state:deploying,target:HEAD} mode 600, request deploy. Worker present => no request. SafePointTests with fake pending and fake worker.",
+          "key": "T4",
+          "title": "controller status block and safe-point deploy request",
+          "touchpoints": [
+            "src/sofa/controller.py:643 status()",
+            "src/sofa/controller.py:881 advance()",
+            "src/sofa/deploy.py pending()/write_state()",
+            "tests/sofa/test_deploy.py SafePointTests"
+          ]
+        },
+        {
+          "criteria": [
+            "C6",
+            "C8"
+          ],
+          "depends_on": [
+            "T4"
+          ],
+          "description": "controller.py serve(): loop break when c.draining and not c.workers (~:1107); finally (~:1111) releases instance, then deploy.run(repo, env): `git fetch origin main`, `git merge --ff-only origin/main` (same as promote.py:554, never resets .sofa), install(repo,prefix) (install.py:45), write deployed_revision, single os.execv(launcher, [launcher,\"launch\",repo]) where launcher = absolute sys.argv[0], fallback prefix/bin/sofa. List argv, no shell, no --force. install raises => state=failed, keep target, log deploy.failed, no exec. DeployOrderTests and FailureTests inject fake run/install/exec.",
+          "key": "T5",
+          "title": "serve() deploy order: sync, install, re-exec; failure keeps state",
+          "touchpoints": [
+            "src/sofa/controller.py:1107 serve break",
+            "src/sofa/controller.py:1111 serve finally",
+            "src/sofa/deploy.py run()",
+            "src/sofa/deploy.py install()",
+            "tests/sofa/test_deploy.py DeployOrderTests/FailureTests"
+          ]
+        },
+        {
+          "criteria": [
+            "C7"
+          ],
+          "depends_on": [
+            "T5"
+          ],
+          "description": "controller.py launch() (~:1164): before start, if deploy.json state in pending/deploying/failed and pending>=N => reinstall idempotently, then start. After readiness (~:1247), if installed_revision == target => state=deployed, counter reset only there; otherwise keep pending. Reuse rule workflow_version (~:1186) untouched. RecoveryTests: state=deploying, target=T, .revision=T => idempotent reinstall, confirms, resets once.",
+          "key": "T6",
+          "title": "launch() recovers an interrupted deploy and resets on confirmation",
+          "touchpoints": [
+            "src/sofa/controller.py:1164 launch()",
+            "src/sofa/controller.py:1247 readiness",
+            "src/sofa/deploy.py read_state()/write_state()",
+            "tests/sofa/test_deploy.py RecoveryTests"
+          ]
+        },
+        {
+          "criteria": [
+            "C10",
+            "C11"
+          ],
+          "depends_on": [
+            "T2",
+            "T6"
+          ],
+          "description": "Guard task, no new behavior. Grep 'force' in controller.py: no new --force path; escalation still guarded at :1053. Run tests/sofa/test_controller_lifecycle.py, tests/sofa/test_controller_concurrency.py, tests/install/test_install.py. Confirm ExistingArtifactsTest unedited via git diff. Failing suite => fix in the owning task, not here.",
+          "key": "T8",
+          "title": "guard: graceful drain and installer artifacts preserved",
+          "touchpoints": [
+            "src/sofa/controller.py:1053 drain guard",
+            "tests/sofa/test_controller_lifecycle.py",
+            "tests/sofa/test_controller_concurrency.py",
+            "tests/install/test_install.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-130c3bbd63d2e198fe2ad68f85e32e7c",
+        "sofa-aa9b67add16c0999cd9000bdb157d23e",
+        "sofa-9d46a361d03eb8150e9049b35da2337e",
+        "sofa-24fa7c3b36e61cd7e8b42e3a53357ab7",
+        "sofa-bbb346fe91e266c7b605394ec835f678",
+        "sofa-53b9598d8d5ffaff17f079f94885aa6d",
+        "sofa-ba751f70e874c80ffabe95bcad965688",
+        "sofa-146d89aa4f33355155040bb5086ecc14"
+      ]
     }
   },
   "master_sha256": "aca64014f53fb6734f9914020320d9731cda3463477db772ed5143c55937e495",

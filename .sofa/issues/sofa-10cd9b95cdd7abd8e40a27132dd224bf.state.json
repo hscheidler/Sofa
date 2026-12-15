@@ -1,19 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-  "rev": 37,
+  "rev": 67,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-10cd9b95cdd7abd8e40a27132dd224bf",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request",
-    "sofa:deferred:validate-and-merge.adversarial-review:1"
+    "sofa:deferred:validate-and-merge.adversarial-review:3",
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T00:31:22Z",
+  "updated": "2026-12-15T20:11:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -100,7 +100,7 @@
         "src/sofa/report.py:317-350",
         "tests/sofa/test_report.py:58"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "referee",
       "released_by": "4cdbe704c520483db9b1d2f4e658c6fe",
       "approval_required": true,
       "decision": {
@@ -135,8 +135,7 @@
       "impl": {
         "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
         "branch": "sofa/task-sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-        "head": "6149ab9b630b3b565eee81447363ad73f81edf74",
+        "head": "e1f48193d290975a7d07e8a9dfd5eaab7b925616",
         "candidate_ids": [
           "sofa-03998eebcc38e79a5462e84d7c92c130",
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
@@ -262,8 +261,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 795,
-                "passed": 795
+                "total": 798,
+                "passed": 798
               },
               "failures": [],
               "passed": true
@@ -307,7 +306,7 @@
           "passed": true
         },
         "guard_failure": "unit-tests: ERROR: test_a_parked_pr_without_the_marker_is_reported_as_parked_still_open (tests.sofa.test_report.PullRequestTests.test_a_parked_pr_without_the_marker_is_reported_as_parked_still_open) | KeyError: 'pull_requests' | ERROR: test_pull_requests_are_grouped_by_state_oldest_first (tests.sofa.test_report.PullRequestTests.test_pull_requests_are_grouped_by_state_oldest_first)",
-        "protection_head": "5b8b61b0884bb6065606e13214da77f0975d3eb4",
+        "protection_head": "1234b5e1cbeec69bd5c4935a2138450643cebc74",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -524,25 +523,25 @@
             "criterion": "c3",
             "path": "tests/sofa/test_report.py",
             "case": "tests.sofa.test_report.ReportTests.test_the_pull_requests_block_stays_hidden_without_pr_metadata",
-            "wrong_change": "render emits the PULL REQUESTS block (or build adds the key) when no item carries PR metadata; the PR-less report output changes",
+            "wrong_change": "render emits the PULL REQUESTS block (or build adds the pull_requests key) when no item carries PR metadata; the PR-less report output changes",
             "mutation": {
               "path": "src/sofa/report.py",
               "old": "    buckets = [name for name in _PR_BUCKETS if prs.get(name)]",
               "new": "    buckets = list(_PR_BUCKETS)"
             },
-            "evidence": "Case added by edit below. Green today: no key, no block without PR metadata. Under mutation buckets non-empty with prs={} -> header emitted -> assertNotIn('PULL REQUESTS') fails: red. Case also pins build side (data lacks 'pull_requests'); that half is reasoned, not mutation-proven. Carries c3: render/json unchanged without PR metadata. old matches exactly once in render()."
+            "evidence": "Case already in head tests/sofa/test_report.py (ReportTests) \u2014 referenced, not duplicated. Green today: prs={} gives empty buckets, no header, no key. Under mutation buckets is a truthy tuple with prs={} \u2192 header emitted \u2192 assertNotIn('PULL REQUESTS', render(data)) fails; build half (no 'pull_requests' key) pinned by same case. Carries c3: render/json unchanged without PR metadata. old matches exactly once in src/sofa/report.py render()."
           },
           {
             "criterion": "c9",
             "path": "tests/sofa/test_report.py",
             "case": "tests.sofa.test_report.ReportTests.test_pull_requests_are_grouped_by_state_oldest_first",
-            "wrong_change": "PR metadata read from wrong key, buckets mis-grouped by state, sort newest-first, or 12-cap ignored",
+            "wrong_change": "PR metadata read from the wrong key so every bucket mis-groups/empties, or sort flips to newest-first, or the 12 cap is ignored",
             "mutation": {
               "path": "src/sofa/report.py",
               "old": "def _meta(issue):\n    return (issue.get(\"metadata\") or {}).get(\"sofa\") or {}",
               "new": "def _meta(issue):\n    return (issue.get(\"metadata\") or {}).get(\"wrong\") or {}"
             },
-            "evidence": "Case already in tree (tests/sofa/test_report.py, ReportTests). Referenced, not duplicated. Mutation blanks every bucket -> build returns no pull_requests -> case errors. Earlier recorded proof: this mutation failed the case (absent from previous failure log). Sort pinned by expected [sofa-b, sofa-a]; cap pinned by companion case test_only_the_twelve_oldest_pull_requests_are_shown (14 rows -> 12 shown, not_shown 2). Carries c9."
+            "evidence": "Case already in head tests/sofa/test_report.py \u2014 referenced, not duplicated. Under mutation _pr_record returns None for every fixture issue \u2192 build data lacks 'pull_requests' \u2192 KeyError \u2192 case red. Expected order [sofa-b, sofa-a] pins oldest-first; cap pinned by companion case test_only_the_twelve_oldest_pull_requests_are_shown (14 rows \u2192 12 shown, not_shown 2). Carries c9. old matches exactly once (module head, src/sofa/report.py). Earlier round recorded this mutation turning the case red."
           },
           {
             "criterion": "c10",
@@ -551,10 +550,10 @@
             "wrong_change": "parked detection drops next_step == 'parked', so a parked item's markerless open PR lands in in_review instead of parked_open",
             "mutation": {
               "path": "src/sofa/report.py",
-              "old": "    parked = [r for r in issues\n              if \"sofa:q-failed-work\" in _labels(r) or _meta(r).get(\"next_step\") == \"parked\"]",
-              "new": "    parked = [r for r in issues\n              if \"sofa:q-failed-work\" in _labels(r) or _meta(r).get(\"next_step\") == \"hidden\"]"
+              "old": "_meta(r).get(\"next_step\") == \"parked\"",
+              "new": "_meta(r).get(\"next_step\") == \"hidden\""
             },
-            "evidence": "Case already in tree (tests/sofa/test_report.py, ReportTests). Referenced, not duplicated. Mutation empties parked_ids -> fixture PR buckets in_review, not parked_open -> assertEqual(parked_open ids, ['sofa-x']) fails. Earlier recorded proof passed for this mutation. Carries c10."
+            "evidence": "Case already in head tests/sofa/test_report.py \u2014 referenced, not duplicated. Fixture carries next_step=parked and no failed-work label; under mutation parked_ids is empty \u2192 PR buckets in_review \u2192 assertEqual(parked_open ids, ['sofa-x']) and in_review==[] both fail. Carries c10. old matches exactly once in src/sofa/report.py build() (the reproduce line uses 'reproduce', not 'parked'). This corrects the previous round's stale-old preimage ('r for r in issues' no longer exists; head reads 'r for r in waiting')."
           },
           {
             "criterion": "c15",
@@ -566,12 +565,12 @@
               "old": "import re\nimport sqlite3",
               "new": "import re\nimport socket\nimport sqlite3"
             },
-            "evidence": "Case added by edit below: scans src/sofa/report.py for banned tokens (urllib, urlopen, http.client, socket, httpx, aiohttp, requests.get, codeberg). Green today: none present. Under mutation 'socket' appears -> case fails on the guard itself, not a bystander. Previous round failed here: suite red came from the ruff unused-import pin; the named guard case did not exist in the tree. Carries c15: local metadata only, no network."
+            "evidence": "Case already in head tests/sofa/test_report.py \u2014 referenced, not duplicated. Guard scans src/sofa/report.py for banned tokens (urllib, urlopen, http.client, socket, httpx, aiohttp, requests.get, codeberg); mutation introduces 'socket' \u2192 assertNotIn fails on the named guard itself, not a bystander. Guard first asserts pull_requests/_pr_record exist, so deleting the reader fails it instead of going vacuous. Carries c15: local metadata only, no network. old matches exactly once (import block, src/sofa/report.py)."
           }
         ],
-        "implement_head": "6149ab9b630b3b565eee81447363ad73f81edf74",
-        "corrections": 2,
-        "last_correction": "guard proof failed: c3 (tests.sofa.test_report.ReportTests.test_the_pull_requests_block_stays_hidden_without_pr_metadata, src/sofa/report.py): the guard stayed green under the mutation | c15 (tests.sofa.test_report.ReportNoNetworkGuard.test_report_gains_no_network_import_or_call, src/sofa/report.py): the suite failed, but not on the guard's own case",
+        "implement_head": "e1f48193d290975a7d07e8a9dfd5eaab7b925616",
+        "corrections": 5,
+        "last_correction": "review rejected: minor src/sofa/report.py:84-88 (outcome(): the 'other work class'/dedupe early return): Condition the carve-out on the dedupe decision rather than its presence (e.g. (meta.get(\"dedupe\") or {}).get(\"decision\") == \"unique\" for the legacy shape) or match the 'no duplicate remained' reason text, and add a case to test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category pinning ",
         "guard_proofs": [
           {
             "criterion": "c3",
@@ -608,26 +607,22 @@
             {
               "id": "c3",
               "verdict": "pass",
-              "task": "sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-              "evidence": "Baseline suite 790/790 green (before). After: 795/795 green. Delta exactly 5 new report cases, so module tests.sofa.test_report loaded and passed in executed suite. Pin case test_the_pull_requests_block_stays_hidden_without_pr_metadata tests/sofa/test_report.py:192: no pull_requests key, no PULL REQUESTS block without PR metadata. Guard mutation buckets=list(_PR_BUCKETS) failed this case; proof pass. Render/json unchanged without PR metadata confirmed."
+              "evidence": "Bound check: PYTHONPATH=src python -m unittest tests.sofa.test_report, via executed full suite. Before: baseline 790/790 green at base 2663395. After: full unfiltered suite 798/798, +8 = exactly the cases this diff adds. Sensor tests/sofa/test_report.py:229 asserts no pull_requests key in build() output and no PULL REQUESTS in render when no item carries PR metadata. Mutation 'buckets = list(_PR_BUCKETS)' (src/sofa/report.py:458) turned that case red (guard proof pass), so the sensor is real. Unchanged output also read in code: key added only when open_pull_requests truthy (src/sofa/report.py:401), block only when a bucket non-empty (src/sofa/report.py:457-466)."
             },
             {
               "id": "c9",
               "verdict": "pass",
-              "task": "sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-              "evidence": "Test added tests/sofa/test_report.py:76. Pins buckets: in_review [sofa-b,sofa-a] oldest-first; gated [sofa-c]; abandoned [sofa-d]; parked_open []; render shows PULL REQUESTS header. Cap 12 pinned by companion test_only_the_twelve_oldest_pull_requests_are_shown tests/sofa/test_report.py:137: 14 rows, 12 shown, not_shown 2. Guard mutation _meta reads 'wrong' key failed case; proof pass. Green in executed suite."
+              "evidence": "New test tests/sofa/test_report.py:82. Mutation proof: _meta made to read key 'wrong' (src/sofa/report.py:19) turned the case red (guard proof pass), so a mis-grouped or emptied bucket fails it. Suite green 798/798 includes the case. Pins: in_review [sofa-b, sofa-a] oldest-first, gated [sofa-c], abandoned [sofa-d], merged sofa-e dropped, parked_open empty, not_shown 0, PULL REQUESTS header rendered. Cap 12 pinned by tests/sofa/test_report.py:139 (14 rows, 12 shown, not_shown 2). build() fills all four buckets via pull_requests (src/sofa/report.py:317-350)."
             },
             {
               "id": "c10",
               "verdict": "pass",
-              "task": "sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-              "evidence": "Test added tests/sofa/test_report.py:115. next_step='parked', PR #7, no failed-work label: counted parked_open ['sofa-x'], not in_review; render shows 'parked_open 1', '#7'. Guard mutation parked predicate 'parked'->'hidden' emptied parked_ids; case failed; proof pass. Green in executed suite."
+              "evidence": "New test tests/sofa/test_report.py:118. Mutation proof: _parked made to read next_step=='hidden' (src/sofa/report.py:353) turned the case red (guard proof pass). Suite green 798/798. Case: item parked via next_step=parked, no sofa:q-failed-work label, open PR #7 lands in parked_open, in_review stays empty, render shows 'parked_open 1' and '#7'. Not hidden."
             },
             {
               "id": "c15",
               "verdict": "pass",
-              "task": "sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-              "evidence": "Checklist on src/sofa/report.py source: imports stdlib+yaml+local only (src/sofa/report.py:10-21); build reads .provider_budget.cached, local cache file, no network. No urllib/urlopen/http.client/socket/httpx/aiohttp/requests.get/codeberg token anywhere. Guard ReportNoNetworkGuard tests/sofa/test_report.py:244 asserts pull_requests reader exists first (anti-vacuous), then token-scans. Mutation 'import socket' failed guard case; proof pass. Green in executed suite."
+              "evidence": "Checklist: no forge import or HTTP in src/sofa/report.py. Sensor ReportNoNetworkGuard (tests/sofa/test_report.py:283) scans the source for urllib, urlopen, http.client, socket, httpx, aiohttp, requests.get, codeberg and first asserts pull_requests and _pr_record exist, so it cannot pass vacuously. Mutation 'import socket' (src/sofa/report.py:13) turned the guard red (guard proof pass). Source read confirms: imports only collections, json, re, sqlite3, subprocess, contextlib, datetime, pathlib, yaml plus local .project_config and .profile; the PR read is _meta(issue).get('pull_request') at src/sofa/report.py:268, local metadata only."
             }
           ],
           "scope": "changed files src/sofa/report.py, tests/sofa/test_report.py; both within touchpoints. Final scope call is review's.",
@@ -664,55 +659,55 @@
           "unverifiable": [],
           "coverage": "Read: implement diff; full sources src/sofa/report.py and tests/sofa/test_report.py; criteria; guard proofs; baseline and check results. Runner executed: ruff exit 0; mypy exit 0; full suite 795/795; 4 guard mutations, each failed its own case. Not reached: no shell, nothing rerun; other module sources not supplied. Inventory note: runner inventory lists tests.sofa.test_report as loader._FailedTest, same for many unrelated sofa/ottoman modules; collection env lacked src path. Deciding evidence is executed suite: green 795, and 790 baseline + 5 new cases = 795 exact. Not a failure signal.",
           "retrospective": {
-            "fit": "Right-sized. Four criteria, evidence complete.",
-            "missing": "No shell, by design. Inventory collection env unknown; _FailedTest noise for many modules.",
-            "wanted": "Inventory collected with same PYTHONPATH as suite run. Would remove _FailedTest conflict.",
-            "cost": "Effort went to reading diff plus both sources; arithmetic check 790+5=795; resolving inventory-vs-suite conflict.",
-            "friction": "Inventory contradicts green suite; needed inference to resolve. No instruction gap.",
-            "cheaper": "no",
-            "notes": "Guard proofs well-formed: case, mutation, outcome each. Criteria phrasing 'now absent -> after change' clear."
+            "fit": "Right-sized. Four criteria, all evidence supplied. One sitting.",
+            "missing": "Inventory collected without PYTHONPATH=src: tests.sofa.test_report listed as _FailedTest, so no per-case inventory for the changed module.",
+            "wanted": "Inventory collected in the same environment as the suite, so case names resolve instead of showing loader failures.",
+            "cost": "Most effort went to reconciling the _FailedTest inventory rows against the green 798/798 run. Rest was reading the diff.",
+            "friction": "Inventory noise forced recount inference (790+8=798) to place the new cases.",
+            "cheaper": "unsure",
+            "notes": "Guard proofs were decisive: four mutations, each red on its own case, none vacuous."
           },
           "handover": {
-            "done": "sofa-10cd9b95cdd7abd8e40a27132dd224bf verified. c3, c9, c10, c15 all pass. Suite 795/795. Guards 4/4 mutation-proven. Sensors intact.",
-            "remains": "Verification complete. Review step next.",
-            "next": "Review head 6149ab9b630b3b565eee81447363ad73f81edf74; files src/sofa/report.py, tests/sofa/test_report.py.",
-            "decided": "c3 pass despite inventory _FailedTest entry. Suite green 795; baseline 790 + 5 new cases = 795 exact. Rejected unverifiable: executed suite decides, not collection env.",
-            "invariants": "Existing report tests unchanged, additions only. Checks: ruff; mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src unittest discover. report.py stays network-free. _PR_SHOWN_MAX=12; bucket order in_review, gated, abandoned, parked_open.",
-            "verified": "Suite 795/795 runner-executed. Baseline 790/790. Four guard mutations failed own cases, proofs pass. Source scanned, no network tokens.",
-            "assumed": "Inventory _FailedTest noise caused by collection env without src path. Not re-checkable without shell."
+            "done": "sofa-10cd9b95cdd7abd8e40a27132dd224bf verified. c3, c9, c10, c15 all pass. Integrity sensors-intact. src/sofa/report.py adds pull_requests bucketing in build and render; tests/sofa/test_report.py adds 8 cases plus ReportNoNetworkGuard. No existing test edited or deleted (test diff is pure additions).",
+            "remains": "Nothing for verify. Runner proceeds to review and hand-off per process; no rework triggered.",
+            "next": "Runner: carry this result to the review step; criteria carry their own evidence records.",
+            "decided": "Scored only from executed evidence: suite 790/790 before, 798/798 after, four guard proofs red under mutation. Inventory _FailedTest rows not treated as load failures: the executed discover run imported the same modules green, so the inventory rows are a collection-environment artifact.",
+            "invariants": "Pinned check commands: python -m ruff check ., python -m mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Guard cases tests/sofa/test_report.py:229 and :283 must stay intact. No network tokens ever enter src/sofa/report.py.",
+            "verified": "Baseline 790/790 at base 2663395 vs after 798/798, lint and types zero diagnostics on both sides, same commands. Four mutation proofs each failed their own case. Read full src/sofa/report.py and tests/sofa/test_report.py from sources.",
+            "assumed": "Inventory _FailedTest entries are an environment artifact (missing PYTHONPATH), not real import failures, because the executed full suite passed the same modules. Reproduction-test rule not exercised: enhancement task, no defect repro named."
           }
         },
         "prediction": {
-          "probability": 0.9,
+          "probability": 0.78,
           "checklist": {
-            "review-behavior": "Buckets match contract (src/sofa/report.py:286-338): merged skipped; closed/declined/abandoned \u2192 abandoned; parked id \u2192 parked_open checked before sofa:waiting gate; else in_review. Oldest-first sort, deterministic tie-break issue id, empty-since last (test_report.py:73 asserts [sofa-b,sofa-a]). Cap 12 + not_shown count (test_report.py:128). Parked PR without marker \u2192 parked_open not hidden (test_report.py:110, c10). No PR metadata \u2192 no key, no block, output identical (test_report.py:192, c3); key added only when rows exist (src/sofa/report.py:355,380-384). Minor: _pr_since mixes created/opened/updated, lexicographic ISO compare, mixed TZ offsets can misorder. No blocking behavior finding.",
-            "review-test-evidence": "4 new tests pin grouping/order (test_report.py:73), parked-open (test_report.py:110), cap/not_shown (test_report.py:128), hidden block (test_report.py:192). c15 guard pins _pr_record presence before token scan, anti-vacuous (test_report.py:244). Existing suite untouched; render takes dict without key \u2192 unchanged. Gaps: url-only label path (_pr_label fallback), since fallback keys opened_at/updated_at, TZ-mixed order untested \u2014 minor. Tests not executed this step (no checkout); line-level trace of all assertions matches implementation. Expect c3/c9/c10/c15 pass.",
-            "review-readability": "Docstrings explain non-obvious choices: number-0 truthiness, empty-since-sorts-last, parked-before-gate (src/sofa/report.py:258,280,286). Names consistent (_pr_record/_pr_label/_pr_since, _PR_BUCKETS). %-format matches file style. Comments justify conditional key and no-network rule. No dead code, no duplication.",
-            "review-error-handling": "_pr_record filters non-dict and blank records (src/sofa/report.py:258). _pr_label/_pr_since total via str(); None-url case unreachable (filtered upstream). Missing state \u2192 in_review default. Pure local metadata reads, no new exception path at build call site. Guard test blocks urllib/socket/etc tokens (test_report.py:244). issue['id'] KeyError only if store rows lack id \u2014 same assumption as existing parked code."
+            "review-behavior": "Bucketing matches description: in_review/gated/abandoned/parked_open; parked check before gate; merged skipped; oldest-first cap 12 (src/sofa/report.py:317-350; tests/sofa/test_report.py:82, :121, :138). Findings: (1) diff also stops counting closed items in human_gate/queued/parked (build hunk, src/sofa/report.py:346) \u2014 behavior change absent from description; contradicts c3 'unchanged without PR metadata' for closed items carrying stale labels; pinned as intended by test_a_closed_item_with_stale_parked_metadata (~:157). (2) outcome() adds abandoned/other categories (src/sofa/report.py:80) \u2014 also not in description; tested. (3) pull_requests ignores issue status: closed item with stale open-PR record shows as in_review, against the diff's own 'closed work is finished' rule; untested.",
+            "review-test-evidence": "c9 and c10 present, mirror fake-store pattern at tests/sofa/test_report.py:58; assert buckets, order, render. Cap-12, hidden-without-PR, closed-stale, and no-network guard tests present. Untested new paths: _pr_label url fallback, _pr_record keep-when-url-only, _pr_since opened_at/updated_at fallbacks, render '... more pull requests' line, closed-issue-open-PR row. Main added surface is executed; fallback branches are not.",
+            "review-readability": "Bucket names in one tuple _PR_BUCKETS, reused by render order (src/sofa/report.py:260). Docstrings explain non-obvious: number-0 truthiness, parked-before-gate order, empty-timestamp sort-last, id tiebreak. Single predicate _parked shared by count and PR reader. No dead code. OK.",
+            "review-error-handling": "_pr_record: non-dict \u2192 None; empty record \u2192 None; number 0 kept (src/sofa/report.py:264). Sort deterministic with empty-since last, id tiebreak. Malformed state stringified. No-reason close fallback unchanged. No exception path on bad metadata. c15 guard asserts pull_requests exists before token scan, so deletion fails the guard, not vacuous pass (tests/sofa/test_report.py:~281)."
           },
           "retrospective": {
-            "fit": "Right-sized. Diff-only static review. One pass sufficed.",
-            "missing": "No repo checkout. Could not run c3/c9/c10/c15. Base report.py unseen outside hunk context.",
-            "wanted": "Full base src/sofa/report.py at 2663395. Test-run output at head 6149ab9.",
-            "cost": "Effort went to: deriving base layout from hunk headers. Tracing sort/bucket logic against each test assertion. Ruling out NameError risks (parked, _labels, _meta).",
-            "friction": "none. Criteria list clear, ids mappable to tests.",
+            "fit": "right-sized. one diff. static read only",
+            "missing": "no repo tree. cannot run c3/c9/c10. no render snapshot to diff against",
+            "wanted": "checkout plus one unittest run of tests.sofa.test_report",
+            "cost": "mostly reading diff. re-derived outcome() hidden context lines to confirm meta defined",
+            "friction": "c3 says 'unchanged without PR metadata' but diff deliberately changes human_gate for stale closed items. had to reconcile",
             "cheaper": "unsure",
-            "notes": "number-0 truthiness trap handled in docstring, not pinned by test. Guard-test design (pin target exists before scanning for absence) worth copying."
+            "notes": "probability covers main behavior. strict reading of unverified-surface rule could push a reviewer to reject over the untested url-fallback branch"
           },
           "handover": {
-            "done": "Static review complete: head 6149ab9 vs base 2663395, task sofa-10cd9b95cdd7abd8e40a27132dd224bf. All 4 assigned perspectives assessed, evidence in checklist. No blocking finding. 3 minor notes (decided). Probability 0.9.",
-            "remains": "1. Coordinator verdict step. 2. Execute criteria on real checkout: c3, c9, c10, c15.",
-            "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_report (covers c3/c9/c10/c15).",
-            "decided": "No reject evidence: conditional key keeps no-PR output identical; new tests trace clean against implementation. Minor findings kept: (1) _pr_since mixes created/opened/updated timestamps, lexicographic compare, mixed TZ offsets can misorder oldest-first; (2) url-only PR label path in _pr_label untested; (3) closed PR on completed item stays listed abandoned \u2014 matches docstring intent, noise only. Rejected alternative: reject verdict \u2014 no evidence any behavior breaks.",
-            "invariants": "Review-only: do not modify patch. Verdict owned by coordinator step, not this prediction. Later restatements keep finding signatures, not prose.",
-            "verified": "Line-level trace: bucket assignment, sort key (empty-since last, id tie-break), cap 12, not_shown=2 match tests (tests/sofa/test_report.py:73,128). pull_requests() returns {} when no rows; key omitted (src/sofa/report.py:355,380-384). Render block gated on nonempty buckets; existing handcrafted render dicts lack key \u2192 unchanged. Guard tokens absent from added code.",
-            "assumed": "parked pre-bound local before src/sofa/report.py:355 call site (no hoist in diff; NameError would fail c10 loudly). _labels and _meta exist in base report.py. Tests ran green at head per criteria claims. Nothing executed here."
+            "done": "review of sofa-10cd9b95cdd7abd8e40a27132dd224bf complete, base 2663395 head e1f4819. four perspectives mapped to evidence. findings: undisclosed count change (human_gate/queued/parked closed-exclusion), undisclosed outcome categories, untested url-fallback paths, closed-item-open-PR shown as in_review, outcome 'other' fires on any dedupe key regardless of decision",
+            "remains": "1. run PYTHONPATH=src python -m unittest tests.sofa.test_report (c3). 2. reconcile change description with bundled closed-item exclusion and outcome changes. 3. add or drop url-only PR record path coverage",
+            "next": "run tests.sofa.test_report, then read src/sofa/report.py:346 build hunk against description",
+            "decided": "treated bundled behavior changes as minor disclosed-by-test findings, not reject: code comments plus new tests pin intent; rejected auto-reject because main PR surface is executed by c9/c10 and guard tests",
+            "invariants": "finding signatures above are the round's open set. c15 guard must keep failing when a network import appears in src/sofa/report.py",
+            "verified": "nothing executed. no tree in this step. evidence is diff text plus criteria only",
+            "assumed": "base suite green at 2663395. outcome() defines meta before added lines. _meta/_labels helpers unchanged. store fixtures behave as in existing tests"
           }
         },
         "review": {
           "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
-          "head": "6149ab9b630b3b565eee81447363ad73f81edf74",
-          "stat": "src/sofa/report.py        | 103 +++++++++++++++++++++++++++++++++++++++-\n tests/sofa/test_report.py | 118 ++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 220 insertions(+), 1 deletion(-)",
+          "head": "e1f48193d290975a7d07e8a9dfd5eaab7b925616",
+          "stat": "src/sofa/report.py        | 129 ++++++++++++++++++++++++++++++++++++--\n tests/sofa/test_report.py | 155 ++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 279 insertions(+), 5 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -739,8 +734,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 795,
-                  "passed": 795
+                  "total": 798,
+                  "passed": 798
                 },
                 "failures": [],
                 "passed": true
@@ -754,26 +749,22 @@
               {
                 "id": "c3",
                 "verdict": "pass",
-                "task": "sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-                "evidence": "Baseline suite 790/790 green (before). After: 795/795 green. Delta exactly 5 new report cases, so module tests.sofa.test_report loaded and passed in executed suite. Pin case test_the_pull_requests_block_stays_hidden_without_pr_metadata tests/sofa/test_report.py:192: no pull_requests key, no PULL REQUESTS block without PR metadata. Guard mutation buckets=list(_PR_BUCKETS) failed this case; proof pass. Render/json unchanged without PR metadata confirmed."
+                "evidence": "Bound check: PYTHONPATH=src python -m unittest tests.sofa.test_report, via executed full suite. Before: baseline 790/790 green at base 2663395. After: full unfiltered suite 798/798, +8 = exactly the cases this diff adds. Sensor tests/sofa/test_report.py:229 asserts no pull_requests key in build() output and no PULL REQUESTS in render when no item carries PR metadata. Mutation 'buckets = list(_PR_BUCKETS)' (src/sofa/report.py:458) turned that case red (guard proof pass), so the sensor is real. Unchanged output also read in code: key added only when open_pull_requests truthy (src/sofa/report.py:401), block only when a bucket non-empty (src/sofa/report.py:457-466)."
               },
               {
                 "id": "c9",
                 "verdict": "pass",
-                "task": "sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-                "evidence": "Test added tests/sofa/test_report.py:76. Pins buckets: in_review [sofa-b,sofa-a] oldest-first; gated [sofa-c]; abandoned [sofa-d]; parked_open []; render shows PULL REQUESTS header. Cap 12 pinned by companion test_only_the_twelve_oldest_pull_requests_are_shown tests/sofa/test_report.py:137: 14 rows, 12 shown, not_shown 2. Guard mutation _meta reads 'wrong' key failed case; proof pass. Green in executed suite."
+                "evidence": "New test tests/sofa/test_report.py:82. Mutation proof: _meta made to read key 'wrong' (src/sofa/report.py:19) turned the case red (guard proof pass), so a mis-grouped or emptied bucket fails it. Suite green 798/798 includes the case. Pins: in_review [sofa-b, sofa-a] oldest-first, gated [sofa-c], abandoned [sofa-d], merged sofa-e dropped, parked_open empty, not_shown 0, PULL REQUESTS header rendered. Cap 12 pinned by tests/sofa/test_report.py:139 (14 rows, 12 shown, not_shown 2). build() fills all four buckets via pull_requests (src/sofa/report.py:317-350)."
               },
               {
                 "id": "c10",
                 "verdict": "pass",
-                "task": "sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-                "evidence": "Test added tests/sofa/test_report.py:115. next_step='parked', PR #7, no failed-work label: counted parked_open ['sofa-x'], not in_review; render shows 'parked_open 1', '#7'. Guard mutation parked predicate 'parked'->'hidden' emptied parked_ids; case failed; proof pass. Green in executed suite."
+                "evidence": "New test tests/sofa/test_report.py:118. Mutation proof: _parked made to read next_step=='hidden' (src/sofa/report.py:353) turned the case red (guard proof pass). Suite green 798/798. Case: item parked via next_step=parked, no sofa:q-failed-work label, open PR #7 lands in parked_open, in_review stays empty, render shows 'parked_open 1' and '#7'. Not hidden."
               },
               {
                 "id": "c15",
                 "verdict": "pass",
-                "task": "sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-                "evidence": "Checklist on src/sofa/report.py source: imports stdlib+yaml+local only (src/sofa/report.py:10-21); build reads .provider_budget.cached, local cache file, no network. No urllib/urlopen/http.client/socket/httpx/aiohttp/requests.get/codeberg token anywhere. Guard ReportNoNetworkGuard tests/sofa/test_report.py:244 asserts pull_requests reader exists first (anti-vacuous), then token-scans. Mutation 'import socket' failed guard case; proof pass. Green in executed suite."
+                "evidence": "Checklist: no forge import or HTTP in src/sofa/report.py. Sensor ReportNoNetworkGuard (tests/sofa/test_report.py:283) scans the source for urllib, urlopen, http.client, socket, httpx, aiohttp, requests.get, codeberg and first asserts pull_requests and _pr_record exist, so it cannot pass vacuously. Mutation 'import socket' (src/sofa/report.py:13) turned the guard red (guard proof pass). Source read confirms: imports only collections, json, re, sqlite3, subprocess, contextlib, datetime, pathlib, yaml plus local .project_config and .profile; the PR read is _meta(issue).get('pull_request') at src/sofa/report.py:268, local metadata only."
               }
             ],
             "scope": "changed files src/sofa/report.py, tests/sofa/test_report.py; both within touchpoints. Final scope call is review's.",
@@ -810,49 +801,49 @@
             "unverifiable": [],
             "coverage": "Read: implement diff; full sources src/sofa/report.py and tests/sofa/test_report.py; criteria; guard proofs; baseline and check results. Runner executed: ruff exit 0; mypy exit 0; full suite 795/795; 4 guard mutations, each failed its own case. Not reached: no shell, nothing rerun; other module sources not supplied. Inventory note: runner inventory lists tests.sofa.test_report as loader._FailedTest, same for many unrelated sofa/ottoman modules; collection env lacked src path. Deciding evidence is executed suite: green 795, and 790 baseline + 5 new cases = 795 exact. Not a failure signal.",
             "retrospective": {
-              "fit": "Right-sized. Four criteria, evidence complete.",
-              "missing": "No shell, by design. Inventory collection env unknown; _FailedTest noise for many modules.",
-              "wanted": "Inventory collected with same PYTHONPATH as suite run. Would remove _FailedTest conflict.",
-              "cost": "Effort went to reading diff plus both sources; arithmetic check 790+5=795; resolving inventory-vs-suite conflict.",
-              "friction": "Inventory contradicts green suite; needed inference to resolve. No instruction gap.",
-              "cheaper": "no",
-              "notes": "Guard proofs well-formed: case, mutation, outcome each. Criteria phrasing 'now absent -> after change' clear."
+              "fit": "Right-sized. Four criteria, all evidence supplied. One sitting.",
+              "missing": "Inventory collected without PYTHONPATH=src: tests.sofa.test_report listed as _FailedTest, so no per-case inventory for the changed module.",
+              "wanted": "Inventory collected in the same environment as the suite, so case names resolve instead of showing loader failures.",
+              "cost": "Most effort went to reconciling the _FailedTest inventory rows against the green 798/798 run. Rest was reading the diff.",
+              "friction": "Inventory noise forced recount inference (790+8=798) to place the new cases.",
+              "cheaper": "unsure",
+              "notes": "Guard proofs were decisive: four mutations, each red on its own case, none vacuous."
             },
             "handover": {
-              "done": "sofa-10cd9b95cdd7abd8e40a27132dd224bf verified. c3, c9, c10, c15 all pass. Suite 795/795. Guards 4/4 mutation-proven. Sensors intact.",
-              "remains": "Verification complete. Review step next.",
-              "next": "Review head 6149ab9b630b3b565eee81447363ad73f81edf74; files src/sofa/report.py, tests/sofa/test_report.py.",
-              "decided": "c3 pass despite inventory _FailedTest entry. Suite green 795; baseline 790 + 5 new cases = 795 exact. Rejected unverifiable: executed suite decides, not collection env.",
-              "invariants": "Existing report tests unchanged, additions only. Checks: ruff; mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src unittest discover. report.py stays network-free. _PR_SHOWN_MAX=12; bucket order in_review, gated, abandoned, parked_open.",
-              "verified": "Suite 795/795 runner-executed. Baseline 790/790. Four guard mutations failed own cases, proofs pass. Source scanned, no network tokens.",
-              "assumed": "Inventory _FailedTest noise caused by collection env without src path. Not re-checkable without shell."
+              "done": "sofa-10cd9b95cdd7abd8e40a27132dd224bf verified. c3, c9, c10, c15 all pass. Integrity sensors-intact. src/sofa/report.py adds pull_requests bucketing in build and render; tests/sofa/test_report.py adds 8 cases plus ReportNoNetworkGuard. No existing test edited or deleted (test diff is pure additions).",
+              "remains": "Nothing for verify. Runner proceeds to review and hand-off per process; no rework triggered.",
+              "next": "Runner: carry this result to the review step; criteria carry their own evidence records.",
+              "decided": "Scored only from executed evidence: suite 790/790 before, 798/798 after, four guard proofs red under mutation. Inventory _FailedTest rows not treated as load failures: the executed discover run imported the same modules green, so the inventory rows are a collection-environment artifact.",
+              "invariants": "Pinned check commands: python -m ruff check ., python -m mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Guard cases tests/sofa/test_report.py:229 and :283 must stay intact. No network tokens ever enter src/sofa/report.py.",
+              "verified": "Baseline 790/790 at base 2663395 vs after 798/798, lint and types zero diagnostics on both sides, same commands. Four mutation proofs each failed their own case. Read full src/sofa/report.py and tests/sofa/test_report.py from sources.",
+              "assumed": "Inventory _FailedTest entries are an environment artifact (missing PYTHONPATH), not real import failures, because the executed full suite passed the same modules. Reproduction-test rule not exercised: enhancement task, no defect repro named."
             }
           },
           "prediction": {
-            "probability": 0.9,
+            "probability": 0.78,
             "checklist": {
-              "review-behavior": "Buckets match contract (src/sofa/report.py:286-338): merged skipped; closed/declined/abandoned \u2192 abandoned; parked id \u2192 parked_open checked before sofa:waiting gate; else in_review. Oldest-first sort, deterministic tie-break issue id, empty-since last (test_report.py:73 asserts [sofa-b,sofa-a]). Cap 12 + not_shown count (test_report.py:128). Parked PR without marker \u2192 parked_open not hidden (test_report.py:110, c10). No PR metadata \u2192 no key, no block, output identical (test_report.py:192, c3); key added only when rows exist (src/sofa/report.py:355,380-384). Minor: _pr_since mixes created/opened/updated, lexicographic ISO compare, mixed TZ offsets can misorder. No blocking behavior finding.",
-              "review-test-evidence": "4 new tests pin grouping/order (test_report.py:73), parked-open (test_report.py:110), cap/not_shown (test_report.py:128), hidden block (test_report.py:192). c15 guard pins _pr_record presence before token scan, anti-vacuous (test_report.py:244). Existing suite untouched; render takes dict without key \u2192 unchanged. Gaps: url-only label path (_pr_label fallback), since fallback keys opened_at/updated_at, TZ-mixed order untested \u2014 minor. Tests not executed this step (no checkout); line-level trace of all assertions matches implementation. Expect c3/c9/c10/c15 pass.",
-              "review-readability": "Docstrings explain non-obvious choices: number-0 truthiness, empty-since-sorts-last, parked-before-gate (src/sofa/report.py:258,280,286). Names consistent (_pr_record/_pr_label/_pr_since, _PR_BUCKETS). %-format matches file style. Comments justify conditional key and no-network rule. No dead code, no duplication.",
-              "review-error-handling": "_pr_record filters non-dict and blank records (src/sofa/report.py:258). _pr_label/_pr_since total via str(); None-url case unreachable (filtered upstream). Missing state \u2192 in_review default. Pure local metadata reads, no new exception path at build call site. Guard test blocks urllib/socket/etc tokens (test_report.py:244). issue['id'] KeyError only if store rows lack id \u2014 same assumption as existing parked code."
+              "review-behavior": "Bucketing matches description: in_review/gated/abandoned/parked_open; parked check before gate; merged skipped; oldest-first cap 12 (src/sofa/report.py:317-350; tests/sofa/test_report.py:82, :121, :138). Findings: (1) diff also stops counting closed items in human_gate/queued/parked (build hunk, src/sofa/report.py:346) \u2014 behavior change absent from description; contradicts c3 'unchanged without PR metadata' for closed items carrying stale labels; pinned as intended by test_a_closed_item_with_stale_parked_metadata (~:157). (2) outcome() adds abandoned/other categories (src/sofa/report.py:80) \u2014 also not in description; tested. (3) pull_requests ignores issue status: closed item with stale open-PR record shows as in_review, against the diff's own 'closed work is finished' rule; untested.",
+              "review-test-evidence": "c9 and c10 present, mirror fake-store pattern at tests/sofa/test_report.py:58; assert buckets, order, render. Cap-12, hidden-without-PR, closed-stale, and no-network guard tests present. Untested new paths: _pr_label url fallback, _pr_record keep-when-url-only, _pr_since opened_at/updated_at fallbacks, render '... more pull requests' line, closed-issue-open-PR row. Main added surface is executed; fallback branches are not.",
+              "review-readability": "Bucket names in one tuple _PR_BUCKETS, reused by render order (src/sofa/report.py:260). Docstrings explain non-obvious: number-0 truthiness, parked-before-gate order, empty-timestamp sort-last, id tiebreak. Single predicate _parked shared by count and PR reader. No dead code. OK.",
+              "review-error-handling": "_pr_record: non-dict \u2192 None; empty record \u2192 None; number 0 kept (src/sofa/report.py:264). Sort deterministic with empty-since last, id tiebreak. Malformed state stringified. No-reason close fallback unchanged. No exception path on bad metadata. c15 guard asserts pull_requests exists before token scan, so deletion fails the guard, not vacuous pass (tests/sofa/test_report.py:~281)."
             },
             "retrospective": {
-              "fit": "Right-sized. Diff-only static review. One pass sufficed.",
-              "missing": "No repo checkout. Could not run c3/c9/c10/c15. Base report.py unseen outside hunk context.",
-              "wanted": "Full base src/sofa/report.py at 2663395. Test-run output at head 6149ab9.",
-              "cost": "Effort went to: deriving base layout from hunk headers. Tracing sort/bucket logic against each test assertion. Ruling out NameError risks (parked, _labels, _meta).",
-              "friction": "none. Criteria list clear, ids mappable to tests.",
+              "fit": "right-sized. one diff. static read only",
+              "missing": "no repo tree. cannot run c3/c9/c10. no render snapshot to diff against",
+              "wanted": "checkout plus one unittest run of tests.sofa.test_report",
+              "cost": "mostly reading diff. re-derived outcome() hidden context lines to confirm meta defined",
+              "friction": "c3 says 'unchanged without PR metadata' but diff deliberately changes human_gate for stale closed items. had to reconcile",
               "cheaper": "unsure",
-              "notes": "number-0 truthiness trap handled in docstring, not pinned by test. Guard-test design (pin target exists before scanning for absence) worth copying."
+              "notes": "probability covers main behavior. strict reading of unverified-surface rule could push a reviewer to reject over the untested url-fallback branch"
             },
             "handover": {
-              "done": "Static review complete: head 6149ab9 vs base 2663395, task sofa-10cd9b95cdd7abd8e40a27132dd224bf. All 4 assigned perspectives assessed, evidence in checklist. No blocking finding. 3 minor notes (decided). Probability 0.9.",
-              "remains": "1. Coordinator verdict step. 2. Execute criteria on real checkout: c3, c9, c10, c15.",
-              "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_report (covers c3/c9/c10/c15).",
-              "decided": "No reject evidence: conditional key keeps no-PR output identical; new tests trace clean against implementation. Minor findings kept: (1) _pr_since mixes created/opened/updated timestamps, lexicographic compare, mixed TZ offsets can misorder oldest-first; (2) url-only PR label path in _pr_label untested; (3) closed PR on completed item stays listed abandoned \u2014 matches docstring intent, noise only. Rejected alternative: reject verdict \u2014 no evidence any behavior breaks.",
-              "invariants": "Review-only: do not modify patch. Verdict owned by coordinator step, not this prediction. Later restatements keep finding signatures, not prose.",
-              "verified": "Line-level trace: bucket assignment, sort key (empty-since last, id tie-break), cap 12, not_shown=2 match tests (tests/sofa/test_report.py:73,128). pull_requests() returns {} when no rows; key omitted (src/sofa/report.py:355,380-384). Render block gated on nonempty buckets; existing handcrafted render dicts lack key \u2192 unchanged. Guard tokens absent from added code.",
-              "assumed": "parked pre-bound local before src/sofa/report.py:355 call site (no hoist in diff; NameError would fail c10 loudly). _labels and _meta exist in base report.py. Tests ran green at head per criteria claims. Nothing executed here."
+              "done": "review of sofa-10cd9b95cdd7abd8e40a27132dd224bf complete, base 2663395 head e1f4819. four perspectives mapped to evidence. findings: undisclosed count change (human_gate/queued/parked closed-exclusion), undisclosed outcome categories, untested url-fallback paths, closed-item-open-PR shown as in_review, outcome 'other' fires on any dedupe key regardless of decision",
+              "remains": "1. run PYTHONPATH=src python -m unittest tests.sofa.test_report (c3). 2. reconcile change description with bundled closed-item exclusion and outcome changes. 3. add or drop url-only PR record path coverage",
+              "next": "run tests.sofa.test_report, then read src/sofa/report.py:346 build hunk against description",
+              "decided": "treated bundled behavior changes as minor disclosed-by-test findings, not reject: code comments plus new tests pin intent; rejected auto-reject because main PR surface is executed by c9/c10 and guard tests",
+              "invariants": "finding signatures above are the round's open set. c15 guard must keep failing when a network import appears in src/sofa/report.py",
+              "verified": "nothing executed. no tree in this step. evidence is diff text plus criteria only",
+              "assumed": "base suite green at 2663395. outcome() defines meta before added lines. _meta/_labels helpers unchanged. store fixtures behave as in existing tests"
             }
           },
           "criteria": [
@@ -888,16 +879,454 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-10cd9b95cdd7abd8e40a27132dd224bf",
-          "head": "6149ab9b630b3b565eee81447363ad73f81edf74",
+          "head": "e1f48193d290975a7d07e8a9dfd5eaab7b925616",
           "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
           "opened": true,
           "number": 162,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/162"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/162",
+          "note": "pull request already open"
+        },
+        "adversarial_review": {
+          "head": "e1f48193d290975a7d07e8a9dfd5eaab7b925616",
+          "decision": "rework",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling",
+            "review-component-design",
+            "review-state-resources",
+            "review-data-durability",
+            "review-architecture"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-readability": "LGTM",
+            "review-error-handling": "LGTM",
+            "review-component-design": "reject",
+            "review-state-resources": "LGTM",
+            "review-data-durability": "LGTM",
+            "review-architecture": "LGTM"
+          },
+          "findings": {
+            "be797e1c2b19fe177816b3bcd1ea520949f14b2023a92c3ec319fb3f7b563811": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:439-451 (render, not_shown overflow line); tests/sofa/test_report.py::ReportTests::test_only_the_twelve_oldest_pull_requests_are_shown",
+              "scenario": "A project with more than 12 waiting pull requests renders the report; the PULL REQUESTS block should end with '... and 2 more pull requests' showing the capped remainder.",
+              "expected": "At least one check executes the overflow line, so a format error or wrong remainder count there would fail the suite.",
+              "observed": "Re-checked at head e1f4819: test_only_the_twelve_oldest_pull_requests_are_shown still asserts only data['pull_requests']['not_shown'] == 2 and never calls render; no other fixture exceeds 12 PR rows (c9 has 5, c10 has 1, c3 has 0), so the suggested render(data) assertion was not added this round and the line remains executed by no check. The line itself is type-correct by static trace (%d over an int from max(0, len(rows) - _PR_SHOWN_MAX)).",
+              "evidence": "Head test source: the cap test body ends at the not_shown assertion with no render call; grep of the added tests shows no assertion on 'more pull requests'. Suite 798/798 green without executing that line.",
+              "impact": "indirect - if the line ever regressed, the report would show a wrong or missing overflow note; the 12 shown rows, their buckets and ordering are unaffected.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa maintainers",
+              "fix": "Extend test_only_the_twelve_oldest_pull_requests_are_shown with self.assertIn('... and 2 more pull requests', render(data)) to execute and pin the overflow line. Filed as its own work item; not required for this merge.",
+              "signature": "be797e1c2b19fe177816b3bcd1ea520949f14b2023a92c3ec319fb3f7b563811"
+            },
+            "1c2bc19219c2871af14e1898e95662d7d81fcd9187940df0facc31888ab9c2ff": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:327-330 (pull_requests return statement, by_bucket comprehension and explicit return literal)",
+              "scenario": "A maintainer adds a fifth bucket (e.g. \"draft\") to _PR_BUCKETS and to the bucketing branch; render already iterates _PR_BUCKETS and by_bucket is built from it, so the change looks complete, and every check stays green.",
+              "expected": "A single named source of the bucket list, so adding a bucket propagates to build and render without a second edit.",
+              "observed": "Unchanged in head e1f4819: by_bucket is built from _PR_BUCKETS but the return statement still re-enumerates in_review/gated/abandoned/parked_open as a literal; a bucket added to _PR_BUCKETS would be dropped by the return literal, its rows counting toward not_shown while the key never reaches render, with no failing test because nothing pins the returned key set against _PR_BUCKETS. Carried from the previous round under its original signature; no change in head addresses it.",
+              "evidence": "Head diff hunk of pull_requests return statement identical to the state the previous round reviewed; no test asserts the returned key set equals _PR_BUCKETS (suite 798/798 green does not exercise drift).",
+              "impact": "Maintenance-only today: current output is correct (mutation-proven c9). The cost is future drift \u2014 a silently dropped bucket in a report meant to surface stuck pull requests \u2014 plus a reader cross-checking two lists to learn the returned shape.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa maintainers",
+              "fix": "Return {**by_bucket, \"not_shown\": max(0, len(rows) - _PR_SHOWN_MAX)} so the bucket list is stated once; optionally pin the returned key set against _PR_BUCKETS in the existing grouping test. Not required for this merge.",
+              "signature": "1c2bc19219c2871af14e1898e95662d7d81fcd9187940df0facc31888ab9c2ff"
+            },
+            "21051be3180341035043e80578f9c05bed8ff7332b073a264a687a34fa440dfe": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:327-330 (pull_requests return statement, by_bucket comprehension and explicit return literal)",
+              "scenario": "A maintainer adds a fifth bucket (e.g. 'draft') to _PR_BUCKETS and to the bucketing branch; by_bucket picks it up, but the return statement re-enumerates only the four original names as a literal, so the new bucket's rows count toward not_shown while its key never reaches render, with no failing test because nothing pins the returned key set against _PR_BUCKETS.",
+              "expected": "The bucket list is stated once (in _PR_BUCKETS) and adding a bucket propagates to build and render without a second edit at the return.",
+              "observed": "Re-checked at head e1f4819: the return statement is still {\"in_review\": by_bucket[\"in_review\"], \"gated\": ..., \"abandoned\": ..., \"parked_open\": ..., \"not_shown\": ...} - the suggested {**by_bucket, \"not_shown\": ...} fix was not applied this round. Current behavior remains correct and mutation-proven (c9); maintenance-only drift risk unchanged.",
+              "evidence": "Head diff hunk of pull_requests(): by_bucket is built from _PR_BUCKETS, the return re-states the four names as literals; no test asserts the returned key set equals _PR_BUCKETS (c9 pins today's four buckets and not_shown only). Suite 798/798 green, so today's output is correct.",
+              "impact": "indirect - today's output is correct; the cost is future silent bucket drift in a report meant to surface stuck pull requests, plus readers cross-checking two lists to learn the returned shape.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa maintainers",
+              "fix": "Return {**by_bucket, \"not_shown\": max(0, len(rows) - _PR_SHOWN_MAX)} so _PR_BUCKETS is the single source of the bucket keys, and optionally pin the returned key set against _PR_BUCKETS in test_pull_requests_are_grouped_by_state_oldest_first. Filed as its own work item; not required for this merge.",
+              "signature": "21051be3180341035043e80578f9c05bed8ff7332b073a264a687a34fa440dfe"
+            },
+            "063ee686929b962cf20702508bf55612de0dc007496eabdc498cc65ea4c404ce": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:327-330 (pull_requests return statement, by_bucket comprehension and explicit return literal)",
+              "scenario": "A maintainer adds a fifth bucket (e.g. \"draft\") to _PR_BUCKETS and the bucketing branch; render already iterates _PR_BUCKETS so the change looks complete and every check stays green.",
+              "expected": "A single named source of the bucket list, so adding a bucket propagates to build and render without a second edit.",
+              "observed": "Unchanged in head since the previous round. by_bucket is built from _PR_BUCKETS, but the return statement re-enumerates the four names as a literal, so a fifth bucket added to _PR_BUCKETS would count toward not_shown while its key never reaches render, with no failing test.",
+              "evidence": "Re-read the head diff at e1f48193: by_bucket is still built from _PR_BUCKETS and the return statement still re-enumerates in_review/gated/abandoned/parked_open as a literal. No test in head pins the returned key set against _PR_BUCKETS (c9 pins today's four buckets by value only). Suite now 798/798; no change since the previous round on this point.",
+              "impact": "Maintenance-only today: current output is correct and mutation-proven (c9). The cost is future drift \u2014 a silently dropped bucket in a report meant to surface stuck pull requests \u2014 plus a reader cross-checking two lists to learn the returned shape.",
+              "likelihood": "rare",
+              "evidence-strength": "none",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa maintainers",
+              "fix": "Return {**by_bucket, \"not_shown\": max(0, len(rows) - _PR_SHOWN_MAX)} (or build the result from _PR_BUCKETS with not_shown appended) so the bucket list is stated once; optionally pin the returned key set against _PR_BUCKETS in the existing grouping test. Already filed as its own item last round; not required for this merge.",
+              "signature": "063ee686929b962cf20702508bf55612de0dc007496eabdc498cc65ea4c404ce"
+            },
+            "eac6c756588bd3e9b793ca1fb3e1972232bbedc23c115280d2f24083ffded7cc": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:327-330 (pull_requests return statement, by_bucket comprehension and explicit return literal)",
+              "scenario": "Re-statement of previous round's finding under its original signature. A maintainer adds a fifth bucket (e.g. \"draft\") to _PR_BUCKETS and the bucketing branch; render already iterates _PR_BUCKETS and by_bucket is built from it, so the change looks complete and every check stays green while the new bucket never appears in the report.",
+              "expected": "The bucket list stated once, so adding a bucket propagates to the returned shape without a second edit.",
+              "observed": "Unchanged in head: by_bucket is built from _PR_BUCKETS, but the return statement re-enumerates in_review, gated, abandoned, parked_open as a literal. A fifth bucket added to _PR_BUCKETS would be dropped by the return literal \u2014 its rows count toward not_shown but the bucket key never reaches render, with no failing test.",
+              "evidence": "Re-checked against head sources this round, same location. by_bucket = {name: [row[3] for row in shown if row[2] == name] for name in _PR_BUCKETS}; return {\"in_review\": by_bucket[\"in_review\"], \"gated\": by_bucket[\"gated\"], \"abandoned\": by_bucket[\"abandoned\"], \"parked_open\": by_bucket[\"parked_open\"], \"not_shown\": max(0, len(rows) - _PR_SHOWN_MAX)} \u2014 the four names appear twice. No test pins the returned key set against _PR_BUCKETS. Head is unchanged in this region since the finding was filed.",
+              "impact": "Maintenance-only today: output is correct (suite 798/798, c9 mutation-proven). The cost is future drift \u2014 a silently dropped bucket in a report meant to surface stuck pull requests \u2014 plus a reader cross-checking two lists to learn the returned shape.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "Return {**by_bucket, \"not_shown\": max(0, len(rows) - _PR_SHOWN_MAX)} (or derive the return from _PR_BUCKETS with not_shown appended) and optionally pin the returned key set against _PR_BUCKETS in the existing grouping test. Not required for this merge \u2014 current behavior is correct and mutation-proven; carried as its own follow-up item from the previous round.",
+              "signature": "eac6c756588bd3e9b793ca1fb3e1972232bbedc23c115280d2f24083ffded7cc"
+            },
+            "7202a1276c1683f299f7fc3f0a087f003f32ad6be41b0d45e2e9e2b4c89229e0": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:439-451 (render, not_shown overflow line); tests/sofa/test_report.py::ReportTests::test_only_the_twelve_oldest_pull_requests_are_shown",
+              "scenario": "Re-statement of previous round's finding under its original signature. A project with more than 12 waiting pull requests renders the report; the PULL REQUESTS block should end with '... and 2 more pull requests' showing the capped remainder.",
+              "expected": "The overflow line renders with the correct remainder count and at least one check executes it.",
+              "observed": "Unchanged in head: no check executes the line. The cap test asserts the data side only; no other fixture exceeds 12 PRs (c9 has 5, c10 has 1, c3 has 0), so a format error in that line would keep the suite green.",
+              "evidence": "Re-checked against head tests: test_only_the_twelve_oldest_pull_requests_are_shown asserts data['pull_requests']['not_shown'] == 2 but never calls render; c9 renders with 5 PRs and not_shown 0 (overflow line skipped by the truthiness guard); c10 has 1, c3 has 0. No fixture exceeds 12 PRs, so the line is still never executed. Head is unchanged in this region.",
+              "impact": "indirect \u2014 if the line ever regressed, the report would show a wrong or missing overflow note; the 12 shown rows, their buckets and ordering are unaffected.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa maintainers",
+              "fix": "Extend test_only_the_twelve_oldest_pull_requests_are_shown with self.assertIn('... and 2 more pull requests', render(data)) to pin the overflow line's count and wording; no source change needed. Not required for this merge; carried as its own follow-up item from the previous round.",
+              "signature": "7202a1276c1683f299f7fc3f0a087f003f32ad6be41b0d45e2e9e2b4c89229e0"
+            },
+            "ae6b581139a488f34f7c8e2e82e3dbc05775185c6a445d621d29e8c4b7499e9d": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:268-274 (_pr_record, the number/url presence guard); tests/sofa/test_report.py (no fixture with an empty-dict pull_request record)",
+              "scenario": "A delivery step that stopped early wrote an empty pull_request record ({}) on an item. _pr_record's guard skips it so the report shows no blank row. A regression that drops the guard (condition deleted or weakened) surfaces that record as a blank row with label 'None' and no date, and every check stays green.",
+              "expected": "A pull-request record that is an empty dict (or carries neither a usable number nor a url) is skipped; a check would fail if the guard were weakened or removed.",
+              "observed": "The empty-record guard is not executed by any test: every PR fixture carries a number or is absent entirely, so a mutation deleting the guard (or flipping its condition) yields a blank row \u2014 pull_request label derived as str(None) \u2192 'None', since '' rendered as 'no date' \u2014 with the suite still green.",
+              "evidence": "Fixture census over the supplied test diff: c3 has no pull_request key (executes only the not-a-dict return with pr=None), c9/c10/cap all carry dicts with a number. The guard's return-None branch for an empty dict is therefore never executed; a mutation weakening it to False leaves the suite green. No fixture data suggests the delivery step writes such records, so this is a coverage gap in defensive code, not an observed wrong output.",
+              "impact": "Maintenance-only: today the guard produces the correct skip. If the guard regressed, the report would show a row labelled from str(None) instead of crashing or skipping, degrading the report's trustworthiness without a failing test.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "Extend the c3-case fixture set with one issue whose metadata carries pull_request={} and assert report.pull_requests returns {} and build output keeps no pull_requests key; no source change needed. Not required for this merge \u2014 attach as a follow-up coverage item.",
+              "signature": "ae6b581139a488f34f7c8e2e82e3dbc05775185c6a445d621d29e8c4b7499e9d"
+            },
+            "5ee0306b4aa5b353f6965e4fac21c1e3b9d57714a606f600ed625e1479602110": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:84-88 (outcome(): the 'other work class'/dedupe early return)",
+              "scenario": "An item whose work_class is other (a metadata-only change) went through the dedupe check, which recorded dedupe metadata, and was then closed as a duplicate of another item (close reason containing the word duplicate, e.g. a Duplicate: sofa-x reason). The report is rendered and the closed-work outcome table is read to see why work closed.",
+              "expected": "Per the code's own comment, the carve-out exists so the legacy dedupe close reading 'no duplicate remained' is not misreported as duplicate; a genuine duplicate close should keep categorizing as duplicate via the needle table, as it did before this change.",
+              "observed": "The second disjunct is (meta.get(\"work_class\") == \"other\" and meta.get(\"dedupe\")) \u2014 presence of any dedupe metadata, with no check of the dedupe decision. It preempts the needle table for every non-abandoned close reason of an other-class item carrying dedupe metadata, so a genuine duplicate close now categorizes as 'other'. The implemented condition is strictly broader than the intent stated in the adjacent comment, and for this input class the change turns previously correct output ('duplicate') into 'other'.",
+              "evidence": "Static trace of the diff hunk at src/sofa/report.py:84-88 against the comment above it and the test test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category (which pins only the unique-decision legacy shape and the abandoned precedence; no case pins a duplicate-decision close, so the misfiled path is untested). The comment states the needle table contains a 'duplicate' needle, so the pre-change behavior for duplicate closes was the correct 'duplicate' category. Executed suite 798/798 does not exercise the duplicate-decision combination.",
+              "impact": "The report's closed-work outcome table misfiles duplicate closes of other-class items under 'other', hiding why the work was closed; a reader triaging duplicate churn loses that signal (degraded diagnostics, workaround: read close reasons directly).",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-10cd9b95cdd7abd8e40a27132dd224bf",
+              "fix": "Condition the carve-out on the dedupe decision rather than its presence (e.g. (meta.get(\"dedupe\") or {}).get(\"decision\") == \"unique\" for the legacy shape) or match the 'no duplicate remained' reason text, and add a case to test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category pinning that a duplicate-decision dedupe close on a work_class=other item still categorizes as 'duplicate'. If the broader semantics are in fact intended, restate the comment and pin that decision explicitly instead.",
+              "signature": "5ee0306b4aa5b353f6965e4fac21c1e3b9d57714a606f600ed625e1479602110"
+            },
+            "2272b66ba536bd80faac448ecb4eb9b4cac68a90325d50f8bbcce1005e482848": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:317-350 (pull_requests loop over all issues) vs src/sofa/report.py:376-380 (build waiting/parked/queued scoping)",
+              "scenario": "A task is closed directly (superseded, not reproducible) while a pull request recorded on it is still open on the forge; the report is rendered.",
+              "expected": "Consistent treatment of closed items across the report: the build comment says closed work must not show as waiting or failed; the PR reader should either apply the same rule or state its own deliberate rule (per the c10 rationale that a pull request must not silently outlive its item, surfacing it may be intended \u2014 but then the bucket should say so).",
+              "observed": "pull_requests iterates all issues with no status filter, and parked_ids passed from build contains only open parked items, so a closed item's open PR falls through to in_review (or gated if a stale sofa:waiting label is present) \u2014 the same mislabeling the parked_open bucket was introduced to prevent for parked items, with no comment or test pinning the choice.",
+              "evidence": "Static trace of the head diff: build computes parked over waiting only (diff hunk at src/sofa/report.py:376-380) and passes {r[\"id\"] for r in parked}; pull_requests has no status branch (diff hunk 317-350). tests/sofa/test_report.py covers parked-open and closed-without-PR but no closed-item-with-open-PR case.",
+              "impact": "A directly-closed task with a leftover open PR is presented as a pull request in review, telling the operator work is being waited on that build's own counts treat as finished; misleading bucket label only, the PR is at least not hidden (degraded diagnostics, rare).",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa maintainers",
+              "fix": "Either skip closed items in pull_requests, or give them their own bucket/docstring line and a pinning test case; one decision, recorded where _parked's docstring already records the matching one.",
+              "signature": "2272b66ba536bd80faac448ecb4eb9b4cac68a90325d50f8bbcce1005e482848"
+            },
+            "9f064dedb93c9a99de646caa55126e461ff0335002d9fe022f20a8987d5a0a36": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:439-451 (render, not_shown overflow line); tests/sofa/test_report.py::ReportTests::test_only_the_twelve_oldest_pull_requests_are_shown",
+              "scenario": "A project with more than 12 waiting pull requests renders the report; the PULL REQUESTS block should end with '... and N more pull requests' showing the capped remainder.",
+              "expected": "The overflow line renders with the correct remainder count, and at least one check executes that line.",
+              "observed": "Re-checked in head e1f4819: the cap test still asserts data['pull_requests']['not_shown']==2 without calling render, and no other fixture exceeds 12 PRs, so the overflow line remains unexecuted by the suite. Unchanged from the previous round.",
+              "evidence": "Read of the supplied head test and render source; identical to the previous round's read. The c3 mutation proof still fails before reaching this line.",
+              "impact": "Indirect \u2014 if the line ever regressed, the report would show a wrong or missing overflow note; the 12 shown rows, their buckets and ordering are unaffected.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa maintainers",
+              "fix": "Extend test_only_the_twelve_oldest_pull_requests_are_shown with self.assertIn('... and 2 more pull requests', render(data)); no source change needed. Still not required for this merge.",
+              "signature": "9f064dedb93c9a99de646caa55126e461ff0335002d9fe022f20a8987d5a0a36"
+            },
+            "4736ff321be9953cccf84abf3d0af043de3f72754cf8829d8dfe172ac5db8421": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:327-330 (pull_requests return statement re-enumerating _PR_BUCKETS as a literal)",
+              "scenario": "A maintainer adds a fifth bucket to _PR_BUCKETS and the bucketing branch; by_bucket picks it up but the return literal does not, so its rows count toward not_shown and never reach the serialised report, with no failing test.",
+              "expected": "The bucket list is stated once, so the returned key set tracks _PR_BUCKETS automatically.",
+              "observed": "Unchanged in this round's head: the return statement still writes the four bucket names as a literal; nothing was fixed here and nothing pins the returned key set against _PR_BUCKETS. Remains filed as its own item, not part of this pull request.",
+              "evidence": "Read of the head diff return statement plus the c9 mutation proof, which pins today's buckets and grouping but not the key-set-vs-_PR_BUCKETS relation.",
+              "impact": "Maintenance-only today: current output is correct and mutation-proven; the cost is future silent bucket drift in a report meant to surface stuck pull requests.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "Return {**by_bucket, \"not_shown\": max(0, len(rows) - _PR_SHOWN_MAX)} (or derive the return from _PR_BUCKETS) and optionally pin the returned key set against _PR_BUCKETS in the grouping test; filed as separate work, not required for this merge.",
+              "signature": "4736ff321be9953cccf84abf3d0af043de3f72754cf8829d8dfe172ac5db8421"
+            },
+            "0029df4123c6a58b3167f6e0712135cba81b2c5f42858c14e793cd1e134ba007": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:439-451 (render, not_shown overflow line); tests/sofa/test_report.py::ReportTests::test_only_the_twelve_oldest_pull_requests_are_shown",
+              "scenario": "A project with more than 12 waiting pull requests renders the PULL REQUESTS block; the trailing '... and N more pull requests' line should show the correct capped remainder.",
+              "expected": "At least one check executes the overflow line, so a format or count regression in it fails the suite.",
+              "observed": "Unchanged in this round's head: the cap test still asserts only the data side (12 shown, not_shown 2) and never calls render; the c9 fixture carries 5 PRs so not_shown is falsy and the line stays unexecuted. Remains filed as its own item, not part of this pull request.",
+              "evidence": "Static trace of head tests: no fixture combines >12 PRs with render (c9 has 5, c10 has 1, c3 has 0); the c3 mutation proof fails in the header/row lookup before reaching the line.",
+              "impact": "Indirect: if the line regressed, the report would show a wrong or missing overflow note; the 12 shown rows, their buckets and ordering are unaffected.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa maintainers",
+              "fix": "Add self.assertIn('... and 2 more pull requests', render(data)) to test_only_the_twelve_oldest_pull_requests_are_shown to pin wording and count; no source change needed; filed as separate work.",
+              "signature": "0029df4123c6a58b3167f6e0712135cba81b2c5f42858c14e793cd1e134ba007"
+            },
+            "09f57de7c9a2350a527ad1a78c49d394e9f1b436cf737037881fabbc195aeb3e": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:327-330 (pull_requests return statement, by_bucket comprehension and explicit return literal)",
+              "scenario": "A maintainer adds a fifth bucket (e.g. 'draft') to _PR_BUCKETS and the bucketing branch; by_bucket is built from _PR_BUCKETS so the change looks complete and every check stays green, but the return literal drops the new bucket: its rows count toward not_shown and the key never reaches render.",
+              "expected": "One named source of the bucket list so adding a bucket propagates to the returned shape without a second edit.",
+              "observed": "Re-stated from the previous round under its original signature. Head e1f4819 is unchanged at this spot: the return statement still re-enumerates in_review/gated/abandoned/parked_open as a literal while by_bucket is built from _PR_BUCKETS; the suggested fix was not applied. A fifth bucket added to _PR_BUCKETS would still be dropped by the return literal with no failing test.",
+              "evidence": "Re-read of the head diff: by_bucket is built from _PR_BUCKETS and the return statement still re-enumerates the four names as a literal plus not_shown. The c9 guard mutation proves today's bucketing correct, but no test pins the returned key set against _PR_BUCKETS, so drift stays undetected. Suite 798/798 green does not bear on this.",
+              "impact": "Maintenance-only today: current output is correct and mutation-proven; the cost is future drift \u2014 a bucket silently dropped from a report meant to surface stuck pull requests.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "Return {**by_bucket, 'not_shown': max(0, len(rows) - _PR_SHOWN_MAX)} or build the result from _PR_BUCKETS with not_shown appended; optionally pin the returned key set against _PR_BUCKETS in the existing grouping test. Remains filed as its own item; not required for this merge.",
+              "signature": "09f57de7c9a2350a527ad1a78c49d394e9f1b436cf737037881fabbc195aeb3e"
+            },
+            "0736b5c6e732673365f91d8d867dd5e1058c0cd53e1a5fca9c24afa20e029e3e": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:439-451 (render, not_shown overflow line); tests/sofa/test_report.py::ReportTests::test_only_the_twelve_oldest_pull_requests_are_shown",
+              "scenario": "A project with more than 12 waiting pull requests renders the report; the PULL REQUESTS block should end with the capped remainder, e.g. '... and 2 more pull requests'.",
+              "expected": "The overflow line renders with the correct remainder count, and at least one check executes that line.",
+              "observed": "Re-stated from the previous round under its original signature. Head e1f4819 is unchanged: the cap test still asserts the data side only (12 shown, not_shown 2) and does not call render, and no other fixture exceeds 12 PRs, so the '... and %d more pull requests' line in render remains unexecuted by any check.",
+              "evidence": "Static trace against the head diff: the cap test asserts data['pull_requests']['not_shown'] == 2 and never calls render; c9 has 5 PR rows, c10 has 1, c3 has 0, so no executed case reaches the line. The c3 mutation proof fails in the header/row lookup before reaching it. Suite green therefore does not cover the line.",
+              "impact": "Indirect \u2014 if the line regressed, the report would show a wrong or missing overflow note; the 12 shown rows, their buckets and ordering are unaffected.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "sofa maintainers",
+              "fix": "Extend test_only_the_twelve_oldest_pull_requests_are_shown with assertIn('... and 2 more pull requests', render(data)) to pin the line's count and wording; no source change needed. Remains filed as its own item.",
+              "signature": "0736b5c6e732673365f91d8d867dd5e1058c0cd53e1a5fca9c24afa20e029e3e"
+            }
+          },
+          "open": {
+            "5ee0306b4aa5b353f6965e4fac21c1e3b9d57714a606f600ed625e1479602110": {
+              "attribution": "introduced",
+              "location": "src/sofa/report.py:84-88 (outcome(): the 'other work class'/dedupe early return)",
+              "scenario": "An item whose work_class is other (a metadata-only change) went through the dedupe check, which recorded dedupe metadata, and was then closed as a duplicate of another item (close reason containing the word duplicate, e.g. a Duplicate: sofa-x reason). The report is rendered and the closed-work outcome table is read to see why work closed.",
+              "expected": "Per the code's own comment, the carve-out exists so the legacy dedupe close reading 'no duplicate remained' is not misreported as duplicate; a genuine duplicate close should keep categorizing as duplicate via the needle table, as it did before this change.",
+              "observed": "The second disjunct is (meta.get(\"work_class\") == \"other\" and meta.get(\"dedupe\")) \u2014 presence of any dedupe metadata, with no check of the dedupe decision. It preempts the needle table for every non-abandoned close reason of an other-class item carrying dedupe metadata, so a genuine duplicate close now categorizes as 'other'. The implemented condition is strictly broader than the intent stated in the adjacent comment, and for this input class the change turns previously correct output ('duplicate') into 'other'.",
+              "evidence": "Static trace of the diff hunk at src/sofa/report.py:84-88 against the comment above it and the test test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category (which pins only the unique-decision legacy shape and the abandoned precedence; no case pins a duplicate-decision close, so the misfiled path is untested). The comment states the needle table contains a 'duplicate' needle, so the pre-change behavior for duplicate closes was the correct 'duplicate' category. Executed suite 798/798 does not exercise the duplicate-decision combination.",
+              "impact": "The report's closed-work outcome table misfiles duplicate closes of other-class items under 'other', hiding why the work was closed; a reader triaging duplicate churn loses that signal (degraded diagnostics, workaround: read close reasons directly).",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-10cd9b95cdd7abd8e40a27132dd224bf",
+              "fix": "Condition the carve-out on the dedupe decision rather than its presence (e.g. (meta.get(\"dedupe\") or {}).get(\"decision\") == \"unique\" for the legacy shape) or match the 'no duplicate remained' reason text, and add a case to test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category pinning that a duplicate-decision dedupe close on a work_class=other item still categorizes as 'duplicate'. If the broader semantics are in fact intended, restate the comment and pin that decision explicitly instead.",
+              "signature": "5ee0306b4aa5b353f6965e4fac21c1e3b9d57714a606f600ed625e1479602110"
+            }
+          },
+          "out_of_scope": {
+            "cfbd56e763c329e3a340b382388cbdb882e7dfc2f0f81d66d49ee434f2cffc93": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/sofa/report.py:388 (build, reproduce=sum(...) over entries in the internal dict)",
+              "scenario": "An entry is closed (superseded, not reproducible, dedupe close) while metadata still carries next_step=reproduce; the report counts it in the reproduce queue even though the change now establishes that closed items are finished work for the sibling counts (human_gate, parked, queued, failed_work).",
+              "expected": "The same closed-items-are-finished invariant the change applies to human_gate/parked/queued/failed_work covers the reproduce count: closed entries with stale next_step are excluded.",
+              "observed": "The reproduce line still counts all entries regardless of status; the change fixed its three sibling counts in the same dict but left this one reading unfiltered entries. The change's own new test proves closes leave stale next_step metadata behind (it uses next_step=parked; whether a close can leave next_step=reproduce is not directly evidenced \u2014 the scenario rests on the same persist-through-close mechanism, so this is filed, not blocking).",
+              "evidence": "Read of the diff: the reproduce line is unchanged context, while human_gate moves from issues to waiting two lines above; new test test_a_closed_item_with_stale_parked_metadata_is_not_waiting_or_failed_work evidences stale metadata on closed items but covers parked, not reproduce. No close-path source was supplied.",
+              "impact": "Diagnostics only: one INTERNAL QUEUES count could overstate waiting reproduce work if a closed entry retains the marker; no data or workflow effect.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "Own work item: scope the reproduce count to non-closed entries (or have the close path clear next_step) and extend the new closed-stale-metadata test with a next_step=reproduce fixture to pin it. New this round \u2014 divergence: this signature was not in the previous round's set; it is pre-existing, not caused by this change, and must not hold this pull request.",
+              "signature": "cfbd56e763c329e3a340b382388cbdb882e7dfc2f0f81d66d49ee434f2cffc93"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-pjlrml4lp6qtngvc",
+              "title": "Own work item: scope the reproduce count to non-closed entries (or have the\u2026"
+            }
+          ],
+          "survived": {}
+        },
+        "merge_conflict": {
+          "paths": [
+            "tests/sofa/test_report.py"
+          ],
+          "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
+          "ours": "6149ab9b630b3b565eee81447363ad73f81edf74",
+          "theirs": "27f1cc1e9e1ffa6450bf33526e47a7896203e908",
+          "round": 1
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_a_closed_item_with_stale_parked_metadata_is_not_waiting_or_failed_work (tests.sofa.test_report.ReportTests.test_a_closed_item_with_stale_parked_metadata_is_not_waiting_or_failed_work)",
+                "AssertionError: 1 != 0",
+                "FAIL: test_abandoned_is_a_clean_outcome_category (tests.sofa.test_report.ReportTests.test_abandoned_is_a_clean_outcome_category)",
+                "AssertionError: 'Abandoned: stale failed-work (parked: correction limit)' != 'abandoned'",
+                "FAIL: test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category (tests.sofa.test_report.ReportTests.test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category)",
+                "AssertionError: 'Other work class: metadata edit, not code' != 'other'",
+                "FAIL: test_report_regression_suite_and_report_dispatch_stay_intact (tests.sofa.test_report_regression_guard.ReportRegressionGuard.test_report_regression_suite_and_report_dispatch_stay_intact)",
+                "AssertionError: 1 != 0 : ....F....F..F........",
+                "FAIL: test_a_closed_item_with_stale_parked_metadata_is_not_waiting_or_failed_work (tests.sofa.test_report.ReportTests.test_a_closed_item_with_stale_parked_metadata_is_not_waiting_or_failed_work)",
+                "AssertionError: 1 != 0",
+                "FAIL: test_abandoned_is_a_clean_outcome_category (tests.sofa.test_report.ReportTests.test_abandoned_is_a_clean_outcome_category)",
+                "AssertionError: 'Abandoned: stale failed-work (parked: correction limit)' != 'abandoned'",
+                "FAIL: test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category (tests.sofa.test_report.ReportTests.test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category)",
+                "AssertionError: 'Other work class: metadata edit, not code' != 'other'",
+                "FAILED (failures=3)",
+                "FAILED (failures=4)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 21,
+                "passed": 18,
+                "failed": 3
+              },
+              "failures": [
+                "test_a_closed_item_with_stale_parked_metadata_is_not_waiting_or_failed_work",
+                "test_abandoned_is_a_clean_outcome_category",
+                "test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category",
+                "test_report_regression_suite_and_report_dispatch_stay_intact",
+                "test_a_closed_item_with_stale_parked_metadata_is_not_waiting_or_failed_work",
+                "test_abandoned_is_a_clean_outcome_category",
+                "test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "review_findings_to_address": {
+          "5ee0306b4aa5b353f6965e4fac21c1e3b9d57714a606f600ed625e1479602110": {
+            "attribution": "introduced",
+            "location": "src/sofa/report.py:84-88 (outcome(): the 'other work class'/dedupe early return)",
+            "scenario": "An item whose work_class is other (a metadata-only change) went through the dedupe check, which recorded dedupe metadata, and was then closed as a duplicate of another item (close reason containing the word duplicate, e.g. a Duplicate: sofa-x reason). The report is rendered and the closed-work outcome table is read to see why work closed.",
+            "expected": "Per the code's own comment, the carve-out exists so the legacy dedupe close reading 'no duplicate remained' is not misreported as duplicate; a genuine duplicate close should keep categorizing as duplicate via the needle table, as it did before this change.",
+            "observed": "The second disjunct is (meta.get(\"work_class\") == \"other\" and meta.get(\"dedupe\")) \u2014 presence of any dedupe metadata, with no check of the dedupe decision. It preempts the needle table for every non-abandoned close reason of an other-class item carrying dedupe metadata, so a genuine duplicate close now categorizes as 'other'. The implemented condition is strictly broader than the intent stated in the adjacent comment, and for this input class the change turns previously correct output ('duplicate') into 'other'.",
+            "evidence": "Static trace of the diff hunk at src/sofa/report.py:84-88 against the comment above it and the test test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category (which pins only the unique-decision legacy shape and the abandoned precedence; no case pins a duplicate-decision close, so the misfiled path is untested). The comment states the needle table contains a 'duplicate' needle, so the pre-change behavior for duplicate closes was the correct 'duplicate' category. Executed suite 798/798 does not exercise the duplicate-decision combination.",
+            "impact": "The report's closed-work outcome table misfiles duplicate closes of other-class items under 'other', hiding why the work was closed; a reader triaging duplicate churn loses that signal (degraded diagnostics, workaround: read close reasons directly).",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-10cd9b95cdd7abd8e40a27132dd224bf",
+            "fix": "Condition the carve-out on the dedupe decision rather than its presence (e.g. (meta.get(\"dedupe\") or {}).get(\"decision\") == \"unique\" for the legacy shape) or match the 'no duplicate remained' reason text, and add a case to test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category pinning that a duplicate-decision dedupe close on a work_class=other item still categorizes as 'duplicate'. If the broader semantics are in fact intended, restate the comment and pin that decision explicitly instead.",
+            "signature": "5ee0306b4aa5b353f6965e4fac21c1e3b9d57714a606f600ed625e1479602110"
+          }
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 4: review rejected: minor src/sofa/report.py:84-88 (outcome(): the 'other work class'/dedupe early return): Condition the carve-out on the dedupe decision rather than its presence (e.g. (meta.get(\"dedupe\") or {}).get(\"decision\") == \"unique\" for the legacy shape) or match the 'no duplicate remained' reason text, and add a case to test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category pinning ",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
         }
+      },
+      "park_reason": "Correction limit 4: review rejected: minor src/sofa/report.py:84-88 (outcome(): the 'other work class'/dedupe early return): Condition the carve-out on the dedupe decision rather than its presence (e.g. (meta.get(\"dedupe\") or {}).get(\"decision\") == \"unique\" for the legacy shape) or match the 'no duplicate remained' reason text, and add a case to test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category pinning ",
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_report -> pass before and after; report render/json unchanged for items with no PR metadata\nnew test test_pull_requests_are_grouped_by_state_oldest_first (fake store, mirror tests/sofa/test_report.py:58) -> now absent -> after change: build() pull_requests counts in_review/gated/abandoned/parked_open and oldest sorted oldest-first, capped 12; render shows PULL REQUESTS block\nnew test test_a_parked_pr_without_the_marker_is_reported_as_parked_still_open -> now absent -> after change: parked item with PR and no marker counted parked_open, not hidden\ngrep local_json/report.py: report gains no network call -> no forge import or HTTP in src/sofa/report.py",
   "master_sha256": "8f5c8a7b60c7c83d13c1492b7c053169c7e7c24961af75272a29d475ca6803b2",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 1; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 3; no retry charged"
 }

@@ -1,17 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-cede739212007b0dc07c3f90c99ef362",
-  "rev": 20,
+  "rev": 58,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 3,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-cede739212007b0dc07c3f90c99ef362",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request"
+    "sofa:deferred:validate-and-merge.adversarial-review:1",
+    "sofa:next-referee",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-14T19:39:31Z",
+  "updated": "2026-12-15T20:13:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -142,14 +143,13 @@
         "src/sofa/profile.py (new helper signal_outcomes)",
         "tests/sofa/test_profile.py (ProfileTests)"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "referee",
       "released_by": "a3e696945cae466cbc98eba795eb9a97",
       "approval_required": false,
       "impl": {
         "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
         "branch": "sofa/task-sofa-cede739212007b0dc07c3f90c99ef362",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cede739212007b0dc07c3f90c99ef362",
-        "head": "f793f4e14e3d14a5d0e11d232d049fe65f183afe",
+        "head": "5db670e303ff4682d1667aacecb26c8374cad663",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
@@ -265,8 +265,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 766,
-                "passed": 766
+                "total": 776,
+                "passed": 776
               },
               "failures": [],
               "passed": true
@@ -599,7 +599,7 @@
             "evidence": "needle verified against the supplied promote.py: matches exactly once, in merge() at the CONFLICT_ROUNDS branch; the mutation removes it and the assertIn fails. Note: C8's grep needle `park_reason = \"merge conflict with main` does not literally match the source; the real site is what this guard pins. tests/sofa/test_promote.py content was not supplied, so an existing duplicate pin there could not be ruled out. Added by this step (green now, stays green while the promoter is untouched)."
           }
         ],
-        "implement_head": "f793f4e14e3d14a5d0e11d232d049fe65f183afe",
+        "implement_head": "5db670e303ff4682d1667aacecb26c8374cad663",
         "guard_proofs": [
           {
             "criterion": "C1",
@@ -657,71 +657,71 @@
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "diff vs base lists exactly two files: src/sofa/profile.py, tests/sofa/test_profile.py. No config/process/*.yaml. No src/sofa/promote.py. Subset of allowed set {src/sofa/profile.py, tests/sofa/test_profile.py}. Guard mutation (config dir typo) turned guard case red; indirect only, diff listing is the real sensor."
+              "evidence": "diff touches exactly src/sofa/profile.py and tests/sofa/test_profile.py \u2014 subset of allowed set; no config/process/*.yaml, no src/sofa/promote.py in the changed-path set"
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "Executed suite green: exit 0, 766/766 passed (baseline 761/761). Delta +5 matches exactly the five new cases added by the diff in tests/sofa/test_profile.py, so the module loaded and every case in it ran, including ProfileTests.test_both_project_profiles_validate_and_bind_skills (tests/sofa/test_profile.py:18-26): mvp and sofa both load and validate unchanged. Inventory rows listing `unittest.loader._FailedTest.tests.sofa.test_profile` contradict the executed run; executed suite is authoritative per rule 7."
+              "evidence": "runner suite green 776/776 exit 0; 776\u2212761 baseline = 15 new cases, all in tests/sofa/test_profile.py, so that module ran and passed in the suite execution; case itself unchanged in diff (asserts mvp=chufu, sofa=sofa, SKILL.md binding); C1 guard proof shows the runner executed this exact case under a load_profile-breaking mutation and it failed there, so it runs in the runner environment. Inventory's `unittest.loader._FailedTest.tests.sofa.test_profile` contradicts the executed suite (same marker on pre-existing modules that passed at baseline) \u2014 artifact of the collection pass, not the run"
             },
             {
               "id": "C3",
               "verdict": "pass",
-              "evidence": "Task sofa-cede739212007b0dc07c3f90c99ef362. Green after: case ProfileTests.test_routed_outcomes_must_be_declared_signals (tests/sofa/test_profile.py:685) in executed suite, 766/766. Red before: static trace of base loop (diff removes `for name in outcomes.values(): target(name)`, no signals check) \u2014 added undeclared merge.conflict route was accepted. Mutation `declares no`\u2192`has no` in profile.py f-string failed the case under mutation: guard proof pass, message pinned `invalid merge.conflict route: merge declares no conflict signal`. One-directional rule pinned by first half (routed declared merge.pass accepted)."
+              "evidence": "guard ProfileTests.test_routed_outcomes_must_be_declared_signals does the criterion verbatim (deepcopy mvp, merge={conflict: rework}, validate_profile) and asserts `invalid merge\\.conflict route: merge declares no conflict signal`; green in the 776/776 suite; mutation proof pass (message mutated to `has no {outcome} signal` \u2192 case failed); red-before holds by trace \u2014 base route loop `for name in outcomes.values(): target(name)` has no signals check"
             },
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "Task sofa-cede739212007b0dc07c3f90c99ef362. Green: ProfileTests.test_dict_signals_declared_outcome_accepted_unknown_rejected (tests/sofa/test_profile.py:705) in suite, 766/766. verify-done dict shape: values unioned, sensors-intact accepted, unknown-signal rejected with pinned message. Mutation of message failed the case: guard proof pass. Keys-not-values misread would break the accept half."
+              "evidence": "guard test_dict_signals_declared_outcome_accepted_unknown_rejected: sofa implement routes verify-done `{sensors-intact: rework}` accepted, `{unknown-signal: rework}` raises `invalid verify-done.unknown-signal route: verify-done declares no unknown-signal signal`; signal_outcomes unions dict VALUES (profile.py:68-71); green in suite; mutation proof pass"
             },
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "Task sofa-cede739212007b0dc07c3f90c99ef362. Green: ProfileTests.test_step_without_signals_stays_exempt (tests/sofa/test_profile.py:729) in suite, 766/766. mvp classify (no signals) routes clarification-needed:human-gate plus added unclassified:rework, no ValueError. Mutation `return None`\u2192`return set()` in signal_outcomes (src/sofa/profile.py:31-49) failed the case: guard proof pass, exemption pinned."
+              "evidence": "guard test_step_without_signals_stays_exempt: mvp classify `{clarification-needed: human-gate}` plus added `unclassified: rework` validates; helper returns None for absent signals; mutation proof pass (`return None`\u2192`return set()` made case fail); green in suite"
             },
             {
               "id": "C6",
               "verdict": "pass",
-              "evidence": "Task sofa-cede739212007b0dc07c3f90c99ef362. Green: ProfileTests.test_merge_fail_pin_wins_over_a_declared_signal (tests/sofa/test_profile.py:748) in suite, 766/766. merge.fail retargeted to human-gate still raises `invalid merge.fail route: expected rework` \u2014 pin precedence over signals check. Mutation retargeting the reviewed_routes pin row (src/sofa/profile.py:202-233) failed the case: guard proof pass."
+              "evidence": "guard test_merge_fail_pin_wins_over_a_declared_signal: sofa merge.fail\u2192human-gate raises exactly `invalid merge.fail route: expected rework`; pin tuples preserved verbatim in reviewed_routes(profile.py:281-292), pin loop still last; row is pinned so signals check exempts it, pin rejects; mutation (pin row \u2192 human-gate) made case fail, proof pass; green in suite"
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "Executed: lint exit 0, mypy exit 0 (src/sofa,src/ottoman,src/diwan), unit suite exit 0, 766/766, unfiltered discover, no filtering. Diagnostics [] before and after; counts 761\u2192766 (+5 new cases only). Build configuration identical: same three command strings both runs, no flag or suppression change, so no hidden diagnostic disappearance. Full checks from runner result, not my own run. Mutation adding F401 import failed lint guard case: guard proof pass."
+              "evidence": "runner executed on candidate 5db670e: lint exit 0 diagnostics [], types exit 0 diagnostics [], unit-tests 776/776 exit 0 unfiltered (total==passed); baseline b3cda37: same commands, 761/761, empty diagnostics \u2014 no new ruff/mypy diagnostic; C7 ruff-guard mutation proof pass"
             },
             {
               "id": "C8",
               "verdict": "pass",
-              "evidence": "Task sofa-cede739212007b0dc07c3f90c99ef362. src/sofa/promote.py absent from diff: byte-identical to base, promoter parking unchanged, dispositions stay promoter-side. Guard case PromoterConflictParkGuardTests.test_promoter_parks_an_unresolvable_conflict_itself (tests/sofa/test_profile.py:843) green in suite, pins `m[\"park_reason\"] = (\"unresolvable merge conflict with main after %d round(s): %s\"` at promote.py merge() CONFLICT_ROUNDS branch. Mutation rewriting the string failed the case: guard proof pass. Note: criterion needle `park_reason = \"merge conflict with main` never literally matches reviewed text (`unresolvable merge conflict with main` follows the paren); needle stale in criterion text, substance confirmed \u2014 rewrite needle next round if grep form is wanted."
+              "evidence": "diff touches no promote.py; supplied promote.py merge() CONFLICT_ROUNDS branch contains `m[\"park_reason\"] = (\"unresolvable merge conflict with main after %d round(s): %s\"` \u2014 pinned green by PromoterConflictParkGuardTests.test_promoter_parks_an_unresolvable_conflict_itself (mutation proof pass). Criterion's literal grep needle misses only via the `(\"unresolvable ` prefix; the guard's assertIn needle is the accurate site check"
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. One change, two files, eight criteria, all decidable from supplied evidence.",
-            "missing": "No base-revision source snapshot; red-before for C3/C4 only by static trace, never executed at base. Runner-supplied inventory lists _FailedTest rows contradicting its own executed suite result.",
-            "wanted": "Executed red-before run of the two new guard cases at base revision. Inventory collected in the same env as the suite.",
-            "cost": "Mostly diff reading and count cross-checks (761+5=766). One re-derivation: inventory _FailedTest rows vs green suite. No retries.",
-            "friction": "C8 criterion carries a stale grep needle that never matched the reviewed text; guard evidence had to resolve it. Inventory placeholders forced an authority call.",
-            "cheaper": "unsure",
-            "notes": "none"
+            "fit": "right-sized; one change, eight criteria, evidence in inputs",
+            "missing": "per-case suite output; inventory pass ran in environment where many modules fail import, including tests.sofa.test_profile \u2014 reconciled only by count arithmetic and guard-proof executions",
+            "wanted": "inventory collected in same environment as the suite run, or dropped",
+            "cost": "most effort on the inventory/_FailedTest contradiction and scope sprawl review; rest direct",
+            "friction": "none beyond the inventory inconsistency",
+            "cheaper": "yes",
+            "notes": "diff far exceeds the task prescription: planning_order/PLANNING_GROUPS/reviewed_routes refactor + setdefault, planning_order tests, ModelInventoryWiringTests, PromoterConflictParkGuardTests \u2014 no criterion grades them; review owns scope. Noted for hand-over."
           },
           "notes": "None beyond fields.",
           "handover": {
-            "done": "none",
-            "remains": "none",
-            "next": "none",
-            "decided": "none",
-            "invariants": "none",
-            "verified": "none",
-            "assumed": "none"
+            "done": "verify-done run for task sofa-cede739212007b0dc07c3f90c99ef362: C1-C8 all pass, sensors-intact",
+            "remains": "review step (scope/quality); review owns the scope judgement",
+            "next": "run review on diff b3cda37..5db670e",
+            "decided": "C2 pass on suite-count arithmetic + guard-proof execution over inventory _FailedTest marker (marker contradicts executed suite, affects pre-existing modules too). C8 pass on guard pin + untouched promote.py despite literal needle mismatch (needle omits `(\"unresolvable ` prefix)",
+            "invariants": "criteria C2-C6 guard cases + PromoterConflictParkGuardTests pin reviewed messages; pin precedence over signals check; one-directional rule; promote.py and config/process/*.yaml untouched",
+            "verified": "suite 776/776 exit 0; lint/mypy exit 0 empty diagnostics; seven mutation proofs pass; diff path set",
+            "assumed": "inventory _FailedTest entries are a collection-environment artifact, not a regression; guard-proof `pass` means the case failed under the mutation"
           }
         },
         "prediction": {
-          "probability": 0.6,
+          "probability": 0.35,
           "checklist": {
-            "review-behavior": "New rule live in per-process route loop, profile.py after hunk @233-241: routed outcome must be declared signal. Pin exemption set built from reviewed_routes; sofa merge.conflict->rework stays routable. signal_outcomes returns None for steps without signals; exemption holds, C5. One-directional rule stated in test docstring: declared-unrouted signal passes. Required-route tuples relocated verbatim; pin message and precedence unchanged, C6. Both shipped profiles must still load: C2 expected pass, not executed here.",
-            "review-test-evidence": "Four new ProfileTests guards map C3-C6 one-to-one; regexes match implementation messages exactly. Existing C2 test covers both profiles load+bind. Extra PromoterConflictParkGuardTests added beyond task description; asserts promote.py literal not evidenced by C8 \u2014 unverified, can fail C7. _validate_vocabulary re-derives vocabulary from config/process/; description cites profile.py:377-386 via <root>/Project Configuration \u2014 unverified path. No criterion results supplied; C1-C7 unexecuted by this review.",
-            "review-readability": "Helpers carry docstrings explaining exemption and pin precedence; c8 traceability comment moved with rows. required_routes hoisted out of validate_profile into reviewed_routes(project): contents byte-identical to base, behavior-neutral, C6-pinned. Local imports (copy, yaml) inside test methods; no default ruff violation. Long require continuation line exceeds 88 cols; existing profile.py:275 style already does, E501 presumably off.",
-            "review-error-handling": "Failure mode: ValueError at load naming step.outcome and missing signal, style matches profile.py:275; no new exception types. Edge: dict-form signals with bare-string group values contribute no outcomes in signal_outcomes; not a shipped shape. Empty signals list would reject every route of that step; defensible semantics. Pin error text unchanged, C6 guard asserts it."
+            "review-behavior": "core check matches spec: signal_outcomes unions dict values, exempts steps with no signals, head profile.py:344-353 route loop rejects undeclared outcome with 'declares no <outcome> signal' (C3/C4 shape). BUT behavior added far beyond item scope: PLANNING_GROUPS/planning_order() (profile.py, new) + validate_profile planning_order block + load_profile setdefault synthesizes scheduling.planning_order key into every loaded profile \u2014 undescribed, no criterion covers it, consumer absent. reviewed_routes() moves required-route tuples out of validate_profile \u2014 description said do not touch them (rows preserved verbatim incl. sofa conflict pin; pin-exemption set is needed so sofa merge.conflict promoter-reported outcome survives the new check, else C2 breaks). Deviation from stated boundary = behavior-scope finding.",
+            "review-test-evidence": "described guard cases present in ProfileTests: mutated mvp merge.conflict rejected (test_routed_outcomes_must_be_declared_signals), dict-signal sensors-intact accepted / unknown-signal rejected (test_dict_signals_...), signal-less classify exempt (test_step_without_signals_stays_exempt), merge.fail pin precedence unchanged (test_merge_fail_pin_wins_over_a_declared_signal); one-directional rule stated in docstrings. Extra undescribed tests: 4 planning_order tests, 2 malformed-signals tests, PromoterConflictParkGuardTests (grep-pin of promote.py text, C8-ish), ModelInventoryWiringTests for untouched src/sofa/project_config.py citing criteria ids c1/c2/c3/c4 that do not exist in this item's criteria list \u2014 foreign-item content. None of C1-C8 executed in this review; no run output supplied; C2/C5/C7 pass/fail unverifiable (e.g. mvp merge 'pass' signal declaration, model_inventory headers kwarg).",
+            "review-readability": "helper docstrings clear, message style matches profile.py pin messages. Duplication: module _vocabulary() vs ProfileTests._validate_vocabulary() both load 4 vocab yamls; six tests repeat method-local 'import copy' + 'from sofa.profile import validate_profile'. test file imports load_yaml, validate_profile added at top while methods re-import locally. New test classes outside ProfileTests against touchpoint list. Minor, cleanup-grade.",
+            "review-error-handling": "signal_outcomes refuses unreadable shapes by step name instead of silent exemption (bare string, scalar group value) \u2014 good, tested. require() paths keep ValueError type. Residual: steps[step] lookup in route loop can KeyError for a profile whose graph names a step absent from p['steps'] if no earlier graph-vs-steps require exists (not visible in diff; description sanctions the lookup) \u2014 unverified hypothesis, not a finding. load_profile p['scheduling'].setdefault assumes scheduling dict present; shipped profiles have it, malformed profile fails with KeyError not message \u2014 same as base."
           },
           "findings": [
             {
@@ -783,28 +783,28 @@
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. Static diff review only. No execution possible in this step.",
-            "missing": "Criterion run results absent. No repo tree access. Could not run C1-C8 or grep promote.py.",
-            "wanted": "Stored outcomes for C1-C7. Raw text of promote.py:365-373. Raw text of profile.py:377-386.",
-            "cost": "Effort went to C8 fragment versus guard string cross-check. Second pass on pin-exemption logic.",
-            "friction": "Skill step 6 demands verdict. Step prompt forbids LGTM, prediction only. Override ambiguity unresolved.",
+            "fit": "right-sized. one diff, static read. criteria executable but no runner output given.",
+            "missing": "check run results for C1-C8. base file contents: profile.py full, both process yaml, project_planner.py:71-131, promote.py:365-373. no previous_findings field.",
+            "wanted": "raw criterion outputs. full base profile.py around loop. grep output for C8.",
+            "cost": "mostly reading diff line-by-line. re-deriving pinned-exemption necessity. cross-checking rows against removed list.",
+            "friction": "criteria ids c1-c4 inside added ModelInventoryWiringTests collide with this item's C1-C4 numbering. description forbids touching required-route tuples while exemption forces refactor.",
             "cheaper": "unsure",
-            "notes": "Round 1. No previous_findings supplied; convergence check n/a. No finding confirmed by execution; unverified status is the point, not absence of risk."
+            "notes": "scope creep is dominant signal: planning_order feature + foreign-item test classes bundled into signals-check item. static review only; probability reflects unrun checks plus scope findings."
           },
           "handover": {
-            "done": "Static review of diff base b3cda37..head f793f4e, task sofa-cede739212007b0dc07c3f90c99ef362, complete. Findings f1-f3 recorded, probability 0.6 returned. No verdict issued: prediction-only step. No files modified.",
-            "remains": "1) Execute criteria C1-C8 on head f793f4e. 2) Resolve f1: confirm PromoterConflictParkGuardTests literal against promote.py:370-371. 3) Resolve f2: confirm _validate_vocabulary path against load_profile vocabulary block. 4) Gate decision after C7 green and f1/f2 closed.",
-            "next": "grep -nF 'park_reason' src/sofa/promote.py \u2014 compare output with the assertIn literal in tests/sofa/test_profile.py PromoterConflictParkGuardTests.",
-            "decided": "Prediction 0.6 issued instead of verdict: step forbids LGTM; rejected issuing one. f3 relocation judged behavior-preserving, not blocking: rows byte-identical, C6 pins semantics.",
-            "invariants": "config/process/*.yaml untouched (C1). src/sofa/promote.py untouched (C8). Required-route tuple contents verbatim (C6). Both shipped profiles load unchanged (C2). Message form invalid <step>.<outcome> route (C3).",
-            "verified": "Nothing executed. Diff, task description, criteria C1-C8 cross-read line by line. Test regexes matched against implementation message literals.",
-            "assumed": "p['steps'] is dict keyed by step name. ROOT defined in tests/sofa/test_profile.py. mvp merge signals declare fail and pass, omit conflict. sofa verify-done signals dict includes sensors-intact. Every shipped unpinned route declares its outcomes. promote.py:370-371 contains the C8 fragment."
+            "done": "static review of diff sofa-cede739212007b0dc07c3f90c99ef362 vs base b3cda37. Core signals check verified against description and criteria C3-C6. Scope creep identified: planning_order bundle, foreign test classes.",
+            "remains": "run C1-C8 on candidate 5db670e. decide split: strip planning_order + PromoterConflictParkGuardTests + ModelInventoryWiringTests or re-scope item. verify mvp merge declares pass signal.",
+            "next": "git diff --name-only b3cda375...5db670e3 then PYTHONPATH=src python -m unittest discover -s tests -t . (C1, C7).",
+            "decided": "treat bundled planning_order and unrelated tests as open findings, not part of item. rejected alternative: accept as hardening \u2014 no criterion or description line authorizes them.",
+            "invariants": "required-route tuple rows unchanged. no config/process/*.yaml edits. no src/sofa/promote.py edits. sofa merge.conflict stays promoter-side.",
+            "verified": "row-by-row equality of moved required-route list vs removed list. partition-based planning_order validation logic. diff path set = two allowed files only.",
+            "assumed": "base validate_profile checks graph steps exist in p['steps'] before route loop. mvp merge step declares pass signal. sofa verify-done signals dict shape per criteria text. project_planner.py:71-131 emission matches test_planning_order_equals_the_served_step_reversal."
           }
         },
         "review": {
           "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
-          "head": "f793f4e14e3d14a5d0e11d232d049fe65f183afe",
-          "stat": "src/sofa/profile.py        |  90 ++++++++++++++++++++++++++++---------\n tests/sofa/test_profile.py | 110 +++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 178 insertions(+), 22 deletions(-)",
+          "head": "5db670e303ff4682d1667aacecb26c8374cad663",
+          "stat": "src/sofa/profile.py        | 158 ++++++++++++++++++---\n tests/sofa/test_profile.py | 335 ++++++++++++++++++++++++++++++++++++++++++++-\n 2 files changed, 469 insertions(+), 24 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -831,8 +831,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 766,
-                  "passed": 766
+                  "total": 776,
+                  "passed": 776
                 },
                 "failures": [],
                 "passed": true
@@ -846,71 +846,71 @@
               {
                 "id": "C1",
                 "verdict": "pass",
-                "evidence": "diff vs base lists exactly two files: src/sofa/profile.py, tests/sofa/test_profile.py. No config/process/*.yaml. No src/sofa/promote.py. Subset of allowed set {src/sofa/profile.py, tests/sofa/test_profile.py}. Guard mutation (config dir typo) turned guard case red; indirect only, diff listing is the real sensor."
+                "evidence": "diff touches exactly src/sofa/profile.py and tests/sofa/test_profile.py \u2014 subset of allowed set; no config/process/*.yaml, no src/sofa/promote.py in the changed-path set"
               },
               {
                 "id": "C2",
                 "verdict": "pass",
-                "evidence": "Executed suite green: exit 0, 766/766 passed (baseline 761/761). Delta +5 matches exactly the five new cases added by the diff in tests/sofa/test_profile.py, so the module loaded and every case in it ran, including ProfileTests.test_both_project_profiles_validate_and_bind_skills (tests/sofa/test_profile.py:18-26): mvp and sofa both load and validate unchanged. Inventory rows listing `unittest.loader._FailedTest.tests.sofa.test_profile` contradict the executed run; executed suite is authoritative per rule 7."
+                "evidence": "runner suite green 776/776 exit 0; 776\u2212761 baseline = 15 new cases, all in tests/sofa/test_profile.py, so that module ran and passed in the suite execution; case itself unchanged in diff (asserts mvp=chufu, sofa=sofa, SKILL.md binding); C1 guard proof shows the runner executed this exact case under a load_profile-breaking mutation and it failed there, so it runs in the runner environment. Inventory's `unittest.loader._FailedTest.tests.sofa.test_profile` contradicts the executed suite (same marker on pre-existing modules that passed at baseline) \u2014 artifact of the collection pass, not the run"
               },
               {
                 "id": "C3",
                 "verdict": "pass",
-                "evidence": "Task sofa-cede739212007b0dc07c3f90c99ef362. Green after: case ProfileTests.test_routed_outcomes_must_be_declared_signals (tests/sofa/test_profile.py:685) in executed suite, 766/766. Red before: static trace of base loop (diff removes `for name in outcomes.values(): target(name)`, no signals check) \u2014 added undeclared merge.conflict route was accepted. Mutation `declares no`\u2192`has no` in profile.py f-string failed the case under mutation: guard proof pass, message pinned `invalid merge.conflict route: merge declares no conflict signal`. One-directional rule pinned by first half (routed declared merge.pass accepted)."
+                "evidence": "guard ProfileTests.test_routed_outcomes_must_be_declared_signals does the criterion verbatim (deepcopy mvp, merge={conflict: rework}, validate_profile) and asserts `invalid merge\\.conflict route: merge declares no conflict signal`; green in the 776/776 suite; mutation proof pass (message mutated to `has no {outcome} signal` \u2192 case failed); red-before holds by trace \u2014 base route loop `for name in outcomes.values(): target(name)` has no signals check"
               },
               {
                 "id": "C4",
                 "verdict": "pass",
-                "evidence": "Task sofa-cede739212007b0dc07c3f90c99ef362. Green: ProfileTests.test_dict_signals_declared_outcome_accepted_unknown_rejected (tests/sofa/test_profile.py:705) in suite, 766/766. verify-done dict shape: values unioned, sensors-intact accepted, unknown-signal rejected with pinned message. Mutation of message failed the case: guard proof pass. Keys-not-values misread would break the accept half."
+                "evidence": "guard test_dict_signals_declared_outcome_accepted_unknown_rejected: sofa implement routes verify-done `{sensors-intact: rework}` accepted, `{unknown-signal: rework}` raises `invalid verify-done.unknown-signal route: verify-done declares no unknown-signal signal`; signal_outcomes unions dict VALUES (profile.py:68-71); green in suite; mutation proof pass"
               },
               {
                 "id": "C5",
                 "verdict": "pass",
-                "evidence": "Task sofa-cede739212007b0dc07c3f90c99ef362. Green: ProfileTests.test_step_without_signals_stays_exempt (tests/sofa/test_profile.py:729) in suite, 766/766. mvp classify (no signals) routes clarification-needed:human-gate plus added unclassified:rework, no ValueError. Mutation `return None`\u2192`return set()` in signal_outcomes (src/sofa/profile.py:31-49) failed the case: guard proof pass, exemption pinned."
+                "evidence": "guard test_step_without_signals_stays_exempt: mvp classify `{clarification-needed: human-gate}` plus added `unclassified: rework` validates; helper returns None for absent signals; mutation proof pass (`return None`\u2192`return set()` made case fail); green in suite"
               },
               {
                 "id": "C6",
                 "verdict": "pass",
-                "evidence": "Task sofa-cede739212007b0dc07c3f90c99ef362. Green: ProfileTests.test_merge_fail_pin_wins_over_a_declared_signal (tests/sofa/test_profile.py:748) in suite, 766/766. merge.fail retargeted to human-gate still raises `invalid merge.fail route: expected rework` \u2014 pin precedence over signals check. Mutation retargeting the reviewed_routes pin row (src/sofa/profile.py:202-233) failed the case: guard proof pass."
+                "evidence": "guard test_merge_fail_pin_wins_over_a_declared_signal: sofa merge.fail\u2192human-gate raises exactly `invalid merge.fail route: expected rework`; pin tuples preserved verbatim in reviewed_routes(profile.py:281-292), pin loop still last; row is pinned so signals check exempts it, pin rejects; mutation (pin row \u2192 human-gate) made case fail, proof pass; green in suite"
               },
               {
                 "id": "C7",
                 "verdict": "pass",
-                "evidence": "Executed: lint exit 0, mypy exit 0 (src/sofa,src/ottoman,src/diwan), unit suite exit 0, 766/766, unfiltered discover, no filtering. Diagnostics [] before and after; counts 761\u2192766 (+5 new cases only). Build configuration identical: same three command strings both runs, no flag or suppression change, so no hidden diagnostic disappearance. Full checks from runner result, not my own run. Mutation adding F401 import failed lint guard case: guard proof pass."
+                "evidence": "runner executed on candidate 5db670e: lint exit 0 diagnostics [], types exit 0 diagnostics [], unit-tests 776/776 exit 0 unfiltered (total==passed); baseline b3cda37: same commands, 761/761, empty diagnostics \u2014 no new ruff/mypy diagnostic; C7 ruff-guard mutation proof pass"
               },
               {
                 "id": "C8",
                 "verdict": "pass",
-                "evidence": "Task sofa-cede739212007b0dc07c3f90c99ef362. src/sofa/promote.py absent from diff: byte-identical to base, promoter parking unchanged, dispositions stay promoter-side. Guard case PromoterConflictParkGuardTests.test_promoter_parks_an_unresolvable_conflict_itself (tests/sofa/test_profile.py:843) green in suite, pins `m[\"park_reason\"] = (\"unresolvable merge conflict with main after %d round(s): %s\"` at promote.py merge() CONFLICT_ROUNDS branch. Mutation rewriting the string failed the case: guard proof pass. Note: criterion needle `park_reason = \"merge conflict with main` never literally matches reviewed text (`unresolvable merge conflict with main` follows the paren); needle stale in criterion text, substance confirmed \u2014 rewrite needle next round if grep form is wanted."
+                "evidence": "diff touches no promote.py; supplied promote.py merge() CONFLICT_ROUNDS branch contains `m[\"park_reason\"] = (\"unresolvable merge conflict with main after %d round(s): %s\"` \u2014 pinned green by PromoterConflictParkGuardTests.test_promoter_parks_an_unresolvable_conflict_itself (mutation proof pass). Criterion's literal grep needle misses only via the `(\"unresolvable ` prefix; the guard's assertIn needle is the accurate site check"
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. One change, two files, eight criteria, all decidable from supplied evidence.",
-              "missing": "No base-revision source snapshot; red-before for C3/C4 only by static trace, never executed at base. Runner-supplied inventory lists _FailedTest rows contradicting its own executed suite result.",
-              "wanted": "Executed red-before run of the two new guard cases at base revision. Inventory collected in the same env as the suite.",
-              "cost": "Mostly diff reading and count cross-checks (761+5=766). One re-derivation: inventory _FailedTest rows vs green suite. No retries.",
-              "friction": "C8 criterion carries a stale grep needle that never matched the reviewed text; guard evidence had to resolve it. Inventory placeholders forced an authority call.",
-              "cheaper": "unsure",
-              "notes": "none"
+              "fit": "right-sized; one change, eight criteria, evidence in inputs",
+              "missing": "per-case suite output; inventory pass ran in environment where many modules fail import, including tests.sofa.test_profile \u2014 reconciled only by count arithmetic and guard-proof executions",
+              "wanted": "inventory collected in same environment as the suite run, or dropped",
+              "cost": "most effort on the inventory/_FailedTest contradiction and scope sprawl review; rest direct",
+              "friction": "none beyond the inventory inconsistency",
+              "cheaper": "yes",
+              "notes": "diff far exceeds the task prescription: planning_order/PLANNING_GROUPS/reviewed_routes refactor + setdefault, planning_order tests, ModelInventoryWiringTests, PromoterConflictParkGuardTests \u2014 no criterion grades them; review owns scope. Noted for hand-over."
             },
             "notes": "None beyond fields.",
             "handover": {
-              "done": "none",
-              "remains": "none",
-              "next": "none",
-              "decided": "none",
-              "invariants": "none",
-              "verified": "none",
-              "assumed": "none"
+              "done": "verify-done run for task sofa-cede739212007b0dc07c3f90c99ef362: C1-C8 all pass, sensors-intact",
+              "remains": "review step (scope/quality); review owns the scope judgement",
+              "next": "run review on diff b3cda37..5db670e",
+              "decided": "C2 pass on suite-count arithmetic + guard-proof execution over inventory _FailedTest marker (marker contradicts executed suite, affects pre-existing modules too). C8 pass on guard pin + untouched promote.py despite literal needle mismatch (needle omits `(\"unresolvable ` prefix)",
+              "invariants": "criteria C2-C6 guard cases + PromoterConflictParkGuardTests pin reviewed messages; pin precedence over signals check; one-directional rule; promote.py and config/process/*.yaml untouched",
+              "verified": "suite 776/776 exit 0; lint/mypy exit 0 empty diagnostics; seven mutation proofs pass; diff path set",
+              "assumed": "inventory _FailedTest entries are a collection-environment artifact, not a regression; guard-proof `pass` means the case failed under the mutation"
             }
           },
           "prediction": {
-            "probability": 0.6,
+            "probability": 0.35,
             "checklist": {
-              "review-behavior": "New rule live in per-process route loop, profile.py after hunk @233-241: routed outcome must be declared signal. Pin exemption set built from reviewed_routes; sofa merge.conflict->rework stays routable. signal_outcomes returns None for steps without signals; exemption holds, C5. One-directional rule stated in test docstring: declared-unrouted signal passes. Required-route tuples relocated verbatim; pin message and precedence unchanged, C6. Both shipped profiles must still load: C2 expected pass, not executed here.",
-              "review-test-evidence": "Four new ProfileTests guards map C3-C6 one-to-one; regexes match implementation messages exactly. Existing C2 test covers both profiles load+bind. Extra PromoterConflictParkGuardTests added beyond task description; asserts promote.py literal not evidenced by C8 \u2014 unverified, can fail C7. _validate_vocabulary re-derives vocabulary from config/process/; description cites profile.py:377-386 via <root>/Project Configuration \u2014 unverified path. No criterion results supplied; C1-C7 unexecuted by this review.",
-              "review-readability": "Helpers carry docstrings explaining exemption and pin precedence; c8 traceability comment moved with rows. required_routes hoisted out of validate_profile into reviewed_routes(project): contents byte-identical to base, behavior-neutral, C6-pinned. Local imports (copy, yaml) inside test methods; no default ruff violation. Long require continuation line exceeds 88 cols; existing profile.py:275 style already does, E501 presumably off.",
-              "review-error-handling": "Failure mode: ValueError at load naming step.outcome and missing signal, style matches profile.py:275; no new exception types. Edge: dict-form signals with bare-string group values contribute no outcomes in signal_outcomes; not a shipped shape. Empty signals list would reject every route of that step; defensible semantics. Pin error text unchanged, C6 guard asserts it."
+              "review-behavior": "core check matches spec: signal_outcomes unions dict values, exempts steps with no signals, head profile.py:344-353 route loop rejects undeclared outcome with 'declares no <outcome> signal' (C3/C4 shape). BUT behavior added far beyond item scope: PLANNING_GROUPS/planning_order() (profile.py, new) + validate_profile planning_order block + load_profile setdefault synthesizes scheduling.planning_order key into every loaded profile \u2014 undescribed, no criterion covers it, consumer absent. reviewed_routes() moves required-route tuples out of validate_profile \u2014 description said do not touch them (rows preserved verbatim incl. sofa conflict pin; pin-exemption set is needed so sofa merge.conflict promoter-reported outcome survives the new check, else C2 breaks). Deviation from stated boundary = behavior-scope finding.",
+              "review-test-evidence": "described guard cases present in ProfileTests: mutated mvp merge.conflict rejected (test_routed_outcomes_must_be_declared_signals), dict-signal sensors-intact accepted / unknown-signal rejected (test_dict_signals_...), signal-less classify exempt (test_step_without_signals_stays_exempt), merge.fail pin precedence unchanged (test_merge_fail_pin_wins_over_a_declared_signal); one-directional rule stated in docstrings. Extra undescribed tests: 4 planning_order tests, 2 malformed-signals tests, PromoterConflictParkGuardTests (grep-pin of promote.py text, C8-ish), ModelInventoryWiringTests for untouched src/sofa/project_config.py citing criteria ids c1/c2/c3/c4 that do not exist in this item's criteria list \u2014 foreign-item content. None of C1-C8 executed in this review; no run output supplied; C2/C5/C7 pass/fail unverifiable (e.g. mvp merge 'pass' signal declaration, model_inventory headers kwarg).",
+              "review-readability": "helper docstrings clear, message style matches profile.py pin messages. Duplication: module _vocabulary() vs ProfileTests._validate_vocabulary() both load 4 vocab yamls; six tests repeat method-local 'import copy' + 'from sofa.profile import validate_profile'. test file imports load_yaml, validate_profile added at top while methods re-import locally. New test classes outside ProfileTests against touchpoint list. Minor, cleanup-grade.",
+              "review-error-handling": "signal_outcomes refuses unreadable shapes by step name instead of silent exemption (bare string, scalar group value) \u2014 good, tested. require() paths keep ValueError type. Residual: steps[step] lookup in route loop can KeyError for a profile whose graph names a step absent from p['steps'] if no earlier graph-vs-steps require exists (not visible in diff; description sanctions the lookup) \u2014 unverified hypothesis, not a finding. load_profile p['scheduling'].setdefault assumes scheduling dict present; shipped profiles have it, malformed profile fails with KeyError not message \u2014 same as base."
             },
             "findings": [
               {
@@ -972,22 +972,22 @@
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. Static diff review only. No execution possible in this step.",
-              "missing": "Criterion run results absent. No repo tree access. Could not run C1-C8 or grep promote.py.",
-              "wanted": "Stored outcomes for C1-C7. Raw text of promote.py:365-373. Raw text of profile.py:377-386.",
-              "cost": "Effort went to C8 fragment versus guard string cross-check. Second pass on pin-exemption logic.",
-              "friction": "Skill step 6 demands verdict. Step prompt forbids LGTM, prediction only. Override ambiguity unresolved.",
+              "fit": "right-sized. one diff, static read. criteria executable but no runner output given.",
+              "missing": "check run results for C1-C8. base file contents: profile.py full, both process yaml, project_planner.py:71-131, promote.py:365-373. no previous_findings field.",
+              "wanted": "raw criterion outputs. full base profile.py around loop. grep output for C8.",
+              "cost": "mostly reading diff line-by-line. re-deriving pinned-exemption necessity. cross-checking rows against removed list.",
+              "friction": "criteria ids c1-c4 inside added ModelInventoryWiringTests collide with this item's C1-C4 numbering. description forbids touching required-route tuples while exemption forces refactor.",
               "cheaper": "unsure",
-              "notes": "Round 1. No previous_findings supplied; convergence check n/a. No finding confirmed by execution; unverified status is the point, not absence of risk."
+              "notes": "scope creep is dominant signal: planning_order feature + foreign-item test classes bundled into signals-check item. static review only; probability reflects unrun checks plus scope findings."
             },
             "handover": {
-              "done": "Static review of diff base b3cda37..head f793f4e, task sofa-cede739212007b0dc07c3f90c99ef362, complete. Findings f1-f3 recorded, probability 0.6 returned. No verdict issued: prediction-only step. No files modified.",
-              "remains": "1) Execute criteria C1-C8 on head f793f4e. 2) Resolve f1: confirm PromoterConflictParkGuardTests literal against promote.py:370-371. 3) Resolve f2: confirm _validate_vocabulary path against load_profile vocabulary block. 4) Gate decision after C7 green and f1/f2 closed.",
-              "next": "grep -nF 'park_reason' src/sofa/promote.py \u2014 compare output with the assertIn literal in tests/sofa/test_profile.py PromoterConflictParkGuardTests.",
-              "decided": "Prediction 0.6 issued instead of verdict: step forbids LGTM; rejected issuing one. f3 relocation judged behavior-preserving, not blocking: rows byte-identical, C6 pins semantics.",
-              "invariants": "config/process/*.yaml untouched (C1). src/sofa/promote.py untouched (C8). Required-route tuple contents verbatim (C6). Both shipped profiles load unchanged (C2). Message form invalid <step>.<outcome> route (C3).",
-              "verified": "Nothing executed. Diff, task description, criteria C1-C8 cross-read line by line. Test regexes matched against implementation message literals.",
-              "assumed": "p['steps'] is dict keyed by step name. ROOT defined in tests/sofa/test_profile.py. mvp merge signals declare fail and pass, omit conflict. sofa verify-done signals dict includes sensors-intact. Every shipped unpinned route declares its outcomes. promote.py:370-371 contains the C8 fragment."
+              "done": "static review of diff sofa-cede739212007b0dc07c3f90c99ef362 vs base b3cda37. Core signals check verified against description and criteria C3-C6. Scope creep identified: planning_order bundle, foreign test classes.",
+              "remains": "run C1-C8 on candidate 5db670e. decide split: strip planning_order + PromoterConflictParkGuardTests + ModelInventoryWiringTests or re-scope item. verify mvp merge declares pass signal.",
+              "next": "git diff --name-only b3cda375...5db670e3 then PYTHONPATH=src python -m unittest discover -s tests -t . (C1, C7).",
+              "decided": "treat bundled planning_order and unrelated tests as open findings, not part of item. rejected alternative: accept as hardening \u2014 no criterion or description line authorizes them.",
+              "invariants": "required-route tuple rows unchanged. no config/process/*.yaml edits. no src/sofa/promote.py edits. sofa merge.conflict stays promoter-side.",
+              "verified": "row-by-row equality of moved required-route list vs removed list. partition-based planning_order validation logic. diff path set = two allowed files only.",
+              "assumed": "base validate_profile checks graph steps exist in p['steps'] before route loop. mvp merge step declares pass signal. sofa verify-done signals dict shape per criteria text. project_planner.py:71-131 emission matches test_planning_order_equals_the_served_step_reversal."
             }
           },
           "criteria": [
@@ -1051,15 +1051,634 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-cede739212007b0dc07c3f90c99ef362",
-          "head": "f793f4e14e3d14a5d0e11d232d049fe65f183afe",
+          "head": "5db670e303ff4682d1667aacecb26c8374cad663",
           "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
           "opened": true,
           "number": 158,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/158"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/158",
+          "note": "pull request already open"
+        },
+        "adversarial_review": {
+          "head": "5db670e303ff4682d1667aacecb26c8374cad663",
+          "decision": "rework",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "reject",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {
+            "b9bac28b2851da396801ab7c798a94b1a06c973d71e5b8c216374e2b842df860": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 new helper signal_outcomes() (diff hunk @@ -45,6 +45,25, ~lines 48-66) and the route loop in validate_profile (diff hunk @@ -238,8 +297,16, ~lines 301-306)",
+              "scenario": "A future profile edit declares a step's `signals` in a malformed shape \u2014 most plausibly a bare YAML string (`signals: reproduced` instead of a one-element list) or a scalar \u2014 and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "validate_profile either rejects the malformed `signals` declaration with an error naming the step, or checks the routed outcome against the declared value; a validator must not silently skip the very check this change exists to install. The helper's own contract states it returns None only 'when it declares no `signals`'.",
+              "observed": "signal_outcomes returns None for every value that is not list/tuple/set/dict; the loop's `if declared is not None` then exempts all routes of that step, so the undeclared routed outcome is accepted and validation succeeds \u2014 misleading success. Related same-root case: a dict whose values are not lists (e.g. `{integrity: sensors-intact}`) silently unions to an empty set, so routes fail closed but with the misleading message 'declares no X signal' for a declaration that does mention the outcome.",
+              "evidence": "Diff of src/sofa/profile.py: helper body returns None after the two isinstance branches; docstring promises None 'when it declares no `signals`' \u2014 a string declaration violates that promise; route loop: `declared = signal_outcomes(steps[step].get(\"signals\"))` and the check gated on `declared is not None` with no shape validation anywhere in the diff; no test in the added five cases exercises a malformed signals shape. Runner checks: lint/mypy exit 0, unit suite 766/766 \u2014 the gap is untested, consistent with the hole being open.",
+              "impact": "degraded \u2014 the new control silently does not run for that step, so a dead route (an outcome the runner reports but the profile never routes) passes validation and surfaces later as runtime misrouting, while the profile author believes the declared-signal check applied.",
+              "likelihood": "rare \u2014 requires a future profile edit that both malforms the signals shape and routes an undeclared outcome on the same step; both shipped profiles declare signals in well-formed list/dict shape and validate (C2 green).",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "In the route loop (or in signal_outcomes), validate the declared shape before use: take `raw = steps[step].get(\"signals\")`; when `raw is not None` and raw is neither list/tuple/set nor dict, raise `invalid signals for {step}: expected a list or a mapping of outcome lists`; for the dict form, reject a group value that is not list/tuple/set with the same style instead of silently dropping it. Reserve None strictly for the absent key. Pin with two guard cases: a step with `signals` as a bare string plus a routed outcome raises the new error (red before the fix), and a dict-of-scalar raises the shape error rather than the misleading 'declares no X signal' message.",
+              "signature": "b9bac28b2851da396801ab7c798a94b1a06c973d71e5b8c216374e2b842df860"
+            },
+            "26f6f3b01d9bfcd543237e99e510a2665b560eb594f47b9e5be2b9d79ffdc0eb": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 helper signal_outcomes() (diff hunk @@ -45,6 +45,38, ~lines 48-78) and the route loop in validate_profile (diff hunk @@ -238,8 +310,16, ~lines 310-323); original location quoted from round 1",
+              "scenario": "(unchanged from round 1) A future profile edit declares a step's `signals` in a malformed shape \u2014 a bare YAML string (`signals: reproduced`) or a scalar \u2014 and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "(unchanged) validate_profile rejects the malformed declaration with an error naming the step; None is reserved for the absent key; a dict group value that is not an outcome list is a shape error, not a silent empty union.",
+              "observed": "ADDRESSED at head 010bfb0. signal_outcomes now: returns None only when signals is None; list/tuple/set \u2192 set; non-dict raises `invalid signals for {step}: expected a list or a mapping of outcome lists`; dict group values are required to be list/tuple/set with the same error instead of silently unioning to empty. Additionally every step's declaration is read in the steps loop (signal_outcomes(step.get(\"signals\"), name)), so a malformed shape on a step nobody routes yet also fails. Both requested guard cases added and executed green in the 768/768 suite: test_malformed_signals_shape_is_rejected (bare string + routed sensors-intact \u2192 the named shape error; red before the fix because a bare string exempted the step) and test_dict_signal_group_that_is_not_a_list_is_a_shape_error (scalar group \u2192 shape error, not the misleading `declares no X signal`). Mutation proofs for both supplied and passing.",
+              "evidence": "Head diff of src/sofa/profile.py: helper body now contains two require() calls with the shape message; route loop unchanged in gating but the helper can no longer return None for a present declaration; steps loop adds the unconditional declaration read. tests/sofa/test_profile.py adds the two shape guards; runner executed full suite 768/768 exit 0 including both; implementer response for this signature states the same fix. Prior evidence gap (no test exercised a malformed shape) is closed by the two executed cases.",
+              "impact": "degraded \u2014 same as round 1: had the hole remained, the new control would silently not run for that step and a dead route would pass validation.",
+              "likelihood": "rare \u2014 requires a future profile edit that both malforms the shape and routes an undeclared outcome on the same step; both shipped profiles declare well-formed list/dict signals (C2 green).",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "Implemented at head as specified in round 1: shape validation inside signal_outcomes with the named message, None reserved for the absent key, dict group values checked, pinned by two guard cases. No further action on this item.",
+              "signature": "26f6f3b01d9bfcd543237e99e510a2665b560eb594f47b9e5be2b9d79ffdc0eb"
+            },
+            "e8beef2dd29342c36326834e53e4363c14924eedc963568e9f2a044de418d689": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 signal_outcomes() (diff hunk @@ -45,6 +45,38) and the route loop in validate_profile (hunk @@ -238,8 +310,16), plus tests/sofa/test_profile.py new shape guards",
+              "scenario": "A profile edit declares a step's `signals` in a shape the module cannot read (bare YAML string, or a mapping whose group value is not a list) and routes an outcome on that step.",
+              "expected": "validate_profile refuses a malformed `signals` declaration with an error naming the step, reserves None for the absent key, rejects a dict group value that is not a list of outcomes with the shape error rather than the misleading declares-no-X message, and pins all of it with executed guard cases.",
+              "observed": "Now fixed in head: bare-string/scalar `signals` raises the shape error naming the step instead of silently exempting the step's routes; dict groups with non-list values raise the same shape error instead of a misleading `declares no X signal`; None is returned only for the absent key; the steps loop additionally shape-validates unrouted declarations. Pinned by two new red-by-design guard cases, both green in the executed suite.",
+              "evidence": "Head diff: helper now returns None only for `signals is None`; non-list/dict/scalar-group shapes hit `require(...)` raising `invalid signals for {step}: expected a list or a mapping of outcome lists`; a second call `signal_outcomes(step.get(\"signals\"), name)` shape-validates every step declaration in the steps loop. New guards test_malformed_signals_shape_is_rejected (bare string) and test_dict_signal_group_that_is_not_a_list_is_a_shape_error (scalar group) are green in the executed 768/768 suite; both were red-by-trace at base (string took the None exemption and validated; scalar group raised the misleading declares-no-X message). Mutation proofs for C3-C6 executed and pass. Suite delta 761+7=768 confirms no existing case weakened.",
+              "impact": "degraded \u2014 was: the new control silently did not run for a malformed-shape step, letting a dead route pass validation.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "None remaining \u2014 the exact fix prescribed last round is in head and execution-pinned; the item closes.",
+              "signature": "e8beef2dd29342c36326834e53e4363c14924eedc963568e9f2a044de418d689"
+            },
+            "5cae2feabaf6d51be72d0f7d6ef3bbce345c64b05e44dd85afef42549228c534": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 signal_outcomes() (diff hunk @@ -45,6 +45,38) and the route loop in validate_profile (diff hunk @@ -238,8 +310,16); pin loop over reviewed_routes (diff hunk @@ -254,27 +334)",
+              "scenario": "A future profile edit declares a step's `signals` in a malformed shape (bare YAML string, scalar, or a dict whose group value is not a list) and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "validate_profile refuses the malformed declaration with an error naming the step (`invalid signals for {step}: expected a list or a mapping of outcome lists`), reserves None for the absent key, and never silently exempts the routed-signal check; the two guard cases from the round-1 fix prescription are red before the fix and green after.",
+              "observed": "Fixed in head. signal_outcomes now takes the step name; `if signals is None: return None` reserves None for the absent key only; a bare string fails `require(isinstance(signals, dict), ...)` and raises the reviewed shape error; a dict group value that is not list/tuple/set raises the same error instead of silently unioning to empty; the steps loop additionally calls signal_outcomes for every declared step, so an unrouted malformed shape fails too. Pinned by test_malformed_signals_shape_is_rejected and test_dict_signal_group_that_is_not_a_list_is_a_shape_error (tests/sofa/test_profile.py), both green in the executed 768/768 suite; red-before established by the round-1 executed 766/766 run with the hole open plus static trace of the old helper body. What changed since round 1: helper signature gains `step`, two require shape checks added, steps-loop read added, two guard cases added.",
+              "evidence": "Diff of src/sofa/profile.py: helper body (None branch, list branch, dict require, group-value require); route loop `declared = signal_outcomes(steps[step].get(\"signals\"), step)` with the pinned-row exemption; steps-loop line `signal_outcomes(step.get(\"signals\"), name)`. Runner checks: lint exit 0, types exit 0, full suite 768/768 exit 0 (delta 761->768 equals the seven added cases). Implementer response states the same contract. Round-1 record documents the old behavior (None for any non-list/dict value) as the red-before state.",
+              "impact": "degraded \u2014 before the fix the new control silently did not run for a malformed declaration, letting a dead route pass validation; the failure mode that motivated the finding no longer exists at head.",
+              "likelihood": "rare \u2014 requires a future profile edit that both malforms the signals shape and routes an undeclared outcome on the same step; both shipped profiles declare well-formed list/dict signals and load (C2, executed suite green).",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "Implemented as prescribed in round 1: shape-validated in signal_outcomings before use with the step-named message, None strictly for the absent key, dict group values checked, and the steps loop reads every declaration so unrouted malformed shapes fail; two guard cases pin the behavior. No further action; restated as addressed rather than dropped.",
+              "signature": "5cae2feabaf6d51be72d0f7d6ef3bbce345c64b05e44dd85afef42549228c534"
+            },
+            "3b098d55373f964c5ed80a8a6d915f3d3a5453494047651c1c99a9bed9624229": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py - signal_outcomes() (diff hunk @@ -45,6 +45,39) and the route loop in validate_profile (hunk @@ -238,8 +341,16)",
+              "scenario": "A profile edit declares a step's `signals` in a malformed shape (a bare YAML string such as `signals: reproduced`, or a mapping whose group value is not an outcome list) and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "validate_profile refuses the malformed declaration with an error naming the step, reserves None for the absent key, and never silently exempts the routed-signal check; the two guard cases prescribed in round 1 are red before the fix and green after.",
+              "observed": "ADDRESSED at head 5db670e. signal_outcomes(signals, step) now returns None only when signals is None; a bare string fails require(isinstance(signals, dict), ...) and raises the shape error; a dict group value that is not list/tuple/set raises the same error instead of silently unioning to empty; the steps loop additionally calls signal_outcomes(step.get(\"signals\"), name) so an unrouted malformed shape also fails. Pinned by test_malformed_signals_shape_is_rejected and test_dict_signal_group_that_is_not_a_list_is_a_shape_error, both green in the executed 776/776 suite. What changed since round 1: helper gains the step parameter and two shape require() calls; the reported hole is closed, so this round closes the open set.",
+              "evidence": "Head diff of src/sofa/profile.py shows the two require() shape checks and the unconditional steps-loop read; runner checks on candidate 5db670e: lint exit 0, types exit 0, unit-tests 776/776 exit 0 including both shape guards; implementer response for this signature states the same fix; guard mutation proofs supplied and passing.",
+              "impact": "degraded - had the hole remained, the new control would silently not run for that step and a dead route would pass validation; that failure mode no longer exists at head.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "None remaining - the fix prescribed in round 1 is in head and execution-pinned; no further action.",
+              "signature": "3b098d55373f964c5ed80a8a6d915f3d3a5453494047651c1c99a9bed9624229"
+            },
+            "7eb30b5569aac4a1de2e5a92444c433ea8ae3cb85be8e91aad7e205058d1fbe9": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py - signal_outcomes() (diff hunk @@ -45,6 +45,39) and the route loop in validate_profile (hunk @@ -238,8 +341,16)",
+              "scenario": "A future profile edit declares a step's `signals` in a malformed shape (bare YAML string, scalar, or a dict whose group value is not a list) and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "validate_profile rejects the malformed declaration with an error naming the step; None is reserved for the absent key; a dict group value that is not an outcome list is a shape error, not a silent empty union.",
+              "observed": "ADDRESSED at head - same root defect as signature b9bac28b..., already restated addressed in round 2 and still fixed: the helper's two require() shape checks and the steps-loop declaration read close every silent-exemption path; both guard cases green in the executed 776/776 suite.",
+              "evidence": "Head diff helper body; runner suite 776/776 exit 0 including the shape guards; prior round's 768/768 evidence superseded by the current executed run.",
+              "impact": "degraded - the motivating failure mode no longer exists at head.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "None remaining - closes with the shared fix.",
+              "signature": "7eb30b5569aac4a1de2e5a92444c433ea8ae3cb85be8e91aad7e205058d1fbe9"
+            },
+            "bd30636c381f4019ec08eebdc18e0e0197d5db047e6c69f3022f565e32096911": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py - helper signal_outcomes() (diff hunk @@ -45,6 +45,39, ~lines 48-78) and the route loop in validate_profile (diff hunk @@ -238,8 +341,16, ~lines 310-323)",
+              "scenario": "A future profile edit declares a step's `signals` in a malformed shape - a bare YAML string (`signals: reproduced`) or a scalar - and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "validate_profile rejects the malformed declaration with an error naming the step; None is reserved for the absent key; a dict group value that is not an outcome list is a shape error, not a silent empty union.",
+              "observed": "ADDRESSED at head - same root defect under a third round's signature; the fix described in this record's own round-2 statement is unchanged in the current head diff and still pinned by the two executed shape guards in the 776/776 suite.",
+              "evidence": "Head diff of src/sofa/profile.py (two require() calls with the shape message; steps-loop read); runner executed full suite 776/776 exit 0; mutation proofs pass.",
+              "impact": "degraded - no longer reachable at head.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "None remaining - closes with the shared fix.",
+              "signature": "bd30636c381f4019ec08eebdc18e0e0197d5db047e6c69f3022f565e32096911"
+            },
+            "bce5f8c6c3fd0d1937fa1ebd97c7a35257b51bda1946eeb6a9c1a242d6fbd99c": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py - signal_outcomes() (diff hunk @@ -45,6 +45,39) and the route loop in validate_profile (hunk @@ -238,8 +341,16), plus tests/sofa/test_profile.py shape guards",
+              "scenario": "A profile edit declares a step's `signals` in a shape the module cannot read (bare YAML string, or a mapping whose group value is not a list) and routes an outcome on that step.",
+              "expected": "validate_profile refuses a malformed `signals` declaration with an error naming the step, reserves None for the absent key, rejects a non-list dict group value with the shape error rather than the misleading declares-no-X message, and pins all of it with executed guard cases.",
+              "observed": "ADDRESSED at head - fourth signature for the same root defect; the state this record already reported as fixed is confirmed on the current candidate: shape errors raise as described, both guards green in the executed 776/776 suite, red-before established by trace of the base helper body.",
+              "evidence": "Head diff; runner checks lint/types exit 0, unit-tests 776/776 exit 0; guard proofs C3-C6 pass.",
+              "impact": "degraded - no longer reachable at head.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "None remaining - closes with the shared fix.",
+              "signature": "bce5f8c6c3fd0d1937fa1ebd97c7a35257b51bda1946eeb6a9c1a242d6fbd99c"
+            },
+            "8eb60c144e8abec896b9e28c2851f14a6ca0b7381ef15076a035ca8cd28a77d1": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 new helper signal_outcomes() (diff hunk @@ -45,6 +45,25, ~lines 48-66) and the route loop in validate_profile (diff hunk @@ -238,8 +297,16, ~lines 301-306) \u2014 original round-1 location, quoted",
+              "scenario": "(unchanged from round 1) A future profile edit declares a step's `signals` in a malformed shape \u2014 a bare YAML string (`signals: reproduced`) or a scalar \u2014 and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "(unchanged) validate_profile rejects the malformed declaration with an error naming the step; None is reserved for the absent key; a dict group value that is not an outcome list is a shape error, not a silent empty union.",
+              "observed": "ADDRESSED at head 5db670e. signal_outcomes(signals, step) returns None only when signals is None; list/tuple/set map to a set of strings; a bare string or a scalar group value raises `invalid signals for {step}: expected a list or a mapping of outcome lists`; every declaration is additionally read in the steps loop. Both prescribed guards (test_malformed_signals_shape_is_rejected, test_dict_signal_group_that_is_not_a_list_is_a_shape_error) are present and green in the executed 776/776 suite, red-by-trace at base; mutation proofs pass. Implementer response for this signature states the same fix. What changed since round 1: the prescribed fix is in head and execution-pinned; no further action.",
+              "evidence": "Diff of src/sofa/profile.py: two require() shape checks inside the helper; steps-loop call signal_outcomes(step.get(\"signals\"), name); two new guard cases in tests/sofa/test_profile.py; runner suite 776/776 exit 0 including both guards; guard mutation proofs (message and shape mutations) pass.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "None remaining \u2014 the round-1 prescription is implemented at head and pinned by executed guard cases; the item closes as addressed.",
+              "signature": "8eb60c144e8abec896b9e28c2851f14a6ca0b7381ef15076a035ca8cd28a77d1"
+            },
+            "3847f5531eb1ecc4cf560c051aa555498f198d7a02f7065de0dff7af15682d1d": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 signal_outcomes() (diff hunk @@ -45,6 +45,38) and the route loop in validate_profile (diff hunk @@ -238,8 +310,16); pin loop over reviewed_routes (diff hunk @@ -254,27 +334) \u2014 original location quoted from the earlier restatement",
+              "scenario": "Same root condition as F1 (b9bac28b): a malformed `signals` shape (bare string, scalar, or a dict whose group value is not a list) combined with a routed outcome on the same step.",
+              "expected": "(unchanged) shape validated before use with the step-named message; None strictly for the absent key; unrouted declarations also fail via the steps-loop read; the two guard cases red before the fix and green after.",
+              "observed": "Still addressed at head 5db670e; nothing regressed. This signature is a duplicate of F1's root condition \u2014 the coordinator should merge F1-F4 by root condition. The same helper checks and the same two green guards cover this record; suite 776/776 green; mutation proofs pass.",
+              "evidence": "Same head evidence as F1: helper shape checks, steps-loop read, two green guard cases in the executed suite, mutation proofs pass; suite delta arithmetic 761->776 confirms no case weakened.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "No further action \u2014 fixed and execution-pinned; restated as addressed rather than dropped.",
+              "signature": "3847f5531eb1ecc4cf560c051aa555498f198d7a02f7065de0dff7af15682d1d"
+            },
+            "762a496cf00f35e1684c1ca141cad40d031865bc8f87ffe515e302977dfd39d3": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 helper signal_outcomes() (diff hunk @@ -45,6 +45,38, ~lines 48-78) and the route loop in validate_profile (diff hunk @@ -238,8 +310,16, ~lines 310-323) \u2014 original location quoted from the earlier restatement",
+              "scenario": "Same root condition as F1 (b9bac28b): a future profile edit both malforms the signals shape and routes an undeclared outcome on the same step.",
+              "expected": "(unchanged) validate_profile rejects the malformed declaration with an error naming the step; None reserved for the absent key; a dict group value that is not an outcome list is a shape error, not a silent empty union.",
+              "observed": "ADDRESSED at head 5db670e; nothing regressed. Duplicate signature of F1's root condition. The helper body now contains the two shape require() calls; the two guard cases run green in the executed 776/776 suite.",
+              "evidence": "Same head evidence as F1; guard cases and mutation proofs executed and passing.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "No further action \u2014 fixed and pinned; restated as addressed.",
+              "signature": "762a496cf00f35e1684c1ca141cad40d031865bc8f87ffe515e302977dfd39d3"
+            },
+            "5f4092c70e33e9087848c4d451ef6c3026e1d9dcebb31a7861b795645dbba400": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 signal_outcomes() (diff hunk @@ -45,6 +45,38) and the route loop in validate_profile (hunk @@ -238,8 +310,16), plus the new shape guards in tests/sofa/test_profile.py \u2014 original location quoted from the earlier restatement",
+              "scenario": "A profile edit declares a step's `signals` in a shape the module cannot read (bare YAML string, or a mapping whose group value is not a list) and routes an outcome on that step.",
+              "expected": "(unchanged) the shape error naming the step instead of a silent exemption or the misleading `declares no X signal` message; all of it pinned by executed guard cases.",
+              "observed": "ADDRESSED at head 5db670e; nothing regressed. Duplicate signature of F1's root condition; both shape guards remain green in the 776/776 suite and their mutation proofs pass.",
+              "evidence": "Same head evidence as F1.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "No further action \u2014 fixed and pinned; restated as addressed.",
+              "signature": "5f4092c70e33e9087848c4d451ef6c3026e1d9dcebb31a7861b795645dbba400"
+            },
+            "769b8b5c1ea7e723461ffb452811da8a2ca5eaffc4bbf37d888a8d8a86b425a1": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order()",
+              "scenario": "The served planner (project_planner.py:71-131) emits planning steps in an order that diverges from profile.py's planning_order copy \u2014 because of a later planner-side edit, or because today's copy misreads the emitter. The merged planning contract then reads scheduling.planning_order and schedules planning in an order the planner never walks.",
+              "expected": "The suite (or a load-time check) fails when the declared planning_order diverges from the actual served emission \u2014 the same dead-contract guarantee this task installs for routes: a declared value the consumer can never match must be rejected.",
+              "observed": "The only equality test's oracle re-implements the emission locally (the groups list and the reproduce-last rule are duplicated from PLANNING_GROUPS/planning_order and parsed over the same loaded graphs), so it compares profile.py against a copy of profile.py and cannot detect planner-side divergence; the only non-tautological element is the duplicated group constant. The docstring's claim of equality with project_planner.py:71-131 is established by no executed check \u2014 project_planner.py is not imported, not mutated against, and its content was not supplied. The machinery is also outside the task prescription (\"Edit src/sofa/profile.py only, inside validate_profile's per-process loop\") and graded by no criterion.",
+              "evidence": "Static read of the supplied diff: the test derives `emitted` dynamically from the same graphs with the same hard-coded group list as planning_order(), so both sides of assertEqual share one implementation; the guards list contains no planner-order mutation; suite arithmetic 761->776 accounts for all 15 added cases, none of which compares against the served emitter.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather than assumed; or (b) strip the unplanned planning_order machinery (PLANNING_GROUPS, planning_order, its validation block, the load_profile setdefault and the four tests) from this PR into its own graded item. Rewording the docstring alone is not sufficient while the machinery stays.",
+              "signature": "769b8b5c1ea7e723461ffb452811da8a2ca5eaffc4bbf37d888a8d8a86b425a1"
+            },
+            "bd8793f96c1c32d1ec7f64fed8af8edbea967e6e378604eba49fdcb74cd50d98": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard",
+              "scenario": "A profile declares a malformed `signals` shape on a step that no process routes yet; the profile author relies on the load-time rejection the added code comment promises ('a malformed `signals` shape on a step nobody routes yet is the same profile defect, and would otherwise stay invisible until a route was added').",
+              "expected": "validate_profile raises the step-named shape error from the steps-loop read for the unrouted declaration.",
+              "observed": "No check executes this path. Both shape guards (test_malformed_signals_shape_is_rejected, test_dict_signal_group_that_is_not_a_list_is_a_shape_error) also set a route on the step, so the per-process route loop \u2014 which runs before the steps loop in validate_profile \u2014 raises first; the steps-loop raise on an unrouted malformed declaration never fires anywhere in the 776-case suite. The promised guarantee is an unverified claim, and it is a distinctive new surface of this change.",
+              "evidence": "Static read of the diff: the per-process route loop (hunk @@ -238) precedes the steps loop (hunk @@ -346); both shape guards route the step they malform; suite arithmetic accounts for every added case with none exercising an unrouted malformed declaration.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this PR.",
+              "signature": "bd8793f96c1c32d1ec7f64fed8af8edbea967e6e378604eba49fdcb74cd50d98"
+            },
+            "a2dfd32c2512d9f118a315fff6dbaa626885df0c5240e210a3601b076c3d1254": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4)",
+              "scenario": "A future audit reads the docstring criterion labels as grading this task's criteria C1 (changed-path set) and C8 (promoter conflict disposition), or the c1-c4 labels of a different change, and treats ungraded guarantees as graded ones.",
+              "expected": "Criterion references in added test docstrings name criteria the test actually grades, or name no criterion.",
+              "observed": "The planning-order tests claim c1/c8, which in this task grade the changed-path set and the promoter park site; the wiring-test docstrings carry c1-c4 labels belonging to a different prescription (model_inventory wiring in src/sofa/project_config.py, which this diff does not touch). No criterion in the supplied criteria list grades any of these tests.",
+              "evidence": "Static read of the supplied criteria C1-C8 against the added docstrings.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change.",
+              "signature": "a2dfd32c2512d9f118a315fff6dbaa626885df0c5240e210a3601b076c3d1254"
+            },
+            "8cfdbb6acec4d45e36a039b69f0aabdfe42cb29ca8824cdd3be090dda32ad9e7": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 helper signal_outcomes() (diff hunk @@ -45,6 +45,39, ~lines 48-78) and the route loop in validate_profile (diff hunk @@ -238,8 +341,16); original location quoted from round 1",
+              "scenario": "(unchanged) A future profile edit declares a step's `signals` in a malformed shape \u2014 a bare YAML string (`signals: reproduced`) or a scalar \u2014 and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "(unchanged from round 1) validate_profile rejects the malformed declaration with an error naming the step, reserves None for the absent key, and never silently skips the routed-signal check this change exists to install; a dict group value that is not an outcome list is a shape error, not a silent empty union.",
+              "observed": "ADDRESSED at head 5db670e: a bare YAML string or scalar `signals` now raises the shape error naming the step instead of silently exempting the step's routes; a dict group whose value is not a list of outcomes raises the same shape error instead of silently unioning to empty; None is returned only when the key is absent; the steps loop additionally shape-validates every declared step so an unrouted malformed shape also fails at load.",
+              "evidence": "Head diff of src/sofa/profile.py: helper body contains `if signals is None: return None`, the two require() shape checks with the step-named message, and the group-value require; route loop reads `declared = signal_outcomes(steps[step].get(\"signals\"), step)` gated on `declared is not None`; steps loop adds `signal_outcomes(step.get(\"signals\"), name)`. New guards test_malformed_signals_shape_is_rejected (bare string + routed sensors-intact \u2192 shape error) and test_dict_signal_group_that_is_not_a_list_is_a_shape_error (scalar group \u2192 shape error, not the misleading declares-no-X message) are green in the executed 776/776 suite; both were red-by-trace at base. Mutation proofs for C3-C6 executed and pass; suite delta 761\u2192776 confirms no existing case weakened. Implementer response for this signature states the same fix. What changed since round 1: helper gains the `step` parameter and two require shape checks; steps-loop read added; two guard cases added.",
+              "impact": "degraded \u2014 had the hole remained, the new control would silently not run for that step and a dead route would pass validation while the author believed the check applied.",
+              "likelihood": "rare \u2014 requires a future profile edit that both malforms the signals shape and routes an undeclared outcome on the same step; both shipped profiles declare well-formed list/dict signals and load (C2 green).",
+              "evidence-strength": "none",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "None remaining \u2014 implemented at head exactly as prescribed in round 1 (shape validation inside signal_outcomes with the named message, None reserved for the absent key, dict group values checked, unrouted declarations shape-validated in the steps loop) and pinned by the two executed guard cases. No further action; restated as addressed rather than dropped.",
+              "signature": "8cfdbb6acec4d45e36a039b69f0aabdfe42cb29ca8824cdd3be090dda32ad9e7"
+            },
+            "90e62bb370d0f3d95a90b7e0bf410ce5e26cbd77e88585b59af3e1c439355b53": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 signal_outcomes() (diff hunk @@ -45,6 +45,39) and the route loop in validate_profile (diff hunk @@ -238,8 +341,16)",
+              "scenario": "A future profile edit declares a step's `signals` in a malformed shape (bare YAML string, scalar, or a dict whose group value is not a list) and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "validate_profile refuses the malformed declaration with an error naming the step, reserves None for the absent key, and never silently exempts the routed-signal check; the round-1 fix-prescription guard cases are red before the fix and green after.",
+              "observed": "ADDRESSED at head, same fix as signature b9bac28b: shape-validated before use with the step-named message, None strictly for the absent key, dict group values checked, steps-loop read added; pinned by test_malformed_signals_shape_is_rejected and test_dict_signal_group_that_is_not_a_list_is_a_shape_error, both green in the executed 776/776 suite.",
+              "evidence": "Head diff: signal_outcomes returns None only for `signals is None`; non-list/dict shapes hit `require(isinstance(signals, dict), ...)` raising `invalid signals for {step}: expected a list or a mapping of outcome lists`; dict groups with non-list values raise the same error; the steps loop calls signal_outcomes(step.get(\"signals\"), name) for every step. Both shape guards green in the executed 776/776 suite. Suite delta 761+15=776 (this round adds eight more cases beyond the round-1 seven), confirming no existing case weakened. Restated under this round-1 duplicate signature per the restate-don't-drop rule; same root as b9bac28b.",
+              "impact": "degraded \u2014 before the fix the new control silently did not run for a malformed declaration, letting a dead route pass validation; that failure mode no longer exists at head.",
+              "likelihood": "rare \u2014 requires a future profile edit that both malforms the signals shape and routes an undeclared outcome on the same step; both shipped profiles declare well-formed list/dict signals and load (C2, executed suite green).",
+              "evidence-strength": "none",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "None remaining \u2014 the prescribed fix is in head and execution-pinned; item closes.",
+              "signature": "90e62bb370d0f3d95a90b7e0bf410ce5e26cbd77e88585b59af3e1c439355b53"
+            },
+            "21d2f530bbd88fdd250b3459bd43b3c229332356ad9985ea5505429e73a39e30": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 helper signal_outcomes() (diff hunk @@ -45,6 +45,39, ~lines 48-78) and the route loop in validate_profile (diff hunk @@ -238,8 +341,16, ~lines 341-352); original location quoted from round 1",
+              "scenario": "(unchanged from round 1) A future profile edit declares a step's `signals` in a malformed shape \u2014 a bare YAML string (`signals: reproduced`) or a scalar \u2014 and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "(unchanged) validate_profile rejects the malformed declaration with an error naming the step; None is reserved for the absent key; a dict group value that is not an outcome list is a shape error, not a silent empty union.",
+              "observed": "ADDRESSED at head: bare-string/scalar `signals` raises the shape error naming the step; scalar dict groups raise the shape error instead of the misleading `declares no X signal`; None reserved for the absent key; unrouted declarations shape-validated too. Both requested guard cases added and executed green; mutation proofs supplied and passing.",
+              "evidence": "Head diff: helper body now contains two require() calls with the shape message; route loop unchanged in gating but the helper can no longer return None for a present declaration; steps loop adds the unconditional declaration read. Both shape guards green in the executed 776/776 suite; implementer response states the same fix; the round-1 evidence gap (no test exercised a malformed shape) is closed by the two executed cases. Restated under this signature per the restate-don't-drop rule; same root as b9bac28b.",
+              "impact": "degraded \u2014 had the hole remained, the new control would silently not run for that step and a dead route would pass validation.",
+              "likelihood": "rare \u2014 requires a future profile edit that both malforms the shape and routes an undeclared outcome on the same step; both shipped profiles declare well-formed list/dict signals (C2 green).",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "None remaining \u2014 implemented at head as specified in round 1 and pinned by two executed guard cases; no further action.",
+              "signature": "21d2f530bbd88fdd250b3459bd43b3c229332356ad9985ea5505429e73a39e30"
+            },
+            "2bd258e29043b00ea4f004c67a64ebae22a26880c2f0fd9a6fef022196f09a6d": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 signal_outcomes() (diff hunk @@ -45,6 +45,39) and the route loop in validate_profile (hunk @@ -238,8 +341,16), plus tests/sofa/test_profile.py new shape guards",
+              "scenario": "A profile edit declares a step's `signals` in a shape the module cannot read (bare YAML string, or a mapping whose group value is not a list) and routes an outcome on that step.",
+              "expected": "validate_profile refuses a malformed `signals` declaration with an error naming the step, reserves None for the absent key, rejects a dict group value that is not a list of outcomes with the shape error rather than the misleading declares-no-X message, and pins all of it with executed guard cases.",
+              "observed": "Now fixed in head 5db670e: bare-string/scalar `signals` raises the shape error naming the step instead of silently exempting the step's routes; dict groups with non-list values raise the same shape error instead of a misleading `declares no X signal`; None is returned only for the absent key; the steps loop additionally shape-validates unrouted declarations. Pinned by two red-by-design guard cases, both green in the executed suite.",
+              "evidence": "Head diff matches the fix this record describes: helper gains `step` and returns None only for the absent key; non-list/dict and non-list group values raise `invalid signals for {step}: ...`; second call in the steps loop shape-validates unrouted declarations; both named guards are green in the executed 776/776 suite; mutation proofs for C3-C6 pass. Suite delta confirms no case weakened. Restated under this signature per the restate-don't-drop rule; same root as b9bac28b.",
+              "impact": "degraded \u2014 was: the new control silently did not run for a malformed-shape step, letting a dead route pass validation.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "None remaining \u2014 the exact prescribed fix is in head and execution-pinned; the item closes.",
+              "signature": "2bd258e29043b00ea4f004c67a64ebae22a26880c2f0fd9a6fef022196f09a6d"
+            }
+          },
+          "open": {
+            "b9bac28b2851da396801ab7c798a94b1a06c973d71e5b8c216374e2b842df860": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 new helper signal_outcomes() (diff hunk @@ -45,6 +45,25, ~lines 48-66) and the route loop in validate_profile (diff hunk @@ -238,8 +297,16, ~lines 301-306)",
+              "scenario": "A future profile edit declares a step's `signals` in a malformed shape \u2014 most plausibly a bare YAML string (`signals: reproduced` instead of a one-element list) or a scalar \u2014 and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+              "expected": "validate_profile either rejects the malformed `signals` declaration with an error naming the step, or checks the routed outcome against the declared value; a validator must not silently skip the very check this change exists to install. The helper's own contract states it returns None only 'when it declares no `signals`'.",
+              "observed": "signal_outcomes returns None for every value that is not list/tuple/set/dict; the loop's `if declared is not None` then exempts all routes of that step, so the undeclared routed outcome is accepted and validation succeeds \u2014 misleading success. Related same-root case: a dict whose values are not lists (e.g. `{integrity: sensors-intact}`) silently unions to an empty set, so routes fail closed but with the misleading message 'declares no X signal' for a declaration that does mention the outcome.",
+              "evidence": "Diff of src/sofa/profile.py: helper body returns None after the two isinstance branches; docstring promises None 'when it declares no `signals`' \u2014 a string declaration violates that promise; route loop: `declared = signal_outcomes(steps[step].get(\"signals\"))` and the check gated on `declared is not None` with no shape validation anywhere in the diff; no test in the added five cases exercises a malformed signals shape. Runner checks: lint/mypy exit 0, unit suite 766/766 \u2014 the gap is untested, consistent with the hole being open.",
+              "impact": "degraded \u2014 the new control silently does not run for that step, so a dead route (an outcome the runner reports but the profile never routes) passes validation and surfaces later as runtime misrouting, while the profile author believes the declared-signal check applied.",
+              "likelihood": "rare \u2014 requires a future profile edit that both malforms the signals shape and routes an undeclared outcome on the same step; both shipped profiles declare signals in well-formed list/dict shape and validate (C2 green).",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "In the route loop (or in signal_outcomes), validate the declared shape before use: take `raw = steps[step].get(\"signals\")`; when `raw is not None` and raw is neither list/tuple/set nor dict, raise `invalid signals for {step}: expected a list or a mapping of outcome lists`; for the dict form, reject a group value that is not list/tuple/set with the same style instead of silently dropping it. Reserve None strictly for the absent key. Pin with two guard cases: a step with `signals` as a bare string plus a routed outcome raises the new error (red before the fix), and a dict-of-scalar raises the shape error rather than the misleading 'declares no X signal' message.",
+              "signature": "b9bac28b2851da396801ab7c798a94b1a06c973d71e5b8c216374e2b842df860"
+            },
+            "769b8b5c1ea7e723461ffb452811da8a2ca5eaffc4bbf37d888a8d8a86b425a1": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order()",
+              "scenario": "The served planner (project_planner.py:71-131) emits planning steps in an order that diverges from profile.py's planning_order copy \u2014 because of a later planner-side edit, or because today's copy misreads the emitter. The merged planning contract then reads scheduling.planning_order and schedules planning in an order the planner never walks.",
+              "expected": "The suite (or a load-time check) fails when the declared planning_order diverges from the actual served emission \u2014 the same dead-contract guarantee this task installs for routes: a declared value the consumer can never match must be rejected.",
+              "observed": "The only equality test's oracle re-implements the emission locally (the groups list and the reproduce-last rule are duplicated from PLANNING_GROUPS/planning_order and parsed over the same loaded graphs), so it compares profile.py against a copy of profile.py and cannot detect planner-side divergence; the only non-tautological element is the duplicated group constant. The docstring's claim of equality with project_planner.py:71-131 is established by no executed check \u2014 project_planner.py is not imported, not mutated against, and its content was not supplied. The machinery is also outside the task prescription (\"Edit src/sofa/profile.py only, inside validate_profile's per-process loop\") and graded by no criterion.",
+              "evidence": "Static read of the supplied diff: the test derives `emitted` dynamically from the same graphs with the same hard-coded group list as planning_order(), so both sides of assertEqual share one implementation; the guards list contains no planner-order mutation; suite arithmetic 761->776 accounts for all 15 added cases, none of which compares against the served emitter.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather than assumed; or (b) strip the unplanned planning_order machinery (PLANNING_GROUPS, planning_order, its validation block, the load_profile setdefault and the four tests) from this PR into its own graded item. Rewording the docstring alone is not sufficient while the machinery stays.",
+              "signature": "769b8b5c1ea7e723461ffb452811da8a2ca5eaffc4bbf37d888a8d8a86b425a1"
+            },
+            "bd8793f96c1c32d1ec7f64fed8af8edbea967e6e378604eba49fdcb74cd50d98": {
+              "attribution": "introduced",
+              "location": "src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard",
+              "scenario": "A profile declares a malformed `signals` shape on a step that no process routes yet; the profile author relies on the load-time rejection the added code comment promises ('a malformed `signals` shape on a step nobody routes yet is the same profile defect, and would otherwise stay invisible until a route was added').",
+              "expected": "validate_profile raises the step-named shape error from the steps-loop read for the unrouted declaration.",
+              "observed": "No check executes this path. Both shape guards (test_malformed_signals_shape_is_rejected, test_dict_signal_group_that_is_not_a_list_is_a_shape_error) also set a route on the step, so the per-process route loop \u2014 which runs before the steps loop in validate_profile \u2014 raises first; the steps-loop raise on an unrouted malformed declaration never fires anywhere in the 776-case suite. The promised guarantee is an unverified claim, and it is a distinctive new surface of this change.",
+              "evidence": "Static read of the diff: the per-process route loop (hunk @@ -238) precedes the steps loop (hunk @@ -346); both shape guards route the step they malform; suite arithmetic accounts for every added case with none exercising an unrouted malformed declaration.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this PR.",
+              "signature": "bd8793f96c1c32d1ec7f64fed8af8edbea967e6e378604eba49fdcb74cd50d98"
+            },
+            "a2dfd32c2512d9f118a315fff6dbaa626885df0c5240e210a3601b076c3d1254": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4)",
+              "scenario": "A future audit reads the docstring criterion labels as grading this task's criteria C1 (changed-path set) and C8 (promoter conflict disposition), or the c1-c4 labels of a different change, and treats ungraded guarantees as graded ones.",
+              "expected": "Criterion references in added test docstrings name criteria the test actually grades, or name no criterion.",
+              "observed": "The planning-order tests claim c1/c8, which in this task grade the changed-path set and the promoter park site; the wiring-test docstrings carry c1-c4 labels belonging to a different prescription (model_inventory wiring in src/sofa/project_config.py, which this diff does not touch). No criterion in the supplied criteria list grades any of these tests.",
+              "evidence": "Static read of the supplied criteria C1-C8 against the added docstrings.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+              "fix": "Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change.",
+              "signature": "a2dfd32c2512d9f118a315fff6dbaa626885df0c5240e210a3601b076c3d1254"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "survived": {}
+        },
+        "review_findings_to_address": {
+          "b9bac28b2851da396801ab7c798a94b1a06c973d71e5b8c216374e2b842df860": {
+            "attribution": "introduced",
+            "location": "src/sofa/profile.py \u2014 new helper signal_outcomes() (diff hunk @@ -45,6 +45,25, ~lines 48-66) and the route loop in validate_profile (diff hunk @@ -238,8 +297,16, ~lines 301-306)",
+            "scenario": "A future profile edit declares a step's `signals` in a malformed shape \u2014 most plausibly a bare YAML string (`signals: reproduced` instead of a one-element list) or a scalar \u2014 and routes an outcome on that step that the runner can report but that is not in the intended declaration.",
+            "expected": "validate_profile either rejects the malformed `signals` declaration with an error naming the step, or checks the routed outcome against the declared value; a validator must not silently skip the very check this change exists to install. The helper's own contract states it returns None only 'when it declares no `signals`'.",
+            "observed": "signal_outcomes returns None for every value that is not list/tuple/set/dict; the loop's `if declared is not None` then exempts all routes of that step, so the undeclared routed outcome is accepted and validation succeeds \u2014 misleading success. Related same-root case: a dict whose values are not lists (e.g. `{integrity: sensors-intact}`) silently unions to an empty set, so routes fail closed but with the misleading message 'declares no X signal' for a declaration that does mention the outcome.",
+            "evidence": "Diff of src/sofa/profile.py: helper body returns None after the two isinstance branches; docstring promises None 'when it declares no `signals`' \u2014 a string declaration violates that promise; route loop: `declared = signal_outcomes(steps[step].get(\"signals\"))` and the check gated on `declared is not None` with no shape validation anywhere in the diff; no test in the added five cases exercises a malformed signals shape. Runner checks: lint/mypy exit 0, unit suite 766/766 \u2014 the gap is untested, consistent with the hole being open.",
+            "impact": "degraded \u2014 the new control silently does not run for that step, so a dead route (an outcome the runner reports but the profile never routes) passes validation and surfaces later as runtime misrouting, while the profile author believes the declared-signal check applied.",
+            "likelihood": "rare \u2014 requires a future profile edit that both malforms the signals shape and routes an undeclared outcome on the same step; both shipped profiles declare signals in well-formed list/dict shape and validate (C2 green).",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+            "fix": "In the route loop (or in signal_outcomes), validate the declared shape before use: take `raw = steps[step].get(\"signals\")`; when `raw is not None` and raw is neither list/tuple/set nor dict, raise `invalid signals for {step}: expected a list or a mapping of outcome lists`; for the dict form, reject a group value that is not list/tuple/set with the same style instead of silently dropping it. Reserve None strictly for the absent key. Pin with two guard cases: a step with `signals` as a bare string plus a routed outcome raises the new error (red before the fix), and a dict-of-scalar raises the shape error rather than the misleading 'declares no X signal' message.",
+            "signature": "b9bac28b2851da396801ab7c798a94b1a06c973d71e5b8c216374e2b842df860"
+          },
+          "769b8b5c1ea7e723461ffb452811da8a2ca5eaffc4bbf37d888a8d8a86b425a1": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order()",
+            "scenario": "The served planner (project_planner.py:71-131) emits planning steps in an order that diverges from profile.py's planning_order copy \u2014 because of a later planner-side edit, or because today's copy misreads the emitter. The merged planning contract then reads scheduling.planning_order and schedules planning in an order the planner never walks.",
+            "expected": "The suite (or a load-time check) fails when the declared planning_order diverges from the actual served emission \u2014 the same dead-contract guarantee this task installs for routes: a declared value the consumer can never match must be rejected.",
+            "observed": "The only equality test's oracle re-implements the emission locally (the groups list and the reproduce-last rule are duplicated from PLANNING_GROUPS/planning_order and parsed over the same loaded graphs), so it compares profile.py against a copy of profile.py and cannot detect planner-side divergence; the only non-tautological element is the duplicated group constant. The docstring's claim of equality with project_planner.py:71-131 is established by no executed check \u2014 project_planner.py is not imported, not mutated against, and its content was not supplied. The machinery is also outside the task prescription (\"Edit src/sofa/profile.py only, inside validate_profile's per-process loop\") and graded by no criterion.",
+            "evidence": "Static read of the supplied diff: the test derives `emitted` dynamically from the same graphs with the same hard-coded group list as planning_order(), so both sides of assertEqual share one implementation; the guards list contains no planner-order mutation; suite arithmetic 761->776 accounts for all 15 added cases, none of which compares against the served emitter.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+            "fix": "Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather than assumed; or (b) strip the unplanned planning_order machinery (PLANNING_GROUPS, planning_order, its validation block, the load_profile setdefault and the four tests) from this PR into its own graded item. Rewording the docstring alone is not sufficient while the machinery stays.",
+            "signature": "769b8b5c1ea7e723461ffb452811da8a2ca5eaffc4bbf37d888a8d8a86b425a1"
+          },
+          "bd8793f96c1c32d1ec7f64fed8af8edbea967e6e378604eba49fdcb74cd50d98": {
+            "attribution": "introduced",
+            "location": "src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard",
+            "scenario": "A profile declares a malformed `signals` shape on a step that no process routes yet; the profile author relies on the load-time rejection the added code comment promises ('a malformed `signals` shape on a step nobody routes yet is the same profile defect, and would otherwise stay invisible until a route was added').",
+            "expected": "validate_profile raises the step-named shape error from the steps-loop read for the unrouted declaration.",
+            "observed": "No check executes this path. Both shape guards (test_malformed_signals_shape_is_rejected, test_dict_signal_group_that_is_not_a_list_is_a_shape_error) also set a route on the step, so the per-process route loop \u2014 which runs before the steps loop in validate_profile \u2014 raises first; the steps-loop raise on an unrouted malformed declaration never fires anywhere in the 776-case suite. The promised guarantee is an unverified claim, and it is a distinctive new surface of this change.",
+            "evidence": "Static read of the diff: the per-process route loop (hunk @@ -238) precedes the steps loop (hunk @@ -346); both shape guards route the step they malform; suite arithmetic accounts for every added case with none exercising an unrouted malformed declaration.",
+            "impact": "degraded",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+            "fix": "Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this PR.",
+            "signature": "bd8793f96c1c32d1ec7f64fed8af8edbea967e6e378604eba49fdcb74cd50d98"
+          },
+          "a2dfd32c2512d9f118a315fff6dbaa626885df0c5240e210a3601b076c3d1254": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4)",
+            "scenario": "A future audit reads the docstring criterion labels as grading this task's criteria C1 (changed-path set) and C8 (promoter conflict disposition), or the c1-c4 labels of a different change, and treats ungraded guarantees as graded ones.",
+            "expected": "Criterion references in added test docstrings name criteria the test actually grades, or name no criterion.",
+            "observed": "The planning-order tests claim c1/c8, which in this task grade the changed-path set and the promoter park site; the wiring-test docstrings carry c1-c4 labels belonging to a different prescription (model_inventory wiring in src/sofa/project_config.py, which this diff does not touch). No criterion in the supplied criteria list grades any of these tests.",
+            "evidence": "Static read of the supplied criteria C1-C8 against the added docstrings.",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "trivial",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of task sofa-cede739212007b0dc07c3f90c99ef362",
+            "fix": "Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change.",
+            "signature": "a2dfd32c2512d9f118a315fff6dbaa626885df0c5240e210a3601b076c3d1254"
+          }
+        },
+        "corrections": 4,
+        "last_correction": "review rejected: minor tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order(): Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather | ",
+        "review_responses": {
+          "b9bac28b2851da396801ab7c798a94b1a06c973d71e5b8c216374e2b842df860": "signal_outcomes already rejects bare-string and scalar-group shapes with step-named ValueError; edit adds string-element checks so no malformed declaration silently exempts a step."
+        },
+        "merge_conflict": {
+          "paths": [
+            "tests/sofa/test_profile.py"
+          ],
+          "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
+          "ours": "010bfb0c6df4319b9fed13eaa5616144f6a01b60",
+          "theirs": "d5609de3ca714202127f32430040c0d5f4623e87",
+          "round": 1
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_planning_order_declares_served_keys (tests.sofa.test_profile.ProfileTests.test_planning_order_declares_served_keys) (name='mvp')",
+                "KeyError: 'planning_order'",
+                "ERROR: test_planning_order_declares_served_keys (tests.sofa.test_profile.ProfileTests.test_planning_order_declares_served_keys) (name='sofa')",
+                "KeyError: 'planning_order'",
+                "ERROR: test_planning_order_equals_the_served_step_reversal (tests.sofa.test_profile.ProfileTests.test_planning_order_equals_the_served_step_reversal) (name='mvp')",
+                "KeyError: 'planning_order'",
+                "ERROR: test_planning_order_equals_the_served_step_reversal (tests.sofa.test_profile.ProfileTests.test_planning_order_equals_the_served_step_reversal) (name='sofa')",
+                "KeyError: 'planning_order'",
+                "FAIL: test_planning_order_rejects_invalid_values (tests.sofa.test_profile.ProfileTests.test_planning_order_rejects_invalid_values) (order=[])",
+                "AssertionError: ValueError not raised",
+                "FAIL: test_planning_order_rejects_invalid_values (tests.sofa.test_profile.ProfileTests.test_planning_order_rejects_invalid_values) (order=['implement'])",
+                "AssertionError: ValueError not raised",
+                "FAIL: test_planning_order_rejects_invalid_values (tests.sofa.test_profile.ProfileTests.test_planning_order_rejects_invalid_values) (order=['implement.implement', 'implement.implement'])",
+                "AssertionError: ValueError not raised",
+                "FAIL: test_planning_order_rejects_invalid_values (tests.sofa.test_profile.ProfileTests.test_planning_order_rejects_invalid_values) (order=[42])",
+                "AssertionError: ValueError not raised",
+                "FAIL: test_planning_order_rejects_invalid_values (tests.sofa.test_profile.ProfileTests.test_planning_order_rejects_invalid_values) (order=['nosuch.implement'])",
+                "AssertionError: ValueError not raised",
+                "FAIL: test_planning_order_rejects_invalid_values (tests.sofa.test_profile.ProfileTests.test_planning_order_rejects_invalid_values) (order=['implement.nosuch'])",
+                "AssertionError: ValueError not raised",
+                "FAILED (failures=6, errors=4)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 776,
+                "passed": 766,
+                "failed": 10
+              },
+              "failures": [
+                "test_planning_order_declares_served_keys",
+                "test_planning_order_declares_served_keys",
+                "test_planning_order_equals_the_served_step_reversal",
+                "test_planning_order_equals_the_served_step_reversal",
+                "test_planning_order_rejects_invalid_values",
+                "test_planning_order_rejects_invalid_values",
+                "test_planning_order_rejects_invalid_values",
+                "test_planning_order_rejects_invalid_values",
+                "test_planning_order_rejects_invalid_values",
+                "test_planning_order_rejects_invalid_values"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "referee_rounds": 1,
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 3: review rejected: minor tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order(): Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather | minor src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard: Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this  | trivial tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4): Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change.",
+          "resume": "implement",
+          "paths": [],
+          "round": 1
         }
+      },
+      "park_reason": "Correction limit 3: review rejected: minor tests/sofa/test_profile.py \u2014 ProfileTests.test_planning_order_equals_the_served_step_reversal; and src/sofa/profile.py \u2014 new module-level PLANNING_GROUPS / planning_order(): Fix here, one of two: (a) pin the declared order against the actual served emitter \u2014 import project_planner's emission source of truth, or compare against a fixed golden sequence whose provenance is project_planner.py:71-131 \u2014 so a planner-side edit fails the suite and today's copy is checked rather | minor src/sofa/profile.py \u2014 the steps-loop read `signal_outcomes(step.get(\"signals\"), name)` in validate_profile (diff hunk @@ -346,6 +450,11); tests/sofa/test_profile.py \u2014 missing guard: Add one guard: deepcopy a loaded profile, set a malformed `signals` value on a step with no routes anywhere, call validate_profile, and assert the step-named ValueError; alternatively drop the unconditional steps-loop read and scope the code comment to routed steps only. Either action lands in this  | trivial tests/sofa/test_profile.py \u2014 docstrings of test_planning_order_declares_served_keys (labeled c1), test_planning_order_equals_the_served_step_reversal (labeled c8), and the four ModelInventoryWiringTests cases (labeled c1-c4): Correct or remove the criterion labels in the same edit that resolves F5 (they vanish if the machinery is stripped); docstring-only, no behavior change.",
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
       }
     }
   },
   "acceptance_criteria": "`git diff --name-only <base>...HEAD` \u2014 changed-path set -> subset of {src/sofa/profile.py, tests/sofa/test_profile.py}; no config/process/*.yaml, no src/sofa/promote.py\n`PYTHONPATH=src python -m unittest tests.sofa.test_profile.ProfileTests.test_both_project_profiles_validate_and_bind_skills` -> pass before and after; both mvp and sofa load unchanged\ndeepcopy load_profile(\"mvp\"); set validate-and-merge routes merge = {conflict: rework}; call validate_profile with loaded vocabulary -> red before (accepted today \u2014 no signals check at profile.py:233-252); green after: ValueError matching `invalid merge.conflict route` naming the missing signal\ndict-signal step: route verify-done outcome `sensors-intact` (declared in integrity values) \u2192 accepted; route `unknown-signal` \u2192 rejected -> accepted / ValueError; helper unions dict values\nsignal-less step route (mvp classify: {clarification-needed: human-gate}) still validates -> no new ValueError; steps without `signals` stay exempt\nmutate validate-and-merge routes merge.fail \u2192 human-gate; call validate_profile -> ValueError `invalid merge.fail route: expected rework` \u2014 existing pin precedence and message unchanged\n`python -m ruff check .` ; `python -m mypy src/sofa src/ottoman src/diwan` ; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> all exit zero, full unfiltered suite passed, no new ruff/mypy diagnostic on same candidate revision\ngrep `park_reason = \"merge conflict with main` in src/sofa/promote.py; confirm promoter parking unchanged -> match at promote.py:370-371; mvp and sofa conflict disposition documented as promoter-side",
-  "master_sha256": "9e4a81deae8fe46661d68d286054fdb14c1b5a4e1d85d4e3952086d849c5a194"
+  "master_sha256": "9e4a81deae8fe46661d68d286054fdb14c1b5a4e1d85d4e3952086d849c5a194",
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged"
 }

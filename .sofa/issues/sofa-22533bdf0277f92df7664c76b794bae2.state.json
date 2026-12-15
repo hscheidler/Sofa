@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "id": "sofa-22533bdf0277f92df7664c76b794bae2",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 1,
+  "labels": [
+    "sofa:task-sofa-22533bdf0277f92df7664c76b794bae2",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-15T16:46:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "f9593bd395074540ac1c12bf4436be5c",
+      "parent": "sofa-gi2qradecz3dmace",
+      "base": "1cbdbd38756b54517512d671152158a79732f741",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "controller.py:655 planner gate; :657 recover_planning_attempt planner-only; :664 failed_issue no ledger retire; :837 finish() exception keeps workers, no retire. diwan/__init__.py:273 clear_unreconciled_pause needs no pending + no active run; :294 clear_reconciled_pause needs no pending; :371 retire_local_attempt only reserved. controller.py:777-793 ledger_gate clears reconciled only, no reserved sweep. tests/sofa/test_runner.py:999,1008 retire guard exists; no kill-vs-retire pin. Severity boundary: workaround (operator retire) exists, one criterion unheld -> major, not critical. Risk boundary: no test pins behavioral change, coordinated rollback -> high floor. Cost: controller + ledger + gateway components, new sweep, test rewrite likely -> l. Priority: impact blocked raises, l effort lowers, high risk lowers, net high.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "high",
+        "question": "Does sweep retire reserved runs holding pending requests, or only worker-less ones? Repro test module tests/sofa/test_ledger_wedge_repro.py fails import (Gateway missing from sofa.gateway) \u2014 is that import fix reachable?",
+        "reversibility": "coordinated",
+        "rollback": "git revert controller/ledger patch restores prior code; reserved rows already retired stay failed, no schema migration. Evidence: retire_local_attempt diwan/__init__.py:371 same actor; store format unchanged.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "class=defect. One killed delivery step halts factory dispatch."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_ledger_wedge_sweep.py",
+          "check": "pre-implementation acceptance test, currently absent: Controller.ledger_gate on a real Ledger with paused='unreconciled provider request', one reserved project-owned run with one pending request, self.workers empty -> paused_reason() is None and run state 'failed' after at most N ledger_gate calls",
+          "expected": "pause clears and run retired with no operator call",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_ledger_wedge_sweep.py",
+          "check": "same fixture but run id present in controller.workers -> paused stays 'unreconciled provider request', run stays 'reserved', request stays 'pending' across repeated ledger_gate calls",
+          "expected": "live-worker run untouched",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_ledger_wedge_sweep.py",
+          "check": "reserved run with pending request whose pin has no claim_actor (or a different claim_actor) and no worker -> sweep leaves it reserved and records ledger.blocked; operator retire still required",
+          "expected": "retirement stays ownership-scoped; controller refuses to retire foreign/owned-by-other attempts",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_ledger_wedge_sweep.py",
+          "check": "run with no pending request and no active run -> existing clear_reconciled_pause still clears pause, and no duplicate sweep retirement or extra ledger.recovered event",
+          "expected": "existing reconciled path unchanged",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_ledger_gate.py",
+          "check": "no-pause and budget-exhausted fixtures -> ledger_gate returns True/False as before, ledger.blocked logged once per change, c.error stays None",
+          "expected": "IDENTICAL events and return values to tests/sofa/test_controller_ledger_gate.py today",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:999,1008",
+          "check": "unit suite: retire_local_attempt still requires project_flat_rate_pin and stored error/error_class; begin_request/settle/complete guards unchanged",
+          "expected": "all green",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "project_checks.sofa in config/process/process.sofa.yaml:322-326",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, full unfiltered suite passed, no new diagnostic",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/controller.py:777-793",
+          "check": "sweep retires worker-less reserved runs and frees the ledger slot so a later delivery claim no longer reads 'Chufu slot occupied' (delivery.py:266) and the item is offered/retried",
+          "expected": "item re-claimable after sweep, no operator action",
+          "id": "C9",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_ledger_wedge_repro.py",
+          "check": "report reproduction module tests.sofa.test_ledger_wedge_repro.DeadDeliveryLedgerWedgeRepro (dead delivery run, reserved+1 pending, 10 advance() ticks) -> clears",
+          "expected": "pass, or exit criterion unmet",
+          "id": "C10",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-gi2qradecz3dmace",
+          "parent-child"
+        ],
+        [
+          "sofa-898c043f11f3bf153481def217636cb1",
+          "validates"
+        ],
+        [
+          "sofa-39497847d830e1ed221133736761a50d",
+          "validates"
+        ],
+        [
+          "sofa-fd2434d902ae960223c75c8217ebf797",
+          "validates"
+        ],
+        [
+          "sofa-5527ed12a7609b0f66453a00b82e56c8",
+          "validates"
+        ],
+        [
+          "sofa-774874b406af484bce79ea6da18113d4",
+          "validates"
+        ],
+        [
+          "sofa-0fead374d7072ce65cc7ef5c63a2af7e",
+          "validates"
+        ],
+        [
+          "sofa-34a7a0c440be1a34e86d6a6b2b28c52e",
+          "validates"
+        ],
+        [
+          "sofa-f3c3df3af448b7dbcf52a368e4f859d8",
+          "validates"
+        ],
+        [
+          "sofa-9cb217d317d9ac044e7aa379814cb46e",
+          "validates"
+        ],
+        [
+          "sofa-f513c3b47017ecf6e7a5d855e95a4294",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/diwan/__init__.py:294-310",
+        "src/diwan/__init__.py:371-438",
+        "src/diwan/__init__.py:new reserved_with_pending",
+        "src/sofa/controller.py:777-793",
+        "src/sofa/controller.py:1152-1160",
+        "tests/sofa/test_ledger_wedge_sweep.py",
+        "tests/sofa/test_controller_ledger_gate.py:5-23"
+      ],
+      "next_step": "worktree",
+      "released_by": "f9593bd395074540ac1c12bf4436be5c",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-y5xcikmqcluygs7d",
+        "run": "f9593bd395074540ac1c12bf4436be5c",
+        "owner": "vscode",
+        "question": "Approve high risk for Sweep retires worker-less reserved runs in ledger_gate? Rollback: git revert controller/ledger patch restores prior code; reserved rows already retired stay failed, no schema migration. Evidence: retire_local_attempt diwan/__init__.py:371 same actor; store format unchanged.",
+        "deadline": "2026-12-22T16:32:20+00:00",
+        "state": "approved",
+        "queue": "ready-for-implementation",
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved high risk: git revert of controller/ledger patch restores prior code; no schema migration, store format unchanged, evidence retire_local_attempt diwan/__init__.py:371 same actor. Residual scope acknowledged: reserved rows already retired stay failed instead of wedged.",
+        "at": "2026-12-15T16:46:50.570461+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-y5xcikmqcluygs7d",
+          "run": "f9593bd395074540ac1c12bf4436be5c",
+          "owner": "vscode",
+          "question": "Approve high risk for Sweep retires worker-less reserved runs in ledger_gate? Rollback: git revert controller/ledger patch restores prior code; reserved rows already retired stay failed, no schema migration. Evidence: retire_local_attempt diwan/__init__.py:371 same actor; store format unchanged.",
+          "deadline": "2026-12-22T16:32:20+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved high risk: git revert of controller/ledger patch restores prior code; no schema migration, store format unchanged, evidence retire_local_attempt diwan/__init__.py:371 same actor. Residual scope acknowledged: reserved rows already retired stay failed instead of wedged.",
+          "at": "2026-12-15T16:46:50.570461+00:00"
+        }
+      ],
+      "operator_answer": "Approved high risk: git revert of controller/ledger patch restores prior code; no schema migration, store format unchanged, evidence retire_local_attempt diwan/__init__.py:371 same actor. Residual scope acknowledged: reserved rows already retired stay failed instead of wedged."
+    }
+  },
+  "acceptance_criteria": "pre-implementation acceptance test, currently absent: Controller.ledger_gate on a real Ledger with paused='unreconciled provider request', one reserved project-owned run with one pending request, self.workers empty -> paused_reason() is None and run state 'failed' after at most N ledger_gate calls -> pause clears and run retired with no operator call\nsame fixture but run id present in controller.workers -> paused stays 'unreconciled provider request', run stays 'reserved', request stays 'pending' across repeated ledger_gate calls -> live-worker run untouched\nreserved run with pending request whose pin has no claim_actor (or a different claim_actor) and no worker -> sweep leaves it reserved and records ledger.blocked; operator retire still required -> retirement stays ownership-scoped; controller refuses to retire foreign/owned-by-other attempts\nrun with no pending request and no active run -> existing clear_reconciled_pause still clears pause, and no duplicate sweep retirement or extra ledger.recovered event -> existing reconciled path unchanged\nno-pause and budget-exhausted fixtures -> ledger_gate returns True/False as before, ledger.blocked logged once per change, c.error stays None -> IDENTICAL events and return values to tests/sofa/test_controller_ledger_gate.py today\nunit suite: retire_local_attempt still requires project_flat_rate_pin and stored error/error_class; begin_request/settle/complete guards unchanged -> all green\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, full unfiltered suite passed, no new diagnostic\nsweep retires worker-less reserved runs and frees the ledger slot so a later delivery claim no longer reads 'Chufu slot occupied' (delivery.py:266) and the item is offered/retried -> item re-claimable after sweep, no operator action\nreport reproduction module tests.sofa.test_ledger_wedge_repro.DeadDeliveryLedgerWedgeRepro (dead delivery run, reserved+1 pending, 10 advance() ticks) -> clears -> pass, or exit criterion unmet",
+  "master_sha256": "54d2f524bdcf9357eaa3ac636d6f426bff184ee87079d607b1df5200172ea5d2"
+}
