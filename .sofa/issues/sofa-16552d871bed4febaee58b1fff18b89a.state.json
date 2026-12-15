@@ -1,26 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-16552d871bed4febaee58b1fff18b89a",
-  "rev": 43,
-  "status": "open",
+  "rev": 48,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "b219405cda07aff1acd2b638",
-    "expires": 1797229262.1692846
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-16552d871bed4febaee58b1fff18b89a",
     "sofa:retry:implement.protect-tests:1",
     "sofa:deferred:implement.check-build:1",
     "sofa:deferred:implement.verify-quality:1",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request",
     "sofa:deferred:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-14T05:21:56Z",
-  "closed": null,
+  "updated": "2026-12-15T01:23:46Z",
+  "closed": {
+    "at": "2026-12-15T01:23:46Z",
+    "reason": "Abandoned: Correction limit 3: review rejected: major src/sofa/promote.py:281-283 (reanchor, locate-not-found fallback; with anchor_lines/anchor_previous at 195-203/182-193): In reanchor, bra | PR #127 closed as abandoned; branch/worktree discarded."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -132,13 +129,12 @@
         "tests/sofa/test_promote.py:209",
         "tests/sofa/test_promote.py:245"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed",
       "released_by": "4da20b45d0c244f8a38cd676ce7c49be",
       "approval_required": false,
       "impl": {
         "base": "f09bf8b5a57b97e77f9278474c7cd8e09e209e68",
         "branch": "sofa/task-sofa-16552d871bed4febaee58b1fff18b89a",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-16552d871bed4febaee58b1fff18b89a",
         "head": "8a881112c256e633d12396b6e56b66ea02c39929",
         "candidate_ids": [
           "sofa-115d64400a5dd9e97c7e6251ea638b3c",
@@ -533,8 +529,8 @@
           }
         ],
         "implement_head": "8a881112c256e633d12396b6e56b66ea02c39929",
-        "corrections": 3,
-        "last_correction": "guard proof failed: C9 (test_a_reject_carries_the_fix_not_a_signature, src/sofa/promote.py): the declared mutation did not apply: edit preimage is missing or ambiguous: src/sofa/promote.py; copy the declared lines verbatim, leading spaces included:\n1: \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g).\n2: \n3: One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per\n4: perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``\n5: re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks the tasks\n6: that ``blocks``-depend on it \u2014 and removes the task's worktree. A failing review or merge sends the task back\n7: to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.\n8: \"\"\"\n9: \n10: import json\n11: import re\n12: from pathlib import Path\n13: from urllib.error import HTTPError\n14: \n15: from .delivery import review_result\n16: from .decisions import open_decision\n17: from .gateway import local_json\n18: from diwan import PROJECT_ACTOR as ACTOR, Refused\n19: from .planning import cursor_labels, need\n20: from .implement import Worker, line_excerpt, safe_path, touchpoint_path",
+        "corrections": 4,
+        "last_correction": "review rejected: major src/sofa/promote.py:281-283 (reanchor, locate-not-found fallback; with anchor_lines/anchor_previous at 195-203/182-193): In reanchor, branch on the witness before defaulting: when anchor_previous supplied a non-empty block and locate returns None, report anchor_state='missing-range' with head_location set to the plain path (mirroring the existing missing-range branch - no excerpt claiming old coordinates); keep state= | major src/sofa/promote.py:279-280 (reanchor, `if foun",
         "guard_proofs": [
           {
             "criterion": "C1",
@@ -832,8 +828,176 @@
           "opened": true,
           "number": 127,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/127"
+        },
+        "adversarial_review": {
+          "head": "8a881112c256e633d12396b6e56b66ea02c39929",
+          "decision": "rework",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "reject",
+            "review-test-evidence": "reject",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {
+            "72733f47e2a3729dcf09bf21ffea2f025255ccd391f50d7642bfed1aa0d2fdd1": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py:281-283 (reanchor, locate-not-found fallback; with anchor_lines/anchor_previous at 195-203/182-193)",
+              "scenario": "Rework round: the reviewer flagged f.txt:2-4; the implementer rewrote those lines and committed; reanchor runs on the previous findings at the new head.",
+              "expected": "Per the change's own contract, unchanged means 'the cited lines are still there' and missing-range means 'the file is there, the cited range is not'. With a non-empty witness block that no longer matches head verbatim, the cited lines are gone, so anchor_state must be missing-range (file present, cited content absent) and the summary must not present the old coordinates as current; a genuine git failure while obtaining the witness must be unavailable per the stated 'any git/read/validation failure -> unavailable' rule.",
+              "observed": "anchor_lines returns the block from rev^ of the file's last change; locate finds no verbatim match at head; the branch `if found is None: state, first, last = 'unchanged', start, end` runs with no check on block emptiness, so head_location repeats the stale path:start-end, head_excerpt shows the rewritten (wrong) content at those coordinates labeled unchanged, and finding_summary emits 'major f.txt:2-4: fix' with no drift signal - the exact stale-coordinate failure reanchor exists to prevent, produced affirmatively. The same empty-block conflation also maps a Refused from git log/show to unchanged instead of unavailable; only the documented no-earlier-content case (file created by the last change) legitimately warrants unchanged.",
+              "evidence": "Static trace of head src/sofa/promote.py: `block = self.anchor_lines(tree, path, start, end)`, `found = self.locate(lines, block)`, `if found is None: state, first, last = \"unchanged\", start, end`, then copy.update(..., head_excerpt=line_excerpt(content, head_location)). anchor_previous catches Refused -> None and anchor_lines returns [] both for git failure and for absence, collapsing all three causes. New tests cover unchanged-at-same-position (C1), moved (C2), bounds-only missing-range f.txt:99-100 (C3), unsafe paths (C4), summary wording (C5) - none covers rewritten cited lines. Suite 647/647 and six guard proofs pass and do not exercise this path; the verify handover flags it as the probe 'cited block not found at head reports anchor_state=unchanged with old coordinates - silent-drift risk'.",
+              "impact": "degraded: the corrective round is pointed at code that is no longer there, with an affirmative unchanged claim and an excerpt of unrelated content; the reviewer's fix text still travels verbatim, so the turn can recover, but the anchor the feature provides is wrong precisely when the flagged lines were edited.",
+              "likelihood": "regular: rewriting the flagged lines is the normal implement-step outcome, so most content-edited findings in a rework round hit this branch.",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In reanchor, branch on the witness before defaulting: when anchor_previous supplied a non-empty block and locate returns None, report anchor_state='missing-range' with head_location set to the plain path (mirroring the existing missing-range branch - no excerpt claiming old coordinates); keep state='unchanged' with old coordinates only for the empty-witness case (block == []), as documented; and propagate a Refused from anchor_previous's git calls as 'unavailable' rather than collapsing it into the same empty witness, per the stated git-failure rule. Add a unit case in tests/sofa/test_promote.py ReanchorContractTests: finding on f.txt:2, second commit rewrites line 2, expect anchor_state='missing-range' and a summary line that does not present f.txt:2 as current. finding_summary's pinned plain/moved strings (C5/C9) must not change.",
+              "signature": "72733f47e2a3729dcf09bf21ffea2f025255ccd391f50d7642bfed1aa0d2fdd1"
+            },
+            "89b120d724a8dda50058a76993f241d2508255b30a2d3c7d2d387c3aa9187694": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py:279-280 (reanchor, `if found is None:` branch; head 8a881112)",
+              "scenario": "A reviewer cites f.txt:2-3 ('guard the empty case'); the fix rewrites lines 2-3 in place \u2014 the normal way an in-place finding is addressed. The next round calls reanchor: anchor_lines reads the old block from rev^, locate finds it nowhere in head and returns None, so the finding is labelled anchor_state='unchanged' with head_location 'f.txt:2-3' and a head_excerpt showing unrelated code at those numbers; finding_summary then presents the stale location as current with no '(was ...)' marker.",
+              "expected": "Per reanchor's own docstring, 'unchanged' means the cited lines are still there and 'moved' means they now start elsewhere; a non-empty block that exists in the pre-change revision but nowhere at head must get an honest state \u2014 'missing-range' within the pinned anchor_state vocabulary \u2014 and must never present the stored range as current.",
+              "observed": "found is None falls through to state='unchanged', first,last=start,end: head_location equals the stale stored coordinates and line_excerpt(content, head_location) excerpts different head code under the old numbers. The C2 moved guarantee silently degrades to stale coordinates exactly when the fix edits the cited lines rather than only shifting them.",
+              "evidence": "promote.py reanchor: block = anchor_lines(tree, path, start, end); found = self.locate(lines, block); `if found is None: state, first, last = 'unchanged', start, end` with no comment and no test. The reanchor docstring defines unchanged as 'the cited lines are still there'. Guard proofs cover only same-content (C1), pure insertion above (C2), absent file/range (C3), unsafe path (C4): no case rewrites the cited lines. The verify handover flagged this exact branch as the reviewer probe ('cited block not found at head reports anchor_state=unchanged with old coordinates \u2014 silent-drift risk'); confirmed by reading the head code in the diff. Suite green (647/647) does not exercise this transition.",
+              "impact": "wrong-result",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-16552d871bed4febaee58b1fff18b89a",
+              "fix": "In reanchor, when anchor_lines returns a non-empty block and locate finds it nowhere in head, set anchor_state='missing-range' and do not emit head_location/head_excerpt presenting the stored coordinates as current (mirror the existing missing-range branch); keep the documented 'unchanged' only for the empty-block case (no earlier content, or the cited range beyond the pre-change revision). Add guard test_c6 in tests/sofa/test_promote.py: second commit rewrites the cited lines in place; assert anchor_state != 'unchanged' (missing-range) and that finding_summary does not present the stale location as current. Then re-prove C1-C5 and C9 alongside the new case.",
+              "signature": "89b120d724a8dda50058a76993f241d2508255b30a2d3c7d2d387c3aa9187694"
+            },
+            "a37cca8661f371762936748ee82c5fbaf4e755593e0e4a5c5c67cffd83c0f220": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py \u2014 Promoter.anchor_previous (except Refused \u2192 None) and Promoter.reanchor (except Refused around rev-parse HEAD); head 8a881112",
+              "scenario": "reanchor runs where git cannot supply the witness: git rev-parse HEAD is refused, or git show rev^:path in anchor_previous is refused (path never committed beyond a new file, shallow/partial clone lacking the parent revision) while the worktree file itself reads.",
+              "expected": "Per the task description ('Any git/read/validation failure -> unavailable'), such findings carry anchor_state=unavailable and no fabricated anchor, so no consumer mistakes an unverifiable anchor for a verified one.",
+              "observed": "Refused is swallowed in both sites: head='' proceeds without head_sha, and anchor_previous\u2192None yields block=[] \u2192 locate None \u2192 anchor_state=unchanged at the stored coordinates. A genuinely drifted finding can therefore be labeled verified-unchanged. Current impact is bounded: finding_summary renders unchanged and unavailable identically (only moved is special), so no consumer-visible text differs today.",
+              "evidence": "Static read of the head diff; no test in tests/sofa/test_promote.py exercises either Refused path (C1's repo has commit1 as witness, C2 likewise; C3/C4 cover missing-file/missing-range/unsafe paths). Runner evidence: 647/647 green, six guard proofs pass \u2014 none pins the refusal mapping.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "change author (follow-up item, next round)",
+              "fix": "In reanchor, when rev-parse HEAD or anchor_previous is refused, set anchor_state=unavailable (or a dedicated no-witness state) instead of falling through to unchanged, and pin it with a unit test stubbing self.git to raise Refused; keep the documented new-file fallback (no earlier content exists \u2260 git failure) as unchanged. Minor and rare: filed as follow-up, does not block this merge per run rules.",
+              "signature": "a37cca8661f371762936748ee82c5fbaf4e755593e0e4a5c5c67cffd83c0f220"
+            },
+            "3428344a6dbd2bf7d378a2cb64cde45544ab8475111e505253c11f5ccf6fcf61": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py \u2014 Promoter.reanchor found-is-None branch (state, first, last = 'unchanged', start, end); head 8a881112",
+              "scenario": "the rework fix both rewrites the exact cited lines and shifts their position (e.g., inserts lines above and edits the flagged lines); locate() finds the witness block nowhere at head.",
+              "expected": "'unchanged' should mean the cited lines are verifiably still at the stored coordinates; an unverifiable or displaced block should be distinguishable from a verified one.",
+              "observed": "locate miss folds into unchanged at the stored coordinates; head_location equals the stored location and finding_summary emits the plain form with no '(was \u2026)' hint, while head_excerpt shows current (possibly unrelated) content at the old coordinates. Rendered text is no worse than the pre-change summary (base behavior), and fix text plus truthful excerpt remain attached, so this is a limitation of the new state field, not a regression.",
+              "evidence": "Static read of the found-is-None branch; executed suite green 647/647 with C1/C2 pinning only witness-found paths (unchanged-same-position, moved-shift); no case pins block-not-found.",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "change author (follow-up item, next round)",
+              "fix": "Add a distinct state (e.g., 'drifted') for locate-miss or at minimum a unit test pinning the fallback semantics, and reconcile the five-state enum in the task description with the docstring's fallback wording. Minor and rare: filed as follow-up, does not block this merge per run rules.",
+              "signature": "3428344a6dbd2bf7d378a2cb64cde45544ab8475111e505253c11f5ccf6fcf61"
+            }
+          },
+          "open": {
+            "72733f47e2a3729dcf09bf21ffea2f025255ccd391f50d7642bfed1aa0d2fdd1": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py:281-283 (reanchor, locate-not-found fallback; with anchor_lines/anchor_previous at 195-203/182-193)",
+              "scenario": "Rework round: the reviewer flagged f.txt:2-4; the implementer rewrote those lines and committed; reanchor runs on the previous findings at the new head.",
+              "expected": "Per the change's own contract, unchanged means 'the cited lines are still there' and missing-range means 'the file is there, the cited range is not'. With a non-empty witness block that no longer matches head verbatim, the cited lines are gone, so anchor_state must be missing-range (file present, cited content absent) and the summary must not present the old coordinates as current; a genuine git failure while obtaining the witness must be unavailable per the stated 'any git/read/validation failure -> unavailable' rule.",
+              "observed": "anchor_lines returns the block from rev^ of the file's last change; locate finds no verbatim match at head; the branch `if found is None: state, first, last = 'unchanged', start, end` runs with no check on block emptiness, so head_location repeats the stale path:start-end, head_excerpt shows the rewritten (wrong) content at those coordinates labeled unchanged, and finding_summary emits 'major f.txt:2-4: fix' with no drift signal - the exact stale-coordinate failure reanchor exists to prevent, produced affirmatively. The same empty-block conflation also maps a Refused from git log/show to unchanged instead of unavailable; only the documented no-earlier-content case (file created by the last change) legitimately warrants unchanged.",
+              "evidence": "Static trace of head src/sofa/promote.py: `block = self.anchor_lines(tree, path, start, end)`, `found = self.locate(lines, block)`, `if found is None: state, first, last = \"unchanged\", start, end`, then copy.update(..., head_excerpt=line_excerpt(content, head_location)). anchor_previous catches Refused -> None and anchor_lines returns [] both for git failure and for absence, collapsing all three causes. New tests cover unchanged-at-same-position (C1), moved (C2), bounds-only missing-range f.txt:99-100 (C3), unsafe paths (C4), summary wording (C5) - none covers rewritten cited lines. Suite 647/647 and six guard proofs pass and do not exercise this path; the verify handover flags it as the probe 'cited block not found at head reports anchor_state=unchanged with old coordinates - silent-drift risk'.",
+              "impact": "degraded: the corrective round is pointed at code that is no longer there, with an affirmative unchanged claim and an excerpt of unrelated content; the reviewer's fix text still travels verbatim, so the turn can recover, but the anchor the feature provides is wrong precisely when the flagged lines were edited.",
+              "likelihood": "regular: rewriting the flagged lines is the normal implement-step outcome, so most content-edited findings in a rework round hit this branch.",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In reanchor, branch on the witness before defaulting: when anchor_previous supplied a non-empty block and locate returns None, report anchor_state='missing-range' with head_location set to the plain path (mirroring the existing missing-range branch - no excerpt claiming old coordinates); keep state='unchanged' with old coordinates only for the empty-witness case (block == []), as documented; and propagate a Refused from anchor_previous's git calls as 'unavailable' rather than collapsing it into the same empty witness, per the stated git-failure rule. Add a unit case in tests/sofa/test_promote.py ReanchorContractTests: finding on f.txt:2, second commit rewrites line 2, expect anchor_state='missing-range' and a summary line that does not present f.txt:2 as current. finding_summary's pinned plain/moved strings (C5/C9) must not change.",
+              "signature": "72733f47e2a3729dcf09bf21ffea2f025255ccd391f50d7642bfed1aa0d2fdd1"
+            },
+            "89b120d724a8dda50058a76993f241d2508255b30a2d3c7d2d387c3aa9187694": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py:279-280 (reanchor, `if found is None:` branch; head 8a881112)",
+              "scenario": "A reviewer cites f.txt:2-3 ('guard the empty case'); the fix rewrites lines 2-3 in place \u2014 the normal way an in-place finding is addressed. The next round calls reanchor: anchor_lines reads the old block from rev^, locate finds it nowhere in head and returns None, so the finding is labelled anchor_state='unchanged' with head_location 'f.txt:2-3' and a head_excerpt showing unrelated code at those numbers; finding_summary then presents the stale location as current with no '(was ...)' marker.",
+              "expected": "Per reanchor's own docstring, 'unchanged' means the cited lines are still there and 'moved' means they now start elsewhere; a non-empty block that exists in the pre-change revision but nowhere at head must get an honest state \u2014 'missing-range' within the pinned anchor_state vocabulary \u2014 and must never present the stored range as current.",
+              "observed": "found is None falls through to state='unchanged', first,last=start,end: head_location equals the stale stored coordinates and line_excerpt(content, head_location) excerpts different head code under the old numbers. The C2 moved guarantee silently degrades to stale coordinates exactly when the fix edits the cited lines rather than only shifting them.",
+              "evidence": "promote.py reanchor: block = anchor_lines(tree, path, start, end); found = self.locate(lines, block); `if found is None: state, first, last = 'unchanged', start, end` with no comment and no test. The reanchor docstring defines unchanged as 'the cited lines are still there'. Guard proofs cover only same-content (C1), pure insertion above (C2), absent file/range (C3), unsafe path (C4): no case rewrites the cited lines. The verify handover flagged this exact branch as the reviewer probe ('cited block not found at head reports anchor_state=unchanged with old coordinates \u2014 silent-drift risk'); confirmed by reading the head code in the diff. Suite green (647/647) does not exercise this transition.",
+              "impact": "wrong-result",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-16552d871bed4febaee58b1fff18b89a",
+              "fix": "In reanchor, when anchor_lines returns a non-empty block and locate finds it nowhere in head, set anchor_state='missing-range' and do not emit head_location/head_excerpt presenting the stored coordinates as current (mirror the existing missing-range branch); keep the documented 'unchanged' only for the empty-block case (no earlier content, or the cited range beyond the pre-change revision). Add guard test_c6 in tests/sofa/test_promote.py: second commit rewrites the cited lines in place; assert anchor_state != 'unchanged' (missing-range) and that finding_summary does not present the stale location as current. Then re-prove C1-C5 and C9 alongside the new case.",
+              "signature": "89b120d724a8dda50058a76993f241d2508255b30a2d3c7d2d387c3aa9187694"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "survived": {}
+        },
+        "review_findings_to_address": {
+          "72733f47e2a3729dcf09bf21ffea2f025255ccd391f50d7642bfed1aa0d2fdd1": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py:281-283 (reanchor, locate-not-found fallback; with anchor_lines/anchor_previous at 195-203/182-193)",
+            "scenario": "Rework round: the reviewer flagged f.txt:2-4; the implementer rewrote those lines and committed; reanchor runs on the previous findings at the new head.",
+            "expected": "Per the change's own contract, unchanged means 'the cited lines are still there' and missing-range means 'the file is there, the cited range is not'. With a non-empty witness block that no longer matches head verbatim, the cited lines are gone, so anchor_state must be missing-range (file present, cited content absent) and the summary must not present the old coordinates as current; a genuine git failure while obtaining the witness must be unavailable per the stated 'any git/read/validation failure -> unavailable' rule.",
+            "observed": "anchor_lines returns the block from rev^ of the file's last change; locate finds no verbatim match at head; the branch `if found is None: state, first, last = 'unchanged', start, end` runs with no check on block emptiness, so head_location repeats the stale path:start-end, head_excerpt shows the rewritten (wrong) content at those coordinates labeled unchanged, and finding_summary emits 'major f.txt:2-4: fix' with no drift signal - the exact stale-coordinate failure reanchor exists to prevent, produced affirmatively. The same empty-block conflation also maps a Refused from git log/show to unchanged instead of unavailable; only the documented no-earlier-content case (file created by the last change) legitimately warrants unchanged.",
+            "evidence": "Static trace of head src/sofa/promote.py: `block = self.anchor_lines(tree, path, start, end)`, `found = self.locate(lines, block)`, `if found is None: state, first, last = \"unchanged\", start, end`, then copy.update(..., head_excerpt=line_excerpt(content, head_location)). anchor_previous catches Refused -> None and anchor_lines returns [] both for git failure and for absence, collapsing all three causes. New tests cover unchanged-at-same-position (C1), moved (C2), bounds-only missing-range f.txt:99-100 (C3), unsafe paths (C4), summary wording (C5) - none covers rewritten cited lines. Suite 647/647 and six guard proofs pass and do not exercise this path; the verify handover flags it as the probe 'cited block not found at head reports anchor_state=unchanged with old coordinates - silent-drift risk'.",
+            "impact": "degraded: the corrective round is pointed at code that is no longer there, with an affirmative unchanged claim and an excerpt of unrelated content; the reviewer's fix text still travels verbatim, so the turn can recover, but the anchor the feature provides is wrong precisely when the flagged lines were edited.",
+            "likelihood": "regular: rewriting the flagged lines is the normal implement-step outcome, so most content-edited findings in a rework round hit this branch.",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "major",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "In reanchor, branch on the witness before defaulting: when anchor_previous supplied a non-empty block and locate returns None, report anchor_state='missing-range' with head_location set to the plain path (mirroring the existing missing-range branch - no excerpt claiming old coordinates); keep state='unchanged' with old coordinates only for the empty-witness case (block == []), as documented; and propagate a Refused from anchor_previous's git calls as 'unavailable' rather than collapsing it into the same empty witness, per the stated git-failure rule. Add a unit case in tests/sofa/test_promote.py ReanchorContractTests: finding on f.txt:2, second commit rewrites line 2, expect anchor_state='missing-range' and a summary line that does not present f.txt:2 as current. finding_summary's pinned plain/moved strings (C5/C9) must not change.",
+            "signature": "72733f47e2a3729dcf09bf21ffea2f025255ccd391f50d7642bfed1aa0d2fdd1"
+          },
+          "89b120d724a8dda50058a76993f241d2508255b30a2d3c7d2d387c3aa9187694": {
+            "attribution": "introduced",
+            "location": "src/sofa/promote.py:279-280 (reanchor, `if found is None:` branch; head 8a881112)",
+            "scenario": "A reviewer cites f.txt:2-3 ('guard the empty case'); the fix rewrites lines 2-3 in place \u2014 the normal way an in-place finding is addressed. The next round calls reanchor: anchor_lines reads the old block from rev^, locate finds it nowhere in head and returns None, so the finding is labelled anchor_state='unchanged' with head_location 'f.txt:2-3' and a head_excerpt showing unrelated code at those numbers; finding_summary then presents the stale location as current with no '(was ...)' marker.",
+            "expected": "Per reanchor's own docstring, 'unchanged' means the cited lines are still there and 'moved' means they now start elsewhere; a non-empty block that exists in the pre-change revision but nowhere at head must get an honest state \u2014 'missing-range' within the pinned anchor_state vocabulary \u2014 and must never present the stored range as current.",
+            "observed": "found is None falls through to state='unchanged', first,last=start,end: head_location equals the stale stored coordinates and line_excerpt(content, head_location) excerpts different head code under the old numbers. The C2 moved guarantee silently degrades to stale coordinates exactly when the fix edits the cited lines rather than only shifting them.",
+            "evidence": "promote.py reanchor: block = anchor_lines(tree, path, start, end); found = self.locate(lines, block); `if found is None: state, first, last = 'unchanged', start, end` with no comment and no test. The reanchor docstring defines unchanged as 'the cited lines are still there'. Guard proofs cover only same-content (C1), pure insertion above (C2), absent file/range (C3), unsafe path (C4): no case rewrites the cited lines. The verify handover flagged this exact branch as the reviewer probe ('cited block not found at head reports anchor_state=unchanged with old coordinates \u2014 silent-drift risk'); confirmed by reading the head code in the diff. Suite green (647/647) does not exercise this transition.",
+            "impact": "wrong-result",
+            "likelihood": "regular",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "major",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of task sofa-16552d871bed4febaee58b1fff18b89a",
+            "fix": "In reanchor, when anchor_lines returns a non-empty block and locate finds it nowhere in head, set anchor_state='missing-range' and do not emit head_location/head_excerpt presenting the stored coordinates as current (mirror the existing missing-range branch); keep the documented 'unchanged' only for the empty-block case (no earlier content, or the cited range beyond the pre-change revision). Add guard test_c6 in tests/sofa/test_promote.py: second commit rewrites the cited lines in place; assert anchor_state != 'unchanged' (missing-range) and that finding_summary does not present the stale location as current. Then re-prove C1-C5 and C9 alongside the new case.",
+            "signature": "89b120d724a8dda50058a76993f241d2508255b30a2d3c7d2d387c3aa9187694"
+          }
         }
-      }
+      },
+      "park_reason": "Correction limit 3: review rejected: major src/sofa/promote.py:281-283 (reanchor, locate-not-found fallback; with anchor_lines/anchor_previous at 195-203/182-193): In reanchor, branch on the witness before defaulting: when anchor_previous supplied a non-empty block and locate returns None, report anchor_state='missing-range' with head_location set to the plain path (mirroring the existing missing-range branch - no excerpt claiming old coordinates); keep state= | major src/sofa/promote.py:279-280 (reanchor, `if found is None:` branch; head 8a881112): In reanchor, when anchor_lines returns a non-empty block and locate finds it nowhere in head, set anchor_state='missing-range' and do not emit head_location/head_excerpt presenting the stored coordinates as current (mirror the existing missing-range branch); keep the documented 'unchanged' only for "
     }
   },
   "acceptance_criteria": "unit test: reanchor on temp worktree file; assert keys -> finding copy gains head_location=path:N-M, numbered head_excerpt, head_sha, anchor_state=unchanged\nunit test: cite path:1, insert lines above before dispatch -> anchor_state=moved, head_location points at moved line, stored location retained\nunit test: location names absent path and absent range -> anchor_state=missing-file / missing-range, no excerpt, finding fix text kept\nunit test: location '/etc/passwd', '../x.py', '.git/config' -> no filesystem read, anchor_state=unavailable, finding still passed\nunit test: finding_summary on anchored and unanchored finding -> moved: 'major path:N (was path:M): fix'; unchanged: original 'major path:M: fix' substring intact\nexisting test_a_reject_carries_the_fix_not_a_signature and test_finding_enums_are_normalized -> both green; FINDING_KEYS unchanged; old location still present in summary",

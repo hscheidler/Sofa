@@ -45,6 +45,10 @@ def package_files(source=SOURCE):
 def install(source, prefix, gateway=False):
     """Write the CLI and its data under prefix.
 
+    The only program under prefix/bin is the sofa launcher: host binaries are
+    never symlinked, because the task store is ottoman and the installer has no
+    external tool to find.
+
     gateway also creates the shared machine-level LiteLLM gateway venv; it
     needs network access, so it is opt-in and the default install stays offline.
     """
@@ -115,7 +119,7 @@ def install(source, prefix, gateway=False):
         install_gateway(prefix)
 
 
-def _note(message):
+def _log(message):
     """Write one diagnostic line to stderr; a skip never aborts the install."""
     print(f"install: {message}", file=sys.stderr)
 
@@ -128,27 +132,27 @@ def install_gateway(prefix):
     target = prefix / "lib/sofa/venvs/gateway"
     python, binary = target / "bin/python", target / "bin/litellm"
     if not python.is_file():
-        _note(f"creating the LiteLLM gateway venv: {target}")
+        _log(f"creating the LiteLLM gateway venv: {target}")
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             venv.EnvBuilder(with_pip=True).create(target)
         except OSError as exc:
-            _note(f"gateway venv could not be created ({exc})")
+            _log(f"gateway venv could not be created ({exc})")
             return None
     # Bare `litellm` lacks the proxy extras (websockets, prisma, ...) the server needs. Importing
     # the server module is the definitive check, so an existing partial venv is repaired.
     if subprocess.run([str(python), "-c", "import litellm.proxy.proxy_server"],
                       capture_output=True).returncode == 0:
-        _note(f"gateway present: {binary}")
+        _log(f"gateway present: {binary}")
         return target
-    _note(f"installing the LiteLLM gateway (needs network): {target}")
+    _log(f"installing the LiteLLM gateway (needs network): {target}")
     try:
         subprocess.run([str(python), "-m", "pip", "install", "--quiet", GATEWAY_REQUIREMENT],
                        check=True, timeout=1800)
     except (OSError, subprocess.SubprocessError) as exc:
-        _note(f"gateway install failed ({exc}); install '{GATEWAY_REQUIREMENT}' in {target} manually")
+        _log(f"gateway install failed ({exc}); install '{GATEWAY_REQUIREMENT}' in {target} manually")
         return None
-    _note(f"installed the LiteLLM gateway: {binary}")
+    _log(f"installed the LiteLLM gateway: {binary}")
     return target
 
 

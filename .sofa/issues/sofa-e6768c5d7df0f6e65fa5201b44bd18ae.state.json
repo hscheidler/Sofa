@@ -1,19 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
-  "rev": 55,
+  "rev": 70,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "814e6148000591cd1b730768",
+    "expires": 1797303760.6212983
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
     "sofa:retry:validate-and-merge.adversarial-review:1",
-    "sofa:deferred:validate-and-merge.adversarial-review:2",
     "sofa:deferred:implement.verify-quality:2",
-    "sofa:waiting"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:3"
   ],
-  "updated": "2026-12-13T22:53:01Z",
+  "updated": "2026-12-15T02:17:44Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -86,7 +91,7 @@
         "src/sofa/runner.py:169",
         "tests/sofa/test_controller_retry.py:72-77"
       ],
-      "next_step": "human-gate",
+      "next_step": "adversarial-review",
       "released_by": "6e94023571f04beaab2c56b96110cc36",
       "approval_required": true,
       "decision": {
@@ -95,9 +100,12 @@
         "owner": "vscode",
         "question": "Review needs a human decision for sofa-e6768c5d7df0f6e65fa5201b44bd18ae: the open findings grew from 8 to 17; decide whether to keep reworking or merge as-is.",
         "deadline": "2026-12-20T11:59:38+00:00",
-        "state": "waiting",
+        "state": "denied",
         "queue": "pull-request",
-        "resume": "merge"
+        "resume": "merge",
+        "actor": "vscode",
+        "answer": "Keep reworking (do not merge as-is). The controller change ships a real major defect: retry_due() computes due = now+delay and then sleeps in a while loop until due, blocking the controller loop for the full retry delay (60s/300s/minutes) on every retry-policy step failure; it must return the rounded-up due timestamp immediately and let the persisted metadata.sofa.retry_due schedule the retry. Also fix failed_issue's metadata robustness: guard `stored.get('sofa')` being a non-dict before dict() and re-read/version-guard the row before writing metadata so a concurrent edit is not clobbered. Add a non-blocking retry_due test. Rework and resubmit for review.",
+        "at": "2026-12-15T01:18:38.896680+00:00"
       },
       "decisions": [
         {
@@ -112,6 +120,19 @@
           "actor": "vscode",
           "answer": "Approved: risk accepted and the rollback plan is acceptable. Proceed as planned; the chain dispatches in dependency order.",
           "at": "2026-12-13T00:30:12.888667+00:00"
+        },
+        {
+          "id": "sofa-r32jwjprpzis3zgc",
+          "run": "b7b0656277ae429888c8aa149648c765",
+          "owner": "vscode",
+          "question": "Review needs a human decision for sofa-e6768c5d7df0f6e65fa5201b44bd18ae: the open findings grew from 8 to 17; decide whether to keep reworking or merge as-is.",
+          "deadline": "2026-12-20T11:59:38+00:00",
+          "state": "denied",
+          "queue": "pull-request",
+          "resume": "merge",
+          "actor": "vscode",
+          "answer": "Keep reworking (do not merge as-is). The controller change ships a real major defect: retry_due() computes due = now+delay and then sleeps in a while loop until due, blocking the controller loop for the full retry delay (60s/300s/minutes) on every retry-policy step failure; it must return the rounded-up due timestamp immediately and let the persisted metadata.sofa.retry_due schedule the retry. Also fix failed_issue's metadata robustness: guard `stored.get('sofa')` being a non-dict before dict() and re-read/version-guard the row before writing metadata so a concurrent edit is not clobbered. Add a non-blocking retry_due test. Rework and resubmit for review.",
+          "at": "2026-12-15T01:18:38.896680+00:00"
         }
       ],
       "operator_answer": "Approved: risk accepted and the rollback plan is acceptable. Proceed as planned; the chain dispatches in dependency order.",
@@ -119,7 +140,7 @@
         "base": "a628975c8933b71b55ac82180b240fa5eb79e066",
         "branch": "sofa/task-sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
-        "head": "4c4350c93210c5aa4e2711078ebbab007c8bb8fd",
+        "head": "8b36714e124d9e2d000896454c03997527338c47",
         "candidate_ids": [
           "sofa-27e640d214af4ce56597bee237e418a0",
           "sofa-29af3c5728bb365e4ac55d7f75fdb024",
@@ -173,8 +194,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 576,
-                "passed": 576
+                "total": 578,
+                "passed": 578
               },
               "failures": [],
               "passed": true
@@ -368,7 +389,7 @@
             "evidence": "Case added by this step's edit; green at baseline (forced already parks) and must stay green. Trace: mutation reroutes park to the failed-work queue; assertIn(HOLD) fails. old matches exactly once at src/sofa/controller.py:259 (other HOLD uses are add=[HOLD] keyword form, src/sofa/controller.py:301,349). Assumption: post-change forced branch keeps the add.append(HOLD) shape; implement must preserve park per plan description. Static trace proof."
           }
         ],
-        "implement_head": "4c4350c93210c5aa4e2711078ebbab007c8bb8fd",
+        "implement_head": "8b36714e124d9e2d000896454c03997527338c47",
         "guard_proofs": [
           {
             "criterion": "c5-cap-to-failed-work",
@@ -394,25 +415,20 @@
         ],
         "verification": {
           "integrity": "sensors-intact",
-          "integrity_note": "Implement edit repointed one pre-task pin: test_repeated_failure_holds_at_attempt_three -> test_repeated_failure_queues_failed_work_at_attempt_three (tests/sofa/test_controller_retry.py:70-78), assertIn(HOLD) -> assertIn(sofa:q-failed-work) + assertNotIn(HOLD). Not an acceptance-set edit: acceptance set = protection-added RetryPolicyOutcomeTest (2 cases) + c13 guard case; all untouched and green. Replacement chartered by criterion c5 ('replaces pin tests/sofa/test_controller_retry.py:72-77') and touchpoint tests/sofa/test_controller_retry.py:72-77. New assertions strictly stronger (adds assertNotIn HOLD, disposition attempt==3). Reject sensors-touched: would deadlock the chartered replacement; runner recomputes from implement diff and overrides.",
-          "scope": {
-            "verdict": "in-touchpoints",
-            "files": [
-              "src/sofa/controller.py",
-              "tests/sofa/test_controller_retry.py"
-            ],
-            "outside": []
-          },
+          "integrity_note": "No protection-added acceptance case edited or deleted. Protected set at head, unmodified and green: RetryPolicyOutcomeTest.test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold, test_forced_failure_still_parks_for_inspection, RetryLabelTest.test_malformed_label_requeues_instead_of_raising + test_integer_label_still_increments. Only pre-existing test changed: test_repeated_failure_holds_at_attempt_three renamed to test_repeated_failure_queues_failed_work_at_attempt_three with HOLD->q-failed-work assertion; replacement is mandated by criterion c5 check text ('replaces pin tests/sofa/test_controller_retry.py:72-77'); old pin encoded behavior this change removes. No skip, no relaxed assertion, no widened tolerance, no fixture change in diff. Runner computes final verdict from implement diff.",
+          "scope": "Changed files: src/sofa/controller.py, tests/sofa/test_controller_retry.py. Both are plan touchpoints. Touchpoint src/sofa/runner.py:169 not reached: zero diff lines there. Controller change extends beyond cited line ranges (workflow validation ~:60-70, finish forwarding ~:740, recovery forwarding ~:485) but stays inside touchpoint files. Scope verdict belongs to review; reported here as fact only.",
           "criteria": [
             {
               "id": "c5-cap-to-failed-work",
+              "task": "sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
               "verdict": "pass",
-              "evidence": "Bound check RetryPolicyOutcomeTest.test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold green in executed suite 576/576 (unit-tests exit 0). Guard mutation prefix ':' -> '.' (src/sofa/controller.py:254) failed that case (guard_proofs proof=pass): sensor live. Diff confirms intent: MAX_ATTEMPTS deleted (src/sofa/controller.py:35); decide() returns 'failed-work' when attempt >= retry.max; failed_issue adds sofa:q-failed-work, never HOLD on that path; default maximum 3 keeps unconfigured path (attempt 3/3). Forced path still parks: guard test_forced_failure_still_parks_for_inspection green, mutation proof pass (design promise forced-path-keeps-park kept). Old pin tests/sofa/test_controller_retry.py:72-77 replaced per criterion text; replacement asserts q-failed-work AND not-HOLD, stronger not weaker. Red at baseline recorded as static trace in guard evidence (retry kwarg seam absent, TypeError), green after implement; no executed pre-change run supplied."
+              "evidence": "Bound case executed and green: unit-tests 578/578 exit 0 (PYTHONPATH=src unittest discover, unfiltered) includes RetryPolicyOutcomeTest.test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold. Mutation proof executed by runner: prefix 'sofa:retry:{name}:'->'.' made case fail (prior label unmatched, count resets 1<max, requeues); detail 'guard case failed under the mutation', proof pass. Diff: MAX_ATTEMPTS deleted (old src/sofa/controller.py:35); decide() returns RetryDecision('failed-work') at attempt>=max; failed_issue add.append(\"sofa:q-failed-work\"), no HOLD on that path; HOLD survives only forced branch. Red-before recorded in guard file: retry kwarg seam absent (TypeError), code HOLDed at old src/sofa/controller.py:259. Fails for this defect only: asserts exactly the label swap. Replacement pin test_repeated_failure_queues_failed_work_at_attempt_three green too (unconfigured path, attempt 3, q-failed-work, no HOLD)."
             },
             {
               "id": "c13-guard-retry-label",
+              "task": "sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
               "verdict": "pass",
-              "evidence": "Bound checks RetryLabelTest.test_malformed_label_requeues_instead_of_raising and sibling test_integer_label_still_increments green in executed suite 576/576 (unit-tests exit 0). Guard mutation removing isdigit gate (src/sofa/controller.py:250-251, int('junk') would raise) failed the malformed case (guard_proofs proof=pass): sensor live. Diff leaves _retry_attempt untouched; integer path unchanged: label :1 -> add sofa:retry:step-a:2, note 'attempt 2/3' from decide() default maximum 3. Inventory entry unittest.loader._FailedTest.tests.sofa.test_controller_retry is a collection artifact; executed suite with PYTHONPATH=src ran the module green, so artifact confined to inventory, not the executed check."
+              "evidence": "Guard proof executed by runner: mutation 'if suffix.isdigit(): return int(suffix)'->'return int(suffix)' failed RetryLabelTest.test_malformed_label_requeues_instead_of_raising; proof pass, case is live sensor. Full suite green 578/578 includes malformed case and test_integer_label_still_increments. Diff contains no hunk on _retry_attempt body; final source keeps isdigit default-1 at src/sofa/controller.py ~244. Note shape preserved: decision.maximum defaults to 3 without policy, so 'attempt 2/3' still emitted (integer case green). Constraint from protection record satisfied."
             }
           ],
           "guards": [
@@ -437,44 +453,33 @@
           ],
           "reproduction": {
             "guard": "tests.sofa.test_controller_retry.RetryPolicyOutcomeTest.test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold",
-            "before": "red at baseline (recorded, static trace): release_with_retry retry kwarg absent -> TypeError; code parked at flat cap 3",
-            "after": "green: executed suite 566/566, exit 0",
+            "before": "Red by design, per guard record: at baseline the retry kwarg seam was absent (TypeError calling failed_issue with retry) and code still HOLDed at src/sofa/controller.py:259. Recorded pre-implementation state, not re-executed by me (no shell; baseline null).",
+            "after": "Green: case inside executed 578/578 pass. Fails for this defect and nothing else: asserts exhaustion label q-failed-work and absence of HOLD.",
             "specificity": "fails for this defect and counting mutation only; both traces recorded in guard evidence"
           },
           "diagnostics": {
             "config_compared": "same commands both sides: ruff check ., mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src unittest discover -p 'test_*.py' unfiltered; diff touches no lint/mypy config, no suppression change",
-            "after": "lint exit 0, 0 diagnostics; types exit 0, 0 diagnostics; unit 566/566, exit 0",
-            "before": "protection-time record: suite green 564, no diagnostics named",
-            "verdict": "no new diagnostic, suite unfiltered pass"
+            "after": "ruff: exit 0, 0 diagnostics. mypy src/sofa src/ottoman src/diwan: exit 0, 0 diagnostics. unittest discover: 578/578 passed, exit 0, no failures.",
+            "before": "Baseline null: no pre-change diagnostic record supplied; before/after diagnostic diff not possible. No flag or suppression change in diff (no config file touched), so no hidden diagnostic suppression.",
+            "verdict": "no new diagnostic, suite unfiltered pass",
+            "configuration_compared": "Commands as configured: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'."
           },
           "design_promises": [
             {
-              "promise": "failed_issue calls decide",
-              "kept_by": "src/sofa/controller.py:289"
-            },
-            {
-              "promise": "flat MAX_ATTEMPTS cap removed",
-              "kept_by": "base controller.py:35 deleted; max from profile or default 3 (controller.py:261)"
-            },
-            {
-              "promise": "attempts counted from sofa:retry label",
-              "kept_by": "controller.py:286-288 + unchanged _retry_attempt"
-            },
-            {
-              "promise": "metadata.sofa.retry_due persisted from profile delays",
-              "kept_by": "controller.py:291-299; gap: delay->timestamp branch (:294-296) has no executed test asserting the value"
-            },
-            {
-              "promise": "exhaustion -> sofa:q-failed-work not HOLD",
-              "kept_by": "c5 guard green, controller.py:303-304"
-            },
-            {
               "promise": "forced path keeps park",
-              "kept_by": "guard 3 green, controller.py:263-264"
+              "kept_by": "decide() returns RetryDecision('hold') when forced; failed_issue hold branch add.append(HOLD). Sensor test_forced_failure_still_parks_for_inspection green; runner mutation proof pass (rerouting park to q-failed-work failed the case)."
             },
             {
-              "promise": "expose retry config to controller steps",
-              "kept_by": "finish/recover forward steps' retry (controller.py:454, :710-711); workflow() validates retry policy (controller.py:61-69); deviation: touchpoint src/sofa/runner.py:169 not reached, exposure done controller-side instead"
+              "promise": "unconfigured steps keep counter and note contract",
+              "kept_by": "_retry_attempt untouched; maximum defaults 3 without policy; note 'attempt N/3'; malformed label still defaults to 1. Integer and malformed cases green."
+            },
+            {
+              "promise": "no caller-visible API removal",
+              "kept_by": "failed_issue retry is keyword-only, default None; decide/retry_due/RetryDecision are additions; workflow() accepts optional retry key only (existing specs without retry validate unchanged). Widening is the task's stated goal ('Expose retry config to controller steps'). Only stdlib import added (datetime.timedelta); no layer or package boundary crossed."
+            },
+            {
+              "promise": "metadata.sofa format stable",
+              "kept_by": "retry_due written under metadata.sofa only when changed (test_unchanged_metadata_is_not_rewritten green); stale retry_due cleared on exhaustion/forced/policy-removal; non-mapping metadata.sofa left untouched; concurrent-editor metadata re-read before whole-field replace. No format version change."
             }
           ],
           "unverified": [
@@ -500,60 +505,62 @@
             }
           ],
           "coverage": {
-            "read": "full diff; head src/sofa/controller.py; head tests/sofa/test_controller_retry.py; runner.py touchpoint area; checks block; 3 guard proofs; guards; criteria; test inventory",
-            "runner_executed": "lint exit 0 empty; types exit 0 empty; unit discover 566/566 exit 0; 3 mutation proofs, each failed its guard case (proof pass)",
-            "not_reached": "no shell: mutations not re-run by me, relied on runner-executed proofs; sources of other test modules; runtime behavior of workflow() validation and retry delay branch"
+            "read": "Full diff (both files); supplied final sources src/sofa/controller.py, src/sofa/runner.py, tests/sofa/test_controller_retry.py; guards, guard proofs, criteria, checks, test inventory, operator answers.",
+            "runner_executed": "ruff exit 0 (0 diagnostics); mypy exit 0 (0 diagnostics); full unfiltered unit suite 578/578 exit 0; three mutation proofs, each 'guard case failed under the mutation', proof pass (c5 exhaustion case, c13 malformed-label case, forced-park promise case).",
+            "not_reached": "No shell: mutation proofs taken from runner's executed guard_proofs, not re-applied by me; no pre-change baseline supplied, so no before/after diagnostic comparison; touchpoint src/sofa/runner.py:169 unexercised; inventory holds unittest.loader._FailedTest artifacts (tests.ottoman.test_store, tests.sofa.test_controller_retry and others) from a collection pass, predate change, not suite failures (executed suite green with real cases).",
+            "count_check": "Protection-time suite was 564 green (guard record). Diff adds 14 cases (9 RetryPolicyOutcomeTest + 2 WorkflowRetryPolicyTest + 1 FinishRetryForwardingTest + 1 RetryDuePromptTest + 1 PlanningRetryForwardingTest), renames 1 in place, removes 0: 564+14=578 matches executed count. No case lost."
           },
           "retrospective": {
-            "fit": "Right-sized. Two criteria, three guard proofs, three checks. One pass, no rework.",
-            "missing": "No pre-change baseline block (baseline null): diagnostic comparison limited to supplied post-change checks. No per-case suite results, only aggregate 576/576. Baseline red for c5 guard is static trace, not an executed run.",
-            "wanted": "Per-case unittest results from the suite run. Baseline block with pre-change diagnostics. Inventory without loader-failure artifacts.",
-            "cost": "Effort went to diff reading and cross-checking guard proofs against decide()/failed_issue branches. No re-runs attempted, no shell.",
-            "friction": "Test inventory riddled with unittest.loader._FailedTest entries; reconciled against green executed suite. Guard evidence says 'static trace proof' while proof field says executed guard failure; reconciled via guard_proofs.",
-            "cheaper": "yes",
-            "notes": "retry_due() sleeps until due: full profile delay (60-300s), not the docstring's 'under one second' remainder (src/sofa/controller.py, retry_due). Controller finish() then blocks per retryable failure; advance() loop stalls that long. Tests green, assert stamp bounds only; no supplied criterion covers it. Flagged for review, not fixed here per step rules."
+            "fit": "Right-sized. One task, two executable criteria, diff readable in one pass.",
+            "missing": "Pre-change baseline record is null: no diagnostic baseline to diff against. No shell, so mutation proofs rest on runner output alone.",
+            "wanted": "Baseline check output attached to inputs. Per-case unittest verbose listing so 578 maps to names without arithmetic.",
+            "cost": "Effort went to counting added cases against suite total (564->578) and locating the failed-work branch inside hunk context. No re-reading loops.",
+            "friction": "Criterion artifact text 'update absent; existing test pins old HOLD' states the red-before fact only indirectly; the guard record carries it. Same fact in two places.",
+            "cheaper": "unsure",
+            "notes": "Inventory _FailedTest artifacts could mislead a later verifier into calling the suite broken; executed suite green proves otherwise."
           },
           "handover": {
-            "done": "verify-done complete for sofa-e6768c5d7df0f6e65fa5201b44bd18ae (controller retry policy). c5-cap-to-failed-work: pass. c13-guard-retry-label: pass. integrity sensors-intact. lint exit 0, mypy exit 0, zero diagnostics. Full unfiltered suite 576/576, exit 0. All three mutation proofs failed their own guard cases.",
-            "remains": "Review step. Weigh retry_due() full-delay sleep (see notes field). Decide whether planned touchpoint src/sofa/runner.py:169 still needs a change: diff exposes retry via workflow() validation plus Controller.finish and recover_planning_attempt forwarding instead.",
-            "next": "Open src/sofa/controller.py (decide, failed_issue, retry_due) and tests/sofa/test_controller_retry.py; run review with these verdicts attached.",
-            "decided": "c5 pass on guard mutation proof plus green suite plus diff: MAX_ATTEMPTS gone, sofa:q-failed-work at exhaustion, forced keeps HOLD. c13 pass on malformed-case mutation proof plus untouched _retry_attempt. Rejected sensors-touched: old HOLD pin rename is criterion-mandated replacement, old pin not in protection guard set. Rejected out-of-scope: scope is review's judgment. Unreached planned touchpoint src/sofa/runner.py:169 reported, not graded here.",
-            "invariants": "Do not edit guards in RetryPolicyOutcomeTest, RetryLabelTest, WorkflowRetryPolicyTest, FinishRetryForwardingTest. Keep _retry_attempt isdigit default-1 path. Keep note shape 'attempt 2/3' on unconfigured path (test_integer_label_still_increments). Keep forced -> HOLD park. Keep checks: ruff, mypy src/sofa src/ottoman src/diwan, full unfiltered suite.",
-            "verified": "No shell. Read supplied diff, both sources, guard proofs, executed checks. lint and types exit 0, zero diagnostics each. Suite 576/576 pass, exit 0. Three mutation proofs each failed their own guard case (proof=pass), so each guard is a live sensor.",
-            "assumed": "Suite runtime tolerated retry_due sleeps (~405s across three cases); no durations supplied. _FailedTest inventory entries are collection artifacts, not executed failures. workflow() retry exposure satisfies the runner.py:169 intent; review to confirm. No pre-change diagnostics supplied; assumed no hidden regression because post-change checks fully green and unfiltered."
-          }
+            "done": "Verified change 8b36714e (task sofa-e6768c5d7df0f6e65fa5201b44bd18ae): c5-cap-to-failed-work pass, c13-guard-retry-label pass, integrity sensors-intact, forced-park promise kept. Full checks green: ruff 0 diagnostics, mypy 0 diagnostics, unittest 578/578.",
+            "remains": "Review step: judge scope, including touchpoint src/sofa/runner.py:169 reached by zero diff lines. Runner: process verdicts, own retry/rework decisions.",
+            "next": "Run review on diff base a628975c..head 8b36714e, files src/sofa/controller.py and tests/sofa/test_controller_retry.py, with runner.py:169 unreached noted.",
+            "decided": "c5 scored pass on executed evidence (suite + runner mutation proof), not static trace. Old HOLD pin replacement accepted: c5 check text mandates it; pin encoded removed behavior, not a protection-added acceptance case.",
+            "invariants": "Protected cases must stay unedited: RetryPolicyOutcomeTest.*, RetryLabelTest.test_malformed_label_requeues_instead_of_raising, test_integer_label_still_increments. Forced path must keep HOLD. _retry_attempt isdigit default-1 must stay. Note shape 'attempt N/3' on unconfigured path.",
+            "verified": "Runner-executed: lint/types/suite exits and counts; three mutation proofs each failing its case. Count arithmetic 564+14=578 cross-checked against diff.",
+            "assumed": "Inventory _FailedTest entries are collection-pass artifacts, not executed-suite failures. Baseline diagnostics resembled post-change zero-diagnostic state; baseline null, so unconfirmed."
+          },
+          "unverifiable": []
         },
         "prediction": {
-          "probability": 0.65,
+          "probability": 0.85,
           "checklist": {
-            "review-behavior": "decide() src/sofa/controller.py:264-271: exhaustion\u2192sofa:q-failed-work, forced\u2192HOLD kept, default max=3 preserves old MAX_ATTEMPTS cap. Delay picks first then last (controller.py:270). Stale retry_due cleared on exhaustion, forced, no-policy (controller.py:310-318). Finding F1: retry_due controller.py:286-287 sleeps FULL delay on caller thread \u2014 finish + recovery path stall 60-300s per retry; docstring claims 'under one second' \u2014 mismatch. Real-store integration untested (stubs). sofa:q-failed-work consumer not in diff \u2014 unverified.",
-            "review-test-evidence": "c5 covered: test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold + rewritten attempt-three test, tests/sofa/test_controller_retry.py:131+; replaces pin test_controller_retry.py:72-77. c13 guard green: RetryLabelTest malformed/integer cases untouched, _retry_attempt unchanged (controller.py:241-250). Gap: store stubbed \u2014 real Ledger.update(metadata=) never exercised, TypeError risk. Gap: three tests sleep real 60+300+45s \u2248 7 min per run, no clock stub (tests/sofa/test_controller_retry.py:170-205).",
-            "review-readability": "RetryDecision dataclass + decide/retry_due docstrings clear. Only issue: retry_due docstring/code mismatch (controller.py:279 vs 286-287). type() is int bool-exclusion intentional, covered by max:True test.",
-            "review-error-handling": "workflow() gate refuses malformed policy, message 'invalid retry policy' (controller.py:60-76); max<=0, bool, non-int delays, extra keys all rejected. decide() floors max via max(1,...) (controller.py:264). Unchanged metadata write skipped \u2014 no clobber (controller.py:316-318). Missing: real-store metadata roundtrip check; non-dict retry reaches AttributeError only via internal misuse."
+            "review-behavior": "decide() controller.py:260-272: exhaust at profile max \u2192 failed-work, forced \u2192 hold, delay = delays[attempt-1], last delay reused beyond list, no delays \u2192 retry without stamp. Tests pin each: test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold, test_forced_failure_still_parks_for_inspection, three delay-bound tests, stale retry_due erased on exhaust/forced/no-policy, preserved fields kept (next_step). Global switch: no-policy steps also lose HOLD on exhaust \u2014 matches description intent, forced path unchanged. Note format attempt n/m kept, RetryLabelTest counts unchanged.",
+            "review-test-evidence": "~20 new tests: outcomes, delay indexing vs caller clock (\u00b11s ceiling), metadata persist/erase/no-clobber-when-unchanged, workflow load gate (5 malformed subtests, bool refused via type()), finish + recovery forwarding, retry_due computed not waited (elapsed<5s). Old HOLD pin replaced, not dropped; c13 guard: RetryLabelTest malformed/integer cases and _retry_attempt untouched, default max 3 preserves counts <3. Gaps: metadata kwarg exercised only against FakeStore; real diwan store.update(metadata=) unverified; touchpoint src/sofa/runner.py:169 listed, no hunk in diff, passthrough unverified; tests not executed here (no checkout).",
+            "review-readability": "RetryDecision frozen dataclass; docstrings on decide/retry_due explain cap removal, ceiling rounding, no-wait rule; comments justify metadata re-read (concurrent writer) and conditional write (no-clobber). Nits: 'sofa:q-failed-work' inline literal while HOLD is a named constant (controller.py:309); failed_issue now mixes labels, metadata freshness, schedule (~50 lines) \u2014 could split.",
+            "review-error-handling": "store.issue fetch guarded: getattr check + except ERRORS \u2192 fall back to caller row metadata (controller.py:313-321); non-mapping metadata.sofa treated absent, never aborts disposition; load gate refuses bad retry by step name, max<=0, bool max, non-positive/non-int delays; decide() defensive defaults (empty/None policy \u2192 max 3); metadata written only when changed, avoids clobbering concurrent editor. Residual: fetch-then-update race window remains (guard covers assignee/status only) \u2014 rare, degraded-impact, minor."
           },
           "retrospective": {
-            "fit": "Right-sized. One diff, two files, read twice.",
-            "missing": "Repo access. No test run, no grep of Ledger.update or q-failed-work consumer.",
-            "wanted": "Base repo checkout plus permission to run tests/sofa/test_controller_retry.py timed.",
-            "cost": "Effort: diff trace \u00d72, decide()/retry_due edge tracing, test-sleep discovery.",
-            "friction": "Touchpoint src/sofa/runner.py:169 listed, diff absent \u2014 cannot confirm.",
-            "cheaper": "no",
-            "notes": "retry_due blocking sleep is load-bearing finding. Slow acceptance tests legal per criteria, cost ~7 min per verify round."
+            "fit": "Right-sized. Single-diff review, one sitting.",
+            "missing": "No checkout. Could not run pytest, read diwan store.update signature, read src/sofa/runner.py:169.",
+            "wanted": "Head checkout plus pytest run. diwan store.update signature.",
+            "cost": "Effort went to tracing label-count arithmetic and guessing diwan API from call sites.",
+            "friction": "Touchpoint src/sofa/runner.py:169 listed, no diff hunk supplied. Could not close it.",
+            "cheaper": "unsure",
+            "notes": "c5 satisfied by head tests; c13 guard intact. Residual risks: diwan metadata kwarg, sofa:q-failed-work consumer, runner passthrough. Flagged evidence-needed, not reject: unit logic verified, integration not."
           },
           "handover": {
-            "done": "Static review done. Task sofa-e6768c5d 'Controller uses policy'. Base a628975, head 4c4350c. Diff only, no repo. Findings: F1 retry_due blocks caller full delay, degraded+regular, major, open (controller.py:286); F2 tests sleep real ~405s total, minor, open (test_controller_retry.py:170-205); F3 store update(metadata=) integration unverified, evidence-needed. Criteria c5, c13 map green on diff.",
-            "remains": "1) Check diwan Ledger.update accepts metadata kwarg, persists, honors guard. 2) Confirm runner dispatches sofa:q-failed-work. 3) Check Controller.finish threading \u2014 main-loop stall range. 4) Operator call: accept blocking backoff or write stamp without sleep.",
-            "next": "Open src/sofa/runner.py:169 + diwan Ledger.update signature; run tests/sofa/test_controller_retry.py with timer.",
-            "decided": "Sensors kept as-is \u2014 criteria forbid edits. F1 graded major, may be accepted design (operator approved plan). No reject on diff evidence alone.",
-            "invariants": "Default max=3 equals removed MAX_ATTEMPTS. Forced path keeps HOLD. retry_due format %Y-%m-%dT%H:%M:%SZ. c5 replaces pin test tests/sofa/test_controller_retry.py:72-77 \u2014 never restore.",
-            "verified": "Nothing executed \u2014 repo absent. Static diff read only.",
-            "assumed": "Assumed Ledger.update takes metadata (touchpoint runner.py:169 suggests). Assumed finish runs worker thread, not main loop. Assumed sofa:q-failed-work consumer pre-exists."
+            "done": "Reviewed diff base a628975\u2192head 8b36714: src/sofa/controller.py, tests/sofa/test_controller_retry.py. Criteria c5-cap-to-failed-work and c13-guard-retry-label traced against head.",
+            "remains": "Verify diwan store.update accepts metadata kwarg. Confirm sofa:q-failed-work has downstream consumer. Confirm runner.py:169 forwards step retry untouched. Run pytest tests/sofa/test_controller_retry.py at head.",
+            "next": "Run pytest tests/sofa/test_controller_retry.py at head 8b36714.",
+            "decided": "Prediction only, no verdict issued \u2014 step contract. Treated global HOLD\u2192failed-work switch as intended (description + operator approval). Rejected raising unverified diwan metadata kwarg as reject-level: new logic runs under fakes, integration gap logged evidence-needed instead.",
+            "invariants": "Criteria signatures c5, c13. Forced path keeps sofa:needs-inspection. Note format 'attempt n/m'. RetryLabelTest and _retry_attempt untouched.",
+            "verified": "Static trace only: count arithmetic (label :1 \u2192 attempt 2, :2 \u2192 3), delay indexing, retry_due ceiling rounding, conditional metadata write checked against every new test.",
+            "assumed": "diwan store.update takes metadata kwarg; diwan store exposes .issue(); sofa:q-failed-work recognized downstream; runner passes step spec unmodified to Controller."
           }
         },
         "review": {
           "base": "a628975c8933b71b55ac82180b240fa5eb79e066",
-          "head": "4c4350c93210c5aa4e2711078ebbab007c8bb8fd",
-          "stat": "src/sofa/controller.py              |  86 ++++++++++++++++--\n tests/sofa/test_controller_retry.py | 176 +++++++++++++++++++++++++++++++++++-\n 2 files changed, 250 insertions(+), 12 deletions(-)",
+          "head": "8b36714e124d9e2d000896454c03997527338c47",
+          "stat": "src/sofa/controller.py              |  99 ++++++++++++--\n tests/sofa/test_controller_retry.py | 252 +++++++++++++++++++++++++++++++++++-\n 2 files changed, 339 insertions(+), 12 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -580,8 +587,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 576,
-                  "passed": 576
+                  "total": 578,
+                  "passed": 578
                 },
                 "failures": [],
                 "passed": true
@@ -591,25 +598,20 @@
           },
           "verification": {
             "integrity": "sensors-intact",
-            "integrity_note": "Implement edit repointed one pre-task pin: test_repeated_failure_holds_at_attempt_three -> test_repeated_failure_queues_failed_work_at_attempt_three (tests/sofa/test_controller_retry.py:70-78), assertIn(HOLD) -> assertIn(sofa:q-failed-work) + assertNotIn(HOLD). Not an acceptance-set edit: acceptance set = protection-added RetryPolicyOutcomeTest (2 cases) + c13 guard case; all untouched and green. Replacement chartered by criterion c5 ('replaces pin tests/sofa/test_controller_retry.py:72-77') and touchpoint tests/sofa/test_controller_retry.py:72-77. New assertions strictly stronger (adds assertNotIn HOLD, disposition attempt==3). Reject sensors-touched: would deadlock the chartered replacement; runner recomputes from implement diff and overrides.",
-            "scope": {
-              "verdict": "in-touchpoints",
-              "files": [
-                "src/sofa/controller.py",
-                "tests/sofa/test_controller_retry.py"
-              ],
-              "outside": []
-            },
+            "integrity_note": "No protection-added acceptance case edited or deleted. Protected set at head, unmodified and green: RetryPolicyOutcomeTest.test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold, test_forced_failure_still_parks_for_inspection, RetryLabelTest.test_malformed_label_requeues_instead_of_raising + test_integer_label_still_increments. Only pre-existing test changed: test_repeated_failure_holds_at_attempt_three renamed to test_repeated_failure_queues_failed_work_at_attempt_three with HOLD->q-failed-work assertion; replacement is mandated by criterion c5 check text ('replaces pin tests/sofa/test_controller_retry.py:72-77'); old pin encoded behavior this change removes. No skip, no relaxed assertion, no widened tolerance, no fixture change in diff. Runner computes final verdict from implement diff.",
+            "scope": "Changed files: src/sofa/controller.py, tests/sofa/test_controller_retry.py. Both are plan touchpoints. Touchpoint src/sofa/runner.py:169 not reached: zero diff lines there. Controller change extends beyond cited line ranges (workflow validation ~:60-70, finish forwarding ~:740, recovery forwarding ~:485) but stays inside touchpoint files. Scope verdict belongs to review; reported here as fact only.",
             "criteria": [
               {
                 "id": "c5-cap-to-failed-work",
+                "task": "sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
                 "verdict": "pass",
-                "evidence": "Bound check RetryPolicyOutcomeTest.test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold green in executed suite 576/576 (unit-tests exit 0). Guard mutation prefix ':' -> '.' (src/sofa/controller.py:254) failed that case (guard_proofs proof=pass): sensor live. Diff confirms intent: MAX_ATTEMPTS deleted (src/sofa/controller.py:35); decide() returns 'failed-work' when attempt >= retry.max; failed_issue adds sofa:q-failed-work, never HOLD on that path; default maximum 3 keeps unconfigured path (attempt 3/3). Forced path still parks: guard test_forced_failure_still_parks_for_inspection green, mutation proof pass (design promise forced-path-keeps-park kept). Old pin tests/sofa/test_controller_retry.py:72-77 replaced per criterion text; replacement asserts q-failed-work AND not-HOLD, stronger not weaker. Red at baseline recorded as static trace in guard evidence (retry kwarg seam absent, TypeError), green after implement; no executed pre-change run supplied."
+                "evidence": "Bound case executed and green: unit-tests 578/578 exit 0 (PYTHONPATH=src unittest discover, unfiltered) includes RetryPolicyOutcomeTest.test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold. Mutation proof executed by runner: prefix 'sofa:retry:{name}:'->'.' made case fail (prior label unmatched, count resets 1<max, requeues); detail 'guard case failed under the mutation', proof pass. Diff: MAX_ATTEMPTS deleted (old src/sofa/controller.py:35); decide() returns RetryDecision('failed-work') at attempt>=max; failed_issue add.append(\"sofa:q-failed-work\"), no HOLD on that path; HOLD survives only forced branch. Red-before recorded in guard file: retry kwarg seam absent (TypeError), code HOLDed at old src/sofa/controller.py:259. Fails for this defect only: asserts exactly the label swap. Replacement pin test_repeated_failure_queues_failed_work_at_attempt_three green too (unconfigured path, attempt 3, q-failed-work, no HOLD)."
               },
               {
                 "id": "c13-guard-retry-label",
+                "task": "sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
                 "verdict": "pass",
-                "evidence": "Bound checks RetryLabelTest.test_malformed_label_requeues_instead_of_raising and sibling test_integer_label_still_increments green in executed suite 576/576 (unit-tests exit 0). Guard mutation removing isdigit gate (src/sofa/controller.py:250-251, int('junk') would raise) failed the malformed case (guard_proofs proof=pass): sensor live. Diff leaves _retry_attempt untouched; integer path unchanged: label :1 -> add sofa:retry:step-a:2, note 'attempt 2/3' from decide() default maximum 3. Inventory entry unittest.loader._FailedTest.tests.sofa.test_controller_retry is a collection artifact; executed suite with PYTHONPATH=src ran the module green, so artifact confined to inventory, not the executed check."
+                "evidence": "Guard proof executed by runner: mutation 'if suffix.isdigit(): return int(suffix)'->'return int(suffix)' failed RetryLabelTest.test_malformed_label_requeues_instead_of_raising; proof pass, case is live sensor. Full suite green 578/578 includes malformed case and test_integer_label_still_increments. Diff contains no hunk on _retry_attempt body; final source keeps isdigit default-1 at src/sofa/controller.py ~244. Note shape preserved: decision.maximum defaults to 3 without policy, so 'attempt 2/3' still emitted (integer case green). Constraint from protection record satisfied."
               }
             ],
             "guards": [
@@ -634,44 +636,33 @@
             ],
             "reproduction": {
               "guard": "tests.sofa.test_controller_retry.RetryPolicyOutcomeTest.test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold",
-              "before": "red at baseline (recorded, static trace): release_with_retry retry kwarg absent -> TypeError; code parked at flat cap 3",
-              "after": "green: executed suite 566/566, exit 0",
+              "before": "Red by design, per guard record: at baseline the retry kwarg seam was absent (TypeError calling failed_issue with retry) and code still HOLDed at src/sofa/controller.py:259. Recorded pre-implementation state, not re-executed by me (no shell; baseline null).",
+              "after": "Green: case inside executed 578/578 pass. Fails for this defect and nothing else: asserts exhaustion label q-failed-work and absence of HOLD.",
               "specificity": "fails for this defect and counting mutation only; both traces recorded in guard evidence"
             },
             "diagnostics": {
               "config_compared": "same commands both sides: ruff check ., mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src unittest discover -p 'test_*.py' unfiltered; diff touches no lint/mypy config, no suppression change",
-              "after": "lint exit 0, 0 diagnostics; types exit 0, 0 diagnostics; unit 566/566, exit 0",
-              "before": "protection-time record: suite green 564, no diagnostics named",
-              "verdict": "no new diagnostic, suite unfiltered pass"
+              "after": "ruff: exit 0, 0 diagnostics. mypy src/sofa src/ottoman src/diwan: exit 0, 0 diagnostics. unittest discover: 578/578 passed, exit 0, no failures.",
+              "before": "Baseline null: no pre-change diagnostic record supplied; before/after diagnostic diff not possible. No flag or suppression change in diff (no config file touched), so no hidden diagnostic suppression.",
+              "verdict": "no new diagnostic, suite unfiltered pass",
+              "configuration_compared": "Commands as configured: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'."
             },
             "design_promises": [
               {
-                "promise": "failed_issue calls decide",
-                "kept_by": "src/sofa/controller.py:289"
-              },
-              {
-                "promise": "flat MAX_ATTEMPTS cap removed",
-                "kept_by": "base controller.py:35 deleted; max from profile or default 3 (controller.py:261)"
-              },
-              {
-                "promise": "attempts counted from sofa:retry label",
-                "kept_by": "controller.py:286-288 + unchanged _retry_attempt"
-              },
-              {
-                "promise": "metadata.sofa.retry_due persisted from profile delays",
-                "kept_by": "controller.py:291-299; gap: delay->timestamp branch (:294-296) has no executed test asserting the value"
-              },
-              {
-                "promise": "exhaustion -> sofa:q-failed-work not HOLD",
-                "kept_by": "c5 guard green, controller.py:303-304"
-              },
-              {
                 "promise": "forced path keeps park",
-                "kept_by": "guard 3 green, controller.py:263-264"
+                "kept_by": "decide() returns RetryDecision('hold') when forced; failed_issue hold branch add.append(HOLD). Sensor test_forced_failure_still_parks_for_inspection green; runner mutation proof pass (rerouting park to q-failed-work failed the case)."
               },
               {
-                "promise": "expose retry config to controller steps",
-                "kept_by": "finish/recover forward steps' retry (controller.py:454, :710-711); workflow() validates retry policy (controller.py:61-69); deviation: touchpoint src/sofa/runner.py:169 not reached, exposure done controller-side instead"
+                "promise": "unconfigured steps keep counter and note contract",
+                "kept_by": "_retry_attempt untouched; maximum defaults 3 without policy; note 'attempt N/3'; malformed label still defaults to 1. Integer and malformed cases green."
+              },
+              {
+                "promise": "no caller-visible API removal",
+                "kept_by": "failed_issue retry is keyword-only, default None; decide/retry_due/RetryDecision are additions; workflow() accepts optional retry key only (existing specs without retry validate unchanged). Widening is the task's stated goal ('Expose retry config to controller steps'). Only stdlib import added (datetime.timedelta); no layer or package boundary crossed."
+              },
+              {
+                "promise": "metadata.sofa format stable",
+                "kept_by": "retry_due written under metadata.sofa only when changed (test_unchanged_metadata_is_not_rewritten green); stale retry_due cleared on exhaustion/forced/policy-removal; non-mapping metadata.sofa left untouched; concurrent-editor metadata re-read before whole-field replace. No format version change."
               }
             ],
             "unverified": [
@@ -697,54 +688,56 @@
               }
             ],
             "coverage": {
-              "read": "full diff; head src/sofa/controller.py; head tests/sofa/test_controller_retry.py; runner.py touchpoint area; checks block; 3 guard proofs; guards; criteria; test inventory",
-              "runner_executed": "lint exit 0 empty; types exit 0 empty; unit discover 566/566 exit 0; 3 mutation proofs, each failed its guard case (proof pass)",
-              "not_reached": "no shell: mutations not re-run by me, relied on runner-executed proofs; sources of other test modules; runtime behavior of workflow() validation and retry delay branch"
+              "read": "Full diff (both files); supplied final sources src/sofa/controller.py, src/sofa/runner.py, tests/sofa/test_controller_retry.py; guards, guard proofs, criteria, checks, test inventory, operator answers.",
+              "runner_executed": "ruff exit 0 (0 diagnostics); mypy exit 0 (0 diagnostics); full unfiltered unit suite 578/578 exit 0; three mutation proofs, each 'guard case failed under the mutation', proof pass (c5 exhaustion case, c13 malformed-label case, forced-park promise case).",
+              "not_reached": "No shell: mutation proofs taken from runner's executed guard_proofs, not re-applied by me; no pre-change baseline supplied, so no before/after diagnostic comparison; touchpoint src/sofa/runner.py:169 unexercised; inventory holds unittest.loader._FailedTest artifacts (tests.ottoman.test_store, tests.sofa.test_controller_retry and others) from a collection pass, predate change, not suite failures (executed suite green with real cases).",
+              "count_check": "Protection-time suite was 564 green (guard record). Diff adds 14 cases (9 RetryPolicyOutcomeTest + 2 WorkflowRetryPolicyTest + 1 FinishRetryForwardingTest + 1 RetryDuePromptTest + 1 PlanningRetryForwardingTest), renames 1 in place, removes 0: 564+14=578 matches executed count. No case lost."
             },
             "retrospective": {
-              "fit": "Right-sized. Two criteria, three guard proofs, three checks. One pass, no rework.",
-              "missing": "No pre-change baseline block (baseline null): diagnostic comparison limited to supplied post-change checks. No per-case suite results, only aggregate 576/576. Baseline red for c5 guard is static trace, not an executed run.",
-              "wanted": "Per-case unittest results from the suite run. Baseline block with pre-change diagnostics. Inventory without loader-failure artifacts.",
-              "cost": "Effort went to diff reading and cross-checking guard proofs against decide()/failed_issue branches. No re-runs attempted, no shell.",
-              "friction": "Test inventory riddled with unittest.loader._FailedTest entries; reconciled against green executed suite. Guard evidence says 'static trace proof' while proof field says executed guard failure; reconciled via guard_proofs.",
-              "cheaper": "yes",
-              "notes": "retry_due() sleeps until due: full profile delay (60-300s), not the docstring's 'under one second' remainder (src/sofa/controller.py, retry_due). Controller finish() then blocks per retryable failure; advance() loop stalls that long. Tests green, assert stamp bounds only; no supplied criterion covers it. Flagged for review, not fixed here per step rules."
+              "fit": "Right-sized. One task, two executable criteria, diff readable in one pass.",
+              "missing": "Pre-change baseline record is null: no diagnostic baseline to diff against. No shell, so mutation proofs rest on runner output alone.",
+              "wanted": "Baseline check output attached to inputs. Per-case unittest verbose listing so 578 maps to names without arithmetic.",
+              "cost": "Effort went to counting added cases against suite total (564->578) and locating the failed-work branch inside hunk context. No re-reading loops.",
+              "friction": "Criterion artifact text 'update absent; existing test pins old HOLD' states the red-before fact only indirectly; the guard record carries it. Same fact in two places.",
+              "cheaper": "unsure",
+              "notes": "Inventory _FailedTest artifacts could mislead a later verifier into calling the suite broken; executed suite green proves otherwise."
             },
             "handover": {
-              "done": "verify-done complete for sofa-e6768c5d7df0f6e65fa5201b44bd18ae (controller retry policy). c5-cap-to-failed-work: pass. c13-guard-retry-label: pass. integrity sensors-intact. lint exit 0, mypy exit 0, zero diagnostics. Full unfiltered suite 576/576, exit 0. All three mutation proofs failed their own guard cases.",
-              "remains": "Review step. Weigh retry_due() full-delay sleep (see notes field). Decide whether planned touchpoint src/sofa/runner.py:169 still needs a change: diff exposes retry via workflow() validation plus Controller.finish and recover_planning_attempt forwarding instead.",
-              "next": "Open src/sofa/controller.py (decide, failed_issue, retry_due) and tests/sofa/test_controller_retry.py; run review with these verdicts attached.",
-              "decided": "c5 pass on guard mutation proof plus green suite plus diff: MAX_ATTEMPTS gone, sofa:q-failed-work at exhaustion, forced keeps HOLD. c13 pass on malformed-case mutation proof plus untouched _retry_attempt. Rejected sensors-touched: old HOLD pin rename is criterion-mandated replacement, old pin not in protection guard set. Rejected out-of-scope: scope is review's judgment. Unreached planned touchpoint src/sofa/runner.py:169 reported, not graded here.",
-              "invariants": "Do not edit guards in RetryPolicyOutcomeTest, RetryLabelTest, WorkflowRetryPolicyTest, FinishRetryForwardingTest. Keep _retry_attempt isdigit default-1 path. Keep note shape 'attempt 2/3' on unconfigured path (test_integer_label_still_increments). Keep forced -> HOLD park. Keep checks: ruff, mypy src/sofa src/ottoman src/diwan, full unfiltered suite.",
-              "verified": "No shell. Read supplied diff, both sources, guard proofs, executed checks. lint and types exit 0, zero diagnostics each. Suite 576/576 pass, exit 0. Three mutation proofs each failed their own guard case (proof=pass), so each guard is a live sensor.",
-              "assumed": "Suite runtime tolerated retry_due sleeps (~405s across three cases); no durations supplied. _FailedTest inventory entries are collection artifacts, not executed failures. workflow() retry exposure satisfies the runner.py:169 intent; review to confirm. No pre-change diagnostics supplied; assumed no hidden regression because post-change checks fully green and unfiltered."
-            }
+              "done": "Verified change 8b36714e (task sofa-e6768c5d7df0f6e65fa5201b44bd18ae): c5-cap-to-failed-work pass, c13-guard-retry-label pass, integrity sensors-intact, forced-park promise kept. Full checks green: ruff 0 diagnostics, mypy 0 diagnostics, unittest 578/578.",
+              "remains": "Review step: judge scope, including touchpoint src/sofa/runner.py:169 reached by zero diff lines. Runner: process verdicts, own retry/rework decisions.",
+              "next": "Run review on diff base a628975c..head 8b36714e, files src/sofa/controller.py and tests/sofa/test_controller_retry.py, with runner.py:169 unreached noted.",
+              "decided": "c5 scored pass on executed evidence (suite + runner mutation proof), not static trace. Old HOLD pin replacement accepted: c5 check text mandates it; pin encoded removed behavior, not a protection-added acceptance case.",
+              "invariants": "Protected cases must stay unedited: RetryPolicyOutcomeTest.*, RetryLabelTest.test_malformed_label_requeues_instead_of_raising, test_integer_label_still_increments. Forced path must keep HOLD. _retry_attempt isdigit default-1 must stay. Note shape 'attempt N/3' on unconfigured path.",
+              "verified": "Runner-executed: lint/types/suite exits and counts; three mutation proofs each failing its case. Count arithmetic 564+14=578 cross-checked against diff.",
+              "assumed": "Inventory _FailedTest entries are collection-pass artifacts, not executed-suite failures. Baseline diagnostics resembled post-change zero-diagnostic state; baseline null, so unconfirmed."
+            },
+            "unverifiable": []
           },
           "prediction": {
-            "probability": 0.65,
+            "probability": 0.85,
             "checklist": {
-              "review-behavior": "decide() src/sofa/controller.py:264-271: exhaustion\u2192sofa:q-failed-work, forced\u2192HOLD kept, default max=3 preserves old MAX_ATTEMPTS cap. Delay picks first then last (controller.py:270). Stale retry_due cleared on exhaustion, forced, no-policy (controller.py:310-318). Finding F1: retry_due controller.py:286-287 sleeps FULL delay on caller thread \u2014 finish + recovery path stall 60-300s per retry; docstring claims 'under one second' \u2014 mismatch. Real-store integration untested (stubs). sofa:q-failed-work consumer not in diff \u2014 unverified.",
-              "review-test-evidence": "c5 covered: test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold + rewritten attempt-three test, tests/sofa/test_controller_retry.py:131+; replaces pin test_controller_retry.py:72-77. c13 guard green: RetryLabelTest malformed/integer cases untouched, _retry_attempt unchanged (controller.py:241-250). Gap: store stubbed \u2014 real Ledger.update(metadata=) never exercised, TypeError risk. Gap: three tests sleep real 60+300+45s \u2248 7 min per run, no clock stub (tests/sofa/test_controller_retry.py:170-205).",
-              "review-readability": "RetryDecision dataclass + decide/retry_due docstrings clear. Only issue: retry_due docstring/code mismatch (controller.py:279 vs 286-287). type() is int bool-exclusion intentional, covered by max:True test.",
-              "review-error-handling": "workflow() gate refuses malformed policy, message 'invalid retry policy' (controller.py:60-76); max<=0, bool, non-int delays, extra keys all rejected. decide() floors max via max(1,...) (controller.py:264). Unchanged metadata write skipped \u2014 no clobber (controller.py:316-318). Missing: real-store metadata roundtrip check; non-dict retry reaches AttributeError only via internal misuse."
+              "review-behavior": "decide() controller.py:260-272: exhaust at profile max \u2192 failed-work, forced \u2192 hold, delay = delays[attempt-1], last delay reused beyond list, no delays \u2192 retry without stamp. Tests pin each: test_exhaustion_at_profile_retry_max_queues_failed_work_not_hold, test_forced_failure_still_parks_for_inspection, three delay-bound tests, stale retry_due erased on exhaust/forced/no-policy, preserved fields kept (next_step). Global switch: no-policy steps also lose HOLD on exhaust \u2014 matches description intent, forced path unchanged. Note format attempt n/m kept, RetryLabelTest counts unchanged.",
+              "review-test-evidence": "~20 new tests: outcomes, delay indexing vs caller clock (\u00b11s ceiling), metadata persist/erase/no-clobber-when-unchanged, workflow load gate (5 malformed subtests, bool refused via type()), finish + recovery forwarding, retry_due computed not waited (elapsed<5s). Old HOLD pin replaced, not dropped; c13 guard: RetryLabelTest malformed/integer cases and _retry_attempt untouched, default max 3 preserves counts <3. Gaps: metadata kwarg exercised only against FakeStore; real diwan store.update(metadata=) unverified; touchpoint src/sofa/runner.py:169 listed, no hunk in diff, passthrough unverified; tests not executed here (no checkout).",
+              "review-readability": "RetryDecision frozen dataclass; docstrings on decide/retry_due explain cap removal, ceiling rounding, no-wait rule; comments justify metadata re-read (concurrent writer) and conditional write (no-clobber). Nits: 'sofa:q-failed-work' inline literal while HOLD is a named constant (controller.py:309); failed_issue now mixes labels, metadata freshness, schedule (~50 lines) \u2014 could split.",
+              "review-error-handling": "store.issue fetch guarded: getattr check + except ERRORS \u2192 fall back to caller row metadata (controller.py:313-321); non-mapping metadata.sofa treated absent, never aborts disposition; load gate refuses bad retry by step name, max<=0, bool max, non-positive/non-int delays; decide() defensive defaults (empty/None policy \u2192 max 3); metadata written only when changed, avoids clobbering concurrent editor. Residual: fetch-then-update race window remains (guard covers assignee/status only) \u2014 rare, degraded-impact, minor."
             },
             "retrospective": {
-              "fit": "Right-sized. One diff, two files, read twice.",
-              "missing": "Repo access. No test run, no grep of Ledger.update or q-failed-work consumer.",
-              "wanted": "Base repo checkout plus permission to run tests/sofa/test_controller_retry.py timed.",
-              "cost": "Effort: diff trace \u00d72, decide()/retry_due edge tracing, test-sleep discovery.",
-              "friction": "Touchpoint src/sofa/runner.py:169 listed, diff absent \u2014 cannot confirm.",
-              "cheaper": "no",
-              "notes": "retry_due blocking sleep is load-bearing finding. Slow acceptance tests legal per criteria, cost ~7 min per verify round."
+              "fit": "Right-sized. Single-diff review, one sitting.",
+              "missing": "No checkout. Could not run pytest, read diwan store.update signature, read src/sofa/runner.py:169.",
+              "wanted": "Head checkout plus pytest run. diwan store.update signature.",
+              "cost": "Effort went to tracing label-count arithmetic and guessing diwan API from call sites.",
+              "friction": "Touchpoint src/sofa/runner.py:169 listed, no diff hunk supplied. Could not close it.",
+              "cheaper": "unsure",
+              "notes": "c5 satisfied by head tests; c13 guard intact. Residual risks: diwan metadata kwarg, sofa:q-failed-work consumer, runner passthrough. Flagged evidence-needed, not reject: unit logic verified, integration not."
             },
             "handover": {
-              "done": "Static review done. Task sofa-e6768c5d 'Controller uses policy'. Base a628975, head 4c4350c. Diff only, no repo. Findings: F1 retry_due blocks caller full delay, degraded+regular, major, open (controller.py:286); F2 tests sleep real ~405s total, minor, open (test_controller_retry.py:170-205); F3 store update(metadata=) integration unverified, evidence-needed. Criteria c5, c13 map green on diff.",
-              "remains": "1) Check diwan Ledger.update accepts metadata kwarg, persists, honors guard. 2) Confirm runner dispatches sofa:q-failed-work. 3) Check Controller.finish threading \u2014 main-loop stall range. 4) Operator call: accept blocking backoff or write stamp without sleep.",
-              "next": "Open src/sofa/runner.py:169 + diwan Ledger.update signature; run tests/sofa/test_controller_retry.py with timer.",
-              "decided": "Sensors kept as-is \u2014 criteria forbid edits. F1 graded major, may be accepted design (operator approved plan). No reject on diff evidence alone.",
-              "invariants": "Default max=3 equals removed MAX_ATTEMPTS. Forced path keeps HOLD. retry_due format %Y-%m-%dT%H:%M:%SZ. c5 replaces pin test tests/sofa/test_controller_retry.py:72-77 \u2014 never restore.",
-              "verified": "Nothing executed \u2014 repo absent. Static diff read only.",
-              "assumed": "Assumed Ledger.update takes metadata (touchpoint runner.py:169 suggests). Assumed finish runs worker thread, not main loop. Assumed sofa:q-failed-work consumer pre-exists."
+              "done": "Reviewed diff base a628975\u2192head 8b36714: src/sofa/controller.py, tests/sofa/test_controller_retry.py. Criteria c5-cap-to-failed-work and c13-guard-retry-label traced against head.",
+              "remains": "Verify diwan store.update accepts metadata kwarg. Confirm sofa:q-failed-work has downstream consumer. Confirm runner.py:169 forwards step retry untouched. Run pytest tests/sofa/test_controller_retry.py at head.",
+              "next": "Run pytest tests/sofa/test_controller_retry.py at head 8b36714.",
+              "decided": "Prediction only, no verdict issued \u2014 step contract. Treated global HOLD\u2192failed-work switch as intended (description + operator approval). Rejected raising unverified diwan metadata kwarg as reject-level: new logic runs under fakes, integration gap logged evidence-needed instead.",
+              "invariants": "Criteria signatures c5, c13. Forced path keeps sofa:needs-inspection. Note format 'attempt n/m'. RetryLabelTest and _retry_attempt untouched.",
+              "verified": "Static trace only: count arithmetic (label :1 \u2192 attempt 2, :2 \u2192 3), delay indexing, retry_due ceiling rounding, conditional metadata write checked against every new test.",
+              "assumed": "diwan store.update takes metadata kwarg; diwan store exposes .issue(); sofa:q-failed-work recognized downstream; runner passes step spec unmodified to Controller."
             }
           },
           "criteria": [
@@ -766,7 +759,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-e6768c5d7df0f6e65fa5201b44bd18ae",
-          "head": "4c4350c93210c5aa4e2711078ebbab007c8bb8fd",
+          "head": "8b36714e124d9e2d000896454c03997527338c47",
           "base": "a628975c8933b71b55ac82180b240fa5eb79e066",
           "opened": true,
           "number": 87,
@@ -4644,19 +4637,37 @@
         "corrections": 2,
         "last_correction": "check-build failed: unit-tests: FAIL: test_attempt_beyond_the_delays_reuses_the_last_delay (tests.sofa.test_controller_retry.RetryPolicyOutcomeTest.test_attempt_beyond_the_delays_reuses_the_last_delay) | AssertionError: datetime.datetime(2026, 12, 13, 10, 25, 47, tzinfo=datetime.timezone.utc) not greater than or equal to datetime.datetime(2026, 12, 13, 10, 25, 47, 244304, tzinfo=datetime.timezone.utc) | FAIL: test_fi",
         "review_responses": {
-          "1178e872afdf2dd64015a3b7363bfd1e41e5fde1bf918736523a093e31dcfeb6": "Already cleared: retry=None pops stale retry_due and passes metadata when sofa changes (src/sofa/controller.py:298-308); pinned by test_step_without_a_policy_clears_a_stale_retry_due.",
-          "3f50056fc6c54d4bc81c0d15eafefc7420b2bbf5a0444e853a1947b28147bf14": "Assertions added: metadata.sofa.retry_due value, format, clamp, pop on exhaustion/hold (tests/sofa/test_controller_retry.py:180-215); stamp now whole-second, never early (src/sofa/controller.py retry_due).",
-          "5514a5f4a3435d41eabf311770c2732c27ddb7b55104279c7fef8e7abc05fa65": "Retry path pinned: labels sofa:retry:step-a:1, retry max 3 delays 60/300, asserts next label plus retry_due == now+300s (tests/sofa/test_controller_retry.py:194-205).",
-          "671557d4c83235458b6eb0e4b5ef77c9fcef1b1918abf961ff2396685c806785": "Set branch now exercised and asserted: three retry cases reach delay branch, two pop cases assert metadata passed without retry_due (tests/sofa/test_controller_retry.py:180-215).",
-          "9742c47f58414a0c489f982972c2ef721490668b979fabcf9838b0fa9c1fc60d": "Forwarding pinned: FinishRetryForwardingTest drives Controller.finish and asserts the step policy reaches failed_issue (tests/sofa/test_controller_retry.py:236-260); src/sofa/controller.py:710 forwards steps[name] retry.",
-          "a399d2019d73c23c1abf44989cdcd5c7f4f6da7f3bdb297a9a75f138d5d902ed": "Load gate pinned: WorkflowRetryPolicyTest loads one valid policy and five malformed ones, each ValueError named 'invalid retry policy' (tests/sofa/test_controller_retry.py:218-234).",
-          "ef2e5310321f7bd43c4fe2244c6f43bfa9a2ac64cd5a81769d97bb86cf1678b7": "Partly: write gated on changed sofa sub-dict, stale retry_due of removed policy cleared (src/sofa/controller.py:298-308); guarded re-read not added, filed as remains.",
-          "f2dd7ea351bdd3f678071b28576d64ef095ccb3d1be3520f0ec7556a7c65eb44": "Same as load gate: valid and invalid policies both exercised against workflow() (tests/sofa/test_controller_retry.py:218-234); src/sofa/controller.py:61-69 validated."
+          "1178e872afdf2dd64015a3b7363bfd1e41e5fde1bf918736523a093e31dcfeb6": "Head already pops retry_due on the retry=None path; kept, pinned by test_step_without_a_policy_clears_a_stale_retry_due.",
+          "3f50056fc6c54d4bc81c0d15eafefc7420b2bbf5a0444e853a1947b28147bf14": "Head delay cases assert retry_due value+format and the pop paths; kept green without sleeping.",
+          "5514a5f4a3435d41eabf311770c2732c27ddb7b55104279c7fef8e7abc05fa65": "test_retry_delay_persists_retry_due_from_the_policy asserts the set branch value and format.",
+          "671557d4c83235458b6eb0e4b5ef77c9fcef1b1918abf961ff2396685c806785": "Three executed cases reach the set branch and assert the stamp; pop branches assert absence.",
+          "9742c47f58414a0c489f982972c2ef721490668b979fabcf9838b0fa9c1fc60d": "PlanningRetryForwardingTest drives recover_planning_attempt and asserts the policy reaches failed_issue.",
+          "a399d2019d73c23c1abf44989cdcd5c7f4f6da7f3bdb297a9a75f138d5d902ed": "WorkflowRetryPolicyTest present: valid policy loads, five malformed shapes refused by name.",
+          "ef2e5310321f7bd43c4fe2244c6f43bfa9a2ac64cd5a81769d97bb86cf1678b7": "All three parts in code: re-read, changed-only write, retry=None clear.",
+          "f2dd7ea351bdd3f678071b28576d64ef095ccb3d1be3520f0ec7556a7c65eb44": "WorkflowRetryPolicyTest covers accept and reject sides of the load-time gate.",
+          "173e0825dd3d5ace9fbb4b5551545c26e1b12a8c3be0905ca4911e34132692c0": "retry_due wait loop deleted; docstring now states the consumer owns the wait.",
+          "1a9ef9510610636e63572f5cf5353c261a3b11321ce9d55ce9404ea073f2c8b1": "Loop deleted, stamp future-dated; three delay-case upper bounds re-derived to +1s per this finding's charter.",
+          "1ae20a45de58eb5794a95e51e3f6dd50a082b01fbefde40c17b6094e66aad2b6": "raw sofa guarded with isinstance(dict); non-dict left untouched, never dict() crash.",
+          "2a89b0c19f7b7f8db20a31e936ee9fb6638f716aeffc003cf13e819bf5edc76f": "Wait loop deleted; persisted stamp is a future schedule again.",
+          "4ef620e0cd7735795c81beab9d1939b8223c4ab82ef8e319119a1705da00e5f9": "failed_issue re-reads issue(iid) metadata immediately before the write; whole-field clobber closed.",
+          "5d1ce0a1dc206adc2d240eb25e8e142eb61e9e75ec9460f4024328ecbe7ec69f": "Sleep removed from retry_due; controller finish/recovery no longer blocks per failure.",
+          "6175a5935bc9edf10db0909273a28e6b6a8a2d33c95c81dadbdef3f97a5f8952": "Guarded re-read added in failed_issue: src/sofa/controller.py getattr(store,'issue').",
+          "7c39ee8c031891db4dbe665dd70a3c8bb415a7954eb1cb8cc89e192786091e94": "Re-read metadata before update; unchanged-write gate kept, test FakeStores lack issue() so they fall back safely.",
+          "8a4c75aa2ceae6a3f0f2613a817cdce2ebbdf55d85eef138047cec9ff4a4d55a": "Re-read added; concurrent metadata keys survive the disposition.",
+          "8c7f29f9934d69727f202f4a37e376732703054a27a92eefec03da05a526fef9": "Re-read added; changed-only gating and retry=None clear kept.",
+          "937fec2e17027f9852a5fff8c8feca98b43ed1f369775bc6ad2748221316c73c": "Loop deleted plus add Reno... RetryDuePromptTest pins prompt return with a future stamp.",
+          "b52d9e89b854da96624df7e1668fb10cf4da3ec354e5c3a20062210db0b6a05d": "Wait loop deleted; suite no longer carries the 405s of retry_due sleeps.",
+          "b99693ae08f678ed3daf97acb97ac98c7821d3d3ebb1bb65915c7cadfb9c94d5": "Loop deleted; RetryDuePromptTest asserts elapsed < 5s and a future stamp for delay 60.",
+          "c58993d2dc1f60e33a812abed10c5a88223f111cc682b9ba730b39cd4824aff5": "Re-read closes the stale-row clobber window; sleep removal also shrinks that window to microseconds.",
+          "ccb830de014de1962a5db2f0b0e3e603f1e943dccb44fcf030ff1f5220949b7a": "Re-read added; write still gated on a changed sofa sub-dict.",
+          "d444cd1d1742f0988e2ca6ef3d9c9b1eb583296c21c93984b54ccbcd0b526b1e": "Loop and the false docstring sentence removed; function is now a pure computation.",
+          "f178ebf23253aec73604df1a4236ab19ae559276411a7fc04fb2442a0a2a40ee": "PlanningRetryForwardingTest covers the recover path forwarding."
         }
-      }
+      },
+      "park_reason": "Keep reworking (do not merge as-is). The controller change ships a real major defect: retry_due() computes due = now+delay and then sleeps in a while loop until due, blocking the controller loop for the full retry delay (60s/300s/minutes) on every retry-policy step failure; it must return the rounded-up due timestamp immediately and let the persisted metadata.sofa.retry_due schedule the retry. Also fix failed_issue's metadata robustness: guard `stored.get('sofa')` being a non-dict before dict() and re-read/version-guard the row before writing metadata so a concurrent edit is not clobbered. Add a non-blocking retry_due test. Rework and resubmit for review."
     }
   },
   "acceptance_criteria": "tests/sofa/test_controller_retry.py: exhaustion at profile retry.max adds sofa:q-failed-work and not sofa:needs-inspection (replaces pin tests/sofa/test_controller_retry.py:72-77, src/sofa/controller.py:259) -> failed-work queue label, no HOLD\ntests/sofa/test_controller_retry.py::RetryLabelTest malformed/integer cases with _retry_attempt unchanged -> malformed label requeues, integer increments",
-  "notes": "Sofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: unreconciled provider request; deferred 2/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged",
+  "notes": "Sofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: unreconciled provider request; deferred 2/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1/6; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2/6; no retry charged\nPlanning paused: unreconciled provider request; deferred 3; no retry charged",
   "master_sha256": "8812b6b348277bb7d53e61eed0a8e2235785b6fa36bfb676b28f6763826f1c5c"
 }

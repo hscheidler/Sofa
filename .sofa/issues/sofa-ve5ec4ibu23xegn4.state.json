@@ -1,15 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-ve5ec4ibu23xegn4",
-  "rev": 2,
+  "rev": 34,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:step-pending",
+    "sofa:deferred:internal-defect.classify:1",
+    "sofa:deferred:internal-defect.plan-tasks:1"
   ],
-  "updated": "2026-12-14T04:25:44Z",
+  "updated": "2026-12-14T16:31:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,8 +29,292 @@
         "signature": "92cddf001fed9561354335772efe9f3961face0b3c81a69ee1760fb681319088",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "duplicate_sources": {
+        "sofa-nfpbw7yji5aue5bt": "Independently found by the review of sofa-157e9fd2824f26611808bdcdd55124c4 (pull request #122) and filed rather than fixed there.\n\nseverity: unknown\nattribution: pre-existing-unrelated\nlocation: config/gateway/strata.yaml deepseek block (:22-39): input_cost_per_token 5.0e-8, output_cost_per_token 3.0e-7, max_price {prompt: 0.05, completion: 0.30}\nscenario: Deepseek/planner route settles at a provider price at or above its declared rate: prompt cap 0.05 == rate 5.0e-8 x1e6 = 0.05 and completion cap 0.30 == rate 3.0e-7 x1e6 = 0.30, so unlike the glm route repaired by this change there is no headroom between declared rate and routing cap; whether OpenRouter's deepseek list price sits at or below 0.05/0.30 is measured nowhere in the repo.\nexpected: Under the strict-headroom contract this change codifies for the verifier route, either a route's cap sits strictly above its declared rate, or cap==rate is documented as intended for deepseek.\nobserved: deepseek cap equals its declared rate on both prompt and completion; the values are pinned as-is by tests/sofa/test_gateway_price_headroom.py CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned and are byte-identical pre/post change (absent from the diff hunk).\nevidence: Unchanged deepseek block read in the diff context; identical values asserted by the new boundary guard whose mutation proof (deepseek max_price 0.05 -> 0.06) was killed, confirming the assertions match the live catalog.\nsuggested fix: File its own work item (never part of this pull request): measure deepseek's OpenRouter list price against the 0.05/0.30 cap, then either raise the cap strictly above the declared rate mirroring the glm rule or document cap==rate as intended for this route.",
+        "sofa-m756uv7rulmwqsm5": "Independently found by the review of sofa-157e9fd2824f26611808bdcdd55124c4 (pull request #122) and filed rather than fixed there.\n\nseverity: unknown\nattribution: pre-existing-unrelated\nlocation: config/gateway/strata.yaml deepseek block (verification cites :22-39), untouched by this diff and pinned byte-identical by this change\nscenario: The strict cap-above-rate headroom contract this change codifies for the verifier route is later applied catalog-wide, or deepseek's reserve/settle headroom is audited against the same standard this task just set for glm.\nexpected: Either deepseek satisfies the same headroom invariant, or the catalog documents why the planner route is exempt from it.\nobserved: deepseek declares input 5.0e-8 / output 3.0e-7 and max_price {prompt: 0.05, completion: 0.30}: the cap exactly equals rate x1e6 on both sides \u2014 the identical zero-headroom state this task declares defective for glm (C2: 'the tree is in exactly this wrong state now'). The new guard scopes to the suffix 'glm-5.3-flash', so the sibling's state is invisible to it.\nevidence: Values pinned by CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned in the new module (5.0e-8, 3.0e-7, max_price 0.05/0.30); the deepseek hunk is absent from the supplied diff.\nsuggested fix: File a follow-up item: determine whether the strict cap-above-rate invariant generalizes beyond the verifier route (check the reserve/settle semantics for the planner route); if yes, raise deepseek's max_price strictly above 0.05/0.30 and extend the headroom guard past the glm suffix; if no, record the exemption in the deepseek block comment and scope the guard contract explicitly."
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Verified at revision 0b0c935 in /source. config/gateway/strata.yaml:28-29 rates 5.0e-8 / 3.0e-7; :37 max_price {prompt: 0.05, completion: 0.30}. rate*1e6 equals cap on both sides: reporter's cap==rate claim holds. Comment :26-27 states equality is deliberate ('reservation never under-covers the settled cost'); :35-36 claims list price $0.045/$0.25, a comment claim only, measured nowhere in repo. Same equality on glm at this revision: :49-50 rates 8.0e-8/2.6e-7 vs :55 max_price 0.08/0.26. Reporter's cited artifacts absent here: tests/sofa/test_gateway_price_headroom.py does not exist (ls fails), no sofa/task-sofa-157e9fd2824f26611808bdcdd55124c4 ref locally (git branch -a shows detached HEAD only), so the guard pin claimed by the reporter is not inspectable at this revision. Prior cap fix commit exists: 958e189 'Raise the glm route price cap above the model price'. No test executed.",
+      "step_runs": [
+        "b4aea4e7947a459cbbd930e61a66f977",
+        "a19144fe96e64acba736b928fea57593",
+        "db165ede418f49e5b40546a247cd5601",
+        "376dc6ff50504cd29997d7ec9069c055",
+        "9abc808d7d9c4b869a1ccd3c98c95801",
+        "741882b78720414f8b0ca10babf9b620",
+        "4ef2498bbfb6478a9bed3c3c5327d345",
+        "f373e2f9e79449138c051dae00a6c3eb"
+      ],
+      "last_step_run": "8429630843d8419398680b7095c029ca",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "decision": {
+        "id": "sofa-777kdhua5rs25snm",
+        "run": "7f02f53faf244d60abcba08f7afe3b4a",
+        "owner": "vscode",
+        "question": "Run `git fetch origin sofa/task-sofa-157e9fd2824f26611808bdcdd55124c4 && git diff 0b0c935...FETCH_HEAD -- config/gateway/strata.yaml tests/sofa/test_gateway_price_headroom.py`; if branch missing, ask owner where PR #122's guard landed.",
+        "deadline": "2026-12-21T13:39:55+00:00",
+        "state": "approved",
+        "queue": "internal-issues",
+        "resume": "separate-defects",
+        "actor": "vscode",
+        "answer": "Distinct, pre-existing defect filed from PR #122's review; route it from intake. No owner input is needed: PR #122 merged (commit b07455a) and its guard landed in config/gateway/strata.yaml and tests/sofa/test_gateway_price_headroom.py, so `git diff 0b0c935...b07455a -- config/gateway/strata.yaml tests/sofa/test_gateway_price_headroom.py` shows exactly what landed. Record the check on the item and route it; it is not part of PR #122.",
+        "at": "2026-12-14T13:48:40.862881+00:00"
+      },
+      "next_step": "planned",
+      "decisions": [
+        {
+          "id": "sofa-777kdhua5rs25snm",
+          "run": "7f02f53faf244d60abcba08f7afe3b4a",
+          "owner": "vscode",
+          "question": "Run `git fetch origin sofa/task-sofa-157e9fd2824f26611808bdcdd55124c4 && git diff 0b0c935...FETCH_HEAD -- config/gateway/strata.yaml tests/sofa/test_gateway_price_headroom.py`; if branch missing, ask owner where PR #122's guard landed.",
+          "deadline": "2026-12-21T13:39:55+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "separate-defects",
+          "actor": "vscode",
+          "answer": "Distinct, pre-existing defect filed from PR #122's review; route it from intake. No owner input is needed: PR #122 merged (commit b07455a) and its guard landed in config/gateway/strata.yaml and tests/sofa/test_gateway_price_headroom.py, so `git diff 0b0c935...b07455a -- config/gateway/strata.yaml tests/sofa/test_gateway_price_headroom.py` shows exactly what landed. Record the check on the item and route it; it is not part of PR #122.",
+          "at": "2026-12-14T13:48:40.862881+00:00"
+        }
+      ],
+      "operator_answer": "Distinct, pre-existing defect filed from PR #122's review; route it from intake. No owner input is needed: PR #122 merged (commit b07455a) and its guard landed in config/gateway/strata.yaml and tests/sofa/test_gateway_price_headroom.py, so `git diff 0b0c935...b07455a -- config/gateway/strata.yaml tests/sofa/test_gateway_price_headroom.py` shows exactly what landed. Record the check on the item and route it; it is not part of PR #122.",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Source: /source HEAD 0b0c935 == item source.revision.\nconfig/gateway/strata.yaml:28-29 deepseek rates 5.0e-8/3.0e-7.\nconfig/gateway/strata.yaml:37 max_price 0.05/0.30; cap==rate*1e6 both sides.\nComment :26-27 declares equality deliberate; :35-36 claims list $0.045/$0.25.\nglm same equality at this revision: :49-50 rates 8.0e-8/2.6e-7 vs :55 cap 0.08/0.26.\nCommit 958e189 message names deepseek a separate operator call.\nSaid deepseek looks stale (0.05/0.30 vs fetched $0.15/$0.60); cost accounting changes.\nThat confirms distinct decision, not glm rework.\ntests/sofa/test_gateway_price_headroom.py absent at 0b0c935; ls fails.\nGuard landed later (b07455a); not inspectable here.\nCandidates rejected:\nsofa-jntlntozpo5bjbyq: glm verifier 404; fixed by PR #122; different route, different fix.\nsofa-tqgwlhchavyzwnkp: guard misses rate-vs-list check; different artifact/fix; related only.\nsofa-lhmaqs54yto533sa, sofa-o4xkkuwwyu2tzogf: pools/fallback; different component.\nSearch: 4 issue queries, 8 hits each; grep max_price; git log strata.yaml.",
+        "compared": [
+          "sofa-3bm3y4vv4pjzwvv5",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-4qlrvoyacfytirqh",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gxfo5slum7wswacq",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-pwxavnpwkbmhlbfz",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "impl": {
+        "base": "78a8565d1f6e15669603085f056a7bbf94f54d85",
+        "branch": "sofa/task-sofa-ve5ec4ibu23xegn4",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ve5ec4ibu23xegn4",
+        "head": "78a8565d1f6e15669603085f056a7bbf94f54d85",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_max_price_strictly_above_declared_rate (tests.sofa.test_gateway_deepseek_headroom.CatalogDeepseekHeadroomTest.test_max_price_strictly_above_declared_rate)",
+                "AssertionError: unexpectedly None : deepseek-v4.1-flash-1017 entry not found in config/gateway/strata.yaml",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 772,
+                "passed": 771,
+                "failed": 1
+              },
+              "failures": [
+                "test_max_price_strictly_above_declared_rate"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_gateway_deepseek_headroom.py",
+        "observation": "the new test fails: test_max_price_strictly_above_declared_rate",
+        "scenario": "Minimal scenario: parse deepseek/deepseek-v4.1-flash-1017 block of config/gateway/strata.yaml (~:22-39), read input_cost_per_token 5.0e-8, output_cost_per_token 3.0e-7, max_price {prompt: 0.05, completion: 0.30}; compare caps against rates x1e6 per M. Test id: tests/sofa/test_gateway_deepseek_headroom.py CatalogDeepseekHeadroomTest.test_max_price_strictly_above_declared_rate. Command: PYTHONPATH=src python -m unittest tests.sofa.test_gateway_deepseek_headroom -v. Runner runs full suite: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.",
+        "expected": "Strict headroom invariant, same one boundary guard enforces for verifier route: max_price.prompt > input_cost_per_token x1e6 and max_price.completion > output_cost_per_token x1e6. Source: item report expected field; C2 guard text ('reservation can under-cover settled cost' = wrong); glm fix in sofa-157e9fd2824f26611808bdcdd55124c4 / PR #122 commit b07455a. Routing capped, not blocked; reservations cover settlement with headroom.",
+        "observed": "cap == rate both sides: max_price 0.05/0.30 equals rates 5.0e-8/3.0e-7 x1e6. Source: report evidence on head 749b38ec; deepseek block pre-existing since base e3b1a98. Worse: tests/sofa/test_gateway_price_headroom.py CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned pins equality with assertEqual as documented value \u2014 zero headroom locked in. Operator answer: PR #122 merged b07455a; diff 0b0c935...b07455a shows landed guard.",
+        "diagnostic_gaps": [
+          "strata.yaml deepseek block carries no machine-readable list price field; cap-above-list-price half of invariant untestable from repo output alone",
+          "guard test pins values per block, no shared invariant walking all strata blocks; zero-headroom blocks outside pin list pass silently (planner route missed while verifier fixed)",
+          "no gateway-side warning or log field when reservation cap <= settled rate; under-coverage invisible until bill review",
+          "reproduction needed no reporter artifact: repo files alone show symptom; nothing external required for this defect"
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed:-change-a2a4cc6-attributions=introduced;-note-the-commit-also-is-the-one-that-added-the-rate-fields-whose-values-created-the-zero-headroom-state,-while-the-max_price-value-0.05/0.30-itself-dates-from-c4155be-and-sits-correctly-above-the-claimed-list-price-$0.045/$0.25.-a-second-record-pinning-the-equality-is-the-guard-test-in-tests/sofa/test_gateway_price_headroom.py-catalogboundaryguardtest;-that-test-is-not-in-the-/source-checkout-at-0b0c935-and-the-branch-at-head-78a8565-was-not-fetchable,-so-the-pin-was-not-inspected.",
+        "evidence": "Source: /source HEAD 0b0c935. Bisected revisions (git show <rev>:gateway/strata.yaml or :config/gateway/strata.yaml, parsed, then checked whether cap.prompt > rate*1e6 and cap.completion > rate*1e6, matching the guard's strict invariant):\n- a08396e (2026-12-05, file added): no deepseek entry. Bounds lower edge.\n- 86a7083: deepseek entry exists (config/gateway/strata.yaml:22-39 shape). No input_cost_per_token/output_cost_per_token fields. 4dcb40f, 798de3c, c4155be, c185c8b: same, no declared rates. c4155be sets max_price from {0.02,0.20} to {0.05,0.30} with the 'just above list price ($0.045/$0.25)' comment. Invariant not evaluable, no rates.\n- d8e90a7 (rename into config/): still no rates, cap {0.05,0.30}.\n- a2a4cc6 (2026-12-11 'Bind a hosted implementer/verifier and a local classifier for sofa init'): adds input_cost_per_token 5.0e-8 and output_cost_per_token 3.0e-7 beside the unchanged cap. This is the FIRST revision where rate*1e6 equals the cap, so the invariant fails. Earlier revisions have no rates and so cannot fail it.\n- 958e189 (glm cap fix) and HEAD 0b0c935: still 5.0e-8/3.0e-7 against {0.05,0.30}; cap==rate on both sides, so the invariant still fails there.\nBlame: config/gateway/strata.yaml:28-29 (input_cost_per_token, output_cost_per_token) were introduced by a2a4cc6; :26-27 is the comment that a2a4cc6 added, saying 'Equal to the routing cap below (0.05 / 0.30 per million tokens)', which documents the equality as intended. Lines :37 (max_price {prompt: 0.05, completion: 0.30}) and :35-36 (the list-price comment) were introduced by c4155be, and those are the lines the defect's equality is measured against. Commit 958e189's message calls deepseek 'a separate operator call' and tells the operator to check whether the declared price is stale (0.05/0.30 vs fetched $0.15/$0.60); that confirms the defect site is known and deliberately out of scope of PR #122.\nCoverage: every listed revision is readable; I parsed each one and checked the deepseek cap against its declared rate. I did not build any of these revisions or run the failing test at them: the checkout contains neither tests/sofa/test_gateway_deepseek_headroom.py nor tests/sofa/test_gateway_price_headroom.py (ls fails at 0b0c935), git cat-file 78a8565 says the object is not here, and git cat-file b07455a is not a valid object, so the guard test the item cites cannot be run at any of the bisected revisions. The oracle I used is therefore the static invariant check over the parsed YAML, not the injected test run. The reproduce step's failure on 0b0c935 ('deepseek-v4.1-flash-1017 entry not found') is a test-side lookup failure, not proof that the block is absent: the block is present at HEAD, so that failure mode itself needs its own look.",
+        "handover": {
+          "assumed": "That the strict headroom invariant from the item and the C2 guard text applies to the deepseek planner route, not just to the verifier. The list price $0.045/$0.25 at config/gateway/strata.yaml:35-36 is taken from the comment and was not measured from OpenRouter.",
+          "decided": "Use a parsed-YAML strict invariant as the oracle (cap > rate*1e6), not the repo test, because neither cited test exists at 0b0c935 and the test branch object is not fetchable. Rejected the alternative of guessing from the report that the test passes green at its head. Blame a2a4cc6, not c4155be: c4155be only raised max_price from {0.02,0.20} to {0.05,0.30}, which the comment justifies as above the list price, and the failure starts only when a2a4cc6 adds the rates. Rejected c4155be because cap alone cannot equal a rate that is absent.",
+          "done": "Bisected the deepseek cap==rate defect across a08396e=never, 86a7083..d8e90a7=no declared rates, a2a4cc6=first fail, 958e189=still fails, HEAD 0b0c935=still fails. Blamed commit a2a4cc6 (adds the declared rates at config/gateway/strata.yaml lines 28-29) and attributed it as introduced. The max_price equality itself came from c4155be at lines 37, and that value is above the list price quoted at lines 35-36.",
+          "invariants": "Blame the commit that adds the declared rate fields (a2a4cc6); do not blame c4155be for max_price. Do not change anything in /source. Keep this item separate from PR #122 / glm route (sofa-jntlntozpo5bjbyq). Guard pin remains tests/sofa/test_gateway_price_headroom.py CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned per the report; it is unverified here.",
+          "next": "git show a2a4cc6 -- config/gateway/strata.yaml, and open the same file :26-29 and :35-37; then, in the sofa-ve5ec4ibu23xegn4 worktree, fix tests/sofa/test_gateway_deepseek_headroom.py's entry lookup and rerun PYTHONPATH=src python -m unittest tests.sofa.test_gateway_deepseek_headroom -v there.",
+          "remains": "1. Mark commit a2a4cc6 defective in the store so \u00a72d charges its step runs and cost to it, attribution=introduced; note that the cap values come from c4155be and the list-price comment sits in lines 35-36. 2. Resolve why the reproduction test reports 'entry not found' on HEAD when the block exists (test lookup key vs model_name). 3. Operator check named in 958e189: confirm deepseek list price vs 5.0e-8/3.0e-7, then either raise max_price above the rate or document cap==rate. 4. Update the CatalogBoundaryGuardTest pins in whichever change makes test_max_price_strictly_above_declared_rate pass.",
+          "verified": "Parsed config at a08396e, 86a7083, 4dcb40f, 798de3c, c4155be, c185c8b, d8e90a7, a2a4cc6, 958e189, HEAD with PyYAML. git blame gave line authors. git show c4155be, 958e189, a2a4cc6 gave hunks. ls/`git cat-file` showed the tests and commit b07455a absent."
+        },
+        "retrospective": {
+          "cheaper": "yes",
+          "cost": "Most effort went to re-deriving whether the blame is a2a4cc6 or c4155be, because the report's 'pre-existing-unrelated' label conflicts with the git history.",
+          "fit": "Right-sized. One file, one invariant, ten revisions.",
+          "friction": "The step asks for a test run at each mid revision, but the test does not exist at the item revision, so no bisect by test was possible.",
+          "missing": "The cited test branch (78a8565/b07455a) and the item's own test file are not in /source, so the real failing test could not be run at any revision. The deepseek list price has no machine-readable field.",
+          "notes": "The 'entry not found' failure at the reproduction head should be checked before reusing that test as a sensor.",
+          "wanted": "A checkout that contains the reproduction test plus origin/sofa/task-sofa-ve5ec4ibu23xegn4, and a list-price field or fetched price for deepseek so cap-vs-list can be checked."
+        }
+      },
+      "diagnostics": [
+        "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+        "sofa-19c348a208ddd4df69cf703ba8109b43"
+      ],
+      "assessment": {
+        "basis": "- Parsed /source config/gateway/strata.yaml:28-29 rates 5.0e-8/3.0e-7. - Cap :37 max_price {prompt:0.05,completion:0.30} equals rate*1e6 both sides. Comment :26-27 calls equality deliberate. List price $0.045/$0.25 only in comment :35-36. - Reporter cap==rate claim confirmed in code at 0b0c935. - Guard pin test not checkable here: tests/sofa/test_gateway_price_headroom.py absent, b07455a 'Not a valid object name', no origin/sofa/task-sofa-157e... ref. - Operator answer binding: distinct pre-existing defect, route from intake, guard landed with PR #122. Wider guard generalization out of this item; scope stays deepseek block only. - Impact degraded not blocked: reservation exactly covers declared rate; under-coverage bites only if provider price rises. Repro test at impl head fails on lookup ('entry not found'), so no live failure observed. - Severity minor: secondary planner path, localized to one block, workaround = operator re-price per 958e189 note. - Risk medium: config plus pinned guard test change; price decision still open; guard test not inspectable. - Cost s: strata.yaml block + one pin file, <=3 touchpoints. - Priority low: rare impact, small cheap change, no blocked workflow.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert config/gateway/strata.yaml deepseek max_price and guard pins. No data or consumer migration. Reverting cap alone restores prior state; no residual.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Ledger reserve covers deepseek settle with headroom. Routing stays capped, not blocked."
+      },
+      "design": "Goal: deepseek planner cap/routing state judged by the rule the code base actually applies, not the item's stated strict cap>rate rule.\n\nCode fact contradicts item premise: glm fix 958e189 raised declared rates AND cap together; HEAD 0b0c935 config/gateway/strata.yaml:52-53 rates 8.0e-8/2.6e-7 vs :55 cap 0.08/0.26 -> cap==rate exactly, just above list price 0.074/0.24. So 'cap strictly above rate' is NOT the glm convention; 'cap==declared rate, both just above list price' is (comment :26-27, :49-51). Rejected alternative: enforce strict cap>rate catalog-wide - glm fails it (0.08 == 8.0e-8*1e6), so that design would break the invariant it claims to copy. Rejected alternative: document cap==rate exempt without price check - 958e189 message says fetched deepseek price was $0.15/$0.60, 3x above current 0.05/0.30 cap, so exemption may just move the glm 404 to planner route.\n\nDesign: keep cap==declared-rate shape; raise both together to sit just above confirmed deepseek list price (same shape as glm fix). Touch config/gateway/strata.yaml:26-37 (comments + rates + max_price) and the guard pins in tests/sofa/test_gateway_price_headroom.py CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned, plus fix the branch test tests/sofa/test_gateway_deepseek_headroom.py lookup (reported failure 'entry not found' though block exists at :22 -> test bug, not symptom).\n\nBoundaries: no public API change, no code path change; src/sofa/project_config.py:72-79 openrouter_rates keeps reading the same fields; init binding cost accounting changes only by the new numbers (operator decision, 958e189 already names it).\n\nUnresolved: real deepseek list price is not in the repo (no machine-readable field, comment :35-36 claim only). Route to operator. Blocking for the numeric value, not for the test-lookup fix.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_deepseek_headroom.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_deepseek_headroom -v (original reproduction sensor, tests/sofa/test_gateway_deepseek_headroom.py CatalogDeepseekHeadroomTest.test_max_price_strictly_above_declared_rate)",
+          "expected": "Passes. Observed red at impl head 78a8565: 'deepseek-v4.1-flash-1017 entry not found' - test-side lookup failure; block present at config/gateway/strata.yaml:22, so fix lookup first, then assert the operator-confirmed rule (cap==declared rate, both above confirmed list price). If operator confirms cap>rate, assert strict.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/gateway/strata.yaml",
+          "check": "python -c parse config/gateway/strata.yaml; for every openrouter model assert cap_prompt/1e6 == input_cost_per_token and cap_completion/1e6 == output_cost_per_token (float tol 1e-12)",
+          "expected": "Holds for all openrouter blocks, incl deepseek after change; ledger reserve equals settle estimate. Currently holds (deepseek 0.05/0.30 vs 5.0e-8/3.0e-7; glm 0.08/0.26 vs 8.0e-8/2.6e-7).",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom -v",
+          "expected": "CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned and catalog-wide headroom guard pass with updated deepseek pins; no pin asserts a value the change did not re-derive. File absent at 0b0c935 (ls fails) - check runs on branch only.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Full suite green. Baseline at impl head 78a8565: 771 passed, 1 failed (C1 test only). Target 772/772.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Both exit 0, no new diagnostic vs impl head 78a8565 baseline (both were exit 0).",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/gateway/strata.yaml",
+          "check": "Read config/gateway/strata.yaml:26-27 and :35-36 after edit",
+          "expected": "Comments state the applied rule and the confirmed list price; no 'Equal ... so a reservation never under-covers' claim that contradicts the numbers; stale $0.045/$0.25 claim removed or re-sourced.",
+          "id": "C6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_admin.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_admin -v",
+          "expected": "Still green (baseline run now: 22/22 OK). Rebases only local routes, deepseek and glm aliases present; unchanged by price edit.",
+          "id": "C7",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C2"
+          ],
+          "depends_on": [],
+          "description": "Fix entry lookup in tests/sofa/test_gateway_deepseek_headroom.py CatalogDeepseekHeadroomTest.test_max_price_strictly_above_declared_rate. Match row by row['model_name'] == 'deepseek/deepseek-v4.1-flash-1017', not bare model or model_info id. Add catalog-wide assertion: every litellm_params.model starting 'openrouter/' has abs(max_price.prompt/1e6 - input_cost_per_token) <= 1e-12 and same for completion. Must hold at config/gateway/strata.yaml:28-29,37 now: 0.05/1e6 vs 5.0e-8 and 0.30/1e6 vs 3.0e-7. Exact float == fails on prompt side (0.05/1e6 = 5.0000000000000004e-08), so tolerance mandatory. Missing entry must fail with alias name in message, not None lookup. Do not change strata.yaml numbers. Do not weaken test below C1 scenario: block found, cap/rate compared both sides.",
+          "key": "t1-deepseek-test-discovery",
+          "title": "Make the deepseek headroom test find the block",
+          "touchpoints": [
+            "tests/sofa/test_gateway_deepseek_headroom.py",
+            "config/gateway/strata.yaml:22-39",
+            "tests/sofa/test_model_timing.py:17-24 (pattern for catalog walk)"
+          ]
+        },
+        {
+          "criteria": [
+            "C1",
+            "C3",
+            "C4",
+            "C5",
+            "C6",
+            "C7"
+          ],
+          "depends_on": [
+            "t1-deepseek-test-discovery"
+          ],
+          "description": "After operator confirms deepseek-v4.1-flash-1017 OpenRouter list price vs declared 5.0e-8/3.0e-7 and cap 0.05/0.30. Design rule (C2): cap == declared rate*1e6, both above confirmed list price. If list > cap (958e189 cites fetched $0.15/$0.60), raise input_cost_per_token, output_cost_per_token and max_price together just above list, preserving equality both sides. If operator accepts equality at current values, keep numbers and record acceptance. Update comments config/gateway/strata.yaml:26-27 and :35-36: state applied rule and confirmed list price; drop unverified $0.045/$0.25 claim or re-source it. Update CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned in tests/sofa/test_gateway_price_headroom.py to re-derived deepseek pins; no pin may assert a value not re-derived. Finish C1 test assertion against confirmed rule (equality-and-above-list, or strict if operator says strict) without deleting its lookup coverage. Ledger cost accounting changes via src/sofa/project_config.py:75-79 reading same fields; no code change there.",
+          "key": "t2-deepseek-price-and-pins",
+          "title": "Apply operator-confirmed deepseek price and update guard pins",
+          "touchpoints": [
+            "config/gateway/strata.yaml:26-37",
+            "tests/sofa/test_gateway_price_headroom.py",
+            "tests/sofa/test_gateway_deepseek_headroom.py",
+            "src/sofa/project_config.py:67-80 (read only)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-c242917b4c70e60c8a2e7fcae6395a45",
+        "sofa-ddfd100c0490c8539c8c82f6c9033616"
+      ]
     }
   },
-  "master_sha256": "be053db40cd85fe045fdab678be2a24981b17591582cb2959a378e315185f36a"
+  "master_sha256": "5eebe551879f8a605e8104e2f17234b429008546c103271804915b058f598e82",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 1; no retry charged"
 }
