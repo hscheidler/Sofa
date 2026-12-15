@@ -37,6 +37,10 @@ class ReportTests(unittest.TestCase):
         legacy = {"close_reason": "Candidates checked: sofa-a. no duplicate remained.",
                   "metadata": {"sofa": {"work_class": "other", "dedupe": {"decision": "unique"}}}}
         self.assertEqual(outcome(legacy), "other")
+        duplicate = {"close_reason": "Duplicate: sofa-a",
+                     "metadata": {"sofa": {"work_class": "other",
+                                           "dedupe": {"decision": "duplicate"}}}}
+        self.assertEqual(outcome(duplicate), "duplicate")
         denied = {"close_reason": "Abandoned: denied by operator",
                   "metadata": {"sofa": {"work_class": "other", "dedupe": {"decision": "unique"}}}}
         self.assertEqual(outcome(denied), "abandoned")
