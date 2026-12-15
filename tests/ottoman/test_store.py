@@ -519,6 +519,20 @@ class TrackerTests(unittest.TestCase):
             any("memory/dangling-source.md" in problem and "missing-key" in problem
                 for problem in problems), problems)
 
+    def test_reconcile_reports_an_unreadable_master_and_keeps_the_rest_of_the_report(self):
+        # The loop head of reconcile() is the only reader that guards its own parse: a truncated master raises
+        # yaml.YAMLError, which is not a ValueError, so the sweep must name it and keep the problems behind it.
+        broken = self.tracker.issues / "sofa-broken.md"
+        broken_text = "---\nid: sofa-broken\ntitle: [unclosed\n---\n\nbody\n"
+        broken.write_text(broken_text, encoding="utf-8")
+        missing = self.tracker.create(title="missing-state")
+        (self.tracker.issues / f"{missing['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertTrue(all(isinstance(row, str) for row in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-broken.md" in problem for problem in problems), problems)
+        self.assertTrue(any(missing["id"] in problem for problem in problems), problems)
+        self.assertEqual(broken.read_text(encoding="utf-8"), broken_text)
+
 
 if __name__ == "__main__":
     unittest.main()
