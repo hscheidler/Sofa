@@ -406,6 +406,20 @@ class TrackerTests(unittest.TestCase):
                 for problem in problems), problems)
         self.assertFalse(any("kept-key" in problem for problem in problems), problems)
 
+    def test_reconcile_reports_a_damaged_memory_note_and_keeps_the_rest_of_the_report(self):
+        # A note memory_put cannot write (hand-edited, truncated, foreign writer) must not turn the health
+        # report into a crash: the note is named and the other problems are still returned.
+        self.tracker.memory_put("dangling-source", "text", links=["missing-key"])
+        (self.tracker.memory_dir / "broken-note.md").write_text("no front matter here\n", encoding="utf-8")
+        (self.tracker.memory_dir / "scalar-links.md").write_text(
+            "---\nschema: 1\nkey: scalar-links\nlinks: not-a-list\n---\n\ntext\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertTrue(any("memory/broken-note.md" in problem for problem in problems), problems)
+        self.assertTrue(any("memory/scalar-links.md" in problem for problem in problems), problems)
+        self.assertTrue(
+            any("memory/dangling-source.md" in problem and "missing-key" in problem
+                for problem in problems), problems)
+
 
 if __name__ == "__main__":
     unittest.main()

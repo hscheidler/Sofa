@@ -507,6 +507,34 @@ class Tracker:
             problem = self._park_state(iid)
             if problem:
                 problems.append(problem)
+        # A memory note whose links target was renamed or never written is named with the note and the target;
+        # the target is compared against note stems on disk, so stored text never builds a path to read.
+        # This sweep reports ill health, so one damaged note must not cost the operator every other problem it
+        # found: an unreadable or unparseable note is named and the sweep continues, as it does for a corrupt
+        # state file, and a links value the note format does not allow is named rather than silently skipped.
+        notes = sorted(self.memory_dir.glob("*.md"))
+        keys = {path.stem for path in notes}
+        for path in notes:
+            try:
+                front, _ = _split_master(path.read_text(encoding="utf-8"))
+            except (IssueError, OSError, UnicodeDecodeError):
+                problems.append(f"memory/{path.name} has unreadable or malformed front matter")
+                continue
+            if not isinstance(front, dict):
+                problems.append(f"memory/{path.name} has unreadable or malformed front matter")
+                continue
+            links = front.get("links")
+            if links is None:
+                continue
+            if not isinstance(links, list):
+                problems.append(f"memory/{path.name} has a non-list links value")
+                continue
+            for target in links:
+                # Only a plain string names a note; anything else is the note's own defect, not a dangling link.
+                if not isinstance(target, str):
+                    problems.append(f"memory/{path.name} has non-string links target {target!r}")
+                elif target not in keys:
+                    problems.append(f"memory/{path.name} links missing target {target}")
         return problems
 
     def _drift(self, iid, state, master_path):
