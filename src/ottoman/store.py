@@ -302,6 +302,25 @@ class Tracker:
             raise IssueError("a claim needs a named actor")
         with self._lock:
             self.reap()
+            attribute = filter_args.get("attribute")
+            if set(filter_args) == {"attribute"} and isinstance(attribute, dict) and set(attribute) == {"id"}:
+                # Direct id selection is how the Sofa store claims the specific row its ready query chose.
+                # Reading that record avoids the extra full-store scan; reap() above still expires stale leases.
+                iid = attribute["id"]
+                try:
+                    front, state, body = self._read(iid)
+                except IssueError:
+                    return None
+                if state.get("status") != OPEN or state.get("assignee"):
+                    return None
+                token = hashlib.sha256(f"{actor}:{_epoch()}".encode()).hexdigest()[:24]
+                state["assignee"] = actor
+                state["status"] = IN_PROGRESS
+                state["lease"] = {"actor": actor, "token": token, "expires": _epoch() + ttl}
+                state["rev"] = int(state.get("rev", 1)) + 1
+                state["updated"] = _now()
+                self._write(iid, front, state, body, event={"event": "claimed", "actor": actor})
+                return self._record(front, state, body)
             for record in self.list(status=OPEN, unassigned=True, **filter_args):
                 front, state, body = self._read(record["id"])
                 token = hashlib.sha256(f"{actor}:{_epoch()}".encode()).hexdigest()[:24]

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-wzcslhimgsahdwlh",
-  "rev": 2,
+  "rev": 26,
   "status": "open",
   "assignee": null,
-  "lease": null,
-  "priority": 2,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "929331d3dac7dcdc59d904e4",
+    "expires": 1797304934.969998
+  },
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.classify:2"
   ],
-  "updated": "2026-12-14T12:33:49Z",
+  "updated": "2026-12-15T02:23:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,8 +32,156 @@
         "signature": "f800717af64a06038de5e4a1b966dd387c574b1992df790b95d96afc2d05fa72",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "src/sofa/research.py:313-316 builds inspect() argv: [*sandbox_command(source), \"/usr/bin/prlimit\", \"--as=536870912\", \"--cpu=5\", \"--nofile=64\", \"--nproc=256\", f\"--fsize={cap+1}\", \"--\", \"/bin/sh\", \"-c\", args[\"command\"]]. Verified by reading source at revision. tests/sofa/test_research.py class inventory (grep '^class '): ResearchCarryTests:25, RememberResearchTests:51, ResearchPythonOrderTests:79, SandboxCommandUntouchedGuard:172, SandboxTmpAndInterpreterGuard:194. SandboxTmpAndInterpreterGuard._argv (tests/sofa/test_research.py:194-211) calls research.sandbox_command only, never inspect(). Grep for 'inspect' in that file matches only the module docstring and an unrelated JSON payload at line 22; no assertion names prlimit/--fsize/sh -c for inspect(). No InspectTmpWiringGuard class exists in this checkout \u2014 reporter says it exists on the PR #141 branch; not resolvable here. Requested work is a new test guard pinning inspect()'s fixed argv suffix; no production behavior change requested. Reporter's observation (fake_sandbox replaces argv prefix, fake_run records only timeout) is theirs; I did not read those doubles at this revision.",
+      "step_runs": [
+        "f4dc6b289ed24524977ba216dc641fd2",
+        "0e31181818cc4c3f9460de93882a294a",
+        "7dbe246f0f3242e599c6448a4329d786",
+        "16df4502596a47cbbd11f1d2beaffb28",
+        "fbb6d11d07e44f5c8b194f4b1b46dd7a",
+        "07c5d3a3526b4af6bf3bf8be04b3c05b",
+        "c7422387646b4516b98e0a75cf826a2a",
+        "8355af0afd254b0faf0c0776632ad83b"
+      ],
+      "last_step_run": "9f32e3635bf648a4aacba135cd4225d1",
+      "process_version": "fc461f6e46e0e08a8fe2d31c5d40934ffcf6a87a49ea55abbb62ad8aace735f1",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work.",
+        "compared": [
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-jjgrdbhbtvr2pksh",
+          "sofa-jtkwv4ss5fmo6x62",
+          "sofa-poiefmsadjqbecbf",
+          "sofa-pxljybqnzopflcut",
+          "sofa-r2te5afinngtobey",
+          "sofa-rxvstx26aiyerqeg",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-wpcuu5jqxpql6ss5",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-xinrwos4rj77w4xv"
+        ]
+      },
+      "problem": "Observed: inspect() argv at `src/sofa/research.py:305-306` carries fixed limits `--as=536870912 --cpu=5 --nofile=64 --nproc=256 --fsize={CAP+1}` and `-- /bin/sh -c command`. No test asserts this suffix. Existing doubles patch sandbox_command and ignore argv (`tests/sofa/test_runner.py:1413-1417`). Guards at `tests/sofa/test_research.py:172,194` pin sandbox_command only. Expected: edit dropping or weakening a limit, or losing `sh -c`, fails a test. Gap in one sentence: inspect()'s resource-limit argv can regress silently and the suite stays green.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Item changes behaviour this project owns.\nAdds test guard for inspect() resource limits.\nCode in src/sofa/research.py:305-306 is project code.\nNo test pins that argv suffix today.\nReporter asks for test coverage, not new scope.\nBelongs in this project, not another product."
+      },
+      "design": "Gap confirmed at revision 5d247fa. inspect() builds argv at src/sofa/research.py:305-306: [*sandbox_command(source), '/usr/bin/prlimit','--as=536870912','--cpu=5','--nofile=64','--nproc=256', f'--fsize={cap+1}', '--','/bin/sh','-c', args['command']]. cap=CAP=16384 (src/sofa/research.py:23,304). No test asserts that suffix: SandboxTmpAndInterpreterGuard._argv calls research.sandbox_command only (tests/sofa/test_research.py:194-211); tests/sofa/test_runner.py:1413,1419,1453 patch sandbox_command to [] and record only returncode/output. Grep prlimit over tests: tests/sofa/test_research_sandbox_doc_guard.py:23 is a docs sentence only.\n\nCHOSEN: one argv-capture guard class InspectResourceLimitGuard appended to tests/sofa/test_research.py. Fake sandbox_command returns ['/sentinel/sandbox'] so the real prefix is replaced by a sentinel but the suffix survives. Fake subprocess.run records argv, writes b'ok\\n' to the stdout handle, returns Mock(returncode=0). No bwrap, no real process. Cases C1-C3 above. fsize read from research.CAP so an intended CAP bump does not false-fail; a weakening to cap or cap+2 does.\n\nPREDICTED ARGV VERIFIED by running the stated doubles in /source with PYTHONPATH=src: ['/sentinel/sandbox','/usr/bin/prlimit','--as=536870912','--cpu=5','--nofile=64','--nproc=256','--fsize=16385','--','/bin/sh','-c','echo hi; wc -l x']; kwargs ['stderr','stdin','stdout','timeout'].\n\nREJECTED: (a) extend tests/sofa/test_runner.py:1405 truncation cases - those cases deliberately stub argv to [] and their unit of work is truncation, not limits. (b) source-text pin via inspect.getsource (pattern at tests/sofa/test_dashboard.py:94) - checks text, not argv order/composition; passes on a wrong-but-textually-present flag. (c) reuse SandboxTmpAndInterpreterGuard._argv - it never calls inspect(), cannot see the suffix. (d) new test module - repo keeps sandbox argv guards in test_research.py; one file is the smaller change (cost band s).\n\nBOUNDARIES: inspect() product argv unchanged. SandboxCommandUntouchedGuard and SandboxTmpAndInterpreterGuard stay green. tests/sofa/test_runner.py:1405,1428 unchanged; test_runner.py:1360's patch of sofa.research.inspect unchanged. Pinned literals (/usr/bin/prlimit, flag spelling, sh -c model) mean a deliberate retune must edit guard and code together - accepted trade-off.\n\nDEFERRED: subprocess kwargs (stdin=DEVNULL, tmpfile stdout) and timeout bound min(deadline-now,10) (src/sofa/research.py:306-312) - separate symptom, not named by item. Guard in test_runner.py inventory - that coverage is truncation/budget. InspectTmpWiringGuard on PR #141 branch - branch ref absent in sandbox, unreachable data not a human question.\n\nWORK FILED: none. No unrelated defect found while reading. Note only: mypy crashes in this sandbox (internal error, exit 2) and the full suite cannot write sqlite (disk I/O error) because /source is read-only - environment limits, not code findings.",
+      "assessment": {
+        "basis": "argv confirmed at src/sofa/research.py:305-306. CAP=16384 at src/sofa/research.py:23. Guards at tests/sofa/test_research.py:172,194 pin sandbox_command only. Grep prlimit|--fsize in tests/sofa/test_research.py and tests/sofa/test_runner.py: no assert on inspect argv. test_runner.py:1413 patches sandbox_command to [] and run ignores argv. prlimit only in src/sofa/research.py:183,305. reporter severity minor, attribution pre-existing-unrelated, origin PR #141 task sofa-57c4c26944f425db28f7246802539a2e.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "unknown",
+        "measurement": ":null",
+        "performance_only": false,
+        "priority": "low",
+        "question": ":null",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert one test commit. No production file touched. No data or consumer effect.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Test-only pin. Stops silent regression of inspect() prlimit limits. No runtime change."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_research.py",
+          "check": "Add InspectResourceLimitGuard::test_prlimit_block_is_pinned. Patch sofa.research.sandbox_command -> lambda source=None, **kw: ['/sentinel/sandbox']; patch sofa.research.subprocess.run with recorder writing b'ok\\n', returns Mock(returncode=0). Call research.inspect(Path('fixture'), {'name':'inspect_source','arguments':json.dumps({'command':'echo hi','then_answer':False})}, time.monotonic()+10). Assert argv[:7] == ['/sentinel/sandbox','/usr/bin/prlimit','--as=536870912','--cpu=5','--nofile=64','--nproc=256',f'--fsize={research.CAP+1}'].",
+          "expected": "Order-sensitive equality on the 7-element prefix. Dropped, weakened, reordered or extra limit fails. Green at base. Source: src/sofa/research.py:305-306, CAP at src/sofa/research.py:23.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research.py",
+          "check": "Same recorder, command 'echo hi; wc -l src/sofa/research.py'. Assert argv[-4:] == ['--','/bin/sh','-c', command] and argv.count(command)==1.",
+          "expected": "sh -c wrapper pinned; command reaches shell as one verbatim element, never split. Fails if /bin/sh,-c or the -- separator is dropped. Source: src/sofa/research.py:306.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research.py",
+          "check": "Assert argv[0] == '/sentinel/sandbox' (the sandbox_command(source) result) and argv[1] == '/usr/bin/prlimit'.",
+          "expected": "Seam pinned: prefix still comes from sandbox_command(source), nothing injected between prefix and prlimit. Source: argv = [*sandbox_command(source), ...] src/sofa/research.py:305.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research.py",
+          "check": "Mutation: locally delete '--cpu=5' from src/sofa/research.py:306, run PYTHONPATH=src python -m unittest tests.sofa.test_research, restore, rerun.",
+          "expected": "Guard red with mutation, green after restore. Evidence the pin bites, not just passes.",
+          "id": "C4",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_research.py:172,194",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research -v",
+          "expected": "SandboxCommandUntouchedGuard and SandboxTmpAndInterpreterGuard stay green; 18 tests OK. Observed green at base (18 tests, 0.070s).",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff against base revision",
+          "check": "git diff --stat vs base revision: only tests/sofa/test_research.py changed.",
+          "expected": "No production file touched, src/sofa/research.py byte-identical.",
+          "id": "C6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:330-336",
+          "check": "python -m ruff check . --no-cache; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All three pass, no new ruff/mypy/unit diagnostic. Full suite is the unfiltered set (expect: full-unfiltered-suite-passed).",
+          "id": "C7",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C6",
+            "C7"
+          ],
+          "depends_on": [],
+          "description": "Append class InspectResourceLimitGuard to tests/sofa/test_research.py. Helper patches sofa.research.sandbox_command with mock.patch.object(research, \"sandbox_command\", return_value=['/sentinel/sandbox']) so real prefix replaced but suffix survives. Second helper patches sofa.research.subprocess.run with recorder: captures argv and kwargs, writes b'ok\\n' to the stdout file handle argument, returns mock.Mock(returncode=0). Call research.inspect(Path('fixture'), {'name':'inspect_source','arguments':json.dumps({'command': command, 'then_answer': False})}, time.monotonic()+10). Assert C1 prefix equality, C2 sh -c tail equality and argv.count(command)==1, C3 argv[0] sentinel and argv[1] '/usr/bin/prlimit'. Use research.CAP for fsize element so CAP bumps do not false-fail. No production file edited. Afterwards: new guard passes, existing guards pass, suite green.",
+          "key": "T1",
+          "title": "Add InspectResourceLimitGuard pinning inspect() prlimit argv",
+          "touchpoints": [
+            "tests/sofa/test_research.py: end of file (new class InspectResourceLimitGuard)",
+            "tests/sofa/test_research.py:194 pattern of mock.patch.object(research, \"sandbox_command\")",
+            "src/sofa/research.py:305-306 argv read-only",
+            "src/sofa/research.py:23 CAP read",
+            "src/sofa/research.py:109 sandbox_command(source=..., **kw) signature to match fake"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-915cbb841c20045b154657058521db19"
+      ]
     }
   },
-  "master_sha256": "fc2e9210da25092a88545c8332c3060b534d4a34a884864b1bc119981aba1ae8"
+  "master_sha256": "fc2e9210da25092a88545c8332c3060b534d4a34a884864b1bc119981aba1ae8",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
 }
