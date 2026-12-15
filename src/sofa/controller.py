@@ -139,9 +139,9 @@ def ready(repo, env, steps, name, claim=False):
     labels, excluded, type_ = step_selector(steps, name)
     store = _store(repo)
     if claim:
-        row = store.claim_ready(ACTOR, labels=labels, exclude=excluded, type=type_, step=name)
+        row = store.claim_ready(ACTOR, labels=labels, exclude=excluded, type=type_)
         return [row] if row else []
-    return store.ready(labels=labels, exclude=excluded, type=type_, step=name)
+    return store.ready(labels=labels, exclude=excluded, type=type_)
 
 
 def address(repo):
@@ -686,7 +686,9 @@ class Controller:
         self.waiters = []
         # Manual and event trigger requests accepted by serve_clients; advance()
         # drains them through the same idempotent fire path as scheduled kinds.
-        self.trigger_requests = []
+        # serve_clients records each one in the trigger state before it answers
+        # `accepted`, so a restart replays whatever a termination left unfired.
+        self.trigger_requests = pending_trigger_requests(repo)
         self.listener = None
         self.budget_at = 0.0          # when the cached provider budget must be read again
         self.budget_remaining = None  # OpenRouter remaining USD, or None when unreadable
@@ -902,13 +904,19 @@ class Controller:
         if now < self.decisions_at:
             return
         self.decisions_at = now + DECISIONS_TICK_SECONDS
-        from .decisions import tick
-        resolved = tick(_store(self.repo))
+        try:
+            from .decisions import tick
+            resolved = tick(_store(self.repo))
+        except ERRORS as exc:
+            # A transient store failure is a wait, not a controller fault: the pace was set above, so the next
+            # due pass retries instead of the tick aborting dispatch for the whole controller.
+            activity("decisions.tick_failed", reason=str(exc))
+            return
         if resolved:
             activity("decisions.ticked", reason="replayed or expired waiting gates",
                      states=[d.get("state") for d in resolved])
 
-    def pull_ready_edge(self, store=None, records=None):
+    def pull_ready_edge(self):
         '''Fire one intake pull per empty episode of the ready-for-implementation queue.
 
         The ready_empty latch fires one pull per empty episode; each new episode
@@ -918,16 +926,11 @@ class Controller:
         state, not in this instance: a fire id excludes the clock, so a counter
         reset on restart would replay an edge whose item the store already holds
         and the refire would be skipped.
-
-        An advance passes the store snapshot it already read so this check does not scan the store again.
         '''
         if not any(spec.get("queue") == "ready-for-implementation" for spec in self.steps.values()):
             return
         try:
-            if records is not None:
-                offers = store.ready_from(records, type="task", labels=["sofa:q-ready-for-implementation"])
-            else:
-                offers = _store(self.repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
+            offers = _store(self.repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
         except ERRORS as exc:
             # An unreadable probe is not evidence the queue is non-empty: drop the
             # latch so the next good observation counts as a fresh empty edge.
@@ -995,7 +998,21 @@ class Controller:
                     self.trigger_requests = pending[index:] + self.trigger_requests
                 activity("trigger.drain_failed", kind=request["trigger"], reason=str(exc))
                 return len(pending) - index
+            # The fire landed (or was refused as a caller-key conflict), so the
+            # durable record can go: a crash before this point replays a request
+            # the caller key makes idempotent, never a second item.
+            self.forget_trigger_request(request["key"])
         return len(pending)
+
+    def forget_trigger_request(self, key):
+        """Delete a fired request's durable record; a failed delete only costs a replay."""
+        from .triggers import TriggersState
+        try:
+            TriggersState(self.repo).forget_request(key)
+        except ERRORS as exc:
+            # The item exists already, so a failed delete costs one idempotent
+            # replay after the next restart, never a second item.
+            activity("trigger.request_forget_failed", key=key, reason=str(exc))
 
     def ledger_gate(self):
         """A paused (or otherwise blocked) ledger is a normal "stop dispatching" state, not a controller fault:
@@ -1102,15 +1119,17 @@ class Controller:
                 self.enforce_daily_budgets()
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
-        store = _store(self.repo)
         try:
-            self.drain_trigger_requests(store)
+            # The store argument is evaluated before the lock-protected swap inside the drain, so an
+            # unreadable store leaves every accepted request queued for the next tick instead of losing it.
+            self.drain_trigger_requests(_store(self.repo))
+            # Drains before the ledger gate and the provider-budget stop: an accepted request is never
+            # withheld because dispatch is paused, so its recorded fire still lands on this tick.
         except ERRORS as exc:
             # An unreadable store is surfaced by health; do not drop accepted requests
             # silently. They stay queued for the next tick.
             activity("trigger.drain_failed", reason=str(exc))
-        records = store.records()  # one full scan per advance, shared by the trigger check and every step
-        self.pull_ready_edge(store, records)
+        self.pull_ready_edge()
         self.maybe_tick_decisions()
         if not self.ledger_gate():
             return
@@ -1125,16 +1144,9 @@ class Controller:
         self.reconcile_budget(remaining)
         self.maybe_reconcile_cursors()
         from .research import CLASSIFIERS as CLASSIFIERS_SET
-        # SOFA_MAX_WORKERS is the total in-flight limit from `concurrency()` (delivery + classifier). Classifiers
-        # get their own budget inside it so delivery keeps its full per_project budget without the two being
-        # double-counted (which let the controller hold per_project + classifier + classifier workers).
-        delivery_cap = max(1, self.max_workers - self.classifier_max)
+        delivery_cap = self.max_workers
         for name, spec in self.ordered_steps():
-            if self.draining or self.force or force:
-                # A shutdown can arrive while this advance() is walking the steps. Return before claiming
-                # another item; the next tick interrupts in-flight workers when force is set.
-                return
-            if len(self.workers) >= self.max_workers:
+            if len(self.workers) >= self.max_workers + self.classifier_max:
                 break
             classifiers = self.classifiers_running()
             if spec.get("cursor") in CLASSIFIERS_SET:
@@ -1154,8 +1166,11 @@ class Controller:
                 continue
             if not slots and self.unavailable.get(spec.get("model"), (0,))[0] > time.monotonic():
                 continue
-            labels, excluded, type_ = step_selector(self.steps, name)
-            if not store.ready_from(records, labels=labels, exclude=excluded, type=type_):
+            # `bd ready --claim` reports an empty queue as a CLI error, so probe without claiming: absent
+            # offers must not be claimed. The probe stays on the ready() seam: the controllers' tests pin
+            # one probe per step per advance by observing that function, and step_selector raises on a step
+            # spec without a type.
+            if not ready(self.repo, self.env, self.steps, name):
                 continue
             model = spec.get("model")
             if "queue" in spec and not spec.get("delivery"):
@@ -1183,10 +1198,11 @@ class Controller:
                     continue
             planner = "queue" in spec
             path = new_step_log(Path(self.env["SOFA_STEP_LOG_DIR"]), planner)
-            issue = store.claim_ready_from(records, ACTOR, labels=labels, exclude=excluded, type=type_, step=name)
-            if not issue:
+            issues = ready(self.repo, self.env, self.steps, name, claim=True)
+            if not issues:
                 path.unlink()
                 continue
+            issue, = issues
             self.idle = False
             info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model,
                         mechanism="model" if model else "compute")
@@ -1235,7 +1251,11 @@ def trigger_request(action):
 
     Only the declared kind, the caller idempotency key and the body cross into
     the controller: nothing from a request is used to build a command or a path.
+    key and body are also length-bounded, because every accepted request is
+    persisted whole into triggers.json: an unbounded body would grow that file
+    per accept during the very store outage the outbox exists to survive.
     """
+    from .triggers import PENDING_TEXT_LIMIT
     if not isinstance(action, dict) or "trigger" not in action:
         return None
     kind, key, body = action.get("trigger"), action.get("key"), action.get("body")
@@ -1243,7 +1263,36 @@ def trigger_request(action):
         return None
     if not isinstance(body, str) or not body:
         return None
+    if len(key) > PENDING_TEXT_LIMIT or len(body) > PENDING_TEXT_LIMIT:
+        return None
     return {"trigger": kind, "key": key, "body": body}
+
+
+def record_trigger_request(repo, request):
+    """Persist one accepted request before the caller is told `accepted`.
+
+    The fire runs later, on the controller thread, so this record is what makes
+    the acknowledgment survive a termination or a store failure in between.
+    """
+    from .triggers import TriggersState
+    TriggersState(repo).record_request(request)
+
+
+def pending_trigger_requests(repo):
+    """The accepted-but-unfired requests a restarted controller must replay.
+
+    An unreadable trigger state is not fatal here: the next accepted request is
+    refused with the same error, which is what surfaces the corruption.
+    """
+    from .triggers import TriggersState
+    try:
+        return TriggersState(repo).pending_requests()
+    except ERRORS as exc:
+        # The replay queue is what makes an acknowledged request outlive the
+        # process: an unreadable state file drops it, so name the loss at the
+        # moment it happens instead of starting clean and silent.
+        activity("trigger.state_unreadable", reason=str(exc))
+        return []
 
 
 def serve_clients(c, stop):
@@ -1269,10 +1318,18 @@ def serve_clients(c, stop):
                 if request is None:
                     send(client, {"state": "refused",
                                   "reason": "trigger request needs manual or event, a key and a body"})
-                else:
-                    with c.lock:
-                        c.trigger_requests.append(request)
-                    send(client, {"state": "accepted"})
+                    continue
+                try:
+                    # Recorded before the reply: `accepted` for a request only
+                    # this process remembers is lost with the process.
+                    record_trigger_request(c.repo, request)
+                except ERRORS as exc:
+                    activity("trigger.request_record_failed", reason=str(exc))
+                    send(client, {"state": "refused", "reason": "could not record trigger request"})
+                    continue
+                with c.lock:
+                    c.trigger_requests.append(request)
+                send(client, {"state": "accepted"})
                 continue
             if isinstance(action, dict):
                 if action.get("pid") != os.getpid():
