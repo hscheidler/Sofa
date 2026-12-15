@@ -165,8 +165,8 @@ class Tracker:
         # A foreign writer is exposed by these hashes, not prevented: the state file records the master hash it
         # was written against, and each history line names both files as written. The state is written last, so
         # its hash covers the master_sha256 it carries, and a crash between the two writes leaves a mismatch a
-        # hash-comparing reader can see. reconcile() does not compare these hashes yet; consuming them is later
-        # work. Callers keep their own state dict; a copy carries the hash.
+        # hash-comparing reader can see. reconcile() compares the recorded master hash against the bytes on disk
+        # and reports a mismatch without repairing it. Callers keep their own state dict; a copy carries the hash.
         master_bytes = _atomic_write(self._master_path(iid), _dump_master(front, body))
         master_sha = _sha256(master_bytes)
         state_bytes = _atomic_write(self._state_path(iid),
@@ -478,6 +478,8 @@ class Tracker:
                         problems.append(problem)
                 elif not self.history(iid):
                     self._adopt(iid)
+                else:
+                    problems.extend(self._drift(iid, state, path))
         for path in sorted(self.issues.glob("*.state.json")):
             iid = path.name[: -len(".state.json")]
             if self._master_path(iid).is_file():
@@ -486,6 +488,29 @@ class Tracker:
             problem = self._park_state(iid)
             if problem:
                 problems.append(problem)
+        return problems
+
+    def _drift(self, iid, state, master_path):
+        """Name a foreign master edit or a state rev with no history line behind it, without repairing either."""
+        recorded = state.get("master_sha256")
+        actual = _sha256(master_path.read_bytes())
+        hash_changed = bool(recorded) and recorded != actual
+        history = self.history(iid)
+        last_rev = history[-1].get("rev") if history else None
+        try:
+            state_rev = int(state.get("rev"))
+        except (TypeError, ValueError):
+            state_rev = None
+        rev_ahead = isinstance(last_rev, int) and state_rev is not None and state_rev > last_rev
+        if hash_changed and rev_ahead:
+            return [f"reconcile conflict for {iid}: {master_path.name} sha256 differs from the recorded "
+                    f"master_sha256 and state rev {state_rev} is ahead of history rev {last_rev}"]
+        problems = []
+        if hash_changed:
+            problems.append(f"master hash mismatch for {iid}: {master_path.name} sha256 differs from the "
+                            f"recorded master_sha256")
+        if rev_ahead:
+            problems.append(f"state rev ahead of history for {iid}: state rev {state_rev}, history rev {last_rev}")
         return problems
 
     def _create_state(self, iid):

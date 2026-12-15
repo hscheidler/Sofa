@@ -358,6 +358,33 @@ class TrackerTests(unittest.TestCase):
         # Reported, not merged: the hand-set rev stays on disk.
         self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["rev"], 2)
 
+    def test_reconcile_reports_conflict_when_master_and_state_both_moved(self):
+        issue = self.tracker.create(title="t", body="b")
+        master = self.tracker.issues / f"{issue['id']}.md"
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        recorded = json.loads(state_path.read_text(encoding="utf-8"))["master_sha256"]
+        history_before = self.tracker.history(issue["id"])
+        tampered = master.read_text(encoding="utf-8") + "foreign edit\n"
+        master.write_text(tampered, encoding="utf-8")
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["rev"] = int(state["rev"]) + 1
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        # Both signals moved at once: one combined conflict line, never two reports and never a merge.
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("conflict", problems[0])
+        self.assertIn(issue["id"], problems[0])
+        self.assertIn(master.name, problems[0])
+        self.assertIn("sha256", problems[0])
+        self.assertIn("state rev 2", problems[0])
+        self.assertIn("history rev 1", problems[0])
+        # Reported, never repaired: recorded hash, on-disk bytes, rev and history all stay.
+        self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["master_sha256"], recorded)
+        self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["rev"], 2)
+        self.assertEqual(self.tracker.history(issue["id"]), history_before)
+        self.assertEqual(master.read_text(encoding="utf-8"), tampered)
+        self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
+
 
 if __name__ == "__main__":
     unittest.main()
