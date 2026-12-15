@@ -1377,6 +1377,55 @@ class AccountingTests(unittest.TestCase):
             checked_output({"step": "dedupe", "policy": {}}, {"metadata": {"sofa": {}}}, dict(out), context)
         self.ledger.cancel(run, "end fixture")
 
+    def test_a_named_search_refusal_reaches_the_model_and_the_step_continues(self):
+        # C4: a bad search_issues argument must reach the model as the appended tool message
+        # body {"error": "invalid search_issues arguments: <field> <rule>"}, and the step must
+        # continue to the next round instead of failing. The refused call must never reach the
+        # tracker, and the named field and rule must survive into the tool message it reads.
+        # Mutation that must fail this case: src/sofa/gateway.py
+        # {"error": str(exc)} -> {"error": "tool call refused"}.
+        from unittest.mock import Mock
+
+        from sofa.gateway import _completion
+
+        served = []
+
+        def tracker(query, **kwargs):
+            served.append(query)
+            return ["m1"]
+
+        bad = {"id": "call-1", "type": "function", "function": {"name": "search_issues",
+               "arguments": json.dumps({"path": "  ", "then_answer": True})}}
+        good = {"id": "call-2", "type": "function", "function": {"name": "search_issues",
+                "arguments": json.dumps({"query": "durable", "then_answer": True})}}
+        replies = [("tool_calls", {"tool_calls": [bad]}), ("tool_calls", {"tool_calls": [good]}),
+                   ("stop", {"content": "{}"})]
+        rounds = []
+        route = {**FREE, "max_output_tokens": 10000}
+
+        def infer(request, route, messages, cap, **kwargs):
+            rounds.append([m for m in messages if m.get("role") == "tool"])
+            reason, msg = replies.pop(0)
+            return request, route, 5, 5, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+
+        run = self.ledger.admit([{**pin("dedupe", routes=[route], iterations=4), "tokens": 100000}])
+        bodies = []
+        _, _, _, reply = _completion(self.ledger, run, route, Mock(infer=infer),
+                                     [{"role": "user", "content": "Dedupe."}], None, Path("fixture"),
+                                     lambda event, **kw: bodies.append(kw["body"]), {},
+                                     time.monotonic() + 30, 0, tracker)
+        self.assertEqual(bodies[0],
+                         {"error": "invalid search_issues arguments: path empty after stripping"})
+        self.assertEqual(bodies[1], {"matches": ["m1"], "total": 1,
+                                     "truncated": False, "window_seconds": 0})
+        self.assertEqual(len(rounds[1]), 1)   # the refusal was handed back as the tool message
+        self.assertEqual(rounds[1][0]["tool_call_id"], "call-1")  # its own call
+        self.assertIn("invalid search_issues arguments: path empty after stripping",
+                      rounds[1][0]["content"])
+        self.assertEqual(served, ["durable"])  # the refused call never reached the tracker
+        self.assertEqual(reply["content"], "{}")   # the step continued to the final round, not failed
+        self.ledger.cancel(run, "end fixture")
+
     def test_stream_sends_keepalive_comments_while_the_provider_works(self):
         from urllib.request import Request, urlopen
         from unittest.mock import Mock
