@@ -192,9 +192,44 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(Promoter.review_convergence({}, {"a": finding("minor")}), (None, {}))
 
     def test_a_growing_open_set_escalates(self):
+        # Growth escalates only when a newcomer is major, critical or unknown; minor-only growth stays silent.
+        previous = {"decision": "rework", "findings": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor"), "b": finding("major")})
+        self.assertIn("grew from 1 to 2", reason)
+        self.assertIn("new major finding", reason)
+
+    def test_a_minor_only_growth_does_not_escalate(self):
         previous = {"decision": "rework", "findings": {"a": finding("minor")}}
         reason, _survived = Promoter.review_convergence(previous, {"a": finding("minor"), "b": finding("minor")})
-        self.assertIn("grew from 1 to 2", reason)
+        self.assertIsNone(reason)
+
+    def test_a_same_count_worsening_escalates_and_names_the_severity(self):
+        # A restated finding that worsened to major escalates even though the open count is unchanged; the
+        # gate text reports the worsening rather than a "grew from 1 to 1" growth that never happened.
+        previous = {"decision": "rework", "open": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("major")})
+        self.assertIn("worsened", reason)
+        self.assertIn("major", reason)
+
+    def test_a_same_count_improvement_does_not_escalate(self):
+        previous = {"decision": "rework", "open": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("trivial")})
+        self.assertIsNone(reason)
+
+    def test_an_out_of_vocabulary_newcomer_severity_escalates_instead_of_raising(self):
+        # The newcomer side ranks through severity_rank, so a truthy severity outside SEVERITY (a reviewer
+        # emitting "high") is ranked worse than unknown and escalates instead of raising ValueError.
+        previous = {"decision": "rework", "open": {"a": finding("minor")}}
+        reason, _survived = Promoter.review_convergence(previous, {"a": finding("high")})
+        self.assertTrue(reason)
+        self.assertIn("unknown", reason)
+
+    def test_the_prior_keyword_is_accepted(self):
+        # Call site src/sofa/promote.py:148 stays positional; prior= must also be accepted.
+        reason, _survived = Promoter.review_convergence(
+            prior={"decision": "rework", "findings": {"a": finding("minor")}},
+            open_findings={"a": finding("minor")})
+        self.assertIsNone(reason)
 
     def test_an_unaddressed_finding_gets_another_rework_first(self):
         previous = {"decision": "rework", "findings": {"a": finding("minor")}}
@@ -338,11 +373,17 @@ class AddressedFindingTests(unittest.TestCase):
         self.assertEqual(promoter().decide({"p": report("LGTM", [f])}, ["p"])[0], "rework")
 
     def test_review_convergence_compares_the_open_set_not_all_findings(self):
-        # The previous round reported three findings but only one was open; the new open set of two has grown.
+        # The previous round reported three findings but only one was open; the new open set of two has grown
+        # with a major newcomer, so it escalates and the operand stays the previous `open` set.
         previous = {"decision": "rework", "open": {"a": finding("major")},
                     "findings": {"a": finding("major"), "b": finding("minor"), "c": finding("minor")}}
-        reason, _ = Promoter.review_convergence(previous, {"a": finding("major"), "b": finding("minor")})
+        reason, _ = Promoter.review_convergence(previous, {"a": finding("major"), "b": finding("major")})
         self.assertIn("grew from 1 to 2", reason)
+
+    def test_review_convergence_ignores_minor_only_growth(self):
+        previous = {"decision": "rework", "open": {"a": finding("major")}}
+        reason, _ = Promoter.review_convergence(previous, {"a": finding("major"), "b": finding("minor")})
+        self.assertIsNone(reason)
 
 
 class MergeConflictTests(unittest.TestCase):
