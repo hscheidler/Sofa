@@ -139,8 +139,9 @@ class FailurePropagationGuard(unittest.TestCase):
         state = [c for c in flaky.calls if c["url"] == API + "/pulls/7"]
         self.assertEqual(state, [{"url": API + "/pulls/7", "body": {"state": "closed"}}],
                          "the state change must be applied and first")
+        expected_comment = "Sofa closed this pull request without merging. Reason: park it"
         self.assertEqual([c for c in flaky.calls if "/comments" in c["url"]],
-                         [{"url": API + "/issues/7/comments", "body": {"body": flaky.body_sent}}],
+                         [{"url": API + "/issues/7/comments", "body": {"body": expected_comment}}],
                          "the failed reason post must have been attempted once")
 
 
