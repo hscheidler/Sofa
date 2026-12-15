@@ -110,6 +110,22 @@ def _sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _adopt_defect(state):
+    """Name the state field that makes a no-history pair inadoptable, or None when it can be adopted.
+
+    The imported line an adopted pair gains carries the rev a later claim compares against and the status the
+    ready query reads. Anything but a positive int rev and a status this store knows would import a record the
+    controller then acts on wrongly, so the pair is labelled for a person instead. bool is an int subclass and
+    would pass a bare isinstance check, and a rev of zero or less names no write the store ever made.
+    """
+    rev = state.get("rev")
+    if not isinstance(rev, int) or isinstance(rev, bool) or rev <= 0:
+        return "rev"
+    if state.get("status") not in (OPEN, IN_PROGRESS, CLOSED):
+        return "status"
+    return None
+
+
 class Tracker:
     def __init__(self, root, prefix=None):
         self.root = Path(root)
@@ -473,7 +489,9 @@ class Tracker:
                     problems.append(f"duplicate id {iid}: {path.name} claims it; "
                                     f"kept {self._master_path(iid).name}")
                     if self._state_path(iid).is_file() and not self.history(iid):
-                        self._adopt(iid)
+                        problem = self._adopt(iid)
+                        if problem:
+                            problems.append(problem)
                     self._park(iid, path.name)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
@@ -486,7 +504,9 @@ class Tracker:
                     problems.append(f"missing state for {iid}")
                 else:
                     self._create_state(iid)
-                    self._adopt(iid)
+                    problem = self._adopt(iid)
+                    if problem:
+                        problems.append(problem)
             else:
                 state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
                 if state.get("id") != iid:
@@ -496,7 +516,9 @@ class Tracker:
                     if problem:
                         problems.append(problem)
                 elif not self.history(iid):
-                    self._adopt(iid)
+                    problem = self._adopt(iid)
+                    if problem:
+                        problems.append(problem)
                 else:
                     problems.extend(self._drift(iid, state, path))
         for path in sorted(self.issues.glob("*.state.json")):
@@ -573,11 +595,31 @@ class Tracker:
         """Write the 'imported' line a pair with no history is missing, hashing the bytes actually on disk.
 
         The state's own master_sha256 is refreshed first, so the hash the record carries and the hash the line
-        records describe the same bytes. The master is never rewritten: its content is the evidence.
+        records describe the same bytes. The master is never rewritten: its content is the evidence. Only a
+        positive int rev and a known status describe work a later claim can act on, so anything else is labelled
+        for a person and left on disk, and the caller reports it by name rather than importing a record whose
+        revision or status the ready query would misread. The refusal comes before any history write.
         """
         master_path, state_path = self._master_path(iid), self._state_path(iid)
         master_sha = _sha256(master_path.read_bytes())
         state = json.loads(state_path.read_text(encoding="utf-8"))
+        field = _adopt_defect(state)
+        if field is not None:
+            # The original value is the evidence a person needs to repair the pair; capture it before the rev
+            # normalisation below replaces a value _park_state could not add one to, so the note stays
+            # self-describing instead of leaving only the substituted rev on disk.
+            was = state.get(field)
+            if not isinstance(state.get("rev"), int) or isinstance(state.get("rev"), bool):
+                # _park_state adds one to the rev it reads back from disk, so a rev that is not a number is given
+                # one first; the pair is parked either way and no imported line is written.
+                state["rev"] = 1
+                _atomic_write(state_path, json.dumps(state, indent=2) + "\n")
+            note = (f"reconcile: {state_path.name} cannot be adopted: "
+                    f"invalid {field} (was {was!r})")
+            refused = self._park_state(iid, note)
+            if refused:
+                return f"cannot adopt {iid}: {refused}"
+            return f"cannot adopt {iid}: {state_path.name} has an invalid {field}"
         if state.get("master_sha256") == master_sha:
             state_bytes = state_path.read_bytes()
         else:
@@ -587,7 +629,7 @@ class Tracker:
                 "state_sha256": _sha256(state_bytes)}
         with (self.history_dir / f"{iid}.jsonl").open("a", encoding="utf-8") as log:
             log.write(json.dumps(line) + "\n")
-        return line
+        return None
 
     def _park(self, iid, name):
         """Label the record a person must inspect, never the disputed file: the label is what the controller's
