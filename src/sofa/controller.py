@@ -905,7 +905,7 @@ class Controller:
             activity("decisions.ticked", reason="replayed or expired waiting gates",
                      states=[d.get("state") for d in resolved])
 
-    def pull_ready_edge(self):
+    def pull_ready_edge(self, store=None, records=None):
         '''Fire one intake pull per empty episode of the ready-for-implementation queue.
 
         The ready_empty latch fires one pull per empty episode; each new episode
@@ -915,11 +915,16 @@ class Controller:
         state, not in this instance: a fire id excludes the clock, so a counter
         reset on restart would replay an edge whose item the store already holds
         and the refire would be skipped.
+
+        An advance passes the store snapshot it already read so this check does not scan the store again.
         '''
         if not any(spec.get("queue") == "ready-for-implementation" for spec in self.steps.values()):
             return
         try:
-            offers = _store(self.repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
+            if records is not None:
+                offers = store.ready_from(records, type="task", labels=["sofa:q-ready-for-implementation"])
+            else:
+                offers = _store(self.repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
         except ERRORS as exc:
             # An unreadable probe is not evidence the queue is non-empty: drop the
             # latch so the next good observation counts as a fresh empty edge.
@@ -1062,7 +1067,9 @@ class Controller:
                 self.enforce_daily_budgets()
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
-        self.pull_ready_edge()
+        store = _store(self.repo)
+        records = store.records()  # one full scan per advance, shared by the trigger check and every step
+        self.pull_ready_edge(store, records)
         self.maybe_tick_decisions()
         if not self.ledger_gate():
             return
@@ -1103,8 +1110,8 @@ class Controller:
                 continue
             if not slots and self.unavailable.get(spec.get("model"), (0,))[0] > time.monotonic():
                 continue
-            # bd ready --claim can report an empty queue as a CLI error; don't claim absent offers.
-            if not ready(self.repo, self.env, self.steps, name):
+            labels, excluded, type_ = step_selector(self.steps, name)
+            if not store.ready_from(records, labels=labels, exclude=excluded, type=type_):
                 continue
             model = spec.get("model")
             if "queue" in spec and not spec.get("delivery"):
@@ -1132,11 +1139,10 @@ class Controller:
                     continue
             planner = "queue" in spec
             path = new_step_log(Path(self.env["SOFA_STEP_LOG_DIR"]), planner)
-            issues = ready(self.repo, self.env, self.steps, name, claim=True)
-            if not issues:
+            issue = store.claim_ready_from(records, ACTOR, labels=labels, exclude=excluded, type=type_, step=name)
+            if not issue:
                 path.unlink()
                 continue
-            issue, = issues
             self.idle = False
             info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model,
                         mechanism="model" if model else "compute")

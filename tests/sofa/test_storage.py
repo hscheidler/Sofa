@@ -89,6 +89,44 @@ class ClaimTests(unittest.TestCase):
             self.assertIsNone(store.issue(held["id"])["assignee"])
 
 
+class FairQueueTests(unittest.TestCase):
+    def test_a_repeatedly_deferred_high_priority_item_rotates_behind_untried_items(self):
+        # A failing/deferred priority-0 item kept its old `created` value and won every claim of its step,
+        # starving the other pull requests. Untried items go first; priority breaks ties inside an attempt band.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            store = Store(repo)
+            store.create(id="sofa-stuck", title="stuck", description="d", issue_type="task", priority=0,
+                         labels=["sofa:q-x", "sofa:deferred:review:2"])
+            store.create(id="sofa-fresh-low", title="fresh low", description="d", issue_type="task", priority=1,
+                         labels=["sofa:q-x"])
+            store.create(id="sofa-fresh-high", title="fresh high", description="d", issue_type="task", priority=0,
+                         labels=["sofa:q-x"])
+            rows = store.ready_from(store.records(), labels=["sofa:q-x"], type="task")
+            claimed = store.claim_ready_from(store.records(), "sofa", labels=["sofa:q-x"], type="task",
+                                             step="review")
+            self.assertEqual(claimed["id"], "sofa-fresh-high")
+            stick = store.claim_ready_from(store.records(), "sofa", labels=["sofa:q-x"], type="task",
+                                           step="review")
+            self.assertEqual(stick["id"], "sofa-fresh-low")
+            last = store.claim_ready_from(store.records(), "sofa", labels=["sofa:q-x"], type="task",
+                                         step="review")
+            self.assertEqual(last["id"], "sofa-stuck")
+            self.assertEqual(len(rows), 3)
+
+    def test_attempt_labels_from_another_step_do_not_demote_a_fresh_queue_item(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            store = Store(repo)
+            store.create(id="sofa-a", title="a", description="d", issue_type="task", priority=0,
+                         labels=["sofa:q-x", "sofa:deferred:implement.protect-tests:3"])
+            store.create(id="sofa-b", title="b", description="d", issue_type="task", priority=1,
+                         labels=["sofa:q-x"])
+            claimed = store.claim_ready_from(store.records(), "sofa", labels=["sofa:q-x"], type="task",
+                                             step="review")
+            self.assertEqual(claimed["id"], "sofa-a")
+
+
 class MemoryTests(unittest.TestCase):
     def test_a_note_reports_its_links_and_the_reverse(self):
         with tempfile.TemporaryDirectory() as tmp:

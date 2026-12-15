@@ -127,6 +127,11 @@ class Store:
     def claim_ready(self, actor, *, labels=(), exclude=(), type=None, priority=None):
         return self._claim_first(actor, self._ready(labels=labels, exclude=exclude, type=type), priority)
 
+    def claim_ready_from(self, records, actor, *, labels=(), exclude=(), type=None, priority=None, step=None):
+        """Claim the first ready row from preloaded records, in the same fair order as `_ready`."""
+        rows = self.ready_from(records, labels=labels, exclude=exclude, type=type)
+        return self._claim_first(actor, self._order(rows, step), priority)
+
     def claim_next(self, actor, queue):
         return self._claim_first(actor, self._ready(labels=["sofa:q-" + queue]), None)
 
@@ -162,7 +167,40 @@ class Store:
                 closed.add(iid)  # a removed prerequisite no longer blocks
         ready = [row for row in rows
                  if all(edge.get("type") != "blocks" or edge["target"] in closed for edge in (row.get("links") or []))]
-        return sorted((_shape(r) for r in ready), key=lambda r: (r.get("priority", 2), r.get("created", "")))
+        return self._order([_shape(r) for r in ready])
+
+    @staticmethod
+    def _order(rows, step=None):
+        """Least-attempted first, then priority, then oldest.
+
+        A failing or repeatedly deferred high-priority item used to keep its old `created` value and win every
+        claim of its step, starving every newer item (32 queued pull requests, only three ever reviewed).
+        Counting this step's retry/deferral labels makes dispatch round-robin: every untouched item gets its
+        first turn before any item's retry, and priority still orders the items within the same attempt band.
+
+        `step` scopes the count to the step being claimed, so stale retry labels from an earlier pipeline step
+        do not reorder a later step's queue.
+        """
+        def attempts(row):
+            count = 0
+            prefixes = (f"sofa:deferred:{step}:", f"sofa:retry:{step}:") if step else ()
+            for label in row.get("labels") or []:
+                if not isinstance(label, str):
+                    continue
+                if step:
+                    prefix = next((p for p in prefixes if label.startswith(p)), None)
+                    if not prefix:
+                        continue
+                    tail = label[len(prefix):]
+                else:
+                    if not label.startswith(("sofa:deferred:", "sofa:retry:")):
+                        continue
+                    tail = label.rsplit(":", 1)[-1]
+                if tail.isdigit():
+                    count = max(count, int(tail))
+            return count
+
+        return sorted(rows, key=lambda r: (attempts(r), r.get("priority", 2), r.get("created", "")))
 
     def records(self):
         """Every raw store record, read once. A caller that counts many selectors (status health) reads this
@@ -188,9 +226,12 @@ class Store:
         # tracker re-select by label and claim a different, excluded record that happens to sort first.
         for row in rows:
             try:
-                return _shape(self.tracker.claim(actor, ttl=CLAIM_TTL, attribute={"id": row["id"]}))
+                claimed = self.tracker.claim(actor, ttl=CLAIM_TTL, attribute={"id": row["id"]})
             except IssueError:
                 continue
+            if claimed is not None:
+                return _shape(claimed)
+            # The row was claimed or changed since the snapshot/ready query; try the next candidate.
         return None
 
     # --- gates ---------------------------------------------------------------------------
