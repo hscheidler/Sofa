@@ -199,6 +199,53 @@ class DeferralCapTests(unittest.TestCase):
         self.assertIsNone(ledger.paused_reason())
 
 
+class DeferralReasonLabelTests(unittest.TestCase):
+    """The stored deferral reason names its model, exactly once, and status renders it unchanged.
+
+    The ledger re-read at :869 feeds an already-labelled reason back through defer_model, so labelling must be
+    idempotent: a second deferral of the same refusal must not grow a second 'strata: ' prefix. The status
+    render site stays untouched: it keeps '%s (retry in %ds)' and drops expired entries.
+    """
+
+    def _controller(self):
+        from sofa import controller as ctl
+        controller = ctl.Controller.__new__(ctl.Controller)
+        controller.repo = Path("/tmp/unused")
+        controller.env = {"SOFA_CONTROLLER_LOG": "/tmp/controller.log",
+                          "SOFA_STEP_LOG_DIR": "/tmp/steps"}
+        controller.started = time.monotonic()
+        controller.steps = {}
+        controller.workers = {}
+        controller.lock = threading.Lock()
+        controller.draining = False
+        controller.error = None
+        controller.unavailable = {}
+        controller.defer_backoff = {}
+        return ctl, controller
+
+    def test_a_deferred_reason_is_labelled_once_and_status_names_the_model(self):
+        ctl, controller = self._controller()
+        reason = "gateway rate-limited the request (HTTP 429); no inference"
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(
+                ctl, "Ledger", lambda path: SimpleNamespace(exhaust_model=lambda *a: None)))
+            stack.enter_context(patch.object(ctl, "ledger_path", return_value="/tmp/x"))
+            stack.enter_context(patch.object(ctl, "activity"))
+            controller.defer_model("strata", reason)
+            stored = controller.unavailable["strata"][1]
+            self.assertTrue(stored.startswith("strata: "), stored)
+            self.assertEqual(stored.count("strata: "), 1, stored)
+            # An already-labelled reason (the ledger re-read path) must not grow a second prefix.
+            controller.defer_model("strata", stored)
+            stored = controller.unavailable["strata"][1]
+            self.assertEqual(stored.count("strata: "), 1, stored)
+            with patch.object(ctl, "activity"):
+                rendered = controller.status()["unavailable_models"]
+        self.assertRegex(
+            rendered["strata"],
+            r"^strata: gateway rate-limited the request \(HTTP 429\); no inference \(retry in \d+s\)$")
+
+
 class DeferBackoffTests(unittest.TestCase):
     """A refused (429) request grows its wait so a lingering request's single slot is not hammered."""
 
@@ -212,6 +259,7 @@ class DeferBackoffTests(unittest.TestCase):
         return ctl, controller
 
     def test_the_wait_doubles_from_a_minute_and_caps(self):
+        # Sensor for criterion C5: the ladder itself is a promised boundary of the deferral change.
         ctl, controller = self._controller()
         seen = []
         with ExitStack() as stack:
