@@ -975,6 +975,19 @@ class Worker:
         except (OSError, subprocess.SubprocessError):
             return []
 
+    def test_inventory_revision(self, tree):
+        """The revision the collected case ids were collected at, so a stale snapshot is visible.
+
+        ``test_inventory`` returns the ids alone; a caller that stores them with this stamp can tell an
+        inventory collected at an old head from one collected at the reviewed head. A tree that is not a git
+        repository yields the empty string (``git`` refuses it) instead of raising, because an inventory can
+        legitimately be collected outside version control.
+        """
+        try:
+            return self.git(tree, "rev-parse", "HEAD")
+        except Refused:
+            return ""
+
     # --- context for the model -----------------------------------------------------------
     def normalize_touchpoint(self, raw):
         """A planner touchpoint may be a path with a line range or a trailing slash; take the path part."""
