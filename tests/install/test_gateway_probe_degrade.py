@@ -108,11 +108,11 @@ class MissingVenvStillCreates(unittest.TestCase):
             prefix = Path(tmp) / "prefix"
             probe = mock.Mock(returncode=0)
             with mock.patch.object(install.venv, "EnvBuilder") as env_builder, \
-                    mock.patch.object(install.subprocess, "run", return_value=probe):
+                    mock.patch.object(install.subprocess, "run", return_value=probe) as run:
                 result = install.install_gateway(prefix)
             self.assertEqual(result, prefix / "lib" / "sofa" / "venvs" / "gateway")
             self.assertEqual(env_builder.call_count, 1)
-            self.assertEqual(probe.call_count, 1)
+            self.assertEqual(run.call_count, 1)
 
 
 class HealthyGatewayUnchanged(unittest.TestCase):
