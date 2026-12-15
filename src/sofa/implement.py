@@ -8,6 +8,8 @@ separate pinned routes, so the ledger's model-independence rule is satisfied wit
 
 A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,
 check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.
+A worktree whose ``.git`` link is gone is quarantined aside - renamed, never deleted, so uncommitted work
+survives - and rebuilt on the task branch, logging ``implement.worktree_quarantined`` with issue and path.
 Nothing here runs a command named by a work item or a model.
 """
 
