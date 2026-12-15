@@ -126,5 +126,72 @@ class OncePerPollProbeTests(unittest.TestCase):
                 self.assertEqual(set(c.workers), {"item-" + claims[0]})
 
 
+class ProfileResolutionTests(unittest.TestCase):
+    """dc-10 sensors for concurrency_limits' profile resolution.
+
+    Guards the profile_name swap at the concurrency_limits call site
+    (src/sofa/controller.py): the declared profile keeps driving the worker
+    caps (chufu's "mvp", sofa-native's "sofa"), the planner fallback still
+    resolves when no profile is declared, an explicit profile outranks the
+    planner, and a template declaring neither falls through the try/except
+    to (1, 1) without resolving any profile.
+    """
+
+    def test_concurrency_limits_resolves_the_declared_profile(self):
+        seen = []
+
+        def load_profile(name=None):
+            seen.append(name)
+            return {"scheduling": {"concurrency": {"per_project": 4, "classifier": 2}}}, {}
+
+        def limits(template):
+            with (mock.patch("sofa.project_config.load_workflow",
+                             return_value=({}, template, {})),
+                  mock.patch("sofa.profile.load_profile", side_effect=load_profile)):
+                return controller.concurrency_limits(Path("/project"))
+
+        self.assertEqual(limits({"profile": "mvp"}), (4, 2))
+        self.assertEqual(limits({"planner": "chufu-planner"}), (4, 2))
+        self.assertEqual(limits({"profile": "mvp", "planner": "chufu-planner"}), (4, 2))
+        self.assertEqual(seen, ["mvp", "chufu-planner", "mvp"])
+        seen.clear()
+        self.assertEqual(limits({}), (1, 1))   # a bare template is refused, not defaulted
+        self.assertEqual(seen, [])
+
+
+class WorkerEnvProfileTests(unittest.TestCase):
+    """dc-10 sensors for the advance() worker env (src/sofa/controller.py:748-755).
+
+    The child env must carry the spec's declared/resolved profile beside
+    SOFA_CONFIG_PIN, sourced from the spec, with empty-string defaults when
+    the spec omits them. No pre-existing case inspects Popen's env, so any
+    edit on those lines used to ship silently.
+    """
+
+    def test_the_worker_env_carries_declared_and_resolved_profiles_from_the_spec(self):
+        def probe(repo, env, steps, name, claim=False):
+            return [dict(id="item-" + name, title=name, labels=[])]
+
+        steps = {"p.implement": dict(command=["/usr/bin/true"], timeout_seconds=60, stamp="pin-123",
+                                     declared_profile="mvp", resolved_profile="sofa"),
+                 "p.verify": dict(command=["/usr/bin/true"], timeout_seconds=60, stamp="pin-456")}
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp).resolve()
+            with (mock.patch("sofa.controller.ready", side_effect=probe),
+                  mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
+                  mock.patch("sofa.controller.activity"),
+                  mock.patch("sofa.controller.subprocess.Popen")) as popen:
+                c = controller.Controller(root, {"SOFA_MAX_WORKERS": "3",
+                                                 "SOFA_STEP_LOG_DIR": str(root)}, steps)
+                c.advance()
+        first, second = (call.kwargs["env"] for call in popen.call_args_list)
+        self.assertEqual(first["SOFA_CONFIG_PIN"], "pin-123")
+        self.assertEqual(first["SOFA_DECLARED_PROFILE"], "mvp")
+        self.assertEqual(first["SOFA_RESOLVED_PROFILE"], "sofa")
+        self.assertEqual(second["SOFA_DECLARED_PROFILE"], "")
+        self.assertEqual(second["SOFA_RESOLVED_PROFILE"], "")
+        self.assertEqual(second["SOFA_CONFIG_PIN"], "pin-456")
+
+
 if __name__ == "__main__":
     unittest.main()
