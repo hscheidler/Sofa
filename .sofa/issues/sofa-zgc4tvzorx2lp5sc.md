@@ -13,7 +13,7 @@ links:
 - type: blocks
   target: sofa-ees7fhjkxc2f7hms
 - type: duplicates
-  target: sofa-uv3jszbbnzwnccie
+  target: sofa-5r2ergzivpubhjc6
 attachments: []
 ---
 

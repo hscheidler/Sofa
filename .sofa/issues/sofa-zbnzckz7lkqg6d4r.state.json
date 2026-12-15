@@ -1,23 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-zbnzckz7lkqg6d4r",
-  "rev": 35,
+  "rev": 43,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "be3df61e6287b370fab2cbe2",
-    "expires": 1797287538.6640484
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:step-pending",
     "sofa:deferred:internal-defect.bisect-blame:5",
-    "sofa:q-internal-defects",
-    "sofa:next-classify",
     "sofa:deferred:internal-defect.classify:2"
   ],
-  "updated": "2026-12-14T21:33:00Z",
+  "updated": "2026-12-15T00:13:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -36,18 +30,21 @@
         "attribution": "pre-existing-unrelated"
       },
       "work_class": "defect",
-      "disposition": "evidence-needed",
+      "disposition": "assessed",
       "evidence": "- Reporter's claim: reject branch resets local task branch, remote keeps rejected head, next publish may be non-fast-forward.\n- Checked /source HEAD 4e750c0 (PR #119 merge): no reject branch, no `reset --hard`, no `rejected_head`, no `unresolvable` handling in `src/sofa/promote.py` (grep -rn over src: only hits promote.py:56,406 park path and delivery.py:38-40 contract text).\n- `src/sofa/promote.py:449-499 resolve_conflict`: outcomes = resolved/rework only (contract `src/sofa/delivery.py:36-40`); any non-`resolved` outcome goes straight to `send_to_rework` (promote.py:474-476) with no reset.\n- `src/sofa/promote.py:644-649 push_branch` already pushes `--force-with-lease origin HEAD:refs/heads/<branch>`; `src/sofa/implement.py:1260-1267 push_and_open` also pushes `--force-with-lease -u`. So lease-tolerant publication exists at this revision.\n- `src/sofa/implement.py:608-621 ensure_worktree` reuses the existing local branch if listed, else creates from repo HEAD; it does not fetch or reconcile a remote task branch.\n- Item's own revision not present: `git branch -r` empty, `git rev-parse 7e160c0f` fails, `git log --all` top is 4e750c0. PR #134 branch `sofa/task-sofa-7e160c0f...` unavailable.\n- Tests cited (tests/sofa/test_promote.py:508-573) do not assert `pushed==[]`; they stub `p.push_branch` (lines 438,469,523,548,572) and assert edit scoping/resume behavior only.\n- Not run: no test executed, no git push attempted.",
       "step_runs": [
         "7a312e1771614ca8936bedcfe454b313",
         "ff5e0b9e43054df480d1a136a0b0a8f5",
         "fea0b05100ca4f6aa0a7c24674726b28",
         "5482c504ba4d4bfc914d6d756c92c967",
-        "6b9858e4f548494194662bc08a9f2adb"
+        "6b9858e4f548494194662bc08a9f2adb",
+        "b692a56e0818418fabde81d1c7a7407c",
+        "ca42e6b6d59c4d56aa7580099f1a5af2",
+        "8e4784ac83d44146a8d937ad792f6d21"
       ],
-      "last_step_run": "3eb24ed9069e4dddab33a0d0ab2d70ee",
-      "process_version": "5f95be48e4b3fd4503c08f9650bd77d875c9209ea7eb5ec72874e78e49ab812a",
-      "next_step": "classify",
+      "last_step_run": "8a5bbc1eaebd4345b045d4b9dfaa9049",
+      "process_version": "a3eb4d03c32e8e0f417cfff2e521b3265265856be2f1f082f5274929ed0178d0",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched 2 queries (search_issues) over the recent-window pool: 16 hits, 12 distinct. Queries: 'push_branch force-with-lease rejected_head reject branch non-fast-forward' and 'unresolvable merge conflict send_to_rework reset local task branch publish'.\nClosest candidate sofa-n5nedv3sm6ddlu6l: parent feature 'merge conflict as first-class outcome'. Fix there lands the reject/rebase/reschedule route; fix here would change publication tolerance in push_branch/ensure_worktree. Different component, different fix. Related, not duplicate.\nOther candidates rejected: each is a separate review finding on a different file (project_config, research.py, implement.prove_guards, tasklist, dashboard). None touches promote reject-and-publish.\nItem's own revision absent: `git rev-parse 7e160c0f` fails; `git branch -r` empty; HEAD 4e750c0.\nAt HEAD 4e750c0, cited reject branch does not exist: src/sofa/promote.py:474-477 sends any non-'resolved' outcome straight to send_to_rework, no `reset --hard`, no `rejected_head` (grep over src finds only delivery.py:38-39 contract text).\nOutcome list at HEAD is ['resolved','rework'] (promote.py:463), not 'unresolvable'.\nLease-tolerant publication already exists: promote.py:648 `push --force-with-lease`; implement.py:1266 same with `-u`.\nensure_worktree (implement.py:608-621) neither fetches nor reconciles a remote task branch.\nTests cited do not assert `pushed==[]`: tests/sofa/test_promote.py:438,469,523,548,572 stub `push_branch`.\nConclusion: no candidate is the same work. Item cannot be confirmed as duplicate; its premise also unverifiable at available revision.",
@@ -172,23 +169,23 @@
         "sofa-d7f291b8e367a1f7dbac9bb18b85673d"
       ],
       "assessment": {
-        "basis": "- Checked /source HEAD 4e750c0. Cited reject path absent.\n- grep rejected_head / reset --hard over src/sofa/promote.py: no hits.\n- src/sofa/promote.py:463 outcomes only resolved,rework.\n- src/sofa/promote.py:474-476 non-resolved goes straight to send_to_rework. No reset.\n- src/sofa/promote.py:644-649 push_branch already pushes --force-with-lease.\n- src/sofa/implement.py:1266 same flag on push_and_open.\n- src/sofa/implement.py:608-621 ensure_worktree never fetches or reconciles remote task branch.\n- tests/sofa/test_promote_publish_divergence_guard.py absent at HEAD (ls).\n- Dedupe step: tests/sofa/test_promote.py:438,469,523,548,572 stub push_branch. Coverage of publish thin.\n- origin/sofa/task-sofa-zbnzckz7lkqg6d4r absent: git rev-parse --verify --quiet empty.\n- Cited ranges promote.py:478-491 and 426-448 hold different code at HEAD.\n- Impact degraded not wrong-result. Recovery pointer plus reflog covers rejected work.\n- Likelihood rare. Only on unresolvable-conflict reject, a secondary path.\n- Severity boundary: broken secondary path with rare occurrence equals minor.\n- Risk boundary: thin coverage of changed behavior raises to high.\n- Cost: likely one flag check plus one guard test. Under three touchpoints.\n- Priority: impact low, cost low, risk high. Balance lands low.\n- Backlog rule not applied. Not a performance item.\n- Not checked: lease behavior with no local origin/<branch> tracking ref.",
+        "basis": "- Operator verified branch 7e160c0f: reject path real, records rejected_head, sends to rework, resets local only, pushes nothing. Reject path correct, out of scope.\n- Real defect is publication: src/sofa/promote.py:648-649 pushes `--force-with-lease` with no explicit `<ref>:<expect>`; lease depends on refs/remotes/origin/<branch>.\n- Operator: task worktree fresh, initial open ad-hoc, no remote-tracking ref, lease can refuse.\n- Same shape at src/sofa/implement.py:1266 (`-u origin branch`).\n- src/sofa/implement.py:608-621 ensure_worktree never fetches or reconciles remote task branch.\n- Coverage thin: tests/sofa/test_promote.py:438,469,523,548,572 stub push_branch. No divergence test at HEAD (ls empty).\n- Impact degraded not wrong-result: publish stalls, rejected work recoverable.\n- Likelihood rare: only unresolvable-conflict reject, secondary path.\n- Severity boundary: broken secondary path, rare occurrence -> minor.\n- Risk boundary: thin coverage of changed behavior -> high.\n- Cost: push_branch plus possibly push_and_open plus one new test file. Tests extended beyond local coverage -> m, not s.\n- Priority factors: impact low (rare, recovery pointer); cost m; risk high. Balance lands low.\n- Backlog rule not applied. Not a performance item.\n- Scope: reject/reset stays untouched per answer. scope_changes_cost false.\n- Related candidate only: sofa-n5nedv3sm6ddlu6l (different component, no link asserted).\n- Not checked: real git push against forge; lease behavior with absent tracking ref not executed here.",
         "change_risk": "high",
-        "cost_band": "s",
-        "disposition": "evidence-needed",
+        "cost_band": "m",
+        "disposition": "assessed",
         "evidence_strength": "static-reasoning",
         "impact": "degraded",
         "likelihood": "rare",
-        "measurement": "reproduction.test_ref=tests/sofa/test_promote_publish_divergence_guard.py; file absent at HEAD 4e750c0. impl.last_check unit-tests reported FAIL test_publish_path_tolerates_diverged_remote; work tree work/sofa-zbnzckz7lkqg6d4r does not exist now.",
+        "measurement": "reproduction.test_ref=tests/sofa/test_promote_publish_divergence_guard.py; file absent at HEAD 4e750c0 (ls). impl.last_check unit-tests FAIL test_publish_path_tolerates_diverged_remote; work tree work/sofa-zbnzckz7lkqg6d4r no longer exists.",
         "performance_only": false,
         "priority": "low",
-        "question": "Two things decide it. Does PR #134 reject path exist and reset the local branch? Does push --force-with-lease at src/sofa/promote.py:648 succeed there without a local remote-tracking ref? Supply revision 7e160c0f and the guard test.",
-        "reversibility": "unknown",
-        "rollback": "- Patch revert restores push flags. Single site src/sofa/promote.py:648. - After a force push over stale remote head, recovery needs reflog or rejected_head. - rejected_head not present at HEAD (grep empty). Forge-side reflog retention unverified. - No store migration or data rewrite in this change.",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert changes the push invocation only. Single site src/sofa/promote.py:648-649, second site src/sofa/implement.py:1266. - No store migration, no on-disk format, no consumer contract. - Remote rejected head stays recoverable via impl.merge_conflict.rejected_head plus reflog (operator statement). - Not verified here: forge-side reflog retention.",
         "scope_changes_cost": false,
         "severity": "minor",
-        "source_trust": "reported-only",
-        "value": "Avoids rework stall after conflict reject. Keeps reworked branch publishable. Recovery pointer already in impl.merge_conflict.rejected_head."
+        "source_trust": "confirmed-in-code",
+        "value": "Stops publish refusal after conflict reject. Rework round republishes. rejected_head stays recovery pointer."
       },
       "decision": {
         "id": "sofa-e33qfmvjtvoxtldo",
@@ -218,7 +215,132 @@
           "at": "2026-12-14T21:19:31.183373+00:00"
         }
       ],
-      "operator_answer": "Verified against the branch (origin ref fetched at revision 7e160c0f): (1) The reject path exists. In `resolve_conflict`, when the resolver answers outcome 'unresolvable' it records impl.merge_conflict = {..., 'outcome': 'rejected', 'rejected_head': ours-or-head}, calls send_to_rework (reschedules the SAME task with next_step 'implement'), and then resets the worktree/branch to `theirs or origin/main` (best-effort; a failed reset is logged). It pushes nothing - no other task's branch and no main ref moves - so the reject branch is local-only by design. (2) `push --force-with-lease` is NOT in the reject path: it is in `push_branch` (the conflict-resolution publication path) as `git push --quiet --force-with-lease origin HEAD:refs/heads/<branch>` with no explicit <ref>:<expect>. That relies on the local remote-tracking ref refs/remotes/origin/<branch>; the task worktree is fresh and the initial open is an ad-hoc push that does not create a remote-tracking ref, so the force-with-lease can refuse ('cannot force-with-lease without a remote-tracking ref'). So: the reject path is real and correct (local reset, no push); the force-with-lease finding is a real pre-existing defect in the publication path. Classify on these facts; no further operator evidence is needed."
+      "operator_answer": "Verified against the branch (origin ref fetched at revision 7e160c0f): (1) The reject path exists. In `resolve_conflict`, when the resolver answers outcome 'unresolvable' it records impl.merge_conflict = {..., 'outcome': 'rejected', 'rejected_head': ours-or-head}, calls send_to_rework (reschedules the SAME task with next_step 'implement'), and then resets the worktree/branch to `theirs or origin/main` (best-effort; a failed reset is logged). It pushes nothing - no other task's branch and no main ref moves - so the reject branch is local-only by design. (2) `push --force-with-lease` is NOT in the reject path: it is in `push_branch` (the conflict-resolution publication path) as `git push --quiet --force-with-lease origin HEAD:refs/heads/<branch>` with no explicit <ref>:<expect>. That relies on the local remote-tracking ref refs/remotes/origin/<branch>; the task worktree is fresh and the initial open is an ad-hoc push that does not create a remote-tracking ref, so the force-with-lease can refuse ('cannot force-with-lease without a remote-tracking ref'). So: the reject path is real and correct (local reset, no push); the force-with-lease finding is a real pre-existing defect in the publication path. Classify on these facts; no further operator evidence is needed.",
+      "design": "Fix the publication path, not the reject path. push_branch (src/sofa/promote.py:644-649) and push_and_open (src/sofa/implement.py:1256-1267) both run `git push --quiet --force-with-lease ... origin ...` with no explicit `<ref>:<expect>`. The lease then reads the local remote-tracking ref refs/remotes/origin/<branch>. A fresh task worktree has no such ref (ensure_worktree src/sofa/implement.py:608-621 never fetches or reconciles), and the initial open is an ad-hoc push, so the lease can refuse. Fix: read the remote head first with `git ls-remote origin refs/heads/<branch>` and pass it explicitly as `--force-with-lease=refs/heads/<branch>:<sha>`. Same lease then protects against a concurrent mover regardless of whether a tracking ref exists, and it still refuses when the remote moved after the read (fail closed, Refused with named reason, rejected_head record untouched). Share one helper so both sites agree. Rejected alternative: blind `--force` (drops the concurrent-mover protection the comment at src/sofa/implement.py:1260-1264 promises) and remote branch delete+recreate (drops the recovery pointer and disturbs the open PR head). Also rejected: touching the unresolvable-reject reset in resolve_conflict - operator confirmed it is correct and local-only; scope exclusion stands. Boundaries: reject/reset behaviour unchanged; PR open/merge behaviour unchanged; rejected_head stays the recovery pointer until rework confirms; no store or on-disk format change; existing promote tests (tests/sofa/test_promote.py:438,469,523,548,572 stub push_branch) stay green. Unresolved: no acceptance test file exists at HEAD (tests/sofa/test_promote_publish_divergence_guard.py absent; work tree work/sofa-zbnzckz7lkqg6d4r deleted), so the pre-implementation tests must be authored at implementation start and observed red first.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_promote_publish_divergence_guard.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote_publish_divergence_guard -v",
+          "expected": "Module runs; test_publish_path_tolerates_diverged_remote green after fix. Absent at HEAD: ModuleNotFoundError (item reproduction.test_ref).",
+          "id": "C1-repro-publish-diverged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/promote.py:644-649",
+          "check": "Test calls Promote.push_branch against a fake git that returns an old sha for `ls-remote origin refs/heads/<branch>` and records push argv",
+          "expected": "Push argv contains `--force-with-lease=refs/heads/<branch>:<old-sha>`; no bare `--force-with-lease` without expect.",
+          "id": "C2-push-branch-explicit-lease",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py:1256-1267",
+          "check": "Same fake-git test for Implement.push_and_open argv",
+          "expected": "Push argv contains explicit `--force-with-lease=refs/heads/<branch>:<old-sha>` (with `-u`) and never a blind force.",
+          "id": "C3-push-and-open-explicit-lease",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/promote.py:644-649",
+          "check": "Test: local HEAD rewritten behind stale remote head, ls-remote returns stale sha, push accepted by fake",
+          "expected": "push_branch returns normally; no Refused raised; branch refspec targets refs/heads/<branch>.",
+          "id": "C4-diverged-remote-publishes",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/promote.py:478-491 via src/sofa/promote.py:644-649",
+          "check": "Test: ls-remote returns sha A, remote actually at sha B, fake push refuses lease",
+          "expected": "Refused raised with a named reason; impl.merge_conflict.rejected_head not cleared and no ref moved.",
+          "id": "C5-concurrent-move-fails-closed",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/promote.py:478-491, src/sofa/promote.py:644-649",
+          "check": "Read rework/publication path for any write clearing impl.merge_conflict.rejected_head before a successful publish",
+          "expected": "rejected_head survives until the task is reworked and published; no earlier clear.",
+          "id": "C6-rejected-head-recoverable",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote -v",
+          "expected": "All existing promote tests pass unchanged (push_branch stubs at tests/sofa/test_promote.py:438,469,523,548,572 untouched).",
+          "id": "C7-existing-promote-tests-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All three green; no new ruff/mypy/unittest diagnostic versus baseline (last_check: 791 passed, 1 failed only in the absent-divergence guard).",
+          "id": "C8-build-clean",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml",
+          "check": "Confirm C7 is part of the full suite in C8, no filter used",
+          "expected": "Full unfiltered suite run, not a subset.",
+          "id": "C9-existing-promote-tests-green-repeat",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-repro-publish-diverged",
+            "C2-push-branch-explicit-lease",
+            "C4-diverged-remote-publishes",
+            "C5-concurrent-move-fails-closed"
+          ],
+          "depends_on": [],
+          "description": "Add shared publication helper on Worker (src/sofa/implement.py:601 git wrapper area) that runs `git ls-remote origin refs/heads/<branch>`, then pushes `--force-with-lease=refs/heads/<branch>:<sha>`; absent remote branch -> no expect clause. Wire Promoter.push_branch (src/sofa/promote.py:644-649) through it. Author tests/sofa/test_promote_publish_divergence_guard.py (absent at HEAD 4e750c0) with fake git recording argv: diverged-remote publish succeeds (C4), argv carries explicit expect, no bare lease (C2), stale-lease push refused raises Refused and rejected_head untouched (C5), module imports and runs (C1). Test file created here, not before: red-first stays inside this task per high-risk protect-tests. Reject branch in resolve_conflict untouched: no reset, no push, no rejected_head clear.",
+          "key": "T1-explicit-lease-promote",
+          "title": "Add explicit force-with-lease helper and fix push_branch",
+          "touchpoints": [
+            "src/sofa/implement.py:601",
+            "src/sofa/promote.py:644-649",
+            "tests/sofa/test_promote_publish_divergence_guard.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C3-push-and-open-explicit-lease"
+          ],
+          "depends_on": [
+            "T1-explicit-lease-promote"
+          ],
+          "description": "Replace inline `--force-with-lease -u origin branch` at src/sofa/implement.py:1266 with helper from T1 so initial ad-hoc open also passes explicit expect sha (remote may be absent -> plain push, tracking ref created by -u). Keep -u, sshCommand, never blind --force. Add argv test to guard file: explicit `--force-with-lease=refs/heads/<branch>:<old-sha>` with -u (C3). Added comments/messages in English.",
+          "key": "T2-explicit-lease-push-and-open",
+          "title": "Route push_and_open through explicit lease helper",
+          "touchpoints": [
+            "src/sofa/implement.py:1256-1267",
+            "tests/sofa/test_promote_publish_divergence_guard.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C6-rejected-head-recoverable",
+            "C7-existing-promote-tests-green",
+            "C8-build-clean",
+            "C9-existing-promote-tests-green-repeat"
+          ],
+          "depends_on": [
+            "T1-explicit-lease-promote",
+            "T2-explicit-lease-push-and-open"
+          ],
+          "description": "Checklist pass: read rework/publication path (src/sofa/promote.py:449-499, 538-560, src/sofa/implement.py:608-621, 1266) proves nothing clears impl.merge_conflict.rejected_head before successful publish (C6). Run existing promote tests unchanged, stubs at tests/sofa/test_promote.py:438,469,523,548,572 (C7). Run full unfiltered lint+types+suite, no new diagnostic versus baseline 791 passed (C8, C9). No production code edits; only fix any test regression caused by T1/T2.",
+          "key": "T3-regression-and-recovery-pointer",
+          "title": "Pin rejected_head recoverability and full-suite green",
+          "touchpoints": [
+            "tests/sofa/test_promote.py",
+            "src/sofa/promote.py:449-499",
+            "config/process/process.sofa.yaml"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-6f542f2d0113e4974ec34de5585da7b0",
+        "sofa-740de81e3093077bcc2f42c1dcea4303",
+        "sofa-e48fb9ad0b0543e3319b92dda7e6ffa8"
+      ]
     }
   },
   "master_sha256": "36aaabada22ce68fefd2c6b62cd3e1a913f171e669e1350035235aa1ffdd6a96",
