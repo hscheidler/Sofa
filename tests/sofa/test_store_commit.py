@@ -57,6 +57,12 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(set(cfg) - {"store"}, {"workflow", "skills", "models"})
             self.assertEqual(cfg["store"], {"commit": {"max_files": 1, "max_minutes": 1}})
 
+    def test_commit_bounds_are_inclusive(self):
+        with project({"max_files": 1, "max_minutes": 1440}) as repo:
+            self.assertEqual(_commit_values(store_commit.settings(repo)), (1, 1440))
+        with project({"max_files": 1000000, "max_minutes": 1}) as repo:
+            self.assertEqual(_commit_values(store_commit.settings(repo)), (1000000, 1))
+
     def test_unknown_store_key_is_refused(self):
         with project({"max_files": 10, "bogus": 1}) as repo:
             with self.assertRaises(ValueError):
