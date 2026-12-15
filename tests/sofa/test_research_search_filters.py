@@ -158,6 +158,43 @@ class ArgumentGuards(unittest.TestCase):
             with self.assertRaises(Refused, msg=args):
                 _call(_tracker([]), **args)
 
+    def test_closed_exclude_is_accepted_and_forwarded_whole(self):
+        # C1 guard: closed="exclude" is a documented value (SEARCH enum), and
+        # search() must accept it and forward it to the tracker verbatim -
+        # never rewritten to "only" and never dropped.
+        calls = []
+        result, then_answer = _call(_tracker(calls), query="q", closed="exclude",
+                                    then_answer=True)
+        self.assertTrue(then_answer)
+        self.assertEqual(calls, [("q", {"path": None, "labels": None,
+                                        "closed": "exclude",
+                                        "closed_within_seconds": None})])
+
+    def test_a_zero_closed_window_is_accepted_on_both_dispatch_paths(self):
+        # C2 guard: closed_within_seconds=0 is a valid non-negative integer.
+        # Alone it selects no recency filter, so the base query is dispatched
+        # with no window at all (src/sofa/research.py:135-136); with
+        # closed="only" the closed branch forwards the zero window verbatim
+        # (src/sofa/research.py:140-142).
+        calls = []
+        _call(_tracker(calls), query="q", closed_within_seconds=0, then_answer=True)
+        self.assertEqual(calls, [("q", {})])
+        calls.clear()
+        _call(_tracker(calls), query="q", closed="only", closed_within_seconds=0,
+              then_answer=True)
+        self.assertEqual(calls, [("q", {"path": None, "labels": None, "closed": "only",
+                                        "closed_within_seconds": 0})])
+
+    def test_a_2000_character_query_is_accepted_in_full(self):
+        # C3 guard: the documented query limit is 2000 characters, so a query
+        # of exactly 2000 is accepted and reaches the tracker uncut; only
+        # lengths over 2000 are refused (the refusal list already pins that
+        # side and stays untouched).
+        calls = []
+        query = "x" * 2000
+        _call(_tracker(calls), query=query, then_answer=True)
+        self.assertEqual(calls, [(query, {})])
+
     def test_the_search_schema_declares_the_closed_arguments(self):
         # C2 guard: SEARCH documents the closed contract to the model: query
         # is optional, closed is the {"only", "exclude"} enum and
