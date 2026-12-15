@@ -386,13 +386,16 @@ class AddressedFindingTests(unittest.TestCase):
         self.assertIsNone(reason)
 
 
-# The exact key set a merge_conflict record must carry through every hand-off: the park spread
-# (src/sofa/promote.py merge, the CONFLICT_ROUNDS cap at :414) rewrites it, and the resolver turn
-# (resolve_conflict, context built at :466-473) reads it into the turn context. A key dropped or
-# added at either side is the drift caught below: a park spread replaced by a fresh {"paths": ...}
-# record loses base/ours/theirs/round, and a reader-side rename loses the value before the turn
-# sees it. Both writers are pinned by the exact set, never by the fields one test happens to read.
-# Which criterion each case answers: c2 pins the park writer, c3 pins the resolver hand-off, and c7
+# The exact key set a merge_conflict record must carry through every hand-off. c1: the fresh
+# record writer (src/sofa/promote.py, merge()'s first-conflict branch) must write exactly these
+# keys; a key it drops, renames or adds breaks every consumer - the resolver turn, the round cap
+# and a resumed run all read named keys. The park spread (src/sofa/promote.py merge, the
+# CONFLICT_ROUNDS cap at :414) rewrites it, and the resolver turn (resolve_conflict, context
+# built at :466-473) reads it into the turn context. A key dropped or added at either side is the
+# drift caught below: a park spread replaced by a fresh {"paths": ...} record loses
+# base/ours/theirs/round, and a reader-side rename loses the value before the turn sees it. Both
+# writers are pinned by the exact set, never by the fields one test happens to read. Which
+# criterion each case answers: c2 pins the park writer, c3 pins the resolver hand-off, and c7
 # keeps both cases at the exact-set strength so neither can be weakened to the fields it reads.
 CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
 
@@ -561,6 +564,21 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("merge conflict", m["park_reason"])
         self.assertIn("src/sofa/x.py", m["park_reason"])
         self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
+
+    def test_first_conflict_writes_the_exact_record_key_set(self):
+        # c1: the fresh record writer (src/sofa/promote.py) must write exactly
+        # {"paths", "base", "ours", "theirs", "round"}. A writer that drops, renames or adds a
+        # key fails here; every pre-existing case only reads individual keys, so an extra key
+        # kept the whole class green before this guard existed.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+        m = t["metadata"]["sofa"]
+        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
+        self.assertEqual(p.merge(t, m), "merge-conflict")
+        record = m["impl"]["merge_conflict"]
+        self.assertEqual(set(record), CONFLICT_RECORD_KEYS)
+        self.assertEqual(record["paths"], ["src/sofa/x.py"])
+        self.assertEqual(record["round"], 1)
 
     def test_park_rewrite_keeps_the_exact_record_key_set(self):
         # c2. Writer pinned: the park spread at src/sofa/promote.py (round cap). Drift caught: the
