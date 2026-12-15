@@ -923,5 +923,49 @@ class ModelTurnTests(unittest.TestCase):
         self.assertEqual(ctx["baseline"]["revision"], "b" * 40)
 
 
+class UnknownRejectionGuardTests(unittest.TestCase):
+    """C3/C6: the rejections a protection or implement turn reads must name their cause and repeat the
+    task's permitted files, so the next turn can repair itself from the message alone."""
+
+    def test_unknown_case_rejection_names_the_cause_and_permitted_files(self):
+        # C3: an unknown guard case is rejected with a message that separates a module that did not
+        # collect (import failure) from a case name absent from a collected module's inventory, and
+        # repeats the task's permitted files. The generic pre-change message fails this guard.
+        w, t = worker(), task("protect-tests")
+        m = t["metadata"]["sofa"]
+        m["touchpoints"] = ["sofa/profile.py", "tests/test_profile.py"]
+        w.git = lambda *a, **k: "0" * 40
+        w.test_inventory = lambda tree: ["tests.sofa.test_profile.ConfigTests.test_pins"]
+        out = {"verdict": "protected", "edits": [], "guards": [
+            {"case": "tests.sofa.test_ghost.GhostTests.test_x",
+             "mutation": {"path": "src/sofa/profile.py", "old": "a", "new": "b"}},
+            {"case": "tests.sofa.test_profile.ConfigTests.test_no_such_name",
+             "mutation": {"path": "src/sofa/profile.py", "old": "a", "new": "b"}}]}
+        self.assertEqual(w.apply_model_step(t, m, "protect-tests", out, None), "protect-tests")
+        msg = m["impl"]["last_correction"]
+        self.assertIn("did not collect", msg)             # module absent from the inventory
+        self.assertIn("absent from the inventory", msg)   # module collected, case name missing
+        self.assertIn("GhostTests.test_x", msg)
+        self.assertIn("test_no_such_name", msg)
+        self.assertIn("sofa/profile.py", msg)
+
+    def test_out_of_scope_rejection_lists_the_permitted_files(self):
+        # C6: the implement out-of-scope rejection keeps listing the task's permitted files — the phrase
+        # alone does not tell the next turn what it may edit, so the listed set is pinned here too.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["touchpoints"] = ["sofa/profile.py", "tests/test_profile.py"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "sofa").mkdir()
+            (tree / "sofa" / "runner.py").write_text("# existing\n", encoding="utf-8")
+            out = {"edits": [{"path": "sofa/runner.py", "old": "old", "new": "new"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
+        msg = m["impl"]["last_correction"]
+        self.assertIn("outside the task's permitted files", msg)
+        self.assertIn("sofa/profile.py", msg)
+        self.assertIn("tests/test_profile.py", msg)
+
+
 if __name__ == "__main__":
     unittest.main()
