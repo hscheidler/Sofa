@@ -234,25 +234,44 @@ def tick(store, now=None):
     """
     now = now or utcnow()
     results = []
-    # ``Store.list`` reads a missing status as open-only, so the label scan alone never sees a waiter that a
-    # close path left with a live decision. Add the closed ones; the open scan stays first, so the repairs
-    # the loop already made are unchanged.
-    candidates = list(rows(store, "--label", "sofa:waiting"))
-    known = {item["id"] for item in candidates}
-    candidates += [item for item in rows(store, "--label", "sofa:waiting", "--status", "closed")
-                   if item["id"] not in known]
-    for item in candidates:
-        sofa = item["metadata"]["sofa"]
-        d = sofa["decision"]
-        if d["state"] != "waiting":
-            results.append(decide(store, item["id"], d["id"], d["state"], d["actor"], d["answer"], now=now))
-        elif item["status"] == "closed":
+    # ``rows`` leaves ``status`` as ``None`` (planning.rows) and the store reads that as "every status": this
+    # single scan already returns a closed waiter a close path left with a live decision, so the closed repair
+    # needs no second query.
+    for item in rows(store, "--label", "sofa:waiting"):
+        # A `sofa:waiting` label can outlive the metadata it describes (a partial unwind, a hand edit), and the
+        # repair reads the block defensively so one damaged item skips its own repair instead of aborting every
+        # other waiter in this sweep.
+        sofa = (item.get("metadata") or {}).get("sofa") or {}
+        d = sofa.get("decision")
+        if not isinstance(d, dict):
+            # A `sofa:waiting` label can outlive its decision record (a partial unwind, a hand edit). One such
+            # item must not raise here and abort the repair of every other waiter in the same tick, but a closed
+            # or advanced waiter has no question left to answer: drop the stale label so nothing keeps offering
+            # the item to a repair that can never complete. Every other waiter is skipped, and its own deadline
+            # still decides it once a record exists.
+            if item["status"] == "closed" or sofa.get("next_step") not in (None, "human-gate"):
+                store.update(item["id"], remove=["sofa:waiting"])
+            continue
+        if item["status"] == "closed":
+            # A close path that did not unwind (promote, delivery, alarm, recovery) leaves the question live on a
+            # closed item, and nobody can answer a closed waiter: supersede it here rather than ask. The unwind is
+            # idempotent, so a waiter ``Store.close`` already unwound costs one read and no write.
             results.append(supersede_decision(store, item["id"], reason="waiter closed", now=now))
-        elif sofa.get("next_step") != "human-gate":
-            results.append(supersede_decision(store, item["id"], reason="waiter left human-gate", now=now))
+        elif d.get("state") != "waiting":
+            # A decision already made but not yet published -- the answer written, the native gate still open --
+            # is completed by replaying it through ``decide``.
+            results.append(decide(store, item["id"], d["id"], d.get("state"), d.get("actor"), d.get("answer"),
+                                  now=now))
         elif now >= datetime.fromisoformat(d["deadline"]):
+            # The deadline keeps its place ahead of the ``next_step`` repair: an overdue question still expires
+            # with its notification, whatever else the waiter's record says.
             results.append(decide(store, item["id"], d["id"], "expired", "sofa-deadline",
                                   "Decision deadline elapsed", now=now))
+        elif sofa.get("next_step") not in (None, "human-gate"):
+            # Only an explicit move away from the gate proves the waiter stopped waiting. A record that never
+            # wrote `next_step` (an older item, a test fixture built before the gate step) is still a gate
+            # question whose deadline decides it; superseding it would answer a question never asked.
+            results.append(supersede_decision(store, item["id"], reason="waiter left human-gate", now=now))
     return results
 
 
