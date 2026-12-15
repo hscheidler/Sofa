@@ -11,7 +11,9 @@ import tempfile
 import unittest
 from unittest import mock
 
+from diwan import Refused
 from sofa.citations import resolve
+from sofa.planning import checked_output
 
 
 def _make_tree(files):
@@ -202,6 +204,68 @@ class OversizedRangeCase(unittest.TestCase):
             resolve(tree, "f.py:" + digits + "-1"),
             "cited range past EOF: f.py:" + digits + "-1",
         )
+
+
+def _plannable_assessment():
+    """The minimal assessment plannable() accepts, so the gate branches run."""
+    return {
+        "disposition": "assessed",
+        "cost_band": "s",
+        "change_risk": "low",
+        "priority": "normal",
+        "severity": "major",
+    }
+
+
+def _pin(step):
+    return {"step": step, "policy": {}}
+
+
+class GateWiringCase(unittest.TestCase):
+    """Criterion C5: the define-done gate refuses a design citing a path absent at
+    base when a tree is bound, and accepts the same output unchanged with tree=None."""
+
+    def test_define_done_bad_citation_refused_with_tree_and_accepted_without_tree(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        item = {"id": "i", "metadata": {"sofa": {"assessment": _plannable_assessment()}}}
+        output = {
+            "design": "the edit touches missing.py and keeps f.py behaviour",
+            "criteria": [
+                {"id": "C1", "kind": "executable", "check": "run the suite",
+                 "expected": "exit 0", "artifact": "f.py"},
+            ],
+        }
+        with self.assertRaises(Refused) as refused:
+            checked_output(_pin("define-done"), item, dict(output), {}, tree=tree)
+        self.assertEqual(str(refused.exception), resolve(tree, output["design"]))
+        accepted = checked_output(_pin("define-done"), item, dict(output), {}, tree=None)
+        self.assertEqual(accepted["design"], output["design"])
+
+
+class TouchpointCase(unittest.TestCase):
+    """Criterion C6: a plan task touchpoint absent at base is refused with the
+    resolve message before the plan store, and tree=None plans unchanged."""
+
+    def test_plan_task_touchpoint_absent_at_base_refused_and_untouched_without_tree(self):
+        tree = _make_tree({"f.py": "a\nb\nc\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        item = {"id": "i", "metadata": {"sofa": {
+            "assessment": _plannable_assessment(),
+            "done_criteria": [
+                {"id": "C1", "kind": "executable", "check": "run the suite",
+                 "expected": "exit 0", "artifact": "f.py"},
+            ],
+        }}}
+        output = {"tasks": [{
+            "key": "t1", "title": "T", "description": "D", "criteria": ["C1"],
+            "depends_on": [], "touchpoints": ["src/missing.py"],
+        }]}
+        with self.assertRaises(Refused) as refused:
+            checked_output(_pin("plan-tasks"), item, dict(output), {}, tree=tree)
+        self.assertEqual(str(refused.exception), resolve(tree, "src/missing.py"))
+        accepted = checked_output(_pin("plan-tasks"), item, dict(output), {}, tree=None)
+        self.assertEqual(accepted["tasks"], output["tasks"])
 
 
 if __name__ == "__main__":
