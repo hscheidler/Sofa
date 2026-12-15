@@ -187,6 +187,27 @@ class PlanningRules(unittest.TestCase):
             # The close reason lives only on the close event (schema `close_reason`), never duplicated in metadata.
             store.close.assert_called_once_with("sofa-x", "Not reproduced: the new test passes")
 
+    @unittest.skipUnless(sys.platform.startswith(("linux", "darwin")), "the projection lock is POSIX-only")
+    def test_class_other_closes_with_its_classification_reason_not_dedupe_evidence(self):
+        from sofa import planning
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".sofa").mkdir()
+            item = {"id": "sofa-x", "status": "in_progress", "assignee": "sofa", "labels": [],
+                    "metadata": {"sofa": {"next_step": "dedupe", "work_class": "other", "disposition": "assessed",
+                                          "evidence": "metadata edit of a closed task, not code behavior"}}}
+            store = Mock(workspace=Path(tmp))
+            store.issue.return_value = item
+            pin = {"step": "dedupe", "queue": "internal-issues", "next": "closed",
+                   "process": "internal-intake", "version": "v1",
+                   "policy": {**self.policy, "class_queues": {"other": "closed-with-reason"}, "entry_steps": {}}}
+            planning.project(store, "sofa-x", "run-1", "sofa", "trace-1", pin,
+                             {"decision": "unique", "evidence": "Candidates checked: sofa-a, sofa-b", "compared": ["a"]})
+            store.close.assert_called_once()
+            reason = store.close.call_args.args[1]
+            self.assertTrue(reason.startswith("Other work class: "), reason)
+            self.assertIn("metadata edit of a closed task", reason)
+            self.assertNotIn("Candidates checked", reason)
+
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates
         answered = ["Does the added test pin the current message, or the destination wording?"]
@@ -223,6 +244,31 @@ class PlanningRules(unittest.TestCase):
         item = {"metadata": {"sofa": {"reproduction": {"diagnostic_gaps": []}, "diagnostics": []}}}
         out = checked_output(pin, item, {}, {})
         self.assertEqual(out["tasks"], [])
+
+    def test_an_assess_finding_result_is_accepted_and_preserves_fields(self):
+        # An imported-ktlo item starts at assess-finding: the planner must accept that planning step instead of
+        # refusing it as unknown, and keep the finding-record contract fields for the classify-indirect step.
+        pin = {"step": "assess-finding", "policy": self.policy}
+        raw = {"impact": "indirect", "likelihood": "rare", "evidence_strength": "confirmed-by-check",
+               "source-trust": "confirmed-in-code", "disposition": "assessed",
+               "check": {"command": "grep legacy_signature src", "where": "project suite"},
+               "risk": {"impact": "indirect", "likelihood": "rare"}}
+        out = checked_output(pin, {"metadata": {"sofa": {}}}, dict(raw), {})
+        self.assertEqual(out["impact"], "indirect")
+        self.assertEqual(out["evidence-strength"], "confirmed-by-check")
+        self.assertEqual(out["source-trust"], "confirmed-in-code")
+        self.assertEqual(out["check"], "command: grep legacy_signature src\nwhere: project suite")
+        self.assertEqual(out["risk"], "impact: indirect\nlikelihood: rare")
+        with self.assertRaisesRegex(Refused, "finding check"):
+            checked_output(pin, {"metadata": {"sofa": {}}},
+                           {k: v for k, v in raw.items() if k != "check"}, {})
+
+    def test_the_assess_finding_answer_schema_requires_the_finding_fields(self):
+        from sofa.runner import answer_schema
+        schema = answer_schema({"step": "assess-finding", "policy": {"ranks": {}}})
+        required = set(schema["required"])
+        self.assertGreaterEqual(required, {"impact", "likelihood", "evidence-strength", "source-trust",
+                                           "disposition", "check", "risk"})
 
     def test_every_model_step_has_a_contract(self):
         from sofa.delivery import DELIVERY_CONTRACTS
