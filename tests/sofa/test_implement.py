@@ -353,6 +353,44 @@ class WorktreeRelinkTests(unittest.TestCase):
             self.assertIn("f.txt", w.git(tree, "status", "--porcelain"))
 
 
+class QuarantineTests(unittest.TestCase):
+    """A worktree whose git link itself is gone cannot be re-linked: ensure_worktree must quarantine it
+    (renamed aside, never deleted, so untracked work survives for inspection) and recreate the task tree,
+    instead of refusing and leaving the task permanently unclaimable."""
+
+    def _g(self, *args, cwd):
+        subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True)
+
+    def _repo_with_worktree(self, tmp):
+        repo, state = Path(tmp) / "repo", Path(tmp) / "state"
+        repo.mkdir()
+        self._g("init", "-q", "-b", "main", cwd=repo)
+        (repo / "f.txt").write_text("hi\n", encoding="utf-8")
+        self._g("add", "-A", cwd=repo)
+        self._g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init", cwd=repo)
+        tree = state / "work" / "sofa-1"
+        self._g("worktree", "add", "-q", "-b", "sofa/task-sofa-1", str(tree), cwd=repo)
+        return repo, state, tree
+
+    def test_an_untracked_file_survives_a_quarantined_worktree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, state, tree = self._repo_with_worktree(tmp)
+            w = worker()
+            w.repo, w.state = repo, state
+            task = {"id": "sofa-1", "metadata": {"sofa": {}}}
+            m = task["metadata"]["sofa"]
+            m["impl"] = {"tree": str(tree)}
+            (tree / "keep.txt").write_text("precious\n", encoding="utf-8")
+            (tree / ".git").unlink()          # the link itself is gone: relink is impossible
+            self.assertFalse(w.worktree_ok(tree))
+            w.ensure_worktree(task, m)         # must quarantine, not raise and not delete
+            self.assertTrue(w.worktree_ok(tree))       # the task tree was rebuilt and is usable
+            self.assertEqual(w.tree_of(m), tree)
+            quarantined = state / "work" / "sofa-1.broken-stamp"
+            self.assertTrue(quarantined.is_dir())       # moved aside, never deleted
+            self.assertEqual((quarantined / "keep.txt").read_text(encoding="utf-8"), "precious\n")
+
+
 class StepTests(unittest.TestCase):
     def test_verdict_of_folds_model_spellings(self):
         self.assertEqual(verdict_of("protected"), "protected")
