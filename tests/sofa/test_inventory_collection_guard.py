@@ -19,11 +19,21 @@ def collector():
     return Worker(".", ".", None, None, {}, {}, {}, {}, "stamp", "step.jsonl", None)
 
 
+def module_of(case_id):
+    """The module a collected case id names: drop the trailing class and method components.
+
+    A class-level id must never masquerade as a module, so the prefix is derived per case with
+    ``rsplit('.', 2)[0]`` rather than by splitting on the first dot. This keeps the parity assertion
+    matching the real ``tests.sofa.test_promote`` module (C1).
+    """
+    return case_id.rsplit(".", 2)[0]
+
+
 class InventoryCollectionParityTests(unittest.TestCase):
     def test_no_executed_suite_module_is_a_failed_placeholder_in_inventory_collection_context(self):
         ids = collector().test_inventory(ROOT)
         self.assertTrue(ids, "the collector discovered no cases at all")
-        modules = {case_id.rsplit(".", 2)[0] for case_id in ids}
+        modules = {module_of(case_id) for case_id in ids}
         self.assertIn("tests.sofa.test_promote", modules)
         self.assertIn(
             "tests.sofa.test_promote.SequentialFanoutGuardTests"
@@ -37,7 +47,7 @@ class InventoryCollectionParityTests(unittest.TestCase):
     def test_collector_collects_the_executed_promote_module_not_placeholders(self):
         ids = collector().test_inventory(ROOT)
         self.assertTrue(ids, "the collector discovered no cases at all")
-        modules = {case_id.rsplit(".", 2)[0] for case_id in ids}
+        modules = {module_of(case_id) for case_id in ids}
         self.assertIn("tests.sofa.test_promote", modules)
         self.assertFalse(
             [case_id for case_id in ids if case_id.startswith("unittest.loader._FailedTest")],
