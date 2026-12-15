@@ -50,3 +50,23 @@ class ReconcileUnreadableStateTest(unittest.TestCase):
             problems = tracker.reconcile()
             self.assertIn(f"unreadable state: {iid}.state.json", problems)
             self.assertEqual(path.read_bytes(), b"\xff{")
+
+    def test_reconcile_names_unreadable_state_under_duplicate_id(self):
+        """A corrupt canonical state is named, not raised, on the duplicate-id path.
+
+        The duplicate branch adopts or parks the canonical pair, and adopting parses
+        the state file; without the same guard the scan aborts with a JSON error
+        instead of reporting both the duplicate id and the unreadable state.
+        """
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            iid = tracker.create(title="a")["id"]
+            (Path(root) / "history" / f"{iid}.jsonl").unlink()
+            duplicate = Path(root) / "issues" / "dup-copy.md"
+            duplicate.write_text(f"---\nid: {iid}\ntitle: copy\n---\n\ncopy\n", encoding="utf-8")
+            state_path = Path(root) / "issues" / f"{iid}.state.json"
+            state_path.write_bytes(b"{")
+            problems = tracker.reconcile()
+            self.assertIn(f"duplicate id {iid}: dup-copy.md claims it; kept {iid}.md", problems)
+            self.assertIn(f"unreadable state: {iid}.state.json", problems)
+            self.assertEqual(state_path.read_bytes(), b"{")

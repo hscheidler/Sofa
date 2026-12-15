@@ -472,9 +472,22 @@ class Tracker:
                 if self._master_path(iid).is_file():
                     problems.append(f"duplicate id {iid}: {path.name} claims it; "
                                     f"kept {self._master_path(iid).name}")
-                    if self._state_path(iid).is_file() and not self.history(iid):
-                        self._adopt(iid)
-                    self._park(iid, path.name)
+                    # The canonical pair goes through the else-branch's guard first: _adopt() parses the
+                    # state itself, so corrupt bytes would otherwise raise out of reconcile and lose the
+                    # report collected so far, the exposure this scan exists to close.
+                    if self._state_path(iid).is_file():
+                        try:
+                            state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
+                            if not isinstance(state, dict):
+                                raise ValueError("state is not an object")
+                        except (ValueError, AttributeError, OSError):
+                            problems.append(f"unreadable state: {self._state_path(iid).name}")
+                        else:
+                            if not self.history(iid):
+                                self._adopt(iid)
+                            problem = self._park(iid, path.name)
+                            if problem:
+                                problems.append(problem)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
                     if self._state_path(iid).is_file():
@@ -580,8 +593,9 @@ class Tracker:
             note = f"reconcile: {name} also claims id {iid}; kept {self._master_path(iid).name}, deleted nothing"
         try:
             row = self.get(iid)
-        except IssueError:
-            # The record cannot be read whole; the surviving state half still carries the label.
+        # A half-written state surfaces from _read as a JSON or encoding error, not only IssueError; the
+        # surviving state half still carries the label either way.
+        except (IssueError, ValueError, OSError):
             return self._park_state(iid, note)
         if PARK in (row.get("labels") or []) and note in (row.get("notes") or ""):
             return None  # A later launch must not stack the same note onto the record.
