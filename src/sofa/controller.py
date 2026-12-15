@@ -157,7 +157,7 @@ def profile_name(template):
     worker count and bindings came from a profile it never selected.
     """
     name = template.get("profile") or template.get("planner")
-    if not name:
+    if not isinstance(name, str) or not name.strip():
         raise ValueError("workflow declares no profile or planner")
     return name
 
@@ -1155,8 +1155,11 @@ class Controller:
                         env={**self.env, "SOFA_PROJECT_ROOT": str(self.repo), "SOFA_ISSUE_ID": issue["id"],
                              "SOFA_CLASSIFIER_SLOT": model if slots else "",
                              "SOFA_STEP": name, "SOFA_STEP_LOG": path.name, "SOFA_CONFIG_PIN": spec.get("stamp", ""),
-                             "SOFA_DECLARED_PROFILE": spec.get("declared_profile", ""),
-                             "SOFA_RESOLVED_PROFILE": spec.get("resolved_profile", "")},
+                             # A spec value of None must not reach Popen's env: subprocess rejects a non-str
+                             # value with a TypeError, which would fail an already-claimed step over a
+                             # missing profile name instead of running it with an empty one.
+                             "SOFA_DECLARED_PROFILE": spec.get("declared_profile") or "",
+                             "SOFA_RESOLVED_PROFILE": spec.get("resolved_profile") or ""},
                         stdin=subprocess.DEVNULL, stdout=output, stderr=output, preexec_fn=die_with_controller)
                 activity("step.started", **info, pid=worker.process.pid, timeout_seconds=spec["timeout_seconds"])
             except (OSError, subprocess.SubprocessError):
