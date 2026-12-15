@@ -61,7 +61,10 @@ CONTRACTS = {
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
                    "kind is executable or checklist. Include the original reproduction sensor when present. "
                    "A design that adds a caller-visible subcommand needs an executable criterion that runs "
-                   "that subcommand; a checklist or --help-only criterion does not run it.",
+                   "that subcommand; a checklist or --help-only criterion does not run it. "
+                   "A criterion may carry an optional revision (a 40-hex sha) recording the revision its "
+                   "check was pinned to; the pin is recorded with the criterion but not yet enforced by "
+                   "run_criteria, which still runs the check in the candidate tree.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
