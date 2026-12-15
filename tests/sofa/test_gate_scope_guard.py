@@ -17,6 +17,33 @@ _TESTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir)
 
 
 class FullSuiteScopeGuard(unittest.TestCase):
+    def test_pinned_ruff_select_and_mypy_files_survive_a_literal_swap(self):
+        import pathlib
+
+        root = pathlib.Path(__file__).resolve().parents[2]
+        text = (root / "pyproject.toml").read_text()
+        self.assertIn(
+            'select = ["E4", "E9", "F"]',
+            text,
+            "the ruff select set at pyproject.toml:18 is pinned; narrowing it "
+            "shrinks the lint half of the full gate",
+        )
+        self.assertIn(
+            'files = ["src/sofa", "src/ottoman", "src/diwan"]',
+            text,
+            "the mypy files list at pyproject.toml:21 is pinned; removing a "
+            "directory shrinks the types half of the full gate",
+        )
+
+    def test_registered_sensor_modules_stay_on_registered_paths(self):
+        import unittest
+
+        for module_name in ("test_dashboard", "test_project_usage_metavar"):
+            with self.subTest(module=module_name):
+                loader = unittest.defaultTestLoader
+                module = loader.loadTestsFromName(f"tests.sofa.{module_name}")
+                self.assertGreaterEqual(module.countTestCases(), 1)
+
     def test_a_registered_module_renamed_out_of_the_pattern_fails_loudly(self):
         import tests.sofa.test_suite_integrity as integrity
 
