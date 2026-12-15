@@ -488,6 +488,10 @@ class Tracker:
                             problem = self._park(iid, path.name)
                             if problem:
                                 problems.append(problem)
+                    else:
+                        # main parks a duplicate id even without a state half; _park then degrades to
+                        # _park_state, which reports the missing bytes and writes nothing.
+                        self._park(iid, path.name)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
                     if self._state_path(iid).is_file():
