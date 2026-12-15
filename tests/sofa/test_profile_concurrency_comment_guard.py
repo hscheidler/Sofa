@@ -33,13 +33,30 @@ class SchedulerConcurrencyValueGuard(unittest.TestCase):
         marker = "  concurrency:\n"
         head, sep, tail = text.partition(marker)
         self.assertTrue(sep, "the scheduling concurrency block must stay present")
-        block = head.rsplit("\n", 4)[1:]
+        lines = head.split("\n")
+        while lines and not lines[-1]:
+            lines.pop()
+        block = lines[-5:]
+        self.assertEqual(len(block), 5)
         for line in block:
             self.assertTrue(
                 line.startswith("  #"),
                 f"the classifier comment lines must stay comments, got: {line!r}",
             )
         self.assertIn("    classifier: 4\n", tail)
+
+    def test_classifier_comment_cites_the_guard_file(self) -> None:
+        text = PROFILE.read_text(encoding="utf-8")
+        self.assertIn(
+            "tests/sofa/test_gateway_deepseek_headroom.py",
+            text,
+            "the classifier comment must name the guard test by file name",
+        )
+        self.assertNotIn(
+            "(gateway max_parallel_requests 8)",
+            text,
+            "the stale gateway attribution must stay replaced by the guard reference",
+        )
 
 
 if __name__ == "__main__":
