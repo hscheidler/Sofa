@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import ottoman.store
 from ottoman import IssueError, Tracker, merge_metadata
 
 
@@ -532,6 +533,26 @@ class TrackerTests(unittest.TestCase):
         self.assertTrue(any("unreadable master: sofa-broken.md" in problem for problem in problems), problems)
         self.assertTrue(any(missing["id"] in problem for problem in problems), problems)
         self.assertEqual(broken.read_text(encoding="utf-8"), broken_text)
+
+    def test_reconcile_scope_leaves_the_other_state_readers_untouched(self):
+        # C6: the unreadable-master guard is confined to the reconcile loop head. The other
+        # readers of the state half - the _read reader, the _records reader and reconcile's
+        # own state parse - are owned by other items, so a loop-head edit that leaks the guard
+        # onto them is a wrong change. Each pinned line is matched as a full line, indentation
+        # through trailing newline, so an appended guard argument cannot hide inside a superset.
+        source = Path(ottoman.store.__file__).read_text(encoding="utf-8")
+        readers = (
+            # _read: the whole-record reader every get/update/claim path depends on.
+            '        state = json.loads(state_path.read_text(encoding="utf-8"))\n'
+            '        return front, state, body\n',
+            # _records: the listing scan.
+            '            state = json.loads(self._state_path(front["id"]).read_text(encoding="utf-8"))\n'
+            '            yield self._record(front, state, body)\n',
+            # reconcile's own state parse, after the loop-head guard.
+            '                state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))\n',
+        )
+        for reader in readers:
+            self.assertIn(reader, source, reader)
 
 
 if __name__ == "__main__":
