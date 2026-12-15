@@ -99,6 +99,27 @@ class CriterionCitationTests(unittest.TestCase):
         self.assertIn("def decide", context["sources"]["src/sofa/decisions.py"])
         self.assertLessEqual(sum(map(len, context["sources"].values())), 40 * 200_000)
 
+    def test_citation_gaps_names_absent_citations_for_promised_steps(self):
+        # C7: citation_gaps names every cited path absent from the tree with the
+        # documented message, never a present citation, and context() exposes it
+        # as ctx['citation_gaps'] for protect-tests, implement and verify-done.
+        # Red until implement adds Worker.citation_gaps and the wiring.
+        (self.sofa / "binary.py").write_bytes(b"\xff\xfe\x00 binary")
+        (self.sofa / "link.py").symlink_to(self.sofa / "report.py")
+        cited = ("src/sofa/missing.py", "src/sofa/link.py", "src/sofa/binary.py")
+        expected = {path: "cited but absent at base revision" for path in cited}
+        for step in ("protect-tests", "implement", "verify-done"):
+            meta = {"done_criteria": self._criteria(
+                "src/sofa/missing.py", "src/sofa/link.py",
+                "src/sofa/binary.py", "src/sofa/report.py"),
+                "touchpoints": ["tests/sofa/test_implement_sources.py"]}
+            task = {"id": "sofa-fixture", "title": "fixture", "description": "fixture"}
+            context = self.worker.context(task, meta, step, self.tree)
+            self.assertEqual(context.get("citation_gaps"), expected,
+                             "ctx['citation_gaps'] wrong for step " + step)
+            self.assertIn("src/sofa/report.py", context["sources"])
+            self.assertNotIn("src/sofa/report.py", context.get("citation_gaps", {}))
+
     def test_citation_set_is_capped_at_40_paths(self):
         # 48 real cited files exist; the capped context keeps at most 40 paths.
         for index in range(45):
