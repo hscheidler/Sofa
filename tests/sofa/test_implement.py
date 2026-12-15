@@ -844,7 +844,7 @@ class ModelTurnTests(unittest.TestCase):
         task = {"id": "sofa-1", "priority": 0, "metadata": {"sofa": {}}}
         with mock.patch("sofa.project_planner.StaticModel", Gateway), \
                 mock.patch.object(impl, "bundle_for_step",
-                                  lambda *a, **k: {"prompt": "do the step", "step": step}):
+                                  lambda *a, **k: {"prompt": "do the step", "step": step, "delivery": True}):
             return prompts, w.model_turn(task, step, {})
 
     def test_an_empty_assistant_reply_is_reasked_once(self):
@@ -865,6 +865,15 @@ class ModelTurnTests(unittest.TestCase):
         import json
         with self.assertRaisesRegex(Refused, "criteria"):
             self._run("verify-done", [json.dumps({"integrity": "sensors-intact"})])
+
+    def test_malformed_edits_are_rejected_and_reasked_instead_of_crashing(self):
+        import json
+        good = {"edits": [{"path": "src/sofa/x.py", "old": "a", "new": "b"}]}
+        malformed = {"edits": [{"path": "src/sofa/x.py", "old": "a", "new": "b"}, "garbage", "more"]}
+        prompts, (output, _run) = self._run("implement", [json.dumps(malformed), json.dumps(good)])
+        self.assertEqual(2, len(prompts))
+        self.assertIn("edits must be an array", prompts[1][-1]["content"])
+        self.assertEqual(output["edits"], good["edits"])
 
     def test_merge_conflict_is_told_to_reason_concisely(self):
         import json
