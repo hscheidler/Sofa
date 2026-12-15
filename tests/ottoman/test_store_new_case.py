@@ -1,0 +1,89 @@
+"""Guards for the catch-and-report memory_search contract (criteria c1, c2, c3, g1, g2).
+
+Written from the task's documented contract, never from current output: a bulk
+scan over memory/*.md must survive a corrupt note by naming it and continuing,
+and the caller-visible shape on a clean store must not move.
+"""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from ottoman import Tracker
+
+
+class CorruptMemoryNoteTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.tracker = Tracker(Path(self.tmp.name) / ".sofa", prefix="sofa")
+
+    def _write_note(self, name, text):
+        (self.tracker.memory_dir / name).write_text(text, encoding="utf-8")
+
+    def test_memory_search_with_no_problems_kwarg_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest(self):
+        # c1-bulk-scan-continues: one damaged note must not cost the scan the
+        # other notes; the corrupt file is named once on the logger.
+        self.tracker.memory_put("good-note", "clean text")
+        self._write_note("broken-note.md", "no front matter here\n")
+        with self.assertLogs("ottoman.store", level="WARNING") as logs:
+            found = self.tracker.memory_search()
+        self.assertEqual([note["key"] for note in found], ["good-note"])
+        self.assertEqual(found[0]["text"], "clean text")
+        self.assertEqual(
+            [line for line in logs.output if "broken-note.md" in line].count(logs.output[-1]), 1)
+        self.assertEqual(len(logs.output), 1, logs.output)
+
+    def test_memory_search_collects_one_corrupt_note_problem_per_bad_note(self):
+        # c2-problem-named: problems=[] gets exactly one 'corrupt memory note
+        # <name>:' string per bad note, and nothing raises.
+        self._write_note("bad-one.md", "no front matter here\n")
+        self._write_note("bad-two.md", "---\nschema: 1\nkey: bad-two\n")
+        problems = []
+        found = self.tracker.memory_search(problems=problems)
+        self.assertEqual(found, [])
+        self.assertEqual(len(problems), 2, problems)
+        self.assertTrue(all(row.startswith("corrupt memory note ") for row in problems), problems)
+        self.assertTrue(any(row.startswith("corrupt memory note bad-one.md:") for row in problems), problems)
+        self.assertTrue(any(row.startswith("corrupt memory note bad-two.md:") for row in problems), problems)
+
+    def test_memory_search_names_a_note_with_non_list_links_instead_of_skipping_it(self):
+        # c3-non-list-links-named: links: 'a' is the note's own defect and is
+        # reported, never silently skipped and never an iteration error.
+        self._write_note("scalar-links.md",
+                         "---\nschema: 1\nkey: scalar-links\nlinks: 'a'\n---\n\ntext\n")
+        problems = []
+        self.tracker.memory_search(problems=problems)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("memory/scalar-links.md", problems[0])
+        self.assertIn("links", problems[0])
+
+    def test_memory_search_clean_store_shape_stays_list_of_dicts_with_key_text_and_front_fields(self):
+        # g1-existing-memory-tests: return shape stays a list of dicts with
+        # key/text/front fields; the note fields are spread, not nested.
+        self.tracker.memory_put("ledger-theory", "The ledger is append-only.")
+        self.tracker.memory_put("other-note", "Second body.")
+        found = self.tracker.memory_search()
+        self.assertIsInstance(found, list)
+        self.assertEqual([note["key"] for note in found], ["ledger-theory", "other-note"])
+        for note in found:
+            self.assertIsInstance(note, dict)
+            self.assertIn("text", note)
+            self.assertIn("status", note)
+            self.assertIn("links", note)
+        self.assertEqual(found[0]["text"], "The ledger is append-only.")
+
+    def test_memory_search_clean_store_caller_shape_unchanged(self):
+        # g2-storage-consumers: the src/sofa/storage.py callers keep working -
+        # memory_search() with no kwargs, and memory_search(link=...) filtering.
+        self.tracker.memory_put("hub-note", "hub", links=["spoke-note"])
+        self.tracker.memory_put("spoke-note", "spoke")
+        self.assertEqual([note["key"] for note in self.tracker.memory_search()],
+                         ["hub-note", "spoke-note"])
+        linked = self.tracker.memory_search(link="spoke-note")
+        self.assertEqual([note["key"] for note in linked], ["hub-note"])
+        self.assertEqual(linked[0]["links"], ["spoke-note"])
+
+
+if __name__ == "__main__":
+    unittest.main()
