@@ -21,7 +21,7 @@ class CorruptMemoryNoteTests(unittest.TestCase):
     def _write_note(self, name, text):
         (self.tracker.memory_dir / name).write_text(text, encoding="utf-8")
 
-    def test_memory_search_with_no_problems_kwarg_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest(self):
+    def test_memory_search_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest(self):
         # c1-bulk-scan-continues: one damaged note must not cost the scan the
         # other notes; the corrupt file is named once on the logger.
         self.tracker.memory_put("good-note", "clean text")
@@ -30,9 +30,8 @@ class CorruptMemoryNoteTests(unittest.TestCase):
             found = self.tracker.memory_search()
         self.assertEqual([note["key"] for note in found], ["good-note"])
         self.assertEqual(found[0]["text"], "clean text")
-        self.assertEqual(
-            [line for line in logs.output if "broken-note.md" in line].count(logs.output[-1]), 1)
         self.assertEqual(len(logs.output), 1, logs.output)
+        self.assertIn("broken-note.md", logs.output[0])
 
     def test_memory_search_collects_one_corrupt_note_problem_per_bad_note(self):
         # c2-problem-named: problems=[] gets exactly one 'corrupt memory note
@@ -74,15 +73,21 @@ class CorruptMemoryNoteTests(unittest.TestCase):
         self.assertEqual(found[0]["text"], "The ledger is append-only.")
 
     def test_memory_search_clean_store_caller_shape_unchanged(self):
-        # g2-storage-consumers: the src/sofa/storage.py callers keep working -
-        # memory_search() with no kwargs, and memory_search(link=...) filtering.
-        self.tracker.memory_put("hub-note", "hub", links=["spoke-note"])
-        self.tracker.memory_put("spoke-note", "spoke")
-        self.assertEqual([note["key"] for note in self.tracker.memory_search()],
-                         ["hub-note", "spoke-note"])
-        linked = self.tracker.memory_search(link="spoke-note")
+        # g2-storage-consumers: the two src/sofa/storage.py callers, memory_keys and memory_linked, must keep
+        # working through Store - a no-kwarg scan, link= filtering, and a corrupt note that is named on the
+        # logger instead of raised into the caller. Driving Store, not Tracker, is what puts those two lines
+        # under the test: a change to storage.py has to be able to turn this red.
+        from sofa.storage import Store
+        store = Store(Path(self.tmp.name))
+        store.tracker.memory_put("hub-note", "hub", links=["spoke-note"])
+        store.tracker.memory_put("spoke-note", "spoke")
+        self.assertEqual(store.memory_keys(), ["hub-note", "spoke-note"])
+        linked = store.memory_linked("spoke-note")
         self.assertEqual([note["key"] for note in linked], ["hub-note"])
         self.assertEqual(linked[0]["links"], ["spoke-note"])
+        self._write_note("broken-note.md", "no front matter here\n")
+        with self.assertLogs("ottoman.store", level="WARNING"):
+            self.assertEqual(store.memory_keys(), ["hub-note", "spoke-note"])
 
 
 if __name__ == "__main__":
