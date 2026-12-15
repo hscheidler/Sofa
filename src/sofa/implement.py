@@ -278,6 +278,31 @@ def dedupe_guards(guards):
     return out
 
 
+def unknown_case_message(cases, inventory, permitted):
+    """Name why each guard case is not in the inventory: a case whose module collected nothing is a module that
+    did not import (``did not collect``), while one whose module collected other cases is merely ``absent from
+    the inventory``. The two want different repairs, so the message separates them and repeats the task's
+    permitted files, which is what the next protection turn needs in order to repair itself."""
+    missed, absent = [], []
+    for case in cases:
+        name = str(case or "")
+        module = name.rsplit(".", 2)[0] if name.count(".") >= 2 else ""
+        if module and any(entry == module or entry.startswith(module + ".") for entry in inventory):
+            absent.append(name)
+        else:
+            missed.append(name)
+    parts = []
+    if missed:
+        parts.append("%s did not collect: the test module failed to import or was never discovered"
+                     % ", ".join(missed))
+    if absent:
+        parts.append("%s absent from the inventory: the module collected, but no case carries that name"
+                     % ", ".join(absent))
+    return ("the guard case(s) are not registered tests in the inventory; " + " | ".join(parts)
+            + "; the task's permitted files are " + permitted
+            + "; use a supplied case name or add the test in edits")
+
+
 def budget_note(cap):
     """Tell a reasoning model how to split a completion budget it cannot count: the hard cap covers reasoning
     plus answer, so state a reserve for the answer instead of equating the cap with the thinking allowance."""
@@ -1199,13 +1224,15 @@ class Worker:
                 return self.correct(task, m, "the mutation for %s is prose; give a {path,old,new} edit to production "
                                              "code that makes the guard case fail (a description cannot be executed)"
                                     % ", ".join(map(str, prose)), nxt="protect-tests")
+            inventory = impl["test_inventory"]
             unknown = [g.get("case") for g in guards
-                       if impl["test_inventory"] and not self.known_case(g.get("case"), impl["test_inventory"])
-                       and not self.pending_guard(g, impl["test_inventory"])]
+                       if inventory and not self.known_case(g.get("case"), inventory)
+                       and not self.pending_guard(g, inventory)]
             if unknown:
-                return self.correct(task, m, "the guard case(s) %s are not registered tests in the inventory; use a "
-                                             "supplied case name or add the test in edits"
-                                    % ", ".join(map(str, unknown)), nxt="protect-tests")
+                permitted = (", ".join(sorted({touchpoint_path(t) for t in m.get("touchpoints") or []}))
+                             or "none declared")
+                return self.correct(task, m, unknown_case_message(unknown, inventory, permitted),
+                                    nxt="protect-tests")
             impl["guards"] = dedupe_guards(guards)
             return "implement"
         if step == "implement":
