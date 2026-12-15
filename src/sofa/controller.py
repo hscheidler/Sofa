@@ -1435,6 +1435,23 @@ def start_controller(repo, env, listener, log, rollback, progress):
         return response
 
 
+def reconcile_at_launch(repo, progress):
+    """Report the startup tracker sweep, and never let it abort the launch.
+
+    Foreign writers are exposed by the recorded hashes, not prevented (issue-tracker design, foreign writes):
+    every problem reconcile() returns becomes a progress line, and the parking stays inside the tracker. A
+    raise is reported the same way. The store's read layer lets content damage surface as UnicodeDecodeError
+    (a ValueError) and I/O as OSError, so a single damaged file must not become a new abort path for launch.
+    """
+    try:
+        problems = _store(repo).tracker.reconcile()
+    except (StoreError, OSError, ValueError) as exc:
+        progress(f"Reconcile: failed: {exc}")
+        return
+    for problem in problems:
+        progress(f"Reconcile: {problem}")
+
+
 def launch(repo, env, profile, step_logs, log, progress):
     import fcntl
     progress(f"Validating workflow, steps and approved bindings: {profile}")
@@ -1487,6 +1504,9 @@ def launch(repo, env, profile, step_logs, log, progress):
                     # so the keepalive in advance() covers a store created before the route; the decision record
                     # and its pending persistence check sit in sofa/project.py beside the bd init line.
                     project_store(repo, env, initialize=False, progress=progress, rollback=rollback)
+                    # The tracker sweep runs at startup, before anything snapshots the store: every foreign
+                    # edit it cannot resolve is a progress line, and parking stays inside reconcile.
+                    reconcile_at_launch(repo, progress)
                     progress("Checking for interrupted planner reservations and orphaned Store claims")
                     with redirect_stderr(output):
                         while recover_planning_attempt(repo, env, steps):
