@@ -135,6 +135,16 @@ class TrackerTests(unittest.TestCase):
         self.assertIsNone(self.tracker.get(issue["id"])["lease"])
         self.assertEqual(self.tracker.get(issue["id"])["status"], "open")
 
+    def test_claim_by_direct_id_only_claims_that_open_unassigned_record(self):
+        first = self.tracker.create(title="first", type="chore", labels=["q"])
+        second = self.tracker.create(title="second", type="chore", labels=["q"])
+        claimed = self.tracker.claim("worker", ttl=100, attribute={"id": second["id"]})
+        self.assertEqual(claimed["id"], second["id"])
+        self.assertEqual(self.tracker.claim("other", ttl=100, attribute={"id": second["id"]}), None)
+        self.assertEqual(self.tracker.claim("other", ttl=100, attribute={"id": "sofa-missing"}), None)
+        self.assertIsNone(self.tracker.get(first["id"])["assignee"])
+        self.assertEqual(self.tracker.claim("other", ttl=100, attribute={"id": first["id"]})["id"], first["id"])
+
     def test_release_requires_the_token(self):
         self.tracker.create(title="t", type="chore")
         token = self.tracker.claim("worker", ttl=100, type="chore")["lease"]["token"]
@@ -324,6 +334,91 @@ class TrackerTests(unittest.TestCase):
         imported = [row for row in self.tracker.history(issue["id"]) if row["event"] == "imported"]
         self.assertEqual(len(imported), 1)
         self.assertIn("sofa:needs-inspection", self.tracker.get(issue["id"])["labels"])
+
+    def test_reconcile_reports_a_foreign_master_edit(self):
+        issue = self.tracker.create(title="t", body="b")
+        master = self.tracker.issues / f"{issue['id']}.md"
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        recorded = json.loads(state_path.read_text(encoding="utf-8"))["master_sha256"]
+        history_before = self.tracker.history(issue["id"])
+        tampered = master.read_text(encoding="utf-8") + "foreign edit\n"
+        master.write_text(tampered, encoding="utf-8")
+        problems = self.tracker.reconcile()
+        # C2: a hand-edited master is reported once, naming the file and the hash disagreement.
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(master.name, problems[0])
+        self.assertTrue(any(token in problems[0] for token in ("hash", "sha")), problems[0])
+        # Reported, never adopted or overwritten: recorded hash, history and bytes stay.
+        self.assertEqual(
+            json.loads(state_path.read_text(encoding="utf-8"))["master_sha256"], recorded)
+        self.assertEqual(self.tracker.history(issue["id"]), history_before)
+        self.assertEqual(master.read_text(encoding="utf-8"), tampered)
+        self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
+
+    def test_reconcile_reports_state_ahead_of_history(self):
+        issue = self.tracker.create(title="t")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["rev"] = int(state["rev"]) + 1
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        # C3: a rev bumped without a history event is named with id and rev disagreement.
+        self.assertTrue(
+            any(issue["id"] in problem and "rev" in problem for problem in problems), problems)
+        # Reported, not merged: the hand-set rev stays on disk.
+        self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["rev"], 2)
+
+    def test_reconcile_reports_conflict_when_master_and_state_both_moved(self):
+        issue = self.tracker.create(title="t", body="b")
+        master = self.tracker.issues / f"{issue['id']}.md"
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        recorded = json.loads(state_path.read_text(encoding="utf-8"))["master_sha256"]
+        history_before = self.tracker.history(issue["id"])
+        tampered = master.read_text(encoding="utf-8") + "foreign edit\n"
+        master.write_text(tampered, encoding="utf-8")
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["rev"] = int(state["rev"]) + 1
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        # Both signals moved at once: one combined conflict line, never two reports and never a merge.
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("conflict", problems[0])
+        self.assertIn(issue["id"], problems[0])
+        self.assertIn(master.name, problems[0])
+        self.assertIn("sha256", problems[0])
+        self.assertIn("state rev 2", problems[0])
+        self.assertIn("history rev 1", problems[0])
+        # Reported, never repaired: recorded hash, on-disk bytes, rev and history all stay.
+        self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["master_sha256"], recorded)
+        self.assertEqual(json.loads(state_path.read_text(encoding="utf-8"))["rev"], 2)
+        self.assertEqual(self.tracker.history(issue["id"]), history_before)
+        self.assertEqual(master.read_text(encoding="utf-8"), tampered)
+        self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
+
+    def test_reconcile_reports_a_dangling_memory_link(self):
+        self.tracker.memory_put("dangling-source", "text", links=["missing-key"])
+        self.tracker.memory_put("kept-key", "text")
+        problems = self.tracker.reconcile()
+        # C5: a links target absent from memory/ is reported, naming the note
+        # file and the missing target; a resolvable target is not reported.
+        self.assertTrue(
+            any("memory/dangling-source.md" in problem and "missing-key" in problem
+                for problem in problems), problems)
+        self.assertFalse(any("kept-key" in problem for problem in problems), problems)
+
+    def test_reconcile_reports_a_damaged_memory_note_and_keeps_the_rest_of_the_report(self):
+        # A note memory_put cannot write (hand-edited, truncated, foreign writer) must not turn the health
+        # report into a crash: the note is named and the other problems are still returned.
+        self.tracker.memory_put("dangling-source", "text", links=["missing-key"])
+        (self.tracker.memory_dir / "broken-note.md").write_text("no front matter here\n", encoding="utf-8")
+        (self.tracker.memory_dir / "scalar-links.md").write_text(
+            "---\nschema: 1\nkey: scalar-links\nlinks: not-a-list\n---\n\ntext\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertTrue(any("memory/broken-note.md" in problem for problem in problems), problems)
+        self.assertTrue(any("memory/scalar-links.md" in problem for problem in problems), problems)
+        self.assertTrue(
+            any("memory/dangling-source.md" in problem and "missing-key" in problem
+                for problem in problems), problems)
 
 
 if __name__ == "__main__":

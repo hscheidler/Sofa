@@ -179,11 +179,49 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Bounds for the optional store.commit knobs, declared once so selection() and store_commit.settings()
+# cannot disagree about what project.json accepts.
+STORE_COMMIT_BOUNDS = {"max_files": (1, 1000000), "max_minutes": (1, 1440)}
+STORE_COMMIT_DEFAULTS = {"max_files": 100, "max_minutes": 60}
+
+
+def commit_settings(cfg):
+    """The normalized store.commit mapping from a project.json object.
+
+    Absent `store` keeps every existing project.json valid and yields the 100/60 defaults. Present, the
+    section admits only `commit`, and `commit` only the two bounded positive-integer knobs; `type(...) is int`
+    keeps a bool (a JSON true/false) from passing as a number. store_commit.settings delegates here so the
+    store and selection share one rule instead of two copies that drift.
+    """
+    store = cfg.get("store", {})
+    if not isinstance(store, dict) or set(store) - {"commit"}:
+        raise ValueError("expected only a commit section in project store")
+    commit = store.get("commit", {})
+    if not isinstance(commit, dict):
+        raise ValueError("expected a store commit object")
+    if set(commit) - set(STORE_COMMIT_BOUNDS):
+        raise ValueError("expected only " + ", ".join(STORE_COMMIT_BOUNDS) + " in store.commit")
+    values = dict(STORE_COMMIT_DEFAULTS)
+    for name, (low, high) in STORE_COMMIT_BOUNDS.items():
+        if name not in commit:
+            continue
+        value = commit[name]
+        # Two separate refusals, not one combined condition: a bool/str and an out-of-bounds int are distinct
+        # inputs, and each must be named so a caller reads which rule it broke.
+        if type(value) is not int:
+            raise ValueError(f"expected an integer {name} in store.commit")
+        if not low <= value <= high:
+            raise ValueError(f"expected {name} in {low}..{high} in store.commit")
+        values[name] = value
+    return values
+
+
 def selection(repo):
     path = local_file(repo/".sofa", "project.json")
     cfg = read_json(path)
-    if not isinstance(cfg, dict) or set(cfg) != {"workflow", "skills", "models"}:
+    if not isinstance(cfg, dict) or set(cfg) - {"store"} != {"workflow", "skills", "models"}:
         raise ValueError(f"expected workflow, skills and models in {path}")
+    commit_settings(cfg)
     if cfg["workflow"] is None:
         raise ValueError(f"no project workflow configured: {path}")
     ref = cfg["workflow"]
