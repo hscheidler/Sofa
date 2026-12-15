@@ -230,6 +230,18 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(line["master_sha256"], hashlib.sha256(master).hexdigest())
         self.assertEqual(line["state_sha256"], hashlib.sha256(state_bytes).hexdigest())
 
+    def test_an_unknown_state_key_still_reads(self):
+        # c3: get() gaining a new top-level state key (master_sha256 today, anything tomorrow)
+        # must not strand records: a consumer that whitelists state keys would reject every
+        # record written by a newer writer, here already at create()'s own read-back.
+        issue = self.tracker.create(title="t")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["future_key"] = "added by a newer writer"
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
+        self.assertEqual(self.tracker.get(issue["id"])["future_key"], "added by a newer writer")
+
     def test_a_state_without_hashes_still_reads(self):
         issue = self.tracker.create(title="t")
         path = self.tracker.issues / f"{issue['id']}.state.json"
