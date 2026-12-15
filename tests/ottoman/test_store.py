@@ -395,6 +395,17 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(master.read_text(encoding="utf-8"), tampered)
         self.assertEqual(self.tracker.get(issue["id"])["title"], "t")
 
+    def test_reconcile_reports_a_dangling_memory_link(self):
+        self.tracker.memory_put("dangling-source", "text", links=["missing-key"])
+        self.tracker.memory_put("kept-key", "text")
+        problems = self.tracker.reconcile()
+        # C5: a links target absent from memory/ is reported, naming the note
+        # file and the missing target; a resolvable target is not reported.
+        self.assertTrue(
+            any("memory/dangling-source.md" in problem and "missing-key" in problem
+                for problem in problems), problems)
+        self.assertFalse(any("kept-key" in problem for problem in problems), problems)
+
 
 if __name__ == "__main__":
     unittest.main()
