@@ -89,7 +89,9 @@ class RunsOnlyLedgerSchemaTests(unittest.TestCase):
                           db.execute("SELECT state FROM runs ORDER BY id")]
             finally:
                 db.close()
+            runs = report._ledger(path)["runs"]
         self.assertEqual(states, ["done", "failed"])
+        self.assertEqual(runs, {"done": 1, "failed": 1})
 
 
 class WellFormedLedgerTests(unittest.TestCase):
