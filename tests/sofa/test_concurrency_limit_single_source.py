@@ -108,15 +108,16 @@ class ProfileValidationContractTest(unittest.TestCase):
         self.assertEqual(sorted(profile["scheduling"]["concurrency"]),
                          ["classifier", "per_project", "per_provider", "per_queue",
                           "per_resource"])
-        self.assertEqual(sorted(profile["scheduling"]["concurrency"]["per_provider"]),
-                         ["copilot", "strata"])
-        # Dropping the per_provider operands from the concurrency `require` must
-        # turn this red: a zero slot count may not load.
-        broken = deepcopy(profile)
-        broken["scheduling"]["concurrency"]["per_provider"]["strata"] = 0
-        with self.assertRaises(ValueError):
-            validate_profile(broken, voc)
-        broken["scheduling"]["concurrency"]["per_provider"]["strata"] = 4
-        broken["scheduling"]["concurrency"]["per_provider"]["copilot"] = 0
-        with self.assertRaises(ValueError):
-            validate_profile(broken, voc)
+        values = profile["scheduling"]["concurrency"]["per_provider"]
+        self.assertEqual(sorted(values), ["copilot", "strata"])
+        # Every declared per-provider operand is pinned on its own, against the
+        # concurrency `require`'s own message. Dropping either operand from that
+        # `require`, widening `positive_int`, or failing for another reason now
+        # turns this case red instead of leaving a zero slot count loadable.
+        message = "concurrency limits must be positive integers"
+        for name in sorted(values):
+            for bad in (0, -1, "4", 4.0, True):
+                broken = deepcopy(profile)
+                broken["scheduling"]["concurrency"]["per_provider"][name] = bad
+                with self.assertRaisesRegex(ValueError, message):
+                    validate_profile(broken, voc)
