@@ -699,10 +699,31 @@ class Worker:
                 self.relink_worktree(tree, branch)
             except Refused as exc:
                 self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
+        recorded_tree = impl.get("tree")
+        if tree.exists() and recorded_tree != str(tree):
+            # cleanup marked the task tree removed, so an existing directory here is an unrecorded stale tree from
+            # an interrupted recreation (possibly built from main by an older recovery). Preserve it aside and
+            # rebuild the task branch below from the pushed branch/recorded head.
+            self.quarantine_worktree(tree, "worktree not recorded in task state", task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
-            if branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split():
-                start = None
+            start = None
+            for ref in ("refs/remotes/origin/" + branch, impl.get("head"), impl.get("base")):
+                if not ref:
+                    continue
+                try:
+                    start = self.git(self.repo, "rev-parse", "--verify", ref + "^{commit}")
+                    break
+                except Refused:
+                    continue
+            local = branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split()
+            if local:
+                if recorded_tree != str(tree) and start is not None:
+                    tip = self.git(self.repo, "rev-parse", branch)
+                    if tip != start:
+                        # The local branch was recreated from main by an older recovery; point it back at the
+                        # pushed task tip or recorded head before checking it out.
+                        self.git(self.repo, "branch", "-f", branch, start)
                 self.git(self.repo, "worktree", "add", "--quiet", str(tree), branch)
             else:
                 # When a parked task's worktree and local branch were removed by cleanup, its pushed branch and
@@ -710,15 +731,6 @@ class Worker:
                 # from the repository's current HEAD would silently replace the task change with main and make
                 # the recorded base..head diff include every commit since the old base. Prefer the existing work;
                 # fall back to the recorded base, and only then to the current HEAD.
-                start = None
-                for ref in ("refs/remotes/origin/" + branch, impl.get("head"), impl.get("base")):
-                    if not ref:
-                        continue
-                    try:
-                        start = self.git(self.repo, "rev-parse", "--verify", ref + "^{commit}")
-                        break
-                    except Refused:
-                        continue
                 if start is None:
                     start = self.git(self.repo, "rev-parse", "HEAD")
                 self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), start)

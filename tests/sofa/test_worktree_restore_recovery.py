@@ -55,6 +55,42 @@ class WorktreeRestoreRecovery(unittest.TestCase):
             self.assertTrue((tree / "task.py").is_file())
             self.assertFalse((tree / "upstream.py").exists())
 
+    def test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo, state = root / "repo", root / "state"
+            repo.mkdir()
+            self._g(repo, "init", "-q", "-b", "main")
+            self._g(repo, "config", "user.email", "t@example.invalid")
+            self._g(repo, "config", "user.name", "t")
+            (repo / "main.py").write_text("base = 1\n", encoding="utf-8")
+            self._g(repo, "add", "-A")
+            self._g(repo, "commit", "-qm", "base")
+            base = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+            self._g(repo, "checkout", "-qb", "sofa/task-sofa-1")
+            (repo / "task.py").write_text("task = 1\n", encoding="utf-8")
+            self._g(repo, "add", "-A")
+            self._g(repo, "commit", "-qm", "task")
+            task_head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+            self._g(repo, "checkout", "-q", "main")
+            (repo / "upstream.py").write_text("upstream = 2\n", encoding="utf-8")
+            self._g(repo, "add", "-A")
+            self._g(repo, "commit", "-qm", "main moved")
+            main_tip = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+            # Simulate an older recovery: local branch and unrecorded tree were recreated from main after cleanup.
+            tree = state / "work" / "sofa-1"
+            self._g(repo, "branch", "-f", "sofa/task-sofa-1", main_tip)
+            self._g(repo, "worktree", "add", "--quiet", str(tree), "sofa/task-sofa-1")
+            w = Worker(repo, state, None, None, {}, {}, {}, {}, "stamp", state / "step.log", lambda *a, **k: None)
+            task = {"id": "sofa-1", "title": "t", "description": "d"}
+            m = {"impl": {"base": base, "head": task_head, "branch": "sofa/task-sofa-1", "tree": None}}
+            w.ensure_worktree(task, m)
+            self.assertEqual(m["impl"]["head"], task_head)
+            self.assertEqual(m["impl"]["base"], base)
+            self.assertTrue((tree / "task.py").is_file())
+            self.assertFalse((tree / "upstream.py").exists())
+            self.assertEqual(len(list((state / "work").glob("sofa-1.broken-*"))), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
