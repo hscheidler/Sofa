@@ -310,6 +310,8 @@ def build(store, ledger_path, log_dir, project):
             # decision state decides. Count only open waiters whose decision still reads "waiting".
             human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
                            and (_meta(r).get("decision") or {}).get("state") == "waiting"),
+            # A close can lag the metadata, leaving next_step=reproduce on a closed entry.
+            # Closed work is reported by its outcome, not as waiting: the status decides.
             reproduce=sum(1 for r in entries
                           if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
             failed_work=len(parked),
