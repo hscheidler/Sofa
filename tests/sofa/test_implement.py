@@ -126,11 +126,11 @@ class ProtectContractTests(unittest.TestCase):
     """D1 touchpoint: the protect-tests contract must state the permitted set."""
 
     def test_the_protect_tests_contract_states_the_permitted_set(self):
-        # Bare placeholder on the permitted-set wording; implement replaces it with
-        # needles on 'declared touchpoints' and 'new-test allowance' against the
-        # delivery.py sentence.
-        self.assertIn("permitted",
-                      DELIVERY_CONTRACTS["protect-tests"] + DELIVERY_CONTRACTS["implement"])
+        # D1: the protect-tests sentence must itself name the permitted set, so the implementer
+        # cannot read 'permitted' from some other contract and edit a file it was never given.
+        sentence = DELIVERY_CONTRACTS["protect-tests"]
+        self.assertIn("declared touchpoints", sentence)
+        self.assertIn("new-test allowance", sentence)
 
 
 class TestInventoryTests(unittest.TestCase):
