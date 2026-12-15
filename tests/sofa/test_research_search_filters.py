@@ -195,6 +195,7 @@ class ArgumentGuards(unittest.TestCase):
         _call(_tracker(calls), query=query, then_answer=True)
         self.assertEqual(calls, [(query, {})])
 
+
     def test_the_search_schema_declares_the_closed_arguments(self):
         # C2 guard: SEARCH documents the closed contract to the model: query
         # is optional, closed is the {"only", "exclude"} enum and
