@@ -40,7 +40,7 @@ TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "u
              "unexpected tools or non-text provider output",
              "incomplete handover", "unknown protection verdict", "unknown test integrity", "missing text",
              "edit would overwrite",
-             "empty response", "non-json response",
+             "empty response", "non-json response", "your last reply",
              "stopped before completion", "project settings changed", "database is locked")
 
 

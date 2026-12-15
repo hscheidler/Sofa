@@ -59,6 +59,7 @@ class ReportTests(unittest.TestCase):
                       "Refused: edit would overwrite an existing file: tests/test_runner.py",
                       "HTTPError: HTTP Error 502: Bad Gateway",
                       "Refused: empty response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 200)",
+                      "Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?.",
                       "ValueError: adversarial-review: assistant reply is not a single JSON object (Expecting value, line 1, column 1)",
                       'Refused: non-JSON response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 502): "<html>"'):
             with self.subTest(error=error):
