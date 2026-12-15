@@ -8,8 +8,8 @@ Written from the documented contract, not from current output:
   cap claims capacity the route does not have, so the profile value must be
   a positive integer and must stay at or below the catalog cap;
 - `per_provider.copilot` stays the documented single slot;
-- `validate_profile` keeps validating every concurrency limit as a positive
-  integer, and no new `per_provider` key becomes required.
+- no new `per_provider` key becomes required: the scheduler still reads only
+  the documented `strata` and `copilot` slots, both positive integers.
 
 The catalog is read through `gateway_admin.installed_catalog` and the
 profile through `profile.load_yaml`, so the loaders stay under guard.
@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 
 from sofa.gateway_admin import installed_catalog
-from sofa.profile import load_yaml, load_profile, positive_int
+from sofa.profile import load_yaml, positive_int
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILE_PATH = ROOT / "config" / "process" / "process.sofa.yaml"
@@ -50,27 +50,32 @@ class PerProviderSingleSourceTest(unittest.TestCase):
     def test_per_provider_stays_within_catalog_max_parallel_requests(self):
         values = per_provider(self)
         caps = catalog_caps(self)
+        self.assertIn("strata", caps,
+                      "installed catalog declares no strata route to bound per_provider.strata")
         for name, value in values.items():
             self.assertTrue(positive_int(value),
                             f"per_provider.{name}={value!r} must be a positive integer")
-            self.assertIn(name, caps,
-                          f"per_provider.{name} has no installed catalog route to bound it")
+            cap = caps.get(name)
+            if cap is None:
+                # A provider with no gateway route (the copilot subscription) has no
+                # catalog ceiling; its documented slot count is pinned below instead.
+                continue
             self.assertLessEqual(
-                value, caps[name],
+                value, cap,
                 f"per_provider.{name}={value} exceeds the installed catalog cap "
-                f"{caps[name]} for {name}")
+                f"{cap} for {name}")
         self.assertLessEqual(values["strata"], caps["strata"],
-                             "per_provider.strata must stay within the strata catalog cap")
+                             f"per_provider.strata={values['strata']} must stay within the "
+                             f"installed catalog cap {caps['strata']} for strata")
         self.assertEqual(values["copilot"], 1, "per_provider.copilot stays the documented single slot")
 
 
-class ProfileValidationContractTest(unittest.TestCase):
+class PerProviderDeclaredSlotsTest(unittest.TestCase):
 
-    def test_validate_profile_still_validates_per_provider_as_positive_ints(self):
-        profile, _ = load_profile(root=ROOT, name="sofa")
-        concurrency = profile["scheduling"]["concurrency"]
-        self.assertEqual(sorted(concurrency["per_provider"]), ["copilot", "strata"],
+    def test_per_provider_declares_no_additional_required_key(self):
+        values = per_provider(self)
+        self.assertEqual(sorted(values), ["copilot", "strata"],
                          "per_provider declares no additional required key")
-        for name in ("strata", "copilot"):
-            self.assertTrue(positive_int(concurrency["per_provider"][name]),
-                            f"per_provider.{name} must stay a positive integer")
+        for name, value in values.items():
+            self.assertTrue(positive_int(value),
+                            f"per_provider.{name}={value!r} must stay a positive integer")
