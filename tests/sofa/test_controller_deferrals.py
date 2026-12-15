@@ -246,6 +246,46 @@ class DeferralReasonLabelTests(unittest.TestCase):
             r"^strata: gateway rate-limited the request \(HTTP 429\); no inference \(retry in \d+s\)$")
 
 
+class StatusRenderTests(unittest.TestCase):
+    """The status render contract for deferred models.
+
+    Each value keeps the '%s (retry in %ds)' shape and names its model; an expired deferral is dropped from
+    unavailable_models, and the key itself is absent when nothing is deferred.
+    """
+
+    def _controller(self, unavailable):
+        from sofa import controller as ctl
+        controller = ctl.Controller.__new__(ctl.Controller)
+        controller.repo = Path("/tmp/unused")
+        controller.env = {"SOFA_CONTROLLER_LOG": "/tmp/controller.log",
+                          "SOFA_STEP_LOG_DIR": "/tmp/steps"}
+        controller.started = time.monotonic()
+        controller.steps = {}
+        controller.workers = {}
+        controller.lock = threading.Lock()
+        controller.draining = False
+        controller.error = None
+        controller.unavailable = dict(unavailable)
+        return ctl, controller
+
+    def test_an_expired_deferral_is_dropped_and_an_empty_map_omits_the_key(self):
+        # Sensor for criterion C2: the render site keeps its contract while the deferral labelling lands.
+        ctl, controller = self._controller({
+            "strata": (time.monotonic() + 42,
+                       "strata: gateway rate-limited the request (HTTP 429); no inference"),
+            "stale": (time.monotonic() - 1, "stale: an expired refusal"),
+        })
+        with patch.object(ctl, "activity"):
+            rendered = controller.status()["unavailable_models"]
+        self.assertEqual(set(rendered), {"strata"})
+        self.assertRegex(
+            rendered["strata"],
+            r"^strata: gateway rate-limited the request \(HTTP 429\); no inference \(retry in \d+s\)$")
+        empty = self._controller({})
+        with patch.object(ctl, "activity"):
+            self.assertNotIn("unavailable_models", empty.status())
+
+
 class DeferBackoffTests(unittest.TestCase):
     """A refused (429) request grows its wait so a lingering request's single slot is not hammered."""
 
