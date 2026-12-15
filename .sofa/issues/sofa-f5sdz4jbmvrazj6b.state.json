@@ -1,23 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-f5sdz4jbmvrazj6b",
-  "rev": 22,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 25,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6d01e342c0aaaf68e8d18a5a",
-    "expires": 1797378055.0672674
+    "token": "dc4cbb7c0dcdac02942eb20c",
+    "expires": 1797379393.285573
   },
   "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-defects",
     "sofa:deferred:internal-defect.reproduce:2",
-    "sofa:deferred:internal-defect.classify:1",
-    "sofa:next-define-done"
+    "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-15T22:40:55Z",
+  "updated": "2026-12-15T23:06:09Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -44,11 +42,13 @@
         "ae1a68a5fbf24fa599ff00bff3f18c85",
         "2fa54d211ec0422088027e4d3983cd03",
         "553449a23c8245899fd81e152e33e816",
-        "9e54b8b77c67433991808dee726cfc50"
+        "9e54b8b77c67433991808dee726cfc50",
+        "2c5c6565de744b2bb360433d34742a27",
+        "721aef97ff9245898e5a97c4bee4a670"
       ],
-      "last_step_run": "933140ec239c409880f8b75a6b546339",
+      "last_step_run": "7b591dfbf22143cbb3f0592db310cb8f",
       "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
-      "next_step": "define-done",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "> create-failure catch at src/install/install.py:145-148 admits only OSError; pip path :160-164 catches (OSError, subprocess.SubprocessError) \u2014 inconsistency confirmed.\n> python check: CalledProcessError not subclass of OSError, is subclass of SubprocessError.\n> No candidate targets this exact defect: uncaught SubprocessError from EnvBuilder.create aborting install().",
@@ -182,7 +182,112 @@
         "severity": "minor",
         "source_trust": "confirmed-in-code",
         "value": "Restore documented degrade contract: gateway venv bootstrap failure logs and returns None, no traceback, partial venv cleaned by existing in-catch rmtree."
-      }
+      },
+      "design": "Widen the venv-create catch in `install_gateway` to `except (OSError, subprocess.SubprocessError) as exc:`.\\n\\n- Why: `EnvBuilder._setup_pip` re-raises `subprocess.CalledProcessError` (confirmed: CalledProcessError is NOT OSError, IS SubprocessError; `venv._setup_pip` catches only ensurepip-child failure and re-raises).\\n- Why now: `src/install/install.py:144` admits only `OSError`, while the pip path at :164 already catches `(OSError, subprocess.SubprocessError)` \u2014 nearby regression regression: pre-b2b6688 code caught SubprocessError (`git show b2b6688 -- src/install/install.py`: `-    except subprocess.SubprocessError as exc:`).\\n- What: `src/install/install.py:144` only; keeps `_log(\"gateway venv could not be created (...)\")` at :145 and `return None` at :146.\\n- Rejected alternative 1: catch only `subprocess.CalledProcessError` \u2014 narrower than existing style, misses other SubprocessError from create.\\n- Rejected alternative 2: wrap `install_gateway(...)` at :119 in a catch-all \u2014 hides unrelated installer bugs, loses the named log line, does not match the contract of a per-path degrade.\\n- Boundary: probe path (:149-157, `except OSError` at :152) unchanged; pip path (:158-166) unchanged; OSError degrades identically; no signature change; no new logger or exit code; no cleanup/rmtree added \u2014 the current tree has NO cleanup in the create clause (:144-146 is log+return only), so the item's 'existing rmtree' wording was taken from branch sofa/task-sofa-f5sdz4jbmvrazj6b head 155fd7b, which is NOT present in /source (`git rev-parse --verify origin/sofa/task-...` rc=1).\\n- Stale-surface note: the sensor module `tests/install/test_install_pip_bootstrap_error.py` does not exist in this revision (`ls tests/install` \u2192 `__init__.py test_gateway_probe_degrade.py test_install.py`); impl run at 155fd7b failed import with 'No module named install.install; install is not a package' \u2014 the sensor must import the real module `install` (as test_gateway_probe_degrade.py:31 does), not `install.install`. That import repair belongs to the item's test, not to this design.",
+      "done_criteria": [
+        {
+          "artifact": "tests/install/test_install_pip_bootstrap_error.py",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_install_pip_bootstrap_error -v (\u00f7 module-import repair; if branch test still `import install.install`, run with PYTHONPATH=src:src/install instead)",
+          "expected": "InstallGatewayPipBootstrapFailureTest::test_pip_bootstrap_failure_is_logged_and_returns_none passes (green after fix)",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py",
+          "check": "grep -n 'except' src/install/install.py \u2014 the create clause at :144 must read `except (OSError, subprocess.SubprocessError) as exc:`; also check log line 'gateway venv could not be created' (:145) still present",
+          "expected": "create catch lists both OSError and subprocess.SubprocessError, keeps `return None`",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py",
+          "check": "python -c 'import subprocess;assert issubclass(subprocess.CalledProcessError, subprocess.SubprocessError)'",
+          "expected": "CalledProcessError is a SubprocessError; widening catches bootstrap failure while OSError path is preserved",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py",
+          "check": "custom python: fake EnvBuilder.create shim raising subprocess.CalledProcessError(1,['python','-m','ensurepip']) then call install_gateway(prefix) (venv python absent)",
+          "expected": "install_gateway returns None; stderr carries 'install: gateway venv could not be created'; CalledProcessError does not escape",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py",
+          "check": "custom python: fake EnvBuilder.create raising OSError('ENOSPC') then call install_gateway(prefix)",
+          "expected": "install_gateway returns None as before; no new debug output, unchanged behaviour for OSError",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_install_pip_bootstrap_error.py",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_install_pip_bootstrap_error -v",
+          "expected": "test goes red\u2192green; bootstrap failure logged and degraded (contract: docstring src/install/install.py:131-135)",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v",
+          "expected": "9+ probe degrade guards green before and after; probe path untouched",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py",
+          "check": "grep -n 'except' src/install/install.py (:152 probe, :164 pip)",
+          "expected": "probe clause still `except OSError`; pip clause still `except (OSError, subprocess.SubprocessError)`",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0 both, no new diagnostics",
+          "id": "C9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py",
+          "check": "grep -n 'def _setup_pip\\|CalledProcessError\\|except' $(python -c 'import venv,inspect;print(venv.__file__)')",
+          "expected": "stdlib leaves CalledProcessError as SubprocessError/:144 catches SubprocessError",
+          "id": "C10",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5",
+            "C6",
+            "C7",
+            "C8",
+            "C9",
+            "C10"
+          ],
+          "depends_on": [],
+          "description": "Widen the venv-create catch to admit subprocess errors, and add the sensor test that pins it in the same revision.\n\n- src/install/install.py:144: `except OSError as exc:` -> `except (OSError, subprocess.SubprocessError) as exc:`. Keep log line 'gateway venv could not be created' (:145) and `return None` (:146).\n- No change to probe clause (:152) or pip clause (:164). No signature change, no wrapper at :119.\n- New file tests/install/test_install_pip_bootstrap_error.py: class InstallGatewayPipBootstrapFailureTest, method test_pip_bootstrap_failure_is_logged_and_returns_none. Follow tests/install/test_gateway_probe_degrade.py pattern: sys.path insert of root, src, src/install, then `import install`. Patch venv.EnvBuilder (or install.venv.EnvBuilder) subclass whose create() raises subprocess.CalledProcessError(1, ['python','-m','ensurepip']); call install.install_gateway(prefix) with temp prefix whose gateway bin/python is absent; neutralize shutil.rmtree for side-effect freedom; assert returns None and stderr carries 'install:'.\n- If branch content exists, repair `import install.install` to `import install`.\n\nMust hold after: pipe bootstrap failure logs and returns None; OSError path returns None unchanged; sensor green; probe-degrade guards green; ruff and mypy clean.",
+          "key": "T1",
+          "title": "Widen venv-create catch to SubprocessError and add pip-bootstrap sensor",
+          "touchpoints": [
+            "src/install/install.py:144",
+            "src/install/install.py:145",
+            "src/install/install.py:146",
+            "src/install/install.py:152",
+            "src/install/install.py:164",
+            "tests/install/test_install_pip_bootstrap_error.py",
+            "tests/install/test_gateway_probe_degrade.py:31"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-156e1b5c977d261d78f59f925e7a6495"
+      ]
     }
   },
   "master_sha256": "069324566cbeba9ee7a179e37f320214b672583a7ece7f7d173bf6a70cf3d53e",

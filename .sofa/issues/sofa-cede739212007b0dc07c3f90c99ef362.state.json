@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-cede739212007b0dc07c3f90c99ef362",
-  "rev": 66,
+  "rev": 70,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "cde05c06be3ef77d90c35492",
-    "expires": 1797375014.1117754
+    "token": "bc5f7a59f23fe76d809b2aec",
+    "expires": 1797379362.3820271
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T21:53:55Z",
+  "updated": "2026-12-15T23:05:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -148,13 +148,13 @@
         "src/sofa/profile.py (new helper signal_outcomes)",
         "tests/sofa/test_profile.py (ProfileTests)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "a3e696945cae466cbc98eba795eb9a97",
       "approval_required": false,
       "impl": {
         "base": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
         "branch": "sofa/task-sofa-cede739212007b0dc07c3f90c99ef362",
-        "head": "f6b6e398abbe5c28c20c63d9b635398d07af1976",
+        "head": "4ed61270eaa84cb2752dd5143c2cc35be22c8436",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
@@ -270,8 +270,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1183,
-                "passed": 1183
+                "total": 1184,
+                "passed": 1184
               },
               "failures": [],
               "passed": true
@@ -319,7 +319,7 @@
           "test_dict_signals_declared_outcome_accepted_unknown_rejected",
           "test_routed_outcomes_must_be_declared_signals"
         ],
-        "protection_head": "a21d7d348723d91602b499bdf561d89fede285e5",
+        "protection_head": "4ed61270eaa84cb2752dd5143c2cc35be22c8436",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -999,6 +999,7 @@
           "tests.sofa.test_profile.ProfileTests.test_project_check_commands_copies_at_element_level",
           "tests.sofa.test_profile.ProfileTests.test_project_check_commands_copies_every_command_mapping",
           "tests.sofa.test_profile.ProfileTests.test_project_checks_returns_a_copy_not_the_profile_block",
+          "tests.sofa.test_profile.ProfileTests.test_promoter_parks_an_unresolvable_conflict_itself",
           "tests.sofa.test_profile.ProfileTests.test_read_path_rejects_a_malformed_check_block",
           "tests.sofa.test_profile.ProfileTests.test_read_path_rejects_a_missing_check_block",
           "tests.sofa.test_profile.ProfileTests.test_read_path_rejects_a_profile_that_is_not_a_mapping",
@@ -1507,88 +1508,88 @@
         ],
         "guards": [
           {
-            "criterion": "C1",
+            "criterion": "C1 changed-path set stays within {src/sofa/profile.py, tests/sofa/test_profile.py}; no config/process yaml, no promote.py edit",
             "path": "src/sofa/profile.py",
             "case": "tests.sofa.test_profile.ProfileTests.test_both_project_profiles_validate_and_bind_skills",
-            "wrong_change": "the same change edits config/process/*.yaml or moves the profile directory, so loaded profiles/skills change beyond the allowed {src/sofa/profile.py, tests/sofa/test_profile.py} path set",
+            "wrong_change": "the same change edits or relocates config/process/*.yaml (or the profile resolution root) so loaded profiles and skills change beyond the permitted path set",
             "mutation": {
               "path": "src/sofa/profile.py",
               "old": "config = root / \"Project Configuration\"",
               "new": "config = root / \"Project Configurations\""
             },
-            "evidence": "static trace: load_profile then reads config/process from a nonexistent directory and raises; both subTests fail. Indirect only: a cosmetic config edit passes every unit case, so C1's own diff-listing check (verify-done executable) stays the real sensor; no unit case can assert a changed-path set."
+            "evidence": "Mutation trips load_profile for both profiles (resource() has no mapping for the misspelt group, read() raises) and the referenced case fails in both subTests. Honest limit, stated: a purely cosmetic yaml edit that still validates passes every unit case \u2014 C1's own executable sensor is verify-done's `git diff --name-only base...HEAD` path-set check; this unit case is the nearest tripwire for resolution-breaking config edits, not a substitute for the diff listing."
           },
           {
-            "criterion": "C3",
+            "criterion": "C3 a routed outcome the step does not declare is rejected, message naming step and outcome",
             "path": "src/sofa/profile.py",
             "case": "tests.sofa.test_profile.ProfileTests.test_routed_outcomes_must_be_declared_signals",
-            "wrong_change": "validate_profile accepts a routed outcome the step never declared (no signals check, or the check skips list-signal steps) - an mvp merge.conflict route passes silently",
+            "wrong_change": "validate_profile accepts a routed outcome the step never declared (no signals check in the route loop, or the check skips list-signal steps), so an mvp merge.conflict route passes silently",
             "mutation": {
               "path": "src/sofa/profile.py",
-              "old": "declares no {outcome} signal",
-              "new": "has no {outcome} signal"
+              "old": "f\"invalid {step}.{outcome} route: {step} declares no {outcome} signal\"",
+              "new": "f\"invalid {step}.{outcome} route: {step} has no {outcome} signal\""
             },
-            "evidence": "red on the current tree by trace (red-before by design): with merge={'fail': 'rework', 'conflict': 'rework'} validate_profile today returns - fail is kept so the required-route pin passes and no signals check exists at profile.py:233-252 - so assertRaisesRegex fails. After the described check, the route loop raises 'invalid merge.conflict route: merge declares no conflict signal' and the regex matches. Mutation targets the f-string the plan's diff prescribes verbatim; a different wording keeps the guard red and forces the reviewed message. Docstring states the rule is one-directional (declared-but-unrouted signal still passes; deferred separate item), pinned behaviorally by routing merge.pass."
+            "evidence": "Case pins the exact reviewed message by assertRaisesRegex; the mutation keeps a ValueError raised (conflict is not in merge's declared set) but breaks the regex, so assertRaisesRegex fails. old matches profile.py head exactly once. The case's docstring already states the one-directional rule: a declared-but-unrouted signal still passes (deferred separate item)."
           },
           {
-            "criterion": "C4",
+            "criterion": "C4 dict-shaped signals (verify-done) union their group values: declared routed outcome accepted, undeclared rejected",
             "path": "src/sofa/profile.py",
-            "case": "tests.sofa.test_profile.ProfileTests.test_dict_signals_declared_outcome_accepted_unknown_rejected",
-            "wrong_change": "the dict signal shape is read as its keys instead of the union of its values (sensors-intact wrongly rejected), or undeclared outcomes are accepted (unknown-signal passes)",
+            "case": "tests.sofa.test_profile.ProfileTests.test_dict_signals_accept_declared_outcome_and_reject_unknown",
+            "wrong_change": "the dict signal shape is read as its keys (integrity, per_criterion) instead of the union of its values, wrongly rejecting sensors-intact, or an undeclared outcome like unknown-signal is accepted",
             "mutation": {
               "path": "src/sofa/profile.py",
-              "old": "declares no {outcome} signal",
-              "new": "has no {outcome} signal"
+              "old": "        groups = list(signals.values())",
+              "new": "        groups = list(signals.keys())"
             },
-            "evidence": "reject half red on the current tree by trace: no ValueError today for the added verify-done.unknown-signal route. Accept half pins the union reading: if implement unions the dict KEYS (integrity, per_criterion) instead of its VALUES, the first validate_profile call raises unexpectedly and the case fails. Mutation breaks the pinned message for the reject half. Added by this step."
+            "evidence": "Under the mutation the accept half fails first: signal_outcomes unions to {'integrity','per_criterion'}, sensors-intact is not in it, the first validate_profile call in the case raises unexpectedly and the case fails; the reject half additionally loses its pinned message if the route-loop f-string is also mutated (C3 mutation). old appears exactly once in signal_outcomes."
           },
           {
-            "criterion": "C5",
+            "criterion": "C5 steps that declare no signals keep accepting their routes (exemption preserved)",
             "path": "src/sofa/profile.py",
             "case": "tests.sofa.test_profile.ProfileTests.test_step_without_signals_stays_exempt",
-            "wrong_change": "the new check applies to steps that declare no signals (helper returns an empty set instead of None) - mvp classify routes start failing",
+            "wrong_change": "the signals check is extended to steps without a signals declaration (exemption removed), making every non-pinned route on such a step \u2014 e.g. mvp classify.unclassified \u2014 fail validation",
             "mutation": {
               "path": "src/sofa/profile.py",
-              "old": "return None",
-              "new": "return set()"
+              "old": "            declared = (None if \"signals\" not in steps[step]",
+              "new": "            declared = (set() if \"signals\" not in steps[step]"
             },
-            "evidence": "green today and after by trace: mvp classify declares no signals, so the shipped clarification-needed: human-gate route plus the added unclassified outcome raise nothing. Mutation flips the helper's signal-less branch (predicted against the implement contract 'return None when the step declares no signals'; `return None` is absent from the current profile.py, so old matches once only after implement). Added by this step."
+            "evidence": "Inline exemption at head (the helper no longer returns None). Under the mutation, declared is an empty set for mvp classify, the case's added unclassified route is not pinned and not declared, validate_profile raises and the case fails. old matches head exactly once. Correction of the previous attempt's stale C5 mutation ('return None' in the helper \u2014 absent from head text)."
           },
           {
-            "criterion": "C6",
+            "criterion": "C6 pin precedence: the reviewed merge.fail target rework stays pinned even though merge declares fail as a signal",
             "path": "src/sofa/profile.py",
             "case": "tests.sofa.test_profile.ProfileTests.test_merge_fail_pin_wins_over_a_declared_signal",
-            "wrong_change": "the required-route row for merge.fail is dropped or retargeted, or the retargeted human-gate destination is accepted over the pin",
+            "wrong_change": "the required-route row (validate-and-merge, merge, fail, rework) is dropped or retargeted, so a profile routing merge.fail to human-gate validates",
             "mutation": {
               "path": "src/sofa/profile.py",
-              "old": "(\"validate-and-merge\", \"merge\", \"fail\", \"rework\"),",
-              "new": "(\"validate-and-merge\", \"merge\", \"fail\", \"human-gate\"),"
+              "old": "        (\"validate-and-merge\", \"merge\", \"fail\", \"rework\"),",
+              "new": "        (\"validate-and-merge\", \"merge\", \"fail\", \"human-gate\"),"
             },
-            "evidence": "green today by trace: required_routes raises 'invalid merge.fail route: expected rework' for the mutated profile and the regex pins that reviewed message; fail is a declared signal and human-gate a valid target, so only the pin rejects - pin precedence holds before and after the change. Mutation makes the mutated profile validate and the case fails, on the current tree and post-implement. Existing set had no case for the fail row (only the conflict row, test_validate_and_merge_conflict_route_pins_rework) - added, not duplicated."
+            "evidence": "Under the retarget, the mutated profile in the case passes the pin check (human-gate equals the new expectation), fail is a declared signal and human-gate a valid destination, so nothing raises and the case's assertRaisesRegex fails. old appears exactly once in required_routes. The existing set previously held only the conflict row (test_validate_and_merge_conflict_route_pins_rework); the fail row now has its own case at head \u2014 no duplicate added."
           },
           {
-            "criterion": "C7",
+            "criterion": "C7 build rule: ruff, mypy and the full unfiltered unit suite pass with no new diagnostic on the candidate revision",
             "path": "src/sofa/profile.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "the change adds a ruff/mypy diagnostic (unused import, unresolved name) or the suite is filtered instead of full",
+            "wrong_change": "the change introduces a lint or type diagnostic (or the suite is run filtered instead of full) on the candidate revision",
             "mutation": {
               "path": "src/sofa/profile.py",
               "old": "import hashlib",
               "new": "import hashlib\nimport sofa_missing_module"
             },
-            "evidence": "static trace: the unused unknown import trips the pinned F401 rule (case red), mypy twin tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check reports the unresolved module, and the suite errors on import. The full-suite half of C7 is carried by the suite command itself (full-unfiltered-suite-passed), which also runs all five new guards. Existing registered cases - no duplicate added."
+            "evidence": "The unused unknown import trips the pinned F401 rule so the referenced ruff case fails, and its mypy twin tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check reports the unresolved module. The full-suite half of C7 is carried by the unit-tests command itself (expect full-unfiltered-suite-passed), which runs all seven signal guards plus the new C8 guard at implement; no duplicate guard case added. `import hashlib` matches profile.py head exactly once."
           },
           {
-            "criterion": "C8",
+            "criterion": "C8 promoter-side conflict disposition unchanged: the unresolvable-conflict park site stays in src/sofa/promote.py",
             "path": "src/sofa/promote.py",
-            "case": "tests.sofa.test_profile.PromoterConflictParkGuardTests.test_promoter_parks_an_unresolvable_conflict_itself",
-            "wrong_change": "the conflict disposition moves out of the promoter (handled by a new step or a profile-side route), deleting or rewriting the reviewed unresolvable-conflict park site",
+            "case": "tests.sofa.test_profile.ProfileTests.test_promoter_parks_an_unresolvable_conflict_itself",
+            "wrong_change": "the conflict disposition moves out of the promoter (handled by a new step or a profile-side route), deleting or rewriting the reviewed unresolvable merge-conflict park_reason site that define-done's C8 grep checks",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "m[\"park_reason\"] = (\"unresolvable merge conflict with main after %d round(s): %s\"",
               "new": "m[\"park_reason\"] = (\"merge conflict with main parked elsewhere after %d round(s): %s\""
             },
-            "evidence": "needle verified against the supplied promote.py: matches exactly once, in merge() at the CONFLICT_ROUNDS branch; the mutation removes it and the assertIn fails. Note: C8's grep needle `park_reason = \"merge conflict with main` does not literally match the source; the real site is what this guard pins. tests/sofa/test_promote.py content was not supplied, so an existing duplicate pin there could not be ruled out. Added by this step (green now, stays green while the promoter is untouched)."
+            "evidence": "New guard added by this step (see edits). Needle verified against the supplied promote.py: matches exactly once, inside merge()'s CONFLICT_ROUNDS branch. Under the mutation assertIn fails, so the case is a real sensor. The mutation path lies outside the declared touchpoint set because C8 protects a file this change must not touch \u2014 proof-only, reverted after the proof; the edits array contains no promote.py change. Recorded gap: tests/sofa/test_promote.py body was not supplied, so whether its MergeConflictTests.test_a_repeated_conflict_parks_at_the_round_cap already asserts this string could not be confirmed; the needle guard is additive (assertIn, no behavior claim) and duplicates no supplied case."
           }
         ],
         "implement_head": "f6b6e398abbe5c28c20c63d9b635398d07af1976",
@@ -2560,8 +2561,8 @@
             "signature": "a2dfd32c2512d9f118a315fff6dbaa626885df0c5240e210a3601b076c3d1254"
           }
         },
-        "corrections": 1,
-        "last_correction": "guard proof failed: C4 (tests.sofa.test_profile.ProfileTests.test_dict_signals_declared_outcome_accepted_unknown_rejected, src/sofa/profile.py): the suite failed, but not on the guard's own case | C5 (tests.sofa.test_profile.ProfileTests.test_step_without_signals_stays_exempt, src/sofa/profile.py): mutation rejected (stale-old) | C8 (tests.sofa.test_profile.PromoterConflictParkGuardTests.test_promoter_parks_an_unresolvable_conflict_itself, src/sofa/promote.py): the guard stayed green under the mutation",
+        "corrections": 2,
+        "last_correction": "the guard edit did not apply: edit preimage is missing or ambiguous: tests/sofa/test_profile.py",
         "review_responses": {
           "b9bac28b2851da396801ab7c798a94b1a06c973d71e5b8c216374e2b842df860": "signal_outcomes rejects bare-string and dict-of-scalar shapes with a step-named ValueError; None is used only for an absent signals key. Guard cases added.",
           "769b8b5c1ea7e723461ffb452811da8a2ca5eaffc4bbf37d888a8d8a86b425a1": "Not introduced here: this diff adds no PLANNING_GROUPS/planning_order machinery. Base 8c9be06 already carries it; removing base functionality is outside this task.",
@@ -2670,7 +2671,7 @@
             "at": "2026-12-15T21:11:36Z"
           }
         ],
-        "test_inventory_revision": "f6b6e398abbe5c28c20c63d9b635398d07af1976",
+        "test_inventory_revision": "4ed61270eaa84cb2752dd5143c2cc35be22c8436",
         "guard_proof_carry": {
           "head": "f6b6e398abbe5c28c20c63d9b635398d07af1976",
           "digest": "d2985903a7e7e3689d699644a50bf97ec79e281c873b594dd19a3a50ff1c821c",

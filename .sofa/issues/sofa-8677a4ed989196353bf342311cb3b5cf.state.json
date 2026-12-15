@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "id": "sofa-8677a4ed989196353bf342311cb3b5cf",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "221c51adb2bba21bf11983e1",
+    "expires": 1797379372.334382
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-8677a4ed989196353bf342311cb3b5cf",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-15T23:03:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "6b51961302d84b378fbb017410ef2c90",
+      "parent": "sofa-tzlhype2uz5aclx4",
+      "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "- Confirmed guard `if not python.is_file():` src/install/install.py:139. No repair branch.- Confirmed degrade `except OSError` -> log 'remove {target} and reinstall' -> `return None` src/install/install.py:152-156.- Confirmed no rmtree in src/install or tests/install. `grep -rn rmtree src tests` hits only src/sofa/project_gc.py:317 and tests/sofa/*.- Confirmed docstring pins degrade contract src/install/install.py:131-135 ('returns None, ... never aborts').- Reporter premise NOT confirmed. Claimed create-failure cleanup at :147-151 absent at revision 19f8318a. Create catch at :144-146 only logs + returns None. `git rev-parse --verify --quiet origin/sofa/task-261` empty. HEAD = PR #244, not #261.- Degrade contract pinned by tests/install/test_gateway_probe_degrade.py:45-63 (asserts None + 'install:' only, no removal assertion). NOT RUN here.-> Enhancement not defect. Current behavior matches documented contract. Requested behavior change adds heal.- Impact degraded. Gateway silently absent. Documented manual workaround in log line. Install continues.- Likelihood rare. Needs pre-existing non-repairable venv. No field occurrence measured.- Severity minor. Real gap, covered workaround, rare, blast radius one venv dir.- Risk low. One function, one file. No public API change. Existing tests pin the None contract.- Cost m. Touchpoints src/install/install.py + tests/install/test_gateway_probe_degrade.py. Degrade tests must extend beyond local coverage. Band s rejected by that boundary.- Priority normal. Impact factor: secondary path, workaround exists, pulls down. Effort: small, pulls up. Risk: low, pulls up. Boundary rule favors higher priority for small low-risk change.- Not a performance claim. No backlog override.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Which behavior do you want on probe OSError against an existing partial venv: delete then recreate inside this same run, or delete and return None so next run recreates? Item says 'keep the log-and-return-None contract', but 'next run recreates' needs a caller and a second run.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert = undo patch to install_gateway; no schema or wire change. Deleted venv is host state, not repo state. Recreate needs network (`litellm[proxy]` src/install/install.py:126,160). Offline host stays without gateway, but was non-functional before delete. Evidence: grep shows no rmtree today, so no data currently destroyed by this path.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Install self-heals broken gateway venv. Host skips manual `rm -rf` venv. Gateway comes back next run."
+      },
+      "pool": "chufu",
+      "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
+      "done_criteria": [
+        {
+          "artifact": "src/install/install.py:149-156 (probe except); check ran red at 19f8318a72c7c050a07fba2169229ad1efb4577b",
+          "check": "TMPDIR=/tmp PYTHONPATH=/source/src/install python - <<'PY'\nimport sys, tempfile, pathlib\nfrom unittest import mock\nsys.path.insert(0,'/source/src/install')\nimport install\nwith tempfile.TemporaryDirectory() as tmp:\n    prefix = pathlib.Path(tmp)/'prefix'\n    p = prefix/'lib'/'sofa'/'venvs'/'gateway'/'bin'/'python'\n    p.parent.mkdir(parents=True); p.write_bytes(b'M'); p.chmod(0o644)\n    assert install.install_gateway(prefix) is None\n    assert not (prefix/'lib'/'sofa'/'venvs'/'gateway').exists(), 'venv not removed'\n    probe = mock.Mock(returncode=0)\n    with mock.patch.object(install.venv,'EnvBuilder') as eb, mock.patch.object(install.subprocess,'run',return_value=probe):\n        assert install.install_gateway(prefix) == prefix/'lib'/'sofa'/'venvs'/'gateway'\n        assert eb.call_count == 1\nprint('selfheal-ok')\nPY",
+          "expected": "exit 0, prints selfheal-ok: first run returns None and removes the venv dir; second run returns target and EnvBuilder.create called once. Observed now: exit 1, run1 None run2 None, venv dir still exists.",
+          "id": "D1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py:38-65",
+          "check": "cd /source && TMPDIR=/tmp python -m unittest tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades",
+          "expected": "pass. Both still return None and log 'install:'. Removal must not turn degrade into abort, exception, or non-None. Observed now: pass (green before change).",
+          "id": "D2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py:103-145",
+          "check": "cd /source && TMPDIR=/tmp python -m unittest tests.install.test_gateway_probe_degrade.MissingVenvStillCreates tests.install.test_gateway_probe_degrade.HealthyGatewayUnchanged",
+          "expected": "pass. Missing bin/python still creates; probe exit 0 still returns target with no recreation and no pip. Observed now: pass (green before change).",
+          "id": "D3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:3-8 (imports), :152-156 (except body)",
+          "check": "cd /source && RUFF_CACHE_DIR=/tmp/rc python -m ruff check src/install/install.py",
+          "expected": "exit 0, no new lint diagnostic from the added shutil import or rmtree call. Observed now: exit 0.",
+          "id": "D4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:131-135 (docstring)",
+          "check": "git diff src/install/install.py \u2014 docstring mentions removal of an unrunnable venv; grep for 'remove' near :135",
+          "expected": "docstring states probe-OSError removes target and still returns None. Contract text stays truthful; no stub surface added.",
+          "id": "D5",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/install/install.py:152-156",
+          "check": "git diff src/install/install.py \u2014 the only rmtree/symlink-safe call argument is `target` (= prefix/'lib/sofa/venvs/gateway', :137); no other path deleted; `ignore_errors=True`",
+          "expected": "deletion confined to the gateway venv dir; probe-OsError path never deletes prefix or sibling venvs; no exception escapes.",
+          "id": "D6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:343-345",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full unfiltered suite pass, no new compiler/analyzer diagnostic. NOT verified here: sandbox ulimit -f 16 blocks + read-only /source .ruff_cache make tests/install/test_install.py and InstallSurvivesGatewayFailure error out for environment reasons only.",
+          "id": "D7",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-tzlhype2uz5aclx4",
+          "parent-child"
+        ],
+        [
+          "sofa-87586e1950160beb21d53b5a48aed822",
+          "validates"
+        ],
+        [
+          "sofa-d1cdfbf4815d4c3ad746d250dadac964",
+          "validates"
+        ],
+        [
+          "sofa-13da406bc80813b82b71cdd864debbb7",
+          "validates"
+        ],
+        [
+          "sofa-e571c9f72724fa2917293d5578aa51bc",
+          "validates"
+        ],
+        [
+          "sofa-e6379c8162fd77d36777b10e99ad5ea4",
+          "validates"
+        ],
+        [
+          "sofa-810ed9698108e837275348c9a8d918f7",
+          "validates"
+        ],
+        [
+          "sofa-5d3a2404be8988910ed20a3f91d18f37",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "src/install/install.py:3-8 (imports)",
+        "src/install/install.py:131-135 (docstring)",
+        "src/install/install.py:152-156 (probe except body)",
+        "tests/install/test_gateway_probe_degrade.py (new test class only; existing 38-113 untouched)"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "6b51961302d84b378fbb017410ef2c90",
+      "approval_required": false,
+      "impl": {
+        "base": "b7776b159fcd090371cb2a42968b321b29500553",
+        "branch": "sofa/task-sofa-8677a4ed989196353bf342311cb3b5cf",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-8677a4ed989196353bf342311cb3b5cf",
+        "head": "b7776b159fcd090371cb2a42968b321b29500553"
+      }
+    }
+  },
+  "acceptance_criteria": "TMPDIR=/tmp PYTHONPATH=/source/src/install python - <<'PY'\nimport sys, tempfile, pathlib\nfrom unittest import mock\nsys.path.insert(0,'/source/src/install')\nimport install\nwith tempfile.TemporaryDirectory() as tmp:\n    prefix = pathlib.Path(tmp)/'prefix'\n    p = prefix/'lib'/'sofa'/'venvs'/'gateway'/'bin'/'python'\n    p.parent.mkdir(parents=True); p.write_bytes(b'M'); p.chmod(0o644)\n    assert install.install_gateway(prefix) is None\n    assert not (prefix/'lib'/'sofa'/'venvs'/'gateway').exists(), 'venv not removed'\n    probe = mock.Mock(returncode=0)\n    with mock.patch.object(install.venv,'EnvBuilder') as eb, mock.patch.object(install.subprocess,'run',return_value=probe):\n        assert install.install_gateway(prefix) == prefix/'lib'/'sofa'/'venvs'/'gateway'\n        assert eb.call_count == 1\nprint('selfheal-ok')\nPY -> exit 0, prints selfheal-ok: first run returns None and removes the venv dir; second run returns target and EnvBuilder.create called once. Observed now: exit 1, run1 None run2 None, venv dir still exists.\ncd /source && TMPDIR=/tmp python -m unittest tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades -> pass. Both still return None and log 'install:'. Removal must not turn degrade into abort, exception, or non-None. Observed now: pass (green before change).\ncd /source && TMPDIR=/tmp python -m unittest tests.install.test_gateway_probe_degrade.MissingVenvStillCreates tests.install.test_gateway_probe_degrade.HealthyGatewayUnchanged -> pass. Missing bin/python still creates; probe exit 0 still returns target with no recreation and no pip. Observed now: pass (green before change).\ncd /source && RUFF_CACHE_DIR=/tmp/rc python -m ruff check src/install/install.py -> exit 0, no new lint diagnostic from the added shutil import or rmtree call. Observed now: exit 0.\ngit diff src/install/install.py \u2014 docstring mentions removal of an unrunnable venv; grep for 'remove' near :135 -> docstring states probe-OSError removes target and still returns None. Contract text stays truthful; no stub surface added.\ngit diff src/install/install.py \u2014 the only rmtree/symlink-safe call argument is `target` (= prefix/'lib/sofa/venvs/gateway', :137); no other path deleted; `ignore_errors=True` -> deletion confined to the gateway venv dir; probe-OsError path never deletes prefix or sibling venvs; no exception escapes.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite pass, no new compiler/analyzer diagnostic. NOT verified here: sandbox ulimit -f 16 blocks + read-only /source .ruff_cache make tests/install/test_install.py and InstallSurvivesGatewayFailure error out for environment reasons only.",
+  "master_sha256": "9707752b85f3a7261ba9fbe24a28790166554fba195a02da7657878b49044e56"
+}

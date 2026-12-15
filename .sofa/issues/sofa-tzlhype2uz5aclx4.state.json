@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-tzlhype2uz5aclx4",
-  "rev": 33,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 34,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "85d44c0c7dda1d3510ef67cb",
@@ -13,12 +13,10 @@
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:3",
     "sofa:step-pending",
-    "sofa:q-internal-enhancements",
     "sofa:deferred:enhancement.scope-check:1",
-    "sofa:deferred:enhancement.design:3",
-    "sofa:next-plan-tasks"
+    "sofa:deferred:enhancement.design:3"
   ],
-  "updated": "2026-12-15T22:40:43Z",
+  "updated": "2026-12-15T22:43:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -47,11 +45,12 @@
         "791d96e170d34aac8e0f750681445d01",
         "b59eb93f2f254fcc93d89c71f1036e00",
         "eec9c39564524ad388bbe03fab288e43",
-        "246fa79548ef42b884e008774447cc82"
+        "246fa79548ef42b884e008774447cc82",
+        "aa516f12beac4c91bd331586d5732257"
       ],
-      "last_step_run": "6185bfbbdf494164acd957529b78b3a8",
+      "last_step_run": "6b51961302d84b378fbb017410ef2c90",
       "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
-      "next_step": "plan-tasks",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": ">- Probe degrade confirmed: `except OSError` logs `remove {target} and reinstall with --gateway`, returns None (src/install/install.py:151-156). No rmtree anywhere in install_gateway; grep `rmtree` in src/install + tests/install = no hits.\n>- Creation guard `if not python.is_file():` at src/install/install.py:143 has no repair branch.\n>- Degrade contract pinned by tests/install/test_gateway_probe_degrade.py:42-63 (non-executable python -> None; FileNotFoundError -> None).\n>- Closest candidate sofa-aft2cdwigt4c7xgr: same residue symptom, different trigger (EnvBuilder.create raises OSError, line 146-148 catch). Fix there = rmtree inside catch; fix here = rmtree on probe-degrade of a pre-existing venv. Catch-only rmtree cannot heal residue left before the fix, so both fixes still needed: related, not duplicate.\n>- sofa-za2sby55lkc7etfb: probe OSError guard; already implemented at head (install.py:151-156). Not same work.\n>- sofa-f5sdz4jbmvrazj6b: CalledProcessError from EnvBuilder escapes OSError catch. Different exception, different fix.\n>- sofa-a7zvgqni6lm7bo32: probe timeout. Different.\n>- sofa-lvwq2jyy44bscfqy: concurrent install locking. Related, different fix.",
@@ -148,6 +147,32 @@
           "id": "D7",
           "kind": "executable"
         }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "D1",
+            "D2",
+            "D3",
+            "D4",
+            "D5",
+            "D6",
+            "D7"
+          ],
+          "depends_on": [],
+          "description": "Edit install_gateway in src/install/install.py. Add `import shutil` to stdlib imports (:3-8). In probe `except OSError` (:152-156) call `shutil.rmtree(target, ignore_errors=True)` before the _log line, then `return None` unchanged. Extend docstring (:131-135): a non-executable probe removes the gateway venv target. Add new test class SelfHealsUnrunnableVenv in tests/install/test_gateway_probe_degrade.py: write unexecutable bin/python (0o644), assert first install_gateway returns None and target dir gone; second run with patched EnvBuilder + subprocess.run(returncode=0) returns target and EnvBuilder.call_count == 1. Do not edit existing classes. Holds after: existing degrade tests still None + 'install:'; missing-python still creates; healthy probe exit 0 returns target, no recreation, no pip; deletion limited to target.",
+          "key": "sofa-tzlhype2uz5aclx4-t1",
+          "title": "Self-heal unrunnable gateway venv on probe OSError",
+          "touchpoints": [
+            "src/install/install.py:3-8 (imports)",
+            "src/install/install.py:131-135 (docstring)",
+            "src/install/install.py:152-156 (probe except body)",
+            "tests/install/test_gateway_probe_degrade.py (new test class only; existing 38-113 untouched)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-8677a4ed989196353bf342311cb3b5cf"
       ]
     }
   },
