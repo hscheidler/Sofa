@@ -10,9 +10,9 @@ import contextlib
 import unittest
 from unittest import mock
 
-from diwan import PROJECT_ACTOR
+from diwan import PROJECT_ACTOR, project_flat_rate_pin
 
-from sofa.delivery import Delivery
+from sofa.delivery import Delivery, digest
 
 
 class _Stopped(Exception):
@@ -54,7 +54,8 @@ class _RecordingLedger:
 
 class DeliveryPinAdmission(unittest.TestCase):
     def test_delivery_pin_key_input_has_no_claim_actor_and_admitted_actor_is_project(self):
-        route = {"provider": "strata", "model": "local-model", "version": "v1"}
+        route = {"provider": "strata", "model": "local-model", "version": "v1",
+                 "input_usd_per_token": 0, "output_usd_per_token": 0}
         instance = Delivery.__new__(Delivery)
         instance.version = "v-test"
         instance.gateway = _RefusingGateway()
@@ -72,14 +73,13 @@ class DeliveryPinAdmission(unittest.TestCase):
             with self.assertRaises(_Stopped):
                 instance.model("implement", task, {"task": "sofa-test-item"})
         candidate, = ledger.admitted
-        pin = {k: v for k, v in candidate.items() if k not in ("delivery_key", "recovery_event")}
-        # The key must derive from exactly the pin the replay lookup stores: claim_actor
-        # must not leak into the digest input (delivery_key stays byte-identical).
-        self.assertNotIn("claim_actor", pin)
-        self.assertEqual(candidate["delivery_key"], Delivery.__dict__ and __import__("sofa.delivery",
-                          fromlist=["digest"]).digest(pin))
-        if "claim_actor" in candidate:
-            self.assertEqual(candidate["claim_actor"], PROJECT_ACTOR)
+        # claim_actor is added to the admitted dict after digest(pin), so it must stay out of the digest
+        # input: delivery_key remains byte-identical for every already-stored publishing/done run.
+        self.assertEqual(candidate["claim_actor"], PROJECT_ACTOR)
+        key_input = {k: v for k, v in candidate.items()
+                     if k not in ("delivery_key", "recovery_event", "claim_actor")}
+        self.assertEqual(candidate["delivery_key"], digest(key_input))
+        self.assertTrue(project_flat_rate_pin(candidate))
         self.assertTrue(all(r.get("provider") == "strata" for r in candidate["routes"]))
         self.assertTrue(candidate["delivery"])
 
