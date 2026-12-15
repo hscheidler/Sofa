@@ -1841,6 +1841,25 @@ class Worker:
         before_cases = set(self.test_inventory(tree))
         output, run = self.model_turn(task, "reproduce", self.context(task, m, "reproduce", tree),
                                       process="internal-defect")
+        decision = str(output.get("decision") or "reproduced").strip().lower().replace("_", "-")
+        if decision in ("not-reproduced", "not reproduced"):
+            allowed = (self.p.get("steps", {}).get("reproduce", {}).get("not_reproduced_kinds")
+                       or ["missing-information", "environment-mismatch", "not-in-current-build"])
+            kind = str(output.get("not_reproduced_kind") or "").strip().lower().replace("_", "-")
+            need(kind in allowed, "invalid not_reproduced_kind: " + repr(kind))
+            detail = output.get("observed") or output.get("scenario") or "not reproduced"
+            m["reproduction"] = dict(
+                status="not-reproduced", kind=kind, reason=kind + ": " + detail, test_ref=None,
+                observation=detail, scenario=output.get("scenario"), expected=output.get("expected"),
+                observed=output.get("observed"), diagnostic_gaps=output.get("diagnostic_gaps") or [],
+                environment_facts=output.get("environment_facts"),
+                questions=output.get("questions_for_reporter"),
+                external_info_needed=output.get("external_info_needed"),
+                attempts=impl.get("reproduce_attempts", 0))
+            self.log("implement.reproduce", issue=task["id"], status="not-reproduced", kind=kind,
+                     detail=detail, attempts=m["reproduction"]["attempts"])
+            self.finalize(run, output)
+            return self.project_reproduce(task, m, "unreproducible-defects")
         edits = output.get("edits") or []
         need(edits, "reproduce returned no test")
         before = self.git(tree, "rev-parse", "HEAD")

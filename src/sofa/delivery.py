@@ -23,9 +23,12 @@ EDIT = ("edits is an array of {path,old,new}: to change a file that already exis
         "matches that file exactly once; use an empty old only to create a file that does not yet exist.")
 DELIVERY_CONTRACTS = {
     "related-tasks": "Return related (task IDs from supplied relationships) and evidence.",
-    "reproduce": "Return edits: the minimal test that reproduces the defect, as {path,old,new} (empty old creates a "
-                 "new test file), plus scenario, expected, observed, and diagnostic_gaps (array of text). The runner "
-                 "runs the project checks on your test: a test that does not fail is not a reproduction. " + EDIT,
+    "reproduce": "Return decision reproduced or not-reproduced, scenario, expected, observed, and diagnostic_gaps "
+                 "(array of text). For reproduced return edits: the minimal test that reproduces the defect, as "
+                 "{path,old,new} (empty old creates a new test file); the runner runs the project checks on your "
+                 "test: a test that does not fail is not a reproduction. For not-reproduced return edits: [] and "
+                 "not_reproduced_kind: missing-information, environment-mismatch or not-in-current-build, naming "
+                 "the missing evidence, environment fact or revision fact that prevented reproduction. " + EDIT,
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "
                      "guards: one {criterion,path,case,wrong_change,mutation,evidence} per criterion. case is a "
                      "registered unit test name from the supplied inventory, or one your edits add; mutation is a "
