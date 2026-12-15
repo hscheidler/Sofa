@@ -386,6 +386,27 @@ class InspectResourceLimitGuard(unittest.TestCase):
         self.assertEqual(argv[0], "/sentinel/sandbox")
         self.assertEqual(argv[1], "/usr/bin/prlimit")
 
+    def test_no_extra_element_sits_between_the_prefix_and_the_shell_tail(self):
+        """C1: the whole argv is exactly prefix + five limits + -- + /bin/sh -c + the command,
+        so an extra or missing limit anywhere fails, not only inside the pinned slices."""
+        argv = self._argv("echo hi")
+        self.assertEqual(argv, ["/sentinel/sandbox", "/usr/bin/prlimit", "--as=536870912",
+                                "--cpu=5", "--nofile=64", "--nproc=256",
+                                f"--fsize={research.CAP + 1}", "--", "/bin/sh", "-c", "echo hi"])
+
+    def test_the_checked_in_source_keeps_every_limit_and_the_shell_tail(self):
+        """C1/C4: read the source from the repository, not only through the imported module, so a
+        mutation that deletes a limit from src/sofa/research.py turns this guard red even when an
+        installed or stale sofa.research would still answer the runtime probes."""
+        candidates = (Path(__file__).resolve().parents[2] / "src/sofa/research.py",
+                      Path(getattr(research, "__file__", "")))
+        source = next((path for path in candidates if path.is_file()), None)
+        self.assertIsNotNone(source, "no src/sofa/research.py to pin the prlimit block")
+        flat = " ".join(source.read_text(encoding="utf-8").split())
+        for token in ('"/usr/bin/prlimit"', '"--as=536870912"', '"--cpu=5"', '"--nofile=64"',
+                      '"--nproc=256"', "--fsize=", '"--", "/bin/sh", "-c"'):
+            self.assertIn(token, flat)
+
 
 if __name__ == "__main__":
     unittest.main()
