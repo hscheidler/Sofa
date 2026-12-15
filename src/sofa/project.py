@@ -77,6 +77,14 @@ def file_issue(repo, env, title, description):
     metadata = {"sofa": {"schema_version": 1, "source": {
         "path": source, "revision": revision, "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}}
     with serving(repo, env) as store:
+        # The same problem may already be in the system: add this filing's detail to that item instead of
+        # creating a second one, so intake is not spent on a duplicate the dedupe step would close later.
+        from .planning import add_occurrence, already_filed
+        existing = already_filed(store, title, description)
+        if existing:
+            add_occurrence(store, existing["id"], "Filed again: " + description)
+            return {"id": existing["id"], "title": existing.get("title") or title,
+                    "source": source, "revision": revision, "reused": True}
         saved = store.create(title=title, description=description, issue_type="chore",
                              labels=["sofa:q-internal-issues"], metadata=metadata)
         # The store persists the body with its surrounding whitespace stripped, so the digest must be of the

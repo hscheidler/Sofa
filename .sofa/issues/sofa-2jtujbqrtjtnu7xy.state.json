@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-2jtujbqrtjtnu7xy",
-  "rev": 2,
-  "status": "open",
+  "rev": 24,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-14T02:41:10Z",
-  "closed": null,
+  "updated": "2026-12-15T00:00:11Z",
+  "closed": {
+    "at": "2026-12-14T12:09:25Z",
+    "reason": "Duplicate of sofa-ij5g7jdsgd2uxajb: - Item: ~30 loader-failure rows, run green 651/651, seen two rounds, asks re-collect inventory at audited revision with provenance.\n- Candidate sofa-ij5g7jdsgd2uxajb: same scenario, same component (runner test_inventory), same rows for tests.sofa.test_dashboard and test_project_optional_arg, same 651/651 contradiction, same fix (re-collect at candidate revision, record provenance).\n- Candidate and item are both reviews of task sofa-9b3a28c\u2026 (PR 117), same round.\n- Item's metadata.duplicate_sources already holds sofa-zgc4tvzorx2lp5sc with identical text and fix (re-collect with same interpreter and PYTHONPATH, reconcile every _FailedTest row, record collection step).\n- Rejected sofa-7nm34moerskz2w37, sofa-pwxavnpwkbmhlbfz, sofa-ti6krszbzowt3pll, sofa-qp6aiqzlujhkzgwd, sofa-2tbc2zgnxrwglqaz, sofa-xq4tjjuk5faankg4, sofa-sqsy2kyhtnogbmmo, sofa-5mgj5tl5qeelwto3, sofa-2tbc2zgnxrwglqaz, sofa-cuam2cb7r2zmde42, sofa-s52zbuytpbhhafe7, sofa-pwxavnpwkbmhlbfz: other tasks/PRs (118, 126, 132, 133, 134, 138, 130), different suite counts (429\u2013744). Related same defect class, not same item.\n- Rejected sofa-rxvstx26aiyerqeg: gate-policy defect about separate-defects escalation, not inventory stamina; it cites sofa-zgc4tvzorx2lp5sc as an example.\n- Why ij5g7jdsgd2uxajb wins: same task, same PR, same collector snapshot.\n- Repo facts checked: src/sofa/implement.py:756 discovers from top level with PYTHONPATH=<tree>/src (checked, commit e5cf668 'Collect the test inventory from the top level' is an ancestor of HEAD).\n- src/sofa/implement.py:772-774 returns [] on nonzero exit, so placeholder rows imply a successful collect.\n- src/sofa/promote.py:118 passes test_inventory into review context with no command, revision or environment: provenance recorded there is absent.\n- tests/sofa/test_implement.py:123-138 asserts no FailedTest id, but only for a synthetic tree.\n- src/sofa/implement.py:1194-1207 and tests/sofa/test_implement.py:615-623 keep placeholders deliberately as the pending-guard signal, so cleanup must preserve that."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -26,8 +29,47 @@
         "signature": "1a23e6e6087ad70b939d3723a47401649cf7fce0c8221cddf8e8b5862e3eb7ce",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "work_class": "defect",
+      "disposition": "evidence-needed",
+      "evidence": "- Reporter says: ~30 inventory rows are loader failures, same run green 651/651 exit 0. Contradiction unexplained, seen two rounds.\n- Reporter says: not caused by PR 117; collection step untouched by that diff.\n- Verified in repo: `src/sofa/implement.py:756` `Worker.test_inventory` collects with `discover('tests','test_*.py', top_level_dir='.')` plus `PYTHONPATH=<tree>/src`; comment at `src/sofa/implement.py:760-762` names a wrong root as the cause of `_FailedTest` placeholders.\n- Verified: collector returns `[]` on non-zero exit (`src/sofa/implement.py:772-774`), so placeholder rows come from a successful collect where individual modules failed to import.\n- Verified: test `tests/sofa/test_implement.py:123-138` asserts inventory has real cases and no `FailedTest` id \u2014 expectation that placeholders are absent is guarded only for a synthetic tree, not for the audited revision.\n- Verified: placeholders are kept deliberately as the pending-guard signal (`src/sofa/implement.py:1194-1207`, `tests/sofa/test_implement.py:615-623`, commit `4a05826`), so a row is not automatically stale.\n- Verified: no provenance is recorded. `test_inventory` returns a bare list; `src/sofa/promote.py:118` feeds that list into review context with no command, revision or environment.\n- Missing check (not run here): execute `Worker.test_inventory` in the check environment at the audited revision and diff against the supplied snapshot rows. Snapshot not present in repo; needs the task input.",
+      "step_runs": [
+        "7e080ef13baf429f8badf5dfd228747b",
+        "cb753c129d88421ca4e0fda853228813"
+      ],
+      "last_step_run": "c5c18d684ec24474b975ff7978be0cd4",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "closed",
+      "duplicate_sources": {
+        "sofa-zgc4tvzorx2lp5sc": "Independently found by the review of sofa-9b3a28c821dafdbade2c4e1dcb58662d (pull request #117) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: runner-collected test inventory (input test_inventory), e.g. unittest.loader._FailedTest rows for tests.sofa.test_dashboard, tests.sofa.test_project_optional_arg and roughly forty other modules\nscenario: Reviewers and guard accounting consume the runner's test inventory to reason about coverage, case membership and weakening.\nexpected: The inventory lists the modules and cases that actually collect in the check environment.\nobserved: Dozens of _FailedTest loader rows, including modules proven to execute this round: tests.sofa.test_dashboard (its CLI case ran under the executed C4 mutation proof) and tests.sofa.test_project_optional_arg (its five cases are the 641 to 646 delta with failures empty). The inventory is stale for the environment the suite ran in.\nevidence: Executed unit suite 646/646 (baseline 641/641, failures empty); executed guard_proofs ran cases from both named modules; count arithmetic 641+5=646 contradicts the loader-failure rows.\nsuggested fix: File as its own work item, never part of this pull request: re-collect the inventory with the same interpreter and PYTHONPATH as the executed 646/646 run, reconcile every _FailedTest row against actually executed modules, and record which collection step produced the stale set."
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "- Item: ~30 loader-failure rows, run green 651/651, seen two rounds, asks re-collect inventory at audited revision with provenance.\n- Candidate sofa-ij5g7jdsgd2uxajb: same scenario, same component (runner test_inventory), same rows for tests.sofa.test_dashboard and test_project_optional_arg, same 651/651 contradiction, same fix (re-collect at candidate revision, record provenance).\n- Candidate and item are both reviews of task sofa-9b3a28c\u2026 (PR 117), same round.\n- Item's metadata.duplicate_sources already holds sofa-zgc4tvzorx2lp5sc with identical text and fix (re-collect with same interpreter and PYTHONPATH, reconcile every _FailedTest row, record collection step).\n- Rejected sofa-7nm34moerskz2w37, sofa-pwxavnpwkbmhlbfz, sofa-ti6krszbzowt3pll, sofa-qp6aiqzlujhkzgwd, sofa-2tbc2zgnxrwglqaz, sofa-xq4tjjuk5faankg4, sofa-sqsy2kyhtnogbmmo, sofa-5mgj5tl5qeelwto3, sofa-2tbc2zgnxrwglqaz, sofa-cuam2cb7r2zmde42, sofa-s52zbuytpbhhafe7, sofa-pwxavnpwkbmhlbfz: other tasks/PRs (118, 126, 132, 133, 134, 138, 130), different suite counts (429\u2013744). Related same defect class, not same item.\n- Rejected sofa-rxvstx26aiyerqeg: gate-policy defect about separate-defects escalation, not inventory stamina; it cites sofa-zgc4tvzorx2lp5sc as an example.\n- Why ij5g7jdsgd2uxajb wins: same task, same PR, same collector snapshot.\n- Repo facts checked: src/sofa/implement.py:756 discovers from top level with PYTHONPATH=<tree>/src (checked, commit e5cf668 'Collect the test inventory from the top level' is an ancestor of HEAD).\n- src/sofa/implement.py:772-774 returns [] on nonzero exit, so placeholder rows imply a successful collect.\n- src/sofa/promote.py:118 passes test_inventory into review context with no command, revision or environment: provenance recorded there is absent.\n- tests/sofa/test_implement.py:123-138 asserts no FailedTest id, but only for a synthetic tree.\n- src/sofa/implement.py:1194-1207 and tests/sofa/test_implement.py:615-623 keep placeholders deliberately as the pending-guard signal, so cleanup must preserve that.",
+        "compared": [
+          "sofa-2tbc2zgnxrwglqaz",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-5mgj5tl5qeelwto3",
+          "sofa-7nm34moerskz2w37",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-ij5g7jdsgd2uxajb",
+          "sofa-pwxavnpwkbmhlbfz",
+          "sofa-qp6aiqzlujhkzgwd",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rxvstx26aiyerqeg",
+          "sofa-s52zbuytpbhhafe7",
+          "sofa-sqsy2kyhtnogbmmo",
+          "sofa-ti6krszbzowt3pll",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-xq4tjjuk5faankg4"
+        ]
+      },
+      "duplicate_of": "sofa-5r2ergzivpubhjc6"
     }
   },
-  "master_sha256": "4fb6beba4ed8cd6b2db6a7cc9b3d6746a59b92dba79d585a92b0926ec26689c3"
+  "master_sha256": "4b48fc86165366886d240f9f64e1c4c7a426f5877041e2f80a860282df376451"
 }
