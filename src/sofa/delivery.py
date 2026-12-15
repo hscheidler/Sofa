@@ -45,7 +45,7 @@ DELIVERY_CONTRACTS = {
     "verify-quality": "Return probability (0 to 1 or null), and checklist mapping each assigned item to evidence. "
                       "Prediction only; do not issue LGTM.",
     "adversarial-review": "Review only your assigned perspective. Return verdict LGTM, reject or blocked, "
-                          "change_risk (low, medium, high or extreme), evidence and findings: records with attribution,location,scenario,expected,observed,"
+                          "change_risk (low, medium, high or extreme), evidence and findings: records with cause,attribution,location,scenario,expected,observed,"
                           "evidence,impact,likelihood,evidence-strength,source-trust,severity,disposition,status,owner,fix. "
                           "Every finding must be one of two actionable things, never a bare observation: a "
                           "defect in THIS change (attribution introduced or newly-exposed) that must be fixed "
@@ -59,8 +59,10 @@ DELIVERY_CONTRACTS = {
                           "not be left open. When the input carries the previous round's findings, match each "
                           "one you still see to its original signature and report it under that same signature "
                           "— never a rephrased new one — with its current status (open or addressed), noting in "
-                          "observed/evidence what changed; use a new signature only for a problem the previous "
-                          "round did not report, and call that out as divergence.",
+                          "observed/evidence what changed. Copy the `cause` from previous_findings and re-state "
+                          "under that same cause: the cause is the reviewer-declared stable token for the "
+                          "problem, not the wording of a scenario, so a new cause is only for a problem the "
+                          "previous round did not report, and call that out as divergence.",
 }
 
 
@@ -250,7 +252,14 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
                 text(f[k], k)
             need(f["severity"] in SEVERITY and f["attribution"] in
                  ("introduced", "newly-exposed", "pre-existing-unrelated"), "invalid finding classification")
-            key = digest([f[k] for k in ("attribution", "location", "scenario")])
+            # Deduplicate by the reviewer-declared `cause`, not by the scenario wording: a restated finding that
+            # copies the previous round's cause must land on the same signature, or the rework round reads its
+            # own history as new work and never converges. A report that carries no cause keeps the scenario
+            # component, so a stored finding from an earlier round still aggregates instead of being refused.
+            cause = f.get("cause")
+            if cause is not None:
+                text(cause, "finding cause")
+            key = digest([f["attribution"], f["location"], cause if cause is not None else f["scenario"]])
             if key not in findings or SEVERITY.index(f["severity"]) > SEVERITY.index(findings[key]["severity"]):
                 findings[key] = dict(f, signature=key)
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings

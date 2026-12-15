@@ -204,3 +204,45 @@ class MergeConflictContract(unittest.TestCase):
         for word in ("outcome", "resolved", "unresolvable", "edits", "reason"):
             self.assertIn(word, contract)
         self.assertIn("edits is an array of {path,old,new}", contract)
+
+
+class CauseRestatement(unittest.TestCase):
+    """Adversarial review dedupes by `cause`: a restated finding keeps its signature across rounds.
+
+    Round two gets round one's findings as `previous_findings`. A reviewer that echoes the previous
+    `cause` must land on the same signature; otherwise the rework round reads its own history as new
+    work and never converges.
+    """
+
+    @staticmethod
+    def _finding(**overrides):
+        finding = {"cause": "unpinned-edit-preimage", "attribution": "introduced",
+                   "location": "src/sofa/delivery.py base 10-20 head 10-20",
+                   "scenario": "implement returns an edit whose old text matches twice",
+                   "expected": "commit_edits refuses an ambiguous preimage",
+                   "observed": "the edit is applied to the first match", "evidence": "static reasoning",
+                   "impact": "wrong-result", "likelihood": "once", "severity": "major",
+                   "disposition": "fix", "owner": "sofa-b418262bed716c1050925149955d3ed2",
+                   "fix": "require data.count(old) == 1 before replacing",
+                   "evidence-strength": "static-reasoning", "source-trust": "confirmed-in-code"}
+        finding.update(overrides)
+        return finding
+
+    def test_restated_cause_keeps_signature_across_rounds(self):
+        contract = DELIVERY_CONTRACTS["adversarial-review"]
+        self.assertIn("cause", contract)
+        self.assertIn("previous_findings", contract)
+        round1 = {"change_risk": "medium", "verdict": "reject", "evidence": "read the diff",
+                  "findings": [self._finding()]}
+        verdict, previous = review_result({"review-behavior": round1}, ["review-behavior"])
+        self.assertEqual(verdict, "reject")
+        signature, prior = next(iter(previous.items()))
+        round2 = {"change_risk": "medium", "verdict": "reject", "evidence": "re-checked the diff",
+                  "findings": [self._finding(cause=prior["cause"])]}
+        verdict2, again = review_result({"review-behavior": round2}, ["review-behavior"])
+        self.assertEqual(verdict2, "reject")
+        self.assertEqual(list(again), [signature])
+        fresh = self._finding(cause="unchecked-protected-sensor")
+        self.assertNotIn(signature, review_result({"review-behavior": {**round2, "findings": [fresh]}},
+                                                  ["review-behavior"])[1])
+
