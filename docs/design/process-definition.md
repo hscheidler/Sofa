@@ -153,7 +153,7 @@ permitted value wherever noted, and an absent field is a malformed finding:
 | Field | Values |
 |---|---|
 | `id` | `finding-<n>` within this change |
-| `signature` | `attribution` + `location` + `scenario or criterion` — the dedup key; equal signatures are one finding |
+| `signature` | `attribution` + `location` + `cause` — the dedup key; equal signatures are one finding. `cause` is the reviewer-declared stable token naming the problem: a restated finding copies the previous round's `cause` from `previous_findings`, and a new `cause` is only for a problem the previous round did not report. A previous finding that carries no `cause` is re-stated without one, so its signature falls back to `attribution` + `location` + `scenario` and matches the stored one |
 | `location` | `path` with base and head ranges, or `unchanged` for a defect outside the diff |
 | `attribution` | `introduced` · `newly-exposed` · `pre-existing-unrelated` |
 | `scenario` | input or call sequence that reaches it |
