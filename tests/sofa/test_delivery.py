@@ -108,6 +108,61 @@ class PermissiveLedger:
         self.calls.append((item, round_, cap))
 
 
+class CorrectionBranches(unittest.TestCase):
+    """c5 regression guard: the accepted non-urgent correction branch of Delivery.correct.
+
+    Pins delivery.py:359-367 (round, route, history, plain persist) and the accepted
+    path of diwan's Ledger.correction, which stores one round label in the ledger
+    corrections table (diwan/__init__.py:444-451).
+    """
+
+    def _delivery(self, tmp):
+        instance = Delivery.__new__(Delivery)
+        instance.state = Path(tmp)
+        instance.actor = "sofa-delivery"
+        instance.store = RecordingStore()
+        instance.ledger = CountingLedger(2)
+        return instance
+
+    @staticmethod
+    def _task(cap, round_):
+        return {"id": "sofa-test-loop", "metadata": {"sofa": {
+            "delivery": {"round": round_, "cap": cap, "head": "a" * 40, "history": []}}}}
+
+    def test_continue(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            delivery = self._delivery(tmp)
+            task = self._task(2, 0)
+            with mock.patch("sofa.delivery.persist") as persist:
+                with mock.patch("sofa.delivery.cursor_labels", return_value=set()):
+                    Delivery.correct(delivery, task, "implement", "wrong")
+        m = task["metadata"]["sofa"]
+        self.assertEqual(m["next_step"], "implement")
+        self.assertEqual(m["delivery"]["round"], 1)
+        self.assertEqual(m["delivery"]["route"], "implementation")
+        self.assertEqual(len(m["delivery"]["history"]), 1)
+        self.assertEqual(persist.call_count, 1)
+        self.assertEqual(persist.call_args.kwargs.get("add"), None)
+        self.assertEqual(delivery.ledger.calls, [("sofa-test-loop", "1", 2)])
+
+    def test_accepted_correction_updates_task_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            delivery = self._delivery(tmp)
+            task = self._task(2, 0)
+            with mock.patch("sofa.delivery.persist") as persist:
+                with mock.patch("sofa.delivery.cursor_labels", return_value=set()):
+                    Delivery.correct(delivery, task, "implement", "wrong")
+        m = task["metadata"]["sofa"]
+        self.assertEqual(m["delivery"]["route"], "implementation")
+        self.assertEqual(m["delivery"]["round"], 1)
+        self.assertNotIn("park_reason", m)
+        self.assertEqual(persist.call_count, 1)
+        self.assertEqual(persist.call_args.kwargs.get("add"), None)
+        self.assertEqual(len(m["delivery"]["history"]), 1)
+        self.assertEqual(m["next_step"], "implement")
+        self.assertEqual(delivery.ledger.calls[-1], ("sofa-test-loop", "1", 2))
+
+
 class DeliveryCorrectionPolicy(unittest.TestCase):
     """c10-delivery-loop: a correction past the risk verify_rounds_max still parks at the cap, the round
     counter never resets, and a retryable correction returns the loop to implement."""
