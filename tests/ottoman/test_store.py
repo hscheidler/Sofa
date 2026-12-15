@@ -125,6 +125,7 @@ class TrackerTests(unittest.TestCase):
                 with self.assertRaises(OSError):
                     self.tracker.create(title="t", body="b")
         self.assertEqual(list(self.tracker.issues.glob("*.tmp")), [])
+        self.assertEqual(list(self.tracker.issues.glob("*.state.json")), [])
         self.assertEqual(self.tracker.list(), [])
         self.assertRaises(IssueError, self.tracker.get, "sofa-failed-write")
 
