@@ -508,7 +508,12 @@ class Tracker:
                         except (ValueError, AttributeError, OSError):
                             problems.append(f"unreadable state: {self._state_path(iid).name}")
                         else:
-                            if not self.history(iid):
+                            # A corrupt log must not abort the sweep and must not read as no-history: name
+                            # it and keep scanning, exactly as _missing_pair does.
+                            events, problem = self._read_history(iid)
+                            if problem:
+                                problems.append(problem)
+                            elif not events:
                                 problem = self._adopt(iid)
                                 if problem:
                                     problems.append(problem)
@@ -517,8 +522,11 @@ class Tracker:
                                 problems.append(problem)
                     else:
                         # main parks a duplicate id even without a state half; _park then degrades to
-                        # _park_state, which reports the missing bytes and writes nothing.
-                        self._park(iid, path.name)
+                        # _park_state, which reports the missing bytes and writes nothing. Its problem string
+                        # is appended, as the state-id-mismatch branch does, so a fallback report is not lost.
+                        problem = self._park(iid, path.name)
+                        if problem:
+                            problems.append(problem)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
                     if self._state_path(iid).is_file():
@@ -526,11 +534,16 @@ class Tracker:
                         if problem:
                             problems.append(problem)
             elif not self._state_path(iid).is_file():
-                if self.history(iid):
+                events, problem = self._read_history(iid)
+                if problem:
+                    problems.append(problem)
+                elif events:
                     problems.append(f"missing state for {iid}")
                 else:
                     self._create_state(iid)
-                    self._adopt(iid)
+                    problem = self._adopt(iid)
+                    if problem:
+                        problems.append(problem)
             else:
                 try:
                     state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
@@ -548,12 +561,16 @@ class Tracker:
                     problem = self._park(iid, self._state_path(iid).name)
                     if problem:
                         problems.append(problem)
-                elif not self.history(iid):
-                    problem = self._adopt(iid)
+                else:
+                    events, problem = self._read_history(iid)
                     if problem:
                         problems.append(problem)
-                else:
-                    problems.extend(self._drift(iid, state, path))
+                    elif not events:
+                        problem = self._adopt(iid)
+                        if problem:
+                            problems.append(problem)
+                    else:
+                        problems.extend(self._drift(iid, state, path, events))
         for path in sorted(self.issues.glob("*.state.json")):
             iid = path.name[: -len(".state.json")]
             if self._master_path(iid).is_file():
@@ -580,7 +597,7 @@ class Tracker:
         for path in notes:
             try:
                 front, _ = _split_master(path.read_text(encoding="utf-8"))
-            except (IssueError, OSError, UnicodeDecodeError):
+            except (IssueError, OSError, UnicodeDecodeError, yaml.YAMLError):
                 problems.append(f"memory/{path.name} has unreadable or malformed front matter")
                 continue
             if not isinstance(front, dict):
@@ -600,12 +617,22 @@ class Tracker:
                     problems.append(f"memory/{path.name} links missing target {target}")
         return problems
 
-    def _drift(self, iid, state, master_path):
+    def _read_history(self, iid):
+        """Return an issue's history lines, or the problem string when the log cannot be read.
+
+        A health sweep that stops at the first damaged file hides every problem behind it, so a corrupt log is
+        named here exactly as _missing_pair names it and the caller keeps scanning.
+        """
+        try:
+            return self.history(iid), None
+        except (OSError, ValueError, UnicodeDecodeError):
+            return [], f"unreadable history for {iid}: {iid}.jsonl"
+
+    def _drift(self, iid, state, master_path, history):
         """Name a foreign master edit or a state rev with no history line behind it, without repairing either."""
         recorded = state.get("master_sha256")
         actual = _sha256(master_path.read_bytes())
         hash_changed = bool(recorded) and recorded != actual
-        history = self.history(iid)
         last_rev = history[-1].get("rev") if history else None
         try:
             state_rev = int(state.get("rev"))
