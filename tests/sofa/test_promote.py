@@ -392,6 +392,8 @@ class AddressedFindingTests(unittest.TestCase):
 # added at either side is the drift caught below: a park spread replaced by a fresh {"paths": ...}
 # record loses base/ours/theirs/round, and a reader-side rename loses the value before the turn
 # sees it. Both writers are pinned by the exact set, never by the fields one test happens to read.
+# Which criterion each case answers: c2 pins the park writer, c3 pins the resolver hand-off, and c7
+# keeps both cases at the exact-set strength so neither can be weakened to the fields it reads.
 CONFLICT_RECORD_KEYS = {"paths", "base", "ours", "theirs", "round"}
 
 
@@ -599,7 +601,8 @@ class MergeConflictTests(unittest.TestCase):
         p.merge_pull_request = lambda *a, **kw: True
         self.assertEqual(p.validate(t), "adversarial-review")
         mc = m["impl"]["merge_conflict"]
-        self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)         # the record survives the hand-off
+        self.assertEqual(set(mc), CONFLICT_RECORD_KEYS,
+                         "the record survives the hand-off")   # same 5-key record after the hand-off
         _step, ctx = turns[0]
         for key in ("base", "ours", "theirs", "round", "conflicts"):
             self.assertIn(key, ctx)                             # every record key reaches the turn
@@ -617,8 +620,12 @@ class MergeConflictTests(unittest.TestCase):
         for name in ("test_park_rewrite_keeps_the_exact_record_key_set",
                      "test_resolver_turn_receives_the_exact_record_key_set"):
             src = inspect.getsource(getattr(MergeConflictTests, name))
+            # Needle stops before the closing paren: the resolver case passes a message argument, and
+            # keeping the needle paren-free lets one needle pin both cases while the full statement
+            # `self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)` stays a single unambiguous occurrence
+            # (tests/sofa/test_promote.py c2) for a mutation that weakens the exact-set assertion.
             self.assertIn("assertEqual(set(mc), CONFLICT_"
-                          "RECORD_KEYS)", src)
+                          "RECORD_KEYS", src)
 
     def test_unresolvable_conflict_rejects_and_reschedules_current_task(self):
         # c3: an unresolvable turn rejects and reschedules the SAME task. The worktree and its branch are
