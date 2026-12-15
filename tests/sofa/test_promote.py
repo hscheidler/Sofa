@@ -984,7 +984,7 @@ class SequentialFanoutGuardTests(unittest.TestCase):
         t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
         t["title"], t["description"] = "T", "d"
         self.assertEqual(p.validate(t), "merge")    # an all-LGTM round still routes to merge
-        self.assertEqual(sorted(started), sorted(names))     # every perspective got its turn
+        self.assertEqual(started, names)     # every perspective got its turn, in declared order
         self.assertEqual(max_inflight, 1,
                          "promote.py:139-143 must run the perspective turns one at a time")
 
