@@ -37,6 +37,10 @@ DELIVERY_CONTRACTS = {
                      "for the criterion, return protected and reference that case instead of adding a duplicate. "
                      "Only new tests may be added to the protected tree. " + EDIT,
     "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
+    "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
+               "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
+               "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
+               "grant paths unrelated to the criteria and never weaken a regression guard.",
     "merge-conflict": "The runner integrated main into this branch and hit a conflict. Return outcome resolved or "
                       "unresolvable, the resolution as edits, and reason. resolved means the resolution is correct "
                       "and complete, so the merge goes to review; unresolvable means this merge cannot be settled "

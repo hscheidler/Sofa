@@ -59,6 +59,8 @@ CURSOR_RECONCILE_SECONDS = 120
 DECISIONS_TICK_SECONDS = 60
 # The Store commit/push cadence. The first tick always evaluates because __init__ sets store_at to 0.
 STORE_TICK_SECONDS = 60
+REMEDIATE_INTERVAL_SECONDS = 60
+REMEDIATE_BATCH = 5
 # The pool pause a live controller clears on its own: `ledger_gate` retires every worker-less reservation and
 # then clears this pause once no request is pending. While the controller is running and every pending request
 # belongs to one of its active steps it is a wait, not a fault, so `sofa status` must not report it as one.
@@ -688,6 +690,7 @@ class Controller:
         self.ready_empty = None
         self.poll_at = 0
         self.store_at = 0
+        self.remediate_at = 0
         self.last_blocker = None
         self.awake_at = 0
         # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
@@ -1089,14 +1092,19 @@ class Controller:
             return
         self.store_at = now + interval
         try:
-            if not store_commit.due(repo, time.time()):
+            if not store_commit.due(repo, time.time(), max_files=settings.get("max_files", 100),
+                                    max_minutes=settings.get("max_minutes", 60)):
                 return
         except ERRORS as exc:
             activity("store.due_failed", error=str(exc))
             return
         try:
             store_commit.save(repo)
-            store_commit.sync(repo)
+            reason = store_commit.sync(repo)
+            if reason:
+                activity("store.conflict" if "conflict" in reason.lower() else "store.push_deferred",
+                         reason=reason)
+                return
         except Refused as exc:
             reason = str(exc)
             if "conflict" in reason.lower():
@@ -1141,6 +1149,16 @@ class Controller:
                 self.store_tick()
             except Exception as exc:  # noqa: BLE001 - a Store cadence fault must never escape advance
                 activity("store.tick_failed", error=str(exc))
+        remediate_at = getattr(self, "remediate_at", None)
+        if remediate_at is not None and time.monotonic() >= remediate_at:
+            self.remediate_at = time.monotonic() + REMEDIATE_INTERVAL_SECONDS
+            try:
+                from .remediation import triage_parked
+                actions = triage_parked(_store(self.repo), self.repo, limit=REMEDIATE_BATCH)
+                if actions:
+                    activity("remediation.triaged", actions=actions)
+            except Exception as exc:  # noqa: BLE001 - a parked sweep fault must never stop dispatching
+                activity("remediation.failed", error=f"{type(exc).__name__}: {exc}")
         if self.pool_models:
             try:
                 self.enforce_daily_budgets()
