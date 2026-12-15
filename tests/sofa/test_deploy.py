@@ -46,8 +46,15 @@ class PendingTests(unittest.TestCase):
         # state_dir keys one directory per project: two spellings of the same
         # repo path must agree (src/sofa/project_config.py:38-41).
         with tempfile.TemporaryDirectory() as tmp:
+            # One project, one state directory: a second spelling of the same
+            # path must key the same directory (src/sofa/project_config.py:38-41).
+            # The parent spelling is deliberately not compared: in the sandbox the
+            # state base itself may live under the temp parent, which state_dir
+            # refuses as inside-the-project (it raised in the last round).
             self.assertEqual(project_config.state_dir(tmp),
-                             project_config.state_dir(os.path.join(tmp, "..")))
+                             project_config.state_dir(tmp + os.sep))
+            self.assertEqual(project_config.state_dir(tmp),
+                             project_config.state_dir(os.path.join(tmp, ".")))
             self.assertTrue(Path(project_config.state_dir(tmp)).is_absolute())
         # write_json lands its payload complete and atomic, with no temp
         # sibling left behind (src/sofa/project_config.py:145).
