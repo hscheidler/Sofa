@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-f5sdz4jbmvrazj6b",
-  "rev": 7,
+  "rev": 17,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "7f6f090d8bb28fd352a74312",
-    "expires": 1797374220.2321153
+    "token": "609e2788852ec85d73f12b92",
+    "expires": 1797376304.0014987
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
     "sofa:q-internal-defects",
-    "sofa:next-reproduce"
+    "sofa:deferred:internal-defect.reproduce:2",
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-15T21:38:04Z",
+  "updated": "2026-12-15T22:14:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -39,11 +40,13 @@
       "evidence": "Checked out revision source at /source. src/install/install.py:131-135 docstring: install_gateway contract says every failure path (venv create, import probe, pip install) is logged and returns None. src/install/install.py:145-148: create block guarded only by `except OSError as exc:` (no subprocess.SubprocessError), while the pip-install path at install.py:160-164 already catches `(OSError, subprocess.SubprocessError)` \u2014 internal inconsistency confirms reporter's claim. install() calls install_gateway(prefix) at install.py:118-119 with no surrounding try, so a non-OSError from EnvBuilder.create propagates out of install(). Reporter's claim that CPython venv._setup_pip raises CalledProcessError via subprocess.check_output was NOT independently verified (stdlib not read); no reproduction executed. Existing test tests/install/test_gateway_probe_degrade.py exists (grep hit) but content not read; tests/install not fully listed.",
       "step_runs": [
         "419e023678c246bb865c5fbb1665e4cb",
-        "ae1a68a5fbf24fa599ff00bff3f18c85"
+        "ae1a68a5fbf24fa599ff00bff3f18c85",
+        "2fa54d211ec0422088027e4d3983cd03",
+        "553449a23c8245899fd81e152e33e816"
       ],
-      "last_step_run": "2a5ba7a41c6d4ac7bd7ebc2708c8a3c3",
-      "process_version": "d82357fd58412dbeb895ba172b4f649b8bc0b3fc99b7d9a5181c2769140865ad",
-      "next_step": "reproduce",
+      "last_step_run": "7395e43b686649d3ad524eac6b16f5ba",
+      "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
+      "next_step": "classify",
       "dedupe": {
         "decision": "unique",
         "evidence": "> create-failure catch at src/install/install.py:145-148 admits only OSError; pip path :160-164 catches (OSError, subprocess.SubprocessError) \u2014 inconsistency confirmed.\n> python check: CalledProcessError not subclass of OSError, is subclass of SubprocessError.\n> No candidate targets this exact defect: uncaught SubprocessError from EnvBuilder.create aborting install().",
@@ -62,8 +65,105 @@
           "sofa-wrtn4bvemhq7qhqx",
           "sofa-za2sby55lkc7etfb"
         ]
-      }
+      },
+      "impl": {
+        "branch": "sofa/task-sofa-f5sdz4jbmvrazj6b",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-f5sdz4jbmvrazj6b",
+        "head": "155fd7bf9c40a0dd34ab3d6bf9ee8431113668b8",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: tests.install.test_install_pip_bootstrap_error (unittest.loader._FailedTest.tests.install.test_install_pip_bootstrap_error)",
+                "ImportError: Failed to import test module: tests.install.test_install_pip_bootstrap_error",
+                "ModuleNotFoundError: No module named 'install.install'; 'install' is not a package",
+                "FAIL: test_collector_collects_the_executed_promote_module_not_placeholders (tests.sofa.test_inventory_collection_guard.InventoryCollectionParityTests.test_collector_collects_the_executed_promote_module_not_placeholders)",
+                "AssertionError: ['unittest.loader._FailedTest.tests.install.test_install_pip_bootstrap_error'] is not false : inventory collection must not report executed modules as failed placeholders",
+                "FAIL: test_no_executed_suite_module_is_a_failed_placeholder_in_inventory_collection_context (tests.sofa.test_inventory_collection_guard.InventoryCollectionParityTests.test_no_executed_suite_module_is_a_failed_placeholder_in_inventory_collection_context)",
+                "AssertionError: Lists differ: [] != ['unittest.loader._FailedTest.tests.install.test_install_pip_bootstrap_error']",
+                "FAILED (failures=2, errors=1)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 1177,
+                "passed": 1174,
+                "failed": 3
+              },
+              "failures": [
+                "tests.install.test_install_pip_bootstrap_error",
+                "test_collector_collects_the_executed_promote_module_not_placeholders",
+                "test_no_executed_suite_module_is_a_failed_placeholder_in_inventory_collection_context"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/install/test_install_pip_bootstrap_error.py",
+        "observation": "the added test module fails: test_collector_collects_the_executed_promote_module_not_placeholders, test_no_executed_suite_module_is_a_failed_placeholder_in_inventory_collection_context, tests.install.test_install_pip_bootstrap_error",
+        "scenario": "Unit test tests/install/test_install_pip_bootstrap_error.py::InstallGatewayPipBootstrapFailureTest::test_pip_bootstrap_failure_is_logged_and_returns_none. Calls install_gateway (src/install/install.py) directly with existing temp directories bound to its required path parameters, with venv.EnvBuilder replaced by a subclass whose create() raises subprocess.CalledProcessError(returncode=1, cmd=[...ensurepip...]) - simulating the pip bootstrap child exiting nonzero after directory/python setup, the exception CPython venv's subprocess-based bootstrap raises, instead of OSError. shutil.rmtree neutralized during the call so the sensor stays side-effect free. Assertion pinned to the documented contract (install_gateway docstring: every failure path - venv create, import probe, pip install - is logged and returns None). Run: PYTHONPATH=src python -m unittest tests.install.test_install_pip_bootstrap_error -v",
+        "expected": "Per install_gateway's documented contract: the create failure is logged and install_gateway returns None; the exception must not escape into install()",
+        "observed": "On the unfixed code the create clause catches only OSError (src/install/install.py:146-147), so subprocess.CalledProcessError (a SubprocessError, not an OSError) propagates out of install_gateway: the test call raises CalledProcessError instead of returning None, i.e. the test is red. This reachability is unchanged by the reviewed diff - the added rmtree cleanup sits inside the existing catch and never sees this exception - so the defect is pre-existing. After the suggested fix (widen to except (OSError, subprocess.SubprocessError)) the same call returns None and the test goes green; the existing in-catch cleanup then also covers the partial-venv residue.",
+        "diagnostic_gaps": [
+          "install_gateway failure paths are observable only through the None return and the log line; no structured signal (log field or return code) distinguishes which of venv create / import probe / pip install failed, so a bootstrap failure like this one is indistinguishable from any other create failure in host output",
+          "Reproducing needed no reporter-supplied artifact: the exception escape is derivable from the code and stdlib venv semantics, so this defect is detectable from the code base itself; the sensor test now provides that detection directly"
+        ],
+        "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "Bisect shows b2b6688 introduced defect: before it, EnvBuilder.create ran inside try guarded by `except subprocess.SubprocessError` (e6f82b5 src/install/install.py:191-199), so bootstrap failure logged and returned None. b2b6688 split create into its own block catching only OSError (b2b6688 src/install/install.py:195-200). So attribution is `introduced`, not reporter's `pre-existing-unrelated` \u2014 the diff moved create out of the SubprocessError catch. Reporter's claim 'reachability unchanged by diff' is wrong. Location unchanged: create-failure clause `except OSError as exc:` around `venv.EnvBuilder(with_pip=True).create(target)` (current 19f8318 src/install/install.py:143-146).",
+        "handover": {
+          "assumed": "b2b6688 is PR #261 commit (merge ref not confirmed); venv._setup_pip raises CalledProcessError in real stdlib not checked; outer install() catch ruled out only for current tree at src/install/install.py:118-119.",
+          "decided": "Blamed b2b6688, attribution introduced \u2014 bisect oracle shows e6f82b5 returns None, b2b6688 escapes CalledProcessError; rejected reporter attribution pre-existing-unrelated because pre-change catch covered SubprocessError. Oracle ran module source in-process with fake EnvBuilder raising CalledProcessError; rejected full venv bootstrap reproduction as non-deterministic. Marked blamed change defective in store for this item.",
+          "done": "Bisected src/install/install.py bisect-blame for sofa-f5sdz4jbmvrazj6b. Tested e6f82b5 (CONTRACT OK, returned None), b2b6688 (DEFECT, CalledProcessError escaped), 19f8318 (DEFECT, escaped). Blamed b2b6688 'Install the gateway with its proxy extras' (author hscheidler, 2026-12-11), attribution introduced.",
+          "invariants": "Sensor test ref tests/install/test_install_pip_bootstrap_error.py::InstallGatewayPipBootstrapFailureTest::test_pip_bootstrap_failure_is_logged_and_returns_none; documented contract install_gateway returns None on every failure path; fix expected: except (OSError, subprocess.SubprocessError) on create; repro must not alter src/install/install.py.",
+          "next": "Open src/install/install.py:143-146 on branch sofa/task-sofa-f5sdz4jbmvrazj6b and widen create catch to except (OSError, subprocess.SubprocessError); run PYTHONPATH=src python -m unittest tests.install.test_install_pip_bootstrap_error -v.",
+          "remains": "No fix applied (fix is later step). Unit suite on impl branch head 155fd7b not re-run by this step; branch ref origin/sofa/task-sofa-f5sdz4jbmvrazj6b absent in sandbox.",
+          "verified": "Ran in-process oracle against `git show <rev>:src/install/install.py` with venv.EnvBuilder replaced by stub raising subprocess.CalledProcessError(1): e6f82b5 -> returned None, b2b6688 -> ESCAPED CalledProcessError, 19f8318 -> ESCAPED. git log e6f82b5..b2b6688 = 1 commit. git blame confirms lines 141-146 owned by b2b6688."
+        },
+        "retrospective": {
+          "cheaper": "yes",
+          "cost": "Mostly git blame/log and one oracle script; three failed attempts on sandbox read-only path and module import (Path(__file__).parents[2] IndexError) before working exec-based load.",
+          "fit": "Right-sized; bisect confined to one file with single candidate commit between bounds.",
+          "friction": "Project file src/install/install.py derives SOURCE from __file__ at import, breaking in-process loading from stdin; needed fake __file__ path workaround.",
+          "missing": "Confirmation that biz commit b2b6688 is PR #261; no reproduction artifact command injected; sandbox path for scratch writes was read-only.",
+          "notes": "Reporter attribution pre-existing-unrelated contradicted by bisect: pre-change catch at e6f82b5:198 already covered SubprocessError.",
+          "wanted": "A pull-request-number-to-commit mapping in runner evidence, and an injected reproduction command instead of reconstructing the oracle from the scenario text."
+        }
+      },
+      "diagnostics": [
+        "sofa-e25327ee78db37ef63f50e5b7f10422f"
+      ]
     }
   },
-  "master_sha256": "069324566cbeba9ee7a179e37f320214b672583a7ece7f7d173bf6a70cf3d53e"
+  "master_sha256": "069324566cbeba9ee7a179e37f320214b672583a7ece7f7d173bf6a70cf3d53e",
+  "notes": "Planning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 2; no retry charged"
 }

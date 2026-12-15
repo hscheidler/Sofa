@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-f2fc63d444d9b268d0b7fed54f9c5084",
-  "rev": 48,
+  "rev": 50,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "a1bdbe998ee56f683e9904fe",
-    "expires": 1797373665.0514271
+    "token": "b2f85f81f1d9976226f77d5f",
+    "expires": 1797376216.727685
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-f2fc63d444d9b268d0b7fed54f9c5084",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-verify-quality"
   ],
-  "updated": "2026-12-15T21:28:34Z",
+  "updated": "2026-12-15T22:10:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,7 +71,7 @@
         "src/sofa/promote.py",
         "tests/sofa/test_gates.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "verify-quality",
       "released_by": "6831a3bd1b4e4be583f7894b085a7bdc",
       "approval_required": true,
       "decision": {
@@ -1206,33 +1206,59 @@
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "bound check in runner inventory: tests.sofa.test_gates.GateContractTests.test_person_only_question_opens_gate_with_only_person_line.\nsuite green: 867/867 passed, exit 0, unfiltered discover command.\nguard proof pass: mutation restoring inline open_decision + gated=False made the case red; reverted after proof.\ncompanion guard red under json.dumps(in_scope)[:400] mutation; preimage matches promote.py exactly once.\ndiff: open_gate calls gates.raise_gate(...) then project_validate(gated=True); question built from self.finding_summary(in_scope); import json removed. next_step human-gate via gated=True branch of project_validate.\nlint exit 0, mypy exit 0; no new diagnostic vs baseline.\nlimitation, not a failure: executed check pins promote.py source text; live title-prefix / only_person / one-gate behaviour runs inside unchanged decisions.open_decision, not supplied."
+              "evidence": "bound check executed: case tests.sofa.test_gates.GateContractTests.test_person_only_question_opens_gate_with_only_person_line in runner inventory at head 7b733072cb50567edd0c81ba432760c893f42135; full unfiltered suite green 869/869 exit 0. baseline 864/864; delta +5 = exactly the five new guard cases, no existing case lost. guard proof 'pass': mutation reverting open_gate to inline open_decision + gated=False reds the guard case (result 'parked', not 'human-gate'), then reverted, tree unchanged \u2014 sensor senses. live case GateRuntimeTests.test_open_gate_raises_one_person_only_gate_and_parks_on_human_gate green: exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, run='review', queue='pull-request', next_step=MERGE, policy owner+gate_seconds forwarded, result 'human-gate', store.update adds sofa:waiting and sets next_step human-gate. source pins green: 'gates.raise_gate(' present, inline open_decision call absent, 'gated=True' present, 'json.dumps(in_scope)[:400]' absent; question now built from finding_summary. caveat: live title asserted against stubbed open_decision mirroring the documented contract; real decisions.open_decision unchanged by diff and pinned by green tests.sofa.test_decisions cases"
             }
           ],
-          "scope": "implement touches src/sofa/promote.py only = declared touchpoint. tests/sofa/test_gates.py is protection-added acceptance set, not an implement edit. no outside file.",
-          "diagnostics": "baseline: lint clean, types clean, 864/864. post: lint clean, types clean, 867/867. delta = 3 new guard cases, all in inventory. no flag or suppression change in diff.",
-          "reproduction": "no pre-existing reproduction test for this defect. guard is new. red-before evidenced by mutation restoring pre-change text (inline open_decision, gated=False, json.dumps question) \u2014 case red. green-after in suite.",
-          "design_promises": "none supplied. gate question wording change is the task's stated intent (description, promote.py:161). operator answer: approved, revert-the-patch rollback, gate dedupe stays exact title match.",
+          "scope": {
+            "verdict": "in-scope",
+            "files_changed": [
+              "src/sofa/promote.py",
+              "tests/sofa/test_gates.py"
+            ],
+            "outside_touchpoints": [],
+            "note": "diff touches exactly the two declared touchpoints. tests/sofa/test_gates.py is new in implement commit, so intact; no existing test edited or deleted"
+          },
+          "diagnostics": {
+            "baseline": "ruff exit 0, mypy exit 0, unittest 864/864 exit 0, no diagnostics, commands unchanged",
+            "head": "ruff exit 0, mypy exit 0, unittest 869/869 exit 0, no diagnostics",
+            "verdict": "no new diagnostic; no flag or suppression change in diff (no config file touched); build configuration identical"
+          },
+          "reproduction": {
+            "before": "no recorded pre-change run of the new sensor (file did not exist at base 5ff6aa4). old behavior at base: open_gate called open_decision inline, question was 'Review needs a human decision for <id>: ' + json.dumps(in_scope)[:400]. red-before shown in mutation form: reverting the change reds the guard case",
+            "after": "green at head: named case and all four companion gate cases pass in the executed suite"
+          },
+          "design_promises": [
+            "gate dedupe exact-title match: question shape now uniform through the gates.raise_gate seam; title text change is the requested change and operator approved (in-flight items keep old titles until re-gated)",
+            "open_decision call contract unchanged: live test asserts forwarded store/task/run/question/policy/queue/next_step unchanged",
+            "gated parking preserved: gated=True keeps next_step human-gate with sofa:waiting (asserted live)",
+            "no public API change: Promoter.open_gate internal; caller-visible delta is gate title text, which is the task's purpose",
+            "diff observation: escalation-branch question also reworded to 'review of %s needs a human decision: %s; ...' \u2014 same open_gate path, not named by criterion, consistent with approved title drift"
+          ],
           "could_not_verify": [],
-          "coverage": "read: src/sofa/promote.py full, tests/sofa/test_gates.py full, base..head diff, test inventory, guard proofs, both check reports.\nrunner executed: ruff (exit 0), mypy (exit 0), unittest discover 867/867 (exit 0), 2 guard mutations (both proved).\nnot reached: src/sofa/decisions.py (title prefix, only_person metadata, exact-title dedupe live there; unchanged by this diff). no live open_gate harness \u2014 tests/sofa/test_promote.py loader failure pre-existing, present in baseline inventory too.\nother modules unread; out of this change's scope.",
+          "coverage": {
+            "read": "full post-change src/sofa/promote.py, full tests/sofa/test_gates.py, diff base 5ff6aa4..head 7b733072",
+            "runner_checks_executed": "lint ruff exit 0; types mypy exit 0; unit-tests 869/869 exit 0 at head; baseline 864/864 at 5ff6aa4; guard mutation proof recorded 'pass'",
+            "not_reached": "src/sofa/decisions.py source not supplied \u2014 open_decision title-shaping read only via stub and green tests.sofa.test_decisions cases; rest of tests tree seen only as inventory list"
+          },
           "retrospective": {
-            "fit": "right-sized. one criterion, one-file diff, sources supplied.",
-            "missing": "decisions.py source absent. cannot read title prefix or only_person origin.",
-            "wanted": "decisions.py supplied with the sources block.",
-            "cost": "effort went to diff read and inventory cross-check. low.",
-            "friction": "guard evidence mentions stale prior attempt; needed reread to separate rounds.",
+            "fit": "Right-sized. One criterion. Evidence complete.",
+            "missing": "decisions.py source absent. Title contract read via stub only.",
+            "wanted": "Attach src/sofa/decisions.py to verify-done inputs.",
+            "cost": "Diff reading. Inventory cross-check cheap.",
+            "friction": "none",
             "cheaper": "yes",
-            "notes": "inventory loader failures are pre-existing, identical in baseline; not a new diagnostic."
+            "notes": "none"
           },
           "handover": {
-            "done": "verified task sofa-f2fc63d444d9b268d0b7fed54f9c5084. C4 pass. integrity sensors-intact. suite 867/867, lint+types clean.",
-            "remains": "review step: scope and final verdict. runner: retry/rework/parking decision.",
-            "next": "runner: consume this result, route task per C4 pass.",
-            "decided": "C4 scored from bound check per rule: case in inventory + green suite + guard mutation proof. rejected alternative: fail for missing live harness \u2014 bound check executed green, gap documented in test_gates.py docstring.",
-            "invariants": "tests/sofa/test_gates.py acceptance set intact. open_gate must keep gates.raise_gate + gated=True; question from finding_summary.",
-            "verified": "suite 867/867 exit 0 (runner run). lint, mypy exit 0. two guard mutation proofs pass. all three new cases in inventory.",
-            "assumed": "open_decision supplies 'Only a person can decide: ' title prefix, only_person metadata, exact-title dedupe. source not supplied."
-          }
+            "done": "Verified task sofa-f2fc63d444d9b268d0b7fed54f9c5084, criterion C4: pass. Diff read: src/sofa/promote.py changed, tests/sofa/test_gates.py new. Head 7b733072 checks green: ruff 0, mypy 0, suite 869/869.",
+            "remains": "Review step next (scope, design promises, readability). Runner owns retry, rework, parking.",
+            "next": "Run review on head 7b733072cb50567edd0c81ba432760c893f42135; touchpoints src/sofa/promote.py and tests/sofa/test_gates.py.",
+            "decided": "C4 pass from inventory membership + green unfiltered suite + guard mutation proof 'pass'. Integrity sensors-intact: guard file new in implement commit, no existing test touched. Question-text change judged in-scope: it is the task's purpose; operator answer approved rollback.",
+            "invariants": "Gate dedupe is exact title match \u2014 question shape must stay uniform via gates.raise_gate. open_decision arg order: store, task, run, question, policy, queue, next_step. gated=True parks next_step human-gate with sofa:waiting. Protected test set untouched.",
+            "verified": "Suite 869/869 exit 0 at head; lint and mypy exit 0; baseline 864/864 at 5ff6aa4 compared, no new diagnostics; guard proof pass on record.",
+            "assumed": "decisions.open_decision shapes the 'Only a person can decide: ' title \u2014 stubbed in live test, module unchanged by diff, pinned by green tests.sofa.test_decisions cases."
+          },
+          "unverifiable": []
         },
         "prediction": {
           "probability": 0.15,
