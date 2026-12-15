@@ -290,7 +290,5 @@ class PoolSeam(unittest.TestCase):
         exclude = tracker_for({"_pool": ctx2["_pool"], "_shown": set()})(
             "closed", closed="exclude")
         self.assertEqual([r["id"] for r in exclude],
-                         ["lbl-x" if False else "lbl-x", "pool-00"]
-                         if False else
                          ["pool-00", "pool-02", "pool-04", "pool-06",
                           "pool-08", "pool-10", "zz-match"])
