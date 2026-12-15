@@ -278,6 +278,31 @@ def dedupe_guards(guards):
     return out
 
 
+def unknown_case_message(cases, inventory, permitted):
+    """Name why each guard case is not in the inventory: a case whose module collected nothing is a module that
+    did not import (``did not collect``), while one whose module collected other cases is merely ``absent from
+    the inventory``. The two want different repairs, so the message separates them and repeats the task's
+    permitted files, which is what the next protection turn needs in order to repair itself."""
+    missed, absent = [], []
+    for case in cases:
+        name = str(case or "")
+        module = name.rsplit(".", 2)[0] if name.count(".") >= 2 else ""
+        if module and any(entry == module or entry.startswith(module + ".") for entry in inventory):
+            absent.append(name)
+        else:
+            missed.append(name)
+    parts = []
+    if missed:
+        parts.append("%s did not collect: the test module failed to import or was never discovered"
+                     % ", ".join(missed))
+    if absent:
+        parts.append("%s absent from the inventory: the module collected, but no case carries that name"
+                     % ", ".join(absent))
+    return ("the guard case(s) are not registered tests in the inventory; " + " | ".join(parts)
+            + "; the task's permitted files are " + permitted
+            + "; use a supplied case name or add the test in edits")
+
+
 def budget_note(cap):
     """Tell a reasoning model how to split a completion budget it cannot count: the hard cap covers reasoning
     plus answer, so state a reserve for the answer instead of equating the cap with the thinking allowance."""
@@ -631,6 +656,8 @@ class Worker:
 
     # --- git and checks ------------------------------------------------------------------
     def git(self, cwd, *args):
+        if not args:
+            raise Refused("git: no command given")
         p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
                             "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
         if p.returncode:
@@ -770,6 +797,40 @@ class Worker:
         pending = {str(case).split(".")[-1] for case in impl.get("pending_guard_cases") or []}
         commands = self.p["project_checks"][self.p["project"]]["commands"]
         unit = [c for c in commands if c.get("expect") == "full-unfiltered-suite-passed"] or commands[-1:]
+        # Proofs are carried across an interruption of this step, but only for what they were proved against:
+        # the carry key is the tree HEAD plus a digest of the guards' declarations and of the check commands the
+        # proof ran, so a new commit, a re-declared mutation or a changed command re-proves every guard (a proof
+        # of other inputs proves nothing here) while a resumed pass pays at most the one guard in flight.
+        # The HEAD is read lazily: a pass in which every guard is rejected before any worktree is created (a
+        # stale preimage) must touch no git state at all, so the HEAD is asked for only once a carried proof or a
+        # fresh pass actually needs it.
+        declared = [[str(g.get("case") or ""), g.get("mutation")] for g in guards]
+        digest = hashlib.sha256(encode({"guards": declared, "unit": unit}).encode("utf-8")).hexdigest()
+        head: list[str] = [""]
+
+        def tree_head():
+            if not head[0]:
+                head[0] = self.git(tree, "rev-parse", "HEAD")
+            return head[0]
+
+        carry = impl.get("guard_proof_carry") or {}
+        carried: dict[str, dict] = {}
+        # The cases the carry could replay, read without any git call, so an all-rejected pass stays inert.
+        carry_cases = {str((p or {}).get("case") or "") for p in carry.get("proofs") or []
+                       if (p or {}).get("proof") == "pass"} - {""}
+        loaded: list[bool] = [False]
+
+        def load_carried():
+            if not loaded[0]:
+                loaded[0] = True
+                if carry.get("head") == tree_head() and carry.get("digest") == digest:
+                    for proof in carry.get("proofs") or []:
+                        case = str((proof or {}).get("case") or "")
+                        # Only a pass is evidence a resumed pass may replay. A failed proof must be re-run, so
+                        # a transient failure (a timeout under the mutation run) is never latched at one HEAD.
+                        if case and proof.get("proof") == "pass":
+                            carried.setdefault(case, proof)
+            return carried
         proofs = []
         # The caller's list when one is supplied, the returned proofs otherwise: the production call
         # prove_guards(tree, m) passes no list, and a rejected record silently dropped there would hide a guard
@@ -777,6 +838,10 @@ class Worker:
         # visibility is restored rather than lost.
         unproven = rejected if rejected is not None else proofs
         for guard in guards:
+            case = str(guard.get("case") or "")
+            if case and case in carry_cases and case in load_carried():
+                proofs.append(carried[case])
+                continue
             proof = self.prove_guard(tree, guard, unit)
             if proof.get("proof") == "rejected":
                 unproven.append(proof)
@@ -789,6 +854,11 @@ class Worker:
                 unproven.append(dict(proof, proof="rejected", reason="did-not-apply"))
                 continue
             proofs.append(proof)
+            if case and proof.get("proof") == "pass":
+                carried[case] = proof
+                # Put each proof immediately: an interrupted pass must not lose the guards already proved.
+                impl["guard_proof_carry"] = {"head": tree_head(), "digest": digest,
+                                             "proofs": list(carried.values())}
         return proofs
 
     def prove_guard(self, tree, guard, unit):
@@ -1199,13 +1269,15 @@ class Worker:
                 return self.correct(task, m, "the mutation for %s is prose; give a {path,old,new} edit to production "
                                              "code that makes the guard case fail (a description cannot be executed)"
                                     % ", ".join(map(str, prose)), nxt="protect-tests")
+            inventory = impl["test_inventory"]
             unknown = [g.get("case") for g in guards
-                       if impl["test_inventory"] and not self.known_case(g.get("case"), impl["test_inventory"])
-                       and not self.pending_guard(g, impl["test_inventory"])]
+                       if inventory and not self.known_case(g.get("case"), inventory)
+                       and not self.pending_guard(g, inventory)]
             if unknown:
-                return self.correct(task, m, "the guard case(s) %s are not registered tests in the inventory; use a "
-                                             "supplied case name or add the test in edits"
-                                    % ", ".join(map(str, unknown)), nxt="protect-tests")
+                permitted = (", ".join(sorted({touchpoint_path(t) for t in m.get("touchpoints") or []}))
+                             or "none declared")
+                return self.correct(task, m, unknown_case_message(unknown, inventory, permitted),
+                                    nxt="protect-tests")
             impl["guards"] = dedupe_guards(guards)
             return "implement"
         if step == "implement":

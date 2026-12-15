@@ -194,6 +194,11 @@ class FailureContractTest(unittest.TestCase):
                      "unexpected tools or non-text provider output", "incomplete handover",
                      "unknown protection verdict", "unknown test integrity", "missing text",
                      "edit would overwrite", "empty response", "non-json response",
+                     "your last reply was not one json object",
+                     "your last reply was not a json object",
+                     "your last reply is missing these required keys",
+                     "your last reply has the wrong value type",
+                     "your last reply was rejected",
                      "stopped before completion"):
             with self.subTest(text):
                 self.assertEqual(classify("worker reported " + text), "transient")

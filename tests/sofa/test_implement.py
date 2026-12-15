@@ -364,6 +364,111 @@ class WorktreeRelinkTests(unittest.TestCase):
             (tree / "f.txt").write_text("changed\n", encoding="utf-8")
             self.assertIn("f.txt", w.git(tree, "status", "--porcelain"))
 
+    def test_prove_guards_resumes_after_carried_proof(self):
+        # An interrupted pass keeps every proof put before it: the retry skips the already carried
+        # case and re-proves at most the guard that was in flight (loss <= one guard).
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.git = lambda tree, *args: "c" * 40   # same head across the interrupted pass and its retry
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two", "tests.t.Guard.test_three"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            if g["case"].endswith("test_two") and len(calls) == 2:
+                raise InterruptedError("operator interruption mid-pass")
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        with self.assertRaises(InterruptedError):
+            w.prove_guards(".", m)
+        self.assertEqual(calls, ["tests.t.Guard.test_one", "tests.t.Guard.test_two"])
+        out = w.prove_guards(".", m)
+        # the carried proof for test_one is reused, not re-proved; test_two and test_three are proved
+        self.assertEqual(calls, ["tests.t.Guard.test_one", "tests.t.Guard.test_two",
+                                 "tests.t.Guard.test_two", "tests.t.Guard.test_three"])
+        self.assertEqual([p["case"] for p in out], cases)
+        self.assertEqual(calls.count("tests.t.Guard.test_two"), 2)   # loss bounded by one guard
+
+    def test_guard_proofs_keyed_by_head(self):
+        # The proof carry is keyed by the tree HEAD: same head carries the proofs, a new head
+        # discards them so every guard is proved again against the code it must fail.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        head = {"value": "a" * 40}
+        w.git = lambda tree, *args: head["value"]
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two", "tests.t.Guard.test_three"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        w.prove_guards(".", m)                    # head a: proves all three
+        self.assertEqual(calls, cases)
+        w.prove_guards(".", m)                    # same head: proofs carried, nothing re-proved
+        self.assertEqual(calls, cases)
+        head["value"] = "b" * 40
+        moved = w.prove_guards(".", m)            # new HEAD discards the carried proofs
+        self.assertEqual(calls, cases + cases)    # every guard re-proved
+        self.assertEqual([p["case"] for p in moved], cases)
+        m["impl"]["guards"][0]["mutation"] = {"path": "p.py", "old": "a", "new": "b"}
+        w.prove_guards(".", m)              # a re-declared guard at the same head re-proves every guard
+        self.assertEqual(calls, cases + cases + cases)
+
+    def test_a_failed_proof_is_not_carried_so_the_next_pass_re_proves_it(self):
+        # Only a pass may be replayed: a fail proof is not evidence for the current inputs, so a transient
+        # failure (a timeout under the mutation run) is re-proved on the retry instead of being latched.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.git = lambda tree, *args: "c" * 40
+        cases = ["tests.t.Guard.test_one", "tests.t.Guard.test_two"]
+        m = {"impl": {"guards": [{"case": c} for c in cases]}}
+        calls, state = [], {"test_two": "fail"}
+
+        def fake(tree, g, unit):
+            calls.append(g["case"])
+            verdict = state.get(g["case"].split(".")[-1], "pass")
+            return {"case": g["case"], "proof": verdict, "detail": "the guard stayed green under the mutation"}
+        w.prove_guard = fake
+        self.assertEqual([p["proof"] for p in w.prove_guards(".", m)], ["pass", "fail"])
+        state["test_two"] = "pass"                 # the test is repaired, or the transient goes away
+        out = w.prove_guards(".", m)               # same head: only the failed guard is proved again
+        self.assertEqual(calls, cases + ["tests.t.Guard.test_two"])
+        self.assertEqual([p["proof"] for p in out], ["pass", "pass"])
+
+    def test_a_re_declared_mutation_or_command_at_the_same_head_discards_the_carry(self):
+        # The key covers what the proof was made against, not only the tree HEAD: a re-declared mutation or a
+        # changed check command re-proves every guard instead of replaying a proof of other inputs.
+        w = worker()
+        w.p = {"project": "sofa", "project_checks": {"sofa": {"commands": [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "x"}]}}}
+        w.git = lambda tree, *args: "c" * 40
+        m = {"impl": {"guards": [{"case": "tests.t.Guard.test_one",
+                                  "mutation": {"path": "p.py", "old": "a", "new": "b"}}]}}
+        calls = []
+
+        def fake(tree, g, unit):
+            calls.append((g["case"], (g.get("mutation") or {}).get("old")))
+            return {"case": g["case"], "proof": "pass", "detail": "case failed under the mutation"}
+        w.prove_guard = fake
+        w.prove_guards(".", m)
+        w.prove_guards(".", m)                     # unchanged declaration and head: carried, nothing re-proved
+        self.assertEqual([c[1] for c in calls], ["a"])
+        m["impl"]["guards"][0]["mutation"] = {"path": "p.py", "old": "a2", "new": "b"}
+        out = w.prove_guards(".", m)               # the proof of the old mutation proves nothing here
+        self.assertEqual([c[1] for c in calls], ["a", "a2"])
+        self.assertEqual([p["case"] for p in out], ["tests.t.Guard.test_one"])
+        w.p["project_checks"]["sofa"]["commands"] = [
+            {"name": "unit-tests", "expect": "full-unfiltered-suite-passed", "cmd": "y"}]
+        w.prove_guards(".", m)                     # a changed check command re-proves too
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[-1], ("tests.t.Guard.test_one", "a2"))
+
 
 class StepTests(unittest.TestCase):
     def test_verdict_of_folds_model_spellings(self):
@@ -921,6 +1026,50 @@ class ModelTurnTests(unittest.TestCase):
         task = {"id": "sofa-1", "title": "t", "description": "d", "metadata": {"sofa": sofa}}
         ctx = w.context(task, sofa, "verify-done", ".")
         self.assertEqual(ctx["baseline"]["revision"], "b" * 40)
+
+
+class UnknownRejectionGuardTests(unittest.TestCase):
+    """C3/C6: the rejections a protection or implement turn reads must name their cause and repeat the
+    task's permitted files, so the next turn can repair itself from the message alone."""
+
+    def test_unknown_case_rejection_names_the_cause_and_permitted_files(self):
+        # C3: an unknown guard case is rejected with a message that separates a module that did not
+        # collect (import failure) from a case name absent from a collected module's inventory, and
+        # repeats the task's permitted files. The generic pre-change message fails this guard.
+        w, t = worker(), task("protect-tests")
+        m = t["metadata"]["sofa"]
+        m["touchpoints"] = ["sofa/profile.py", "tests/test_profile.py"]
+        w.git = lambda *a, **k: "0" * 40
+        w.test_inventory = lambda tree: ["tests.sofa.test_profile.ConfigTests.test_pins"]
+        out = {"verdict": "protected", "edits": [], "guards": [
+            {"case": "tests.sofa.test_ghost.GhostTests.test_x",
+             "mutation": {"path": "src/sofa/profile.py", "old": "a", "new": "b"}},
+            {"case": "tests.sofa.test_profile.ConfigTests.test_no_such_name",
+             "mutation": {"path": "src/sofa/profile.py", "old": "a", "new": "b"}}]}
+        self.assertEqual(w.apply_model_step(t, m, "protect-tests", out, None), "protect-tests")
+        msg = m["impl"]["last_correction"]
+        self.assertIn("did not collect", msg)             # module absent from the inventory
+        self.assertIn("absent from the inventory", msg)   # module collected, case name missing
+        self.assertIn("GhostTests.test_x", msg)
+        self.assertIn("test_no_such_name", msg)
+        self.assertIn("sofa/profile.py", msg)
+
+    def test_out_of_scope_rejection_lists_the_permitted_files(self):
+        # C6: the implement out-of-scope rejection keeps listing the task's permitted files — the phrase
+        # alone does not tell the next turn what it may edit, so the listed set is pinned here too.
+        w, t = worker(), task("implement")
+        m = t["metadata"]["sofa"]
+        m["touchpoints"] = ["sofa/profile.py", "tests/test_profile.py"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "sofa").mkdir()
+            (tree / "sofa" / "runner.py").write_text("# existing\n", encoding="utf-8")
+            out = {"edits": [{"path": "sofa/runner.py", "old": "old", "new": "new"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", out, tree), "implement")
+        msg = m["impl"]["last_correction"]
+        self.assertIn("outside the task's permitted files", msg)
+        self.assertIn("sofa/profile.py", msg)
+        self.assertIn("tests/test_profile.py", msg)
 
 
 if __name__ == "__main__":
