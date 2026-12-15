@@ -1781,13 +1781,19 @@ class ScopeCheckBundleGuard(unittest.TestCase):
 
 class ScopeCheckVocabularyGuard(unittest.TestCase):
     """protect-tests guards for the scope-check vocabulary narrowing (sofa-477f8de0d1ecf89b0882dc858a56b24e).
-    test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary guards C1:
-    the scope-check prompt carries the scope-check skill text and no classification
-    vocabulary. test_dedupe_and_classify_keep_their_vocabulary pins the promise that dedupe
-    keeps its empty vocabulary and classify keeps the full one. Both cases fail while
-    src/sofa/runner.py:156 still treats scope-check like the classify steps.
-    test_scope_check_answer_schema_requires_only_in_scope_and_reason guards C4: the
-    scope-check output schema keeps exactly in_scope (boolean) and reason (string)."""
+    Every failure condition claimed here names the assertion that catches it:
+    test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary guards C1: the
+    scope-check prompt carries the scope-check skill text and none of the classification
+    vocabulary headings. test_dedupe_and_classify_keep_their_vocabulary guards C2 and C6: its
+    dedupe assertion requires no Project vocabulary block, its classify assertion requires the
+    full one, and its classify-indirect assertions require that same full vocabulary, so a
+    sweep adding only classify-indirect to the empty branch fails it (src/sofa/runner.py:163-168).
+    test_classify_indirect_keeps_the_full_project_vocabulary guards C1/C2/C6 with the
+    reproduction's own process and step pair. test_the_guard_docstring_claims_stay_backed_by_an_assertion
+    guards C3: this docstring names classify-indirect only while the cases above bundle that
+    step and assert its vocabulary. test_scope_check_answer_schema_requires_only_in_scope_and_reason
+    guards C4: the scope-check output schema keeps exactly in_scope (boolean) and reason
+    (string)."""
 
     def test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary(self):
         # C1 sensor: bundle_for_step(process="enhancement", step="scope-check") must carry
@@ -1824,6 +1830,15 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
                                    lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
                                    process="internal-defect", step="classify", gate_owner="owner")
         self.assertIn("Project vocabulary:", classify["prompt"])
+        # C2/C6 sensor: classify-indirect keeps classify's full vocabulary. A sweep that adds
+        # only classify-indirect to the empty-vocabulary branch of src/sofa/runner.py drops
+        # this heading while the dedupe and classify assertions above stay green.
+        indirect = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
+                                   lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                                   process="imported-refactoring", step="classify-indirect", gate_owner="owner")
+        self.assertIn("Project vocabulary:", indirect["prompt"])
+        self.assertIn("dispositions", indirect["prompt"])
+        self.assertIn("report_ranks", indirect["prompt"])
 
     def test_scope_check_answer_schema_requires_only_in_scope_and_reason(self):
         # C4 sensor: answer_schema(bundle) for scope-check requires exactly in_scope
@@ -1841,6 +1856,52 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
         self.assertEqual(set(schema["required"]) - {"handover", "retrospective"}, {"in_scope", "reason"})
         self.assertEqual(schema["properties"]["in_scope"], {"type": "boolean"})
         self.assertEqual(schema["properties"]["reason"], {"type": "string"})
+
+    def test_classify_indirect_keeps_the_full_project_vocabulary(self):
+        # C1/C2/C6 guard: classify-indirect must keep the full classification
+        # vocabulary exactly like classify, so sweeping it into the empty-vocabulary
+        # branch shared by dedupe and scope-check fails loudly. The dedupe and
+        # classify assertions re-pin the unrated routing boundary in
+        # src/sofa/runner.py that this change promises to leave unchanged; the
+        # classify-indirect assertions are the sensor the reproduction asked for
+        # (tests/sofa/test_classify_indirect_vocabulary_repro.py) and no registered
+        # case provided.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile()
+
+        def pinned(name):
+            return resource(ROOT, name).read_bytes().decode("utf-8-sig")
+
+        def bundle(step, process):
+            return bundle_for_step(_planning_settings(131072), p, versions, "fixture", pinned,
+                                   process=process, step=step, gate_owner="owner")
+
+        indirect = bundle("classify-indirect", "imported-refactoring")
+        self.assertIn("Project vocabulary:", indirect["prompt"])
+        self.assertIn("dispositions", indirect["prompt"])
+        self.assertIn("report_ranks", indirect["prompt"])
+        dedupe = bundle("dedupe", "internal-intake")
+        self.assertNotIn("Project vocabulary:", dedupe["prompt"])
+        classify = bundle("classify", "internal-defect")
+        self.assertIn("Project vocabulary:", classify["prompt"])
+        self.assertIn("report_ranks", classify["prompt"])
+
+    def test_the_guard_docstring_claims_stay_backed_by_an_assertion(self):
+        # C3 guard, ScopeCheckBundleGuard docstring pattern: the class docstring may name the
+        # classify-indirect vocabulary condition only while a case in this class bundles that
+        # step and asserts the Project vocabulary heading. Both directions are asserted so a
+        # docstring claim and its sensor cannot drift apart: a docstring naming the condition
+        # with no backing assertion fails, and an assertion the docstring stopped naming fails.
+        import inspect
+
+        doc = inspect.getdoc(type(self)) or ""
+        case = inspect.getsource(ScopeCheckVocabularyGuard.test_dedupe_and_classify_keep_their_vocabulary)
+        self.assertIn("classify-indirect", doc)
+        self.assertIn('step="classify-indirect"', case)
+        self.assertIn('"Project vocabulary:"', case)
+        self.assertTrue(doc.strip(), "the class docstring states why each guard case exists")
 
 
 class LedgerRemainingTests(unittest.TestCase):
