@@ -43,8 +43,6 @@ class PendingTests(unittest.TestCase):
     def test_pending_counts_only_deployable_commits(self):
         """C1: pending() counts only deployable commits since the installed
         revision, and bootstraps when the installed revision is absent."""
-        # state_dir keys one directory per project: two spellings of the same
-        # repo path must agree (src/sofa/project_config.py:38-41).
         with tempfile.TemporaryDirectory() as tmp:
             # One project, one state directory: a second spelling of the same
             # path must key the same directory (src/sofa/project_config.py:38-41).
@@ -76,6 +74,9 @@ class PendingTests(unittest.TestCase):
             (repo / "src").mkdir()
             (repo / "src" / "keep.txt").write_text("x\n")
             base = commit_all(repo, "base")
+            # head() is the revision a deploy records as its baseline.
+            self.assertEqual(deploy.head(str(repo)), base,
+                             "head() must report the commit the repo is on")
             original = deploy.installed_revision
 
             def installed(*args, **kwargs):
@@ -104,10 +105,24 @@ class PendingTests(unittest.TestCase):
                 (repo / "tests" / "note.txt").write_text("n\n")
                 commit_all(repo, "test change")
                 self.assertEqual(deploy.pending(str(repo)), 2)
+                # config/ is deployable too: every DEPLOYABLE member counts, not
+                # only src/ and tests/.
+                (repo / "config").mkdir()
+                (repo / "config" / "process.json").write_text("{}\n")
+                commit_all(repo, "config change")
+                self.assertEqual(deploy.pending(str(repo)), 3,
+                                 "a config/ commit must count as pending")
                 # Absent installed revision: bootstrap, at least one pending.
                 deploy.installed_revision = absent
                 self.assertGreaterEqual(deploy.pending(str(repo)), 1,
                                         "an unknown revision must bootstrap")
+                # A revision git refuses to resolve: "cannot tell, so deploy".
+                deploy.installed_revision = lambda *a, **k: "0" * 40
+                self.assertEqual(deploy.pending(str(repo)), 1,
+                                 "an unresolvable revision must answer 1, not raise")
+                # A repo path this process cannot enter: the same safe answer.
+                self.assertEqual(deploy.pending(str(Path(tmp) / "missing")), 1,
+                                 "a missing repo must answer 1, not raise")
             finally:
                 deploy.installed_revision = original
 
@@ -115,11 +130,30 @@ class PendingTests(unittest.TestCase):
         # at mode 600, through the atomic writer.
         with tempfile.TemporaryDirectory() as tmp:
             state = {"revision": "abc"}
+            # A fresh project has no deploy.json: the first read is {} and never
+            # raises (src/sofa/deploy.py read_state except branch).
+            self.assertEqual(deploy.read_state(tmp), {},
+                             "a never-written state must read as {}, not raise")
             deploy.write_state(tmp, state)
             path = Path(project_config.state_dir(tmp)) / "deploy.json"
             self.assertEqual(json.loads(path.read_text()), state)
             self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o777, 0o600)
             self.assertEqual(deploy.read_state(tmp), state)
+            # A file that parses but is not one object is not deploy state either.
+            path.write_text(json.dumps(["not", "an", "object"]) + "\n")
+            self.assertEqual(deploy.read_state(tmp), {},
+                             "non-object state must read as {}, not raise")
+            # A file holding unparsable bytes is no state either: both exception
+            # arms of read_state answer {} instead of raising.
+            path.write_bytes(b"not json")
+            self.assertEqual(deploy.read_state(tmp), {},
+                             "a corrupt state file must read as {}, not raise")
+            # A non-object argument is refused before any write happens, and the
+            # file already on disk stands untouched (src/sofa/deploy.py write_state).
+            before = path.read_bytes()
+            self.assertRaises(ValueError, deploy.write_state, tmp, ["not", "a", "dict"])
+            self.assertEqual(path.read_bytes(), before,
+                             "a refused write must leave deploy.json untouched")
 
     def test_installed_revision_reads_the_marker_or_none(self):
         """C1 prerequisite: installed_revision() reads prefix/.revision and reports
@@ -139,6 +173,25 @@ class PendingTests(unittest.TestCase):
             (prefix / deploy.REVISION_MARKER).write_text("\n")
             self.assertIsNone(deploy.installed_revision(str(prefix)),
                               "an empty marker is no evidence of an install")
+            # Undecodable bytes are an unreadable marker: bootstrap, never raise.
+            (prefix / deploy.REVISION_MARKER).write_bytes(b"\xff")
+            self.assertIsNone(deploy.installed_revision(str(prefix)),
+                              "a corrupt marker must read as None, not raise")
+            # The production wiring: pending() calls installed_revision() with no
+            # prefix, so the marker is read beside the installed package via LIB.
+            original_lib = deploy.LIB
+            try:
+                deploy.LIB = prefix
+                (prefix / deploy.REVISION_MARKER).write_text("abc1234\n")
+                self.assertEqual(deploy.installed_revision(), "abc1234",
+                                 "the default prefix must be the installed libexec/sofa (LIB)")
+                empty = Path(tmp) / "empty"
+                empty.mkdir()
+                deploy.LIB = empty
+                self.assertIsNone(deploy.installed_revision(),
+                                  "no marker beside the installed package must bootstrap")
+            finally:
+                deploy.LIB = original_lib
 
 
 if __name__ == "__main__":

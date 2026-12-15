@@ -42,7 +42,10 @@ def installed_revision(prefix=None):
     root = Path(prefix) if prefix is not None else LIB
     try:
         text = (root / REVISION_MARKER).read_text(encoding="utf-8").strip()
-    except OSError:
+    # ValueError too: a marker whose bytes are not UTF-8 raises UnicodeDecodeError, which is a
+    # ValueError and not an OSError. An undecodable marker is an unreadable marker, so it bootstraps
+    # here instead of raising past the launcher.
+    except (OSError, ValueError):
         return None
     return text or None
 
@@ -54,13 +57,17 @@ def pending(repo):
     checkout cannot resolve returns 1 rather than 0: refusing to claim the installed copy is
     current is the safe direction, and 1 already carries the meaning "deploy".
     """
-    installed = installed_revision()
-    if not installed:
-        return 1
+    # The marker read sits inside the try as well: whatever installed_revision() can raise on a
+    # damaged install (not only the faults it already answers None for) becomes the deploy answer 1.
     try:
+        installed = installed_revision()
+        if not installed:
+            return 1
         count = _git(repo, "rev-list", "--count", f"{installed}..HEAD", "--", *DEPLOYABLE)
         return max(int(count.strip()), 0)
-    except (subprocess.CalledProcessError, ValueError):
+    # OSError too: a repo path this process cannot enter (gone, unreadable) is the same "cannot tell,
+    # so deploy" answer as a revision git refuses, instead of raising past the launcher.
+    except (OSError, subprocess.CalledProcessError, ValueError):
         return 1
 
 
@@ -72,14 +79,21 @@ def state_path(repo):
 def read_state(repo):
     """The last written deploy state, or {} when none was ever written."""
     try:
-        return read_json(state_path(repo))
+        state = read_json(state_path(repo))
     except (OSError, ValueError):
         return {}
+    # A file that parses but is not one object is not deploy state either; {} keeps the caller's
+    # `state.get(...)` reads total instead of failing on a list or a bare string.
+    return state if isinstance(state, dict) else {}
 
 
 def write_state(repo, state):
     """Persist the deploy state privately (mode 600) through the atomic writer."""
+    if not isinstance(state, dict):
+        raise ValueError("expected a deploy state object")
     path = state_path(repo)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    write_json(path, state)
+    # The mode goes on the temp file before the replace, so deploy.json is never readable by another
+    # local user - not in a window, and not permanently after a crash between write and chmod.
+    write_json(path, state, mode=0o600)
     path.chmod(0o600)
