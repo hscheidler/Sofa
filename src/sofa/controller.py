@@ -36,6 +36,19 @@ MAX_ATTEMPTS = 3
 # The cap on a refused (429) request's backoff. Doubling from 60 s, five attempts span ~17 minutes, so a
 # lingering request (bounded by the route's request_timeout) clears well inside it.
 DEFER_BACKOFF_CAP = 300
+
+
+def deferral_reason(model, reason):
+    """Name the model that refused, exactly once.
+
+    The ledger re-read hands an already-labelled reason back through defer_model, so a second prefix would
+    accumulate. A model-less step keeps the reason unchanged.
+    """
+    if not model or reason.startswith(f'{model}: '):
+        return reason
+    return f'{model}: {reason}'
+
+
 # How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
 # launch path reconciles once; a runtime requeue or crash can drift them again).
 CURSOR_RECONCILE_SECONDS = 120
@@ -796,8 +809,12 @@ class Controller:
         return list(self.steps.items())
 
     def defer_model(self, model, reason):
+        # The reset is read from the provider's original text; the labelled text is what the ledger, status and
+        # activity carry, so every reader can name the model without re-parsing a prefixed reason.
+        reset = reset_in_reason(reason)
+        reason = deferral_reason(model, reason)
         ledger = Ledger(ledger_path(self.repo))
-        if reset := reset_in_reason(reason):
+        if reset:
             # The provider reported its daily budget as spent: treat the remaining budget as zero until the reset.
             ledger.exhaust_model(model, reset, reason)
             seconds = max(60, reset - time.time())
