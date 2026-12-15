@@ -1402,8 +1402,9 @@ class Worker:
             need(isinstance(raw_paths, list), "referee allowed_paths must be an array")
             paths = []
             for raw in raw_paths:
-                normalized = safe_path(str(raw))
-                path = touchpoint_path(normalized)
+                # A referee often names the file with a line range or symbol suffix (path:71-77);
+                # touchpoint_path strips that suffix before the path-safety check.
+                path = safe_path(touchpoint_path(str(raw)))
                 if path and path not in paths:
                     paths.append(path)
             for path in paths:
