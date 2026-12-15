@@ -64,6 +64,13 @@ DELIVERY_CONTRACTS = {
 }
 
 
+# The two questions delivery may hand to a person. Both are unsettleable by a sensor: a blocked
+# review has no evidence left to manufacture, and a merge approval is an owner decision. Routing an
+# agent-settleable question through gate() would park the item behind a person for nothing.
+PERSON_ONLY_GATES = frozenset({"adversarial-review", "merge"})
+PERSON_ONLY_PREFIX = "Only a person can decide: "
+
+
 def digest(value):
     return hashlib.sha256(encode(value).encode()).hexdigest()
 
@@ -413,12 +420,23 @@ class Delivery:
             persist(self.store, task)
 
     def gate(self, task, resume, question):
+        """Open the one manual gate a person must answer for this exact head.
+
+        The question is classified before it is asked: only a blocked review and a merge approval
+        reach a person (PERSON_ONLY_GATES), so an agent-settleable question can never masquerade
+        as one. The decision records both the prefix and the head it is pinned to, so the resumed
+        step cannot read an approval of a different revision, and the approval path still keeps
+        open_decision as the single gate constructor (C4, C11).
+        """
         m = task["metadata"]["sofa"]
         d = m["delivery"]
+        need(resume in PERSON_ONLY_GATES, "gate needs a person-only question: " + str(resume))
         key = digest([task["id"], d["head"], d["round"], len(d["history"]), resume])
-        open_decision(self.store, task, key, question + " " + d["head"], self.bundles["implement"]["policy"],
+        asked = PERSON_ONLY_PREFIX + text(question, "gate question") + " " + d["head"]
+        open_decision(self.store, task, key, asked, self.bundles["implement"]["policy"],
                       "pull-request", resume)
         m["decision"]["revision"] = d["head"]
+        m["decision"]["only_person"] = asked
         if "recovery_event" in m:
             m["decision"]["recovery_event"] = m["recovery_event"]
         if resume == "merge":
