@@ -1041,7 +1041,7 @@ class AccountingTests(unittest.TestCase):
 
     def test_controller_keeps_spent_models_out_of_rotation(self):
         from sofa.controller import Controller
-        from sofa.gateway import daily_budget_reason
+        from sofa.gateway import daily_budget_reason, reset_in_reason
         folder = self.path.parent
         ledger = Ledger.create(folder/"ledger.db", .11, .22)
         extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
@@ -1057,7 +1057,10 @@ class AccountingTests(unittest.TestCase):
             controller = Controller(Path("/project"), {}, steps)
             controller.enforce_daily_budgets()
             self.assertEqual(set(controller.unavailable), {"fixture:free"})
-            self.assertIn("2 of 2 requests today", controller.unavailable["fixture:free"][1])
+            reason = controller.unavailable["fixture:free"][1]
+            self.assertIn("2 of 2 requests today", reason)  # C7: substring survives the model prefix
+            self.assertTrue(reason.startswith("fixture:free: "))   # C3: labelled once, with this model
+            self.assertEqual(reason.count("fixture:free: "), 1)
             self.assertEqual(log.call_args.args[0], "model.budget_exhausted")
             # A provider 429 outranks the local count and survives a controller restart.
             controller = Controller(Path("/project"), {}, {"s": dict(slots=["local", "other:free"])})
@@ -1066,6 +1069,10 @@ class AccountingTests(unittest.TestCase):
             restarted = Controller(Path("/project"), {}, {"s": dict(slots=["local", "other:free"])})
             restarted.enforce_daily_budgets()
             self.assertEqual(set(restarted.unavailable), {"other:free"})
+            stored = restarted.unavailable["other:free"][1]
+            self.assertTrue(stored.startswith("other:free: "))    # C3: ledger record is labelled
+            self.assertEqual(stored.count("other:free: "), 1)     # C3: restart re-read not double-prefixed
+            self.assertEqual(reset_in_reason(stored), reset)      # C4: prefixed text still parses
             self.assertGreater(restarted.unavailable["other:free"][0] - time.monotonic(), 7000)
 
     def test_planning_steps_that_write_code_facing_output_can_read_the_source(self):
