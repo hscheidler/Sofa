@@ -248,8 +248,32 @@ def shortlist(item, pool, *, limit=12, cap=1500):
     return [{"id": r["id"], "title": r["title"], "description": r["description"][:cap]} for r in best]
 
 
+class StepContext(dict[str, object]):
+    """The evidence one step runs with.
+
+    An underscore key (`_pool`, `_shown`) backs the read-only tracker search: it stays reachable by name
+    (`ctx["_pool"]`, `ctx.get("_shown")`).
+
+    The boundary, path by path, so no reader over-trusts the mechanism: direct iteration (`for key in ctx`) yields
+    only the visible keys. Every other dict view exposes the underscore keys - `keys()`, `items()`, `values()`,
+    `copy()`, `dict(ctx)`, `{**ctx}`, `"_pool" in ctx`, `len(ctx)` and `repr(ctx)`. A consumer that projects a
+    context through one of those views must drop the underscore keys itself, as the runner does at
+    src/sofa/runner.py:641; the iteration filter is the convenience for the prompt path, not a closure of the type.
+
+    `keys()` cannot be filtered to match `__iter__`: a dict subclass that overrides `__iter__` no longer takes
+    CPython's `PyDict_Merge` fast path, so `{**ctx}` falls back to `keys()`, and filtering it would drop `_pool` from
+    a copied context - the closed-window guard builds its search context as `{**ctx, "_shown": set()}`
+    (tests/sofa/test_research_search_filters.py, ClosedWindowSemanticsSurvive) and needs the pool there.
+    """
+
+    def __iter__(self):
+        for key in dict.__iter__(self):
+            if not key.startswith("_"):
+                yield key
+
+
 def step_context(store, item, pin, observation):
-    ctx = {}
+    ctx = StepContext()
     if observation is not None:
         need(observation["revision"] == pin["base"], "observation is for another revision")
         ctx["observation"] = observation
@@ -267,6 +291,10 @@ def step_context(store, item, pin, observation):
         seq(observation["diagnostic_gaps"], "diagnostic_gaps", empty=True)
         for gap in observation["diagnostic_gaps"]:
             text(gap, "diagnostic gap")
+    # Local, not module level, and not because of a cycle: research imports nothing from planning. It stays
+    # local for import cost - research.py pulls subprocess, shutil and tempfile for the sandbox
+    # (src/sofa/research.py:3-11) and planning is imported by callers (storage projections, tests) that never
+    # run a step or the sandbox.
     from .research import RESEARCH_STEPS
     if pin["step"] in RESEARCH_STEPS:
         # Every research step may search the tracker, not only dedupe: the pool is the same filtered projection
@@ -287,8 +315,10 @@ def step_context(store, item, pin, observation):
                                         "path": (sofa.get("source") or {}).get("path"),
                                         "labels": list(r.get("labels") or []), "status": r["status"],
                                         "closed_at": closed_at}
-            # A store row carries its issue type and links; keep them so the filtered tracker search can return
-            # them. A lite row without them keeps the documented seven keys.
+            # Keep the issue type and links when the record carries them, so a search match answers with the
+            # metadata a caller filters on; a lite row without them keeps the documented seven keys. Whether the
+            # real Store projection flattens both onto its rows is unpinned here (the pool guards supply rows by
+            # hand), so this copies them only when present instead of claiming store rows always carry them.
             if "type" in r:
                 entry["type"] = r["type"]
             if "links" in r:
@@ -300,8 +330,12 @@ def step_context(store, item, pin, observation):
         ctx["_shown"] = set()
         ctx["window_seconds"] = recent
         if pin["step"] == "dedupe":
-            ctx["candidates"] = shortlist(item, pool)
-            ctx["_shown"] = {c["id"] for c in ctx["candidates"]}
+            # Bind the shortlist to a local first: ctx is a typed mapping (dict[str, object]), so iterating
+            # ctx["candidates"] reads as `object` and mypy rejects the comprehension. The local keeps the
+            # projected list concrete and the compared-id set drawn from the same list.
+            candidates = shortlist(item, pool)
+            ctx["candidates"] = candidates
+            ctx["_shown"] = {c["id"] for c in candidates}
     return ctx
 
 

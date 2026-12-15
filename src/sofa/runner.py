@@ -445,16 +445,23 @@ class SearchResults(list[dict[str, object]]):
         self.window_seconds = window_seconds
 
 
+# Every projected field is bounded: one row carrying hundreds of labels or links would otherwise inflate a single
+# tool result. The 100-match and 8-hit caps bound how many rows a search returns, never the size of one row.
+SEARCH_LIST_CAP = 20
+SEARCH_TEXT_CAP = 800
+
+
 def search_row(row):
-    """One search_issues match: the row's identity, its description cut at 800 characters, and the metadata a
-    caller filters on. Both branches return the same keys, so a caller never has to guess which fields the
-    branch it used happens to carry."""
+    """One search_issues match: the row's identity, its description cut at SEARCH_TEXT_CAP characters, and the
+    metadata a caller filters on, with labels and links cut at SEARCH_LIST_CAP. Both branches project through this
+    function, so a caller never has to guess which fields the branch it used happens to carry."""
     labels, links = row.get("labels"), row.get("links")
     return {"id": row.get("id"), "title": row.get("title"),
-            "description": str(row.get("description") or "")[:800], "path": row.get("path"),
-            "labels": list(labels) if isinstance(labels, list) else [],
+            "description": str(row.get("description") or "")[:SEARCH_TEXT_CAP], "path": row.get("path"),
+            "labels": list(labels)[:SEARCH_LIST_CAP] if isinstance(labels, list) else [],
             "status": row.get("status"), "closed_at": row.get("closed_at"),
-            "type": row.get("type"), "links": list(links) if isinstance(links, list) else []}
+            "type": row.get("type"),
+            "links": list(links)[:SEARCH_LIST_CAP] if isinstance(links, list) else []}
 
 
 def tracker_for(context):

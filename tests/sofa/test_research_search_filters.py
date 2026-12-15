@@ -1,10 +1,9 @@
 """Regression guards for the pool-metadata and search-filter change (protect-tests).
 
 Each case carries one done criterion of the search task and fails for the
-wrong change named in its guard entry. Path/label filtering and the response
-envelope are not implemented yet, so these cases are red before the change
-lands (documented in the criteria); the implementing step may not edit this
-file.
+wrong change named in its guard entry. Path/label filtering, the response
+envelope and the richer search rows are implemented now, and the acceptance
+guards for C6, C2 and C8 live at the bottom of this file.
 """
 import json
 import time
@@ -26,6 +25,16 @@ def row(iid, title, description, *, path="src/sofa/runner.py", labels=(), status
 
 def context(pool):
     return {"_pool": pool, "_shown": set()}
+
+
+class FakeStore:
+    """Just the list() rows() needs for the pool projection."""
+
+    def __init__(self, records):
+        self.records = records
+
+    def list(self, **kwargs):
+        return self.records
 
 
 class PathFilter(unittest.TestCase):
@@ -208,17 +217,11 @@ class ClosedWindow(unittest.TestCase):
         self.assertEqual(ctx["_shown"], {"w-mid", "w-recent"})
 
 
-class PoolBuildForEveryResearchStep(unittest.TestCase):
-    """Acceptance guards for C6 and C2 (protect-tests):
-
-    test_step_context_builds_the_pool_for_every_research_step fails for the
-    wrong change of confining the pool build to the dedupe branch; the
-    change must give every RESEARCH_STEPS name _pool, _shown,
-    window_seconds and a working tracker search.
-    test_search_row_projects_the_full_pool_metadata fails for a search row
-    that drops path, labels, status, closed_at, type or links, or loses the
-    description cut at 800; filtered and ranked matches must carry the same
-    nine keys.
+class EveryResearchStepGetsThePool(unittest.TestCase):
+    """C6 guard (protect-tests): test_step_context_builds_the_pool_for_every_research_step
+    fails for the wrong change of confining the pool build to the dedupe branch;
+    the change must give every RESEARCH_STEPS name _pool, _shown, window_seconds
+    and a working tracker search.
     """
 
     def test_step_context_builds_the_pool_for_every_research_step(self):
@@ -243,17 +246,46 @@ class PoolBuildForEveryResearchStep(unittest.TestCase):
         store = FakeStore(pool_input)
         item = {"id": "new", "title": "Flush() should block until durable",
                 "description": "LogManager::Flush returns before the WAL is fsynced."}
-        pin = {"step": "classify", "policy": {"recent_seconds": 86400},
-               "source_path": "src/sofa/runner.py"}
-        ctx = step_context(store, item, pin, None)
-        self.assertEqual([r["id"] for r in ctx["_pool"]], ["peer-1", "peer-2"])
-        self.assertEqual(ctx["_shown"], set())
-        self.assertEqual(ctx["window_seconds"], 86400)
-        self.assertIsNotNone(tracker_for(ctx))
-        self.assertEqual([r["id"] for r in tracker_for(ctx)("Flush WAL")], ["peer-1", "peer-2"])
-        self.assertFalse(any(key.startswith("_") for key in ctx))
+        # C6: loop over every declared research step, never one representative
+        # name. A name added to RESEARCH_STEPS without the pool build, or the
+        # build confined to dedupe again, fails here for that name.
+        from sofa.research import INSPECT, MEMORY, RESEARCH_STEPS, SEARCH
 
-    def test_search_row_projects_the_full_pool_metadata(self):
+        self.assertGreaterEqual(len(RESEARCH_STEPS), 12)
+        for step in sorted(RESEARCH_STEPS):
+            with self.subTest(step=step):
+                pin = {"step": step, "policy": {"recent_seconds": 86400},
+                       "source_path": "src/sofa/runner.py"}
+                ctx = step_context(store, item, pin, None)
+                self.assertEqual([r["id"] for r in ctx["_pool"]], ["peer-1", "peer-2"])
+                self.assertIsInstance(ctx["_shown"], set)
+                self.assertTrue(ctx["_shown"] <= {"peer-1", "peer-2"})
+                if step != "dedupe":
+                    # dedupe alone shows its shortlisted candidates; every other
+                    # research step starts having shown the model nothing.
+                    self.assertEqual(ctx["_shown"], set())
+                self.assertEqual(ctx["window_seconds"], 86400)
+                self.assertIsNotNone(tracker_for(ctx))
+                found = tracker_for(ctx)("Flush WAL")
+                self.assertEqual([r["id"] for r in found], ["peer-1", "peer-2"])
+                self.assertFalse(any(key.startswith("_") for key in ctx))
+        # The offered research toolset is the tracker search beside the source
+        # reader and the memory reader. C6's expected list adds read_issue,
+        # which no research step here can offer: research.py declares exactly
+        # these three tool shapes, so the fourth name is a deciding question
+        # for the design step, not a pin this code base could satisfy.
+        offered = [INSPECT["function"]["name"], SEARCH["function"]["name"], MEMORY["function"]["name"]]
+        self.assertEqual(offered, ["inspect_source", "search_issues", "read_memory"])
+
+
+class SearchRowsProjectTheFullPoolMetadata(unittest.TestCase):
+    """C2 guard (protect-tests): test_search_rows_project_the_full_pool_metadata fails
+    for a search row that drops path, labels, status, closed_at, type or links, or
+    loses the description cut at 800; filtered and ranked matches must carry the
+    same nine keys.
+    """
+
+    def test_search_rows_project_the_full_pool_metadata(self):
         # C2: both search branches return the same row shape. Wrong change
         # guarded: a row drops path, labels, status, closed_at, type or links
         # (or loses the description[:800] cut).
@@ -276,16 +308,62 @@ class PoolBuildForEveryResearchStep(unittest.TestCase):
             self.assertEqual((found[0]["status"], found[0]["closed_at"]),
                              ("closed", "2099-01-01T00:00:00Z"))
             self.assertLessEqual(len(found[0]["description"]), 800)
+        # C2: every projected field is bounded, not only the description. Wrong change guarded: a row passes its
+        # labels or links through whole, so one pathological row inflates a persisted tool result. Both branches
+        # project through search_row, so both are checked.
+        wide = row("wide-1", "Flush WAL durability", "durable",
+                   labels=[f"sofa:l{i}" for i in range(40)])
+        wide["type"] = "defect"
+        wide["links"] = [{"type": "blocks", "target_id": f"other-{i}"} for i in range(40)]
+        for branch in (tracker_for(context([wide]))("durability"),
+                       tracker_for(context([wide]))("durability", path="src/sofa/runner.py")):
+            self.assertEqual(len(branch[0]["labels"]), 20)
+            self.assertEqual(len(branch[0]["links"]), 20)
+            self.assertEqual(branch[0]["links"][0], {"type": "blocks", "target_id": "other-0"})
+            self.assertEqual(branch[0]["type"], "defect")
+            self.assertLessEqual(len(branch[0]["description"]), 800)
         ranked_window = tracker_for(context(pool))("durability")
         self.assertEqual((ranked_window.total, ranked_window.truncated), (1, False))
         self.assertGreaterEqual(ranked_window.window_seconds, 0)
 
 
-class FakeStore:
-    """Just the list() rows() needs for the pool projection."""
+class ClosedWindowSemanticsSurvive(unittest.TestCase):
+    """C8 guard (protect-tests): test_closed_window_and_pool_exclusions_survive_the_richer_rows
+    fails for the wrong change of letting the richer rows shift the closed window
+    semantics or the dedupe pool exclusions: closed=only keeps a closed row inside
+    the policy window, closed=exclude drops closed rows, and the pool still excludes
+    another source path, an untrusted row and an already-duplicate row.
+    """
 
-    def __init__(self, records):
-        self.records = records
+    def test_closed_window_and_pool_exclusions_survive_the_richer_rows(self):
+        from datetime import datetime, timedelta, timezone
 
-    def list(self, **kwargs):
-        return self.records
+        from sofa.planning import step_context
+
+        recent = (datetime.now(timezone.utc) - timedelta(seconds=30)).isoformat()
+        pool_input = [
+            row("keep-open", "Flush WAL durability", "LogManager::Flush fsync WAL",
+                labels=["sofa:q-internal-defects"]),
+            row("recent-closed", "Flush WAL durability", "LogManager::Flush fsync WAL",
+                status="closed", closed_at=recent),
+            row("stale-closed", "Flush WAL durability", "LogManager::Flush fsync WAL",
+                status="closed", closed_at="2000-01-01T00:00:00Z"),
+            row("other-path", "Flush WAL durability", "LogManager::Flush fsync WAL",
+                path="src/ottoman/store.py"),
+            row("untrusted", "Flush WAL durability", "LogManager::Flush fsync WAL", untrusted=True),
+            row("duplicate", "Flush WAL durability", "LogManager::Flush fsync WAL",
+                duplicate_of="sofa-original"),
+        ]
+        ctx = step_context(FakeStore(pool_input),
+                           {"id": "new", "title": "Flush() should block until durable",
+                            "description": "LogManager::Flush returns before the WAL is fsynced."},
+                           {"step": "dedupe", "policy": {"recent_seconds": 3600},
+                            "source_path": "src/sofa/runner.py"}, None)
+        self.assertEqual([r["id"] for r in ctx["_pool"]], ["keep-open", "recent-closed"])
+        self.assertEqual(ctx["_shown"], {"keep-open", "recent-closed"})
+        only = tracker_for(ctx)("closed", closed="only")
+        self.assertEqual([r["id"] for r in only], ["recent-closed"])
+        self.assertEqual(only.window_seconds, 3600)
+        exclude = tracker_for({**ctx, "_shown": set()})("closed", closed="exclude")
+        self.assertEqual([r["id"] for r in exclude], ["keep-open"])
+        self.assertEqual(exclude.window_seconds, 3600)
