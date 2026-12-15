@@ -104,10 +104,12 @@ read path changes.
 
 Two guard files pin the checklist above, so a later edit that drops a promised
 element fails a test instead of passing silently. The registered guard is
-protected: this task does not edit it, and widening its pins belongs to the
-protect-tests step. The second guard pins the root route table row verbatim, because a bare
-`/` needle would also match `/api/snapshot` and so pin nothing; that row
-needle fails the moment the root route is dropped.
+protected: it records the dashboard task's pins; that task did not edit it,
+and widening its pins belongs to the protect-tests step. A later criterion
+whose mandate covers a missing pin may extend `REQUIRED_NEEDLES` in that same
+change, following the C4 precedent. The second guard pins the root route table
+row verbatim, because a bare `/` needle would also match `/api/snapshot` and
+so pin nothing; that row needle fails the moment the root route is dropped.
 
 - `tests/sofa/test_dashboard_design_guard.py` pins the three module paths, the
   two JSON routes, the loopback binding, and two of the threat limits.
