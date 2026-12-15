@@ -35,9 +35,10 @@ CONTRACTS = {
     "bisect-blame": "Return decision blamed or not-determinable. When blamed, name the introducing change (id or "
                     "revision) and its attribution (introduced, newly-exposed or pre-existing-unrelated), with the "
                     "evidence; otherwise give the bounds you reached and why.",
-    "assess-finding": "Return the finding-record fields (impact, likelihood, evidence-strength, source-trust and "
-                       "disposition from the project vocabulary), the check that would decide whether this target is "
-                       "affected and where it runs, and the impact x likelihood risk read against the criteria.",
+    "assess-finding": "Return the finding-record fields impact, likelihood, evidence-strength, source-trust and "
+                       "disposition (from the project vocabulary), check (the check that would decide whether this "
+                       "target is affected and where it runs) and risk (the impact x likelihood read against the "
+                       "criteria).",
     "group-updates": "Return groups: array; each names the rule that formed it, its cost band, and tasks: array of "
                      "{title, description, criterion, check}. A task with no checkable criterion is a gap to report.",
     "generate-refactoring": "Return refactorings: array; each has the issue, its tasks (work description, criterion, "
@@ -122,6 +123,25 @@ def seq(value, field, *, empty=False):
 
 def utcnow():
     return datetime.now(timezone.utc)
+
+
+def _fresh_closed(closed_at, since):
+    """Whether a closed row's flat stamp falls inside the recency window.
+
+    A closed row can carry a missing, None, malformed or naive ``closed_at``. Parsing it unguarded raised
+    inside the dedupe pool projection, so one bad row failed the step for every item in the queue. Fail
+    closed: an unparseable, missing or naive stamp is treated as stale and kept out of the pool instead of
+    crashing the step.
+    """
+    if not closed_at:
+        return False
+    try:
+        parsed = datetime.fromisoformat(str(closed_at).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    if parsed.tzinfo is None:
+        return False
+    return parsed >= since
 
 
 @contextmanager
@@ -256,9 +276,7 @@ def step_context(store, item, pin, observation):
             if (r["id"] == item["id"] or
                     (sofa.get("source") or {}).get("path") != pin.get("source_path", "TODO.md") or
                     sofa.get("untrusted") or sofa.get("duplicate_of") or
-                    (r["status"] == "closed" and
-                     (not closed_at or
-                      datetime.fromisoformat(closed_at.replace("Z", "+00:00")) < since))):
+                    (r["status"] == "closed" and not _fresh_closed(closed_at, since))):
                 continue
             pool.append({"id": r["id"], "title": r["title"], "description": r["description"],
                          "path": (sofa.get("source") or {}).get("path"),
@@ -387,6 +405,15 @@ def checked_output(pin, item, output, ctx):
         # Informative only: recorded for evidence and it does not route, so normalize the wording rather than
         # failing the step on a spelling the model chose.
         output["decision"] = " ".join(str(output.get("decision") or "not-determinable").split()).lower().replace(" ", "-")
+    elif step == "assess-finding":
+        # The finding-record assessment is consumed by the following classify-indirect/define-done steps as
+        # evidence, so keep its contract fields normalized instead of rejecting the step as unknown. Accept the
+        # underscore spellings a model sometimes uses for the hyphenated finding-record vocabulary.
+        for old, new in (("evidence_strength", "evidence-strength"), ("source_trust", "source-trust")):
+            if old in output and new not in output:
+                output[new] = output.pop(old)
+        for field in ("impact", "likelihood", "evidence-strength", "source-trust", "disposition", "check", "risk"):
+            output[field] = structured_text(output.get(field), "finding " + field)
     elif step == "diagnostic-coverage":
         # No diagnostic tasks is a valid outcome; an omitted list means none, not a malformed answer. Write the
         # normalized list back so the projection can iterate out["tasks"].
@@ -728,9 +755,12 @@ def project(store, iid, run, actor, trace, pin, out):
                     if q is None:
                         # The classifier returned a class the profile no longer routes (e.g. after an intake
                         # edit): close with the reason instead of crashing the projection and orphaning the item.
-                        q, reason = "closed-with-reason", f"classifier returned unrouted work class {m['work_class']!r}"
+                        q, reason = ("closed-with-reason", "Other work class: classifier returned unrouted "
+                                     f"work class {m['work_class']!r}")
                     elif q.startswith("closed-"):
-                        reason = out["evidence"]
+                        # `out["evidence"]` explains why the item is not a duplicate. The reason the item left the
+                        # backlog is its classification (e.g. work_class=other), not the dedupe search log.
+                        reason = "Other work class: " + (m.get("evidence") or out["evidence"])
                     elif q in policy["entry_steps"]:
                         nxt = policy["entry_steps"][q]
                     else:

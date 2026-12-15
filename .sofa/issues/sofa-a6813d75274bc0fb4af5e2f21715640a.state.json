@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-a6813d75274bc0fb4af5e2f21715640a",
-  "rev": 25,
+  "rev": 36,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-a6813d75274bc0fb4af5e2f21715640a",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:2",
-    "sofa:next-implement"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-14T21:14:34Z",
+  "updated": "2026-12-15T01:22:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -145,7 +145,7 @@
         "tests/sofa/test_storage.py:36 (unchanged contract check, C5)",
         "src/sofa/runner.py:517-521 (caller, must stay unchanged)"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "f5a7a3ab733644c093e88fdc4c403758",
       "approval_required": true,
       "decision": {
@@ -181,7 +181,7 @@
         "base": "22c122dbfcdba18803c280bdc423f99b54d2084d",
         "branch": "sofa/task-sofa-a6813d75274bc0fb4af5e2f21715640a",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a6813d75274bc0fb4af5e2f21715640a",
-        "head": "93ddde26ea102f00499359e2b772377849b5adde",
+        "head": "6068bc99cbbb77bbd48ac6d7dff08cfa201f3899",
         "candidate_ids": [
           "sofa-03998eebcc38e79a5462e84d7c92c130",
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
@@ -303,25 +303,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_the_window_keeps_fresh_and_open_rows_and_drops_the_stale (tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_the_window_keeps_fresh_and_open_rows_and_drops_the_stale)",
-                "TypeError: unhashable type: 'dict'",
-                "FAILED (errors=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 780,
-                "passed": 779,
-                "failed": 1
+                "passed": 780
               },
-              "failures": [
-                "test_the_window_keeps_fresh_and_open_rows_and_drops_the_stale"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -634,9 +626,391 @@
             "evidence": "Existing case (supplied tests/sofa/test_storage.py; green in the configured suite per the C5 note; the inventory's _FailedTest row for tests.sofa.test_storage is an inventory-pass artifact, see D3). Scratch mutation applied, case failed, reverted. Existing case referenced; no duplicate added."
           }
         ],
-        "implement_head": "93ddde26ea102f00499359e2b772377849b5adde",
+        "implement_head": "6068bc99cbbb77bbd48ac6d7dff08cfa201f3899",
         "corrections": 2,
-        "last_correction": "check-build failed: unit-tests: ERROR: test_the_window_keeps_fresh_and_open_rows_and_drops_the_stale (tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_the_window_keeps_fresh_and_open_rows_and_drops_the_stale) | TypeError: unhashable type: 'dict' | FAILED (errors=1)"
+        "last_correction": "check-build failed: unit-tests: ERROR: test_the_window_keeps_fresh_and_open_rows_and_drops_the_stale (tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_the_window_keeps_fresh_and_open_rows_and_drops_the_stale) | TypeError: unhashable type: 'dict' | FAILED (errors=1)",
+        "guard_proofs": [
+          {
+            "criterion": "C2-none-stale",
+            "case": "tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_none_closed_at_row_is_kept_out_of_the_pool",
+            "path": "src/sofa/planning.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C3-naive-stale",
+            "case": "tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_naive_iso_closed_at_row_is_kept_out_of_the_pool",
+            "path": "src/sofa/planning.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C4-window-control",
+            "case": "tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_the_window_keeps_fresh_and_open_rows_and_drops_the_stale",
+            "path": "src/sofa/planning.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C5-flat-closed-at",
+            "case": "tests.sofa.test_storage.ShapeTests.test_a_closed_record_exposes_a_flat_closed_at",
+            "path": "src/sofa/storage.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C0-repro",
+              "verdict": "pass",
+              "evidence": "Red before: recorded run, ValueError at src/sofa/planning.py:227 on unfixed tree (guards C1 evidence string). Green after: test_a_malformed_closed_at_row_is_kept_out_of_the_pool inside executed suite 780/780, exit 0. Test rewritten onto real Store API (create/update); nonexistent Store.put gone from diff file."
+            },
+            {
+              "id": "C1-malformed-stale",
+              "verdict": "pass",
+              "evidence": "Bound check executed: case in suite, 780/780 pass, exit 0. Closed row 'not-a-timestamp' absent from _pool, no raise. Sensor proof: recorded red on unfixed tree (ValueError, planning.py:227); post-fix mutation reinstates that exact inline parse, so pre-fix red is detection proof. Note: no separate post-fix mutation entry in executed guard_proofs for C1."
+            },
+            {
+              "id": "C2-none-stale",
+              "verdict": "pass",
+              "evidence": "Suite green (780/780, exit 0). Mutation executed: helper falsy branch `return False` -> `return True`; case failed under mutation (guard_proofs, proof pass). None closed_at row treated stale, kept out of _pool."
+            },
+            {
+              "id": "C3-naive-stale",
+              "verdict": "pass",
+              "evidence": "Suite green. Mutation executed: `parsed.tzinfo is None` return flipped to True; case failed under mutation (guard_proofs, proof pass). Naive ISO stamp stale; no offset-naive/aware TypeError."
+            },
+            {
+              "id": "C4-window-control",
+              "verdict": "pass",
+              "evidence": "Suite green. Mutation executed: helper comparison `parsed >= since` -> `parsed <= since`; case failed under mutation (guard_proofs, proof pass). Fresh 2099-01-01T00:00:00Z in pool, stale 2000-01-01T00:00:00Z out, open row in."
+            },
+            {
+              "id": "C5-flat-closed-at",
+              "verdict": "pass",
+              "evidence": "Existing case tests/sofa/test_storage.py ShapeTests.test_a_closed_record_exposes_a_flat_closed_at untouched by diff; green in suite. Mutation executed on src/sofa/storage.py _shape dropping flat closed_at; case failed under mutation (guard_proofs, proof pass). _shape contract unchanged in diff."
+            },
+            {
+              "id": "C6-build",
+              "verdict": "pass",
+              "evidence": "Executed: ruff exit 0, mypy exit 0, suite 780/780 exit 0. Baseline: ruff 0 diag, mypy 0 diag, suite 776/776. No new diagnostic; same three commands, no flag or suppression change. Total 780 = 776 + 4 new guard cases; criterion predicted 777 (one-case estimate), delta is exactly the new file's four cases, no existing case lost."
+            },
+            {
+              "id": "C7-boundary",
+              "verdict": "pass",
+              "evidence": "Diff vs base 22c122db: two files only, src/sofa/planning.py plus new tests/sofa/test_planning_malformed_closed_at.py. src/sofa/storage.py, src/ottoman/store.py, src/sofa/runner.py:517-521 untouched. step_context signature and return keys (candidates, window_seconds, _pool, _shown) unchanged; planning.py diff touches helper add (planning.py:127-146) and pool predicate (planning.py:245-249) only."
+            }
+          ],
+          "coverage": {
+            "read": "Supplied diff vs base 22c122db; src/sofa/planning.py full; src/sofa/storage.py; src/ottoman/store.py; tests/sofa/test_planning_malformed_closed_at.py; tests/sofa/test_storage.py; guards, guard_proofs, checks, baseline, test_inventory.",
+            "runner_executed": "ruff check: exit 0, no diagnostics. mypy src/sofa src/ottoman src/diwan: exit 0, no diagnostics. unittest discover full suite: 780/780 pass, exit 0. Mutation proofs executed for C2, C3, C4, C5: each guard case failed under its mutation.",
+            "not_reached": "No shell; nothing self-run. No post-fix mutation execution recorded for C1 (detection rests on recorded pre-fix red run). C0 artifact note: test file lives in task worktree, branch origin/sofa/task-sofa-i2vdj32sxgmb2fos not resolvable here; scored from recorded evidence."
+          },
+          "reproduction_test": {
+            "before": "Red: ValueError from src/sofa/planning.py:227 on unfixed tree (inline fromisoformat on malformed stamp). Earlier worktree draft was red for wrong reason (AttributeError Store.put); rewritten onto real Store.create/Store.update.",
+            "after": "Green: test_a_malformed_closed_at_row_is_kept_out_of_the_pool within executed suite 780/780, exit 0; fails for this defect only per mutation-reinstated parse."
+          },
+          "diagnostics": {
+            "before": "Baseline 22c122db: ruff 0 diagnostics, mypy 0 diagnostics, suite 776/776 pass.",
+            "after": "Head 6068bc99: ruff 0 diagnostics, mypy 0 diagnostics, suite 780/780 pass.",
+            "build_configuration": "Same three configured commands both sides (ruff check; mypy src/sofa src/ottoman src/diwan; unittest discover unfiltered); no flag, suppression or filter change."
+          },
+          "design_promises": [
+            {
+              "promise": "step_context signature and return keys unchanged",
+              "kept": "Diff alters only the pool predicate; signature (store, item, pin, observation) and ctx keys candidates/window_seconds/_pool/_shown all still assigned (src/sofa/planning.py:236-264)."
+            },
+            {
+              "promise": "storage.py _shape and ottoman MASTER_KEYS untouched",
+              "kept": "Neither file in diff; C5 mutation proof shows flat closed_at contract still pinned."
+            },
+            {
+              "promise": "runner.py:517-521 caller unchanged",
+              "kept": "runner.py absent from diff."
+            },
+            {
+              "promise": "Fail closed, no log line",
+              "kept": "_fresh_closed returns False on missing/None/malformed/naive (planning.py:139-146); planning.py adds no logging, per work description."
+            }
+          ],
+          "unverifiable_criteria": "none",
+          "retrospective": {
+            "fit": "Right-sized. One diff, one new test file, complete runner evidence.",
+            "missing": "No executed post-fix mutation entry for guard C1 in guard_proofs.",
+            "wanted": "Runner to execute every listed guard mutation, including C1, and record it.",
+            "cost": "Effort went to reconciling guards list against guard_proofs; interpreting _FailedTest inventory rows.",
+            "friction": "Inventory carries many unittest.loader._FailedTest rows, including this task's own module; noise against green suite. C6 predicted suite total 777; actual 780.",
+            "cheaper": "unsure",
+            "notes": "_FailedTest rows judged inventory artifacts (C5 evidence states same for tests.sofa.test_storage); suite totals decide. Criterion C2 'currently AttributeError' claim stale: old predicate already short-circuited None via `not closed_at` (planning.py:226)."
+          },
+          "handover": {
+            "done": "Verified task sofa-a6813d75274bc0fb4af5e2f21715640a against base 22c122db. All 8 criteria C0-C7 pass; integrity sensors-intact. Change: src/sofa/planning.py (_fresh_closed helper at planning.py:127-146; dedupe predicate at planning.py:245-249) plus new tests/sofa/test_planning_malformed_closed_at.py (4 cases, protected). Checks: ruff exit 0, mypy exit 0, suite 780/780; baseline 776/776, no new diagnostic. Head 6068bc99.",
+            "remains": "Nothing at verify-done. Next process steps: verify-quality, then review-prepare, per implement graph.",
+            "next": "Runner: dispatch verify-quality with change.diff-vs-base 22c122db..6068bc99, criteria C0-C7, this result.",
+            "decided": "C6 pass at 780 total despite expected 777: delta exactly the 4 new guard cases, 776 baseline intact; rejected option, fail on count mismatch, because criterion intent (all green, acceptance included, no new diagnostic) holds. C1 pass without executed post-fix mutation: recorded pre-fix red run (ValueError, planning.py:227) is detection proof against the exact inline parse the C1 mutation reinstates.",
+            "invariants": "tests/sofa/test_planning_malformed_closed_at.py protected, no later task edits it. src/sofa/storage.py _shape, src/ottoman/store.py MASTER_KEYS, src/sofa/runner.py:517-521 unchanged. step_context return keys unchanged.",
+            "verified": "Read diff, guards, guard_proofs, checks, baseline, test inventory. All verdicts from runner-executed results; no shell.",
+            "assumed": "_FailedTest inventory rows are collection artifacts, not failures; suite totals decide. Guard evidence strings match executed pre-fix red run for C1."
+          }
+        },
+        "prediction": {
+          "probability": 0.7,
+          "checklist": {
+            "review-behavior": "predicate swap planning.py:226-229. De Morgan equivalent for valid stamps: old skip `closed and (not closed_at or parsed < since)` = new skip `closed and not _fresh_closed`. malformed/None/naive/missing closed_at now stale, out of `_pool`, not crash (old planning.py:227 ValueError/TypeError). open rows kept. step_context signature + return keys candidates/_pool/_shown unchanged. runner.py:517-521 untouched. C4 window control observed green on /source (script). storage.py flat closed_at contract untouched, C5 observed green 34 tests.",
+            "review-test-evidence": "new tests/sofa/test_planning_malformed_closed_at.py covers C1 malformed, C2 None, C3 naive, C4 window; C0 repro embedded in C1. GAP: test file never executed on candidate head 6068bc9; prior worktree version red via Store.put AttributeError. Store calls (create, update(set={status,closed_at}), issue) follow task-description prescription, signatures unverified here \u2014 no storage.py source supplied. C6 pending: ruff+mypy+full suite, expect 777 total, 0 fail, no new diagnostic.",
+            "review-readability": "helper `_fresh_closed` beside utcnow at planning.py:123 per touchpoints. docstring states fail-closed reason. test names match test_storage.py:37 convention. `store.issue` use explained by comment citing planning.py:203. risk: docstring lines ~105 chars; E501 if configured line-length < 105.",
+            "review-error-handling": "try/except (TypeError, ValueError) around fromisoformat. falsy \u2192 stale. naive (tzinfo None) \u2192 stale. else parsed >= since. one bad row drops one fuzzy candidate, step completes, no step failure. no log line \u2014 planning.py has no logging; diagnostics filed sofa-9268032e, sofa-c6f865f1. since aware via utcnow planning.py:123, aware-vs-aware compare safe."
+          },
+          "retrospective": {
+            "fit": "right-sized. small diff, one helper, one test file. single sitting.",
+            "missing": "no execution tools this step. src/sofa/storage.py and src/ottoman/store.py source not supplied. cannot verify Store API signatures or ruff line-length config.",
+            "wanted": "storage.py source attached, plus C0-C3 and C6 check results on candidate head. closes test-evidence gap.",
+            "cost": "reading diff, cross-checking 8 criteria, re-deriving Store API from description text, guessing ruff config.",
+            "friction": "observed check results buried inside expected strings. base/head ids given, tree content absent.",
+            "cheaper": "yes",
+            "notes": "none"
+          },
+          "handover": {
+            "done": "reviewed diff head 6068bc9 vs base 22c122d for sofa-a6813d75. `_fresh_closed` equivalence check done statically. 4 review perspectives mapped. probability 0.7. no verdict issued (prediction-only step).",
+            "remains": "1. run new test file C0-C4 on candidate. 2. C6: ruff, mypy, full unittest discover. 3. confirm Store.update(set=) and store.issue signatures against src/sofa/storage.py. 4. verdict step issues LGTM/reject.",
+            "next": "checkout 6068bc9; PYTHONPATH=src python -m unittest tests.sofa.test_planning_malformed_closed_at -v; then python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+            "decided": "malformed/None/naive closed_at \u2192 stale, fail-closed: matches task intent. no log line: planning.py lacks logging, separate items carry diagnostics. no direct helper test: behavior pinned via step_context pool.",
+            "invariants": "src/sofa/storage.py _shape, src/ottoman/store.py MASTER_KEYS (line 29), runner.py:517-521, step_context return keys candidates/_pool/_shown: untouched. test file protected.",
+            "verified": "C7 boundary from diff text: only planning.py + new test file changed. predicate equivalence by De Morgan rewrite. C4 window green and C5 green (34 tests): recorded observations in criteria pack.",
+            "assumed": "Store.create/update(set=)/issue exist as prescribed in task description. since aware via utcnow. ruff line-length tolerates 105-char docstring lines. mypy non-strict accepts untyped helper."
+          }
+        },
+        "review": {
+          "base": "22c122dbfcdba18803c280bdc423f99b54d2084d",
+          "head": "6068bc99cbbb77bbd48ac6d7dff08cfa201f3899",
+          "stat": "src/sofa/planning.py                            | 23 +++++++-\n tests/sofa/test_planning_malformed_closed_at.py | 75 +++++++++++++++++++++++++\n 2 files changed, 95 insertions(+), 3 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 780,
+                  "passed": 780
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C0-repro",
+                "verdict": "pass",
+                "evidence": "Red before: recorded run, ValueError at src/sofa/planning.py:227 on unfixed tree (guards C1 evidence string). Green after: test_a_malformed_closed_at_row_is_kept_out_of_the_pool inside executed suite 780/780, exit 0. Test rewritten onto real Store API (create/update); nonexistent Store.put gone from diff file."
+              },
+              {
+                "id": "C1-malformed-stale",
+                "verdict": "pass",
+                "evidence": "Bound check executed: case in suite, 780/780 pass, exit 0. Closed row 'not-a-timestamp' absent from _pool, no raise. Sensor proof: recorded red on unfixed tree (ValueError, planning.py:227); post-fix mutation reinstates that exact inline parse, so pre-fix red is detection proof. Note: no separate post-fix mutation entry in executed guard_proofs for C1."
+              },
+              {
+                "id": "C2-none-stale",
+                "verdict": "pass",
+                "evidence": "Suite green (780/780, exit 0). Mutation executed: helper falsy branch `return False` -> `return True`; case failed under mutation (guard_proofs, proof pass). None closed_at row treated stale, kept out of _pool."
+              },
+              {
+                "id": "C3-naive-stale",
+                "verdict": "pass",
+                "evidence": "Suite green. Mutation executed: `parsed.tzinfo is None` return flipped to True; case failed under mutation (guard_proofs, proof pass). Naive ISO stamp stale; no offset-naive/aware TypeError."
+              },
+              {
+                "id": "C4-window-control",
+                "verdict": "pass",
+                "evidence": "Suite green. Mutation executed: helper comparison `parsed >= since` -> `parsed <= since`; case failed under mutation (guard_proofs, proof pass). Fresh 2099-01-01T00:00:00Z in pool, stale 2000-01-01T00:00:00Z out, open row in."
+              },
+              {
+                "id": "C5-flat-closed-at",
+                "verdict": "pass",
+                "evidence": "Existing case tests/sofa/test_storage.py ShapeTests.test_a_closed_record_exposes_a_flat_closed_at untouched by diff; green in suite. Mutation executed on src/sofa/storage.py _shape dropping flat closed_at; case failed under mutation (guard_proofs, proof pass). _shape contract unchanged in diff."
+              },
+              {
+                "id": "C6-build",
+                "verdict": "pass",
+                "evidence": "Executed: ruff exit 0, mypy exit 0, suite 780/780 exit 0. Baseline: ruff 0 diag, mypy 0 diag, suite 776/776. No new diagnostic; same three commands, no flag or suppression change. Total 780 = 776 + 4 new guard cases; criterion predicted 777 (one-case estimate), delta is exactly the new file's four cases, no existing case lost."
+              },
+              {
+                "id": "C7-boundary",
+                "verdict": "pass",
+                "evidence": "Diff vs base 22c122db: two files only, src/sofa/planning.py plus new tests/sofa/test_planning_malformed_closed_at.py. src/sofa/storage.py, src/ottoman/store.py, src/sofa/runner.py:517-521 untouched. step_context signature and return keys (candidates, window_seconds, _pool, _shown) unchanged; planning.py diff touches helper add (planning.py:127-146) and pool predicate (planning.py:245-249) only."
+              }
+            ],
+            "coverage": {
+              "read": "Supplied diff vs base 22c122db; src/sofa/planning.py full; src/sofa/storage.py; src/ottoman/store.py; tests/sofa/test_planning_malformed_closed_at.py; tests/sofa/test_storage.py; guards, guard_proofs, checks, baseline, test_inventory.",
+              "runner_executed": "ruff check: exit 0, no diagnostics. mypy src/sofa src/ottoman src/diwan: exit 0, no diagnostics. unittest discover full suite: 780/780 pass, exit 0. Mutation proofs executed for C2, C3, C4, C5: each guard case failed under its mutation.",
+              "not_reached": "No shell; nothing self-run. No post-fix mutation execution recorded for C1 (detection rests on recorded pre-fix red run). C0 artifact note: test file lives in task worktree, branch origin/sofa/task-sofa-i2vdj32sxgmb2fos not resolvable here; scored from recorded evidence."
+            },
+            "reproduction_test": {
+              "before": "Red: ValueError from src/sofa/planning.py:227 on unfixed tree (inline fromisoformat on malformed stamp). Earlier worktree draft was red for wrong reason (AttributeError Store.put); rewritten onto real Store.create/Store.update.",
+              "after": "Green: test_a_malformed_closed_at_row_is_kept_out_of_the_pool within executed suite 780/780, exit 0; fails for this defect only per mutation-reinstated parse."
+            },
+            "diagnostics": {
+              "before": "Baseline 22c122db: ruff 0 diagnostics, mypy 0 diagnostics, suite 776/776 pass.",
+              "after": "Head 6068bc99: ruff 0 diagnostics, mypy 0 diagnostics, suite 780/780 pass.",
+              "build_configuration": "Same three configured commands both sides (ruff check; mypy src/sofa src/ottoman src/diwan; unittest discover unfiltered); no flag, suppression or filter change."
+            },
+            "design_promises": [
+              {
+                "promise": "step_context signature and return keys unchanged",
+                "kept": "Diff alters only the pool predicate; signature (store, item, pin, observation) and ctx keys candidates/window_seconds/_pool/_shown all still assigned (src/sofa/planning.py:236-264)."
+              },
+              {
+                "promise": "storage.py _shape and ottoman MASTER_KEYS untouched",
+                "kept": "Neither file in diff; C5 mutation proof shows flat closed_at contract still pinned."
+              },
+              {
+                "promise": "runner.py:517-521 caller unchanged",
+                "kept": "runner.py absent from diff."
+              },
+              {
+                "promise": "Fail closed, no log line",
+                "kept": "_fresh_closed returns False on missing/None/malformed/naive (planning.py:139-146); planning.py adds no logging, per work description."
+              }
+            ],
+            "unverifiable_criteria": "none",
+            "retrospective": {
+              "fit": "Right-sized. One diff, one new test file, complete runner evidence.",
+              "missing": "No executed post-fix mutation entry for guard C1 in guard_proofs.",
+              "wanted": "Runner to execute every listed guard mutation, including C1, and record it.",
+              "cost": "Effort went to reconciling guards list against guard_proofs; interpreting _FailedTest inventory rows.",
+              "friction": "Inventory carries many unittest.loader._FailedTest rows, including this task's own module; noise against green suite. C6 predicted suite total 777; actual 780.",
+              "cheaper": "unsure",
+              "notes": "_FailedTest rows judged inventory artifacts (C5 evidence states same for tests.sofa.test_storage); suite totals decide. Criterion C2 'currently AttributeError' claim stale: old predicate already short-circuited None via `not closed_at` (planning.py:226)."
+            },
+            "handover": {
+              "done": "Verified task sofa-a6813d75274bc0fb4af5e2f21715640a against base 22c122db. All 8 criteria C0-C7 pass; integrity sensors-intact. Change: src/sofa/planning.py (_fresh_closed helper at planning.py:127-146; dedupe predicate at planning.py:245-249) plus new tests/sofa/test_planning_malformed_closed_at.py (4 cases, protected). Checks: ruff exit 0, mypy exit 0, suite 780/780; baseline 776/776, no new diagnostic. Head 6068bc99.",
+              "remains": "Nothing at verify-done. Next process steps: verify-quality, then review-prepare, per implement graph.",
+              "next": "Runner: dispatch verify-quality with change.diff-vs-base 22c122db..6068bc99, criteria C0-C7, this result.",
+              "decided": "C6 pass at 780 total despite expected 777: delta exactly the 4 new guard cases, 776 baseline intact; rejected option, fail on count mismatch, because criterion intent (all green, acceptance included, no new diagnostic) holds. C1 pass without executed post-fix mutation: recorded pre-fix red run (ValueError, planning.py:227) is detection proof against the exact inline parse the C1 mutation reinstates.",
+              "invariants": "tests/sofa/test_planning_malformed_closed_at.py protected, no later task edits it. src/sofa/storage.py _shape, src/ottoman/store.py MASTER_KEYS, src/sofa/runner.py:517-521 unchanged. step_context return keys unchanged.",
+              "verified": "Read diff, guards, guard_proofs, checks, baseline, test inventory. All verdicts from runner-executed results; no shell.",
+              "assumed": "_FailedTest inventory rows are collection artifacts, not failures; suite totals decide. Guard evidence strings match executed pre-fix red run for C1."
+            }
+          },
+          "prediction": {
+            "probability": 0.7,
+            "checklist": {
+              "review-behavior": "predicate swap planning.py:226-229. De Morgan equivalent for valid stamps: old skip `closed and (not closed_at or parsed < since)` = new skip `closed and not _fresh_closed`. malformed/None/naive/missing closed_at now stale, out of `_pool`, not crash (old planning.py:227 ValueError/TypeError). open rows kept. step_context signature + return keys candidates/_pool/_shown unchanged. runner.py:517-521 untouched. C4 window control observed green on /source (script). storage.py flat closed_at contract untouched, C5 observed green 34 tests.",
+              "review-test-evidence": "new tests/sofa/test_planning_malformed_closed_at.py covers C1 malformed, C2 None, C3 naive, C4 window; C0 repro embedded in C1. GAP: test file never executed on candidate head 6068bc9; prior worktree version red via Store.put AttributeError. Store calls (create, update(set={status,closed_at}), issue) follow task-description prescription, signatures unverified here \u2014 no storage.py source supplied. C6 pending: ruff+mypy+full suite, expect 777 total, 0 fail, no new diagnostic.",
+              "review-readability": "helper `_fresh_closed` beside utcnow at planning.py:123 per touchpoints. docstring states fail-closed reason. test names match test_storage.py:37 convention. `store.issue` use explained by comment citing planning.py:203. risk: docstring lines ~105 chars; E501 if configured line-length < 105.",
+              "review-error-handling": "try/except (TypeError, ValueError) around fromisoformat. falsy \u2192 stale. naive (tzinfo None) \u2192 stale. else parsed >= since. one bad row drops one fuzzy candidate, step completes, no step failure. no log line \u2014 planning.py has no logging; diagnostics filed sofa-9268032e, sofa-c6f865f1. since aware via utcnow planning.py:123, aware-vs-aware compare safe."
+            },
+            "retrospective": {
+              "fit": "right-sized. small diff, one helper, one test file. single sitting.",
+              "missing": "no execution tools this step. src/sofa/storage.py and src/ottoman/store.py source not supplied. cannot verify Store API signatures or ruff line-length config.",
+              "wanted": "storage.py source attached, plus C0-C3 and C6 check results on candidate head. closes test-evidence gap.",
+              "cost": "reading diff, cross-checking 8 criteria, re-deriving Store API from description text, guessing ruff config.",
+              "friction": "observed check results buried inside expected strings. base/head ids given, tree content absent.",
+              "cheaper": "yes",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "reviewed diff head 6068bc9 vs base 22c122d for sofa-a6813d75. `_fresh_closed` equivalence check done statically. 4 review perspectives mapped. probability 0.7. no verdict issued (prediction-only step).",
+              "remains": "1. run new test file C0-C4 on candidate. 2. C6: ruff, mypy, full unittest discover. 3. confirm Store.update(set=) and store.issue signatures against src/sofa/storage.py. 4. verdict step issues LGTM/reject.",
+              "next": "checkout 6068bc9; PYTHONPATH=src python -m unittest tests.sofa.test_planning_malformed_closed_at -v; then python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "decided": "malformed/None/naive closed_at \u2192 stale, fail-closed: matches task intent. no log line: planning.py lacks logging, separate items carry diagnostics. no direct helper test: behavior pinned via step_context pool.",
+              "invariants": "src/sofa/storage.py _shape, src/ottoman/store.py MASTER_KEYS (line 29), runner.py:517-521, step_context return keys candidates/_pool/_shown: untouched. test file protected.",
+              "verified": "C7 boundary from diff text: only planning.py + new test file changed. predicate equivalence by De Morgan rewrite. C4 window green and C5 green (34 tests): recorded observations in criteria pack.",
+              "assumed": "Store.create/update(set=)/issue exist as prescribed in task description. since aware via utcnow. ruff line-length tolerates 105-char docstring lines. mypy non-strict accepts untyped helper."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_planning_malformed_closed_at.py (absent from /source HEAD 0b0c935; lives in item's worktree, branch origin/sofa/task-sofa-i2vdj32sxgmb2fos not resolvable here)",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_planning_malformed_closed_at -v",
+              "expected": "Reproduce-step sensor. Before fix: red (ValueError from src/sofa/planning.py:227; currently red for the wrong reason, AttributeError 'Store' object has no attribute 'put' \u2014 the test calls a nonexistent Store.put, so it must be rewritten onto Store.create/Store.update). After fix: green: dedupe step_context completes, malformed row absent from `_pool`.",
+              "id": "C0-repro",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_planning_malformed_closed_at.py",
+              "check": "unit test: Store with one closed row closed_at='not-a-timestamp' and one closed row closed_at='2099-01-01T00:00:00Z', same metadata.sofa.source.path; call planning.step_context(item, pin step=dedupe, policy.recent_seconds=86400)",
+              "expected": "No exception. Malformed row id not in ctx['_pool']. Replaces the current ValueError observed at planning.py:227.",
+              "id": "C1-malformed-stale",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_planning_malformed_closed_at.py",
+              "check": "same test setup with closed row closed_at=None",
+              "expected": "No exception; row treated stale, absent from `_pool`. Currently AttributeError 'NoneType' has no 'replace' at planning.py:227 on this checkout.",
+              "id": "C2-none-stale",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_planning_malformed_closed_at.py",
+              "check": "closed row closed_at='2099-01-01T00:00:00' (naive ISO)",
+              "expected": "No exception; treated stale, absent from `_pool`. Currently TypeError offset-naive/aware at planning.py:227.",
+              "id": "C3-naive-stale",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_planning_malformed_closed_at.py",
+              "check": "regression guard: closed rows '2099-01-01T00:00:00Z' (fresh), '2000-01-01T00:00:00Z' (stale), one open row; step_context dedupe",
+              "expected": "fresh True, stale False, open True in `_pool`. Observed green now on /source (script run).",
+              "id": "C4-window-control",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_storage.py:37",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_storage -v",
+              "expected": "LockedRows/StorageTests test_a_closed_record_exposes_a_flat_closed_at still green: storage.py:31-38 flat closed_at contract unchanged. Observed green (34 tests OK across test_planning, test_storage, test_shortlist_guards).",
+              "id": "C5-flat-closed-at",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:331-333",
+              "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "Exit 0 all three; suite total 777 (776 pass + the acceptance test), zero failures; no new ruff/mypy diagnostic. Baseline before change: ruff 0, mypy 0 (item impl.last_check).",
+              "id": "C6-build",
+              "kind": "executable"
+            },
+            {
+              "artifact": "git diff",
+              "check": "git diff on candidate revision",
+              "expected": "Only src/sofa/planning.py plus new test file changed; no change to src/sofa/storage.py, src/ottoman/store.py, runner.py:517-520 call, or step_context return keys.",
+              "id": "C7-boundary",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-a6813d75274bc0fb4af5e2f21715640a",
+          "head": "6068bc99cbbb77bbd48ac6d7dff08cfa201f3899",
+          "base": "22c122dbfcdba18803c280bdc423f99b54d2084d",
+          "opened": true,
+          "number": 168,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/168"
+        }
       }
     }
   },

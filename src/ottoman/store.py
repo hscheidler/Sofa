@@ -165,8 +165,8 @@ class Tracker:
         # A foreign writer is exposed by these hashes, not prevented: the state file records the master hash it
         # was written against, and each history line names both files as written. The state is written last, so
         # its hash covers the master_sha256 it carries, and a crash between the two writes leaves a mismatch a
-        # hash-comparing reader can see. reconcile() does not compare these hashes yet; consuming them is later
-        # work. Callers keep their own state dict; a copy carries the hash.
+        # hash-comparing reader can see. reconcile() compares the recorded master hash against the bytes on disk
+        # and reports a mismatch without repairing it. Callers keep their own state dict; a copy carries the hash.
         master_bytes = _atomic_write(self._master_path(iid), _dump_master(front, body))
         master_sha = _sha256(master_bytes)
         state_bytes = _atomic_write(self._state_path(iid),
@@ -302,6 +302,25 @@ class Tracker:
             raise IssueError("a claim needs a named actor")
         with self._lock:
             self.reap()
+            attribute = filter_args.get("attribute")
+            if set(filter_args) == {"attribute"} and isinstance(attribute, dict) and set(attribute) == {"id"}:
+                # Direct id selection is how the Sofa store claims the specific row its ready query chose.
+                # Reading that record avoids the extra full-store scan; reap() above still expires stale leases.
+                iid = attribute["id"]
+                try:
+                    front, state, body = self._read(iid)
+                except IssueError:
+                    return None
+                if state.get("status") != OPEN or state.get("assignee"):
+                    return None
+                token = hashlib.sha256(f"{actor}:{_epoch()}".encode()).hexdigest()[:24]
+                state["assignee"] = actor
+                state["status"] = IN_PROGRESS
+                state["lease"] = {"actor": actor, "token": token, "expires": _epoch() + ttl}
+                state["rev"] = int(state.get("rev", 1)) + 1
+                state["updated"] = _now()
+                self._write(iid, front, state, body, event={"event": "claimed", "actor": actor})
+                return self._record(front, state, body)
             for record in self.list(status=OPEN, unassigned=True, **filter_args):
                 front, state, body = self._read(record["id"])
                 token = hashlib.sha256(f"{actor}:{_epoch()}".encode()).hexdigest()[:24]
@@ -478,6 +497,8 @@ class Tracker:
                         problems.append(problem)
                 elif not self.history(iid):
                     self._adopt(iid)
+                else:
+                    problems.extend(self._drift(iid, state, path))
         for path in sorted(self.issues.glob("*.state.json")):
             iid = path.name[: -len(".state.json")]
             if self._master_path(iid).is_file():
@@ -486,6 +507,29 @@ class Tracker:
             problem = self._park_state(iid)
             if problem:
                 problems.append(problem)
+        return problems
+
+    def _drift(self, iid, state, master_path):
+        """Name a foreign master edit or a state rev with no history line behind it, without repairing either."""
+        recorded = state.get("master_sha256")
+        actual = _sha256(master_path.read_bytes())
+        hash_changed = bool(recorded) and recorded != actual
+        history = self.history(iid)
+        last_rev = history[-1].get("rev") if history else None
+        try:
+            state_rev = int(state.get("rev"))
+        except (TypeError, ValueError):
+            state_rev = None
+        rev_ahead = isinstance(last_rev, int) and state_rev is not None and state_rev > last_rev
+        if hash_changed and rev_ahead:
+            return [f"reconcile conflict for {iid}: {master_path.name} sha256 differs from the recorded "
+                    f"master_sha256 and state rev {state_rev} is ahead of history rev {last_rev}"]
+        problems = []
+        if hash_changed:
+            problems.append(f"master hash mismatch for {iid}: {master_path.name} sha256 differs from the "
+                            f"recorded master_sha256")
+        if rev_ahead:
+            problems.append(f"state rev ahead of history for {iid}: state rev {state_rev}, history rev {last_rev}")
         return problems
 
     def _create_state(self, iid):
