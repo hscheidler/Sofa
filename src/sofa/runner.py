@@ -300,6 +300,8 @@ def answer_schema(bundle):
                              "evidence": string},
         "dedupe": {"decision": {"type": "string", "enum": ["unique", "duplicate", "unresolved"]},
                    "evidence": string, "original": string, "question": string},
+        "assess-finding": {"impact": string, "likelihood": string, "evidence-strength": string,
+                           "source-trust": string, "disposition": string, "check": string, "risk": string},
         "classify": {"assessment": assessment},
         "classify-indirect": {"assessment": indirect},
         "define-done": {"design": string, "criteria": {"type": "array", "items": criterion}},

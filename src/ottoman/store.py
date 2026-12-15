@@ -459,7 +459,9 @@ class Tracker:
         A foreign writer is exposed by the recorded hashes, never repaired: an id two files claim, or a state
         naming another id, may describe work somebody did by hand, so the record is labelled for a person and
         every file stays where it is. A pair with no history line predates this store's event log (or was copied
-        in), and adopting it writes the line a later reader needs without rewriting the master.
+        in), and adopting it writes the line a later reader needs without rewriting the master. An id the log
+        records whose two files are both gone is reported and left gone, as a tombstone when the log records the
+        deletion: the store never recreates a record from history.
         """
         problems = []
         for path in sorted(self.issues.glob("*.md")):
@@ -507,6 +509,42 @@ class Tracker:
             problem = self._park_state(iid)
             if problem:
                 problems.append(problem)
+        # An id the history still records whose two files are both gone is named, never imported or recreated:
+        # the log is the only evidence left, and rebuilding a pair from it would undo whatever removed the files.
+        # A recorded 'deleted' event makes the absence expected, so it is named as a tombstone, not a fault.
+        for path in sorted(self.history_dir.glob("*.jsonl")):
+            iid = path.name[: -len(".jsonl")]
+            if not iid or self._master_path(iid).is_file() or self._state_path(iid).is_file():
+                continue
+            problems.append(self._missing_pair(iid, path))
+        # A memory note whose links target was renamed or never written is named with the note and the target;
+        # the target is compared against note stems on disk, so stored text never builds a path to read.
+        # This sweep reports ill health, so one damaged note must not cost the operator every other problem it
+        # found: an unreadable or unparseable note is named and the sweep continues, as it does for a corrupt
+        # state file, and a links value the note format does not allow is named rather than silently skipped.
+        notes = sorted(self.memory_dir.glob("*.md"))
+        keys = {path.stem for path in notes}
+        for path in notes:
+            try:
+                front, _ = _split_master(path.read_text(encoding="utf-8"))
+            except (IssueError, OSError, UnicodeDecodeError):
+                problems.append(f"memory/{path.name} has unreadable or malformed front matter")
+                continue
+            if not isinstance(front, dict):
+                problems.append(f"memory/{path.name} has unreadable or malformed front matter")
+                continue
+            links = front.get("links")
+            if links is None:
+                continue
+            if not isinstance(links, list):
+                problems.append(f"memory/{path.name} has a non-list links value")
+                continue
+            for target in links:
+                # Only a plain string names a note; anything else is the note's own defect, not a dangling link.
+                if not isinstance(target, str):
+                    problems.append(f"memory/{path.name} has non-string links target {target!r}")
+                elif target not in keys:
+                    problems.append(f"memory/{path.name} links missing target {target}")
         return problems
 
     def _drift(self, iid, state, master_path):
@@ -531,6 +569,25 @@ class Tracker:
         if rev_ahead:
             problems.append(f"state rev ahead of history for {iid}: state rev {state_rev}, history rev {last_rev}")
         return problems
+
+    def _missing_pair(self, iid, path):
+        """Name an id whose master and state are both absent, as a tombstone when the log records the deletion.
+
+        The history is the only evidence left, so it is read and never written to: an 'imported' line here would
+        record a resurrection. A corrupt log is reported instead of raised, because a health sweep that stops at
+        the first damaged file hides every problem behind it."""
+        try:
+            events = self.history(iid)
+        except (OSError, ValueError, UnicodeDecodeError):
+            return f"unreadable history for {iid}: {path.name}"
+        # A line that parses to a non-object (123, [1], a bare string) is damage too: row.get would raise
+        # AttributeError here and abort the whole sweep, hiding every problem behind this one file - the exact
+        # failure this branch exists to prevent. It is named unreadable, the same as an unparseable line.
+        if not all(isinstance(row, dict) for row in events):
+            return f"unreadable history for {iid}: {path.name}"
+        if any(row.get("event") == "deleted" for row in events):
+            return f"tombstoned {iid}: history records a deleted event and no files remain"
+        return f"missing master and state for {iid}: history records it, nothing was recreated"
 
     def _create_state(self, iid):
         """Create the missing state half of a disk-only master, hashing the bytes on disk.

@@ -35,9 +35,10 @@ CONTRACTS = {
     "bisect-blame": "Return decision blamed or not-determinable. When blamed, name the introducing change (id or "
                     "revision) and its attribution (introduced, newly-exposed or pre-existing-unrelated), with the "
                     "evidence; otherwise give the bounds you reached and why.",
-    "assess-finding": "Return the finding-record fields (impact, likelihood, evidence-strength, source-trust and "
-                       "disposition from the project vocabulary), the check that would decide whether this target is "
-                       "affected and where it runs, and the impact x likelihood risk read against the criteria.",
+    "assess-finding": "Return the finding-record fields impact, likelihood, evidence-strength, source-trust and "
+                       "disposition (from the project vocabulary), check (the check that would decide whether this "
+                       "target is affected and where it runs) and risk (the impact x likelihood read against the "
+                       "criteria).",
     "group-updates": "Return groups: array; each names the rule that formed it, its cost band, and tasks: array of "
                      "{title, description, criterion, check}. A task with no checkable criterion is a gap to report.",
     "generate-refactoring": "Return refactorings: array; each has the issue, its tasks (work description, criterion, "
@@ -404,6 +405,15 @@ def checked_output(pin, item, output, ctx):
         # Informative only: recorded for evidence and it does not route, so normalize the wording rather than
         # failing the step on a spelling the model chose.
         output["decision"] = " ".join(str(output.get("decision") or "not-determinable").split()).lower().replace(" ", "-")
+    elif step == "assess-finding":
+        # The finding-record assessment is consumed by the following classify-indirect/define-done steps as
+        # evidence, so keep its contract fields normalized instead of rejecting the step as unknown. Accept the
+        # underscore spellings a model sometimes uses for the hyphenated finding-record vocabulary.
+        for old, new in (("evidence_strength", "evidence-strength"), ("source_trust", "source-trust")):
+            if old in output and new not in output:
+                output[new] = output.pop(old)
+        for field in ("impact", "likelihood", "evidence-strength", "source-trust", "disposition", "check", "risk"):
+            output[field] = structured_text(output.get(field), "finding " + field)
     elif step == "diagnostic-coverage":
         # No diagnostic tasks is a valid outcome; an omitted list means none, not a malformed answer. Write the
         # normalized list back so the projection can iterate out["tasks"].
@@ -673,7 +683,6 @@ def park_failed(store, pin, actor, run, reason):
 
 
 def project(store, iid, run, actor, trace, pin, out):
-    from .decisions import open_decision
     with writer(store):
         item = store.issue(iid)
         m = item["metadata"]["sofa"]
@@ -820,7 +829,11 @@ def project(store, iid, run, actor, trace, pin, out):
             # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
             m.pop("research_carry", None)
             if question:
-                open_decision(store, item, run, question, policy, q, resume)
+                # The gate is raised only for a question the restate check above judged new: a question that
+                # repeats an approved decision parks the item instead, so a person is never asked the same thing
+                # twice. The import stays here so the restate-park path never needs the decision module.
+                from .decisions import open_decision as raise_gate
+                raise_gate(store, item, run, question, policy, q, resume)
                 nxt = "human-gate"
             if reason:
                 nxt = "closed"

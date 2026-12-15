@@ -306,7 +306,10 @@ def build(store, ledger_path, log_dir, project):
             claimable=claimable,
             blocked=((len(queued) - queued_in_progress - claimable)
                      if claimable is not None else None),
-            human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)),
+            # A live question, not a stale label: a repair that clears `sofa:waiting` can lag the close, so the
+            # decision state decides. Count only open waiters whose decision still reads "waiting".
+            human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
+                           and (_meta(r).get("decision") or {}).get("state") == "waiting"),
             reproduce=sum(1 for r in entries
                           if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
             failed_work=len(parked),
