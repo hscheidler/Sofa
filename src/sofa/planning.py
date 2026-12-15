@@ -656,7 +656,6 @@ def park_failed(store, pin, actor, run, reason):
 
 
 def project(store, iid, run, actor, trace, pin, out):
-    from .decisions import open_decision
     with writer(store):
         item = store.issue(iid)
         m = item["metadata"]["sofa"]
@@ -800,7 +799,11 @@ def project(store, iid, run, actor, trace, pin, out):
             # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
             m.pop("research_carry", None)
             if question:
-                open_decision(store, item, run, question, policy, q, resume)
+                # The gate is raised only for a question the restate check above judged new: a question that
+                # repeats an approved decision parks the item instead, so a person is never asked the same thing
+                # twice. The import stays here so the restate-park path never needs the decision module.
+                from .decisions import open_decision as raise_gate
+                raise_gate(store, item, run, question, policy, q, resume)
                 nxt = "human-gate"
             if reason:
                 nxt = "closed"
