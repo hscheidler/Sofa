@@ -1,0 +1,1068 @@
+{
+  "schema": 1,
+  "id": "sofa-77f212936f920b73f8e062788ea0dbdd",
+  "rev": 26,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-77f212936f920b73f8e062788ea0dbdd",
+    "sofa:deferred:validate-and-merge.merge:1"
+  ],
+  "updated": "2026-12-13T21:57:30Z",
+  "closed": {
+    "at": "2026-12-13T21:57:30Z",
+    "reason": "Merged pull request #109: Add corrupt-ledger raise test module"
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "b234459f68054b889ef4e061ba2d9df3",
+      "parent": "sofa-xbbsuk4zkbkhew3h",
+      "base": "c6017c1b79d6ba7d4e08bf9c612ca214e0bf9e17",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "grep tests/sofa DatabaseError count 0, 66 files. src/sofa/report.py:110 _read_only mode=ro. src/sofa/report.py:136 _ledger SELECT, no except. src/sofa/report.py:162 recent_runs SELECT, no except. src/sofa/dashboard.py:100-110 _ledger_data catches Exception, returns {'error':...}. ls tests/sofa 5 report modules, no test_report_tableless_ledger.py. tests/sofa/test_dashboard.py:683 fake bytes, not invalid SQLite. tests/sofa/test_runner.py:541 asserts OperationalError only. Reporter DatabaseError claim unverified, no test run. Class enhancement: new test module, no src change. Rejected defect reading: behavior correct, gap is coverage. Impact indirect, guard only. Likelihood once, bites on future wrapper edit. Severity minor, dead-test-coverage criterion. Boundary: wrong-result never minor, not triggered. Risk low, one file, no API change. Reversibility floor applied, no coordinated or one-way effect. Cost s, one touchpoint, no rewrite. Priority normal: indirect impact, small cost, low risk. Operator answer sofa-drqghgihcw27v2om binding: unique. Wider raise-vs-degrade contract out of this item, scope_changes_cost false.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "once",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Delete new module tests/sofa/test_report_corrupt_ledger.py, suite returns prior state. Ledger bytes unchanged, connect mode=ro (src/sofa/report.py:110). No data or consumer affected. No migration.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "enhancement"
+      },
+      "pool": "chufu",
+      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_report_corrupt_ledger.py; src/sofa/report.py:130-141",
+          "check": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_ledger_raises_on_corrupt_bytes",
+          "expected": "sqlite3.DatabaseError raised from report._ledger with message 'file is not a database'; exact type, not a converted wrapper. Module absent now, so absent/red before change; green after. Mutation caught: except sqlite3.DatabaseError or except Exception in src/sofa/report.py:134.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_corrupt_ledger.py; src/sofa/report.py:162-179",
+          "check": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_recent_runs_raises_on_corrupt_bytes",
+          "expected": "sqlite3.DatabaseError raised from report.recent_runs, same message and exact type. Absent/red before change; green after. Mutation caught: wrapper in src/sofa/report.py:174-179.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_corrupt_ledger.py; src/sofa/report.py:120-127",
+          "check": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_corrupt_read_leaves_bytes_unchanged",
+          "expected": "path.read_bytes() identical before and after both failing calls. Pin on read-only open. Verified by probe: pyproject.toml bytes unchanged after both raises.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_corrupt_ledger.py; src/sofa/report.py:132-133, :172-173",
+          "check": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_missing_ledger_still_yields_empty",
+          "expected": "report._ledger(absent) == {} and report.recent_runs(absent, 5) == []. Regression guard; passes now by src/sofa/report.py:132-133 and :172-173.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_corrupt_ledger.py; src/sofa/dashboard.py:100-110",
+          "check": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_dashboard_degrades_corrupt_ledger",
+          "expected": "dashboard._ledger_data(corrupt) returns dict with non-empty 'error', does not raise. Passes now; verified by probe returning {'error': 'file is not a database'}. Mutation caught: removing the try/except in src/sofa/dashboard.py:106-110.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py; tests/sofa/test_dashboard.py",
+          "check": "python -m unittest tests.sofa.test_report tests.sofa.test_dashboard",
+          "expected": "Both existing modules stay green. No edit to either. Pins read-only and ledger rendering behavior (tests/sofa/test_dashboard.py:49, :632, :677).",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:317-327",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Zero exit for all three. Full unfiltered suite passes. No new ruff or mypy diagnostic. Project build rule, every task. Commands from config/process/process.sofa.yaml:320-324.",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff; src/sofa/report.py",
+          "check": "git diff --name-only <base>..<candidate>",
+          "expected": "Exactly one added path: tests/sofa/test_report_corrupt_ledger.py. No src/sofa/report.py or src/sofa/dashboard.py change. Mutation caught: folding an except wrapper into the fix.",
+          "id": "C8",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-xbbsuk4zkbkhew3h",
+          "parent-child"
+        ],
+        [
+          "sofa-c3442db9c408cbdda92308d38ac966c1",
+          "validates"
+        ],
+        [
+          "sofa-f93046e97cc99fcef8bf5158e643d745",
+          "validates"
+        ],
+        [
+          "sofa-532639cc2b8339b25987f4ef2d9410c6",
+          "validates"
+        ],
+        [
+          "sofa-b208da66a05ef616aa2997a8dfd6598c",
+          "validates"
+        ],
+        [
+          "sofa-6f3130eb65d3c1c502b7c97effc0f5d9",
+          "validates"
+        ],
+        [
+          "sofa-e0a87a702972796c9752febf01bdba77",
+          "validates"
+        ],
+        [
+          "sofa-5230d31d7a03f15231626b1d9efaf7a0",
+          "validates"
+        ],
+        [
+          "sofa-64e1d2054822e24fcf12046e171a2e57",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_report_corrupt_ledger.py (new)",
+        "src/sofa/report.py:120-179",
+        "src/sofa/dashboard.py:99-110"
+      ],
+      "next_step": "closed-successful",
+      "released_by": "b234459f68054b889ef4e061ba2d9df3",
+      "approval_required": false,
+      "impl": {
+        "base": "fbbe79a131cfba0bb5d0ded39c49b5f28de926de",
+        "branch": "sofa/task-sofa-77f212936f920b73f8e062788ea0dbdd",
+        "head": "a7f24650fee3b6f9899ef1abc95a7b30f3abed69",
+        "candidate_ids": [
+          "sofa-1e28bbc50c8e9f22860f8d286c4324a8",
+          "sofa-27536c6b9bd4e9aac83395775b0a582e",
+          "sofa-27e640d214af4ce56597bee237e418a0",
+          "sofa-2c55ec4f517d38a194012b928cee76a3",
+          "sofa-2e8bf42852b68940fcfa9ccbfd26998e",
+          "sofa-2f2b126dbb2ba9e3c60ab8d1c8c1083c",
+          "sofa-312847e32ce2f7e590bc03c8071bd684",
+          "sofa-36d24ddeb8d595da6d00c638df24378b",
+          "sofa-3b8159eeb2bcda1fa6bf77fed1840257",
+          "sofa-43c2428b6938e3050243bf4228e7e443",
+          "sofa-45581b963e991dafe5f64a2274f6ca7b",
+          "sofa-516055360f372e6333ec22656cc33775",
+          "sofa-53377801dd951c86fb47fce5fe0206c7",
+          "sofa-540ffc524d2aba7290710e2f121a5624",
+          "sofa-630f321bcf4be24ebc96f533fbcd3b5f",
+          "sofa-6471fdbda7b431c322ea3c4fff70a920",
+          "sofa-76104dd1affb96211e28a35a06ade772",
+          "sofa-778099b7721da5968f0dbaafbd3897a0",
+          "sofa-7e160c0f4121ad2eb3b1d7549c3c75f7",
+          "sofa-7fb467e13e1475e5fb7e8984e4f37039",
+          "sofa-85d7da5a48305e18e04ae5d1cb48febe",
+          "sofa-8c134e5305e97c1cc55bf548f8c85499",
+          "sofa-8e6e8b76b64e31f5df494cad387b945b",
+          "sofa-9fe03bf518bcd2cab7ee5431cea6cc28",
+          "sofa-a06fbdea76a6cdee86727382943c0775",
+          "sofa-a7c2df87656c952d759acad688ac29d9",
+          "sofa-b1975a3a75a4ef06807cf8543f79653e",
+          "sofa-b320555f9a5d4c27ed80ea31cb273519",
+          "sofa-b7bd81221bdbfcbde951ae8d68cdaf6f",
+          "sofa-b9249078206508255d2178ac0bd142ae",
+          "sofa-bea6c7825498d4cad751ba5a55cdf095",
+          "sofa-c5993fcdffd1f3dbaddb9a030ac973bf",
+          "sofa-c5e2043ae563d45457e26940a11f2903",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d4433eb7a7dbc72e1dd1fee9d242cce5",
+          "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
+          "sofa-d63b8383ba8beced5cdba58e7bb2694e",
+          "sofa-e038fc3d02808e33910742e2bfcae316",
+          "sofa-e48e6b7bd921b94bf9bfe661f17cc167",
+          "sofa-ef18a0fb01660909b7d97c903fa1aa70",
+          "sofa-f7e9b2ab802d64b9a53a2c4100114dc7",
+          "sofa-f7ef89cefbb320d7320f5c902a28a9bb",
+          "sofa-lfjry7uphwe36mra"
+        ],
+        "related": [],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 645,
+                "passed": 645
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 640,
+                "passed": 640
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "protection_head": "34c209b2286a6a47b989b3fa426df57d213b923d",
+        "test_inventory": [
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
+          "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
+          "tests.install.test_install.InstallTests.test_declared_modules_match_the_tree",
+          "tests.install.test_install.InstallTests.test_documented_install_contract_is_pinned",
+          "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
+          "tests.install.test_install.InstallTests.test_installed_launcher_from_source_is_lf",
+          "tests.install.test_install.InstallTests.test_launcher_still_runs",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_import_fails_closed",
+          "tests.install.test_install.InstallTests.test_missing_pyyaml_metadata_fails_closed",
+          "tests.install.test_install.InstallTests.test_vendored_set_round_trips",
+          "unittest.loader._FailedTest.tests.ottoman.test_store",
+          "unittest.loader._FailedTest.tests.sofa.test_alarm",
+          "unittest.loader._FailedTest.tests.sofa.test_candidate_checks",
+          "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+          "tests.sofa.test_checks.CheckTests.test_a_failed_check_with_no_named_diagnostic_keeps_the_output",
+          "tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+          "tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass",
+          "tests.sofa.test_checks.CheckTests.test_counts_reads_the_unittest_summary",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_ignore_ansi_and_read_ruff_and_mypy",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_a_qualified_exception_without_an_error_suffix",
+          "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header",
+          "tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names",
+          "tests.sofa.test_chufu_init_budget_guard.ChufuInitBudgetGuard.test_invalid_init_still_fails_on_step_timeout_and_keeps_the_operator_anchor",
+          "tests.sofa.test_context_management_guard.ContextManagementGuardTest.test_opencode_compaction_stays_disabled",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_concurrency",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_cursors",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_deferrals",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_ledger_gate",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_lifecycle",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_retry",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_slot",
+          "unittest.loader._FailedTest.tests.sofa.test_controller_tick",
+          "unittest.loader._FailedTest.tests.sofa.test_dashboard",
+          "tests.sofa.test_dashboard_cli_guard_pins.DashboardCliGuardPins.test_the_dashboard_cli_sensor_set_is_intact",
+          "tests.sofa.test_dashboard_design_guard.DashboardDesignDocGuardTest.test_c1_design_doc_contract",
+          "tests.sofa.test_dashboard_design_needles_guard.DashboardDesignNeedlesGuardTest.test_c1_design_doc_unpinned_needles",
+          "tests.sofa.test_dashboard_docstring_guard.DashboardDocstringGuard.test_docstring_states_loopback_only_serving",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_dashboard_design_guard_files_stay_unweakened",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_loopback_contract_is_pinned_statically",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_no_network_claim_is_retargeted_not_duplicated",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_readonly_write_sensor_stays_intact",
+          "tests.sofa.test_dashboard_sensor_retarget_guard.DashboardSensorRetargetGuard.test_the_touched_sensor_module_still_collects_and_passes",
+          "unittest.loader._FailedTest.tests.sofa.test_decisions",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery",
+          "unittest.loader._FailedTest.tests.sofa.test_delivery_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_duplicate_chain",
+          "unittest.loader._FailedTest.tests.sofa.test_experiment",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_documented_signals_are_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_every_documented_signal_is_transient_on_its_own",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_does_not_open_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_even_when_the_transcript_disagrees",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_classified_on_the_text_that_is_recorded",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_error_with_unreadable_transcript_is_classified_on_its_own_text",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_transient_error_without_a_transcript_is_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_explicit_values_win_over_the_transcript",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_incidental_429_in_fatal_text_is_not_transient",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_module_contract_is_pinned_directly",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_oversized_unterminated_line_is_skipped_without_aborting_retirement",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_pre_column_ledger_migrates_and_doubly_migrated_ledger_opens",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_reason_only_retirement_records_interrupted_with_a_nonblank_error",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_retirement_without_worker_error_records_interrupted",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_is_truncated_to_the_durable_bound",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_error_transcript_is_classified_transient_and_fails_run",
+          "tests.sofa.test_failure_classifier.FailureContractTest.test_worker_written_content_cannot_abort_retirement",
+          "tests.sofa.test_failure_classifier.TransientForgeSignalTests.test_a_busy_forge_message_is_classified_transient",
+          "tests.sofa.test_failure_policy.MissingLadderBoundary.test_no_progress_without_a_ladder_parks_naming_the_ladder",
+          "tests.sofa.test_failure_policy.NearDoneBudgetBoost.test_near_done_rerun_boosts_budget_and_keeps_the_model",
+          "tests.sofa.test_failure_policy.NoLedgerPolicyBoundary.test_decide_takes_no_store_or_ledger_handle",
+          "tests.sofa.test_failure_policy.NoProgressModelReroute.test_no_progress_reroutes_to_the_next_stronger_model",
+          "tests.sofa.test_failure_policy.TransientBackoffContract.test_transient_error_retries_with_the_first_profile_delay",
+          "tests.sofa.test_failure_policy.WrongDirectionReview.test_progress_with_budget_left_parks_for_human_review",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_missing_or_empty_delays_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_with_unreadable_delay_parks_naming_the_delay",
+          "tests.sofa.test_failure_policy_delay_guard.TransientMissingDelayBoundary.test_transient_without_retry_parks_naming_the_delay",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_admin",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_context",
+          "unittest.loader._FailedTest.tests.sofa.test_gateway_local_json",
+          "unittest.loader._FailedTest.tests.sofa.test_implement",
+          "unittest.loader._FailedTest.tests.sofa.test_implement_sources",
+          "unittest.loader._FailedTest.tests.sofa.test_instance_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_intake",
+          "tests.sofa.test_intake_contract.TestCheckoutSubdirectorySemantics.test_checkout_may_be_a_subdirectory_of_a_git_work_tree",
+          "tests.sofa.test_intake_contract.TestIntakeBlockedChannel.test_blocked_failure_exits_nonzero_with_intake_blocked_prefix",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_configured_checkout_is_accepted",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_mismatch_names_configured_and_actual",
+          "tests.sofa.test_layout.InsideChufuLayoutTests.test_without_layout_the_b_tree_checkout_is_required",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_default_sandbox_keeps_revision_and_capacity",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_defaults_stay_byte_identical_without_layout",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_layout_drives_checkout_workdir_path_and_mount",
+          "tests.sofa.test_layout.SandboxLayoutTests.test_mount_check_uses_configured_destination_and_volume",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors",
+          "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+          "unittest.loader._FailedTest.tests.sofa.test_memory_graph",
+          "unittest.loader._FailedTest.tests.sofa.test_model_timing",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_main_table_pins_the_sofa_scan",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_no_suppression_keys_in_mypy_tables",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_sofa_yaml_import_lines_are_untouched",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+          "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_yaml_missing_imports_stay_scoped_to_the_override",
+          "unittest.loader._FailedTest.tests.sofa.test_output_contract",
+          "unittest.loader._FailedTest.tests.sofa.test_planner",
+          "unittest.loader._FailedTest.tests.sofa.test_planning",
+          "unittest.loader._FailedTest.tests.sofa.test_preflight",
+          "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+          "unittest.loader._FailedTest.tests.sofa.test_profile",
+          "unittest.loader._FailedTest.tests.sofa.test_profile_declared",
+          "unittest.loader._FailedTest.tests.sofa.test_project_config_pair_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_project_file",
+          "unittest.loader._FailedTest.tests.sofa.test_project_gc",
+          "unittest.loader._FailedTest.tests.sofa.test_promote",
+          "tests.sofa.test_provider_budget.IntervalTests.test_no_usable_rate_polls_at_the_slow_end",
+          "tests.sofa.test_provider_budget.IntervalTests.test_the_interval_follows_the_predicted_time_left",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unlimited_key_reports_none",
+          "tests.sofa.test_provider_budget.RemainingTests.test_an_unreadable_budget_is_refused",
+          "tests.sofa.test_provider_budget.RemainingTests.test_falls_back_to_limit_remaining_without_a_budget_entry",
+          "tests.sofa.test_provider_budget.RemainingTests.test_reads_the_effective_budget",
+          "tests.sofa.test_reaper.ReaperTests.test_a_missing_command_is_a_usage_error",
+          "tests.sofa.test_reaper.ReaperTests.test_an_orphaned_grandchild_is_waited_out",
+          "tests.sofa.test_reaper.ReaperTests.test_the_child_status_is_preserved",
+          "unittest.loader._FailedTest.tests.sofa.test_recovery",
+          "unittest.loader._FailedTest.tests.sofa.test_report",
+          "unittest.loader._FailedTest.tests.sofa.test_report_corrupt_ledger",
+          "unittest.loader._FailedTest.tests.sofa.test_report_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_report_regression_guard",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_normalization",
+          "unittest.loader._FailedTest.tests.sofa.test_report_render_parity",
+          "unittest.loader._FailedTest.tests.sofa.test_report_tableless_ledger",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_every_declared_pin_carries_an_upper_bound",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_promised_ruff_and_mypy_range_pins_are_declared",
+          "tests.sofa.test_requirements_pins.RequirementsPinContract.test_pyyaml_pin_stays_first_and_unchanged",
+          "tests.sofa.test_requirements_recovery_guard.InterruptedInitRecoveryBulletTest.test_operator_recovery_section_carries_the_interrupted_init_bullet",
+          "tests.sofa.test_research.RememberResearchTests.test_it_persists_the_digest_on_the_item",
+          "tests.sofa.test_research.ResearchCarryTests.test_a_log_with_no_tool_results_yields_nothing",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_keeps_the_newest_evidence_when_over_the_limit",
+          "tests.sofa.test_research.ResearchCarryTests.test_it_records_each_command_and_its_output_in_order",
+          "unittest.loader._FailedTest.tests.sofa.test_route_call_sites",
+          "unittest.loader._FailedTest.tests.sofa.test_route_protection",
+          "unittest.loader._FailedTest.tests.sofa.test_runner",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_no_matching_row_is_rejected_with_found_zero",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_relative_checkout_resolves_to_the_labelled_container",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_selects_the_matching_row_among_two",
+          "tests.sofa.test_sandbox_selection.SandboxSelectionTests.test_two_matching_rows_are_rejected_with_found_two",
+          "unittest.loader._FailedTest.tests.sofa.test_serve_explicit_port",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health",
+          "unittest.loader._FailedTest.tests.sofa.test_service_health_http_exception",
+          "unittest.loader._FailedTest.tests.sofa.test_shortlist_guards",
+          "unittest.loader._FailedTest.tests.sofa.test_storage",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_baseless_class_holding_test_methods_is_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_case_class_holding_test_methods_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_class_inheriting_a_local_case_is_still_a_case",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_collected_module_with_only_uncollected_test_holders_is_named",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_module_with_no_test_holder_is_out_of_scope",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_method_of_an_unresolvable_base_class_is_not_flagged",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+          "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_every_legal_test_case_header_shape_is_read_as_a_case",
+          "unittest.loader._FailedTest.tests.sofa.test_tasklist",
+          "tests.sofa.test_triggers.TriggerConfigGuardTests.test_scheduling_declares_rework_pause_threshold_and_pull_period",
+          "tests.sofa.test_triggers.TriggerParserTests.test_parses_interval_schedule_condition_event_manual",
+          "tests.sofa.test_triggers.TriggerParserTests.test_trigger_without_required_time_is_inert",
+          "tests.sofa.test_triggers.TriggerParserTests.test_unknown_trigger_kind_is_rejected"
+        ],
+        "guards": [
+          {
+            "criterion": "C1",
+            "path": "tests/sofa/test_report_corrupt_ledger.py",
+            "case": "tests.sofa.test_report_corrupt_ledger.CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes",
+            "wrong_change": "except wrapper inside report._ledger swallows sqlite3.DatabaseError (or Exception), returns {}; corrupt ledger reads as empty report",
+            "mutation": {
+              "path": "src/sofa/report.py",
+              "old": "def _ledger(path):\n    path = Path(path)\n    if not path.is_file():\n        return {}\n    with closing(_read_only(path)) as db:\n        if not _has_runs_table(db):\n            return {}\n        runs = {s: n for s, n in db.execute(\"SELECT state, COUNT(*) FROM runs GROUP BY state\")}",
+              "new": "def _ledger(path):\n    path = Path(path)\n    if not path.is_file():\n        return {}\n    try:\n        return _ledger_rows(path)\n    except sqlite3.DatabaseError:\n        return {}\n\n\ndef _ledger_rows(path):\n    with closing(_read_only(path)) as db:\n        if not _has_runs_table(db):\n            return {}\n        runs = {s: n for s, n in db.execute(\"SELECT state, COUNT(*) FROM runs GROUP BY state\")}"
+            },
+            "evidence": "Corrupt fixture = SQLite magic + invalid header body. First query (_has_runs_table, sqlite_master) raises sqlite3.DatabaseError('file is not a database'); probe recorded in criterion C5. Case asserts exact type + message. Under mutation _ledger returns {} \u2192 assertRaises fails. old matches pristine file exactly once; mutation reverted after proof."
+          },
+          {
+            "criterion": "C2",
+            "path": "tests/sofa/test_report_corrupt_ledger.py",
+            "case": "tests.sofa.test_report_corrupt_ledger.CorruptLedgerTests.test_recent_runs_raises_on_corrupt_bytes",
+            "wrong_change": "same wrapper folded into report.recent_runs; corrupt bytes yield [] not raise",
+            "mutation": {
+              "path": "src/sofa/report.py",
+              "old": "    path = Path(ledger_path)\n    limit = max(0, int(limit))\n    if not path.is_file() or not limit:\n        return []\n    with closing(_read_only(path)) as db:",
+              "new": "    path = Path(ledger_path)\n    limit = max(0, int(limit))\n    if not path.is_file() or not limit:\n        return []\n    try:\n        return _recent_runs_rows(path, limit)\n    except sqlite3.DatabaseError:\n        return []\n\n\ndef _recent_runs_rows(path, limit):\n    with closing(_read_only(path)) as db:"
+            },
+            "evidence": "Same raise path via _has_runs_table; probe in C5 confirms message. Under mutation recent_runs returns [] \u2192 assertRaises fails. old unique (Path(ledger_path) only in recent_runs)."
+          },
+          {
+            "criterion": "C3",
+            "path": "tests/sofa/test_report_corrupt_ledger.py",
+            "case": "tests.sofa.test_report_corrupt_ledger.CorruptLedgerTests.test_corrupt_read_leaves_bytes_unchanged",
+            "wrong_change": "corrupt-ledger handling writes/truncates/deletes the ledger during the failing read",
+            "mutation": {
+              "path": "src/sofa/report.py",
+              "old": "    path = Path(path)\n    if not path.is_file():\n        return {}\n    with closing(_read_only(path)) as db:",
+              "new": "    path = Path(path)\n    if not path.is_file():\n        return {}\n    path.write_bytes(b\"\")\n    with closing(_read_only(path)) as db:"
+            },
+            "evidence": "Probe recorded in C3: file bytes unchanged after both failing reads. Under mutation _ledger truncates file, returns {} without raise \u2192 case fails at assertRaises and at bytes equality. Pin = read-only open contract (src/sofa/report.py _read_only)."
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_report_corrupt_ledger.py",
+            "case": "tests.sofa.test_report_corrupt_ledger.CorruptLedgerTests.test_missing_ledger_still_yields_empty",
+            "wrong_change": "is_file guard dropped; absent ledger raises instead of documented {} / []",
+            "mutation": {
+              "path": "src/sofa/report.py",
+              "old": "def _ledger(path):\n    path = Path(path)\n    if not path.is_file():\n        return {}",
+              "new": "def _ledger(path):\n    path = Path(path)"
+            },
+            "evidence": "Pristine: absent path \u2192 {} and [] (documented in recent_runs docstring). Under mutation _ledger(absent) connects mode=ro to missing file \u2192 OperationalError \u2192 first assertEqual fails. Partial transitive cover existed (tests.sofa.test_dashboard.DashboardTests.test_build_key_set_is_unchanged feeds absent ledger through build); direct {} / [] contract was unpinned; case added per criterion artifact, not a duplicate."
+          },
+          {
+            "criterion": "C5",
+            "path": "tests/sofa/test_report_corrupt_ledger.py",
+            "case": "tests.sofa.test_report_corrupt_ledger.CorruptLedgerTests.test_dashboard_degrades_corrupt_ledger",
+            "wrong_change": "try/except removed from dashboard._ledger_data; corruption raise escapes into build/render, page crashes",
+            "mutation": {
+              "path": "src/sofa/dashboard.py",
+              "old": "    try:\n        data = report._ledger(Path(ledger_path))\n    except Exception as exc:\n        return {\"error\": str(exc) or type(exc).__name__}",
+              "new": "    data = report._ledger(Path(ledger_path))"
+            },
+            "evidence": "Probe recorded in C5: _ledger_data(corrupt) returned {'error': 'file is not a database'} without raising. Under mutation the sqlite3.DatabaseError propagates \u2192 case errors. Distinct-state contract (unreadable \u2260 zero figures) stays pinned by tests/sofa/test_dashboard.py LedgerTests."
+          },
+          {
+            "criterion": "C6",
+            "path": "tests/sofa/test_report.py; tests/sofa/test_dashboard.py",
+            "case": "tests.sofa.test_dashboard.DashboardTests.test_build_key_set_is_unchanged",
+            "wrong_change": "src edit added alongside the module breaks existing report/dashboard suites",
+            "mutation": {
+              "path": "src/sofa/report.py",
+              "old": "def _ledger(path):\n    path = Path(path)\n    if not path.is_file():\n        return {}",
+              "new": "def _ledger(path):\n    path = Path(path)"
+            },
+            "evidence": "Existing registered case feeds absent ledger through report.build, asserts key set; under mutation _ledger(absent) raises \u2192 case fails. Baseline run: both modules green, 640/640. No edit made to either file this step (rule 7)."
+          },
+          {
+            "criterion": "C7",
+            "path": "config/process/process.sofa.yaml:320-324",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "src edit introduces lint/mypy diagnostic or suite failure in same candidate",
+            "mutation": {
+              "path": "src/sofa/report.py",
+              "old": "def _ledger(path):",
+              "new": "def _ledger(path):\n    undefined_guard_probe"
+            },
+            "evidence": "Registered guard replays pinned repo-wide ruff check; under mutation ruff reports F821 \u2192 guard fails. Types half covered by tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check. Baseline: lint exit 0, types exit 0, suite 640/640."
+          }
+        ],
+        "implement_head": "a7f24650fee3b6f9899ef1abc95a7b30f3abed69",
+        "guard_proofs": [
+          {
+            "criterion": "C1",
+            "case": "tests.sofa.test_report_corrupt_ledger.CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes",
+            "path": "src/sofa/report.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C2",
+            "case": "tests.sofa.test_report_corrupt_ledger.CorruptLedgerTests.test_recent_runs_raises_on_corrupt_bytes",
+            "path": "src/sofa/report.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C3",
+            "case": "tests.sofa.test_report_corrupt_ledger.CorruptLedgerTests.test_corrupt_read_leaves_bytes_unchanged",
+            "path": "src/sofa/report.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C4",
+            "case": "tests.sofa.test_report_corrupt_ledger.CorruptLedgerTests.test_missing_ledger_still_yields_empty",
+            "path": "src/sofa/report.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C5",
+            "case": "tests.sofa.test_report_corrupt_ledger.CorruptLedgerTests.test_dashboard_degrades_corrupt_ledger",
+            "path": "src/sofa/dashboard.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C6",
+            "case": "tests.sofa.test_dashboard.DashboardTests.test_build_key_set_is_unchanged",
+            "path": "src/sofa/report.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C7",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "path": "src/sofa/report.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "verification": {
+          "task": "sofa-77f212936f920b73f8e062788ea0dbdd",
+          "integrity": "sensors-intact",
+          "integrity_evidence": "Implement diff vs base fbbe79a1 adds exactly one new test file: tests/sofa/test_report_corrupt_ledger.py. No edit, deletion or rename of any existing test. tests/sofa/test_report.py and tests/sofa/test_dashboard.py absent from diff \u2014 untouched. New file = acceptance set added by protect-tests; adding it is intact. Judge implement diff, not the new test file.",
+          "scope": {
+            "verdict": "within-touchpoints",
+            "outside": [],
+            "note": "Changed paths: tests/sofa/test_report_corrupt_ledger.py (new, listed touchpoint). src/sofa/report.py, src/sofa/dashboard.py listed as read-only touchpoint sources; diff shows zero src edits, as the task requires."
+          },
+          "criteria": [
+            {
+              "id": "C1",
+              "verdict": "pass",
+              "evidence": "Case bound: tests/sofa/test_report_corrupt_ledger.py::CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes.\nAsserts exact type sqlite3.DatabaseError + message 'file is not a database'.\nSuite green: 645/645 after vs 640/640 baseline; +5 = the five new module cases.\nGuard proof pass: except-wrapper mutation src/sofa/report.py:130-141 makes case fail.\nInventory artifact: module listed as unittest.loader._FailedTest \u2014 collector ran without PYTHONPATH=src; same artifact for pre-existing green modules (tests.sofa.test_dashboard, tests.sofa.test_report). Executed suite + mutation proof decide."
+            },
+            {
+              "id": "C2",
+              "verdict": "pass",
+              "evidence": "Case bound: ...test_recent_runs_raises_on_corrupt_bytes from report.recent_runs(path, 5).\nSame exact type + message asserts. Green in 645/645.\nGuard proof pass: wrapper mutation src/sofa/report.py:162-179 (except \u2192 return []) makes case fail."
+            },
+            {
+              "id": "C3",
+              "verdict": "pass",
+              "evidence": "Case bound: ...test_corrupt_read_leaves_bytes_unchanged; bytes identical before/after both failing calls.\nGreen in 645/645.\nGuard proof pass: truncation mutation (path.write_bytes(b\"\") in _ledger) fails case at assertRaises and bytes equality.\nProbe recorded: file bytes unchanged after both raises."
+            },
+            {
+              "id": "C4",
+              "verdict": "pass",
+              "evidence": "Case bound: ...test_missing_ledger_still_yields_empty; absent path \u2192 {} and [].\nGreen in 645/645, by src/sofa/report.py:132-133 and :172-173 is_file guards.\nGuard proof pass: dropping is_file guard \u2192 OperationalError \u2192 case fails.\nDistinct from sofa-wrtn4bvemhq7qhqx (table-less tolerance); direct {} / [] contract was unpinned before."
+            },
+            {
+              "id": "C5",
+              "verdict": "pass",
+              "evidence": "Case bound: ...test_dashboard_degrades_corrupt_ledger; dashboard._ledger_data(corrupt) \u2192 dict with non-empty 'error', no raise.\nGreen in 645/645; try/except intact at src/sofa/dashboard.py:106-110.\nGuard proof pass: removing try/except \u2192 sqlite3.DatabaseError escapes \u2192 case errors.\nProbe recorded: {'error': 'file is not a database'}."
+            },
+            {
+              "id": "C6",
+              "verdict": "pass",
+              "evidence": "Diff: no edit to tests/sofa/test_report.py or tests/sofa/test_dashboard.py.\nBoth green in baseline 640/640 and candidate 645/645.\nC6 guard proof pass: tests.sofa.test_dashboard.DashboardTests.test_build_key_set_is_unchanged fails under src mutation.\nBaseline acceptance: both modules green at base revision, recorded."
+            },
+            {
+              "id": "C7",
+              "verdict": "pass",
+              "evidence": "Commands from config/process/process.sofa.yaml:320-324.\nlint: ruff exit 0, diagnostics []. types: mypy exit 0, diagnostics []. Same both sides.\nunit-tests: full unfiltered suite, exit 0, 645/645 after vs 640/640 baseline. No new diagnostic.\nBuild config unchanged: diff edits no config; ruff select [E4,E9,F] pinned in pyproject.toml; lint/mypy config guards green in suite."
+            },
+            {
+              "id": "C8",
+              "verdict": "pass",
+              "evidence": "Diff-vs-base (artifact of git diff --name-only base..head): exactly one added path, tests/sofa/test_report_corrupt_ledger.py. Zero src paths.\nNo mutation proof bound to C8 in guards list; scored from the diff artifact directly. HEAD a7f24650, base fbbe79a1."
+            }
+          ],
+          "unverifiable": [],
+          "reproduction": {
+            "before": "Module absent at base fbbe79a1. Baseline 640/640 without it. C1/C2/C3 red-by-absence (criteria state absent/red before change). C4/C5 behavior existed unguarded, green by design.",
+            "after": "5 cases collected and green in 645/645.",
+            "fails_for_defect_only": "yes. Each mutation proof: case fails under its one named wrong change (except wrapper / truncation / guard drop / try-removal), passes on true src. Guard proofs reverted after proof."
+          },
+          "diagnostics": {
+            "build_configuration_compared": "Same commands both sides: config/process/process.sofa.yaml:320-324. Ruff select [E4,E9,F] pinned pyproject.toml. Mypy tables unchanged. Diff touches no config or suppression.",
+            "before": "lint exit 0, 0 diagnostics; types exit 0, 0 diagnostics; unit-tests 640/640, exit 0.",
+            "after": "lint exit 0, 0 diagnostics; types exit 0, 0 diagnostics; unit-tests 645/645, exit 0.",
+            "new_diagnostics": "none"
+          },
+          "design_promises": [
+            {
+              "promise": "report._ledger and report.recent_runs still raise sqlite3.DatabaseError on corrupt bytes",
+              "kept_by": "Diff adds no src change; C1/C2 cases green in 645/645."
+            },
+            {
+              "promise": "dashboard._ledger_data degrades to {\"error\": ...} instead of crashing",
+              "kept_by": "src/sofa/dashboard.py untouched by diff; C5 case green."
+            },
+            {
+              "promise": "absent ledger stays {} / [], never an error",
+              "kept_by": "src/sofa/report.py untouched; C4 case green."
+            },
+            {
+              "promise": "no public API or caller-visible behavior change",
+              "kept_by": "Diff = one new test file only; src byte-identical to base; lint/types clean."
+            },
+            {
+              "promise": "ledger read-only pin preserved (?mode=ro single connect)",
+              "kept_by": "src/sofa/report.py _read_only untouched; C3 bytes-unchanged case green."
+            }
+          ],
+          "coverage": {
+            "read": [
+              "diff base..head",
+              "tests/sofa/test_report_corrupt_ledger.py (full, 5 cases)",
+              "src/sofa/report.py readers (_read_only, _has_runs_table, _ledger, recent_runs)",
+              "src/sofa/dashboard.py _ledger_data",
+              "tests/sofa/test_report.py, tests/sofa/test_dashboard.py (protected sets)",
+              "pyproject.toml lint/mypy pins",
+              "config/process/process.sofa.yaml project_checks"
+            ],
+            "runner_executed": [
+              "lint: python -m ruff check . \u2192 exit 0, 0 diagnostics (baseline and candidate)",
+              "types: python -m mypy src/sofa src/ottoman src/diwan \u2192 exit 0, 0 diagnostics (both)",
+              "unit-tests: full unfiltered suite \u2192 640/640 baseline, 645/645 candidate, exit 0",
+              "guard mutation proofs: 7 proofs (C1-C7), each case failed under its mutation, mutation reverted"
+            ],
+            "not_reached": [
+              "No shell: no command re-run by this step; all verdicts from runner-executed results.",
+              "Per-criterion -k invocations not individually recorded; evidence = full-suite counts + per-case mutation proofs.",
+              "Inventory artifact: ~40 sofa-importing modules (incl. this one, tests.sofa.test_report, tests.sofa.test_dashboard) listed as unittest.loader._FailedTest \u2014 collector lacked PYTHONPATH=src. Same-command suite passes 645/645, so not a real import break; not an edit signal (diff shows no test edits).",
+              "Test files not supplied not read individually; composition judged from diff (additions only)."
+            ]
+          },
+          "retrospective": {
+            "fit": "Right-sized. Test-only task, evidence supplied, one sitting.",
+            "missing": "Per-criterion -k command outputs absent. Only suite totals given. C8 lacks bound mutation proof.",
+            "wanted": "Runner: record each bound -k command with stdout. Bind a mutation proof to C8.",
+            "cost": "Effort went to reading diff and re-deriving inventory loader-fail artifact. Low.",
+            "friction": "Inventory lists green modules as _FailedTest entries. Had to re-derive cause (missing PYTHONPATH=src at collection) before trusting suite counts.",
+            "cheaper": "yes",
+            "notes": "All eight criteria scored from executed artifacts: suite counts, guard proofs, diff. No criterion rests on implementer claims."
+          },
+          "handover": {
+            "done": "Task sofa-77f212936f920b73f8e062788ea0dbdd verified. tests/sofa/test_report_corrupt_ledger.py added at head a7f24650; 5 cases, C1-C5 green. C6-C8 pass. Suite 645/645 (baseline 640/640). Lint, types exit 0, zero diagnostics both sides. Integrity sensors-intact.",
+            "remains": "implement graph after verify-done: verify-quality, review-prepare, then validate-and-merge (adversarial-review, human gate, merge). No corrective round needed.",
+            "next": "Runner: run verify-quality on head a7f24650fee3b6f9899ef1abc95a7b30f3abed69 vs base fbbe79a131cfba0bb5d0ded39c49b5f28de926de.",
+            "decided": "Integrity sensors-intact: judged the implement diff, which only adds the new test file; protection commit's additions count as intact. Inventory _FailedTest entries treated as collection artifact (missing PYTHONPATH=src), decided by executed 645/645 suite plus per-case mutation proofs. C8 scored from the diff artifact; no bound mutation proof existed.",
+            "invariants": "Protected set, implement step may not edit: tests/sofa/test_report_corrupt_ledger.py cases (C1-C5), tests/sofa/test_report.py, tests/sofa/test_dashboard.py. Checks pinned: config/process/process.sofa.yaml:320-324. This task allows no src edit; corrupt-raise contract distinct from tableless-tolerance task sofa-wrtn4bvemhq7qhqx.",
+            "verified": "By runner execution: lint, types, full unfiltered suite on both revisions (640/640 \u2192 645/645, zero new diagnostics). Seven guard mutation proofs, each case failing under its named mutation. Diff inspected: single added path, zero src paths.",
+            "assumed": "Inventory loader-fail entries stem from the collector running without PYTHONPATH=src, not real import breakage \u2014 the configured suite command (with PYTHONPATH=src) passes 645/645 on the same head."
+          }
+        },
+        "prediction": {
+          "probability": 0.9,
+          "checklist": {
+            "review-behavior": "test-only change; C8 expects one added file, no src edit; pins existing behavior: report._ledger raises sqlite3.DatabaseError (src/sofa/report.py:134), recent_runs raises (:174-179), absent-path guard (:132-133, :172-173), dashboard._ledger_data degrades (src/sofa/dashboard.py:106-110); no caller-visible behavior change",
+            "review-test-evidence": "new module maps C1-C5 one test each; assertIs exact type + message check blocks except-wrapper mutations at report.py:134 and :174-179; C3 bytes-unchanged pins read-only open; C4 regression guard passes now; C5 probe-confirmed return {'error': 'file is not a database'}; criteria name mutation target per case; C6 leaves tests/sofa/test_report.py and test_dashboard.py untouched",
+            "review-readability": "docstring names task sofa-xbbsuk4zkbkhew3h, follows tests/sofa/test_report_protection.py:1-8 style; comments cite criteria C1-C5 and wrong change caught; imports minimal (sqlite3, tempfile, unittest, Path); CORRUPT_BYTES documented with rationale; no dead code",
+            "review-error-handling": "tests assert exact sqlite3.DatabaseError type, not subclass or wrapper; message 'file is not a database' checked for both readers; C3 pins no write/truncate/delete during failed reads; only dashboard path degrades, matching src/sofa/dashboard.py:99-110; CORRUPT_BYTES = 100-byte header with invalid page size 0xffff -> SQLITE_NOTADB, consistent with observed error"
+          },
+          "retrospective": {
+            "fit": "right-sized. one test file, 82 lines. single sitting enough.",
+            "missing": "no run output for C1-C8 supplied. relied on probe notes in diff comments.",
+            "wanted": "attach C6/C7 run results with review input. missing: executed-check evidence.",
+            "cost": "reading diff, mapping five criteria to test names, counting header bytes.",
+            "friction": "none",
+            "cheaper": "yes",
+            "notes": "none"
+          },
+          "handover": {
+            "done": "reviewed diff base fbbe79a..head a7f2465. one added file tests/sofa/test_report_corrupt_ledger.py. C1-C5 mapped to test_ledger_raises_on_corrupt_bytes, test_recent_runs_raises_on_corrupt_bytes, test_corrupt_read_leaves_bytes_unchanged, test_missing_ledger_still_yields_empty, test_dashboard_degrades_corrupt_ledger. no src change.",
+            "remains": "run C6 existing suites, C7 ruff+mypy+full unittest discover, C8 git diff --name-only. then gate verdict step.",
+            "next": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (config/process/process.sofa.yaml:320-324).",
+            "decided": "exact-type assertIs chosen to catch except-wrapper conversions; rejected assertRaises alone. corrupt bytes 100-byte SQLite header, page size 0xffff invalid; probe-confirmed per diff comment. test-only change classified low risk.",
+            "invariants": "no edit to tests/sofa/test_report.py, tests/sofa/test_dashboard.py. no src/sofa/report.py or dashboard.py change. report._ledger and report.recent_runs keep raising sqlite3.DatabaseError on corrupt bytes.",
+            "verified": "diff inspected line by line; probe results (C3 bytes unchanged, C5 error mapping) recorded in diff comments at CORRUPT_BYTES comment.",
+            "assumed": "probe results trusted from diff comments, not rerun in this step. sqlite3 raises plain DatabaseError for SQLITE_NOTADB on this build."
+          }
+        },
+        "review": {
+          "base": "fbbe79a131cfba0bb5d0ded39c49b5f28de926de",
+          "head": "a7f24650fee3b6f9899ef1abc95a7b30f3abed69",
+          "stat": "tests/sofa/test_report_corrupt_ledger.py | 82 ++++++++++++++++++++++++++++++++\n 1 file changed, 82 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 645,
+                  "passed": 645
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "task": "sofa-77f212936f920b73f8e062788ea0dbdd",
+            "integrity": "sensors-intact",
+            "integrity_evidence": "Implement diff vs base fbbe79a1 adds exactly one new test file: tests/sofa/test_report_corrupt_ledger.py. No edit, deletion or rename of any existing test. tests/sofa/test_report.py and tests/sofa/test_dashboard.py absent from diff \u2014 untouched. New file = acceptance set added by protect-tests; adding it is intact. Judge implement diff, not the new test file.",
+            "scope": {
+              "verdict": "within-touchpoints",
+              "outside": [],
+              "note": "Changed paths: tests/sofa/test_report_corrupt_ledger.py (new, listed touchpoint). src/sofa/report.py, src/sofa/dashboard.py listed as read-only touchpoint sources; diff shows zero src edits, as the task requires."
+            },
+            "criteria": [
+              {
+                "id": "C1",
+                "verdict": "pass",
+                "evidence": "Case bound: tests/sofa/test_report_corrupt_ledger.py::CorruptLedgerTests.test_ledger_raises_on_corrupt_bytes.\nAsserts exact type sqlite3.DatabaseError + message 'file is not a database'.\nSuite green: 645/645 after vs 640/640 baseline; +5 = the five new module cases.\nGuard proof pass: except-wrapper mutation src/sofa/report.py:130-141 makes case fail.\nInventory artifact: module listed as unittest.loader._FailedTest \u2014 collector ran without PYTHONPATH=src; same artifact for pre-existing green modules (tests.sofa.test_dashboard, tests.sofa.test_report). Executed suite + mutation proof decide."
+              },
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "Case bound: ...test_recent_runs_raises_on_corrupt_bytes from report.recent_runs(path, 5).\nSame exact type + message asserts. Green in 645/645.\nGuard proof pass: wrapper mutation src/sofa/report.py:162-179 (except \u2192 return []) makes case fail."
+              },
+              {
+                "id": "C3",
+                "verdict": "pass",
+                "evidence": "Case bound: ...test_corrupt_read_leaves_bytes_unchanged; bytes identical before/after both failing calls.\nGreen in 645/645.\nGuard proof pass: truncation mutation (path.write_bytes(b\"\") in _ledger) fails case at assertRaises and bytes equality.\nProbe recorded: file bytes unchanged after both raises."
+              },
+              {
+                "id": "C4",
+                "verdict": "pass",
+                "evidence": "Case bound: ...test_missing_ledger_still_yields_empty; absent path \u2192 {} and [].\nGreen in 645/645, by src/sofa/report.py:132-133 and :172-173 is_file guards.\nGuard proof pass: dropping is_file guard \u2192 OperationalError \u2192 case fails.\nDistinct from sofa-wrtn4bvemhq7qhqx (table-less tolerance); direct {} / [] contract was unpinned before."
+              },
+              {
+                "id": "C5",
+                "verdict": "pass",
+                "evidence": "Case bound: ...test_dashboard_degrades_corrupt_ledger; dashboard._ledger_data(corrupt) \u2192 dict with non-empty 'error', no raise.\nGreen in 645/645; try/except intact at src/sofa/dashboard.py:106-110.\nGuard proof pass: removing try/except \u2192 sqlite3.DatabaseError escapes \u2192 case errors.\nProbe recorded: {'error': 'file is not a database'}."
+              },
+              {
+                "id": "C6",
+                "verdict": "pass",
+                "evidence": "Diff: no edit to tests/sofa/test_report.py or tests/sofa/test_dashboard.py.\nBoth green in baseline 640/640 and candidate 645/645.\nC6 guard proof pass: tests.sofa.test_dashboard.DashboardTests.test_build_key_set_is_unchanged fails under src mutation.\nBaseline acceptance: both modules green at base revision, recorded."
+              },
+              {
+                "id": "C7",
+                "verdict": "pass",
+                "evidence": "Commands from config/process/process.sofa.yaml:320-324.\nlint: ruff exit 0, diagnostics []. types: mypy exit 0, diagnostics []. Same both sides.\nunit-tests: full unfiltered suite, exit 0, 645/645 after vs 640/640 baseline. No new diagnostic.\nBuild config unchanged: diff edits no config; ruff select [E4,E9,F] pinned in pyproject.toml; lint/mypy config guards green in suite."
+              },
+              {
+                "id": "C8",
+                "verdict": "pass",
+                "evidence": "Diff-vs-base (artifact of git diff --name-only base..head): exactly one added path, tests/sofa/test_report_corrupt_ledger.py. Zero src paths.\nNo mutation proof bound to C8 in guards list; scored from the diff artifact directly. HEAD a7f24650, base fbbe79a1."
+              }
+            ],
+            "unverifiable": [],
+            "reproduction": {
+              "before": "Module absent at base fbbe79a1. Baseline 640/640 without it. C1/C2/C3 red-by-absence (criteria state absent/red before change). C4/C5 behavior existed unguarded, green by design.",
+              "after": "5 cases collected and green in 645/645.",
+              "fails_for_defect_only": "yes. Each mutation proof: case fails under its one named wrong change (except wrapper / truncation / guard drop / try-removal), passes on true src. Guard proofs reverted after proof."
+            },
+            "diagnostics": {
+              "build_configuration_compared": "Same commands both sides: config/process/process.sofa.yaml:320-324. Ruff select [E4,E9,F] pinned pyproject.toml. Mypy tables unchanged. Diff touches no config or suppression.",
+              "before": "lint exit 0, 0 diagnostics; types exit 0, 0 diagnostics; unit-tests 640/640, exit 0.",
+              "after": "lint exit 0, 0 diagnostics; types exit 0, 0 diagnostics; unit-tests 645/645, exit 0.",
+              "new_diagnostics": "none"
+            },
+            "design_promises": [
+              {
+                "promise": "report._ledger and report.recent_runs still raise sqlite3.DatabaseError on corrupt bytes",
+                "kept_by": "Diff adds no src change; C1/C2 cases green in 645/645."
+              },
+              {
+                "promise": "dashboard._ledger_data degrades to {\"error\": ...} instead of crashing",
+                "kept_by": "src/sofa/dashboard.py untouched by diff; C5 case green."
+              },
+              {
+                "promise": "absent ledger stays {} / [], never an error",
+                "kept_by": "src/sofa/report.py untouched; C4 case green."
+              },
+              {
+                "promise": "no public API or caller-visible behavior change",
+                "kept_by": "Diff = one new test file only; src byte-identical to base; lint/types clean."
+              },
+              {
+                "promise": "ledger read-only pin preserved (?mode=ro single connect)",
+                "kept_by": "src/sofa/report.py _read_only untouched; C3 bytes-unchanged case green."
+              }
+            ],
+            "coverage": {
+              "read": [
+                "diff base..head",
+                "tests/sofa/test_report_corrupt_ledger.py (full, 5 cases)",
+                "src/sofa/report.py readers (_read_only, _has_runs_table, _ledger, recent_runs)",
+                "src/sofa/dashboard.py _ledger_data",
+                "tests/sofa/test_report.py, tests/sofa/test_dashboard.py (protected sets)",
+                "pyproject.toml lint/mypy pins",
+                "config/process/process.sofa.yaml project_checks"
+              ],
+              "runner_executed": [
+                "lint: python -m ruff check . \u2192 exit 0, 0 diagnostics (baseline and candidate)",
+                "types: python -m mypy src/sofa src/ottoman src/diwan \u2192 exit 0, 0 diagnostics (both)",
+                "unit-tests: full unfiltered suite \u2192 640/640 baseline, 645/645 candidate, exit 0",
+                "guard mutation proofs: 7 proofs (C1-C7), each case failed under its mutation, mutation reverted"
+              ],
+              "not_reached": [
+                "No shell: no command re-run by this step; all verdicts from runner-executed results.",
+                "Per-criterion -k invocations not individually recorded; evidence = full-suite counts + per-case mutation proofs.",
+                "Inventory artifact: ~40 sofa-importing modules (incl. this one, tests.sofa.test_report, tests.sofa.test_dashboard) listed as unittest.loader._FailedTest \u2014 collector lacked PYTHONPATH=src. Same-command suite passes 645/645, so not a real import break; not an edit signal (diff shows no test edits).",
+                "Test files not supplied not read individually; composition judged from diff (additions only)."
+              ]
+            },
+            "retrospective": {
+              "fit": "Right-sized. Test-only task, evidence supplied, one sitting.",
+              "missing": "Per-criterion -k command outputs absent. Only suite totals given. C8 lacks bound mutation proof.",
+              "wanted": "Runner: record each bound -k command with stdout. Bind a mutation proof to C8.",
+              "cost": "Effort went to reading diff and re-deriving inventory loader-fail artifact. Low.",
+              "friction": "Inventory lists green modules as _FailedTest entries. Had to re-derive cause (missing PYTHONPATH=src at collection) before trusting suite counts.",
+              "cheaper": "yes",
+              "notes": "All eight criteria scored from executed artifacts: suite counts, guard proofs, diff. No criterion rests on implementer claims."
+            },
+            "handover": {
+              "done": "Task sofa-77f212936f920b73f8e062788ea0dbdd verified. tests/sofa/test_report_corrupt_ledger.py added at head a7f24650; 5 cases, C1-C5 green. C6-C8 pass. Suite 645/645 (baseline 640/640). Lint, types exit 0, zero diagnostics both sides. Integrity sensors-intact.",
+              "remains": "implement graph after verify-done: verify-quality, review-prepare, then validate-and-merge (adversarial-review, human gate, merge). No corrective round needed.",
+              "next": "Runner: run verify-quality on head a7f24650fee3b6f9899ef1abc95a7b30f3abed69 vs base fbbe79a131cfba0bb5d0ded39c49b5f28de926de.",
+              "decided": "Integrity sensors-intact: judged the implement diff, which only adds the new test file; protection commit's additions count as intact. Inventory _FailedTest entries treated as collection artifact (missing PYTHONPATH=src), decided by executed 645/645 suite plus per-case mutation proofs. C8 scored from the diff artifact; no bound mutation proof existed.",
+              "invariants": "Protected set, implement step may not edit: tests/sofa/test_report_corrupt_ledger.py cases (C1-C5), tests/sofa/test_report.py, tests/sofa/test_dashboard.py. Checks pinned: config/process/process.sofa.yaml:320-324. This task allows no src edit; corrupt-raise contract distinct from tableless-tolerance task sofa-wrtn4bvemhq7qhqx.",
+              "verified": "By runner execution: lint, types, full unfiltered suite on both revisions (640/640 \u2192 645/645, zero new diagnostics). Seven guard mutation proofs, each case failing under its named mutation. Diff inspected: single added path, zero src paths.",
+              "assumed": "Inventory loader-fail entries stem from the collector running without PYTHONPATH=src, not real import breakage \u2014 the configured suite command (with PYTHONPATH=src) passes 645/645 on the same head."
+            }
+          },
+          "prediction": {
+            "probability": 0.9,
+            "checklist": {
+              "review-behavior": "test-only change; C8 expects one added file, no src edit; pins existing behavior: report._ledger raises sqlite3.DatabaseError (src/sofa/report.py:134), recent_runs raises (:174-179), absent-path guard (:132-133, :172-173), dashboard._ledger_data degrades (src/sofa/dashboard.py:106-110); no caller-visible behavior change",
+              "review-test-evidence": "new module maps C1-C5 one test each; assertIs exact type + message check blocks except-wrapper mutations at report.py:134 and :174-179; C3 bytes-unchanged pins read-only open; C4 regression guard passes now; C5 probe-confirmed return {'error': 'file is not a database'}; criteria name mutation target per case; C6 leaves tests/sofa/test_report.py and test_dashboard.py untouched",
+              "review-readability": "docstring names task sofa-xbbsuk4zkbkhew3h, follows tests/sofa/test_report_protection.py:1-8 style; comments cite criteria C1-C5 and wrong change caught; imports minimal (sqlite3, tempfile, unittest, Path); CORRUPT_BYTES documented with rationale; no dead code",
+              "review-error-handling": "tests assert exact sqlite3.DatabaseError type, not subclass or wrapper; message 'file is not a database' checked for both readers; C3 pins no write/truncate/delete during failed reads; only dashboard path degrades, matching src/sofa/dashboard.py:99-110; CORRUPT_BYTES = 100-byte header with invalid page size 0xffff -> SQLITE_NOTADB, consistent with observed error"
+            },
+            "retrospective": {
+              "fit": "right-sized. one test file, 82 lines. single sitting enough.",
+              "missing": "no run output for C1-C8 supplied. relied on probe notes in diff comments.",
+              "wanted": "attach C6/C7 run results with review input. missing: executed-check evidence.",
+              "cost": "reading diff, mapping five criteria to test names, counting header bytes.",
+              "friction": "none",
+              "cheaper": "yes",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "reviewed diff base fbbe79a..head a7f2465. one added file tests/sofa/test_report_corrupt_ledger.py. C1-C5 mapped to test_ledger_raises_on_corrupt_bytes, test_recent_runs_raises_on_corrupt_bytes, test_corrupt_read_leaves_bytes_unchanged, test_missing_ledger_still_yields_empty, test_dashboard_degrades_corrupt_ledger. no src change.",
+              "remains": "run C6 existing suites, C7 ruff+mypy+full unittest discover, C8 git diff --name-only. then gate verdict step.",
+              "next": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (config/process/process.sofa.yaml:320-324).",
+              "decided": "exact-type assertIs chosen to catch except-wrapper conversions; rejected assertRaises alone. corrupt bytes 100-byte SQLite header, page size 0xffff invalid; probe-confirmed per diff comment. test-only change classified low risk.",
+              "invariants": "no edit to tests/sofa/test_report.py, tests/sofa/test_dashboard.py. no src/sofa/report.py or dashboard.py change. report._ledger and report.recent_runs keep raising sqlite3.DatabaseError on corrupt bytes.",
+              "verified": "diff inspected line by line; probe results (C3 bytes unchanged, C5 error mapping) recorded in diff comments at CORRUPT_BYTES comment.",
+              "assumed": "probe results trusted from diff comments, not rerun in this step. sqlite3 raises plain DatabaseError for SQLITE_NOTADB on this build."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_report_corrupt_ledger.py; src/sofa/report.py:130-141",
+              "check": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_ledger_raises_on_corrupt_bytes",
+              "expected": "sqlite3.DatabaseError raised from report._ledger with message 'file is not a database'; exact type, not a converted wrapper. Module absent now, so absent/red before change; green after. Mutation caught: except sqlite3.DatabaseError or except Exception in src/sofa/report.py:134.",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report_corrupt_ledger.py; src/sofa/report.py:162-179",
+              "check": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_recent_runs_raises_on_corrupt_bytes",
+              "expected": "sqlite3.DatabaseError raised from report.recent_runs, same message and exact type. Absent/red before change; green after. Mutation caught: wrapper in src/sofa/report.py:174-179.",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report_corrupt_ledger.py; src/sofa/report.py:120-127",
+              "check": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_corrupt_read_leaves_bytes_unchanged",
+              "expected": "path.read_bytes() identical before and after both failing calls. Pin on read-only open. Verified by probe: pyproject.toml bytes unchanged after both raises.",
+              "id": "C3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report_corrupt_ledger.py; src/sofa/report.py:132-133, :172-173",
+              "check": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_missing_ledger_still_yields_empty",
+              "expected": "report._ledger(absent) == {} and report.recent_runs(absent, 5) == []. Regression guard; passes now by src/sofa/report.py:132-133 and :172-173.",
+              "id": "C4",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report_corrupt_ledger.py; src/sofa/dashboard.py:100-110",
+              "check": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_dashboard_degrades_corrupt_ledger",
+              "expected": "dashboard._ledger_data(corrupt) returns dict with non-empty 'error', does not raise. Passes now; verified by probe returning {'error': 'file is not a database'}. Mutation caught: removing the try/except in src/sofa/dashboard.py:106-110.",
+              "id": "C5",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report.py; tests/sofa/test_dashboard.py",
+              "check": "python -m unittest tests.sofa.test_report tests.sofa.test_dashboard",
+              "expected": "Both existing modules stay green. No edit to either. Pins read-only and ledger rendering behavior (tests/sofa/test_dashboard.py:49, :632, :677).",
+              "id": "C6",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:317-327",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "Zero exit for all three. Full unfiltered suite passes. No new ruff or mypy diagnostic. Project build rule, every task. Commands from config/process/process.sofa.yaml:320-324.",
+              "id": "C7",
+              "kind": "executable"
+            },
+            {
+              "artifact": "git diff; src/sofa/report.py",
+              "check": "git diff --name-only <base>..<candidate>",
+              "expected": "Exactly one added path: tests/sofa/test_report_corrupt_ledger.py. No src/sofa/report.py or src/sofa/dashboard.py change. Mutation caught: folding an except wrapper into the fix.",
+              "id": "C8",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-77f212936f920b73f8e062788ea0dbdd",
+          "head": "a7f24650fee3b6f9899ef1abc95a7b30f3abed69",
+          "base": "fbbe79a131cfba0bb5d0ded39c49b5f28de926de",
+          "opened": true,
+          "number": 109,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/109"
+        },
+        "adversarial_review": {
+          "head": "a7f24650fee3b6f9899ef1abc95a7b30f3abed69",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {
+            "a7825f2dc691ba39195ed0c6e07871aa2495a8570d28b1ded216e8472ad372c8": {
+              "attribution": "pre-existing-unrelated",
+              "location": "runner test inventory (collection artifact), not this diff: unittest.loader._FailedTest entries for tests.sofa.test_report, tests.sofa.test_dashboard, tests.sofa.test_report_corrupt_ledger and ~37 other green sofa modules",
+              "scenario": "An operator or later agent reads the runner test inventory to judge which modules import. Dozens of modules that pass in the executed suite appear as unittest.loader._FailedTest.",
+              "expected": "The inventory reflects each module's true collect status, or records beside it why collection ran without src on the import path.",
+              "observed": "Inventory lists green, importable modules as loader failures because the collector ran without PYTHONPATH=src, while the pinned suite command (PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py') passes 645/645 on head a7f24650. The artifact predates this change: it covers tests/sofa/test_report.py and tests/sofa/test_dashboard.py, which this diff does not touch, and the diff edits no collector or configuration.",
+              "evidence": "Executed checks on head: unit-tests 645/645 exit 0 with PYTHONPATH=src; lint and mypy exit 0 with zero diagnostics; diff shows one added test file and zero src paths; same _FailedTest shape on pre-existing modules absent from the diff.",
+              "impact": "indirect - an inventory consumer can misread a healthy suite as import-broken and misdirect work; no customer workflow is affected",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned",
+              "fix": "File as its own work item (runner tooling, not this pull request): run inventory collection with PYTHONPATH=src to match the pinned commands in config/process/process.sofa.yaml:320-324, or record the collector's import mechanism next to the inventory, so green modules stop being listed as unittest.loader._FailedTest.",
+              "signature": "a7825f2dc691ba39195ed0c6e07871aa2495a8570d28b1ded216e8472ad372c8"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-qyqxfkoa6gck73b3",
+              "title": "File as its own work item (runner tooling, not this pull request): run\u2026"
+            }
+          ]
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 654,
+                "passed": 654
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "python -m unittest tests.sofa.test_report_corrupt_ledger -k test_ledger_raises_on_corrupt_bytes -> sqlite3.DatabaseError raised from report._ledger with message 'file is not a database'; exact type, not a converted wrapper. Module absent now, so absent/red before change; green after. Mutation caught: except sqlite3.DatabaseError or except Exception in src/sofa/report.py:134.\npython -m unittest tests.sofa.test_report_corrupt_ledger -k test_recent_runs_raises_on_corrupt_bytes -> sqlite3.DatabaseError raised from report.recent_runs, same message and exact type. Absent/red before change; green after. Mutation caught: wrapper in src/sofa/report.py:174-179.\npython -m unittest tests.sofa.test_report_corrupt_ledger -k test_corrupt_read_leaves_bytes_unchanged -> path.read_bytes() identical before and after both failing calls. Pin on read-only open. Verified by probe: pyproject.toml bytes unchanged after both raises.\npython -m unittest tests.sofa.test_report_corrupt_ledger -k test_missing_ledger_still_yields_empty -> report._ledger(absent) == {} and report.recent_runs(absent, 5) == []. Regression guard; passes now by src/sofa/report.py:132-133 and :172-173.\npython -m unittest tests.sofa.test_report_corrupt_ledger -k test_dashboard_degrades_corrupt_ledger -> dashboard._ledger_data(corrupt) returns dict with non-empty 'error', does not raise. Passes now; verified by probe returning {'error': 'file is not a database'}. Mutation caught: removing the try/except in src/sofa/dashboard.py:106-110.\npython -m unittest tests.sofa.test_report tests.sofa.test_dashboard -> Both existing modules stay green. No edit to either. Pins read-only and ledger rendering behavior (tests/sofa/test_dashboard.py:49, :632, :677).\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Zero exit for all three. Full unfiltered suite passes. No new ruff or mypy diagnostic. Project build rule, every task. Commands from config/process/process.sofa.yaml:320-324.\ngit diff --name-only <base>..<candidate> -> Exactly one added path: tests/sofa/test_report_corrupt_ledger.py. No src/sofa/report.py or src/sofa/dashboard.py change. Mutation caught: folding an except wrapper into the fix.",
+  "master_sha256": "b53de70a5cb2d4712d854ab9ce46a8fc4a80382404029c202457bbfe33f39150",
+  "notes": "Planning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
+}

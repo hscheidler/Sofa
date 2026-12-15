@@ -201,7 +201,11 @@ def validate_profile(p, voc):
     require(set(pool) == {project} and next(iter(pool.values()))["pool"] == "shared-across-all-work-classes",
             f"expected one shared {project} budget")
     budgets = p["budgets"]
-    require(budgets["providers"]["strata"]["concurrency_max"] == 1 and
+    # The strata provider's concurrency is a positive integer, not pinned to 1. It was 1 while the classifier
+    # was the operator's single-slot local model and the scheduler sized its worker pool to match; the alias is
+    # now a hosted, multi-slot route, so the policy pins only the metering mode, never the slot count. Pin it to
+    # 1 again only if the model moves back to a genuinely single-slot server.
+    require(positive_int(budgets["providers"]["strata"]["concurrency_max"]) and
             set(budgets["providers"]["strata"]["metering"]) == {"tokens", "iterations"} and
             budgets["budget_refusal"]["metering_needs_database"] is True and
             budgets["on_metering_unavailable"] == "pause-and-notify", "unsafe M1 metering policy")
@@ -249,8 +253,28 @@ def validate_profile(p, voc):
                     f"invalid correction loop: {process['name']}")
         for q, step in process.get("resume_at", {}).items():
             require(q in inputs and step in graph, f"invalid resume route: {q} -> {step}")
+    # `scheduling.planning_order` is optional: a profile without it keeps
+    # loading. When present, every entry names a graph step of a declared
+    # process, exactly once, so a typo fails at load instead of serving a
+    # missing step. The order itself is data; validation must not rewrite it.
+    # Key optional: guarded by test_planning_order_absent_stays_legal.
+    # Bad entry rejected here: test_planning_order_rejects_invalid_values.
+    if "planning_order" in p["scheduling"]:
+        order = p["scheduling"]["planning_order"]
+        require(isinstance(order, list) and order, "invalid scheduling.planning_order")
+        processes = {proc["name"]: proc for proc in p["processes"]}
+        seen: set[str] = set()
+        for key in order:
+            require(isinstance(key, str), "invalid scheduling.planning_order entry")
+            proc, sep, step = key.partition(".")
+            require(sep and step and "." not in step, f"invalid planning_order key: {key}")
+            require(proc in processes, f"unknown planning_order process: {proc}")
+            graph = [s.strip() for s in processes[proc]["graph"].split("->")]
+            require(step in graph, f"unknown planning_order step: {key}")
+            require(key not in seen, f"duplicate planning_order key: {key}")
+            seen.add(key)
     routes_by_name = {proc["name"]: proc for proc in p["processes"]}
-    for proc, step, outcome, required_target in (
+    required_routes = [
         ("internal-intake", "dedupe", "duplicate", "closed-duplicate"),
         ("internal-intake", "dedupe", "unresolved", "human-gate"),
         ("internal-intake", "separate-defects", "clarification-needed", "human-gate"),
@@ -262,7 +286,16 @@ def validate_profile(p, voc):
         ("validate-and-merge", "adversarial-review", "blocked", "human-gate"),
         ("validate-and-merge", "adversarial-review", "fail", "rework"),
         ("validate-and-merge", "merge", "fail", "rework"),
-    ):
+    ]
+    if project == "sofa":
+        # A merge that conflicts with the base revision is not a pass: it is
+        # rework. Pinning the row means a profile that drops the route fails
+        # validation at load, instead of leaving the conflict outcome unrouted
+        # when the merge step reports it (c8). Scoped to the Sofa-native
+        # profile: the Chufu `mvp` profile does not declare the route, and
+        # requiring it there would reject a profile this change must not touch.
+        required_routes.append(("validate-and-merge", "merge", "conflict", "rework"))
+    for proc, step, outcome, required_target in required_routes:
         actual = routes_by_name[proc].get("routes", {}).get(step, {}).get(outcome)
         require(actual == required_target, f"invalid {step}.{outcome} route: expected {required_target}")
     require(routes_by_name["validate-and-merge"].get("before_merge") == "human-gate"

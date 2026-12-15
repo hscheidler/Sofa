@@ -1,21 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-rfllymf7vvyjsagt",
-  "rev": 23,
+  "rev": 39,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "7694a5b95bdffa696daf15d4",
-    "expires": 1797155730.5496905
-  },
-  "priority": 2,
+  "lease": null,
+  "priority": 1,
   "labels": [
-    "sofa:step-pending",
-    "sofa:q-internal-defects",
-    "sofa:next-classify"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-13T08:57:16Z",
+  "updated": "2026-12-13T11:40:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -34,17 +28,20 @@
         "attribution": "pre-existing-unrelated"
       },
       "work_class": "defect",
-      "disposition": "evidence-needed",
+      "disposition": "clarification-needed",
       "evidence": "Verified directly at revision 76444f87: implement.py:603-650 proves each declared guard mutation, and implement.py:649 records 'the declared mutation did not apply' \u2014 a stale preimage skips the proof, matching reporter's C1/C2 claim. delivery.py:30-33 requires old string appear exactly once in the file, so exact-string declaration is the contract. Verified test_implement.py:377 uses assertIn 'outside the task's permitted files' \u2014 a bare-word needle, weak, as item claims. Checked and found missing: grep for 'test_the_protect_tests_contract_states_the_permitted_set' and 'test_protect_tests_context_carries_permitted_files' returns no hits in /source/src or /source/tests; 'PermittedFilesTests' also absent. git log/grep on origin/sofa/task-sofa-e796460b9adb1da65eb9f47211cc2bc2 fails: 'fatal: unable to resolve revision'. Reporter claims guards[0].mutation.old, guards[1].mutation.old mismatch at head, guard_proofs limited to C4/C5, implement.py:827-831 line-wrapping of C2 \u2014 none verified by me. Did not run tests; reading is not running.",
       "step_runs": [
         "a9aef6bba6834a76862898646520d9e1",
         "2859a0521b4747e7886bb2708c05afce",
         "590ca00f993141b5b8f797fab698708e",
-        "7aee661e97184b9f88bae96dd09be63e"
+        "7aee661e97184b9f88bae96dd09be63e",
+        "fc0181a2290c4aa9b18a6c7d20a85993",
+        "67fd74fa4b4b40aa944703998e41a4f8",
+        "eb71c6f74ab740bfaff2e3fce5e34a23"
       ],
-      "last_step_run": "13c76e1fb2dd4d568a6017c121838093",
+      "last_step_run": "f585e4a329dc4ca9b16e852f0b49283d",
       "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
-      "next_step": "classify",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate same work.\nsofa-fpmm45ibdfyivf4i: reports same two stale preimages, but asks runner skip records carry adjudicated reason plus equivalent sensor check (run-record policy).\nsofa-fpmm45ibdfyivf4i: does not ask re-declaration against head; item asks redeclare + rerun both proofs plus content needle for C1.\nsofa-6soail7ayfjkvuuh: asks runner execute all proofs in scratch tree; fix in runner, not declarations. Item's C1/C2 preimages already execute-able path exists. src/sofa/implement.py:629 prove_guard runs mutation; src/sofa/implement.py:649 records 'did not apply'.\nsofa-fpmm45ibdfyivf4i and sofa-6soail7ayfjkvuuh: shared cause, different required fix; related, not duplicate.\nsofa-zx72oqbvfux2oeii: guard registration/permitted-file friction; different component, reject.\nsofa-7ofuejssqca3zzi2: inventory collection provenance; different component, reject.\nSearch: search_issues lexical, two queries, 10 closest matches by wording; not exhaustive.\nCoverage unknown: tracker behind search_issues not locally enumerable; no exact-count query.\nVerified locally: prove_guards skips only pending+did-not-apply (src/sofa/implement.py:602-626); delivery.py requires exactly-once old (src/sofa/delivery.py:23).\nNot verified: reporter's head strings, guard_proofs C4/C5-only claim, missing test names. Checkout 76444f87 has no PermittedFilesTests; branch e796 absent.",
@@ -155,13 +152,178 @@
           "wanted": "The full ref set fetched at task setup so bisect can resolve the base-to-head range without a separate fetch step."
         }
       },
-      "research_carry": "- `cd /source && git rev-parse HEAD && git for-each-ref --format='%(refname)' | head -20 && echo ==== && sed -n '1,80p' src/sofa/delivery.py` -> 76444f87fdbf55201e537cc39255987ac71b9195 ==== \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\" import fnmatch import hashlib import json import os import re import subprocess import sys import uuid import xml.etree.ElementTree as ET from pathlib import Path, PurePosixPath from .candidate_checks import REF, checks_pass, clean, git, run_checks, work\n- `cd /source && sed -n '580,700p' src/sofa/implement.py` -> return self.git(tree, \"rev-parse\", \"HEAD\") def commit_subject(self, task, m, *, protect=False): \"\"\"A conventional-commit subject a reader can follow without opening Store.\"\"\" title = \" \".join(task[\"title\"].split()).rstrip(\".\") kind = \"test\" if protect else COMMIT_TYPE.get((m.get(\"assessment\") or {}).get(\"work_class\"), \"chore\") return f\"{kind}: {title[:66]}\" + (\"...\" if len(title) > 66 else \"\") def",
+      "research_carry": "- `cd /source && sed -n '595,650p' src/sofa/implement.py && echo ==== && grep -n \"permitted\" src/sofa/delivery.py && echo ==== && grep -rn \"PermittedFilesTests\\|test_the_protect_tests_contract_states_the_permitted_set\\|test_guard_case_pins_head_content\" src tests | head -20` -> lines += [\"\", \"Adds the regression sensors the verify-done step judges this change by.\"] return \"\\n\".join(lines) def run_checks(self, tree): from .checks import run as run_checks return run_checks(tree, self.p[\"project_checks\"][self.p[\"project\"]][\"commands\"], timeout=self.op[\"timeout\"]) def prove_guards(self, tree, m): \"\"\"Execute each declared guard's mutation in a disposable worktree and confirm \n- `read_memory` -> \n- `cd /source && git rev-parse origin/sofa/task-sofa-rfllymf7vvyjsagt 2>/dev/null && echo ==== && git grep -n \"declared touchpoints\\|new-test allowance\\|PermittedSetCasePinsHeadContent\" origin/sofa/task-sofa-rfllymf7vvyjsagt -- '*.py' | head -20 && echo ==== && sed -n '820,840p' src/sofa/implement.py && echo ==== && grep -n \"guard_proofs\\|stale\" src/sofa/implement.py | head` -> origin/sofa/task-sofa-rfllymf7vvyjsagt",
       "diagnostics": [
         "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
         "sofa-56d8c0f564196991fd6d327232713bd0",
         "sofa-0255da12876c80ad05666a3fc59e5b30"
+      ],
+      "assessment": {
+        "basis": "Reporter quotes C1/C2 stale preimages vs head sentences. Confirmed: src/sofa/implement.py:603-650 prove_guards skips stale; 'did not apply' record at :649. Confirmed: src/sofa/delivery.py:30-33 exact-once contract. Confirmed: weak needle at src/sofa/test_implement.py:377 assertIn 'permitted'. Runner metadata last_check: unit-tests 1 fail, test_permitted_set_case_pins_head_content. Missing check: reporter head strings, guards[0].mutation.old, guard_proofs C4/C5-only, implement.py:827-831 wrap. Branch origin/sofa/task-sofa-rfllymf7vvyjsagt unresolved at checkout. Severity major: wrong-result sensors, more than one guard site, regular guard pipeline. Boundary: wrong results never minor.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "performance_only": false,
+        "priority": "high",
+        "question": "Branch ref present? Reporter strings verified?",
+        "reversibility": "readily-reversible",
+        "rollback": "Re-declare two guards against head text, re-run proofs. Guards, tests revert cleanly. No data or consumers touched.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "reported-only",
+        "value": "Guards ship without executed mutation proofs. Sensor evidence assumed, not demonstrated. Weak needle passes any sentence holding word 'permitted'."
+      },
+      "decision": {
+        "id": "sofa-53js5zutakfzre6s",
+        "run": "7d4fc02d235046d9af02db6d4dcff82e",
+        "owner": "vscode",
+        "question": "Branch ref present? Reporter strings verified?",
+        "deadline": "2026-12-20T09:40:52+00:00",
+        "state": "approved",
+        "queue": "internal-defects",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Confirmed: the branch ref is present and the reporter strings verify against the revision. Classify as assessed.",
+        "at": "2026-12-13T09:44:07.214590+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-53js5zutakfzre6s",
+          "run": "7d4fc02d235046d9af02db6d4dcff82e",
+          "owner": "vscode",
+          "question": "Branch ref present? Reporter strings verified?",
+          "deadline": "2026-12-20T09:40:52+00:00",
+          "state": "approved",
+          "queue": "internal-defects",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Confirmed: the branch ref is present and the reporter strings verify against the revision. Classify as assessed.",
+          "at": "2026-12-13T09:44:07.214590+00:00"
+        }
+      ],
+      "operator_answer": "Confirmed: the branch ref is present and the reporter strings verify against the revision. Classify as assessed.",
+      "design": "Fix the guard-proof pipeline, not the two branch-local declarations. In src/sofa/implement.py prove_guards (:602-627) a pending guard whose mutation no longer applies is dropped with no record, so src/sofa/implement.py:918-923 sees no fail/weak proof and advances to verify-done. Change: prove_guard (:634-661) already returns proof=fail with 'the declared mutation did not apply' (:649-653) and mutation_hint (:731-740) already prints the head lines to copy. prove_guards must return that record as proof=stale instead of `continue`, and the post-check branch (:918-923) must treat stale like fail and route to protect-tests via proof_failures (:668-671) with the mutation_hint excerpt, so the guard is re-declared against head. Add a declare-time freshness check in the protect-tests branch (:985-997): each mutation's `old` must occur at head (or be a new-file edit); a miss is a correction, not a later skip. Strengthen the protect-tests contract sentence in src/sofa/delivery.py:30-33 to say a mutation `old` is an exact head preimage and a stale preimage is a correction, not a skip. Boundaries kept: mutation/edit/guard_proofs JSON shapes unchanged; write(), dedupe_guards (:224-229), pending_guard and mutation_hint unchanged; delivery.py contract for implement (:36) unchanged. The existing pinned behaviour tests/sofa/test_implement.py:180-203 encodes the silent drop and MUST be rewritten to expect proof=stale + routing (named behaviour change); tests/sofa/test_implement.py:97-116 and :436-441 stay green unchanged. Rejected alternative A: only re-declare C1/C2 against head (the report's suggested fix) - those declarations live on origin/sofa/task-sofa-e796460b9adb1da65eb9f47211cc2bc2, absent here (`git rev-parse` fatal; base 1cbdbd38 object missing), and a one-off re-declare leaves every future stale guard silently unproven. Rejected alternative B: make a stale mutation hard-fail forever - loops, since implement rewrote the preimage; mutation_hint plus a protect-tests correction is the loop-free path. Change_risk medium (one component, internal behaviour correction, existing tests pin it) with an accepted escalation note: rewriting test_implement.py:180-203 is required, so cost_band l.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_guard_case_pins_head_content.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_guard_case_pins_head_content -v",
+          "expected": "Original reproduction sensor passes after the change (currently red: runner last_check 567 passed, 1 failed, this case)",
+          "id": "D1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ProveGuardsTests -v (new case: pending guard whose mutation does not apply)",
+          "expected": "prove_guards returns a record with proof=stale and the 'did not apply' detail instead of dropping the guard; red at head because src/sofa/implement.py:616-627 `continue`s",
+          "id": "D2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement -v (new case driving the check-build branch at src/sofa/implement.py:918-923)",
+          "expected": "A stale proof routes to protect-tests with the mutation_hint excerpt in the correction text, never to verify-done",
+          "id": "D3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement -v (new declare-time freshness case over a temp tree)",
+          "expected": "A guard mutation whose `old` occurs zero times at head is refused/re-corrected at protect-tests with the head excerpt; `old` occurring exactly once is accepted",
+          "id": "D4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py:180-203",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies -v",
+          "expected": "Rewritten expectation: every guard attempted, stale one recorded as stale (not silently dropped), applying one recorded pass, non-pending one pass; green after change",
+          "id": "D5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py:97-116,291-302,436-441",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement -v",
+          "expected": "Regression guards stay green: dedupe keeps first declaration per case (:224-229), proof_failures lists only fail/weak (:668-671), pending guard module tolerance (:291-302); green before and after",
+          "id": "D6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml, config/process/process.sofa.yaml",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All three exit 0, full unfiltered suite green, no new ruff/mypy/unittest diagnostic; src/sofa/delivery.py has no long-line or docstring regression",
+          "id": "D7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py:30-33, src/sofa/implement.py:602-627",
+          "check": "git rev-parse origin/sofa/task-sofa-e796460b9adb1da65eb9f47211cc2bc2 && git grep -n 'declared touchpoints\\|new-test allowance' <that ref> -- '*.py'",
+          "expected": "Reporter's C1/C2 declared old strings and guards[0]/guards[1].mutation.old comparable to head; guard_proofs lists only C4/C5. Not satisfiable now: no such ref, no such strings in /source, base 1cbdbd38 object absent",
+          "id": "D8",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "D2",
+            "D3",
+            "D5",
+            "D6",
+            "D8"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/implement.py prove_guards (:602-627) replace the `continue` at :624-625 with a record proof='stale' carrying the prove_guard fail detail (:649-653, including mutation_hint). In proof_failures (:668-671) include 'stale' so the text lists it. In check-build (:916-929) route when any proof is in fail/weak/stale, so a stale pending guard returns to protect-tests with the head excerpt, never verify-done. Keep write(), dedupe_guards (:224-229), pending_guard (:1097) and guard_proofs shape unchanged. Rewrite tests/sofa/test_implement.py:180-203 to expect every guard attempted, stale one recorded as stale, applying one pass, non-pending one pass; add a case that stale proof on check-build calls correct(..., nxt='protect-tests').",
+          "key": "T1",
+          "title": "Record stale guard proofs and route them to protect-tests",
+          "touchpoints": [
+            "src/sofa/implement.py:602-627",
+            "src/sofa/implement.py:668-671",
+            "src/sofa/implement.py:916-929",
+            "tests/sofa/test_implement.py:180-203"
+          ]
+        },
+        {
+          "criteria": [
+            "D1"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "In src/sofa/delivery.py:29-35 change the protect-tests contract sentence: mutation old is an exact preimage of merged head (or a new-file edit); the permitted set is the task's declared touchpoints plus the new-test allowance; a stale preimage returns as a correction, not a skip. In the branch's tests/sofa/test_implement.py case test_the_protect_tests_contract_states_the_permitted_set replace the bare assertIn 'permitted' with assertions on 'declared touchpoints' and 'new-test allowance' against the delivery.py sentence. Leave the implement contract (:36) and EDIT text unchanged. Never edit tests/sofa/test_guard_case_pins_head_content.py.",
+          "key": "T2",
+          "title": "State the head-preimage contract and pin it with content needles",
+          "touchpoints": [
+            "src/sofa/delivery.py:29-35",
+            "tests/sofa/test_implement.py (case test_the_protect_tests_contract_states_the_permitted_set)"
+          ]
+        },
+        {
+          "criteria": [
+            "D4",
+            "D7"
+          ],
+          "depends_on": [
+            "T1",
+            "T2"
+          ],
+          "description": "In src/sofa/implement.py protect-tests branch (:985-997) add a freshness check: for each guard mutation with path in the tree, old must occur exactly once at head; a new-file edit (path absent) is allowed. A zero or ambiguous match returns self.correct(task, m, text containing mutation_hint (:731-740) head lines, nxt='protect-tests') instead of storing the guard. Add a temp-tree unittest in tests/sofa/test_implement.py: zero-occurrence old refused with head excerpt, exactly-once old accepted. Keep JSON shapes, dedupe_guards and pending_guard unchanged.",
+          "key": "T3",
+          "title": "Refuse stale mutation preimages at declare time",
+          "touchpoints": [
+            "src/sofa/implement.py:985-997",
+            "src/sofa/implement.py:731-740",
+            "tests/sofa/test_implement.py (new declare-time case)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-f16bd2a539d42d8b68f3b396e4b98d4d",
+        "sofa-8c134e5305e97c1cc55bf548f8c85499",
+        "sofa-b9249078206508255d2178ac0bd142ae"
       ]
     }
   },
-  "notes": "Sofa step interrupted: deadline exceeded; attempt 1/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 2/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection"
+  "notes": "Sofa step interrupted: deadline exceeded; attempt 1/3, queued for retry\nSofa step internal-defect.diagnostic-coverage exited 1; attempt 2/3, queued for retry\nSofa step interrupted: forced shutdown; attempt 3/3, held for inspection\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection"
 }

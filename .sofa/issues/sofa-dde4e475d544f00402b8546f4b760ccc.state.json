@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "id": "sofa-dde4e475d544f00402b8546f4b760ccc",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-dde4e475d544f00402b8546f4b760ccc",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-14T13:53:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "67a6616bcac44125ac3ae6050f4eae3e",
+      "parent": "sofa-6764k5xc62aquuti",
+      "base": "3b7a95991745356e5bdd93d46339260f875904cd",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Confirmed in code: `SEVERITY = (\"trivial\",\"minor\",\"major\",\"critical\",\"unknown\")` src/sofa/delivery.py:226.\n- Merge compare src/sofa/delivery.py:252, key digest(attribution,location,scenario) src/sofa/delivery.py:251.\n- `unknown` index 4 beats `critical` index 3. Later unknown overwrites stored critical.\n- Contract text: `unknown` = severity while likelihood unknown, docs/design/process-definition.md:166. Missing rating, not a level.\n- Impact measurement: stored label and critical evidence text lost. Review gate reads wrong severity. No data loss, no caller crash.\n- Likelihood measurement: needs two reviewer reports colliding on one key with divergent severity. Rare path.\n- Severity boundary applied: secondary path, rare occurrence -> minor. Reporter label minor. Wrong-result is not customer-facing wrong output.\n- Operator answer binding: known-level ordering intentional. Fix compares known severities only. Tuple order at :226 stays.\n- Risk factors: one file, one function group `review_result` src/sofa/delivery.py:228-254. No public API change. Existing coverage thin: `grep -rn severity tests/sofa/test_delivery.py` -> 0 hits; repro module absent from /source HEAD. Thin protection + behavior change -> medium, not low.\n- Rollback floor: code-only revert, no data or consumer state written by merge. Readily reversible. Does not lower medium.\n- Cost factors: touchpoints src/sofa/delivery.py:252 plus one new test module. Tests extended not rewritten. No signature change -> s.\n- Priority rationale: impact \u2014 internal review record, no blocked workflow, keeps it off high. Cost \u2014 s touchpoints, cheap to land. Risk \u2014 medium, one component, no coordination.\n- Same ordering reused at src/sofa/delivery.py:654-656 `worse` gate. Item's fix names review_result merge; gate noted as same-rule site, not re-scoped.\n- No runner observation supplied. Reproduction status `reproduced` with test_ref tests/sofa/test_review_result_severity_merge.py, red both orders; not re-run in this step.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the known-only compare at src/sofa/delivery.py:252. No stored data, ledger entry or on-disk format touched by review_result merge. Consumers of findings dict unaffected. Git revert restores prior state.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Internal review-record integrity. Merged finding keeps worst confirmed severity."
+      },
+      "pool": "chufu",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/delivery_conformance.py",
+          "check": "Guard: tests/sofa/delivery_conformance.py adversarial-review rework flow still passes (one finding, reject, rework, LGTM, merge) \u2014 review_result return tuple and finding dict shape unchanged.",
+          "expected": "Existing delivery conformance green before and after fix.",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Full suite green: 763 passed pass-count preserved, the 2 reproduction errors green, no new failures. Baseline at base 040a2f34 recorded 2 errors/763 passed in runner last_check.",
+          "id": "C10",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py",
+          "check": "Read diff vs base 040a2f34: touches only src/sofa/delivery.py (SEVERITY_RANK/sev_rank helper, :252, :654-656) and tests/sofa/test_review_result_severity_merge.py / tests/sofa/test_delivery.py additions. No edit to SEVERITY tuple line, no changed signature, no removed finding field, no changed digest key.",
+          "expected": "Diff property: protected acceptance test unmodified; public contract unchanged; no other module.",
+          "id": "C11",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-6764k5xc62aquuti",
+          "parent-child"
+        ],
+        [
+          "sofa-e411e52199750d6d59ae6f70973cdc59",
+          "validates"
+        ],
+        [
+          "sofa-19225bf0b2d42f88ff817b50753c1ba2",
+          "validates"
+        ],
+        [
+          "sofa-f89c14aab1317f72bde4970d495b5d95",
+          "validates"
+        ],
+        [
+          "sofa-980b292c8cdbeffec9f65f7d2a80a071",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py:654-656",
+        "tests/sofa/test_delivery.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "67a6616bcac44125ac3ae6050f4eae3e",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Guard: tests/sofa/delivery_conformance.py adversarial-review rework flow still passes (one finding, reject, rework, LGTM, merge) \u2014 review_result return tuple and finding dict shape unchanged. -> Existing delivery conformance green before and after fix.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Full suite green: 763 passed pass-count preserved, the 2 reproduction errors green, no new failures. Baseline at base 040a2f34 recorded 2 errors/763 passed in runner last_check.\nRead diff vs base 040a2f34: touches only src/sofa/delivery.py (SEVERITY_RANK/sev_rank helper, :252, :654-656) and tests/sofa/test_review_result_severity_merge.py / tests/sofa/test_delivery.py additions. No edit to SEVERITY tuple line, no changed signature, no removed finding field, no changed digest key. -> Diff property: protected acceptance test unmodified; public contract unchanged; no other module.",
+  "master_sha256": "288a3e9258a5884604ef846cded0a7a0f0740564334ca2fa3eaf31ec0f2a7226"
+}

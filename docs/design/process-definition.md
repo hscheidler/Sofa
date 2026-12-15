@@ -84,7 +84,7 @@ entry for the full factory does not by itself enable a step in M1.
 | `reproduce` | Reproduce the defect | model · sensor | `reproduce-defect` | `m` | reproduction artifact, `reproduction.*`, `diagnostic_gaps[]` |
 | `diagnostic-coverage` | File Operations tasks for diagnostic gaps | model · work | `diagnostic-improvements` | `s` | `operations` tasks |
 | `interview` | Ask the reporter/expert for missing information | model · work | `ask-the-expert` | `s` | gate + Ask a Human request |
-| `scope-check` | Is the problem within project scope | model · route | `classify-work-items` | `s` | continue, close, or a scope change (internal) |
+| `scope-check` | Is the problem within project scope | model · route | `scope-check` | `s` | continue, close, or a scope change (internal) |
 | `understand-problem` | Find the problem behind the request | model · work | `understand-problem` | `m` | problem statement |
 | `design` | Design the best solution | model · work | `design` | `l` | design document |
 | `classify` | Classify, prioritize, estimate | model · route | `classify-work-items` | `s` | severity, likelihood, risk, priority, cost band |

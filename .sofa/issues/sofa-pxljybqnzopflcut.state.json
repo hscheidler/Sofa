@@ -1,0 +1,289 @@
+{
+  "schema": 1,
+  "id": "sofa-pxljybqnzopflcut",
+  "rev": 22,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:internal-defect.bisect-blame:1"
+  ],
+  "updated": "2026-12-14T12:23:26Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "aecacf4eecded404b87c211b834deaee9106a613",
+        "entry_sha256": "ddc013ce59926f8b0caf22a4cbc5f6f969e268d0cd2f4f081b0bd31dd958b954"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-c0465ca47568594345d8f5f8493c79b3",
+        "pull_request": 112,
+        "signature": "b9e9cc824cae2060a6232cb3df5d5153d7ea8ab2ab1cbfeda6efa36e8b3c3f2f",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated"
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "- `src/sofa/checks.py:63` `_subprocess` = `subprocess.run(command, cwd=tree, shell=True, ..., timeout=timeout)`, no `start_new_session`, no process-group kill (verified by reading lines 50-90).\n- `src/sofa/checks.py:69` `run(tree, commands, *, timeout=1800, execute=_subprocess)` is the default executor; its `except subprocess.TimeoutExpired` branch sets `exit_code=124, output=\"timed out\"` and keeps going \u2014 read in same range.\n- Reporter's leak mechanism matches Python semantics: `shell=True` spawns `sh -c`, `subprocess.run` timeout kills only that direct child. Not reproduced here; no orphan observed by me.\n- Process-group handling exists elsewhere only: `src/sofa/controller.py:1145`, `src/sofa/opencode.py:176,184` (`os.killpg`), `tests/sofa/test_reaper.py:25`, `tests/sofa/controller_conformance.py:68`. No `killpg`/`start_new_session` anywhere in `src/sofa/checks.py` (grep clean).\n- Reporter attribution `pre-existing-unrelated` from PR #112; I did not verify base b0ad433 blame.\n- Unknown: whether configured check commands actually use compound/forking forms, and no test asserts process-tree cleanliness after a check timeout.",
+      "step_runs": [
+        "d4e3f0f51b4e42a4a366ae0181496236",
+        "50c35790edde4d17abeddbd20fcdc517",
+        "0bf7490617e64fa9921d9b4ffb3f57df",
+        "74fa0ff0d53048cab96d5dd70a3a3d0b",
+        "68276d2156324093bdf8b9d55a553587",
+        "3f97af9faaa64977a8833e98bb9af244",
+        "acdffd95900b4616a3ae0de43b8acc40"
+      ],
+      "last_step_run": "0d27427fc62e485b97db9d6ea97755f2",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "- src/sofa/checks.py:63-67 `_subprocess` = plain `subprocess.run(..., shell=True, timeout=timeout)`; no `start_new_session`, no `os.killpg`.\n- grep `src tests` for `start_new_session|killpg|TimeoutExpired`: killpg only at src/sofa/opencode.py:184, src/sofa/controller.py:1145; checks.py has none.\n- src/sofa/checks.py:74-76 timeout handler sets `exit_code, output = 124, \"timed out\"`; nothing terminates grandchildren.\n- Candidates searched: 3 queries over 8-hit window (30 days). Closest match sofa-ulmk6krg5khgttsd: same file and same root cause (`_subprocess` on POSIX timeout), but symptom is lost partial output, fix is capturing `TimeoutExpired` output \u2014 not process-group kill. Distinct fix, so not duplicate.\n- Other candidates (sofa-sqrhs4zoeobqpfab, sofa-6soail7ayfjkvuuh, sofa-wpcuu5jqxpql6ss5, sofa-riyfvxvfcxb5gjkw) touch checks/process execution but different work: criterion-command execution, mutation proofs, sandbox TMPDIR, kill-resume fixture.\n- Limit: text search only; no reproduction of an orphaned grandchild; candidate list is the closest-by-wording set, not all issues.",
+        "compared": [
+          "sofa-2jtujbqrtjtnu7xy",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-ngg7pgy3c4wipkvn",
+          "sofa-poiefmsadjqbecbf",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-sqsy2kyhtnogbmmo",
+          "sofa-ti6krszbzowt3pll",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-wpcuu5jqxpql6ss5",
+          "sofa-z3jmvabws5to4qsi"
+        ]
+      },
+      "impl": {
+        "base": "2b2132129e1d1d58ad15b4928676f9fff4458dd8",
+        "branch": "sofa/task-sofa-pxljybqnzopflcut",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-pxljybqnzopflcut",
+        "head": "2b2132129e1d1d58ad15b4928676f9fff4458dd8",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_timeout_kills_forked_grandchildren (tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren)",
+                "AssertionError: Lists differ: [] != [406904, 406905]",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 750,
+                "passed": 749,
+                "failed": 1
+              },
+              "failures": [
+                "test_timeout_kills_forked_grandchildren"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        }
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_check_timeout_grandchildren.py",
+        "observation": "the new test fails: test_timeout_kills_forked_grandchildren",
+        "scenario": "tests/sofa/test_check_timeout_grandchildren.py::CheckTimeoutGrandchildLeakTest::test_timeout_kills_forked_grandchildren ; run: PYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren. Scenario: check command forks (backgrounded compound: python -c 'sleep 60 # marker' & same ; wait), timeout 1s; after TimeoutExpired, scan /proc cmdlines for marker.",
+        "expected": "When a check is recorded not-run for timeout, every process started for it is terminated; nothing left running afterwards (work item sofa-pxljybqnzopflcut expected statement).",
+        "observed": "subprocess.run signals direct sh -c child only (src/sofa/checks.py:63-67); backgrounded grandchild keeps running after TimeoutExpired; run_criteria records status=not-run exit 124 while marker process alive. Sensor asserts no survivors, so it is red now and green after start_new_session+killpg fix.",
+        "diagnostic_gaps": [
+          "not-run timeout record carries no pid or process-group field; ledger cannot show whether children survived (src/sofa/checks.py:63-67)",
+          "no post-timeout liveness sweep or log line listing surviving pids; leak only visible by manual /proc or ps inspection",
+          "check result does not distinguish group-kill from child-only kill; status=not-run exit 124 identical for both"
+        ],
+        "attempts": 0
+      },
+      "research_carry": "timeout_grandchildren.py: No such file or directory\n- `cd /source && git log --oneline --all --follow -- src/sofa/checks.py | tail -10 && echo ---- && git ls-tree -r --name-only d8e90a7^ | grep -i check | head -20 && echo ---- && git show --stat d8e90a7 | head -40` -> 8d2eb14 Surface a qualified exception line in check diagnostics b14ee26 Surface the failing assertion, and route a broken guard, not a valid one d8e90a7 Reorganize the repository around a src layout a9c2ef2 Keep a failed check's output when no diagnostic line matched; class a non-JSON review answer as retry waste 950e127 check-build executes each guard mutation and feeds verify-done executed evide\n- `cd /source && git branch -a && echo ---- && git log --oneline origin/sofa/task-sofa-pxljybqnzopflcut 2>&1 | head -10 && echo ---- && git rev-parse 2b2132129e1d1d58ad15b4928676f9fff4458dd8 2>&1 && echo --- && git status | head -5` -> * (no branch) ---- fatal: ambiguous argument 'origin/sofa/task-sofa-pxljybqnzopflcut': unknown revision or path not in the working tree. Use '--' to separate paths from revisions, like this: 'git <command> [<revision>...] -- [<file>...]' ---- 2b2132129e1d1d58ad15b4928676f9fff4458dd8 --- Not currently on any branch. Changes to be committed: (use \"git restore --staged <file>...\" to unstage) deleted:\n- `cd /source && sed -n 1,40p src/sofa/checks.py && echo ---- && git show 798de3c:sofa/checks.py | sed -n 1,80p` -> \"\"\"Revision-bound project checks: run the profile's `project_checks.<project>.commands` in a candidate worktree and judge the result \u2014 the evidence the local merge metric needs. Chufu's Catch2 path stays in candidate_checks; this runs any project's declared commands (for Sofa: ruff, mypy, the unittest suite) and reads their output. It never executes a command from a work item or a model. \"\"\" impor\n- `cd /source && git show --stat 2b2132129e1d1d58ad15b4928676f9fff4458dd8 | head -30 && echo ---- && git log --oneline 2b2132 -3 && echo ---- && git merge-base --is-ancestor 2b2132 aecacf4; echo \"ancestor=$?\"` -> fatal: bad object 2b2132129e1d1d58ad15b4928676f9fff4458dd8 ---- fatal: ambiguous argument '2b2132': unknown revision or path not in the working tree. Use '--' to separate paths from revisions, like this: 'git <command> [<revision>...] -- [<file>...]' ancestor=128\n- `cd /source && git log --oneline --all --grep='112' | head && echo ---- && git log --oneline --all --grep='check' | head -20 && echo --- && git log --all --oneline -- source_placeholder 2>/dev/null | head -2` -> 41ec323 Merge pull request 'Trigger parser and config values' (#83) from sofa/task-sofa-8864f9bae27286bfd112f77b5fbfc3f4 into main f9ef330 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-8864f9bae27286bfd112f77b5fbfc3f4 b481c86 chore: Trigger parser and config values cf0ab0e test: Trigger parser and config values 7cda919 chore: Document the concurrency knobs in the runner contract -\n- `cd /source && git log --oneline --all -S'def _subprocess' -- src/sofa/checks.py sofa/checks.py && echo ---- && git show -s --format='%H %ad %s' 798de3c && echo ---- && ls ../../../work/sofa-pxljybqnzopflcut 2>/dev/null | head` -> 798de3c Add a profile-driven project check runner and bind the GLM verifier ---- 798de3c644b7a1a4d1c0a262e59e34e4c0a07e61 Mon Dec 7 22:58:15 2026 -0800 Add a profile-driven project check runner and bind the GLM verifier ----\n- `cd /source && git log --all --oneline --graph --date-order | head -5 && echo ---- && git rev-list --all --count && echo ---- && git show 798de3c --stat | head -20` -> * aecacf4 Do not pause the controller for a model-less step deferral * 07633ca Merge pull request 'Add review kill-and-resume harness counting per-perspective transport calls' (#110) from sofa/task-sofa-5122e89a1450baa2d35a16bd360da4a9 into main |\\ | * 866a446 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-5122e89a1450baa2d35a16bd360da4a9 | |\\ ---- 714 ---- commit 798de3c644b7a1a4d\n- `cd /source && PYTHONPATH= python - <<'EOF'\nimport subprocess, types, importlib.util, time, os, uuid\nsrc = subprocess.run(['git','show','798de3c:sofa/checks.py'],capture_output=True,text=True).stdout\nmod = types.ModuleType('oldchecks'); exec(compile(src,'checks-798de3c','exec'), mod.__dict__)\nmarker = 'marker_'+uuid.uuid4().hex[:8]\ncmd = f\"python -c 'import time; time.sleep(60)  # {marker}' & {marker}=1; wait\"\nr = mod.run('/tmp', [{'name':'x','cmd':cmd}], timeout=1)\nalive=[]\nfor p in os.listdir('/proc'):\n    if p.isdigit():\n        try: c=open(f'/proc/{p}/cmdline','rb').read().replace(b'\\0',b' ').decode()\n        except OSError: continue\n        if marker in c: alive.append((p,c))\nprint(r['checks'])\nprint('survivors', alive)\nfor p,_ in alive: os.kill(int(p),9)\nEOF` -> /home/vscode/devtools/bin/python: 2: exec: /home/vscode/devtools/pycheck/bin/python: not found\n- `cd /source && git blame -L 60,76 src/sofa/checks.py | head -20 && echo ---- && git log --oneline -L63,67:src/sofa/checks.py | head -30` -> 950e1274 sofa/checks.py (hscheidler 2026-12-08 15:32:09 -0800 60) return [name for name in re.findall(r\"^(?:FAIL|ERROR): (\\S+)\", _clean(text), re.M)] 950e1274 sofa/checks.py (hscheidler 2026-12-08 15:32:09 -0800 61) 950e1274 sofa/checks.py (hscheidler 2026-12-08 15:32:09 -0800 62) 798de3c6 sofa/checks.py (hscheidler 2026-12-07 22:58:15 -0800 63) def _subprocess(tree, command, timeout): 798de3c6 so\n- `cd /source && ls /usr/bin/python3* 2>/dev/null; which python3; python3 -V 2>&1` -> /usr/bin/python3 /usr/bin/python3.13 /bin/sh: 1: which: not found Python 3.13.5\n- `cd /source && for r in 798de3c^ 798de3c 950e127 d8e90a7 aecacf4; do printf '%s ' \"$r\"; git cat-file -e \"$r:sofa/checks.py\" 2>/dev/null && echo \"sofa/checks.py present\" || { git cat-file -e \"$r:src/sofa/checks.py\" 2>/dev/null && echo \"src/sofa/checks.py present\" || echo \"checks module ABSENT\"; }; done` -> 798de3c^ checks module ABSENT 798de3c sofa/checks.py present 950e127 sofa/checks.py present d8e90a7 src/sofa/checks.py present aecacf4 src/sofa/checks.py present",
+      "blame": {
+        "decision": "blamed-798de3c644b7a1a4d1c0a262e59e34e4c0a07e61-(\"add-a-profile-driven-project-check-runner-and-bind-the-glm-verifier\")-\u2014-attribution:-introduced",
+        "evidence": "- Introducing line: src/sofa/checks.py:64-65 `subprocess.run(command, ..., shell=True, ..., timeout=timeout)`; git blame shows 798de3c6 for lines 63-69 (whole `_subprocess`/`run`).\n- Bounds: lower bound 798de3c^ (fbb4538) \u2014 no checks module, `git ls-tree 798de3c^` has only sofa/candidate_checks.py; `git log --all -S 'shell=True' --reverse` first/only hit is 798de3c, so no earlier shell=True executor. Upper bound aecacf4 (HEAD) still leaks.\n- Checked between: 798de3c (sofa/checks.py), 950e127, d8e90a7 (src layout move), through aecacf4 \u2014 no commit in 798de3c..aecacf4 adds start_new_session/killpg in checks.py (`git log --oneline 798de3c..aecacf4 -- checks` shows only output/diagnostic changes).\n- Oracle run (no write access to filesystem, used localhost listen probe as liveness sensor): exec'd 798de3c:sofa/checks.py and HEAD src/sofa/checks.py, command `python3 -c 'socket bind; sleep 4' & wait`, timeout 1s \u2192 both record exit=124 passed=False and port still accepting \u2192 grandchild alive. 798de3c: True, aecacf4: True.\n- PR #112's base finding cited b0ad433; that base is not in /source history (git can't resolve), but the executor existed one day earlier at 798de3c with no later change to it, so PR #112 merely re-exposed it.\n- Repro test `tests/sofa/test_check_timeout_grandchildren.py` not present in /source checkout nor any local work tree found; relied on work item's recorded red run (FAIL test_timeout_kills_forked_grandchildren, survivors [406904,406905]).",
+        "handover": {
+          "assumed": "PR #112 base b0ad433 is an ancestor containing the same executor (cannot resolve b0ad433 in /source). Work item's recorded red unittest is accurate (test file absent from checkout).",
+          "decided": "Blame 798de3c, not PR #112 (sofa-c0465ca47568594345d8f5f8493c79b3) \u2014 executor identical since 798de3c and untouched through aecacf4. Rejected: leaving attribution on b0ad433 base, since the code exists unchanged historically and 798de3c is the accessible introducing commit.",
+          "done": "bisect-blame for sofa-pxljybqnzopflcut: attributed to 798de3c (introduced). Bounds and liveness probe run against 798de3c and aecacf4.",
+          "invariants": "src/sofa/checks.py:63-75 `_subprocess`/`run` signature `run(tree, commands, *, timeout=1800, execute=_subprocess)`; exit code 124 + output \"timed out\" for timeouts; reproduction test id unchanged. /source is read-only.",
+          "next": "Record defect against 798de3c, then dispatch fix step editing src/sofa/checks.py `_subprocess` and the timeout branch of `run`; make tests/sofa/test_check_timeout_grandchildren.py green.",
+          "remains": "Runner must record the defect on change 798de3c in the store (no store write tool in this sandbox). Fix is the next step: start_new_session=True + os.killpg on TimeoutExpired in src/sofa/checks.py:63-75, or route through the reaper.",
+          "verified": "Ran 798de3c source and HEAD source through `run()` with a forking background command at 1s timeout: both exit=124 and a listening grandchild socket survived in both \u2014 leak present at both bounds. git blame, git log -S 'shell=True', ls-tree for module presence."
+        },
+        "retrospective": {
+          "cheaper": "yes",
+          "cost": "Effort went into finding a liveness sensor after /tmp, /proc and $HOME proved unusable.",
+          "fit": "Right-sized; two probe rounds were enough.",
+          "friction": "Read-only /source and no /tmp forced a socket-liveness workaround instead of the step's /proc cmdline scan.",
+          "missing": "Writable temp dir and /proc; reproduction test file absent from checkout.",
+          "notes": "Localhost listen probe is an equivalent liveness oracle to /proc parsing.",
+          "wanted": "Pre-provided reproduction command/test in a writable worktree plus process liveness accessible via /proc."
+        }
+      },
+      "diagnostics": [
+        "sofa-c78a65246569b8171eb14348074d3ad4",
+        "sofa-a023c8d86a09e394a0ea3523b7c01062"
+      ],
+      "assessment": {
+        "basis": "- `src/sofa/checks.py:63-67` plain `subprocess.run(..., shell=True, timeout=timeout)`.\n- `src/sofa/checks.py:75` TimeoutExpired handler records 124 only.\n- grep checks.py: no start_new_session, no killpg (inspect ran).\n- Runner last_check: test_timeout_kills_forked_grandchildren FAIL, survivors [406904,406905].\n- Prior probes: leak alive at 798de3c and aecacf4 bounds.\n- git blame: 798de3c introduced executor; pre-existing-unrelated.\n- Dedupe unique; sofa-ulmk6krg5khgttsd differs (output loss, not group kill).\n- Severity match: real defect, workaround, rare occurrence, localized blast radius = minor boundary. Impact degraded: CPU/file hold, verdict stays correct (exit 124), not wrong-result.\n- Risk medium: caller-visible side-effect change in shared executor; rejected low (behavior change exceeds local pinned fix boundary).\n- Cost s: `_subprocess`/`run` + one new test file; new test is local coverage, rejected m.\n- Priority factors: impact low (rare degraded path); effort small (raises); risk low-medium (raises). Balance = low; rejected backlog because small low-risk change on boundary, though affected forking caller unidentified.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren (runner last_check FAIL)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Do any configured project-check commands actually fork/compound? No affected production caller confirmed; only synthetic repro.",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert fix commit restores child-only kill. Signature `run(tree, commands, *, timeout=1800, execute=_subprocess)` unchanged. Already-leaked orphans die with sandbox. No data or consumer effect.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Check timeouts stop leaking processes. Sandbox tree stays clean for later criteria."
+      },
+      "design": "Fix: make `_subprocess` start its own session, reap group on timeout.\n\n- src/sofa/checks.py:63-66 `_subprocess` \u2192 `subprocess.run(..., shell=True, start_new_session=True, ...)` and catch `subprocess.TimeoutExpired` inside `_subprocess`; on timeout `os.killpg(p.pid, signal.SIGKILL)` (ProcessLookupError ignored), then re-raise so `run()` keeps its 124 path at src/sofa/checks.py:74-76.\n- Alternative rejected: route checks through src/sofa/reaper.py \u2014 reaper reaps zombies and forwards signals (src/sofa/reaper.py:14-31) but is not a timeout killer; it would not terminate a live group and adds a process hop per command. Rejected: `pkill -P` \u2014 grandchildren can re-parent, not reachable reliably.\n- Alternative rejected: killpg from `run()`'s handler \u2014 `run()` never sees the Popen pid (src/sofa/checks.py:70-76); group kill belongs in `_subprocess` where the pid exists.\n- Files: src/sofa/checks.py (`_subprocess`, add `import os, signal`); new test tests/sofa/test_check_timeout_grandchildren.py. No caller change: src/sofa/implement.py:681,713 call `run(...)` unchanged.\n- Boundaries unchanged: `run(tree, commands, *, timeout=1800, execute=_subprocess)` signature; exit 124 + output \"timed out\"; TimeoutExpired still escapes `_subprocess`/custom execute; per-command output capture; existing tests tests/sofa/test_checks.py:1-84 must stay green.\n- Assumes POSIX (Linux runs at src/sofa/reaper.py:11 guard). `start_new_session=True` is POSIX-only; project ships Linux tests (tests/sofa/test_reaper.py:11).\n\nReproduction sensor: tests/sofa/test_check_timeout_grandchildren.py::CheckTimeoutGrandchildLeakTest::test_timeout_kills_forked_grandchildren \u2014 runner last_check FAIL, survivors [406904, 406905]. File absent from /source and lane worktree; test must be present from reproduce step in the task branch.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_check_timeout_grandchildren.py (reproduction sensor, recorded red: survivors [406904,406905])",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren.CheckTimeoutGrandchildLeakTest.test_timeout_kills_forked_grandchildren",
+          "expected": "Test passes: no marker process survives in /proc after run() records exit 124 for a forking command at 1s timeout.",
+          "id": "c1-timeout-grandchildren-dead",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py:94-101",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+          "expected": "exit == 124, passed false; TimeoutExpired from a custom execute still recorded as not-run.",
+          "id": "c2-timeout-record-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks",
+          "expected": "All 5 pass/fail, counts, diagnostics and command-order tests stay green; passed False on first failure.",
+          "id": "c3-run-public-behavior",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_process_check_commands_guard.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_process_check_commands_guard",
+          "expected": "Lint, types and full unfiltered unittest lines still present in config/process/process.sofa.yaml.",
+          "id": "c4-check-commands-pinned",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml lint command",
+          "check": "python -m ruff check .",
+          "expected": "exit 0, no new diagnostic.",
+          "id": "c5-lint",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml types command",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0, no new diagnostic (os.killpg / signal typed).",
+          "id": "c6-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml unit-tests command",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "OK, 0 failures, total == passed (full-unfiltered-suite-passed).",
+          "id": "c7-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_check_timeout_grandchildren.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_check_timeout_grandchildren",
+          "expected": "A fast compound command still returns its exit code and output; start_new_session does not change success-path result.",
+          "id": "c8-no-session-leak-on-success",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/checks.py:69",
+          "check": "git diff shows no change to run() signature `run(tree, commands, *, timeout=1800, execute=_subprocess)` or callers src/sofa/implement.py:681,713.",
+          "expected": "Signature and call sites byte-identical.",
+          "id": "c9-signature-compat",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-timeout-grandchildren-dead",
+            "c2-timeout-record-unchanged",
+            "c3-run-public-behavior",
+            "c4-check-commands-pinned",
+            "c5-lint",
+            "c6-types",
+            "c7-full-suite",
+            "c8-no-session-leak-on-success",
+            "c9-signature-compat"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/checks.py:63-66 `_subprocess` to `subprocess.run(..., shell=True, start_new_session=True, ...)`; catch `subprocess.TimeoutExpired` inside `_subprocess`, call `os.killpg(p.pid, signal.SIGKILL)` ignoring `ProcessLookupError`, then re-raise so run()'s 124 branch at src/sofa/checks.py:74-76 stays. Add `import os, signal` beside `import subprocess` (src/sofa/checks.py:8-9). `run(tree, commands, *, timeout=1800, execute=_subprocess)` signature and callers src/sofa/implement.py:681,713 unchanged. Write tests/sofa/test_check_timeout_grandchildren.py: compound forking command (`python -c '...sleep... # marker' & wait`), timeout 1s, assert no /proc cmdline holds marker after run() records exit 124 (c1); plus success-path compound command keeps exit code and output (c8). File absent from checkout and lane work tree: author it in this task; afterwards it is the protected reproduction sensor. Existing tests tests/sofa/test_checks.py:95 test_a_timeout_is_not_a_pass must stay green (custom execute raising TimeoutExpired still recorded 124).",
+          "key": "t1-session-kill-checks",
+          "title": "Kill the check's process group on timeout",
+          "touchpoints": [
+            "src/sofa/checks.py:8-9 (imports)",
+            "src/sofa/checks.py:63-66 (_subprocess)",
+            "src/sofa/checks.py:69-76 (run timeout branch, read-only)",
+            "tests/sofa/test_check_timeout_grandchildren.py (new)",
+            "tests/sofa/test_checks.py:95 (must stay green)",
+            "src/sofa/implement.py:681,713 (callers, unchanged)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-141b0b574326c586eca1f053bcf362d2"
+      ]
+    }
+  },
+  "master_sha256": "7132bcaa5963438eb73f52b602504a350f802b9743cdeca0c6d9cf6b4a0ea240",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
+}
