@@ -492,6 +492,69 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(self.tracker.get(first["id"])["title"], "first")
         self.assertEqual(self.tracker.get(second["id"])["title"], "second")
 
+    def test_reconcile_corrupt_duplicate_history_is_reported_and_never_adopted(self):
+        # C5: the duplicate-id branch must not adopt over an unreadable history. The wrong change is
+        # treating the corrupt log as empty and appending an 'imported' line into damaged bytes; the
+        # branch skips the adopt, names the unreadable history, parks and deletes nothing.
+        issue = self.tracker.create(title="t")
+        duplicate = self.tracker.issues / "sofa-dupe.md"
+        duplicate.write_bytes((self.tracker.issues / f"{issue['id']}.md").read_bytes())
+        (self.tracker.issues / "sofa-dupe.state.json").write_text(
+            json.dumps({"schema": 1, "id": issue["id"], "rev": 1, "status": "open"}, indent=2) + "\n",
+            encoding="utf-8")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.write_text("{not json\n", encoding="utf-8")
+        before = history_path.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any("unreadable history" in problem and issue["id"] in problem for problem in problems),
+            problems)
+        imported = [row for row in self.tracker.history(issue["id"]) if row.get("event") == "imported"]
+        self.assertEqual(imported, [])
+        self.assertEqual(history_path.read_bytes(), before)
+        self.assertTrue(duplicate.is_file())
+
+    def test_reconcile_corrupt_history_with_missing_state_is_reported_and_creates_nothing(self):
+        # C5: a missing state half with an unreadable history is reported, and no state is created and
+        # nothing adopted — the corrupt log is the only evidence and must stay the only evidence.
+        issue = self.tracker.create(title="t")
+        (self.tracker.issues / f"{issue['id']}.state.json").unlink()
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.write_text("{not json\n", encoding="utf-8")
+        before = history_path.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any("unreadable history" in problem and issue["id"] in problem for problem in problems),
+            problems)
+        self.assertFalse((self.tracker.issues / f"{issue['id']}.state.json").exists())
+        self.assertEqual(history_path.read_bytes(), before)
+
+    def test_reconcile_corrupt_history_at_adopt_when_empty_is_reported_and_never_adopted(self):
+        # C5: the adopt-when-empty branch must not treat an unreadable history as an empty one: the pair
+        # is reported as unreadable history, nothing is adopted, no bytes are written.
+        issue = self.tracker.create(title="t", body="b")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.write_text("{not json\n", encoding="utf-8")
+        before_master = (self.tracker.issues / f"{issue['id']}.md").read_bytes()
+        before_state = state_path.read_bytes()
+        before_history = history_path.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any("unreadable history" in problem and issue["id"] in problem for problem in problems),
+            problems)
+        self.assertEqual((self.tracker.issues / f"{issue['id']}.md").read_bytes(), before_master)
+        self.assertEqual(state_path.read_bytes(), before_state)
+        self.assertEqual(history_path.read_bytes(), before_history)
+
+    def test_history_itself_keeps_raising_on_a_corrupt_log(self):
+        # C6: the guard lives in reconcile, not in history(): a direct history() call on a damaged log
+        # still raises, so planning.py and storage.py keep their current failure mode.
+        issue = self.tracker.create(title="t")
+        (self.tracker.history_dir / f"{issue['id']}.jsonl").write_text("{not json\n", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.tracker.history(issue["id"])
+
     def test_reconcile_reports_a_damaged_memory_note_and_keeps_the_rest_of_the_report(self):
         # A note memory_put cannot write (hand-edited, truncated, foreign writer) must not turn the health
         # report into a crash: the note is named and the other problems are still returned.
