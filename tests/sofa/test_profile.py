@@ -897,6 +897,19 @@ class ProfileTests(unittest.TestCase):
                 r'invalid signals for merge-conflict: expected a list or a mapping of outcome lists'):
             validate_profile(p, voc)
 
+    def test_promoter_parks_an_unresolvable_conflict_itself(self):
+        '''c8: the conflict disposition stays promoter-side. The done check
+        greps src/sofa/promote.py for the unresolvable-conflict park site;
+        this case makes that grep executable, so moving conflict handling out
+        of the promoter (a new step or a profile-side route) fails here
+        instead of leaving the mvp/sofa conflict disposition silently moved.
+        Red-able only by editing promote.py, which is outside this task's edit
+        set: its mutation exists for the proof and is reverted afterwards.'''
+        needle = ('m["park_reason"] = ("unresolvable merge conflict with main '
+                  'after %d round(s): %s"')
+        source = (ROOT / "src" / "sofa" / "promote.py").read_text(encoding="utf-8")
+        self.assertIn(needle, source)
+
 
 class ModelInventoryUrlGuardTests(unittest.TestCase):
     """c7 guards: the local /models URL guard inside `model_inventory`.
