@@ -1,15 +1,30 @@
 # Dashboard design
 
-Status: design accepted, no implementation yet. Invariant: this design
-precedes implementation. No dashboard code ships until this document is
-reviewed.
+Status: accepted and partly shipped. `build` ships at `src/sofa/dashboard.py:87`
+and `render` at `src/sofa/dashboard.py:127`; the HTTP routes and the control
+contract below are what this document now fixes.
 
 ## Purpose
 
-Read-only local dashboard over the existing Sofa and Diwan read paths. It
-shows the ledger, the work-item state and step transcripts to an operator
-sitting at the machine. It is an observation surface, never a control
-surface.
+A local operator console over the existing Sofa and Diwan read paths. It shows
+the ledger, the work-item state and the step transcripts to an operator sitting
+at the machine, and it lets that operator act on a running agent: inspect,
+pause, resume, stop, restart, decide a gate and deliver step-boundary guidance.
+It is an inspect-and-act console.
+
+## Authority and correction
+
+The console answers requirements `docs/design/requirements.md:368` and the
+Inspector contract in §3c at `docs/design/requirements.md:396-401`: look at a
+running agent and enter steering guidance, inspect past steps, trigger observer
+retrospectives, and pause, stop or restart a running agent.
+
+This document corrects its own earlier claim that the dashboard only observes.
+The read slice is the shipped part (`src/sofa/dashboard.py:87`,
+`src/sofa/dashboard.py:127`). The action slice is a thin delegation to entry
+points the project already has, listed under "Control semantics": one write
+path per effect, and the console reimplements neither a pause, a stop, a
+relaunch nor a decision.
 
 ## Reused read paths
 
@@ -30,18 +45,21 @@ reachable through these three paths, the dashboard does not show it.
 
 ## Routes
 
-Three routes, all `GET`, all read-only.
+Four routes. Three read with `GET`; one acts with `POST`.
 
 | Route | Returns | Source |
 | --- | --- | --- |
-| `/` | the single HTML page; it fetches the two routes below | static asset |
-| `/api/snapshot` | JSON: report summary, controller status, item counts | `report.build`, `status` |
-| `/transcript` | JSON: one step transcript by id | ledger step records |
+| `/` | the single HTML page; it fetches the routes below | static asset (`render`, `src/sofa/dashboard.py:127`) |
+| `/api/snapshot` | `GET` JSON: report summary, controller status, item counts | `report.build`, `status` |
+| `/transcript` | `GET` JSON: one step transcript by id | ledger step records |
+| `/api/control` | `POST` JSON: the accepted action and the state it produced | controller, ledger and decision entry points |
 
 The root route is the only HTML route and it holds no data of its own. The
 snapshot route is the whole state in one response so the page needs a single
-poll. Any other path answers `404`; there is no catch-all and no route that
-accepts a body.
+poll. `/api/control` is the only route that accepts a body: one named action
+and a short reason, and anything else is rejected. A read route rejects a
+non-`GET` method and the control route rejects a non-`POST` method with
+`405`; an unknown path answers `404`; there is no catch-all.
 
 ## Serving
 
@@ -52,23 +70,69 @@ use is a startup error, not a reason to bind elsewhere.
 
 ## Threat limits
 
-- **no writes.** Every route is `GET`. The handler rejects other methods with
-  `405`, and no code path in the dashboard opens the ledger, the tracker or a
-  step file for writing. A read failure is rendered as an error, never
-  repaired.
-- **no secrets.** The snapshot is built from the same fields the printed
-  report already shows. Credentials, provider keys, environment variables and
-  sandbox paths are excluded at the projection step, and a field is only
-  rendered if it is on that allow-list. Logs carry route and status code, not
-  payloads.
-- **transcript confinement.** The transcript route resolves an id against the
-  ledger and serves only the record the ledger returns for it. It never
-  accepts a path, and it never joins a caller-supplied string onto a
-  directory. An id that the ledger does not hold — including `../` and
-  absolute paths — is `404`. Transcript output is confined to the workspace
-  root; anything that resolves outside it is refused.
-- **no execution.** The dashboard runs no command and starts no process from
-  request data. It reads state and renders it.
+Each limit is scoped to the HTTP handler in `src/sofa/dashboard.py`. None of
+them is a claim about the controller, the ledger or a worker: those own their
+own writes behind their own guards.
+
+### no writes
+
+The handler mutates no store, no ledger and no file. It opens the store, the
+ledger and the transcript root for reading only, and a read failure is rendered
+as an error, never repaired. `/api/control` writes nothing itself: it calls the
+entry point named under "Control semantics", and that entry point performs the
+only durable write, under its own guards. A handler that wrote on its own would
+be a second write path, and this design refuses one.
+
+### no secrets
+
+The snapshot is built from the same fields the printed report already shows.
+Credentials, provider keys, environment variables and sandbox paths are
+excluded at the projection step, and a field is only rendered if it is on that
+allow-list. A refusal reason is rendered as text, never as a credential. Logs
+carry route, action and status code, not payloads.
+
+### transcript confinement
+
+The transcript route resolves an id against the ledger and serves only the
+record the ledger returns for it. It never accepts a path, and it never joins a
+caller-supplied string onto a directory. An id that the ledger does not hold —
+including `../` and absolute paths — is `404`. Transcript output is confined to
+the workspace root; anything that resolves outside it is refused. The control
+route takes no path either: an action is a name from the fixed table below, or
+the request is rejected.
+
+### no execution
+
+The handler runs no command and starts no process from request data. An action
+is a call to a named Python entry point, never a shell string and never text a
+model wrote. Stop, restart and resume reach the controller and the ledger
+directly, and a relaunch they trigger is the one `src/sofa/controller.py:617`
+performs, not a command assembled from the request body.
+
+## Control semantics
+
+`/api/control` carries one action name in the body. An unknown action name, a
+missing action or a missing reason is rejected before any delegate is called.
+Every action delegates, and the delegate is the only code that changes state.
+
+| Action | Delegates to |
+| --- | --- |
+| `pause` | `src/diwan/__init__.py:306` — the ledger `pause`; the handler passes the operator's reason only |
+| `resume` | `src/diwan/__init__.py:312` — the ledger `resume`, called only when `paused_reason():287` is `operator pause`, so the console lifts the pause it set and no other |
+| `stop` | `src/sofa/controller.py:602` — `stop_controller`, a graceful drain |
+| `restart` | `src/sofa/controller.py:602` then `:617` — drain through `stop_controller`, relaunch through `launch` |
+| `decide` | `src/sofa/decisions.py:51` — the operator `decide` entry point; the answer is the operator's own text |
+
+Steering guidance and observer-retrospective requests are delivered at a step
+boundary, not mid-turn: the console records them for the resumed step, and the
+step prompt carries them. A running turn is never injected with new text.
+
+A resume the ledger refuses (`unreconciled request`, an active reservation, a
+pause another actor set) is returned to the caller as a refusal. The console
+reports it; it never retries into a guard to make a refusal disappear.
+
+Restart is a launch, and a launch is a gated action: the console returns what
+`src/sofa/controller.py:617` reported, `shutdown in progress` included.
 
 ## Contract checklist
 
@@ -77,36 +141,59 @@ not an edit. Each element is stated once, in its own section above, so one
 edit cannot leave a stale duplicate behind.
 
 - reused read paths: the three modules listed under "Reused read paths"
-- routes: the three rows of the route table above
+- routes: the four rows of the route table above
 - serving: the loopback-only binding stated under "Serving"
-- threat limits: the four bullets under "Threat limits"
+- threat limits: the four headings under "Threat limits"
+- control semantics: the delegation table above, one entry point per action
 
-## Non-goals
+## Rejected alternatives
 
-No mutation, no retry button, no log tailing, no remote access, no auth layer
-(loopback-only makes one unnecessary for the stated threat model). Anything
-that would need a write path is a separate design.
+- A write path inside the handler. It would duplicate the ledger's and the
+  controller's guards, and the two copies would drift. Rejected in favour of
+  delegation.
+- Wiring the console to the gateway or the sandbox. The gateway is model
+  transport: it has no notion of a pause or a gate, and it lives outside the
+  handler's trust boundary.
+- Free-text steering delivered mid-turn. A running prompt is not a safe
+  injection point and a partial turn cannot honour new guidance; delivery at a
+  step boundary keeps one place where guidance takes effect.
+- Reusing the `/api/snapshot` route for actions. A route that both reads and
+  writes hides the one call site that must stay auditable.
 
 ## Rollback
 
-The dashboard is additive: a new module plus a static asset. Removing the
-module restores the prior state, because no persisted format and no existing
-read path changes.
+Two independent slices, so rollback is per slice. Removing the `/api/control`
+route and its delegation removes the action surface and leaves the shipped read
+pages untouched: no persisted format and no ledger schema changes, because
+every action already exists as an entry point with its own callers. Removing
+the module and its static asset restores the prior state for the read pages the
+same way.
 
 ## Contract tests
 
-Two guard files pin the checklist above, so a later edit that drops a promised
-element fails a test instead of passing silently. The registered guard is
-protected: this task does not edit it, and widening its pins belongs to the
-protect-tests step. The second guard pins the root route table row verbatim, because a bare
-`/` needle would also match `/api/snapshot` and so pin nothing; that row
-needle fails the moment the root route is dropped.
+Three guard files pin the checklist above, so a later edit that drops a
+promised element fails a test instead of passing silently. The guards are
+protected: this task does not edit them, and widening their pins belongs to the
+protect-tests step.
 
 - `tests/sofa/test_dashboard_design_guard.py` pins the three module paths, the
-  two JSON routes, the loopback binding, and two of the threat limits.
-- `tests/sofa/test_dashboard_design_needles_guard.py` pins the remaining route
-  table row and the remaining threat-limit bullets.
+  `/api/snapshot` and `/transcript` routes, the loopback binding, and the
+  `no writes` and `no secrets` limits.
+- `tests/sofa/test_dashboard_design_needles_guard.py` pins the root route table
+  row verbatim, because a bare `/` needle would also match `/api/snapshot` and
+  so pin nothing, and the `transcript confinement` and `no execution` limits.
+- `tests/sofa/test_dashboard_control_contract_guard.py` pins the control
+  contract: `/api/control` documented, no read-only contradiction, the §3c
+  Inspector verbs in `docs/design/requirements.md`, and the delegation targets
+  named under "Control semantics".
 
 Each pin is a literal substring of this document; rewording a pinned element
-means updating its guard in the same change. Design still precedes
-implementation: both guards read this document and nothing else.
+means updating its guard in the same change.
+
+## TODO — owned by follow-up task T2
+
+Coverage matrix and delivery phases are not written here yet. T2 fills both.
+The matrix maps each of the four routes and each control action to the test
+that exercises it; the phases split the shipped read slice
+(`src/sofa/dashboard.py:87`, `src/sofa/dashboard.py:127`) from the control
+slice. Until T2 lands, the routes and actions above carry no coverage claim.
