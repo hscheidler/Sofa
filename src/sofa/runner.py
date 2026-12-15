@@ -341,7 +341,7 @@ def result(text, bundle):
         # An implementation step's evidence is its own step keys (edits, verdicts, guards); the retrospective
         # and hand-over blocks are wanted but not load-bearing, so a model that omits or malforms one must not
         # fail the step and waste a whole metered turn and its baseline checks.
-        return _delivery_result(value)
+        return _delivery_result(value, step)
     if step == "separate-defects":
         try:
             value["evidence"] = structured_text(value.get("evidence"), "category evidence")
@@ -383,8 +383,33 @@ def _report_block(block, fields):
     return {k: block[k] if isinstance(block.get(k), str) and block[k].strip() else "none" for k in fields}
 
 
-def _delivery_result(value):
-    """Normalize a delivery step's common blocks without rejecting the reply."""
+def _delivery_result(value, step=""):
+    """Normalize a delivery step's common blocks and reject malformed nested step keys.
+
+    The top-level schema only checks the step keys' outer types. A model can still emit an array whose
+    members are strings (observed: an edits list tail of garbage strings); the runner would then crash with
+    AttributeError while applying edits instead of asking the model to fix its answer. Validate the nested
+    shapes here so model_turn re-asks once in the same run.
+    """
+    edits = value.get("edits")
+    if edits is not None and (not isinstance(edits, list)
+                              or not all(isinstance(e, dict)
+                                         and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
+                                         for e in edits)):
+        raise ValueError(f"{step}: edits must be an array of path/old/new string objects")
+    guards = value.get("guards")
+    if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
+        raise ValueError(f"{step}: guards must be an array of objects")
+    criteria = value.get("criteria")
+    if criteria is not None and (not isinstance(criteria, list)
+                                 or not all(isinstance(c, dict)
+                                            and all(isinstance(c.get(k), str)
+                                                    for k in ("id", "verdict", "evidence"))
+                                            for c in criteria)):
+        raise ValueError(f"{step}: criteria must be an array of id/verdict/evidence string objects")
+    checklist = value.get("checklist")
+    if checklist is not None and not isinstance(checklist, dict):
+        raise ValueError(f"{step}: checklist must be an object")
     for name, fields in REPORT_CONTRACT.items():
         value[name] = _report_block(value.get(name), fields)
     allowed = REPORT_ENUM["retrospective.cheaper"]

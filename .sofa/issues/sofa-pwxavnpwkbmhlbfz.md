@@ -12,7 +12,7 @@ links:
 - type: discovered-from
   target: sofa-fc225d065e1aeae275dc5a6dc10111a4
 - type: duplicates
-  target: sofa-uv3jszbbnzwnccie
+  target: sofa-5r2ergzivpubhjc6
 attachments: []
 ---
 

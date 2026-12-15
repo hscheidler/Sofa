@@ -39,6 +39,10 @@ DEFER_BACKOFF_CAP = 300
 # How often the controller re-reconciles delivery cursor labels with the recorded next_step during a run (the
 # launch path reconciles once; a runtime requeue or crash can drift them again).
 CURSOR_RECONCILE_SECONDS = 120
+# How often the controller replays or expires waiting gate decisions. The experiment loop and the decisions CLI
+# call tick explicitly, but the controller also owns a live project: without this timer a gate whose deadline
+# elapsed, or a decision persisted before its gate was resolved, stayed waiting forever in controller mode.
+DECISIONS_TICK_SECONDS = 60
 # The pool pause a live controller clears on its own: `ledger_gate` retires every worker-less reservation and
 # then clears this pause once no request is pending. While the controller is running and every pending request
 # belongs to one of its active steps it is a wait, not a fault, so `sofa status` must not report it as one.
@@ -135,9 +139,9 @@ def ready(repo, env, steps, name, claim=False):
     labels, excluded, type_ = step_selector(steps, name)
     store = _store(repo)
     if claim:
-        row = store.claim_ready(ACTOR, labels=labels, exclude=excluded, type=type_)
+        row = store.claim_ready(ACTOR, labels=labels, exclude=excluded, type=type_, step=name)
         return [row] if row else []
-    return store.ready(labels=labels, exclude=excluded, type=type_)
+    return store.ready(labels=labels, exclude=excluded, type=type_, step=name)
 
 
 def address(repo):
@@ -672,6 +676,7 @@ class Controller:
         # The delivery cursor labels are reconciled at launch; a runtime requeue (or a crash) can put them out of
         # step with the recorded next_step again, so also reconcile on a slow timer during the run.
         self.cursor_at = 0
+        self.decisions_at = 0
         self.awake = []
         self.force = False
         # The listener is served from a second thread (see serve()): a long advance() must not make a
@@ -882,7 +887,25 @@ class Controller:
         if reconcile_cursors(self.repo, self.env, self.steps):
             activity("cursors.reconciled", reason="cursor labels realigned with recorded next_step")
 
-    def pull_ready_edge(self):
+    def maybe_tick_decisions(self):
+        """Replay or expire waiting gate decisions on a slow timer.
+
+        `decisions.tick` closes a gate whose waiter already carries a terminal decision (crash between the two
+        persists) and expires gates past their deadline. The experiment loop and CLI call it, but the controller
+        dispatches planning steps itself, so without this timer those gates wait forever. Paced because the
+        store scan is full, not indexed.
+        """
+        now = time.monotonic()
+        if now < self.decisions_at:
+            return
+        self.decisions_at = now + DECISIONS_TICK_SECONDS
+        from .decisions import tick
+        resolved = tick(_store(self.repo))
+        if resolved:
+            activity("decisions.ticked", reason="replayed or expired waiting gates",
+                     states=[d.get("state") for d in resolved])
+
+    def pull_ready_edge(self, store=None, records=None):
         '''Fire one intake pull per empty episode of the ready-for-implementation queue.
 
         The ready_empty latch fires one pull per empty episode; each new episode
@@ -892,11 +915,16 @@ class Controller:
         state, not in this instance: a fire id excludes the clock, so a counter
         reset on restart would replay an edge whose item the store already holds
         and the refire would be skipped.
+
+        An advance passes the store snapshot it already read so this check does not scan the store again.
         '''
         if not any(spec.get("queue") == "ready-for-implementation" for spec in self.steps.values()):
             return
         try:
-            offers = _store(self.repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
+            if records is not None:
+                offers = store.ready_from(records, type="task", labels=["sofa:q-ready-for-implementation"])
+            else:
+                offers = _store(self.repo).ready(type="task", labels=["sofa:q-ready-for-implementation"])
         except ERRORS as exc:
             # An unreadable probe is not evidence the queue is non-empty: drop the
             # latch so the next good observation counts as a fresh empty edge.
@@ -1039,7 +1067,10 @@ class Controller:
                 self.enforce_daily_budgets()
             except (OSError, sqlite3.Error) as exc:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
-        self.pull_ready_edge()
+        store = _store(self.repo)
+        records = store.records()  # one full scan per advance, shared by the trigger check and every step
+        self.pull_ready_edge(store, records)
+        self.maybe_tick_decisions()
         if not self.ledger_gate():
             return
         remaining = self.provider_budget()
@@ -1053,13 +1084,16 @@ class Controller:
         self.reconcile_budget(remaining)
         self.maybe_reconcile_cursors()
         from .research import CLASSIFIERS as CLASSIFIERS_SET
-        delivery_cap = self.max_workers
+        # SOFA_MAX_WORKERS is the total in-flight limit from `concurrency()` (delivery + classifier). Classifiers
+        # get their own budget inside it so delivery keeps its full per_project budget without the two being
+        # double-counted (which let the controller hold per_project + classifier + classifier workers).
+        delivery_cap = max(1, self.max_workers - self.classifier_max)
         for name, spec in self.ordered_steps():
             if self.draining or self.force or force:
                 # A shutdown can arrive while this advance() is walking the steps. Return before claiming
                 # another item; the next tick interrupts in-flight workers when force is set.
                 return
-            if len(self.workers) >= self.max_workers + self.classifier_max:
+            if len(self.workers) >= self.max_workers:
                 break
             classifiers = self.classifiers_running()
             if spec.get("cursor") in CLASSIFIERS_SET:
@@ -1079,8 +1113,8 @@ class Controller:
                 continue
             if not slots and self.unavailable.get(spec.get("model"), (0,))[0] > time.monotonic():
                 continue
-            # bd ready --claim can report an empty queue as a CLI error; don't claim absent offers.
-            if not ready(self.repo, self.env, self.steps, name):
+            labels, excluded, type_ = step_selector(self.steps, name)
+            if not store.ready_from(records, labels=labels, exclude=excluded, type=type_):
                 continue
             model = spec.get("model")
             if "queue" in spec and not spec.get("delivery"):
@@ -1088,6 +1122,7 @@ class Controller:
                 # pinned route (implementer or verifier) and is checked by ledger admission instead.
                 from .project_planner import InventoryUnavailable, health
                 from .research import RESEARCH_STEPS
+                tried = []
                 for slot in available if slots else [None]:
                     try:
                         model, paused, reservations, hold = health(self.repo, research=spec["cursor"] in RESEARCH_STEPS,
@@ -1095,6 +1130,7 @@ class Controller:
                     except InventoryUnavailable as exc:
                         # A transient gateway/inventory blip must not latch the controller unhealthy; defer the
                         # model and retry after a short wait, whether or not a classifier pool is configured.
+                        tried.append((slot or spec.get("model") or "default", str(exc)))
                         self.defer_model(slot or spec["model"], str(exc))
                         continue
                     if blocker := paused or hold or (set(reservations) - self.workers.keys()):
@@ -1105,14 +1141,22 @@ class Controller:
                     self.unavailable.pop(model, None)
                     break
                 else:
+                    if tried:
+                        # Every eligible model refused this poll. Keep each model's own 429 deferral, and name
+                        # the whole exhausted inventory once so status and the step note show what was tried
+                        # instead of one model the controller happens to be waiting on. No ledger entry and no
+                        # status key is added: the approved aliases, the budget pause and the status shape stay
+                        # untouched.
+                        activity("models.exhausted", models=[model for model, _reason in tried],
+                                 reason="every eligible model refused: " +
+                                        "; ".join("%s: %s" % pair for pair in tried))
                     continue
             planner = "queue" in spec
             path = new_step_log(Path(self.env["SOFA_STEP_LOG_DIR"]), planner)
-            issues = ready(self.repo, self.env, self.steps, name, claim=True)
-            if not issues:
+            issue = store.claim_ready_from(records, ACTOR, labels=labels, exclude=excluded, type=type_, step=name)
+            if not issue:
                 path.unlink()
                 continue
-            issue, = issues
             self.idle = False
             info = dict(step=name, issue=issue["id"], started_at=time.time(), step_log=str(path), model=model,
                         mechanism="model" if model else "compute")
