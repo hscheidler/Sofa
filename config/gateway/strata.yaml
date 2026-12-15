@@ -7,9 +7,12 @@ model_list:
     litellm_params:
       model: openrouter/qwen/qwen4-35b-a3b
       api_key: os.environ/OPENROUTER_API_KEY
-      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention): 2.4e-8 -> 0.024 and
-      # 1.44e-7 -> 0.144 per million tokens, so a reservation covers the declared rate. The routing cap below
-      # (0.03 / 0.18) sits above that rate as configured headroom; cap above rate does not widen the coverage.
+      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention): 2.4e-8 and 1.44e-7
+      # per token are 0.024 and 0.144 USD per million tokens. openrouter_rates() reads these rates as
+      # Decimal(str(rate)) * 1e6, so the cited list price equals the declared rate exactly instead of a
+      # float x1e6 approximation. The routing cap below (0.03 / 0.18) sits strictly above that rate as
+      # configured headroom, so a reservation covers the declared rate; the cap is not the rate and does
+      # not widen the coverage.
       input_cost_per_token: 2.4e-8
       output_cost_per_token: 1.44e-7
       # A hosted route: the provider's own parallel limit is the real ceiling, so the single-slot cap is gone.
