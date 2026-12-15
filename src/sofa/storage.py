@@ -7,8 +7,10 @@ typed ``Tracker`` operation now, and this file should keep shrinking.
 """
 
 import hashlib
+from datetime import datetime
 from pathlib import Path
 
+from diwan import Refused
 from ottoman import IssueError, Tracker
 
 StoreError = IssueError
@@ -95,6 +97,24 @@ def _shape(record):
     return shaped
 
 
+def _closed_at(value):
+    """Refuse a closed_at the readers could not parse, before it reaches the tracker.
+
+    The dedupe pool projection (planning._fresh_closed) and the tracker search both parse this field
+    defensively, and a stored unparseable value is still wrong data: the write boundary names it here
+    instead of coercing it, so no caller has to guess whether a None, naive or malformed stamp means
+    "open" or "closed". A valid aware stamp is returned unchanged and persisted verbatim.
+    """
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            parsed = None
+        if parsed is not None and parsed.tzinfo is not None:
+            return value
+    raise Refused(f"closed_at must be an ISO-8601 timestamp with a timezone, got {value!r}")
+
+
 class Store:
     """A ``Tracker`` presented in the shape the sofa workflow code expects."""
 
@@ -132,7 +152,27 @@ class Store:
             self.tracker.link(record["id"], parent, "child-of")
         return _shape(record)
 
+    def _closed_record(self, item):
+        """Whether the stored record already reads as closed.
+
+        Read-only, and a record the store cannot read answers False, so the write guard validates rather than
+        letting an unknown record through.
+        """
+        try:
+            return self.tracker.get(item).get("status") == "closed"
+        except (StoreError, AttributeError, TypeError):
+            return False
+
     def update(self, item, *, metadata=None, add=(), remove=(), guard=None, set=None, priority=None):
+        if set and "closed_at" in set and "status" not in set and not self._closed_record(item):
+            # Guard the open -> closed transition, before the tracker writes: a refused stamp raises
+            # diwan.Refused naming the field and repr(value), is never coerced, and leaves the stored value
+            # untouched. Two replay paths stay outside the guard on purpose: a caller that supplies the whole
+            # record (`status` in the same set, an import or restore) and a record that is already closed (a
+            # repair of a historical stamp). The readers stay defensive for those - planning._fresh_closed and
+            # the tracker search keep a bad stamp out of the dedupe pool instead of failing the step - so a
+            # recorded corruption still replays instead of wedging the pipeline.
+            _closed_at(set["closed_at"])
         if priority is not None:
             set = {**(set or {}), "priority": priority}
         result = _shape(self.tracker.update(item, set=set, add_labels=list(add), remove_labels=list(remove),
