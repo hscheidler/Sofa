@@ -7,7 +7,9 @@ model; run_criteria() runs only the `check` strings of kind=executable done crit
 under `timeout` and the wall `budget`, and never an empty or prose check (see _is_shell_command).
 """
 
+import os
 import re
+import signal
 import subprocess
 import time
 
@@ -80,9 +82,30 @@ def failures(text):
 
 
 def _subprocess(tree, command, timeout):
-    p = subprocess.run(command, cwd=tree, shell=True, capture_output=True, text=True, errors="replace",
-                       timeout=timeout)
-    return p.returncode, p.stdout + p.stderr
+    # start_new_session makes the shell a session and process-group leader, so everything it forks (a compiler,
+    # a test runner, a backgrounded helper) can be killed together. A bare subprocess.run timeout kills the
+    # direct child only: the grandchildren keep running, hold the captured pipes and outlive the check.
+    with subprocess.Popen(command, cwd=tree, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, errors="replace", start_new_session=True) as p:
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except BaseException:
+            # Every exit path cleans up, not just the timeout. subprocess.run killed the direct child on any
+            # exception escaping communicate; a handler for TimeoutExpired alone would leave the session leader
+            # and everything it forked running detached (start_new_session puts them outside the terminal's
+            # group), unreaped and holding the captured pipes, so an aborted check leaks the failure mode this
+            # change exists to close. The group signal is best effort: a group that already exited has nothing
+            # left to kill, and the Popen context manager reaps and closes the pipes on the way out.
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                p.communicate()   # reap the leader and drain the pipes so the caller is never left waiting
+            except (OSError, ValueError):
+                pass   # the pipes are already gone; the context manager still reaps the child below
+            raise
+        return p.returncode, (out or "") + (err or "")
 
 
 def run(tree, commands, *, timeout=1800, execute=_subprocess):
