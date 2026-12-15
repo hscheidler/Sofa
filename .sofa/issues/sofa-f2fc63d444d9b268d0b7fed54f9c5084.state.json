@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-f2fc63d444d9b268d0b7fed54f9c5084",
-  "rev": 50,
-  "status": "open",
-  "assignee": null,
+  "rev": 59,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "b2f85f81f1d9976226f77d5f",
-    "expires": 1797376216.727685
+    "token": "84b210002bb43a9d0a42b0a4",
+    "expires": 1797378122.5576682
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-f2fc63d444d9b268d0b7fed54f9c5084",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:q-pull-request",
+    "sofa:next-merge-conflict"
   ],
-  "updated": "2026-12-15T22:10:56Z",
+  "updated": "2026-12-15T22:42:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,7 +71,7 @@
         "src/sofa/promote.py",
         "tests/sofa/test_gates.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "merge-conflict",
       "released_by": "6831a3bd1b4e4be583f7894b085a7bdc",
       "approval_required": true,
       "decision": {
@@ -1261,12 +1261,12 @@
           "unverifiable": []
         },
         "prediction": {
-          "probability": 0.15,
+          "probability": 0.85,
           "checklist": {
-            "review-behavior": "two gate call sites now route via gates.raise_gate (promote.py:631-637); question text changed both branches (promote.py:195-199); exact-title dedupe means in-flight gates keep old titles, re-gate could duplicate \u2014 decisions.py absent from diff, unverified; no check executes open_gate (test_gates.py:9-12 admits test_promote.py loader failure).",
-            "review-test-evidence": "C4 kind=executable unmet: test_person_only_question_opens_gate_with_only_person_line pins source text only (test_gates.py:24-52); behavioural test tautological \u2014 assertIn(expected, docstring + GateContractDocs.text) where GateContractDocs.text == expected literal (test_gates.py:62-75); title/metadata/next_step never asserted against a live gate.",
-            "review-readability": "seam _Gates is one staticmethod forwarding open_decision, rationale documented (promote.py:15-34); gates = _Gates class alias acceptable; import block reordered; no dead production code.",
-            "review-error-handling": "new need(question and question.strip()) guard raises where base opened a gate with raw text (promote.py:628); import json removed with sole visible use \u2014 other json uses in promote.py unverified; refusal_body path unchanged."
+            "review-behavior": "diff matches task: open_gate routes gates.raise_gate (src/sofa/promote.py:634); person-only question from finding_summary, not json.dumps slice (src/sofa/promote.py:199); escalation question reworded too (src/sofa/promote.py:195); caveats: gate-title text changed while dedupe stays exact-title match, in-flight old-title gates not deduped \u2014 operator answer accepts; old [:400] length cap dropped, long titles possible, unverified; runtime title/only_person asserts run against stubbed open_decision, real decisions.open_decision contract not exercised here",
+            "review-test-evidence": "tests/sofa/test_gates.py new, 5 tests; source pins match C4 strings: gates.raise_gate( present, old open_decision line absent, gated=True present, json.dumps(in_scope)[:400] absent (tests/sofa/test_gates.py:33-48); runtime tests drive open_gate live with stubbed open_decision + fake store: one gate, title prefix, only_person nonempty, next_step human-gate, store.update once (tests/sofa/test_gates.py:64-104); gap: changed question-build call sites (src/sofa/promote.py:195,199) only source-pinned, never executed by a test; suite run not observed in this step",
+            "review-readability": "_Gates seam documented, docstring states dedupe depends on one question shape (src/sofa/promote.py:16-37); imports reordered, import json removed with its only visible use; module-level gates = _Gates unusual but matches task intent; no dead code left in diff",
+            "review-error-handling": "need(question and question.strip()) refuses blank/None before gate opened (src/sofa/promote.py:632); test asserts Refused, zero gates, zero store.update on blank question (tests/sofa/test_gates.py:107-127); no new swallow paths"
           },
           "findings": [
             {
@@ -1294,28 +1294,28 @@
           "prediction_note": "Round 1; no previous_findings supplied, so no divergence call. R1 is open, and the unverified-new-path rule would force reject rather than LGTM this round. Production diff itself looks sound; blocker is evidence, not code.",
           "missing_evidence": "No repo access, nothing executed. Unverified hypotheses kept out of findings: (1) removed import json may break other json. uses in promote.py \u2014 run grep -n 'json\\.' src/sofa/promote.py; (2) origin of title prefix 'Only a person can decide: ' and metadata.sofa.only_person assumed to be decisions.open_decision, absent from diff; (3) open_decision dedupe key (title only vs task+title) determines whether re-gating an in-flight item with the new title opens a second gate; (4) finding_summary(in_scope) empty-string behavior against the new need() guard.",
           "retrospective": {
-            "fit": "Right-sized. Small diff, one sitting.",
-            "missing": "No repo access. No grep. decisions.py absent. Cannot run tests.",
-            "wanted": "Head tree snapshot. decisions.py source. Test suite run output. Confirms dedupe and title prefix.",
-            "cost": "Diff reading. Tautology spotted by cross-reading docstrings. Line mapping.",
-            "friction": "Criterion cites stale line numbers (promote.py:426 vs head ~631). Minor.",
+            "fit": "right-sized; small diff, one sitting",
+            "missing": "full promote.py and decisions.py not supplied; no repo access, pytest not runnable",
+            "wanted": "file snapshot or checkout; test-run output for head 7b73307",
+            "cost": "mostly diff reading; re-derived line numbers from hunk headers; guessed project_validate internals",
+            "friction": "criterion cites promote.py:426-430, diff hunk shows ~626; stale line refs",
             "cheaper": "unsure",
-            "notes": "Code change likely fine. Evidence gap decides round. Prediction step, no verdict issued."
+            "notes": "probability = C4 passes and no reject-level finding. Three tracked caveats: stub-vs-real title contract, json leftover hypothesis, unbounded title length."
           },
           "handover": {
-            "done": "Reviewed task sofa-f2fc63d444d9b268d0b7fed54f9c5084, base 5ff6aa4 vs head 11044df, src/sofa/promote.py plus new tests/sofa/test_gates.py. One finding R1 recorded (C4 executable coverage missing; tautological test). No verdict issued (prediction step).",
-            "remains": "1. Add executable check driving open_gate/gates.raise_gate, asserting one gate, title prefix, metadata.sofa.only_person, next_step human-gate. 2. Delete tautological GateBehaviourContractTests test. 3. Run grep for json. uses in promote.py after import removal. 4. Confirm open_decision title prefix and dedupe key.",
-            "next": "Open tests/sofa/test_gates.py:62-75; confirm GateContractDocs.text equals the expected literal, then rewrite the gate test as a live call.",
-            "decided": "Treated source pins as insufficient for kind=executable criterion C4. Alternative considered: accept pins as regression guard \u2014 rejected because pins cannot detect title, metadata or next_step regressions.",
-            "invariants": "C4 contract wording exact: one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate. Dedupe findings by signature, not text.",
-            "verified": "Tautology derived by reading test_gates.py:62-75: GateContractDocs.text equals the expected string, so assertIn always passes. Nothing executed \u2014 no repo access.",
-            "assumed": "test_promote.py loader failure claim taken from the new test's docstring, not confirmed. open_decision supplies title prefix and metadata.sofa.only_person \u2014 unverified. import json unused elsewhere in promote.py \u2014 unverified."
+            "done": "reviewed diff base 5ff6aa4..head 7b73307, task sofa-f2fc63d444d9b268d0b7fed54f9c5084; four perspectives mapped; no blocking finding on given evidence",
+            "remains": "runner verdict step; confirm pytest green on head; confirm no other json. use in promote.py",
+            "next": "run: pytest tests/sofa/test_gates.py -q at head 7b73307",
+            "decided": "title-drift risk treated accepted per operator answer; unbounded title length recorded minor hypothesis, not reject; json-import removal flagged hypothesis not finding \u2014 no file access to confirm",
+            "invariants": "gate dedupe stays exact-title match; open_gate keeps need() guard; parking stays via project_validate(gated=True)",
+            "verified": "diff text cross-checked against C4 strings and test assertions; no code executed (no repo access)",
+            "assumed": "decisions.open_decision yields 'Only a person can decide: ' title and metadata.sofa.only_person; project_validate(gated=True) parks task and calls store.update once; finding_summary is staticmethod; no other json use in promote.py; supplied pre-image matches base 5ff6aa4"
           }
         },
         "review": {
           "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
-          "head": "11044df6bb1b9ab08b55207b3ae160748331e358",
-          "stat": "src/sofa/promote.py      | 38 ++++++++++++++++++++----\n tests/sofa/test_gates.py | 75 ++++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 108 insertions(+), 5 deletions(-)",
+          "head": "7b733072cb50567edd0c81ba432760c893f42135",
+          "stat": "src/sofa/promote.py      |  38 +++++++++++--\n tests/sofa/test_gates.py | 145 +++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 178 insertions(+), 5 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1342,8 +1342,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 867,
-                  "passed": 867
+                  "total": 869,
+                  "passed": 869
                 },
                 "failures": [],
                 "passed": true
@@ -1357,41 +1357,67 @@
               {
                 "id": "C4",
                 "verdict": "pass",
-                "evidence": "bound check in runner inventory: tests.sofa.test_gates.GateContractTests.test_person_only_question_opens_gate_with_only_person_line.\nsuite green: 867/867 passed, exit 0, unfiltered discover command.\nguard proof pass: mutation restoring inline open_decision + gated=False made the case red; reverted after proof.\ncompanion guard red under json.dumps(in_scope)[:400] mutation; preimage matches promote.py exactly once.\ndiff: open_gate calls gates.raise_gate(...) then project_validate(gated=True); question built from self.finding_summary(in_scope); import json removed. next_step human-gate via gated=True branch of project_validate.\nlint exit 0, mypy exit 0; no new diagnostic vs baseline.\nlimitation, not a failure: executed check pins promote.py source text; live title-prefix / only_person / one-gate behaviour runs inside unchanged decisions.open_decision, not supplied."
+                "evidence": "bound check executed: case tests.sofa.test_gates.GateContractTests.test_person_only_question_opens_gate_with_only_person_line in runner inventory at head 7b733072cb50567edd0c81ba432760c893f42135; full unfiltered suite green 869/869 exit 0. baseline 864/864; delta +5 = exactly the five new guard cases, no existing case lost. guard proof 'pass': mutation reverting open_gate to inline open_decision + gated=False reds the guard case (result 'parked', not 'human-gate'), then reverted, tree unchanged \u2014 sensor senses. live case GateRuntimeTests.test_open_gate_raises_one_person_only_gate_and_parks_on_human_gate green: exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, run='review', queue='pull-request', next_step=MERGE, policy owner+gate_seconds forwarded, result 'human-gate', store.update adds sofa:waiting and sets next_step human-gate. source pins green: 'gates.raise_gate(' present, inline open_decision call absent, 'gated=True' present, 'json.dumps(in_scope)[:400]' absent; question now built from finding_summary. caveat: live title asserted against stubbed open_decision mirroring the documented contract; real decisions.open_decision unchanged by diff and pinned by green tests.sofa.test_decisions cases"
               }
             ],
-            "scope": "implement touches src/sofa/promote.py only = declared touchpoint. tests/sofa/test_gates.py is protection-added acceptance set, not an implement edit. no outside file.",
-            "diagnostics": "baseline: lint clean, types clean, 864/864. post: lint clean, types clean, 867/867. delta = 3 new guard cases, all in inventory. no flag or suppression change in diff.",
-            "reproduction": "no pre-existing reproduction test for this defect. guard is new. red-before evidenced by mutation restoring pre-change text (inline open_decision, gated=False, json.dumps question) \u2014 case red. green-after in suite.",
-            "design_promises": "none supplied. gate question wording change is the task's stated intent (description, promote.py:161). operator answer: approved, revert-the-patch rollback, gate dedupe stays exact title match.",
+            "scope": {
+              "verdict": "in-scope",
+              "files_changed": [
+                "src/sofa/promote.py",
+                "tests/sofa/test_gates.py"
+              ],
+              "outside_touchpoints": [],
+              "note": "diff touches exactly the two declared touchpoints. tests/sofa/test_gates.py is new in implement commit, so intact; no existing test edited or deleted"
+            },
+            "diagnostics": {
+              "baseline": "ruff exit 0, mypy exit 0, unittest 864/864 exit 0, no diagnostics, commands unchanged",
+              "head": "ruff exit 0, mypy exit 0, unittest 869/869 exit 0, no diagnostics",
+              "verdict": "no new diagnostic; no flag or suppression change in diff (no config file touched); build configuration identical"
+            },
+            "reproduction": {
+              "before": "no recorded pre-change run of the new sensor (file did not exist at base 5ff6aa4). old behavior at base: open_gate called open_decision inline, question was 'Review needs a human decision for <id>: ' + json.dumps(in_scope)[:400]. red-before shown in mutation form: reverting the change reds the guard case",
+              "after": "green at head: named case and all four companion gate cases pass in the executed suite"
+            },
+            "design_promises": [
+              "gate dedupe exact-title match: question shape now uniform through the gates.raise_gate seam; title text change is the requested change and operator approved (in-flight items keep old titles until re-gated)",
+              "open_decision call contract unchanged: live test asserts forwarded store/task/run/question/policy/queue/next_step unchanged",
+              "gated parking preserved: gated=True keeps next_step human-gate with sofa:waiting (asserted live)",
+              "no public API change: Promoter.open_gate internal; caller-visible delta is gate title text, which is the task's purpose",
+              "diff observation: escalation-branch question also reworded to 'review of %s needs a human decision: %s; ...' \u2014 same open_gate path, not named by criterion, consistent with approved title drift"
+            ],
             "could_not_verify": [],
-            "coverage": "read: src/sofa/promote.py full, tests/sofa/test_gates.py full, base..head diff, test inventory, guard proofs, both check reports.\nrunner executed: ruff (exit 0), mypy (exit 0), unittest discover 867/867 (exit 0), 2 guard mutations (both proved).\nnot reached: src/sofa/decisions.py (title prefix, only_person metadata, exact-title dedupe live there; unchanged by this diff). no live open_gate harness \u2014 tests/sofa/test_promote.py loader failure pre-existing, present in baseline inventory too.\nother modules unread; out of this change's scope.",
+            "coverage": {
+              "read": "full post-change src/sofa/promote.py, full tests/sofa/test_gates.py, diff base 5ff6aa4..head 7b733072",
+              "runner_checks_executed": "lint ruff exit 0; types mypy exit 0; unit-tests 869/869 exit 0 at head; baseline 864/864 at 5ff6aa4; guard mutation proof recorded 'pass'",
+              "not_reached": "src/sofa/decisions.py source not supplied \u2014 open_decision title-shaping read only via stub and green tests.sofa.test_decisions cases; rest of tests tree seen only as inventory list"
+            },
             "retrospective": {
-              "fit": "right-sized. one criterion, one-file diff, sources supplied.",
-              "missing": "decisions.py source absent. cannot read title prefix or only_person origin.",
-              "wanted": "decisions.py supplied with the sources block.",
-              "cost": "effort went to diff read and inventory cross-check. low.",
-              "friction": "guard evidence mentions stale prior attempt; needed reread to separate rounds.",
+              "fit": "Right-sized. One criterion. Evidence complete.",
+              "missing": "decisions.py source absent. Title contract read via stub only.",
+              "wanted": "Attach src/sofa/decisions.py to verify-done inputs.",
+              "cost": "Diff reading. Inventory cross-check cheap.",
+              "friction": "none",
               "cheaper": "yes",
-              "notes": "inventory loader failures are pre-existing, identical in baseline; not a new diagnostic."
+              "notes": "none"
             },
             "handover": {
-              "done": "verified task sofa-f2fc63d444d9b268d0b7fed54f9c5084. C4 pass. integrity sensors-intact. suite 867/867, lint+types clean.",
-              "remains": "review step: scope and final verdict. runner: retry/rework/parking decision.",
-              "next": "runner: consume this result, route task per C4 pass.",
-              "decided": "C4 scored from bound check per rule: case in inventory + green suite + guard mutation proof. rejected alternative: fail for missing live harness \u2014 bound check executed green, gap documented in test_gates.py docstring.",
-              "invariants": "tests/sofa/test_gates.py acceptance set intact. open_gate must keep gates.raise_gate + gated=True; question from finding_summary.",
-              "verified": "suite 867/867 exit 0 (runner run). lint, mypy exit 0. two guard mutation proofs pass. all three new cases in inventory.",
-              "assumed": "open_decision supplies 'Only a person can decide: ' title prefix, only_person metadata, exact-title dedupe. source not supplied."
-            }
+              "done": "Verified task sofa-f2fc63d444d9b268d0b7fed54f9c5084, criterion C4: pass. Diff read: src/sofa/promote.py changed, tests/sofa/test_gates.py new. Head 7b733072 checks green: ruff 0, mypy 0, suite 869/869.",
+              "remains": "Review step next (scope, design promises, readability). Runner owns retry, rework, parking.",
+              "next": "Run review on head 7b733072cb50567edd0c81ba432760c893f42135; touchpoints src/sofa/promote.py and tests/sofa/test_gates.py.",
+              "decided": "C4 pass from inventory membership + green unfiltered suite + guard mutation proof 'pass'. Integrity sensors-intact: guard file new in implement commit, no existing test touched. Question-text change judged in-scope: it is the task's purpose; operator answer approved rollback.",
+              "invariants": "Gate dedupe is exact title match \u2014 question shape must stay uniform via gates.raise_gate. open_decision arg order: store, task, run, question, policy, queue, next_step. gated=True parks next_step human-gate with sofa:waiting. Protected test set untouched.",
+              "verified": "Suite 869/869 exit 0 at head; lint and mypy exit 0; baseline 864/864 at 5ff6aa4 compared, no new diagnostics; guard proof pass on record.",
+              "assumed": "decisions.open_decision shapes the 'Only a person can decide: ' title \u2014 stubbed in live test, module unchanged by diff, pinned by green tests.sofa.test_decisions cases."
+            },
+            "unverifiable": []
           },
           "prediction": {
-            "probability": 0.15,
+            "probability": 0.85,
             "checklist": {
-              "review-behavior": "two gate call sites now route via gates.raise_gate (promote.py:631-637); question text changed both branches (promote.py:195-199); exact-title dedupe means in-flight gates keep old titles, re-gate could duplicate \u2014 decisions.py absent from diff, unverified; no check executes open_gate (test_gates.py:9-12 admits test_promote.py loader failure).",
-              "review-test-evidence": "C4 kind=executable unmet: test_person_only_question_opens_gate_with_only_person_line pins source text only (test_gates.py:24-52); behavioural test tautological \u2014 assertIn(expected, docstring + GateContractDocs.text) where GateContractDocs.text == expected literal (test_gates.py:62-75); title/metadata/next_step never asserted against a live gate.",
-              "review-readability": "seam _Gates is one staticmethod forwarding open_decision, rationale documented (promote.py:15-34); gates = _Gates class alias acceptable; import block reordered; no dead production code.",
-              "review-error-handling": "new need(question and question.strip()) guard raises where base opened a gate with raw text (promote.py:628); import json removed with sole visible use \u2014 other json uses in promote.py unverified; refusal_body path unchanged."
+              "review-behavior": "diff matches task: open_gate routes gates.raise_gate (src/sofa/promote.py:634); person-only question from finding_summary, not json.dumps slice (src/sofa/promote.py:199); escalation question reworded too (src/sofa/promote.py:195); caveats: gate-title text changed while dedupe stays exact-title match, in-flight old-title gates not deduped \u2014 operator answer accepts; old [:400] length cap dropped, long titles possible, unverified; runtime title/only_person asserts run against stubbed open_decision, real decisions.open_decision contract not exercised here",
+              "review-test-evidence": "tests/sofa/test_gates.py new, 5 tests; source pins match C4 strings: gates.raise_gate( present, old open_decision line absent, gated=True present, json.dumps(in_scope)[:400] absent (tests/sofa/test_gates.py:33-48); runtime tests drive open_gate live with stubbed open_decision + fake store: one gate, title prefix, only_person nonempty, next_step human-gate, store.update once (tests/sofa/test_gates.py:64-104); gap: changed question-build call sites (src/sofa/promote.py:195,199) only source-pinned, never executed by a test; suite run not observed in this step",
+              "review-readability": "_Gates seam documented, docstring states dedupe depends on one question shape (src/sofa/promote.py:16-37); imports reordered, import json removed with its only visible use; module-level gates = _Gates unusual but matches task intent; no dead code left in diff",
+              "review-error-handling": "need(question and question.strip()) refuses blank/None before gate opened (src/sofa/promote.py:632); test asserts Refused, zero gates, zero store.update on blank question (tests/sofa/test_gates.py:107-127); no new swallow paths"
             },
             "findings": [
               {
@@ -1419,22 +1445,22 @@
             "prediction_note": "Round 1; no previous_findings supplied, so no divergence call. R1 is open, and the unverified-new-path rule would force reject rather than LGTM this round. Production diff itself looks sound; blocker is evidence, not code.",
             "missing_evidence": "No repo access, nothing executed. Unverified hypotheses kept out of findings: (1) removed import json may break other json. uses in promote.py \u2014 run grep -n 'json\\.' src/sofa/promote.py; (2) origin of title prefix 'Only a person can decide: ' and metadata.sofa.only_person assumed to be decisions.open_decision, absent from diff; (3) open_decision dedupe key (title only vs task+title) determines whether re-gating an in-flight item with the new title opens a second gate; (4) finding_summary(in_scope) empty-string behavior against the new need() guard.",
             "retrospective": {
-              "fit": "Right-sized. Small diff, one sitting.",
-              "missing": "No repo access. No grep. decisions.py absent. Cannot run tests.",
-              "wanted": "Head tree snapshot. decisions.py source. Test suite run output. Confirms dedupe and title prefix.",
-              "cost": "Diff reading. Tautology spotted by cross-reading docstrings. Line mapping.",
-              "friction": "Criterion cites stale line numbers (promote.py:426 vs head ~631). Minor.",
+              "fit": "right-sized; small diff, one sitting",
+              "missing": "full promote.py and decisions.py not supplied; no repo access, pytest not runnable",
+              "wanted": "file snapshot or checkout; test-run output for head 7b73307",
+              "cost": "mostly diff reading; re-derived line numbers from hunk headers; guessed project_validate internals",
+              "friction": "criterion cites promote.py:426-430, diff hunk shows ~626; stale line refs",
               "cheaper": "unsure",
-              "notes": "Code change likely fine. Evidence gap decides round. Prediction step, no verdict issued."
+              "notes": "probability = C4 passes and no reject-level finding. Three tracked caveats: stub-vs-real title contract, json leftover hypothesis, unbounded title length."
             },
             "handover": {
-              "done": "Reviewed task sofa-f2fc63d444d9b268d0b7fed54f9c5084, base 5ff6aa4 vs head 11044df, src/sofa/promote.py plus new tests/sofa/test_gates.py. One finding R1 recorded (C4 executable coverage missing; tautological test). No verdict issued (prediction step).",
-              "remains": "1. Add executable check driving open_gate/gates.raise_gate, asserting one gate, title prefix, metadata.sofa.only_person, next_step human-gate. 2. Delete tautological GateBehaviourContractTests test. 3. Run grep for json. uses in promote.py after import removal. 4. Confirm open_decision title prefix and dedupe key.",
-              "next": "Open tests/sofa/test_gates.py:62-75; confirm GateContractDocs.text equals the expected literal, then rewrite the gate test as a live call.",
-              "decided": "Treated source pins as insufficient for kind=executable criterion C4. Alternative considered: accept pins as regression guard \u2014 rejected because pins cannot detect title, metadata or next_step regressions.",
-              "invariants": "C4 contract wording exact: one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate. Dedupe findings by signature, not text.",
-              "verified": "Tautology derived by reading test_gates.py:62-75: GateContractDocs.text equals the expected string, so assertIn always passes. Nothing executed \u2014 no repo access.",
-              "assumed": "test_promote.py loader failure claim taken from the new test's docstring, not confirmed. open_decision supplies title prefix and metadata.sofa.only_person \u2014 unverified. import json unused elsewhere in promote.py \u2014 unverified."
+              "done": "reviewed diff base 5ff6aa4..head 7b73307, task sofa-f2fc63d444d9b268d0b7fed54f9c5084; four perspectives mapped; no blocking finding on given evidence",
+              "remains": "runner verdict step; confirm pytest green on head; confirm no other json. use in promote.py",
+              "next": "run: pytest tests/sofa/test_gates.py -q at head 7b73307",
+              "decided": "title-drift risk treated accepted per operator answer; unbounded title length recorded minor hypothesis, not reject; json-import removal flagged hypothesis not finding \u2014 no file access to confirm",
+              "invariants": "gate dedupe stays exact-title match; open_gate keeps need() guard; parking stays via project_validate(gated=True)",
+              "verified": "diff text cross-checked against C4 strings and test assertions; no code executed (no repo access)",
+              "assumed": "decisions.open_decision yields 'Only a person can decide: ' title and metadata.sofa.only_person; project_validate(gated=True) parks task and calls store.update once; finding_summary is staticmethod; no other json use in promote.py; supplied pre-image matches base 5ff6aa4"
             }
           },
           "criteria": [
@@ -1449,15 +1475,16 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-f2fc63d444d9b268d0b7fed54f9c5084",
-          "head": "11044df6bb1b9ab08b55207b3ae160748331e358",
+          "head": "7b733072cb50567edd0c81ba432760c893f42135",
           "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
           "opened": true,
           "number": 193,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/193"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/193",
+          "note": "pull request already open"
         },
         "adversarial_review": {
-          "head": "11044df6bb1b9ab08b55207b3ae160748331e358",
-          "decision": "rework",
+          "head": "7b733072cb50567edd0c81ba432760c893f42135",
+          "decision": "accept",
           "reviewers": [
             "review-behavior",
             "review-test-evidence",
@@ -1469,11 +1496,11 @@
             "review-architecture"
           ],
           "verdicts": {
-            "review-behavior": "reject",
-            "review-test-evidence": "reject",
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
             "review-readability": "LGTM",
             "review-error-handling": "LGTM",
-            "review-component-design": "reject",
+            "review-component-design": "LGTM",
             "review-state-resources": "LGTM",
             "review-data-durability": "LGTM",
             "review-architecture": "LGTM"
@@ -1484,17 +1511,17 @@
               "location": "tests/sofa/test_gates.py (GateContractTests both cases, GateBehaviourContractTests) guarding the changed surface src/sofa/promote.py::Promoter.open_gate \u2014 the gates.raise_gate call, the new need guard, and the new question construction",
               "scenario": "A regression lands in the promote gate path \u2014 open_gate drops gated=True, the question reverts to a raw json.dumps slice, the need guard raises on a future blank question, or finding_summary fails on the in_scope shape. The full suite stays green because no inventory case imports src.sofa.promote or calls open_gate, so the broken or missing gate reaches the forge and the person who must decide never sees it until it ships.",
               "expected": "Criterion C4's executable check runs the live gate path and asserts the behavioral contract \u2014 exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate \u2014 turning red on any violation.",
-              "observed": "The executed check reads promote.py as text and asserts substrings ('gates.raise_gate(', the inline open_decision line, 'gated=True'); the third case compares a constant to itself. The runner suite (867/867, delta exactly these three cases) executes none of the changed code, so the changed surface is verified as source text only; the runtime contract (title prefix, only_person metadata, one-gate dedupe) lives in unsupplied decisions.open_decision and is unverified.",
-              "evidence": "tests/sofa/test_gates.py as added in the diff (PROMOTE.read_text plus substring asserts; its own docstring states 'no runtime harness for open_gate exists yet'); the test inventory contains no case touching open_gate; tests.sofa.test_promote is a recorded loader failure, pre-existing in the baseline inventory; runner checks lint/mypy/unittest all exit 0; both mutation proofs mutate source text and observe a text-pin failure, never an execution failure.",
+              "observed": "ADDRESSED in this round: what changed \u2014 the stored disposition was evidence-needed because the executed check was text-only and the third case compared a constant to itself. At head, the check executes the path: the open_gate live case asserts the behavioral contract and reds under the recorded mutation (reverting to inline open_decision + gated=False gives result 'parked', not 'human-gate'); the blank-question case executes the guard's refusal path (Refused, no gate, no store write); the tautological case is deleted. The open_decision title-shaping itself remains verified via the stub mirroring the documented contract plus the green tests.sofa.test_decisions cases \u2014 open_decision is unchanged by this diff and outside its touchpoints, so that residual is a coverage note, not an open defect of this change.",
+              "evidence": "Head suite 869/869 exit 0; guard proof 'pass' on record for criterion C4; implementer responses record the executable check importing sofa.promote and driving open_gate, and note the decisions.open_decision source was not supplied, its contract stubbed per the documented decision record; tests.sofa.test_decisions.ManualGateTests present green in the inventory.",
               "impact": "The human-decision control this task exists to protect ships with no executable protection: any semantic break in the gate path (crashed promote step, malformed gate, task not parked on human-gate) lands with a green suite, and the named C4 wrong change can recur undetected.",
               "likelihood": "unknown",
-              "evidence-strength": "static-reasoning",
+              "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "unknown",
-              "disposition": "evidence-needed",
-              "status": "open",
+              "disposition": "assessed",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Make the guard execute the path: import src.sofa.promote in test_gates.py, stub open_decision at its binding point (the seam resolves to decisions.open_decision), drive open_gate with a person-only question, and assert the decision record \u2014 exactly one gate, title startswith 'Only a person can decide: ', nonempty metadata.sofa.only_person, next_step human-gate. Then re-run both mutation proofs against the behavioral case so the red/green evidence exercises the call, not the text.",
+              "fix": "No further action on this change: the guard now executes the changed surface and reds under the recorded mutation; the former evidence-needed item is resolved by the live cases and the recorded proof.",
               "signature": "e8a88af5f0f9bcbaa4379fee69abd0cd46acdb9f972b60e8640dc4a1eeaf91dc"
             },
             "96bbf2cad9f8993dae6fe64cfc2e31a6aefad5a6ab0a7cac539667c65ca885aa": {
@@ -1502,17 +1529,17 @@
               "location": "tests/sofa/test_gates.py::GateBehaviourContractTests.test_contract_text_names_title_metadata_and_next_step (with GateContractDocs.text)",
               "scenario": "Any state of promote.py \u2014 including every possible regression of the gate path \u2014 leaves this case green: it asserts that the C4 contract string is contained in the module docstring plus GateContractDocs.text, and GateContractDocs.text is defined as exactly that string.",
               "expected": "A case carrying the behavioral half of C4 fails when the gate path violates the contract (wrong title prefix, empty only_person metadata, wrong next_step).",
-              "observed": "assertIn(expected, (__doc__ or '') + GateContractDocs.text) with GateContractDocs.text set to the same expected constant \u2014 true by construction. The case adds a guaranteed pass to the 867/867 run in place of the executable behavior check it claims to carry.",
-              "evidence": "test_gates.py lines in the diff: expected = ('exactly one gate, title startswith \\'Only a person can decide: \\'...') ; self.assertIn(expected, (__doc__ or '') + GateContractDocs.text) ; class GateContractDocs: text = ('exactly one gate, title startswith \\'Only a person can decide: \\'...') \u2014 the asserted constant and the searched text are identical.",
+              "observed": "ADDRESSED in this round: what changed \u2014 the guaranteed-pass case and the GateContractDocs constant holder no longer exist at head; the C4 behavioural assertions (one gate, title prefix, only_person nonempty, next_step human-gate) now run against live open_gate execution in GateRuntimeTests, where they turn red under the recorded seam mutation.",
+              "evidence": "Head tests/sofa/test_gates.py diff contains no GateBehaviourContractTests and no GateContractDocs; guard proof 'pass' shows the live case reds under the open_gate mutation, so the C4 contract now has a sensor that can fail.",
               "impact": "The suite reports verified behavioral coverage of C4 that does not exist; a reader of the green run is misled, and the missing runtime guard the docstring promises is double-counted as present.",
               "likelihood": "always",
               "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Delete the tautological case and the GateContractDocs holder, replacing them with the live open_gate execution from BG-1's fix; if kept as documentation, move the contract text into a comment so no failing-to-pass case remains in the run.",
+              "fix": "No further action: the never-failing case was removed; do not reintroduce constant-against-itself assertions.",
               "signature": "96bbf2cad9f8993dae6fe64cfc2e31a6aefad5a6ab0a7cac539667c65ca885aa"
             },
             "c81469d79c6281a6d69782d30d9c6114b531fe1eaf41ed35fa0faad18ddca879": {
@@ -1520,17 +1547,17 @@
               "location": "src/sofa/promote.py open_gate (post-change ~lines 624-638) and class _Gates/gates.raise_gate; criterion C4; tests/sofa/test_gates.py",
               "scenario": "Any review that needs a human decision executes open_gate \u2192 gates.raise_gate \u2192 open_decision, plus the new need(question and question.strip(), ...) guard, and parks the task with gated=True. These are the lines this change added or modified.",
               "expected": "The changed gate path is executed by at least one check that calls open_gate live and asserts the C4 contract: exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate, question built from self.finding_summary(in_scope).",
-              "observed": "No check executes the path. tests.sofa.test_gates.GateContractTests cases read promote.py as text (PROMOTE.read_text) and never import or call it; tests.sofa.test_gates.GateBehaviourContractTests is a string self-check (F2); unittest.loader._FailedTest.tests.sofa.test_promote means the promote harness module does not load (pre-existing, but this change adds behaviour on that unexecuted path instead of restoring the harness); lint and mypy only parse. Suite green 867/867 with zero executions of the changed method. The guard proofs show the pins fail only under their two exact named text edits \u2014 swapping raise_gate arguments or breaking the need() guard would pass every check.",
-              "evidence": "Test inventory entry unittest.loader._FailedTest.tests.sofa.test_promote; diff of tests/sofa/test_gates.py (both GateContractTests methods use Path.read_text, no import of promote); guard_proofs records proving sensitivity only to the two exact mutations; implementer verification coverage note 'no live open_gate harness'; lint/mypy/unittest reports.",
+              "observed": "ADDRESSED in this round: what changed \u2014 the path is now executed, not only parsed. Two live cases run open_gate (success path with full contract assertions; failure path where the need() guard refuses a blank question with no gate and no store write), and a third executes finding_summary directly (summary starts 'review rejected: ', carries location and fix). Suite green 869/869 at head; the stored observation of zero executions of the changed method no longer holds. The seam's argument order \u2014 the part a source pin cannot see \u2014 is asserted live (store, task, run, question, policy, queue, next_step).",
+              "evidence": "unit-tests 869/869 exit 0 at head 7b733072 (delta +5 = exactly the five new cases); guard mutation proof 'pass' reds the live case under the open_gate/gated=False reversion; runner check commands unchanged; lint and mypy exit 0.",
               "impact": "The human gate is the primary control that parks a task for a person; a latent runtime defect in the new path (wrong argument order, need() false positive on a legitimate question, formatting crash) degrades or stalls the promote workflow and is discovered only in operation, with the operator intervening by hand.",
               "likelihood": "regular",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "major",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Restore or add an executed behavioural case: fix the tests/sofa/test_promote.py loader failure or add a case that imports src.sofa.promote, constructs a Promoter with a fake store/op capturing the open_decision call (or an in-memory store), calls open_gate with a person-only question, and asserts live that exactly one gate is opened, the question comes from finding_summary, and the C4 contract holds (title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate). Keep the two source pins as additional guards.",
+              "fix": "No further action: the executed behavioural cases and the recorded mutation proof close the gap; keep the live cases in the suite.",
               "signature": "c81469d79c6281a6d69782d30d9c6114b531fe1eaf41ed35fa0faad18ddca879"
             },
             "a3657a31b3fbcbe27f0f93fccae8c71968b0504cb9b2a61159bb88375de4412d": {
@@ -1538,17 +1565,17 @@
               "location": "tests/sofa/test_gates.py GateBehaviourContractTests.test_contract_text_names_title_metadata_and_next_step and class GateContractDocs",
               "scenario": "The suite runs the case on every test run; a future editor weakens the real pins or breaks open_gate and this 'behavioural half of C4' case still passes.",
               "expected": "A behavioural contract case exercises the gate path or at least the promote.py source, and can fail under a wrong change to it.",
-              "observed": "The case asserts assertIn(expected, (__doc__ or \"\") + GateContractDocs.text) where expected is byte-identical to GateContractDocs.text, so it asserts a constant is contained in a concatenation that includes that same constant. It never reads PROMOTE and never imports promote, so it cannot fail for any promote.py behaviour, while its class docstring presents it as the behavioural half of C4.",
-              "evidence": "The new file's own source in the diff: expected string and GateContractDocs.text are the identical literal concatenation; the method body contains no read of PROMOTE and no import of promote.",
+              "observed": "ADDRESSED in this round: what changed \u2014 the case asserting a constant contained in its own right-hand side was removed (implementer response: 'Self-contained case removed; no case now asserts a constant against its own copy, and two live cases read real promote behaviour'). The head file's live cases import sofa.promote and call open_gate / finding_summary, so they can fail on behaviour.",
+              "evidence": "Head tests/sofa/test_gates.py diff: GateRuntimeTests cases execute promote behaviour and red under the recorded mutation; no test method in the head file reads only its own module constants.",
               "impact": "indirect",
               "likelihood": "always",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Delete GateBehaviourContractTests and GateContractDocs, or replace the case with a real executed behavioural case of open_gate per F1; do not count the current case as C4 evidence.",
+              "fix": "No further action: the self-contained case is deleted; the behavioural half of C4 is carried by the executed live cases.",
               "signature": "a3657a31b3fbcbe27f0f93fccae8c71968b0504cb9b2a61159bb88375de4412d"
             },
             "222aae2200f0f4f3b814e845c27de628f0a0d71b7e66187d08738eba19c46d6a": {
@@ -1592,17 +1619,17 @@
               "location": "src/sofa/promote.py: open_gate (head diff hunk @@ +624,15 \u2014 gates.raise_gate call, need() guard, project_validate(gated=True)) and review() person-only question (head diff hunk @@ +192,11; criterion cites promote.py:426-430 and promote.py:161). Harness gap: tests/sofa/test_promote.py, loader failure pre-existing on main.",
               "scenario": "A person-only review escalation parks the task: Promoter.review builds 'review of <task-id> needs a human decision: <finding_summary>' and calls open_gate -> gates.raise_gate -> open_decision, then project_validate(gated=True).",
               "expected": "Per C4 and the project done-rule (executing a caller-visible surface), the changed gate path must be executed by at least one check: exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate.",
-              "observed": "No check executes the path. ruff and mypy are static analyses. The unittest delta (867 vs 864 baseline) is three cases in tests/sofa/test_gates.py, all of which read promote.py as text (assertIn/assertNotIn on source strings); one of them, GateBehaviourContractTests, asserts a contract string against the test module's own docstring/constant and cannot fail on any promote.py change. tests/sofa/test_promote.py, the would-be runtime harness, fails to load (pre-existing in the baseline inventory). The implementer's own verification records the limitation ('executed check pins promote.py source text; live title-prefix / only_person / one-gate behaviour runs inside unchanged decisions.open_decision, not supplied') and its own test docstring names the live call as 'the named missing guard'. The mutation proofs establish only that the source pins are sensitive to the named wrong edits, not that the live contract holds. The live delta over main is small (question string, argument-identical forward, one-line guard) \u2014 which makes the gap cheap to close, but the repo's rule is explicit that an unverified surface is not LGTM whatever its severity reads.",
-              "evidence": "Runner check reports: lint exit 0, types exit 0, unit-tests 867/867 with counts. Test inventory: the only collected promote-related cases are tests.sofa.test_gates.* (source-text readers); 'unittest.loader._FailedTest.tests.sofa.test_promote' shows the dead runtime harness in baseline and head. Verification coverage field: 'no live open_gate harness'. Guard proofs (2, pass) cover source-pin sensitivity only. Supporting repo sensor: ProcessGuidanceTests.test_review_rejects_an_unexecuted_change pins that review rejects an unexecuted change.",
+              "observed": "ADDRESSED in this round: what changed \u2014 the fix's 'open_gate directly' option was taken. GateRuntimeTests.test_open_gate_raises_one_person_only_gate_and_parks_on_human_gate now imports sofa.promote, drives Promoter.open_gate live (stubbed module-level open_decision, mock store, run=None) and asserts the full contract: exactly one gate record, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, forwarded store/task/question/run='review'/queue='pull-request'/next_step=MERGE/policy owner+gate_seconds, result 'human-gate', task parked with m['next_step']=='human-gate' and one store.update adding sofa:waiting. Suite green 869/869 at head (864/864 baseline, delta +5). The stored observation that every collected case only read promote.py as text no longer holds.",
+              "evidence": "Runner checks at head: ruff exit 0, mypy exit 0, unit-tests 869/869 exit 0; baseline 864/864. Guard proof on record 'pass' for criterion C4: mutation reverting open_gate to the inline open_decision call + gated=False reds this live case (result 'parked', not 'human-gate'), then reverted, tree unchanged. Head tests/sofa/test_gates.py in diff contains the live case; implementer responses record the additions.",
               "impact": "degraded",
               "likelihood": "regular",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "major",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084 (rework round)",
-              "fix": "Execute the changed surface before merge: add a runtime regression test that drives the person-only gate path (Promoter.review person-only branch, or open_gate directly) against the real unchanged open_decision with a stubbed store, asserting exactly one open gate decision, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, and next_step human-gate \u2014 or first repair the tests/sofa/test_promote.py loader failure (see F3) so the existing harness collects and run it. The existing source pins and their mutation proofs stay as-is; no new mutation proof is required.",
+              "fix": "No further action on this change: the changed surface is executed by the green live case and its mutation proof is recorded 'pass'; keep GateRuntimeTests as the permanent sensor for the gate path.",
               "signature": "10c12ae653b2257ffcb3964c49d30e321956224cbe4f321f485755e674ef0326"
             },
             "5c95987bb4cff9a9ed556e0a037857822d1afd1a7c9f3f203c0db5376873e87f": {
@@ -1610,17 +1637,17 @@
               "location": "tests/sofa/test_gates.py::GateBehaviourContractTests.test_contract_text_names_title_metadata_and_next_step (new file, final third).",
               "scenario": "Suite discovery and inventory reading: a reader checks whether C4's behavioural contract has a sensor.",
               "expected": "A case named 'behaviour contract' either exercises open_gate live or pins promote.py source such that the named wrong change turns it red.",
-              "observed": "The case asserts assertIn(expected, (__doc__ or '') + GateContractDocs.text) where GateContractDocs.text is defined verbatim as expected \u2014 the assertion is contained in its own right-hand side and can never fail on any change to promote.py. It is not a source pin either: its class docstring claims 'executed as a source-level pin', but nothing outside the test module is read (the module docstring's paraphrase differs, so the assertion rests entirely on the tautological constant). It inflates the 867-pass count with a sensor that senses nothing.",
-              "evidence": "Supplied test source: GateContractDocs.text equals the expected string exactly; class docstring discloses the harness gap but the class contains no pin.",
+              "observed": "ADDRESSED in this round: what changed \u2014 the self-referential case is gone. GateBehaviourContractTests and GateContractDocs are absent from the head tests/sofa/test_gates.py (implementer responses confirm 'GateBehaviourContractTests and GateContractDocs absent'; 'tautological case no longer in the file'). The suite delta is now +5 = the two source pins plus three executed GateRuntimeTests cases; no case asserts a constant against its own copy.",
+              "evidence": "Head diff of tests/sofa/test_gates.py: only GateContractTests (two source pins) and GateRuntimeTests (three live cases) exist; the stored assertIn(expected, (__doc__ or '') + GateContractDocs.text) construction appears nowhere. Suite 869/869 at head vs 867/867 last round with the tautological case present.",
               "impact": "indirect",
               "likelihood": "regular",
               "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084 (same rework round)",
-              "fix": "Delete the self-referential case and let the live behavioural test from F1's fix carry C4's behavioural half; it can be removed in the same edit.",
+              "fix": "No further action: the tautological case was deleted and its behavioural half is now carried by the executed open_gate case; keep it deleted.",
               "signature": "5c95987bb4cff9a9ed556e0a037857822d1afd1a7c9f3f203c0db5376873e87f"
             },
             "b24904527264f55c934c5e84a9d262701deee06793d5abb17b99b162cb50a917": {
@@ -1694,6 +1721,222 @@
               "owner": "unassigned (filed as its own work item)",
               "fix": "Delete the vacuous class, or replace it once a runtime harness exists (unblocking tests/sofa/test_promote.py is a pre-existing loader failure, filed separately) with a real open_gate call against a stubbed store asserting exactly one open_decision invocation with the expected question and a parked gated=True result.",
               "signature": "bc271c6f9f6be075bdf02a92dc915f6da0973dc8ea4cd67eed2757e6780daa89"
+            },
+            "03f44ac01f0217f317e5c34b81e9615b09a27f1f66a9660f4906ce2c183ecc1c": {
+              "attribution": "newly-exposed",
+              "location": "src/sofa/promote.py: open_gate (head hunk @@ +624,15 \u2014 gates.raise_gate call, need() guard, project_validate(gated=True)) and review() person-only question (head hunk @@ +192,11; criterion cites promote.py:426-430 and promote.py:161). Harness gap: tests/sofa/test_promote.py loader failure, pre-existing on main.",
+              "scenario": "A person-only review escalation parks the task: Promoter.review builds 'review of <task-id> needs a human decision: <finding_summary>' and calls open_gate -> gates.raise_gate -> open_decision, then project_validate(gated=True).",
+              "expected": "The changed gate path must be executed by at least one check: exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate.",
+              "observed": "Addressed this round. GateRuntimeTests.test_open_gate_raises_one_person_only_gate_and_parks_on_human_gate drives open_gate live (fake open_decision at the promote binding point, mock store, cursor_labels stubbed) and asserts exactly one gate, title prefix, nonempty only_person, run='review', queue='pull-request', next_step=MERGE, policy forwarded, result 'human-gate', store.update adding sofa:waiting and setting next_step human-gate. Companion live cases cover the need() guard (blank question refused, no gate, no store.update) and the finding_summary question. Mutation proof 'pass': the seam-removal + gated=False mutation reds this case (result 'parked') and the source pin. Implementer left the test_promote.py loader repair as its own item outside the touchpoints, matching the fix's alternative path.",
+              "evidence": "Head inventory lists tests.sofa.test_gates GateRuntimeTests 3 cases + GateContractTests 2 pins; suite 869/869 exit 0 at head 7b733072 vs 864/864 at 5ff6aa4, delta exactly the five new cases; guard_proofs 'pass' for the behavioral case; lint/mypy exit 0.",
+              "impact": "degraded",
+              "likelihood": "regular",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084 (rework round)",
+              "fix": "Original prescription, implemented: add a runtime regression test driving the person-only gate path (open_gate directly was accepted) against a stubbed store, asserting exactly one gate, title startswith 'Only a person can decide: ', nonempty metadata.sofa.only_person and next_step human-gate; keep the source pins as-is.",
+              "signature": "03f44ac01f0217f317e5c34b81e9615b09a27f1f66a9660f4906ce2c183ecc1c"
+            },
+            "f0f98201c7a7d1e768aa1d5f91a3a7c52d9a3993ccf1bdc664b10c3f34d3bada": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py open_gate (head ~lines 624-638) and class _Gates/gates.raise_gate; criterion C4; tests/sofa/test_gates.py.",
+              "scenario": "Any review that needs a human decision executes open_gate -> gates.raise_gate -> open_decision plus the new need(question and question.strip(), ...) guard, and parks the task with gated=True.",
+              "expected": "The changed gate path executed live with the C4 contract asserted: exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate, question from self.finding_summary(in_scope).",
+              "observed": "Addressed this round. The live runtime case executes the path and additionally asserts the forwarded values by identity (store, task, question, run 'review', queue 'pull-request', next_step MERGE, policy owner/gate_seconds) \u2014 the exact blind spot of the round-1 text-only pins (swapped arguments) is now covered by execution. Blank-question and finding_summary live cases added; suite green 869/869 with the delta being exactly these five cases.",
+              "evidence": "Guard proof 'pass' on the behavioral case under the seam-removal mutation; head test inventory shows the three GateRuntimeTests cases collected and the suite 869/869 exit 0; lint and mypy exit 0.",
+              "impact": "The human gate is the primary control parking a task for a person; a latent runtime defect in the new path would degrade or stall the promote workflow and surface only in operation.",
+              "likelihood": "regular",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084 (same rework round)",
+              "fix": "Original prescription, implemented: restore or add an executed behavioural case driving open_gate with a person-only question against a fake store capturing the open_decision call, asserting one gate, finding_summary question, and the C4 contract; keep the two source pins as additional guards.",
+              "signature": "f0f98201c7a7d1e768aa1d5f91a3a7c52d9a3993ccf1bdc664b10c3f34d3bada"
+            },
+            "9c002e60c64d5fbfab04e2790f57473790f4552de9f213f2d9cc4e72ae36e01f": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py guarding src/sofa/promote.py::Promoter.open_gate (gates.raise_gate call, need guard, question construction).",
+              "scenario": "A regression lands in the promote gate path while the full suite stays green because no inventory case imports sofa.promote or calls open_gate; the broken or missing gate reaches the forge and the person who must decide never sees it until it ships.",
+              "expected": "The guard executes the live gate path and asserts the behavioral record, turning red on any violation; mutation red/green exercised against the call, not the text.",
+              "observed": "Addressed this round, fix implemented as prescribed: open_decision stubbed at its promote binding point, open_gate driven with a person-only question, decision record asserted (one gate, title prefix, only_person, next_step human-gate), and the mutation proof re-run against the behavioral case (guard_proofs 'pass': the seam-removal + gated=False mutation reds it with result 'parked'). Residual, disclosed by the test's own docstring and accepted: title prefix and only_person are asserted against the stub that mirrors the documented decision contract (decisions.py source not supplied); decisions.open_decision is unchanged by this diff and pinned by the green tests.sofa.test_decisions cases, so the changed surface \u2014 question construction, guard, seam forwarding, gated parking \u2014 is fully executed and asserted live.",
+              "evidence": "Suite 869/869 exit 0 at head; guard_proofs records the behavioral case red under the mutation and reverted, tree unchanged; head inventory shows the live cases collected; baseline 864/864 with no case lost.",
+              "impact": "The human-decision control this task exists to protect would have shipped with no executable protection; with the fix, any semantic break in the gate path (gated parking, seam forward, guard) reds the suite.",
+              "likelihood": "unknown",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+              "fix": "Original prescription, implemented: stub open_decision at its binding point, drive open_gate with a person-only question, assert the decision record, and re-run the mutation proof against the behavioral case so the red/green evidence exercises the call, not the text.",
+              "signature": "9c002e60c64d5fbfab04e2790f57473790f4552de9f213f2d9cc4e72ae36e01f"
+            },
+            "fdb7b023b74f7fdef458307eab113cc0b16b30c6463f2db8b340c8b1ec6fc091": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py::GateBehaviourContractTests.test_contract_text_names_title_metadata_and_next_step (round-1 file, final third).",
+              "scenario": "Suite discovery and inventory reading: a reader checks whether C4's behavioural contract has a sensor.",
+              "expected": "A case named 'behaviour contract' either exercises open_gate live or pins promote.py source such that the named wrong change turns it red.",
+              "observed": "Addressed this round: GateBehaviourContractTests and GateContractDocs are absent from the head file \u2014 the supplied diff shows tests/sofa/test_gates.py contains only GateContractTests (two source pins) and GateRuntimeTests (three live cases), and the head inventory lists exactly those five cases. The self-referential case is gone; the behavioural half of C4 is carried by the executed runtime case.",
+              "evidence": "Head inventory (five test_gates cases, no GateBehaviourContractTests); diff of the new file; suite 869/869 green at head; implementer response confirms removal.",
+              "impact": "indirect",
+              "likelihood": "regular",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084 (same rework round)",
+              "fix": "Original prescription, implemented: delete the self-referential case and let the live behavioural open_gate test carry C4's behavioural half.",
+              "signature": "fdb7b023b74f7fdef458307eab113cc0b16b30c6463f2db8b340c8b1ec6fc091"
+            },
+            "e2e19daa15c1ea4e10b90dd62b63385dde0a1b335cf088590c37ff9428c11407": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py::GateBehaviourContractTests.test_contract_text_names_title_metadata_and_next_step (with GateContractDocs.text).",
+              "scenario": "Any state of promote.py \u2014 including every possible regression of the gate path \u2014 left this case green: it asserted the C4 contract string is contained in the module docstring plus GateContractDocs.text, and GateContractDocs.text was defined as exactly that string.",
+              "expected": "A case carrying the behavioral half of C4 fails when the gate path violates the contract (wrong title prefix, empty only_person metadata, wrong next_step).",
+              "observed": "Addressed this round: the tautological case and the GateContractDocs holder are removed from the head file and from the head inventory; the guaranteed pass no longer inflates the suite. The remaining five test_gates cases are two source pins of promote.py text and three live executions of promote behaviour, all of which can fail under a wrong change (mutation proof on record for the live case).",
+              "evidence": "Diff of tests/sofa/test_gates.py at head shows no GateBehaviourContractTests and no GateContractDocs; head inventory lists exactly GateContractTests 2 + GateRuntimeTests 3; suite 869/869 exit 0.",
+              "impact": "The suite had reported verified behavioral coverage of C4 that did not exist; a reader of the green run was misled.",
+              "likelihood": "always",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Original prescription, implemented: delete the tautological case and the GateContractDocs holder, replaced by the executed open_gate case.",
+              "signature": "e2e19daa15c1ea4e10b90dd62b63385dde0a1b335cf088590c37ff9428c11407"
+            },
+            "4d032813b5f3e7742ed9f104af972611a026c7c43d78ba6d94eda8aa9264f2af": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py GateBehaviourContractTests.test_contract_text_names_title_metadata_and_next_step and class GateContractDocs (round-1 file).",
+              "scenario": "The suite ran the case on every test run; a future editor weakening the real pins or breaking open_gate would still see the 'behavioural half of C4' case pass.",
+              "expected": "A behavioural contract case exercises the gate path or at least the promote.py source, and fails under a wrong change to it.",
+              "observed": "Addressed this round: the case (which never read PROMOTE and never imported promote) is deleted along with GateContractDocs; the head file's two live behaviour cases now read real promote behaviour (open_gate driven live, real finding_summary called), and the two source pins read PROMOTE. No case in the head file asserts a constant against its own copy.",
+              "evidence": "Diff of the head test file; head inventory; suite 869/869 exit 0; guard mutation proof 'pass' demonstrating a real red under the named wrong change.",
+              "impact": "indirect",
+              "likelihood": "always",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Original prescription, implemented: delete GateBehaviourContractTests and GateContractDocs and replace with a real executed behavioural case of open_gate.",
+              "signature": "4d032813b5f3e7742ed9f104af972611a026c7c43d78ba6d94eda8aa9264f2af"
+            },
+            "08bd8dd4bdef1a2b90ea8f0258c6dcd603008cfaaf9871f05e8f64e1b3661912": {
+              "attribution": "newly-exposed",
+              "location": "src/sofa/promote.py: open_gate and review() person-only question (criterion cites promote.py:426-430 and promote.py:161); harness gap was tests/sofa/test_promote.py",
+              "scenario": "A person-only review escalation parks the task: Promoter.review builds 'review of <task-id> needs a human decision: <finding_summary>' and calls open_gate -> gates.raise_gate -> open_decision, then project_validate(gated=True).",
+              "expected": "Per C4 and the project done-rule, the changed gate path must be executed by at least one check: exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate.",
+              "observed": "Addressed at head 7b733072: tests.sofa.test_gates.GateRuntimeTests.test_open_gate_raises_one_person_only_gate_and_parks_on_human_gate imports sofa.promote and drives open_gate live (only module-level open_decision and cursor_labels stubbed, mock store), asserting exactly one gate, title startswith 'Only a person can decide: ', nonempty metadata.sofa.only_person, run='review', queue='pull-request', next_step=MERGE, policy forwarded, result 'human-gate', store.update adding sofa:waiting and next_step human-gate. Runner suite 869/869 green includes it; guard mutation proof 'pass' (inline open_decision + gated=False reversion reds the case). The head inventory also collects tests.sofa.test_promote cases, so the harness gap named in evidence no longer reproduces.",
+              "evidence": "Head tests/sofa/test_gates.py content in the diff; runner checks lint 0 / mypy 0 / unittest 869/869 at head vs 864/864 baseline; guard_proofs record proving the mutation reds the live case.",
+              "impact": "degraded",
+              "likelihood": "regular",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084 (rework round)",
+              "fix": "Applied: live GateRuntimeTests case executes the person-only gate path with the C4 contract asserted live; no further action on this change.",
+              "signature": "08bd8dd4bdef1a2b90ea8f0258c6dcd603008cfaaf9871f05e8f64e1b3661912"
+            },
+            "b9f2b8c0ddb6d670d5cd80f64e3b0c1ec053834c86877a2db67ebbfe0b9cc15a": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py (previous round: GateBehaviourContractTests.test_contract_text_names_title_metadata_and_next_step)",
+              "scenario": "Suite discovery and inventory reading: a reader checks whether C4's behavioural contract has a sensor.",
+              "expected": "A case named 'behaviour contract' either exercises open_gate live or pins promote.py source such that the named wrong change turns it red.",
+              "observed": "Addressed: the case is gone. Head tests/sofa/test_gates.py contains only GateContractTests (two source pins with explanatory messages) and GateRuntimeTests (three live cases); implementer response confirms 'GateBehaviourContractTests and GateContractDocs absent from tests/sofa/test_gates.py; tautological case no longer in the file'. No self-referential case remains in the 869/869 run.",
+              "evidence": "Full new-file diff at head shows no GateBehaviourContractTests and no GateContractDocs; runner check counts green.",
+              "impact": "indirect",
+              "likelihood": "regular",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084 (same rework round)",
+              "fix": "Applied: the self-referential case was deleted and replaced by the executed open_gate cases; no further action.",
+              "signature": "b9f2b8c0ddb6d670d5cd80f64e3b0c1ec053834c86877a2db67ebbfe0b9cc15a"
+            },
+            "2b1c88a7d21a6800ce0f7f5cf309294a1e9481644f43ecb1c92909b3014e56be": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py (previous round: assertIn(expected, (__doc__ or '') + GateContractDocs.text) with GateContractDocs.text)",
+              "scenario": "Any state of promote.py \u2014 including every possible regression of the gate path \u2014 left this case green because it asserted the C4 contract string against a concatenation containing that same string.",
+              "expected": "A case carrying the behavioral half of C4 fails when the gate path violates the contract.",
+              "observed": "Addressed: the tautological assertion and the GateContractDocs holder are absent from the head file; the behavioral half of C4 is now carried by the executed GateRuntimeTests case with a recorded mutation proof, so the green run no longer contains a sensor that senses nothing.",
+              "evidence": "Head test file content in the diff (no GateContractDocs, no constant-to-itself assertion); suite 869/869 green with the five new cases accounting for the full delta.",
+              "impact": "indirect",
+              "likelihood": "always",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Applied: tautological case and holder deleted, replaced by the live executed case; no further action.",
+              "signature": "2b1c88a7d21a6800ce0f7f5cf309294a1e9481644f43ecb1c92909b3014e56be"
+            },
+            "4481772a6c9c31bd2ec4f4293b987de3e54c55b77bddbe5c0220e7e76d7281ba": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py GateBehaviourContractTests (previous round)",
+              "scenario": "The suite ran the case on every test run; a future editor weakening the real pins or breaking open_gate would still see this 'behavioural half of C4' pass.",
+              "expected": "A behavioural contract case exercises the gate path or at least the promote.py source, and can fail under a wrong change to it.",
+              "observed": "Addressed: no case now asserts a constant against its own copy; the two live cases read real promote behavior (open_gate execution and finding_summary format) and the two source pins read PROMOTE via Path.read_text with contract-bearing messages.",
+              "evidence": "Head test file content in the diff; implementer response 'Self-contained case removed; no case now asserts a constant against its own copy, and two live cases read real promote behaviour'.",
+              "impact": "indirect",
+              "likelihood": "always",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Applied: removed with the live cases replacing it; no further action.",
+              "signature": "4481772a6c9c31bd2ec4f4293b987de3e54c55b77bddbe5c0220e7e76d7281ba"
+            },
+            "22fd4d37d2c5f1cedfb9ac6b2a87b54957190ba973e3dccf9448da13a1f26b95": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py open_gate and class _Gates/gates.raise_gate; criterion C4; tests/sofa/test_gates.py",
+              "scenario": "Any review needing a human decision executes open_gate -> gates.raise_gate -> open_decision plus the new need() guard and parks the task with gated=True \u2014 the lines this change added or modified.",
+              "expected": "The changed gate path is executed by at least one check calling open_gate live and asserting the C4 contract, with the question built from self.finding_summary(in_scope).",
+              "observed": "Addressed: the live case executes the full changed path and additionally asserts the forwarded argument identity and order (store, task, run='review', question, policy owner/gate_seconds, queue='pull-request', next_step=MERGE) \u2014 the wrong-change risk this finding named (argument swap passing text-only pins) is now behaviorally pinned; a second live case proves the need() guard refuses a blank question with no gate and no store.update; a third pins the question text to finding_summary output. Guard mutation proof 'pass' on record; suite 869/869.",
+              "evidence": "Guard mutation record on src/sofa/promote.py with preimage matching merged head exactly once, reverted after proof; head test file content; runner check reports.",
+              "impact": "degraded",
+              "likelihood": "regular",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Applied: executed behavioural cases added and mutation-proved; source pins kept as extra guards; no further action.",
+              "signature": "22fd4d37d2c5f1cedfb9ac6b2a87b54957190ba973e3dccf9448da13a1f26b95"
+            },
+            "414d51ec3d0564238554194f22c3c0956ea80c0839c639ac14d4ea509def99b9": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py guarding src/sofa/promote.py::Promoter.open_gate (previous round: text-only pins)",
+              "scenario": "A regression in the promote gate path (dropped gated=True, raw json.dumps question, need-guard false positive, finding_summary crash) previously would land with a green suite because no inventory case imported sofa.promote or called open_gate.",
+              "expected": "The executable check runs the live gate path and asserts the behavioral contract, turning red on any violation.",
+              "observed": "Addressed: the guard set now includes executed behavioral cases (open_gate driven live, blank-question refusal, finding_summary text) and the recorded mutation proof observes an execution failure ('parked' vs 'human-gate'), not a text-pin failure. The one-gap disclosed in the implementer response \u2014 real decisions.open_decision not supplied, its title/only_person contract stubbed in the fake \u2014 concerns an unchanged module outside this diff, pinned by the green tests.sofa.test_decisions cases in the inventory; it no longer leaves this change's surface unverified.",
+              "evidence": "Runner checks green at head; guard_proofs 'pass' with execution-result detail; head test file content; verification coverage noting the stub caveat and the unchanged decisions module.",
+              "impact": "degraded",
+              "likelihood": "regular",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Applied: guards now execute the path with a recorded red/green proof; residual title-shaping evidence lives in the unchanged, separately pinned open_decision; no further action on this change.",
+              "signature": "414d51ec3d0564238554194f22c3c0956ea80c0839c639ac14d4ea509def99b9"
             }
           },
           "open": {
@@ -1844,16 +2087,7 @@
               "signature": "b9c9ed8144923d72ef159af10d55f1633830e7a9d62bee58fae441c704b8ee97"
             }
           },
-          "follow_ups": [
-            {
-              "id": "sofa-fgzpifs3edclmxbc",
-              "title": "File a dedicated item: capture the import error (run discovery verbosely or\u2026"
-            },
-            {
-              "id": "sofa-ma4ygejib4nl7f2i",
-              "title": "File a separate work item to repair the tests/sofa/test_promote.py loader\u2026"
-            }
-          ],
+          "follow_ups": [],
           "survived": {}
         },
         "review_findings_to_address": {
@@ -2002,6 +2236,15 @@
               "detail": "the guard case failed under the mutation"
             }
           ]
+        },
+        "merge_conflict": {
+          "paths": [
+            "tests/sofa/test_gates.py"
+          ],
+          "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
+          "ours": "7b733072cb50567edd0c81ba432760c893f42135",
+          "theirs": "e578481a4d21b93f20c3f22af4f932d5a3686035",
+          "round": 1
         }
       },
       "park_reason": "Correction limit 4 reached: the guard test(s) tests/sofa/test_gates.py are protected and outside this task's permitted files (src/sofa/promote.py); protect-tests must extend them",

@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-d5f8ce1c629cf82c2405df628dfb6c20",
-  "rev": 108,
+  "rev": 112,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1ac946997216489b2387392e",
-    "expires": 1797375799.8832228
+    "token": "de7833958232b0b43ea8857a",
+    "expires": 1797377830.0968804
   },
   "priority": 0,
   "labels": [
@@ -15,10 +15,11 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.verify-done:4",
     "sofa:deferred:validate-and-merge.adversarial-review:5",
-    "sofa:next-implement",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.implement:1",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-15T22:13:31Z",
+  "updated": "2026-12-15T22:41:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -87,7 +88,7 @@
         "src/sofa/runner.py:157",
         "tests/sofa/test_controller_alarm.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "94748f5046494e0e844a2f6b20457c19",
       "approval_required": true,
       "decision": {
@@ -122,7 +123,7 @@
       "impl": {
         "base": "f546c7f41c6ebaa6efe43be4f062780039ad3da9",
         "branch": "sofa/task-sofa-d5f8ce1c629cf82c2405df628dfb6c20",
-        "head": "3ef967af1d985f3d6d1376a4435a82c38e4e3d0e",
+        "head": "be2f158d8e02e9cea15df337b2a925acb41b5832",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -1515,7 +1516,7 @@
             "evidence": "old matches supplied controller.py advance() exactly once; provable on current tree now. Case asserts: stale+waiting with stall_timeout null -> no kind='deadline' event and an event detail naming stall_timeout (documented gap); idle queue with absent stall_timeout -> exactly [{'reason': 'no eligible issue'}] for queue.idle and no deadline alarm. Mutation removes the queue.idle emission, case fails."
           }
         ],
-        "implement_head": "3ef967af1d985f3d6d1376a4435a82c38e4e3d0e",
+        "implement_head": "be2f158d8e02e9cea15df337b2a925acb41b5832",
         "guard_proofs": [
           {
             "criterion": "C10",
@@ -8193,11 +8194,12 @@
         "corrections": 1,
         "last_correction": "checks failed after resolving the conflict: unit-tests: ERROR: test_absent_stall_timeout_disables_stall_and_deadline_alarms (tests.sofa.test_controller_alarm.DeadlineAlarmTest.test_absent_stall_timeout_disables_stall_and_deadline_alarms) | TypeError: DeadlineAlarmTest._controller.<locals>.<lambda>() takes 0 positional arguments but 2 were given | ERROR: test_missed_deadline_alarm_uses_stall_timeout (tests.sofa.test_controller_alarm.Deadline",
         "review_responses": {
-          "3327a1efbcdf15f6634cdbfb69be00872484b114930efad718176e3520fbd00f": "C10 guard now runs three phases: stale start raises one alarm, a fresh start inside the window clears the latch (still one alarm), stale again raises a second kind='deadline' alarm. Asserted len(raised) == 2 in tests/sofa/test_controller_alarm.py.",
-          "79835d516de1ae5507d5cbba6260974081e4cf0151058b944bd0da8edcdc1655": "Two guards added: test_unreadable_workflow_raises_no_alarm_and_no_gap_note (load_workflow raises OSError -> no alarm, no alarm.disabled) and test_unreadable_ready_probe_does_not_raise (ready_from raises -> advance() returns, no alarm). Both except-branches in check_deadline now executed.",
-          "9094d44569bc0bb2dfcb007c05ec795a726f679120553bb466227cc5e290df40": "src/sofa/runner.py now ships stall_seconds=None for null/absent via the new stall_seconds() helper; test_stall_seconds_ships_none_for_absent_or_null_timeout executes that branch for both null and absent. Controller-side None handling (disable, no crash) is pinned by C11's guard.",
-          "c8914a1f19e3324366c84a52262036b65c964ca7ca08fa2f4103b6d9dad57b49": "Same fix: the falsy branch of the bundle's stall_seconds is now executed by test_stall_seconds_ships_none_for_absent_or_null_timeout, which asserts None for both {} and {'stall_timeout': None} and duration('90s') for a set window.",
-          "14579a09dc56ac522666d06561fd1dff0dedb75fa3b709efe2ad7ecc81c1288a": "No delivery_cap or total-cap hunk in this diff. src/sofa/controller.py at base f546c7f4 already carries delivery_cap = max(1, max_workers - classifier_max) and the len(self.workers) >= max_workers break; this change does not touch advance()'s cap arithmetic. Not introduced here, so nothing to remove or pin; reported for a separate item."
+          "3327a1efbcdf15f6634cdbfb69be00872484b114930efad718176e3520fbd00f": "Already covered in protected tests/sofa/test_controller_alarm.py: test_missed_deadline_alarm_uses_stall_timeout runs three phases (stale -> 1 alarm, fresh start -> no alarm, stale again -> 2nd alarm, asserts len(raised)==2). File not edited.",
+          "79835d516de1ae5507d5cbba6260974081e4cf0151058b944bd0da8edcdc1655": "Both ERRORS guards present in protected tests/sofa/test_controller_alarm.py: test_unreadable_workflow_raises_no_alarm_and_no_gap_note (load_workflow raises -> no alarm, no alarm.disabled) and test_unreadable_ready_probe_does_not_raise (ready_from raises -> advance() returns, no alarm). File not edited.",
+          "9094d44569bc0bb2dfcb007c05ec795a726f679120553bb466227cc5e290df40": "New executed guard tests/sofa/test_runner_stall_seconds.py::BundleStallSecondsTest::test_bundle_ships_no_stall_window_for_null_or_absent_timeout calls bundle_for_step with stall_timeout absent, null and '90s'; pins stall_seconds None/None/90. Consumer-side None handling beyond the controller is not reachable in this change; the controller consumer is pinned by C11.",
+          "c8914a1f19e3324366c84a52262036b65c964ca7ca08fa2f4103b6d9dad57b49": "Same new guard executes runner.py bundle_for_step's falsy branch (absent key and explicit null both -> stall_seconds None), so the unexecuted-new-path rule is satisfied for src/sofa/runner.py.",
+          "14579a09dc56ac522666d06561fd1dff0dedb75fa3b709efe2ad7ecc81c1288a": "Rework removed. src/sofa/controller.py advance() restored to base arithmetic: delivery_cap = self.max_workers, cap break at len(workers) >= max_workers + classifier_max. No concurrency change left in this diff. Total-in-flight rework filed as separate work item.",
+          "97c5a6139f26ee6b8ac4c27eec12b14e54c6cfd3f4b2bec247ae52fb35fcfa8c": "Line executed by pre-existing controller claim suites in the 1177/1177 run (claim path registers worker then sets last_progress_at). No assertion pins the recorded value; recorded here as the evidence, no new claim-path harness added (would need a live-profile claim seam)."
         },
         "merge_conflict": {
           "paths": [
@@ -8377,5 +8379,5 @@
   },
   "acceptance_criteria": "new tests/sofa/test_controller_alarm.py::test_missed_deadline_alarm_uses_stall_timeout -> last claim/step start older than duration(stall_timeout) while runnable work waits -> alarm kind 'deadline' once per window\nnew tests/sofa/test_controller_alarm.py::test_absent_stall_timeout_disables_stall_and_deadline_alarms -> stall_timeout null/absent -> no stall/deadline alarm, queue.idle unchanged; documented gap noted in event detail",
   "master_sha256": "7902332936a02c14ee99ba589f1345e20e5f6fb3d5f3bff2f0679517e5f10ff4",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 5; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged"
 }

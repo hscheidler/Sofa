@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-130c3bbd63d2e198fe2ad68f85e32e7c",
-  "rev": 58,
+  "rev": 60,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "8873a5206583f3258dec9ff4",
-    "expires": 1797375542.192818
+    "token": "3b43949ed0418d5c3299bc24",
+    "expires": 1797377019.9822114
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-130c3bbd63d2e198fe2ad68f85e32e7c",
-    "sofa:next-referee",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T22:12:46Z",
+  "updated": "2026-12-15T22:24:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,7 +71,7 @@
         "src/sofa/project_config.py:145 write_json",
         "tests/sofa/test_deploy.py (new)"
       ],
-      "next_step": "referee",
+      "next_step": "implement",
       "released_by": "bce96d870e494b29ad761a6ac229bd5c",
       "approval_required": true,
       "decision": {
@@ -604,7 +604,7 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 5,
+        "corrections": 0,
         "last_correction": "review rejected: minor src/sofa/deploy.py installed_revision() default-argument branch (root = LIB when prefix is None), the path pending() exercises in production: Add one guard leg pinning the default wiring: in PendingTests, temporarily set deploy.LIB to a temp prefix (deploy imports LIB into its own namespace, so the module global is patchable), write 'abc1234\\n' into prefix/.revision, assert deploy.installed_revision() == 'abc1234', then point deploy.LIB a | minor src/sofa/deploy.py read_st",
         "guard_pending": "unit-tests: ERROR: test_pending_counts_only_deployable_commits (tests.sofa.test_deploy.PendingTests.test_pending_counts_only_deployable_commits) | ValueError: operator state must be outside the project at an absolute path | FAILED (errors=1)",
         "pending_guard_cases": [
@@ -3922,12 +3922,24 @@
           "d7497999492a10b76b4e1aed18a1c4f17b212846c240b78bec361cafafe4c6dc": "Decode failure caught in installed_revision (OSError, ValueError); regression leg with b'\\xff'"
         },
         "referee_rounds": 1,
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 4: review rejected: minor src/sofa/deploy.py installed_revision() default-argument branch (root = LIB when prefix is None), the path pending() exercises in production: Add one guard leg pinning the default wiring: in PendingTests, temporarily set deploy.LIB to a temp prefix (deploy imports LIB into its own namespace, so the module global is patchable), write 'abc1234\\n' into prefix/.revision, assert deploy.installed_revision() == 'abc1234', then point deploy.LIB a | minor src/sofa/deploy.py read_state() except branch ('except (OSError, ValueError): return {}'), the path taken when state_path(repo) does not exist: Add one assertion before the existing write_state call in the state leg: with a temp project that has no deploy.json, assert deploy.read_state(tmp) == {}; optionally add a leg writing b'not json' to the path and asserting {} again to pin both exception arms. | minor src/sofa/deploy.py write_state() guard branch ('if not isinstance(state, dict): raise ValueError(\"expected a deploy state object\")'): Add one leg to the state block: self.assertRaises(ValueError, deploy.write_state, tmp, [\"not\", \"a\", \"dict\"]) (or assertRaises context), then assert the existing deploy.json content is untouched so the rejection precedes any write.",
-          "resume": "implement",
-          "paths": [],
-          "round": 1
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-130c3bbd63d2e198fe2ad68f85e32e7c",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Correction limit 4 exhausted by piecemeal fixes, not by a permission gap. Three open minor findings (9ab91208, e6daa235, 826acd1c) each request one guard leg in tests/sofa/test_deploy.py, which is already a task touchpoint. Unexecuted branches: src/sofa/deploy.py installed_revision() default-LIB wiring (every pending() leg patches installed_revision; direct calls pass explicit prefix), read_state() except branch (guard calls read_state only after write_state), write_state() ValueError guard (only a dict is written). Checks green (ruff 0, mypy 0, suite 1110/1110, mutation proof pass); gaps are branch coverage, not behavior. Fix is concrete and narrow; needs no widened paths, so retry resolves it and park/exception would not.",
+            "instruction": "In tests/sofa/test_deploy.py add all three remaining guard legs in one pass \u2014 patch deploy.LIB to a temp prefix holding 'abc1234' at prefix/.revision and assert deploy.installed_revision() == 'abc1234', then point deploy.LIB at an empty dir and assert None (restore in finally); before the existing write_state call assert deploy.read_state(tmp) == {} on a fresh project and again {} after writing b'not json' to the state path; add assertRaises(ValueError, deploy.write_state, tmp, ['not', 'a', 'dict']) with the prior deploy.json content unchanged afterward \u2014 changing no production code and no existing assertion, then rerun the full suite.",
+            "allowed_paths": [],
+            "request": "Correction limit 4: review rejected: minor src/sofa/deploy.py installed_revision() default-argument branch (root = LIB when prefix is None), the path pending() exercises in production: Add one guard leg pinning the default wiring: in PendingTests, temporarily set deploy.LIB to a temp prefix (deploy imports LIB into its own namespace, so the module global is patchable), write 'abc1234\\n' into prefix/.revision, assert deploy.installed_revision() == 'abc1234', then point deploy.LIB a | minor src/sofa/deploy.py read_state() except branch ('except (OSError, ValueError): return {}'), the path taken when state_path(repo) does not exist: Add one assertion before the existing write_state call in the state leg: with a temp project that has no deploy.json, assert deploy.read_state(tmp) == {}; optionally add a leg writing b'not json' to the path and asserting {} again to pin both exception arms. | minor src/sofa/deploy.py write_state() guard branch ('if not isinstance(state, dict): raise ValueError(\"expected a deploy state object\")'): Add one leg to the state block: self.assertRaises(ValueError, deploy.write_state, tmp, [\"not\", \"a\", \"dict\"]) (or assertRaises context), then assert the existing deploy.json content is untouched so the rejection precedes any write.",
+            "at": "2026-12-15T22:23:39Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Correction limit 4 exhausted by piecemeal fixes, not by a permission gap. Three open minor findings (9ab91208, e6daa235, 826acd1c) each request one guard leg in tests/sofa/test_deploy.py, which is already a task touchpoint. Unexecuted branches: src/sofa/deploy.py installed_revision() default-LIB wiring (every pending() leg patches installed_revision; direct calls pass explicit prefix), read_state() except branch (guard calls read_state only after write_state), write_state() ValueError guard (only a dict is written). Checks green (ruff 0, mypy 0, suite 1110/1110, mutation proof pass); gaps are branch coverage, not behavior. Fix is concrete and narrow; needs no widened paths, so retry resolves it and park/exception would not.",
+          "instruction": "In tests/sofa/test_deploy.py add all three remaining guard legs in one pass \u2014 patch deploy.LIB to a temp prefix holding 'abc1234' at prefix/.revision and assert deploy.installed_revision() == 'abc1234', then point deploy.LIB at an empty dir and assert None (restore in finally); before the existing write_state call assert deploy.read_state(tmp) == {} on a fresh project and again {} after writing b'not json' to the state path; add assertRaises(ValueError, deploy.write_state, tmp, ['not', 'a', 'dict']) with the prior deploy.json content unchanged afterward \u2014 changing no production code and no existing assertion, then rerun the full suite.",
+          "decision": "retry",
+          "paths": []
         }
       },
       "park_reason": "Correction limit 4: review rejected: minor src/sofa/deploy.py installed_revision() default-argument branch (root = LIB when prefix is None), the path pending() exercises in production: Add one guard leg pinning the default wiring: in PendingTests, temporarily set deploy.LIB to a temp prefix (deploy imports LIB into its own namespace, so the module global is patchable), write 'abc1234\\n' into prefix/.revision, assert deploy.installed_revision() == 'abc1234', then point deploy.LIB a | minor src/sofa/deploy.py read_state() except branch ('except (OSError, ValueError): return {}'), the path taken when state_path(repo) does not exist: Add one assertion before the existing write_state call in the state leg: with a temp project that has no deploy.json, assert deploy.read_state(tmp) == {}; optionally add a leg writing b'not json' to the path and asserting {} again to pin both exception arms. | minor src/sofa/deploy.py write_state() guard branch ('if not isinstance(state, dict): raise ValueError(\"expected a deploy state object\")'): Add one leg to the state block: self.assertRaises(ValueError, deploy.write_state, tmp, [\"not\", \"a\", \"dict\"]) (or assertRaises context), then assert the existing deploy.json content is untouched so the rejection precedes any write.",

@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-ef4a9f6cab769159d5b60312130db2e0",
-  "rev": 45,
+  "rev": 47,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "5fbee1999524238befb0eeb1",
-    "expires": 1797374645.8393586
+    "token": "3373faf1729ca6e9ba9411cd",
+    "expires": 1797377734.8707979
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T21:46:52Z",
+  "updated": "2026-12-15T22:37:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -182,14 +182,14 @@
         "src/sofa/implement.py:702-706",
         "tests/sofa/test_implement.py:180-211"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "db568153d92640698789ac27caa3fde7",
       "approval_required": false,
       "impl": {
         "base": "2b2132129e1d1d58ad15b4928676f9fff4458dd8",
         "branch": "sofa/task-sofa-ef4a9f6cab769159d5b60312130db2e0",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ef4a9f6cab769159d5b60312130db2e0",
-        "head": "1cbf1a5b29ba6d1ac05c9791fcb6aec2ea83bf96",
+        "head": "a33e3739ab288c4e75fa064967646ecc13f5a8ea",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
@@ -294,8 +294,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 910,
-                "passed": 910
+                "total": 916,
+                "passed": 916
               },
               "failures": [],
               "passed": true
@@ -343,7 +343,7 @@
           "test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason",
           "test_the_docstring_records_the_stale_mutation_with_a_reason"
         ],
-        "protection_head": "26d56312340ff185a4fbaca0c6b0596b894ad9a7",
+        "protection_head": "a33e3739ab288c4e75fa064967646ecc13f5a8ea",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -675,6 +675,12 @@
           "tests.sofa.test_implement.EditTests.test_safe_path_rejects_traversal_and_absolute",
           "tests.sofa.test_implement.GuardPendingTests.test_guards_are_deduped_by_case_keeping_the_first",
           "tests.sofa.test_implement.GuardPendingTests.test_only_the_added_guards_own_failures_are_a_pending_guard",
+          "tests.sofa.test_implement.GuardSignatureStabilityTests.test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old",
+          "tests.sofa.test_implement.GuardSignatureStabilityTests.test_stale_old_records_stay_optional_dict_entries",
+          "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_docstring_records_the_stale_mutation_with_a_reason",
+          "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_pending_guard_conjunct_survives_in_the_stale_predicate",
+          "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments",
+          "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_two_argument_call_site_and_get_reader_survive",
           "tests.sofa.test_implement.IntegrityTests.test_a_loader_placeholder_is_the_signal_a_pending_guard_needs",
           "tests.sofa.test_implement.IntegrityTests.test_only_new_test_files_is_intact",
           "tests.sofa.test_implement.IntegrityTests.test_the_runner_diffs_the_implement_commit_against_the_protection_commit",
@@ -1259,99 +1265,111 @@
         "guards": [
           {
             "criterion": "C1-no-api-change",
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments",
             "path": "src/sofa/implement.py",
-            "case": "tests.sofa.test_implement.ProveGuardStaleRecordTests.test_the_prove_guards_signature_stays_two_arguments",
-            "wrong_change": "add a third `rejected` parameter to prove_guards (the rejected earlier design returns)",
+            "wrong_change": "re-introduce the rejected parameter the previous implement run added: `def prove_guards(self, tree, m, rejected=None)` drifts back into the signature, so the diff against base touches the def line and C1 fails",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "def prove_guards(self, tree, m):",
-              "new": "def prove_guards(self, tree, m, rejected=False):"
+              "old": "    def prove_guards(self, tree, m, rejected=None):",
+              "new": "    def prove_guards(self, tree, m, rejected=\"unused\", note=None):"
             },
-            "evidence": "signature case fails under mutation; def line byte-identical across the change, so preimage survives and proof runs as pass"
+            "evidence": "new static pin reads the def line verbatim at HEAD and compares it to the exact two-argument contract string; base mutates that line so the pin raises and the case fails; the change leaves the line untouched, so the pin passes; previous C1 guard failed as stale-old because its old did not exist in the tree"
           },
           {
             "criterion": "C2-rework-filters-unchanged",
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old",
             "path": "src/sofa/implement.py",
-            "case": "tests.sofa.test_implement.ProveGuardStaleRecordTests.test_a_skipped_proof_never_reworks_the_task",
-            "wrong_change": "enumerate 'skipped' in the fail/weak rework filters (advance :1010 or proof_failures :752), so every kept stale record loops protect-tests",
+            "wrong_change": "add the literal 'skipped' to the rework filter so every kept stale record loops protect-tests forever",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "if any(p.get(\"proof\") in (\"fail\", \"weak\") for p in proofs):",
-              "new": "if any(p.get(\"proof\") in (\"fail\", \"weak\", \"skipped\") for p in proofs):"
+              "old": "        return (proof.get(\"proof\") in (\"fail\", \"weak\")",
+              "new": "        return (proof.get(\"proof\") in (\"fail\", \"weak\", \"skipped\")"
             },
-            "evidence": "case pins proof_failures behaviourally and the filter text statically; mutation trips the static pin at :1010; both filters pinned unchanged by C2, preimage survives"
+            "evidence": "case pins the docstring phrase 'the filters enumerate only fail, weak and the rejected stale-old reason' at HEAD, then asserts a skipped record is not rework, matching both real filters; base mutates the tuple at implement.py:755 so the pin fails; both filters pinned byte-identical by C2"
           },
           {
             "criterion": "C3-consumers-unchanged",
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_two_argument_call_site_and_get_reader_survive",
             "path": "src/sofa/implement.py",
-            "case": "tests.sofa.test_implement.ProveGuardStaleRecordTests.test_the_guard_proofs_call_site_is_unchanged",
-            "wrong_change": "change the call site arity or drop the impl['guard_proofs'] store at implement.py:1009",
+            "wrong_change": "call site at implement.py:1009 drifts to a three-argument call or stops storing impl['guard_proofs']",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m)",
-              "new": "proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m, True)"
+              "old": "                proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m)",
+              "new": "                proofs = self.prove_guards(tree, m, True)"
             },
-            "evidence": "static pin of the exact call site; mutation breaks the pin; call site pinned byte-identical by C3, preimage survives"
+            "evidence": "static pin asserts the stored lines contain 'impl[\"guard_proofs\"] = self.prove_guards(tree, m)' and that the line ends there; base drops the store and adds a third argument so the pin fails; pinned byte-identical by C3; previous C3 guard stayed green because it mutated behaviour the stubbed unit suite never reached"
           },
           {
             "criterion": "C4-stale-predicate-keeps-pending",
+            "case": "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure",
             "path": "src/sofa/implement.py",
-            "case": "tests.sofa.test_implement.ProveGuardStaleRecordTests.test_a_nonpending_did_not_apply_proof_stays_fail",
             "wrong_change": "drop the `in pending` conjunct from the stale predicate, so a non-pending 'did not apply' proof is recorded 'skipped' instead of routing to protect-tests",
             "mutation": {
               "path": "src/sofa/implement.py",
               "old": "            stale = (str(guard.get(\"case\") or \"\").split(\".\")[-1] in pending\n                     and proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\")))",
               "new": "            stale = (proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\")))"
             },
-            "evidence": "case green at baseline and after the change, red under mutation; predicate preimage pinned unchanged by C4; exercises the real prove_guards stale predicate with prove_guard stubbed"
+            "evidence": "existing registered case exercises the real predicate with prove_guard stubbed: green at baseline, green after the change, red under the mutation (proof becomes 'skipped' while the case pins 'fail' plus needs-protection True); pending conjunct and both other conjuncts pinned unchanged by C4"
           },
           {
             "criterion": "C5-reported-scenario-no-longer-silent",
+            "case": "tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies",
             "path": "src/sofa/implement.py",
-            "case": "tests.sofa.test_implement.ProveGuardStaleRecordTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason",
-            "wrong_change": "keep dropping the stale pending record (change not made), or record it without proof='skipped', reason='stale-old', the 'did not apply' detail, or in declared order",
+            "wrong_change": "keep dropping the stale pending record (the rejected/did-not-apply shape returns) or record it without proof='skipped', reason='stale-old' or the 'did not apply' detail",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "proofs.append(proof)",
-              "new": "pass  # sensor-probe: kept records dropped"
+              "old": "                proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))",
+              "new": "                unproven.append(dict(proof, proof=\"rejected\", reason=\"did-not-apply\"))"
             },
-            "evidence": "protected duplicate of the contract implement writes into tests/sofa/test_implement.py:180-211 (that file is an implement-editable touchpoint); red at baseline, green after the change, red under mutation; preimage survives the append either shape, else pending record is skipped, not fail"
+            "evidence": "existing registered case red at baseline (record left the proofs), green after the change, red under the mutation; declared order, skipped/stale-old and the kept detail all pinned at HEAD"
           },
           {
             "criterion": "C6-no-guard-lost",
+            "case": "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason",
             "path": "src/sofa/implement.py",
-            "case": "tests.sofa.test_implement.ProveGuardStaleRecordTests.test_prove_guards_returns_one_record_per_declared_guard",
-            "wrong_change": "lose a record (early return or truncation) so impl['guard_proofs'] holds fewer entries than declared guards",
+            "wrong_change": "lose a record so impl['guard_proofs'] holds fewer entries than declared guards (early return or dropped continue)",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "return proofs",
-              "new": "return proofs[:-1]"
+              "old": "            proofs.append(proof)\n        return proofs",
+              "new": "            proofs.append(proof)\n        return proofs[:-1]"
             },
-            "evidence": "case asserts len(out)==len(guards) and the case set; mutation truncates the list and trips it; preimage survives the change"
+            "evidence": "existing registered case asserts len(out) equals the declared guard count in declared order; base truncates the returned list so the count pin fails"
           },
           {
             "criterion": "C7-docstring-honest",
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_docstring_records_the_stale_mutation_with_a_reason",
             "path": "src/sofa/implement.py",
-            "case": "tests.sofa.test_implement.ProveGuardStaleRecordTests.test_the_docstring_records_the_stale_mutation_with_a_reason",
-            "wrong_change": "docstring keeps 'expected and skipped' (silent skip) instead of 'recorded with reason stale-old'",
+            "wrong_change": "docstring reverts to 'expected and skipped', the silent-skip wording the change removes",
             "mutation": {
               "path": "src/sofa/implement.py",
-              "old": "here rather than being asserted by a model. Returns one record per guard.",
-              "new": "here rather than being asserted by a model. Returns one record per guard. A mutation that does not apply is expected and skipped."
+              "old": "        apply; a mutation that does not apply is expected and recorded with reason 'stale-old' \u2014 never dropped\n        silently: the feature passing the case proves it. A",
+              "new": "        apply; a mutation that does not apply is expected and skipped (the feature passing the case proves it). A"
             },
-            "evidence": "docstring case red at baseline, green after the reword; mutation injects the forbidden phrasing into a stable first-paragraph anchor, so the proof always applies and the case fails"
+            "evidence": "docstring pin asserts the recorded-with-reason sentence at HEAD and the absence of the forbidden 'expected and skipped' phrase; base injects the forbidden phrasing so the pin fails; protected docstring pinned by C7"
+          },
+          {
+            "criterion": "C8-full-suite-green",
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_pending_guard_conjunct_survives_in_the_stale_predicate",
+            "path": "src/sofa/implement.py",
+            "wrong_change": "stale predicate drifts off the declared shape (pending conjunct or a 'did not apply' conjunct rewritten), breaking the green-suite contract the record policy depends on",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "                     and proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\")))",
+              "new": "                     and proof.get(\"proof\") == \"fail\" and \"did not apply\" not in str(proof.get(\"detail\")))"
+            },
+            "evidence": "new static pin stores both stale-predicate lines at HEAD; base flips the containment conjunct so the pin fails; change leaves both lines untouched so the pin passes; suite itself executed green at HEAD (910 cases)"
           },
           {
             "criterion": "C11-metadata-compat",
-            "path": "src/sofa/promote.py",
-            "case": "tests.sofa.test_implement.ProveGuardStaleRecordTests.test_promote_reads_guard_proofs_with_a_default",
-            "wrong_change": "promote reads impl['guard_proofs'] directly, raising on task metadata recorded before the key existed",
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_stale_old_records_stay_optional_dict_entries",
+            "path": "src/sofa/implement.py",
+            "wrong_change": "stored stale record gains a required key or a non-dict shape, so readers enumerating the list and pre-existing task metadata break",
             "mutation": {
-              "path": "src/sofa/promote.py",
-              "old": "guard_proofs=impl.get(\"guard_proofs\", [])",
-              "new": "guard_proofs=impl[\"guard_proofs\"]"
+              "path": "src/sofa/implement.py",
+              "old": "                proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))",
+              "new": "                proofs.append([dict(proof, proof=\"skipped\", reason=\"stale-old\")])"
             },
-            "evidence": "static pin of the promote.py:118 .get reader; mutation breaks the pin; reader pinned unchanged by C3, preimage survives"
+            "evidence": "existing registered case reads out[0]['proof'] and out[0]['reason'] off the record: base wraps it in a list so the subscription raises and the case errors red; guards remain a list of dicts with only optional keys added"
           }
         ],
         "implement_head": "1cbf1a5b29ba6d1ac05c9791fcb6aec2ea83bf96",
@@ -1839,7 +1857,7 @@
             "at": "2026-12-15T21:07:02Z"
           }
         ],
-        "test_inventory_revision": "1cbf1a5b29ba6d1ac05c9791fcb6aec2ea83bf96",
+        "test_inventory_revision": "a33e3739ab288c4e75fa064967646ecc13f5a8ea",
         "guard_proof_carry": {
           "head": "1cbf1a5b29ba6d1ac05c9791fcb6aec2ea83bf96",
           "digest": "906a931e7942c28c5d6d1c7b18e75d47bd0d965f133ad733c174f404c83b3fa9",

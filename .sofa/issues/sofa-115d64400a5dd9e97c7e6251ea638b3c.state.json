@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-115d64400a5dd9e97c7e6251ea638b3c",
-  "rev": 145,
+  "rev": 147,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "488cabcb1b939e7487a7937a",
-    "expires": 1797374570.9480221
+    "token": "79b6e868731d4a1d969a9360",
+    "expires": 1797377050.8884242
   },
   "priority": 0,
   "labels": [
@@ -19,9 +19,9 @@
     "sofa:deferred:validate-and-merge.adversarial-review:4",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:4",
-    "sofa:next-verify-done"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T21:43:53Z",
+  "updated": "2026-12-15T22:24:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -76,7 +76,7 @@
         "src/sofa/promote.py:257-286",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "implement",
       "released_by": "4ec96a2624024f39b1772dccc4773be9",
       "approval_required": true,
       "decision": {
@@ -1485,13 +1485,13 @@
           }
         ],
         "verification": {
-          "integrity": "sensors-intact",
+          "integrity": "sensors-touched",
           "scope": "Changed files match touchpoints exactly: src/sofa/promote.py:246-253 (find_followup probe), src/sofa/promote.py:257-286 (file_followup probe call), tests/sofa/test_promote.py (new cases). No file outside touchpoints.",
           "criteria": [
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "Code: src/sofa/promote.py:246-253 find_followup(ref, *legacy_refs) probes both refs (`in refs`); src/sofa/promote.py:281-283 file_followup passes sofa:review-finding:<legacy_signature>, early return before create. Test: FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref holds row with legacy triple-digest external_ref, asserts return sofa-old; FollowupStore.create raises on any create = no second create. Executed: full suite 667/667 pass exit 0, baseline 642/642, delta +25 = exactly 25 methods added in diff, case included. Guard: mutation promote.py:252 `in refs` -> `== ref` applied, case red under mutation, restored; guard_proofs proof=pass. Caveat: inventory lists tests.sofa.test_promote as unittest.loader._FailedTest like 51 other core modules, contradicted by executed suite; per-case presence read from guard run + suite delta."
+              "evidence": "Case `tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref` is in the runner's collected inventory at head 75cc905c and the full unfiltered suite is green: `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 1179/1179 passed, no diagnostics (lint exit 0, mypy exit 0, no findings either). Head code matches the criterion: `find_followup(self, ref, *legacy_refs)` builds `{r for r in (ref, *legacy_refs) if r}` and matches `r.get(\"external_ref\") in refs`; `file_followup` calls `find_followup(ref, self.legacy_followup_ref(finding))` and returns early before any create; `legacy_followup_ref` is read-only, nothing re-keyed. Guard is a real sensor: mutation at src/sofa/promote.py:252 (`in refs` \u2192 `== ref`, i.e. the base-shaped single-ref probe) was applied at head, the guard case failed under it, guard_proofs records proof=pass; kill is legacy-specific (test_followup_probe_still_dedups_the_cause_ref stays green under the same mutation). Base behavior was exactly the mutated shape, so the case is red for the defect at base behavior and green at head; the other two probe cases pin cause-ref dedup and single-arg compatibility. No existing test in tests/sofa/test_promote.py edited or deleted \u2014 the implement diff only inserts the new FollowupProbeTests class."
             }
           ],
           "reproduction": {
@@ -1514,24 +1514,33 @@
           "unverified": [
             "guard mutation proof: runner ran none (guard_proofs empty); guard evidence asserts red-on-base, unexecuted; mutation src/sofa/promote.py `== ref` -> `!= ref` should be run at review to confirm the case fails"
           ],
-          "coverage": "read: full base..head diff, head sources of src/sofa/promote.py and tests/sofa/test_promote.py, C5 guard declaration and rejected proof, operator_answer. runner executed: ruff (exit 0), mypy (exit 0), full suite 666/666 (exit 0); baseline suite 642/642; guard proof rejected, not run. no shell here, nothing re-run. did not read: other modules on the branch.",
+          "coverage": {
+            "read": "Full base\u2192head diff (2 files: src/sofa/promote.py, tests/sofa/test_promote.py); head sources of both files; guards and guard_proofs records; checks and baseline records; test inventory at 75cc905c.",
+            "checks_executed": [
+              "lint `python -m ruff check .` exit 0, no diagnostics",
+              "types `python -m mypy src/sofa src/ottoman src/diwan` exit 0, no diagnostics",
+              "unit-tests unfiltered discover, exit 0, 1179/1179",
+              "guard mutation proof for C5: mutation applied at head, guard case red, restored"
+            ],
+            "not_reached": "No shell: every verdict rests on the runner's executed records. Did not read unrelated modules (diwan store, planning) beyond the supplied promote.py; did not re-run anything at base fb95d973."
+          },
           "retrospective": {
-            "fit": "Right-sized. One criterion, evidence supplied.",
-            "missing": "No diff_base source in inputs. Inventory collector context undocumented.",
-            "wanted": "Inventory entries with collection stderr. Then _FailedTest caveat resolvable without inference.",
-            "cost": "Most effort on inventory-vs-suite contradiction. Cross-checked delta 642->667 against added methods. Reading diff twice.",
-            "friction": "Inventory rule assumes collector lists every case. Here 52 modules show _FailedTest, so rule unusable literally.",
-            "cheaper": "no",
-            "notes": "Diagnostics clean vs baseline. Scope of diff wider than task text; review owns that, not this step."
+            "fit": "Right-sized: one criterion, one guard, small diff.",
+            "missing": "No baseline test count explanation; no diff for base beyond the two files.",
+            "wanted": "Baseline record stating the tree state it was captured at; would have resolved the count gap without guessing.",
+            "cost": "Effort went to cross-checking head line numbers against the guard's cited line and reconciling the baseline count.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "Full-suite command is unfiltered and identical at base and head; lint/types commands identical; no suppression or flag drift visible in the compared commands."
           },
           "handover": {
-            "done": "Task sofa-115d6440 verified. C5 pass. Integrity sensors-intact. Implement commit 63c7821: src/sofa/promote.py, tests/sofa/test_promote.py, +25 tests, suite 667/667.",
-            "remains": "Nothing for verify. Runner owns retry/rework/parking; operator answer: merge as-is.",
-            "next": "Runner: record C5 pass evidence and proceed on merge decision.",
-            "decided": "Scored C5 pass on executed suite + guard proof, not on inventory listing. Rejected: failing C5 because inventory shows _FailedTest; that contradicts 667/667 green and the executed guard command, so inventory judged a collector artifact here.",
-            "invariants": "Guard case tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref must stay unedited. Mutation preimage promote.py:252 `in refs` unique in file. Stored external_ref keeps original shape: no backfill, no re-key.",
-            "verified": "Full suite both revisions (642/642 base, 667/667 head, exit 0). Lint and mypy clean both. Guard mutation applied, case red, restored (guard_proofs proof=pass). Diff read whole: test file additions only.",
-            "assumed": "diff_base exists on Worker base (mypy green). Inventory _FailedTest entries are a collection-context artifact, not real import failures in the suite run. Untouched modules outside diff not read."
+            "done": "Verified task sofa-115d64400a5dd9e97c7e6251ea638b3c against its one criterion C5: pass. Implement commit 75cc905c on base fb95d973.",
+            "remains": "1. Scope note for the review step, not judged here: the diff also modifies review_convergence (~src/sofa/promote.py:197-205 new numbering: `prior.get(\"open\") or prior.get(\"findings\") or {}` + isinstance guard), outside the declared touchpoint ranges :246-253 and :257-286. The file is a declared touchpoint; the line range is not. Review owns this call. 2. Baseline unit-test count is 642 vs 1179 at head while the diff adds only 3 cases; not reconcilable from the supplied diff \u2014 likely the baseline was captured at an earlier tree state. No verdict impact: both runs green, unfiltered, zero diagnostics.",
+            "next": "If the review accepts scope, merge as-is per operator answer; no further verification work on C5.",
+            "decided": "C5 scored pass from executed evidence only (inventory + full-suite result + mutation proof), not from implementer claims. Baseline accepted as recorded per task rules instead of demanding a re-run at the cited commit.",
+            "invariants": "Stored external_ref shape stays `sofa:review-finding:<cause key>`; stored refs never re-keyed or backfilled; find_followup must keep probing both ref shapes; guard case tests.sofa.test_promote.FollowupProbeTests.test_followup_probe_matches_legacy_triple_ref must stay unweakened.",
+            "verified": "Inventory membership, suite counts and exit statuses read from the runner's executed check records; mutation-kill read from guard_proofs (proof=pass, case failed under mutation).",
+            "assumed": "The 642\u21921179 baseline count gap is drift in when the baseline was captured, not hidden test changes \u2014 the supplied base\u2192head diff touches only the two named files and only adds tests."
           },
           "integrity_note": "Implement diff: zero deletions in tests/sofa/test_promote.py, additions only (+59 lines); no existing acceptance test edited, deleted, skipped, or weakened. Suite count 642->645, +3 = exactly the three new FollowupProbeTests cases; none dropped.",
           "could_not_verify": [
@@ -6961,8 +6970,8 @@
             "signature": "cbc33ff5e2a2b56d46f0c0a66f101f9c02c445c5f9273712eaa5e54d3fcfadcc"
           }
         },
-        "corrections": 0,
-        "last_correction": "checks failed after resolving the conflict: unit-tests: ERROR: test_review_convergence_compares_the_open_set_not_all_findings (tests.sofa.test_promote.AddressedFindingTests.test_review_convergence_compares_the_open_set_not_all_findings) | TypeError: argument of type 'NoneType' is not iterable | ERROR: test_a_growing_open_set_escalates (tests.sofa.test_promote.DecisionTests.test_a_growing_open_set_escalates)",
+        "corrections": 1,
+        "last_correction": "verify-done failed: test integrity is sensors-touched: do not edit the acceptance tests",
         "review_responses": {
           "b5b4ffc7096b9cae90f24fb12246bc1de94631736bef33ccb00d6c3215ddaf82": "Probe restored (dropped in conflict resolution); guard cases present.",
           "2738318589d3e4e550b90b85c24f78facd876143adddfc3fe82310aff214a941": "Probe code is back in the tree (it was dropped by the conflict resolution); mutation now applies to `in refs`.",

@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-27536c6b9bd4e9aac83395775b0a582e",
-  "rev": 67,
+  "rev": 73,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "8714220143ba3dfdd369e4af",
-    "expires": 1797375846.2019315
+    "token": "3bf3c45105d7cd24c6df722b",
+    "expires": 1797377724.271407
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-27536c6b9bd4e9aac83395775b0a582e",
     "sofa:deferred:implement.verify-quality:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests",
-    "sofa:deferred:implement.protect-tests:6"
+    "sofa:deferred:implement.protect-tests:6",
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-15T22:05:37Z",
+  "updated": "2026-12-15T22:37:09Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -109,7 +109,7 @@
         "tests/sofa/test_route_protection.py:19-32",
         "config/process/process.sofa.yaml:323-327"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "2689ec5d18cd43a7a153ced097cab011",
       "approval_required": true,
       "decision": {
@@ -144,7 +144,7 @@
       "impl": {
         "base": "b1e1cb0ff7f1232a95da9762204c0095c93f5fc7",
         "branch": "sofa/task-sofa-27536c6b9bd4e9aac83395775b0a582e",
-        "head": "498aa30628c451248b62101f43628155660c0932",
+        "head": "62a5a9ccbc77933f507c281af112c1073875e346",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -314,8 +314,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1175,
-                "passed": 1175
+                "total": 1177,
+                "passed": 1177
               },
               "failures": [],
               "passed": true
@@ -359,7 +359,7 @@
           "passed": true
         },
         "guard_failure": "lint: invalid-syntax: missing closing quote in string literal | --> tests/sofa/test_route_protection.py:54:27 | |",
-        "protection_head": "498aa30628c451248b62101f43628155660c0932",
+        "protection_head": "081d560a7f0c930ea7c8525e42f84e4786f0e006",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -893,6 +893,7 @@
           "tests.sofa.test_inventory_collection_guard.InventoryInterpreterSelectionTests.test_collector_uses_path_python_not_controller_interpreter",
           "tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_damaged_state_file_is_reported_and_never_raises",
           "tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_foreign_master_is_reported_parked_and_launch_completes",
+          "tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_master_whose_front_matter_is_a_list_is_reported_not_raised",
           "tests.sofa.test_launch_reconcile.LaunchReconcile.test_an_unreadable_master_is_reported_and_never_raises",
           "tests.sofa.test_layout.InsideChufuLayoutTests.test_configured_checkout_is_accepted",
           "tests.sofa.test_layout.InsideChufuLayoutTests.test_mismatch_names_configured_and_actual",
@@ -1343,6 +1344,7 @@
           "tests.sofa.test_route_call_sites.StoreCallSites.test_controller_never_initializes_a_store",
           "tests.sofa.test_route_protection.RouteProtection.test_existing_store_is_never_reinitialized",
           "tests.sofa.test_route_protection.RouteProtection.test_missing_store_is_refused_not_initialized_silently",
+          "tests.sofa.test_route_protection.RouteProtection.test_project_store_does_not_reconcile_the_tracker",
           "tests.sofa.test_runner.AccountingTests.test_a_corrective_allowance_permits_reasks_beyond_the_iterations",
           "tests.sofa.test_runner.AccountingTests.test_a_leaked_tool_call_in_the_final_answer_is_reasked_once",
           "tests.sofa.test_runner.AccountingTests.test_a_named_search_refusal_reaches_the_model_and_the_step_continues",
@@ -1547,43 +1549,43 @@
           {
             "criterion": "C8",
             "path": "tests/sofa/test_launch_reconcile.py",
-            "case": "tests.sofa.test_launch_reconcile.LaunchReconcileTests.test_launch_reconciles_after_project_store_and_completes",
-            "wrong_change": "launch opens no tracker store after project_store succeeds, so reconcile never runs, its problems never reach progress, a conflict never parks a record, or a conflict aborts the launch",
+            "case": "tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_foreign_master_is_reported_parked_and_launch_completes",
+            "wrong_change": "launch no longer calls reconcile after project_store (src/sofa/controller.py launch, after project_store call): the foreign duplicate id never reaches progress, the disputed record is never parked, and the operator sees a silent startup",
             "mutation": {
               "path": "src/sofa/controller.py",
-              "old": "def _store(repo):\n    from .storage import Store\n    return Store(repo)",
-              "new": "def _store(repo):\n    from .storage import Store\n    raise StoreError(\"tracker store unavailable during launch\")"
+              "old": "                    reconcile_at_launch(repo, progress)",
+              "new": "                    pass"
             },
-            "evidence": "Case drives the real launch path against a seeded duplicate-id master (foreign copy claims an existing id), with controller collaborators stubbed. Asserts launch completes (stub controller pid), the problem line reaches progress, the record carries the park label, and the reconcile call sits after the project_store call in launch. Red on base by design: the promise does not exist yet, so the case is the acceptance sensor the implement step must turn green. Under the recorded mutation the Store seam inside launch raises, launch aborts before start_controller, and every assertion is unreachable, so the case fails. Preimage matches head text exactly once. Not executed here: no shell in this step; the runner's prove step applies and reverts it."
+            "evidence": "Case is registered in the inventory at head (tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_foreign_master_is_reported_parked_and_launch_completes) and is green on head per the recorded check run (unit-tests 1175/1175 at 498aa306). It drives the real controller.launch with only the service collaborators stubbed, seeds a foreign duplicate-id master, and asserts three promise clauses: the 'Reconcile: duplicate id <id>' progress line, the PARK label on the record, and launch completion (pid returned). Under the mutation the reconcile call site is a no-op, so no 'Reconcile:' line is emitted and the progress-line assertion fails. The mutation preimage matches head text exactly once: the call site carries a 20-space indent, while the def line 'def reconcile_at_launch(repo, progress):' has none, so the substitution is unambiguous. Proof is surgical: the module's two sister cases (test_an_unreadable_master_is_reported_and_never_raises, test_a_damaged_state_file_is_reported_and_never_raises) call reconcile_at_launch directly, so they stay green under this mutation and the failure is attributable to the launch wiring. Those sister cases carry the raise-reporting boundary ('Reconcile: failed:' line, launch never aborts on a raising sweep) that closes the review findings on the except tuple, so C8's three clauses are pinned by the module as a set. Proof method: runner's prove step applies the mutation at the declared preimage, runs the case, reverts, and confirms the tree is unchanged; no shell is available in this step, so case-level green state rests on the recorded head check run and the failure path on the mutation semantics traced against the head sources."
           },
           {
             "criterion": "C10",
             "path": "tests/sofa/test_route_protection.py",
             "case": "tests.sofa.test_route_protection.RouteProtection.test_project_store_does_not_reconcile_the_tracker",
-            "wrong_change": "reconcile is called from project_store, so init/list/report reconcile and park records as a side effect of merely opening the store",
+            "wrong_change": "reconcile is called from project_store (src/sofa/project.py project_store), so merely opening the store adopts or parks a master-only pair as a side effect; project_store stops being a pure open-and-health check and init/list/report mutate tracker files",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "    progress(\"Opening the project tracker store\")\n    Store(repo).tracker.health()\n    return created",
               "new": "    progress(\"Opening the project tracker store\")\n    Store(repo).tracker.health()\n    Store(repo).tracker.reconcile()\n    return created"
             },
-            "evidence": "Green on base by construction: project_store only constructs the tracker and calls health(), so a seeded orphan master (issues/sofa-orphan.md, no state file, no history) stays alone in .sofa/issues across project_store(initialize=True). Under the mutation reconcile adopts the orphan and creates sofa-orphan.state.json, the directory listing changes, and the listing assertion fails. Existing route-protection cases cannot catch this wrong change (a healthy-store reconcile is invisible to them), so this boundary was unprotected. Preimage matches head text exactly once; not executed here (no shell); the runner's prove step applies and reverts it."
+            "evidence": "Case is added by this step's edit; the module collected at head but no case carried this name, which is why the previous round bounced, and the inventory's two existing RouteProtection cases cannot catch this wrong change (a healthy-store reconcile is invisible to them). The new case seeds an adoptable orphan master (sofa-orphan.md with front matter id sofa-orphan, no state file, no history line) inside an existing store, runs project_store(repo, {}, initialize=False), and asserts the .sofa/issues directory listing is unchanged. On head: project_store only constructs the tracker and calls health(), so the listing stays ['sofa-orphan.md'] and the case is green; tracker.json and the sibling directories Tracker.__init__ creates sit outside .sofa/issues, so they do not perturb the asserted listing. Under the mutation, reconcile() adopts the orphan (_create_state writes sofa-orphan.state.json and _adopt writes the imported history line), the listing grows to ['sofa-orphan.md', 'sofa-orphan.state.json'], and the assertion fails. The mutation preimage is the exact three-line tail of project_store at head and matches once; the two pre-existing cases stay green under it (an empty store reconciles to nothing; the missing-store refusal raises before the tail), so the failure is attributable. Proof method: mutation applied and reverted by the runner's prove step; head-green state rests on the recorded check run."
           }
         ],
-        "implement_head": "498aa30628c451248b62101f43628155660c0932",
+        "implement_head": "62a5a9ccbc77933f507c281af112c1073875e346",
         "guard_proofs": [
           {
             "criterion": "C8",
-            "case": "tests.sofa.test_launch_reconcile.LaunchReconcileTests.test_launch_reconciles_after_project_store_and_completes",
+            "case": "tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_foreign_master_is_reported_parked_and_launch_completes",
             "path": "src/sofa/controller.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C10",
             "case": "tests.sofa.test_route_protection.RouteProtection.test_project_store_does_not_reconcile_the_tracker",
             "path": "src/sofa/project.py",
-            "proof": "fail",
-            "detail": "the guard stayed green under the mutation"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
         ],
         "verification": {
@@ -2713,11 +2715,11 @@
           }
         },
         "review_responses": {
-          "372f0779f78de3db927bbca57bac5eada7b4cecbea36c7695c0488aa264963c2": "mkdir not added; launch preamble untouched (src/sofa/controller.py launch); unscoped behavior removed, not justified.",
-          "6d09b2bd0a6af6938b9dbb6f57bd45be793ceb4a5265ae5cf439d3b74e9c968b": "reconcile wrapped in try/except in reconcile_at_launch; a raise becomes 'Reconcile: failed:' and launch continues; pinned by tests/sofa/test_launch_reconcile.py damaged-state case.",
-          "7cf54ba06806316b06abeee0dcbe8b3262f0c1e248b846a2833ca669c3886d06": "duplicate of the unguarded-loop finding: guard added at the call seam (controller.reconcile_at_launch), launch-level conflict case asserts completion.",
-          "d3e8f237ec1f9fb4144e91016c337d9cefca2df246b5506a0eec0f934d70c342": "same finding, same cause: no config.mkdir line exists in this change; no unexecuted branch shipped.",
-          "e6b90d3c91065162a3189396b2d26d545bb956950c09135579b01482b515de74": "catch widened to (StoreError, OSError, ValueError), covering UnicodeDecodeError; master invalid-UTF-8 is already converted by Tracker.reconcile into a reported problem (src/ottoman/store.py reconcile catches ValueError), pinned by that case; the residual raising damage class is pinned by the invalid-UTF-8 state-file case."
+          "372f0779f78de3db927bbca57bac5eada7b4cecbea36c7695c0488aa264963c2": "mkdir line gone from launch: src/sofa/controller.py launch opens config/launch.lock straight after state_dir(repo); base behavior restored; fresh-repo diagnostic split out as separate item (see handover.decided)",
+          "6d09b2bd0a6af6938b9dbb6f57bd45be793ceb4a5265ae5cf439d3b74e9c968b": "reconcile_at_launch guards the whole reconcile call; raise becomes 'Reconcile: failed:' progress line; launch continues",
+          "7cf54ba06806316b06abeee0dcbe8b3262f0c1e248b846a2833ca669c3886d06": "same guard, widened from (StoreError, OSError, ValueError) to Exception; guard no longer enumerates raise classes",
+          "d3e8f237ec1f9fb4144e91016c337d9cefca2df246b5506a0eec0f934d70c342": "same change: no state-dir creation in launch, so no unpinned branch remains; nothing in the diff creates .sofa",
+          "e6b90d3c91065162a3189396b2d26d545bb956950c09135579b01482b515de74": "tuple gap closed: AttributeError (list front matter) and yaml.YAMLError (memory note) now reported, not fatal; new case tests/sofa/test_launch_reconcile.py pins it"
         },
         "referee_rounds": 1,
         "referee_request": {
@@ -2740,7 +2742,27 @@
             "at": "2026-12-15T20:19:06Z"
           }
         ],
-        "test_inventory_revision": "498aa30628c451248b62101f43628155660c0932"
+        "test_inventory_revision": "62a5a9ccbc77933f507c281af112c1073875e346",
+        "guard_proof_carry": {
+          "head": "62a5a9ccbc77933f507c281af112c1073875e346",
+          "digest": "1e6d455feedd5b0f63f54cc4a11bbb3e7d43bf24210e1ab8b111abe6423dd23e",
+          "proofs": [
+            {
+              "criterion": "C8",
+              "case": "tests.sofa.test_launch_reconcile.LaunchReconcile.test_a_foreign_master_is_reported_parked_and_launch_completes",
+              "path": "src/sofa/controller.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C10",
+              "case": "tests.sofa.test_route_protection.RouteProtection.test_project_store_does_not_reconcile_the_tracker",
+              "path": "src/sofa/project.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        }
       },
       "park_reason": "Correction limit 4: review rejected: minor src/sofa/controller.py, launch(), hunk @@ -1393: `except (StoreError, OSError) as exc:` guarding `_store(repo).tracker.reconcile()`: Close the gap one of two ways and pin it: (a) in the head test file, seed a master that is damaged at the content layer (e.g. invalid UTF-8 bytes or structurally broken frontmatter) rather than patching reconcile to raise StoreError, run launch, and assert the 'Reconcile: failed:' line plus completi",
       "remediation": {

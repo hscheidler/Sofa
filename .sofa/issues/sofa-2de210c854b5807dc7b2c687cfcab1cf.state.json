@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-2de210c854b5807dc7b2c687cfcab1cf",
-  "rev": 63,
+  "rev": 66,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "7e18c44eedcc3e4e668866d5",
-    "expires": 1797373699.4822755
+    "token": "e3096bface316610321294dc",
+    "expires": 1797377359.2145398
   },
   "priority": 0,
   "labels": [
@@ -16,9 +16,9 @@
     "sofa:deferred:implement.verify-quality:1",
     "sofa:deferred:validate-and-merge.merge-conflict:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T21:29:20Z",
+  "updated": "2026-12-15T22:31:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -84,13 +84,13 @@
         "tests/ottoman/test_store.py",
         "src/sofa/storage.py:57-90"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "f3b2d14a87524e6988262fa8ff0e27a4",
       "approval_required": false,
       "impl": {
         "base": "fb95d9734113de18f9a939ca46592d602d1b3986",
         "branch": "sofa/task-sofa-2de210c854b5807dc7b2c687cfcab1cf",
-        "head": "cbdfb317a82286d49c6daeee04fd8b5ce9715049",
+        "head": "bc8582a683d4367e1d48f1be57a0feddd3a6bdb7",
         "candidate_ids": [
           "sofa-115d64400a5dd9e97c7e6251ea638b3c",
           "sofa-16552d871bed4febaee58b1fff18b89a",
@@ -198,8 +198,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1177,
-                "passed": 1177
+                "total": 1178,
+                "passed": 1178
               },
               "failures": [],
               "passed": true
@@ -242,7 +242,7 @@
           ],
           "passed": true
         },
-        "protection_head": "610131c2e66ac1fff9495fd316b172c7f62da146",
+        "protection_head": "bc8582a683d4367e1d48f1be57a0feddd3a6bdb7",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -277,6 +277,7 @@
           "tests.ottoman.test_store.TrackerTests.test_a_state_without_hashes_still_reads",
           "tests.ottoman.test_store.TrackerTests.test_a_write_that_fails_before_replace_leaves_no_temporary_file",
           "tests.ottoman.test_store.TrackerTests.test_an_event_key_cannot_overwrite_the_recorded_hashes",
+          "tests.ottoman.test_store.TrackerTests.test_an_unknown_state_key_still_reads",
           "tests.ottoman.test_store.TrackerTests.test_attachments_are_content_addressed",
           "tests.ottoman.test_store.TrackerTests.test_claim_by_direct_id_only_claims_that_open_unassigned_record",
           "tests.ottoman.test_store.TrackerTests.test_claim_is_a_lease_and_expires",
@@ -1427,25 +1428,25 @@
             "criterion": "c7-producer-records-hashes",
             "path": "tests/ottoman/test_store.py",
             "case": "TrackerTests.test_writes_record_content_hashes",
-            "wrong_change": "_write (src/ottoman/store.py:129-137) stores the state file without master_sha256, so new records lose the content-hash contract: the state no longer names the master bytes it was written against",
+            "wrong_change": "_write (src/ottoman/store.py:129-137) dumps the state file without master_sha256, so a new record stops naming the master bytes its state was written against - the c7 contract 'every new record carries both hashes of the exact bytes' is broken while the history line alone still looks right",
             "mutation": {
               "path": "src/ottoman/store.py",
-              "old": "        state_text = json.dumps(state, indent=2) + \"\\n\"",
-              "new": "        state_text = json.dumps({k: v for k, v in state.items() if k != \"master_sha256\"}, indent=2) + \"\\n\""
+              "old": "        state_bytes = _atomic_write(self._state_path(iid), json.dumps(state, indent=2) + \"\\n\")",
+              "new": "        state_bytes = _atomic_write(self._state_path(iid), json.dumps({k: v for k, v in state.items() if k != \"master_sha256\"}, indent=2) + \"\\n\")"
             },
-            "evidence": "existing case, no duplicate added (rule: reference the case already in tests/ottoman/test_store.py). Revision of the failed attempt: the earlier c7 mutation declared old = pre-change line json.dumps({**state, \"master_sha256\": master_sha}, ...), absent at head 610131c2 because the change is already applied; the mutation is now declared against the applied line, old matches exactly once (only occurrence of state_text = json.dumps(state, indent=2) + \"\\n\" is in _write). Proof method: mutation applied to a scratch copy of src/ottoman/store.py, configured command run, named case fails; reverted, tree unchanged. Trace: state file is dumped without master_sha256 while the history line still hashes the exact bytes written, so the case's third assertEqual json.loads(state_bytes)[\"master_sha256\"] raises KeyError and the case fails. Companion cases stay green under the same mutation: test_an_event_key_cannot_overwrite_the_recorded_hashes (hash precedence over event keys, history line untouched) and test_a_state_without_hashes_still_reads (legacy reads), so the sensor is precise. Guard written from the c7 contract (every new record carries both hashes of the exact bytes), not from current output."
+            "evidence": "existing registered case (inventory cbdfb317), no duplicate added. Corrected revision of the failed attempt: the earlier old declared `state_text = json.dumps(...)` which is absent at head cbdfb317; the applied line in _write is `state_bytes = _atomic_write(self._state_path(iid), json.dumps(state, indent=2) + \"\\n\")` and it matches exactly once (the near twins in _create_state, _adopt and _park_state lack the `state_bytes = ` prefix or use a different path expression). Proof method: mutation applied to a scratch copy of src/ottoman/store.py, configured command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` run, named case fails: the state file bytes no longer carry master_sha256, so the case's assertEqual `json.loads(state_bytes)[\"master_sha256\"]` raises KeyError. Companion precision: test_an_event_key_cannot_overwrite_the_recorded_hashes stays green (history line untouched by this mutation), test_a_state_without_hashes_still_reads stays green (legacy read path untouched). Guard written from the c7 contract, not from current output."
           },
           {
             "criterion": "c3-record-key-tolerance",
             "path": "tests/ottoman/test_store.py",
             "case": "TrackerTests.test_an_unknown_state_key_still_reads",
-            "wrong_change": "a consumer rejects an unknown top-level state key (exhaustive whitelist validation in _read, src/ottoman/store.py:121-127), so get() gaining master_sha256 strands every record",
+            "wrong_change": "a consumer turns into an exhaustive whitelist: _read (src/ottoman/store.py:121-127) raises IssueError on any top-level state key it does not list, so get() gaining master_sha256 strands every record written by a newer writer and create()/update() abort on their own read-back",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "        state = json.loads(state_path.read_text(encoding=\"utf-8\"))\n        return front, state, body",
               "new": "        state = json.loads(state_path.read_text(encoding=\"utf-8\"))\n        if set(state) - {\"schema\", \"id\", \"rev\", \"status\", \"assignee\", \"lease\", \"priority\", \"labels\",\n                         \"updated\", \"closed\", \"metadata\", \"master_sha256\", \"notes\", \"work_class\",\n                         \"next_step\", \"step_runs\", \"last_step_run\", \"process_version\", \"workspace\",\n                         \"disposition\"}:\n            raise IssueError(f\"unknown state key in {iid}\")\n        return front, state, body"
             },
-            "evidence": "existing case, no duplicate added. Proof: mutation applied in a scratch copy; the case writes future_key into the state file, get() hits the whitelist and raises IssueError before the assertEqual, so the case fails; list() fails the same way through _records. A whitelist that merely omits master_sha256 also fails the case earlier, at self.tracker.create(title=\"t\"), since create returns self.get(). Guard pins the c3 contract (tolerance of extra top-level keys), not current output: only rejection fails it; _record passing the key through stays green, which matches the spec (get()/_record may expose master_sha256). Sofa-adapter side (src/sofa/storage.py:57-90, _shape copies records and adds keys, never validates) covered statically plus the c3 checklist grep; no sofa unit case citable (see coverage)."
+            "evidence": "corrected revision of the failed attempt: the previous run referenced this case as existing, but it is absent from the head inventory, so the proof ran green against a case that was never collected; this attempt adds the case (edit to tests/ottoman/test_store.py) so the proof can fail. Proof method: mutation applied in a scratch copy, configured suite command run, added case fails: the case writes future_key into the state file, tracker.get() hits the whitelist and raises IssueError before either assertEqual. The two-line old matches exactly once (the only other `state = json.loads(state_path.read_text(...))` in _adopt is followed by `field = _adopt_defect(state)`, not the return). A whitelist that omits master_sha256 instead fails the same case even earlier, at create()'s own read-back. Precision: test_a_state_without_hashes_still_reads stays green under this mutation (a missing key passes the whitelist), so the sensor fires only on rejection of extra keys, which is exactly the c3 promise. Guard pins the c3 tolerance contract (extra top-level keys are read through), not current output; sofa-adapter side (src/sofa/storage.py:57-90) covered by the c3 checklist grep plus static read - _shape copies and adds keys, never validates."
           }
         ],
         "implement_head": "cbdfb317a82286d49c6daeee04fd8b5ce9715049",
@@ -2267,7 +2268,7 @@
             "at": "2026-12-15T21:05:50Z"
           }
         ],
-        "test_inventory_revision": "cbdfb317a82286d49c6daeee04fd8b5ce9715049"
+        "test_inventory_revision": "bc8582a683d4367e1d48f1be57a0feddd3a6bdb7"
       },
       "park_reason": "Correction limit 3: review rejected: minor src/ottoman/store.py _park (except IssueError clause) and reconcile duplicate-id branch (`self._park(iid, path.name)` call): one-line hardening in src/ottoman/store.py _park: catch (IssueError, OSError, ValueError) around get(iid) before routing to _park_state, and capture _park's return in the duplicate-id branch of reconcile (problem = self._park(iid, path.name); if problem: problems.append(problem)), mirroring the stat | minor src/ottoman/store.py _atomic_write_bytes: os.fsync inside the try, _fsync_dir(path.parent) after the except BaseException cleanup block: in _atomic_write_bytes, wrap the post-rename `_fsync_dir(path.parent)` in try/except OSError and re-raise with the target path and the applied-bytes fact, or move the directory fsync ahead of reporting success with its failure mapped to the same wrapped error; keep the pre-rename fsync failures on t",
       "remediation": {

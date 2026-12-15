@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-tzlhype2uz5aclx4",
-  "rev": 30,
-  "status": "open",
-  "assignee": null,
+  "rev": 33,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ca657e7f30116dbb42f23c16",
-    "expires": 1797376291.8452394
+    "token": "85d44c0c7dda1d3510ef67cb",
+    "expires": 1797378043.6205733
   },
   "priority": 2,
   "labels": [
@@ -16,9 +16,9 @@
     "sofa:q-internal-enhancements",
     "sofa:deferred:enhancement.scope-check:1",
     "sofa:deferred:enhancement.design:3",
-    "sofa:next-define-done"
+    "sofa:next-plan-tasks"
   ],
-  "updated": "2026-12-15T22:14:30Z",
+  "updated": "2026-12-15T22:40:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -46,11 +46,12 @@
         "c913640abc434a2b9775e6c8d1fc8814",
         "791d96e170d34aac8e0f750681445d01",
         "b59eb93f2f254fcc93d89c71f1036e00",
-        "eec9c39564524ad388bbe03fab288e43"
+        "eec9c39564524ad388bbe03fab288e43",
+        "246fa79548ef42b884e008774447cc82"
       ],
-      "last_step_run": "dc94f2f45aed4dcfb4bf266a0b10a60f",
+      "last_step_run": "6185bfbbdf494164acd957529b78b3a8",
       "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
-      "next_step": "define-done",
+      "next_step": "plan-tasks",
       "dedupe": {
         "decision": "unique",
         "evidence": ">- Probe degrade confirmed: `except OSError` logs `remove {target} and reinstall with --gateway`, returns None (src/install/install.py:151-156). No rmtree anywhere in install_gateway; grep `rmtree` in src/install + tests/install = no hits.\n>- Creation guard `if not python.is_file():` at src/install/install.py:143 has no repair branch.\n>- Degrade contract pinned by tests/install/test_gateway_probe_degrade.py:42-63 (non-executable python -> None; FileNotFoundError -> None).\n>- Closest candidate sofa-aft2cdwigt4c7xgr: same residue symptom, different trigger (EnvBuilder.create raises OSError, line 146-148 catch). Fix there = rmtree inside catch; fix here = rmtree on probe-degrade of a pre-existing venv. Catch-only rmtree cannot heal residue left before the fix, so both fixes still needed: related, not duplicate.\n>- sofa-za2sby55lkc7etfb: probe OSError guard; already implemented at head (install.py:151-156). Not same work.\n>- sofa-f5sdz4jbmvrazj6b: CalledProcessError from EnvBuilder escapes OSError catch. Different exception, different fix.\n>- sofa-a7zvgqni6lm7bo32: probe timeout. Different.\n>- sofa-lvwq2jyy44bscfqy: concurrent install locking. Related, different fix.",
@@ -78,7 +79,7 @@
         "reason": "Installer behaviour, project-owned code. src/install/install.py is this project's install_gateway. Request changes that function's recovery behaviour: partial venv never healed, every run returns None. Not in deferred list in scope note (external processes, boards, merge queue, producers, multi-tenancy). No new product scope needed. Defect removal, not feature widening. Note: claimed PR #261 rmtree cleanup absent at this checkout, so item rests on current degrade path only."
       },
       "research_carry": "- `cd /source && sed -n '100,200p' src/install/install.py && echo ---- && ls tests/install && echo ---- && sed -n '1,80p' tests/install/test_gateway_probe_degrade.py` -> for src, destination in yaml_metadata_files: put(src, destination) for src in (source / \"config\" / \"process\").glob(\"*.yaml\"): if src.name in CONFIG_NAMES: put(src, share / \"config\" / \"process\" / src.name) for group in SKILL_GROUPS: for src in (source / \"config\" / \"skills\" / group).glob(\"*/SKILL.md\"): put(src, share / \"config\" / \"skills\" / group / src.parent.name / \"SKILL.md\") for name in (\"hand-ov\n- `read_memory` -> \n- `cd /source && sed -n '80,170p' tests/install/test_gateway_probe_degrade.py && echo ---TESTINSTALL--- && grep -n \"gateway\" -A20 tests/install/test_install.py | head -80` -> for group in (\"process\", \"review\", \"smell\"): _write(src / \"config\" / \"skills\" / group / \"alpha\" / \"SKILL.md\", b\"s\\n\") _write(src / \"config\" / \"blurbs\" / \"hand-over.md\", b\"h\\n\") _write(src / \"config\" / \"blurbs\" / \"retrospective.md\", b\"r\\n\") _write(src / \"config\" / \"workflows\" / \"a.json\", b\"{}\\n\") _write(src / \"config\" / \"models\" / \"static.json\", b\"static\\n\") _write(src / \"config\" / \"models\" / \"plan\n- `read_memory` -> ",
-      "design": "Chosen approach",
+      "design": "Chosen: self-heal on probe OSError.\n- install_gateway probe `except OSError` at src/install/install.py:152-156: `shutil.rmtree(target, ignore_errors=True)` before the log line, then `return None` as today.\n- Add `import shutil` at src/install/install.py:3-8. Remove unreachable-by-create branch problem: probe OSError only possible with an existing bin/python (:139 guard) or a just-created venv, so removal is correct in both.\n- Docstring :131-135 extended: probe-OSError removes target, still returns None. Truthful contract, no new surface.\n- Next run: bin/python absent -> create guard :139 enters -> venv recreated. Satisfies item problem statement (metadata: 'after one run ... a second run must reach the venv-create branch').\n- Alternative rejected: delete and recreate in same run. Couples probe OSError to network pip install, changes install() timing on offline hosts, breaks 'log-and-return-None contract' in the expected field, and enlarges blast radius beyond one function.\n- Alternative rejected: only extend a create-catch rmtree. Create catch at :144-146 has no rmtree at revision 19f8318a, and catch-only cleanup cannot heal residue left by a pre-fix failure (item scenario). That residue from a failed EnvBuilder.create is sofa-aft2cdwigt4c7xgr's item (dedupe: related, not duplicate) \u2014 out of scope here.\n- Alternative rejected: pre-check `os.access(python, os.X_OK)` before probe. Misses noexec mounts and races; exec-time OSError is the definitive signal and is what the pinned tests simulate.\n- Boundaries: install_gateway signature and None/target return values unchanged; probe-exit-0, missing-python, pip-failure paths unchanged; CLI surface install.py:171-177 unchanged; no new subcommand; tests/install/test_gateway_probe_degrade.py untouched and must stay green. Public contract is 'never aborts install(), returns None on failure', preserved.\n- Risk low: one file, one function, no caller-visible behaviour change for a healthy or missing venv; rollback = revert patch. Deleted venv is host state, recreated by next --gateway run (needs network, src/install/install.py:127,162).",
       "assessment": {
         "basis": "- Confirmed guard `if not python.is_file():` src/install/install.py:139. No repair branch.- Confirmed degrade `except OSError` -> log 'remove {target} and reinstall' -> `return None` src/install/install.py:152-156.- Confirmed no rmtree in src/install or tests/install. `grep -rn rmtree src tests` hits only src/sofa/project_gc.py:317 and tests/sofa/*.- Confirmed docstring pins degrade contract src/install/install.py:131-135 ('returns None, ... never aborts').- Reporter premise NOT confirmed. Claimed create-failure cleanup at :147-151 absent at revision 19f8318a. Create catch at :144-146 only logs + returns None. `git rev-parse --verify --quiet origin/sofa/task-261` empty. HEAD = PR #244, not #261.- Degrade contract pinned by tests/install/test_gateway_probe_degrade.py:45-63 (asserts None + 'install:' only, no removal assertion). NOT RUN here.-> Enhancement not defect. Current behavior matches documented contract. Requested behavior change adds heal.- Impact degraded. Gateway silently absent. Documented manual workaround in log line. Install continues.- Likelihood rare. Needs pre-existing non-repairable venv. No field occurrence measured.- Severity minor. Real gap, covered workaround, rare, blast radius one venv dir.- Risk low. One function, one file. No public API change. Existing tests pin the None contract.- Cost m. Touchpoints src/install/install.py + tests/install/test_gateway_probe_degrade.py. Degrade tests must extend beyond local coverage. Band s rejected by that boundary.- Priority normal. Impact factor: secondary path, workaround exists, pulls down. Effort: small, pulls up. Risk: low, pulls up. Boundary rule favors higher priority for small low-risk change.- Not a performance claim. No backlog override.",
         "change_risk": "low",
@@ -96,7 +97,58 @@
         "severity": "minor",
         "source_trust": "reported-only",
         "value": "Install self-heals broken gateway venv. Host skips manual `rm -rf` venv. Gateway comes back next run."
-      }
+      },
+      "done_criteria": [
+        {
+          "artifact": "src/install/install.py:149-156 (probe except); check ran red at 19f8318a72c7c050a07fba2169229ad1efb4577b",
+          "check": "TMPDIR=/tmp PYTHONPATH=/source/src/install python - <<'PY'\nimport sys, tempfile, pathlib\nfrom unittest import mock\nsys.path.insert(0,'/source/src/install')\nimport install\nwith tempfile.TemporaryDirectory() as tmp:\n    prefix = pathlib.Path(tmp)/'prefix'\n    p = prefix/'lib'/'sofa'/'venvs'/'gateway'/'bin'/'python'\n    p.parent.mkdir(parents=True); p.write_bytes(b'M'); p.chmod(0o644)\n    assert install.install_gateway(prefix) is None\n    assert not (prefix/'lib'/'sofa'/'venvs'/'gateway').exists(), 'venv not removed'\n    probe = mock.Mock(returncode=0)\n    with mock.patch.object(install.venv,'EnvBuilder') as eb, mock.patch.object(install.subprocess,'run',return_value=probe):\n        assert install.install_gateway(prefix) == prefix/'lib'/'sofa'/'venvs'/'gateway'\n        assert eb.call_count == 1\nprint('selfheal-ok')\nPY",
+          "expected": "exit 0, prints selfheal-ok: first run returns None and removes the venv dir; second run returns target and EnvBuilder.create called once. Observed now: exit 1, run1 None run2 None, venv dir still exists.",
+          "id": "D1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py:38-65",
+          "check": "cd /source && TMPDIR=/tmp python -m unittest tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades",
+          "expected": "pass. Both still return None and log 'install:'. Removal must not turn degrade into abort, exception, or non-None. Observed now: pass (green before change).",
+          "id": "D2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py:103-145",
+          "check": "cd /source && TMPDIR=/tmp python -m unittest tests.install.test_gateway_probe_degrade.MissingVenvStillCreates tests.install.test_gateway_probe_degrade.HealthyGatewayUnchanged",
+          "expected": "pass. Missing bin/python still creates; probe exit 0 still returns target with no recreation and no pip. Observed now: pass (green before change).",
+          "id": "D3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:3-8 (imports), :152-156 (except body)",
+          "check": "cd /source && RUFF_CACHE_DIR=/tmp/rc python -m ruff check src/install/install.py",
+          "expected": "exit 0, no new lint diagnostic from the added shutil import or rmtree call. Observed now: exit 0.",
+          "id": "D4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:131-135 (docstring)",
+          "check": "git diff src/install/install.py \u2014 docstring mentions removal of an unrunnable venv; grep for 'remove' near :135",
+          "expected": "docstring states probe-OSError removes target and still returns None. Contract text stays truthful; no stub surface added.",
+          "id": "D5",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/install/install.py:152-156",
+          "check": "git diff src/install/install.py \u2014 the only rmtree/symlink-safe call argument is `target` (= prefix/'lib/sofa/venvs/gateway', :137); no other path deleted; `ignore_errors=True`",
+          "expected": "deletion confined to the gateway venv dir; probe-OsError path never deletes prefix or sibling venvs; no exception escapes.",
+          "id": "D6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:343-345",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "full unfiltered suite pass, no new compiler/analyzer diagnostic. NOT verified here: sandbox ulimit -f 16 blocks + read-only /source .ruff_cache make tests/install/test_install.py and InstallSurvivesGatewayFailure error out for environment reasons only.",
+          "id": "D7",
+          "kind": "executable"
+        }
+      ]
     }
   },
   "master_sha256": "2cc2a33bd0a68aa7dbc5f87c52059fe43545a6129daf14f5c871d710f5789621",

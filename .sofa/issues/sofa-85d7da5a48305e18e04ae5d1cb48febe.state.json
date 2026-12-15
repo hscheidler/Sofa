@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-85d7da5a48305e18e04ae5d1cb48febe",
-  "rev": 74,
-  "status": "open",
-  "assignee": null,
+  "rev": 81,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "9bf1c4f2ca32a573992b1cfe",
-    "expires": 1797376105.6073797
+    "token": "036b53002fd7dac679284630",
+    "expires": 1797378197.4610097
   },
   "priority": 0,
   "labels": [
@@ -15,10 +15,10 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:retry:implement.protect-tests:1",
     "sofa:deferred:validate-and-merge.adversarial-review:2",
-    "sofa:next-implement",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-verify-quality"
   ],
-  "updated": "2026-12-15T22:21:32Z",
+  "updated": "2026-12-15T22:43:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,7 +75,7 @@
         "src/sofa/triggers.py",
         "tests/sofa/test_triggers.py"
       ],
-      "next_step": "implement",
+      "next_step": "verify-quality",
       "released_by": "4784a9b856364dceb5dcd382cb833ba6",
       "approval_required": true,
       "decision": {
@@ -111,7 +111,7 @@
         "base": "d501819cbdfaa84691d5cf8f03f2571cd05f9c13",
         "branch": "sofa/task-sofa-85d7da5a48305e18e04ae5d1cb48febe",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-85d7da5a48305e18e04ae5d1cb48febe",
-        "head": "a3c78885bb395fee5080b8f62abc75dd461aa666",
+        "head": "969f5f1505e586e65bd89affc16efe290ff77a91",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -243,8 +243,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 854,
-                "passed": 854
+                "total": 856,
+                "passed": 856
               },
               "failures": [],
               "passed": true
@@ -1127,6 +1127,8 @@
           "tests.sofa.test_tasklist.TasklistGuardsTest.test_c7_priority_then_created_then_step_then_id_order",
           "tests.sofa.test_tasklist.TasklistGuardsTest.test_c8_task_ready_at_second_step_is_tagged_with_that_step",
           "tests.sofa.test_tasklist.TasklistGuardsTest.test_c9_build_and_render_leave_every_issue_unchanged",
+          "tests.sofa.test_triggers.DecisionsTickTests.test_due_pass_ticks_once_and_paces_the_next",
+          "tests.sofa.test_triggers.DecisionsTickTests.test_unreadable_store_is_a_skip_not_a_fault",
           "tests.sofa.test_triggers.FireKeyBranchTests.test_condition_rearms_with_a_new_caller_key",
           "tests.sofa.test_triggers.FireKeyBranchTests.test_create_race_reissues_and_refuses_conflict",
           "tests.sofa.test_triggers.FireKeyBranchTests.test_event_needs_a_caller_key",
@@ -1162,7 +1164,7 @@
             "evidence": "mutation drops replay early return; replayed key k1 re-enters store.create; guard asserts store.creates == 1 after replay so case fails (items stay 1, creates 2). Case red now: trigger_requests queue, drain_trigger_requests and the accepted reply are absent, so operator read hits closed connection. Same mutation also reds FireKeyContractTests.test_repeated_interval_fire_enqueues_once (pins creates == 1)."
           }
         ],
-        "implement_head": "a3c78885bb395fee5080b8f62abc75dd461aa666",
+        "implement_head": "969f5f1505e586e65bd89affc16efe290ff77a91",
         "corrections": 1,
         "last_correction": "review rejected: minor src/sofa/controller.py, Controller.maybe_tick_decisions (new, head ~:893-910) and its unprotected call site in advance() after self.pull_ready_edge(): Wrap the tick like its siblings (except ERRORS: activity and continue the tick) and add a controller-level case that executes maybe_tick_decisions: a duck store whose ready/scan returns one waiting decision past its deadline, asserting tick is invoked, the pace advances, and resolved decisions are r | minor src/sofa/controll",
         "guard_proofs": [
@@ -1180,27 +1182,71 @@
             {
               "id": "c6",
               "verdict": "pass",
-              "evidence": "Case in runner inventory at head a3c7888: tests.sofa.test_triggers.TriggerRequestPathTests.test_manual_and_event_requests_use_same_trigger_path.\nFull suite green unfiltered: 854/854, exit 0 (baseline 852/852; delta = two new trigger-request cases; no case removed).\nMutation proof executed: src/sofa/triggers.py existing-item early `return item_id` replaced by fall-through; guard case failed under mutation (replayed key k1 re-enters store.create, creates 1->2); proof=pass -> guard is a real sensor.\nRed-before/green-after: guard red at base (no trigger_requests queue, no drain_trigger_requests, no accepted reply; operator read hit closed connection); green at head.\nDiff matches pinned contract: serve_clients validates request, appends under c.lock, answers {state: accepted}, fires nothing on responder thread (src/sofa/controller.py:1269-1278); trigger_request normalizes kind/key/body, refuses malformed (src/sofa/controller.py:1235-1247); drain_trigger_requests runs enqueue_fire with caller key on controller thread, re-queues accepted requests on store error (src/sofa/controller.py:968-995).\nAssertions cover: creates==0 at accept; one item per caller key via fire_key; replayed k1 accepted, creates stays 1; event k2 same path; queue empty after drain.\nDiagnostics baseline vs head: lint and mypy 0 diagnostics at both revisions; same check commands both sides, build config unchanged.\nNote: diff bundles extra controller.py changes beyond c6 (decisions tick timer ~src/sofa/controller.py:43,893-910; delivery_cap rework ~1128-1141; pull_ready_edge records param ~921-931; shutdown early-return ~1136-1139). Inside touchpoint file; scope belongs to review, not scored here.",
-              "task": "sofa-85d7da5a48305e18e04ae5d1cb48febe"
+              "evidence": "Case in runner inventory at head 969f5f1: tests.sofa.test_triggers.TriggerRequestPathTests.test_manual_and_event_requests_use_same_trigger_path. Bound check executed: full suite PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 856/856 (baseline 852/852; +4 = the four new cases). Before: red at base d501819 per guard evidence \u2014 trigger_requests queue, drain_trigger_requests, accepted reply all absent. After: green. Mutation proof pass: mutation in src/sofa/triggers.py replaces enqueue_fire replay early return `return item_id` with `existing = None`; guard case failed under mutation (replayed key k1 re-created, creates 2 vs pinned 1; items stay 1); same mutation reds FireKeyContractTests.test_repeated_interval_fire_enqueues_once \u2014 guard is a real sensor. Diff keeps pinned contract: serve_clients trigger branch appends normalized dict under c.lock, replies {state: accepted}, no store write on responder thread (src/sofa/controller.py:1263-1272); drain_trigger_requests (src/sofa/controller.py:969-1000) wired into advance() (src/sofa/controller.py:1106) calls triggers.enqueue_fire with parent str(repo) and caller key; replay returns held item, one create per key (src/sofa/triggers.py enqueue_fire). Task: sofa-85d7da5a48305e18e04ae5d1cb48febe."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. One criterion, evidence supplied.",
-            "missing": "Per-commit diffs absent. Base->head diff conflates protection and implement edits to the guard file.",
-            "wanted": "Implement-commit diff shown beside protection-commit diff, for exact sensor comparison.",
-            "cost": "Effort went to reading long controller.py source; locating changed seams; tracing socket harness wiring.",
-            "friction": "Touchpoint line range 952-995 narrower than actual diff span; extra changes force note-only handling here.",
+            "fit": "Right-sized. One criterion, one guard, all needed sources supplied. Work was reading plus cross-checks, one sitting.",
+            "missing": "No shell, by design \u2014 accepted. Per-case results for the four new cases absent, totals only. Base-revision body of cited lines missing (citation gap).",
+            "wanted": "Per-case head results for the new cases alongside suite totals. Base copy of controller.py attached despite the citation gap. Both would have removed re-derivation work.",
+            "cost": "Most effort: reconstructing head line numbers from diff hunk headers. Then tracing the mutation through enqueue_fire, and count arithmetic 852+4=856 against inventory.",
+            "friction": "Citation gap 'controller.py cited but absent at base revision' forced before-state rebuild from hunks. Touchpoint line range narrower than actual edit span \u2014 scope question resurfaces at review instead of being settled here.",
             "cheaper": "unsure",
-            "notes": "Citation gap noted by runner: controller.py cited range absent at base revision. Harmless; head-only line citation."
+            "notes": "Diff internally consistent: additive test hunk, +4 cases, guard proof, criterion, inventory all agree. DecisionsTickTests ride in this diff beyond c6's cited range \u2014 review's scope call, flagged in coverage."
           },
           "handover": {
-            "done": "Task sofa-85d7da5a48305e18e04ae5d1cb48febe verified. Criterion c6 pass. Trigger request path in src/sofa/controller.py; two new guard classes in tests/sofa/test_triggers.py (TriggerRequestPathTests, TriggerRequestDurabilityTests).",
-            "remains": "Review step. Must judge bundled controller.py changes beyond c6: decisions tick timer, delivery_cap rework, pull_ready_edge records param, shutdown early-return. All inside touchpoint file.",
-            "next": "Run review on head a3c78885bb395fee5080b8f62abc75dd461aa666 vs base d501819cbdfaa84691d5cf8f03f2571cd05f9c13.",
-            "decided": "integrity=sensors-intact. Supplied diff shows test_triggers.py additions only; no existing case edited or deleted. Alternative sensors-touched rejected: no evidence of edit to a pre-existing acceptance case in supplied diff. Guard comment cites earlier harness-wiring fix (same assertion strength); runner implement-vs-protection diff is authoritative and overrides label anyway.",
-            "invariants": "Full suite stays unfiltered green (854/854). Guard pin: replayed caller key keeps store.creates==1. Lint and mypy stay at zero diagnostics. Existing classes in tests/sofa/test_triggers.py untouchable.",
-            "verified": "Runner checks executed: lint exit 0, mypy exit 0, unittest 854/854 exit 0. Mutation proof executed against src/sofa/triggers.py; guard case failed under it. Inventory collected at head revision.",
-            "assumed": "Guard 'red now' statement taken from recorded guard evidence, not re-executed by me (no shell). Guard wiring history not diffable from base->head diff alone. No baseline supply gap: baseline recorded at d501819, 852/852."
+            "done": "sofa-85d7da5a48305e18e04ae5d1cb48febe verified at head 969f5f1: criterion c6 pass. Change touches src/sofa/controller.py, tests/sofa/test_triggers.py only. Suite 856/856, lint and mypy clean, no new diagnostics. Integrity sensors-intact: test-file hunk purely additive, no existing case edited or deleted.",
+            "remains": "Nothing for this criterion. Optional review-side items: line-level scope of controller.py edits beyond cited 952-995; citation gap 'controller.py cited but absent at base revision'.",
+            "next": "Reviewer step: judge line-level scope of src/sofa/controller.py edits (timer ~:42, __init__ ~:687, maybe_tick_decisions ~:893, advance wiring ~:1106, trigger_request ~:1229, serve_clients branch ~:1263) against plan touchpoints.",
+            "decided": "c6 scored pass from runner-executed evidence only: inventory membership + green unfiltered suite + passing mutation proof; rejected scoring from the implementer's prose. Before-state (red) taken from guard evidence and diff, not a re-run \u2014 no shell available.",
+            "invariants": "Protected set unchanged: tests/sofa/test_triggers.py additions only; baseline commands fixed (ruff check ., mypy src/sofa src/ottoman src/diwan, full unfiltered unittest discover). enqueue_fire replay early return at src/sofa/triggers.py is mutation-guarded \u2014 do not drop it.",
+            "verified": "Suite, lint, types: runner-executed records at both revisions, compared command-by-command. Guard: proof record states case failed under the declared src/sofa/triggers.py mutation. Test logic traced by hand against controller/triggers sources for consistency with the green result.",
+            "assumed": "Head test inventory reflects the executed collection; suite totals correspond one-to-one with inventory cases; no suppressions or skips outside the supplied diff."
+          },
+          "task": "sofa-85d7da5a48305e18e04ae5d1cb48febe",
+          "reproduction": {
+            "criterion": "c6",
+            "before": "red at base d501819: seam absent \u2014 no trigger_requests, no drain_trigger_requests, serve_clients has no trigger branch (guard evidence records case red)",
+            "after": "green at head 969f5f1: case collected and suite 856/856",
+            "specificity": "mutation proof isolates the pinned defect: dropping the enqueue_fire replay early return fails the guard on creates 2 vs 1 after replay, not on harness behavior"
+          },
+          "diagnostics": {
+            "build_config_compared": "same three commands at both revisions: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Diff touches no config file; no flag or suppression change.",
+            "before": "baseline d501819: lint exit 0 no diagnostics, types exit 0 no diagnostics, unit-tests 852/852 exit 0",
+            "after": "head 969f5f1: lint exit 0 no diagnostics, types exit 0 no diagnostics, unit-tests 856/856 exit 0",
+            "new_diagnostics": "none",
+            "unfiltered": "total==passed (856), suite unfiltered"
+          },
+          "design_promises": [
+            "accepted, not fired: serve_clients replies {state: accepted} and continues, no store call on responder thread (src/sofa/controller.py:1263-1272); test pins store.creates == 0 after accept",
+            "queued under c.lock: `with c.lock: c.trigger_requests.append(request)` (src/sofa/controller.py:1269)",
+            "drained in advance: advance() calls drain_trigger_requests(_store(self.repo)) before pull_ready_edge (src/sofa/controller.py:1106-1117)",
+            "same idempotent fire path: drain calls triggers.enqueue_fire, parent str(repo), caller key; replay returns held item \u2014 mutation-proven (src/sofa/triggers.py enqueue_fire)",
+            "no lost accepted request: store failure re-queues pending[index:] under lock (drain ERRORS branch); pinned by TriggerRequestDurabilityTests.test_store_failure_keeps_request_for_next_drain",
+            "malformed request refused; nothing from request builds command or path: trigger_request() whitelist normalizer (src/sofa/controller.py:1229-1244)",
+            "no collateral contract change: src/sofa/triggers.py untouched; triggers.json format unchanged; no public API change beyond intended serve_clients trigger branch"
+          ],
+          "unverifiable": [],
+          "coverage": {
+            "read": [
+              "src/sofa/controller.py \u2014 full supplied source plus full diff",
+              "src/sofa/triggers.py \u2014 full supplied source; unchanged by diff",
+              "tests/sofa/test_triggers.py \u2014 full supplied source plus additive diff",
+              "guard proofs, baseline and head check records, head test inventory, citation-gaps record"
+            ],
+            "runner_executed": [
+              "python -m ruff check . \u2014 exit 0, no diagnostics, both revisions",
+              "python -m mypy src/sofa src/ottoman src/diwan \u2014 exit 0, no diagnostics, both revisions",
+              "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 852/852 baseline, 856/856 head, exit 0",
+              "guard mutation proof c6 (src/sofa/triggers.py) \u2014 guard case failed under mutation; proof pass"
+            ],
+            "not_reached": [
+              "no shell: every verdict rests on runner-executed records, none self-run",
+              "cited artifact controller.py:952-995 not resolvable at base (supplied citation gap: 'cited but absent at base revision'); before-state rebuilt from diff hunks and guard evidence instead",
+              "modules referenced but not supplied: src/sofa/decisions.py tick, src/sofa/storage.py Store, diwan \u2014 judged only through suite result",
+              "per-case results for the 856 cases not supplied beyond totals",
+              "controller.py edits span regions beyond cited lines 952-995 (constant ~:42, __init__ fields ~:687, maybe_tick_decisions ~:893-916, advance wiring ~:1106-1117, comment ~:1151, trigger_request ~:1229, serve_clients branch ~:1263); file is a declared touchpoint \u2014 line-level scope left to review"
+            ]
           }
         },
         "prediction": {
@@ -5508,8 +5554,17 @@
           }
         },
         "review_responses": {
-          "1b9ac266992b1129f494fe4e3e4c29c60b26215e65c9dc448a149ba10ff4a49b": "Already handled in current tree: drain_trigger_requests catches Refused alone for the caller-key conflict, and a separate `except ERRORS` re-queues pending[index:] under c.lock, logs trigger.drain_failed and returns before dropping anything (src/sofa/controller.py:958-975). No edit needed this round.",
-          "280779d64d1885cde6d8c3659a32f351a38c0cdefda3e872ad8aff961d5979b4": "Pinned by TriggerRequestDurabilityTests in tests/sofa/test_triggers.py (supplied tree): FlakyStore fails first create, asserts queue still holds key k1, trigger.drain_failed recorded, creates 0; second drain creates exactly 1 item equal to fire_key(repo, Trigger(kind=manual), 0.0, k1). Test file untouched this round."
+          "1b9ac266992b1129f494fe4e3e4c29c60b26215e65c9dc448a149ba10ff4a49b": "Already resolved in the supplied head: per-request handler now catches Refused (conflict, dropped) first, and ERRORS re-appends pending[index:] under c.lock then returns; TriggerRequestDurabilityTests exercises it.",
+          "280779d64d1885cde6d8c3659a32f351a38c0cdefda3e872ad8aff961d5979b4": "Pinned by TriggerRequestDurabilityTests.test_store_failure_keeps_request_for_next_drain: queue keeps the request and records trigger.drain_failed on the failing drain, then creates once on retry.",
+          "01d27ea5fd56a684c9bf1b61c4a49c4bb86c7bf0b09e48f1ffe1dc05065be504": "Removed the unwired seam: pull_ready_edge() takes no store/records parameters and scans via _store().ready again, so no false claim remains.",
+          "0731e4c2f0389af2430edd33b5f65ac8be60bb4fd4bb4c149e1a8e53ac081bac": "tick() wrapped in except ERRORS -> activity('decisions.tick_failed') and return (pace already set), like sibling store accesses; new DecisionsTickTests pins both the tick and the unreadable-store skip.",
+          "077883c228a376c8d4c4be755fcb0a2f07dfb8baa8d0a3de492210b04860fc4f": "Resolved by removal: unpinned cap arithmetic reverted to base (delivery_cap = self.max_workers, break at max_workers + classifier_max); no new concurrency invariant ships in this change.",
+          "2687ed642eb6b15272960a831dd5add54c4adf4b3f2524570117479b43bfec69": "Both halves addressed: DecisionsTickTests executes the decisions timer (pace, tick, activity, unreadable-store skip); the mid-advance shutdown early-return hunk is reverted, so that surface no longer ships.",
+          "2edd73014e7f9e1f429eef8240e24b401d74919b7c4985a49922a3475c05917c": "Resolved by removal: the cap rework is reverted, so no unpinned dispatch-concurrency behavior is claimed; base arithmetic restored and suite green.",
+          "3e6b65d5bd015013699939e4329d246594b06d44e024e39cdab2b8cb98c0518f": "Same removal as 01d27ea5: the dead ready_from branch, the unused parameters and the false docstring sentence are gone.",
+          "a0f8834a63a867b4dc03dd3892b261fecacf567db19d6d30bb50c38ec7f24e35": "Same removal: no store/records parameters and no scan-avoidance claim in pull_ready_edge; behavior matches base.",
+          "e9d34686a965b6089f25cc789d126ade97af56bbef26c2d62c884fd0ceba986c": "Pinned now: DecisionsTickTests.test_due_pass_ticks_once_and_paces_the_next asserts one tick per due pass, the DECISIONS_TICK_SECONDS pace, and the decisions.ticked activity.",
+          "077883c228a376c8d4c4be755fcb0a2f07dfb8baa8d0a3de492210b04860fc4f_dup": "n/a"
         },
         "merge_conflict": {
           "paths": [
@@ -5607,9 +5662,9 @@
             "at": "2026-12-15T20:15:53Z"
           }
         ],
-        "test_inventory_revision": "a3c78885bb395fee5080b8f62abc75dd461aa666",
+        "test_inventory_revision": "969f5f1505e586e65bd89affc16efe290ff77a91",
         "guard_proof_carry": {
-          "head": "a3c78885bb395fee5080b8f62abc75dd461aa666",
+          "head": "969f5f1505e586e65bd89affc16efe290ff77a91",
           "digest": "17eddb82dd0aea3c1416d085e31b8308de8c562a848282601bfaf138ec53ce1c",
           "proofs": [
             {
