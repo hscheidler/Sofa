@@ -8,6 +8,7 @@ The bd/dolt link checks (C1-C7) were removed with link_tools() when the store
 moved to ottoman; install() no longer links external tools.
 """
 
+import inspect
 import os
 import subprocess
 import sys
@@ -272,6 +273,43 @@ class InstallTests(unittest.TestCase):
             [sys.executable, '-m', 'ruff', 'check', 'src/install/install.py'],
             cwd=REPO_ROOT, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class NoToolLinkTest(unittest.TestCase):
+    """C1/C2/C5: install() links no bd/dolt tools and keeps install(source, prefix).
+
+    Added by the protect-tests step of task
+    sofa-3b8159eeb2bcda1fa6bf77fed1840257 after link_tools() left install.py:
+    a host keeping bd/dolt under ~/.sofa/tools gets no link under prefix/bin,
+    the sofa launcher stays executable, and install() keeps its two-argument
+    contract. Protected: do not edit, skip or delete.
+    """
+
+    def test_no_tool_links_are_created(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = _source(root)
+            home = root / "home"
+            for tool in ("bd", "dolt"):
+                _write(home / ".sofa" / "tools" / tool / "1.2.3" / tool,
+                       b"#!/bin/sh\n", 0o755)
+            prefix = root / "prefix"
+            with mock.patch.dict(os.environ, {"HOME": str(home)}):
+                installer.install(src, prefix)
+
+            for tool in ("bd", "dolt"):
+                self.assertFalse((prefix / "bin" / tool).exists())
+                self.assertFalse((prefix / "bin" / tool).is_symlink())
+            launcher = prefix / "bin" / "sofa"
+            self.assertTrue(launcher.exists())
+            self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)
+            self.assertNotIn("home",
+                             inspect.signature(installer.install).parameters)
+
+    def test_install_keeps_the_two_argument_contract(self):
+        parameters = list(inspect.signature(installer.install).parameters)
+        self.assertNotIn("home", parameters)
+        self.assertEqual(parameters, ["source", "prefix", "gateway"])
 
 
 if __name__ == '__main__':

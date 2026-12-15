@@ -233,7 +233,11 @@ steps:
 review_skills: [review-behavior, review-test-evidence, review-readability, review-error-handling,
   review-component-design, review-state-resources, review-data-durability, review-architecture,
   review-api-contract, review-api-consumer-fit, review-documentation, review-performance,
-  review-security-input-handling, review-build-reproducibility]
+  review-security-input-handling, review-build-reproducibility,
+  review-journey-correctness, review-journey-recovery, review-privacy,
+  review-production-operations, review-protocol-contract, review-protocol-resilience,
+  review-security-access-control, review-security-attack-surface,
+  review-security-memory-concurrency, review-build-supply-chain, review-release-recovery]
 sensor_sets:
   minimal: [check-build, verify-done, adversarial-review]
   default: [check-build, protect-tests, verify-done, adversarial-review]
@@ -340,6 +344,9 @@ project_checks:
       - { name: types, cmd: "python -m mypy src/sofa src/ottoman src/diwan", expect: exit-zero }
       - { name: unit-tests, cmd: "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'", expect: full-unfiltered-suite-passed }
     baseline: [lint, types]     # configuration checks that gate implementation
+    # A check killed by its timeout is reported as exit 124, never as a pass
+    # (tests/sofa/test_checks.py test_a_timeout_is_not_a_pass); the partial output
+    # captured before the kill is kept so a reader sees what the check wrote.
     verification_diagnostics: ruff and mypy diagnostics fail check-build
     merge_success: lint, type-check and the unit suite pass on the same candidate revision
     extend_later: [conformance sandboxes (beads_conformance.py, delivery_conformance.py, ...), coverage]
@@ -419,6 +426,42 @@ scheduling:
   # Scheduler pull interval in seconds (default 60).
   pull_period_seconds: 60
   selection: { eligible: unblocked and within budget and resource limits, order: [priority, oldest-first-within-priority] }
+  # Served step order: exact reverse of project_planner emission. Keep in sync;
+  # test_planning_order_equals_the_served_step_reversal pins this order.
+  planning_order:
+    - internal-defect.reproduce
+    - validate-and-merge.merge
+    - validate-and-merge.adversarial-review
+    - validate-and-merge.merge-conflict
+    - implement.review-prepare
+    - implement.verify-quality
+    - implement.verify-done
+    - implement.check-build
+    - implement.implement
+    - implement.protect-tests
+    - implement.related-tasks
+    - implement.worktree
+    - imported-ktlo.plan-tasks
+    - imported-ktlo.define-done
+    - imported-ktlo.classify-indirect
+    - imported-ktlo.assess-finding
+    - imported-refactoring.plan-tasks
+    - imported-refactoring.define-done
+    - imported-refactoring.classify-indirect
+    - enhancement.plan-tasks
+    - enhancement.define-done
+    - enhancement.classify
+    - enhancement.design
+    - enhancement.scope-check
+    - enhancement.understand-problem
+    - unreproducible.diagnostic-coverage
+    - internal-defect.plan-tasks
+    - internal-defect.define-done
+    - internal-defect.classify
+    - internal-defect.diagnostic-coverage
+    - internal-defect.bisect-blame
+    - internal-intake.dedupe
+    - internal-intake.separate-defects
   # A hosted, metered planner (1f/1h/1i/1j/2a) reaches many parallel requests; the runner may hold several
   # planning and delivery steps in flight at once. per_project and classifier are the only limits the
   # controller reads (`concurrency_limits`); the rest are declared ceilings the full factory enforces (5).
