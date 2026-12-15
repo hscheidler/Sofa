@@ -223,12 +223,33 @@ def supersede_decision(store, waiter, state="superseded", reason="", now=None):
 
 
 def tick(store, now=None):
+    """Expire overdue decisions and repair a waiting decision whose waiter stopped waiting.
+
+    ``Store.close`` is reached from paths that do not unwind a decision (promote, delivery, alarm, recovery), and a
+    waiter whose ``next_step`` moved on keeps its decision and native gate open; either way the item is stranded -
+    closed with a live question, or blocked out of its own queue (observed on gate sofa-b43yuuxybpohyte5).
+    ``refill`` calls this every cycle, so the tick is the boot repair: supersede the stale decision, close the gate
+    and drop the label, without asking the operator or raising an expiry notification. A waiter still sitting at
+    ``human-gate`` inside its deadline is a real open question and is left alone.
+    """
     now = now or utcnow()
     results = []
-    for item in rows(store, "--label", "sofa:waiting"):
-        d = item["metadata"]["sofa"]["decision"]
+    # ``Store.list`` reads a missing status as open-only, so the label scan alone never sees a waiter that a
+    # close path left with a live decision. Add the closed ones; the open scan stays first, so the repairs
+    # the loop already made are unchanged.
+    candidates = list(rows(store, "--label", "sofa:waiting"))
+    known = {item["id"] for item in candidates}
+    candidates += [item for item in rows(store, "--label", "sofa:waiting", "--status", "closed")
+                   if item["id"] not in known]
+    for item in candidates:
+        sofa = item["metadata"]["sofa"]
+        d = sofa["decision"]
         if d["state"] != "waiting":
             results.append(decide(store, item["id"], d["id"], d["state"], d["actor"], d["answer"], now=now))
+        elif item["status"] == "closed":
+            results.append(supersede_decision(store, item["id"], reason="waiter closed", now=now))
+        elif sofa.get("next_step") != "human-gate":
+            results.append(supersede_decision(store, item["id"], reason="waiter left human-gate", now=now))
         elif now >= datetime.fromisoformat(d["deadline"]):
             results.append(decide(store, item["id"], d["id"], "expired", "sofa-deadline",
                                   "Decision deadline elapsed", now=now))
