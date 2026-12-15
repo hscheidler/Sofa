@@ -682,11 +682,65 @@ def park_failed(store, pin, actor, run, reason):
             persist(store, item, actor=actor, remove=cursor_labels(item), add=["sofa:q-failed-work"])
 
 
+def _project_dispatch(store, item, m, run, policy, q, resume, question, reason, park, nxt):
+    """Turn a settled step's outcome into the cursor, gate, park and labels the projection persists.
+
+    Lives outside ``project``'s writer flock: the gate branch opens a decision, the decision module takes its
+    own lock, and a block one level deeper under the flock is where a second lock order could deadlock.
+    ``nxt`` is the cursor the step's own route selected; a gate, a terminal close or a park replaces it.
+    It is a parameter, not a local: the route that picked it lives in ``project`` above this branch.
+    ``q`` comes back unchanged so the caller keeps one binding, and ``labels`` replaces the item's cursor labels.
+    """
+    if question:
+        # The gate is raised only for a question the restate check above judged new: a question that
+        # repeats an approved decision parks the item instead, so a person is never asked the same thing twice.
+        # The import stays here so the restate-park path never needs the decision module.
+        from .decisions import open_decision as raise_gate
+        raise_gate(store, item, run, question, policy, q, resume)
+        nxt = "human-gate"
+    if reason:
+        nxt = "closed"
+    if park:
+        m["park_reason"], nxt = park, "parked"
+    if nxt == "parked":
+        labels = ["sofa:q-failed-work"]
+    else:
+        labels = ["sofa:step-pending"]
+        if nxt == "human-gate":
+            labels += ["sofa:waiting"]
+        elif nxt not in ("closed", "planned"):
+            labels += ["sofa:q-" + q, "sofa:next-" + nxt]
+    return nxt, q, labels
+
+
+def _project_finish(store, iid, m, pin, run, reason):
+    """Finish a projection the ledger has not yet acknowledged as published.
+
+    The close reason lives only on the close event (the schema's ``close_reason``); the persisted
+    ``next_step == "closed"`` is the marker, so the reason is never stored twice. A replayed trace reaches this
+    with no reason of its own, which is why ``project`` binds ``reason`` before the replay check.
+    """
+    # Finish interrupted projections before acknowledging the ledger's publishing state.
+    if m.get("next_step") == "closed" and store.issue(iid)["status"] != "closed":
+        store.close(iid, reason or "closed by the planning pipeline")
+    if pin["step"] in ("plan-tasks", "diagnostic-coverage"):
+        from .decisions import release_task
+        diag = pin["step"] == "diagnostic-coverage"
+        for tid in m.get("diagnostics" if diag else "planned_tasks", []):
+            task = store.issue(tid)
+            if task["metadata"]["sofa"]["origin_run"] == run:
+                release_task(store, task, run, pin["policy"], "operations" if diag
+                             else "ready-for-implementation")
+
+
 def project(store, iid, run, actor, trace, pin, out):
     with writer(store):
         item = store.issue(iid)
         m = item["metadata"]["sofa"]
         replay = trace in m.get("step_runs", [])
+        # A replayed trace settles nothing new: it only finishes an interrupted projection, so it carries no
+        # close reason of its own. Bind it before the branch, or the finish below reads an unbound name.
+        reason = None
         if not replay:
             need(item["status"] == "in_progress" and item["assignee"] == actor, "lost planning claim")
             need("input_version" not in pin or pin["input_version"] ==
@@ -828,41 +882,12 @@ def project(store, iid, run, actor, trace, pin, out):
             m.update(step_runs=[*m.get("step_runs", []), trace], last_step_run=run, process_version=pin["version"])
             # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
             m.pop("research_carry", None)
-            if question:
-                # The gate is raised only for a question the restate check above judged new: a question that
-                # repeats an approved decision parks the item instead, so a person is never asked the same thing
-                # twice. The import stays here so the restate-park path never needs the decision module.
-                from .decisions import open_decision as raise_gate
-                raise_gate(store, item, run, question, policy, q, resume)
-                nxt = "human-gate"
-            if reason:
-                nxt = "closed"
-            if park:
-                m["park_reason"], nxt = park, "parked"
+            nxt, q, labels = _project_dispatch(store, item, m, run, policy, q, resume, question, reason, park,
+                                               nxt)
             m["next_step"] = nxt
-            if nxt == "parked":
-                labels = ["sofa:q-failed-work"]
-            else:
-                labels = ["sofa:step-pending"]
-                if nxt == "human-gate":
-                    labels += ["sofa:waiting"]
-                elif nxt not in ("closed", "planned"):
-                    labels += ["sofa:q-" + q, "sofa:next-" + nxt]
             flags = {}
             if (a := m.get("assessment")) and a["priority"] != "unknown":
                 flags["priority"] = policy["ranks"]["priority"][a["priority"]]
             retries = {l for l in item.get("labels", []) if l.startswith(f"sofa:retry:{pin['process']}.{step}:")}
             persist(store, item, actor=actor, add=labels, remove=(set(cursor_labels(item)) | retries)-set(labels), **flags)
-        # Finish interrupted projections before acknowledging the ledger's publishing state. The close reason
-        # lives only on the close event (the schema's close_reason); the persisted `next_step == "closed"` is the
-        # marker, so the reason is never stored twice.
-        if m.get("next_step") == "closed" and item["status"] != "closed":
-            store.close(iid, reason or "closed by the planning pipeline")
-        if pin["step"] in ("plan-tasks", "diagnostic-coverage"):
-            from .decisions import release_task
-            diag = pin["step"] == "diagnostic-coverage"
-            for tid in m.get("diagnostics" if diag else "planned_tasks", []):
-                task = store.issue(tid)
-                if task["metadata"]["sofa"]["origin_run"] == run:
-                    release_task(store, task, run, pin["policy"], "operations" if diag
-                                 else "ready-for-implementation")
+        _project_finish(store, iid, m, pin, run, reason)
