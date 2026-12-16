@@ -293,6 +293,10 @@ COMPACTED_HEADER = "Compacted earlier research:"
 # these prompts carry. 3 is the floor for code/JSON: a higher divisor undercounts the window and makes an
 # over-window request look admissible. The guard test scans this whole file, so a bytes claim re-wrapped
 # into a docstring or a string here turns it red, not only one left in a comment line.
+# c8-calibration (sofa-05d1863951d295581e8fb5a8b189a15b): sample settled ledger rows with
+# SELECT max_input,input FROM requests WHERE state='settled' and confirm max_input >= input on
+# every sampled row. No live ledger is present in this workspace, so the sample is recorded as
+# UNMET here and the floor keeps its documented value; change it only when a sample proves it wrong.
 BYTES_PER_TOKEN_FLOOR = 3
 # The pre-seam name stays as an alias at the same floor, so a module that still imports it reads the divisor the
 # seam uses; new code calls token_estimate and never divides by either name itself.
