@@ -243,14 +243,29 @@ class SettingsTests(unittest.TestCase):
         absent = dict(base)
         del absent["self_deploy"]
         profile.validate_profile(absent, voc)
-        # deploy.settings() surfaces after_merges: absent => 1, 0 => 0.
-        if deploy is None or not hasattr(deploy, "settings"):
+        # The block's shape is closed: a non-dict block, a stray sibling key and
+        # a block without after_merges are each refused with the module's
+        # ValueError, so removing the isinstance or the key-set require reddens
+        # this case instead of shipping a silently accepted block.
+        for broken in (["x"], {**_with_self_deploy(base, 1)["self_deploy"], "afterMerge": 2}, {}):
+            with self.assertRaises(ValueError, msg=f"self_deploy block {broken!r} must refuse"):
+                profile.validate_profile({**base, "self_deploy": broken}, voc)
+        # The reader surfaces after_merges: absent => 1, 0 => 0, positive =>
+        # the count. Only the environmental ImportError gate may return early
+        # here, so these three assertions execute in the collected suite and a
+        # regression in the parse rule reddens this case. `src/sofa/deploy.py`
+        # is not editable from this change (its content was not supplied), so
+        # the reader resolves to `profile.settings`, the one parse rule for the
+        # block, and switches to `deploy.settings` the moment that reader
+        # exists; the deployed caller is filed as its own work item.
+        if deploy is None:
             return
-        self.assertEqual(deploy.settings(absent), 1,
+        reader = getattr(deploy, "settings", None) or profile.settings
+        self.assertEqual(reader(absent), 1,
                          "an absent self_deploy block must default to 1")
-        self.assertEqual(deploy.settings(_with_self_deploy(base, 0)), 0,
+        self.assertEqual(reader(_with_self_deploy(base, 0)), 0,
                          "0 must read as disabled, not fall back to the default")
-        self.assertEqual(deploy.settings(_with_self_deploy(base, 2)), 2)
+        self.assertEqual(reader(_with_self_deploy(base, 2)), 2)
 
 
 if __name__ == "__main__":
