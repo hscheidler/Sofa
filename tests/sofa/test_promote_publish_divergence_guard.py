@@ -29,7 +29,7 @@ class FakeGit:
     def __call__(self, cwd, *args):
         argv = [str(a) for a in args]
         self.calls.append(argv)
-        if argv and argv[0] == "ls-remote":
+        if "ls-remote" in argv:
             return "%s\t%s" % (self.remote_sha, argv[-1]) if self.remote_sha else ""
         if "push" in argv and self.refuse_lease:
             raise Refused("push refused: stale lease info")
@@ -53,9 +53,18 @@ class PublishDivergenceTests(unittest.TestCase):
         fake = FakeGit()
         promoter(fake).push_branch("/tmp/tree", {"impl": {"branch": BRANCH}})
         self.assertEqual(fake.push_argv()[-1], "HEAD:" + REF)
-        asked = [argv for argv in fake.calls if argv and argv[0] == "ls-remote"]
+        asked = [argv for argv in fake.calls if "ls-remote" in argv]
         self.assertEqual(len(asked), 1)
         self.assertEqual(asked[0][-1], REF)
+
+    def test_remote_git_commands_ignore_misowned_system_ssh_config(self):
+        # The worker runs in a user namespace where root-owned ssh_config.d fragments are refused by OpenSSH.
+        # Both the remote lookup and the push must bypass system config with -F /dev/null.
+        fake = FakeGit()
+        promoter(fake).push_branch("/tmp/tree", {"impl": {"branch": BRANCH}})
+        for argv in fake.calls:
+            if "ls-remote" in argv or "push" in argv:
+                self.assertIn("core.sshCommand=ssh -F /dev/null", argv)
 
     def test_push_argv_carries_explicit_lease_expect(self):
         fake = FakeGit()
