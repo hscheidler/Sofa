@@ -54,6 +54,25 @@ class ConfigTests(unittest.TestCase):
             self.assertLessEqual(floor["prompt"], float(rates[name]["input_cost_per_token"]) * 1e6)
             self.assertLessEqual(floor["completion"], float(rates[name]["output_cost_per_token"]) * 1e6)
 
+    def test_master_key_still_reads_from_the_environment(self):
+        # C6 promise: general_settings.master_key stays os.environ/SOFA_GATEWAY_KEY so the operator's
+        # key never lands in the config file. A wrong change that hard-codes or renames it goes red.
+        config = gw.build_config({})
+        self.assertEqual(config["general_settings"]["master_key"], "os.environ/SOFA_GATEWAY_KEY")
+
+    def test_build_config_rebases_a_local_route_onto_local_base(self):
+        # C6 promise: a local route is rebased onto local_base. The shipped catalog has no local route,
+        # so the row is mocked with both local signals the implementation may key on (openai/ prefix,
+        # provider api_base); whichever trigger the registry rendering uses, the rebase must still land.
+        local_route = {"model_name": "qwen/qwen4-35b-a3b",
+                       "litellm_params": {"model": "openai/qwen/qwen4-35b-a3b",
+                                          "api_base": "http://operator-host:8080/v1"}}
+        with mock.patch.object(gw, "installed_catalog", return_value={"model_list": [local_route]}):
+            config = gw.build_config({"local_base": "http://localhost:9090/v1"})
+        params = config["model_list"][0]["litellm_params"]
+        self.assertEqual(params["model"], "openai/qwen/qwen4-35b-a3b")
+        self.assertEqual(params["api_base"], "http://localhost:9090/v1")
+
 
 class BindingTests(unittest.TestCase):
     def test_endpoint_parts_requires_host_port_and_v1(self):
