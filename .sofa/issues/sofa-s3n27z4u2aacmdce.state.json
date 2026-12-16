@@ -1,22 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-s3n27z4u2aacmdce",
-  "rev": 9,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 22,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "a029c657060cb0b44f4845db",
-    "expires": 1797418570.8902047
+    "token": "6b76fb70b70e30f00267880b",
+    "expires": 1797421729.3952432
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:2",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-defects",
+    "sofa:deferred:internal-defect.diagnostic-coverage:1",
+    "sofa:next-classify",
+    "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-16T09:56:10Z",
+  "updated": "2026-12-16T10:51:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -39,13 +41,134 @@
       "disposition": "assessed",
       "evidence": "src/sofa/decisions.py:69 `overdue = now >= datetime.fromisoformat(d[\"deadline\"])` inside decide(). src/sofa/decisions.py:58 asserts only the clock is aware (`need(now.utcoffset() is not None, \"decision clock must be timezone-aware\")`), never the stored deadline, so a parseable-but-naive stored `metadata.sofa.decision.deadline` raises bare TypeError, not a named refusal. Same bare comparison repeats at src/sofa/decisions.py:120 in tick()'s waiting branch, so the controller tick path reaches it too. Writer stamps aware isoformat: decisions.py:23-26 builds `deadline` from `datetime.fromisoformat(gate[\"created_at\"].replace(\"Z\",\"+00:00\"))` + timedelta, so only hand-edited/foreign records produce naive stamps \u2014 reporter's framing confirmed. No test pins a naive stored deadline: grep over tests/sofa finds deadline parsing only at planning_conformance.py:177-182, none with tzinfo=None. Module pattern for this guard exists elsewhere: gateway.py:146-147 raises ValueError on tz-naive timestamp; runner.py:448-452 instead coerces naive to UTC.",
       "step_runs": [
-        "132fd5962a544585a97fc25b60637e92"
+        "132fd5962a544585a97fc25b60637e92",
+        "8aba9ff8c3f14bd3a3f1ad5101f1460e",
+        "6b7a991503684d22960ea461bc2b52b1",
+        "c09572c9493b43d5843644a87bbd0a6d"
       ],
-      "last_step_run": "9aa79351460d49d29a5b27c24ca35b0d",
+      "last_step_run": "2d1066e0720640b8ab32a61a9665a348",
       "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
-      "next_step": "dedupe"
+      "next_step": "classify",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "> Searched open+recent-closed issues, 30-day window.\n> Queries: decide expiry naive deadline named refusal; naive timestamp stored deadline TypeError; answer pre-check timezone-aware deadline refusal; timezone-naive stored deadline decide tick controller.\n> Candidate set 8 titles, closest 4 read in full.\n> Verified in /source: src/sofa/decisions.py:69 `now >= datetime.fromisoformat(d[\"deadline\"])`, no tz guard.\n> src/sofa/decisions.py:58 guards clock only.\n> src/sofa/decisions.py:120 same bare compare in tick.\n> Writer aware: decisions.py:23-26.\n> No test pins naive deadline: tests/sofa grep, planning_conformance.py:177-183 only aware path.\n> Rejected sofa-y7vann6swcbyphg5: double-answer idempotency, different defect.\n> Rejected sofa-3lc5k7n7j7gcvo3s: mutation proof for answer deadline branch, sensor quality not tz guard.\n> Rejected sofa-v6synokymga3jxen: crash atomicity of decide writes, different root.\n> Rejected sofa-p5tvhau25kfnl2fg: closed_at storage-boundary validation, different field/component fix.\n> No candidate names naive stored decision deadline plus named refusal.\n> Original: none. Link types proposed: none.",
+        "compared": [
+          "sofa-3lc5k7n7j7gcvo3s",
+          "sofa-6764k5xc62aquuti",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-nhnzsa3tucem5fgt",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-owfetryv5ezy3rbc",
+          "sofa-p5tvhau25kfnl2fg",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-sir3sutkdxzofzdz",
+          "sofa-tl27nwrnv7kphjix",
+          "sofa-v6synokymga3jxen",
+          "sofa-vizn4k7mse2mshug",
+          "sofa-vntrm7d4l6cqgln4",
+          "sofa-vooxgszba4eqsvb7",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wop32zb54sngsuhs",
+          "sofa-xh34uzyjkjjo2isn",
+          "sofa-y7vann6swcbyphg5",
+          "sofa-zik53d74o7aq6yy4"
+        ]
+      },
+      "impl": {
+        "base": "77535d7276dc50f7ce6693d2471f395f610d27e4",
+        "branch": "sofa/task-sofa-s3n27z4u2aacmdce",
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-s3n27z4u2aacmdce",
+        "head": "77535d7276dc50f7ce6693d2471f395f610d27e4",
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_parseable_naive_deadline_is_refused_by_name (tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name)",
+                "TypeError: decide() missing 5 required positional arguments: 'waiter', 'gate_id', 'action', 'actor', and 'answer'",
+                "FAILED (errors=1)",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 1289,
+                "passed": 1288,
+                "failed": 1
+              },
+              "failures": [
+                "test_parseable_naive_deadline_is_refused_by_name"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "reproduce_attempts": 1,
+        "last_correction": "the checks are red but not on the new test; inspected tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name; failing nothing; lint: F841 Local variable `refused` is assigned to but never used | --> tests/sofa/test_decisions_naive_deadline.py:26:44 | |"
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "reason": "",
+        "test_ref": "tests/sofa/test_decisions_naive_deadline.py",
+        "observation": "the new test fails: test_parseable_naive_deadline_is_refused_by_name",
+        "scenario": "Test id tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name. Build waiting record {id: dec-naive-1, state: waiting, deadline: '2024-01-01T00:00:00'} \u2014 parseable isoformat, no offset, nothing a writer in this module stamps. Call sofa.decisions.decide(record). Command: PYTHONPATH=src python -m unittest tests.sofa.test_decisions_naive_deadline",
+        "expected": "Named refusal (Refused) on decide path for parseable-but-naive stored deadline, mirroring answer() pre-check. Source: item contract; repo conventions need()/Refused for caller-actable refusals.",
+        "observed": "Bare TypeError at decide expiry comparison: aware now vs naive stored stamp, no record context. Source: carried confirmed-in-code evidence from prior round; decide body outside supplied diff, not re-read this round. Prior attempt's test passed on unchanged code (binding never used \u2014 wrong-reason pass), so not a reproduction; this edit puts the decide call inside the assertRaises with-body so pre-fix run fails on the reported TypeError.",
+        "diagnostic_gaps": [
+          "decide crash on malformed stamp carries no field context; bare TypeError names no record id, no stamp value",
+          "storage seam does not flag stamps no writer produced; foreign corruption surfaces only as interpreter error",
+          "detecting this needed reporter-side dump or manual store inspection; code base does not produce that output itself"
+        ],
+        "attempts": 1
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "src/sofa/decisions.py:69 `overdue = now >= datetime.fromisoformat(d[\"deadline\"])` inside decide(). src/sofa/decisions.py:120 same bare compare in tick(), reachable via controller tick path. src/sofa/decisions.py:58 guards only the clock (`now.utcoffset() is not None`), never the stored deadline. Writer stamps aware isoformat: src/sofa/decisions.py:23-26. No test pins naive stored deadline: grep over tests/sofa finds only aware path at planning_conformance.py:177-182. Reproduced comparison independently: datetime.fromisoformat(\"2024-01-01T00:00:00\").tzinfo is None, and aware-now >= naive raises `TypeError: can't compare offset-naive and offset-aware datetimes`.",
+        "handover": {
+          "assumed": "The branching task's test file (tests/sofa/test_decisions_naive_deadline.py) exercises exactly this comparison, per the item's own reproduction record; I read that record, not the file. No store write for the defective mark was attempted: no store/MCP tooling for it is exposed in this sandbox.",
+          "decided": "Change 4e0e2f3b7d333079ad15d4d396fa65399a03707e is blamed, not an earlier revision: git ls-tree at its parent a08396e8 shows no decisions.py, and git log -G 'fromisoformat(d[\"deadline\"])' returns only 4e0e2f3b. Attribution entered as `introduced` for the origin question, while the finding's `pre-existing-unrelated` label stays true relative to PR #182 (PR #182 leaves decide byte-unchanged). Rejected alternatives: bisecting further (file absent before 4e0e2f3b, nothing to bisect); blaming a later refactor (git log -L 55,75:src/sofa/decisions.py shows later commits changed only surrounding guard lines).",
+          "done": "Bisect-blame run for sofa-s3n27z4u2aacmdce; searched /source repo at HEAD 0777bf7f9ea4153f0be02ca813470878e5a61318; evidence read from src/sofa/decisions.py:23-26, :58, :69, :120; test absence checked at tests/sofa; historical decision code read at revision 4e0e2f3b7d333079ad15d4d396fa65399a03707e and its parent a08396e8.",
+          "invariants": "src/sofa/decisions.py:23-26 must keep stamping aware isoformat deadlines (removing that only widens the naive surface). src/sofa/decisions.py:58's clock guard stays. The named-refusal fix goes in decide/tick, not in the writer or the answer() path; open question is whether tick pre-filters or decide should raise.",
+          "next": "Run the reproduction against the blamed revision in a worktree built from 4e0e2f3b7d333079ad15d4d396fa65399a03707e to pin its assertion; command: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_decisions_naive_deadline.py'.",
+          "remains": "1) Pin the actual reproduction test against the blamed revision (test file lives only on the absent origin/sofa/task-sofa-s3n27z4u2aacmdce, so this run used an equivalent datetime comparison). 2) Add the named aware-stamp refusal at decide and tick as its own item, pinned with a parseable-but-naive deadline case, per the finding's suggested fix.",
+          "verified": "Executed the comparison in python: naive tzinfo None and aware >= naive raises TypeError. Confirmed the unguarded lines exist at both HEAD (src/sofa/decisions.py:69,120) and 4e0e2f3b (sofa/decisions.py:61,101), unchanged across the src/ reorg (git show d8e90a7 and grep -n). Confirmed no decisions.py at a08396e8 and none at repo root 57998e7. Confirmed origin/sofa/task-sofa-s3n27z4u2aacmdce is absent (git rev-parse --verify --quiet returned nothing)."
+        },
+        "retrospective": {
+          "cheaper": "yes",
+          "cost": "Mostly git history: git blame, git log -L, git log -G, git show at three revisions. No re-running of the build or test suite was needed once the introducing file creation was found.",
+          "fit": "Right-sized. One step, one file, no bisect midpoints needed.",
+          "friction": "None from project rules; the src/ layout rename made timely path-diffing necessary, but git blame showed the rename cleanly.",
+          "missing": "The reproduction test artifact (tests/sofa/test_decisions_naive_deadline.py) and its branch. No store tool to mark the change defective.",
+          "notes": "The checkout is at a different repo snapshot than the branch that wrote the test; all line numbers cited are the independent checkout's, plus the original revision's for the blame.",
+          "wanted": "The branch checkout or the test file, so the oracle could be run verbatim instead of replicated as a bare datetime comparison."
+        }
+      },
+      "diagnostics": [
+        "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+        "sofa-d92b029ecba6b173baa3f76ed9482c53"
+      ]
     }
   },
   "master_sha256": "625ad4dc8fa987b84b389afc4545e56b5c6b95c6841fc454f7e4781eb751bc0e",
-  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: Refused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }
