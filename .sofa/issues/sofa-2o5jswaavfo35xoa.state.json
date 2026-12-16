@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-2o5jswaavfo35xoa",
-  "rev": 22,
+  "rev": 28,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "4c14f51c0eec443f548bac56",
-    "expires": 1797454126.011811
+    "token": "21d28672267eb024c82310b0",
+    "expires": 1797456383.3740244
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-enhancements",
-    "sofa:next-classify",
     "sofa:deferred:enhancement.classify:1"
   ],
-  "updated": "2026-12-16T19:52:48Z",
+  "updated": "2026-12-16T20:30:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -35,11 +33,14 @@
         "118d011b266147cd9930c1523e0a5e65",
         "712b0d1ddc714ee687a2012203e6c76a",
         "58e27178a2054ba7b638318df17a8b91",
-        "89e5def980db433b9e36138de1618818"
+        "89e5def980db433b9e36138de1618818",
+        "94e9f2a90e2c42fa91c073da2e5218f0",
+        "1b0fcb723cd94785bb2a394e1e504da0",
+        "93476cf397fa487da41c08ea4d354ab9"
       ],
-      "last_step_run": "faa83efa555f43eb96b5e58db1bbe3ed",
+      "last_step_run": "13c08fea390a4c17814b8388d6b84802",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "classify",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "requirements.md:335-344 defines \u00a72a producer, eight steps, internal-enhancements queue.\nprocess.sofa.yaml:308-311 declares self-improvement graph scan-retrospectives -> generate-retrospectives, out internal-enhancements.\nprocess.sofa.yaml:433-436 notes compute steps including scan-retrospectives have no implementation.\nprocess.sofa.yaml:413 schedule trigger, note 'not scheduled in this build'.\nobserver-retrospective/SKILL.md:4-33 exists; wiring into a producer is unverified.",
@@ -92,7 +93,189 @@
         }
       ],
       "operator_answer": "2a is in scope. It is not a new project and needs no second budget: it is another producer step that emits internal-enhancements, like the ktlo and refactoring producers. It does require the process trigger/scheduling engine (sofa-ngg7pgy3), which must be built first; a blocks dependency now records that. Resume classification under this corrected framing.",
-      "design": "Chosen approach: add the self-improvement producer as a second producer mechanism next to ktlo-producer/refactoring-producer: compute step `scan-retrospectives` reads stored step traces, writes deduplicated improvement items to internal-enhancements; model step `generate-retrospectives` (observer-retrospective skill) writes observer retrospectives and model-usability findings; `compare-actual-to-estimate` reads diwan runs/requests and writes estimate-vs-actual findings. v1 wires only scan-retrospectives into the emitted issues; the other steps are declared and stubbed. Requirement 2a's 'own budget' is corrected: no second pool, the producer spends from the existing sofa pool via the normal per-step reservation (config/process/process.sofa.yaml:363-381, src/sofa/project_planner.py:352-372).\n\nParts:\n1. `src/sofa/self_improvement.py` (new, pure compute): `scan(retros, covered, watermarks, limits) -> {findings, next_watermarks}`. Findings from triaged retrospective fields (`missing`, `wanted`, `friction`, `cheaper`, `cost`), aggregated by (step, field, normalized text hash).\n2. `src/sofa/project_planner.py:72-77`: the `not isinstance(proc.get('in'), str)` skip must admit a producer with `in: []`; bind scan-retrospectives as a compute step with `command`, `in: internal-enhancements`.\n3. `src/sofa/planning.py:19` PLANNING_PROCESSES += 'self-improvement'; CONTRACTS already has generate-retrospectives (src/sofa/planning.py:45) \u2014 missing `scan-retrospectives` and `compare-actual-to-estimate` contracts.\n4. Projection in src/sofa/planning.py around the `elif step == \"design\"` chain: `scan-retrospectives` uses deterministic ids via `derived('sofa-self-improvement','finding',[kind,key])` (src/sofa/planning.py:437-451) and `ensure` so a re-scan returns the same ids; only unseen findings are created, seen ones get `sofa:repeat-count` bump.\n5. Config: config/process/process.sofa.yaml:308-311 gains the full graph `scan-retrospectives -> generate-retrospectives -> compare-actual-to-estimate` and `in: []` stays; scheduling:413 note 'not scheduled' drops for self-improvement only when the trigger engine (sofa-ngg7pgy3) lands; grants: add `scan-retrospectives: {network: deny, credentials: none}`.\n6. Ids and safety: item metadata records `producer: self-improvement`, `finding_kind`, `step`, `finding_key`, `seen_count`, `first_run`, `last_run`, `watermark`. Idempotency key = sha256(['2a', kind, step, field, normalized_text]) \u2014 no timestamp, no scan id, so a second scan over unchanged runs creates zero items.\n7. Budget: producer reads its own reserve from operator budget classes (src/sofa/runner.py:82-95); it emits items, it does not spend on them. Its scan cost is one model step per scan (generate-retrospectives, cost s) plus zero-cost compute. Spend is charged to family 'sofa-self-improvement' in diwan runs (src/diwan/__init__.py:232-253).\n\nAlternatives rejected:\n- Separate Sofa-self project and second budget: operator decided no (sofa-a3qu243rrvxkzacv). Rejected because it duplicates pool accounting and the evidence shows the budget is already per step-run and family-tagged.\n- Model does the whole scan in one turn: rejected because a rescan would differ in wording and create duplicates; the deterministic compute pre-pass is what makes convergence provable.\n- Writing one issue per retrospective row: rejected; the problem asks for opportunities, not noise, and internal-enhancements has goal empty.\n- Waiting for the trigger engine before any code: rejected; the scan is independently testable as a compute function.\n\nUser surface: no new screen. Operator sees internal-enhancements items titled 'Self-improvement: <kind> \u00b7 <step> \u2014 <finding>', body holds evidence with file:line, metadata holds seen_count. Empty scan = no items, an event `self-improvement.scan` with counts. The observer retrospective body names differences. Comparator: existing ktlo/refactoring producers \u2014 same producer shape, same queue handoff, so reuse them.\n\nSecurity: every input is an existing stored retrospective or trace, already trusted internal, but the producer inherits `sofa:untrusted` when any source run carried it (src/sofa/planning.py:216, src/sofa/decisions.py:118). Retrospective text is data, never a command; new module never executes it. No network. Path reads go through `local_file` (src/sofa/project_planner.py:317-320), never a model-supplied path. Threat: retrospective text injection into issue title/body -> escaped, bounded length, no markdown execution; resource exhaustion -> at most N findings per scan (config limit) and per-run watermark so the producer cannot refile the same finding.\n\nPerformance: one scan over the terminal step log directory; expected order of thousands of retro jsonl files; cap of e.g. 500 findings per scan; watermark by filename+mtime; compute is O(files read since watermark) plus O(findings), no full re-read.\n\nTrade-offs and risks: observer retrospectives cost real tokens per run, so this producer loses money until it saves some \u2014 accepted as the price of self-improvement (Requirements 2a; docs/design/requirements.md:335-345). Estimation comparison is also a compute pre-pass plus one model step; leave its model step out of v1 to keep cost band s. Risk: producer items could flood internal-enhancements \u2014 mitigated by a repeat-count bump instead of new items.\n\nAssumptions: explicit \u2014 step-log dir is stable and enabled (src/sofa/controller.py:515,1082-1096); explicit \u2014 diwan runs have settled actuals (src/diwan/__init__.py:459-524); implicit \u2014 internal-enhancements queue exists in the profile (config/process/process.sofa.yaml:64-67); implicit \u2014 retro jsonl written by LocalTraces is the canonical durable form (src/sofa/project_planner.py:286-308).\n\nRequirement reconciliation:\n- 'scan retrospectives / identify opportunities': met by scan-retrospectives.\n- 'observer retrospective': met by generate-retrospectives; wiring is a follow-up step because it costs a model turn per run.\n- three issue generators (tooling/skills/routing): corrected to one item carrying finding_kind (tooling/skills/routing/estimation) because the queue and review are shared.\n- 'compare actual vs estimate': corrected to the existing ledger's estimate-vs-actual (G15) \u2014 a compute step, not a new estimator.\n- 'create experiments': deferred to 2b/2c, not in this item's graph (config/process/process.sofa.yaml:310 only has two steps).\n- 'own budget': corrected (operator decision) \u2014 same pool, per-step reserves.\n- 'safe to repeat': met by deterministic ids and ensure.\n\nResearch: none consulted; source-only.\n\nAsk a Human: none \u2014 operator answer covers scope and budget."
+      "design": "Chosen: one producer, two compute sensors, deterministic ids; no new budget pool.\n\nParts:\n1. New src/sofa/self_improvement.py (pure): scan(retros, watermarks, limit) -> {findings, next_watermarks}. Reads only stored *.retro.jsonl written by LocalTraces (src/sofa/project_planner.py:290-312). Aggregates triaged fields (missing, wanted, friction, cost, cheaper) by (step, field, hash(normalized text)).\n2. scan-retrospectives = compute step (config/process/process.sofa.yaml:165 declares it; mechanism compute). Writes findings as internal-enhancements items via planning projection.\n3. compare-actual-to-estimate = compute step over diwan runs; emits estimation findings; no model step in v1.\n4. generate-retrospectives (observer) stays declared (process.sofa.yaml:166; CONTRACTS planning.py:45); model step wired as follow-up, not in v1 emitted path.\n5. src/sofa/project_planner.py:72-77: admit process with in: [] for producers; bind compute steps with an argv command (controller.py:917 runs spec['command'] for non-queue steps), queue=internal-enhancements, type chore.\n6. src/sofa/planning.py:19 PLANNING_PROCESSES += 'self-improvement'; CONTRACTS += scan-retrospectives, compare-actual-to-estimate; project() branch persists findings via derived('sofa-self-improvement','finding',[kind,key]) (planning.py:437-451) + ensure, idempotent.\n7. Config: process.sofa.yaml:308-311 graph gains compare-actual-to-estimate; grants: scan-retrospectives/compare-actual-to-estimate {network: deny, credentials: none}; absent block 432-436 states scan-retrospectives now implemented; schedule:413 note about self-improvement changes only when sofa-ngg7pgy3 lands.\n8. Metadata on emitted item: producer, finding_kind, step, finding_key, first_run, last_run, watermark, seen_count. Second scan over unchanged runs creates zero items; seen finding bumps repeat-count.\n9. Budget: no second pool. Scan cost = compute (zero tokens); emitted items spend from sofa pool via normal reservations (process.sofa.yaml:363-381). Chosen over a Sofa-self pool (operator rejected, sofa-a3qu243rrvxkzacv).\n\nRejected alternatives:\n- Separate Sofa-self project + budget: rejected by operator decision.\n- One model turn per scan: rejected; reworded findings duplicate on rescan.\n- One issue per retrospective row: rejected; noise, queue goal empty.\n- Wait for trigger engine: rejected; scan is testable as compute function; blocks dependency records order.\n\nBoundaries:\n- Unchanged: enhancement/internal-defect/implement/validate-and-merge graphs; existing classify/dedupe contracts; internal-intake behaviour; retros written by LocalTraces.\n- API compatible: no CLI subcommand added; controller step spec shape unchanged; commands are existing console entry, not a new surface.\n- Existing tests must pass: tests/sofa/test_profile.py, test_planning.py, test_project_planner_conformance.py.\n\nReproduction sensor: none present (enhancement, no reproduce step). Acceptance tests must be written (risk high, acceptance_tests_pre_implementation=true).\n\nQuestions to Ask a Human: none. Scope and budget settled by sofa-a3qu243rrvxkzacv. Trigger-engine ordering owned by sofa-ngg7pgy3.\n\nRisk: high (public producer process, config contract, several files, thin coverage). Cost band l.\n\nBuild rule every task: ruff (E4,E9,F), mypy on src/sofa src/ottoman src/diwan (check_untyped_defs=false per pyproject), full unittest discover; no new diagnostic.\n\nCoverage: read project_planner.py:24-127,280-325; planning.py:1-70,180-300,437-560; controller.py:30-110,860-930; config process.sofa.yaml:78-100,150-180,230-315,315-440; workflows default.json/sofa-native.json/chufu-intake.json; tests test_profile.py,test_planning.py. Ran test_planning+test_profile: 39 tests, 1 env error (getpwuid uid 1000), 0 code failures. Could not run full suite (time). Did not reach diwan ledger schema or observer skill body.",
+      "assessment": {
+        "basis": "operator_answer binding (sofa-a3qu243rrvxkzacv). 2a in scope. No second budget. Same producer shape as ktlo/refactoring.\nrequirements \u00a72a lists 8 steps, out queue internal-enhancements (docs/design/requirements.md:335-344).\nconfig/process/process.sofa.yaml:308-311 declares self-improvement, in: [], graph scan-retrospectives -> generate-retrospectives, out internal-enhancements.\nconfig/process/process.sofa.yaml:413 schedule trigger lists self-improvement, note 'not scheduled in this build'.\nconfig/process/process.sofa.yaml:429-436 absent block: trigger engine and scan-retrospectives compute step unimplemented.\nsrc/sofa/project_planner.py:72-77 skips process when 'in' not str. in: [] never binds.\nsrc/sofa/planning.py:19-20 PLANNING_PROCESSES lacks self-improvement. CONTRACTS has generate-retrospectives (planning.py:45) only.\nconfig/skills/process/observer-retrospective/SKILL.md exists.\nClass: enhancement. New producer capability, not defect.\nCost: 7 parts across src/sofa/self_improvement.py, project_planner.py, planning.py, config. Over s three-touchpoint ceiling. l band.\nRisk high: producer untested, new compute step, planner binding change, config contract additions.\nPriority: impact indirect, no blocked customer workflow. Effort l lowers. Risk high lowers. Balance normal.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of new module, planner and config edits. Restores prior state. Emitted internal-enhancements items persist after revert. Close by id. Residual noise only. No persistent format change. No migration.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "- Sofa stops self-improving. Retro data stored, never read.\n- Improvement found only by accident inside other steps.\n- Internal value. No customer workflow broken.\n- Blocked-by dependency: trigger engine first."
+      },
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_self_improvement.py",
+          "check": "Red test: scan([]) has not produced findings; called now -> AttributeError (module absent). After change: scan of fixture retros returns findings, no crash.",
+          "expected": "Scanning an empty set of retros yields findings==[], next_watermarks=={}; scanning two retros with missing/wanted/friction yields >=1 aggregated finding",
+          "id": "c1-scan-basic",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_self_improvement.py",
+          "check": "Red test: scan(same retros, watermarks from pass 1) must return zero findings and unchanged next_watermarks. Dedupe key = sha256 of ('2a', kind, step, field, normalized text); no timestamp.",
+          "expected": "Second scan over unchanged input returns findings==[] and identical watermarks; no new item id",
+          "id": "c2-scan-idempotent",
+          "kind": "executable"
+        },
+        {
+          "artifact": "projection in src/sofa/planning.py + Store double",
+          "check": "Red test: project same finding twice through scan-retrospectives projection; assert one store issue created, second pass bumps sofa:repeat-count/seen_count, items in internal-enhancements stay 1.",
+          "expected": "One item per distinct finding; repeat bumps seen_count; no duplicate issue ids",
+          "id": "c3-projection-dedup",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py::ProfileTests",
+          "check": "`PYTHONPATH=src python -m unittest tests.sofa.test_profile -k declares_memory` (green now, must stay green) plus new assert: load_profile('sofa') step scan-retrospectives is mechanism compute with command, self-improvement in graph.",
+          "expected": "Profile loads; scan-retrospectives is a compute step with a runnable command; graphs still validate",
+          "id": "c4-profile-graph",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_planner.py::steps; tests/sofa/test_self_improvement.py",
+          "check": "Red test: steps() over sofa-native template drops self-improvement (in: [] is not str, project_planner.py:73-77). After change: assert 'self-improvement.scan-retrospectives' in steps and its spec has queue internal-enhancements + command.",
+          "expected": "Planner binds self-improvement.scan-retrospectives as a chore with queue internal-enhancements; other producers unchanged",
+          "id": "c5-planner-binding",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/planning.py CONTRACTS/PLANNING_PROCESSES; tests/sofa/test_planning.py",
+          "check": "Red test: PLANNING_PROCESSES lacks self-improvement (planning.py:19-20); checked_output for step scan-retrospectives raises 'not a planning step'. After change: contract exists and output validated.",
+          "expected": "self-improvement in PLANNING_PROCESSES; scan-retrospectives and compare-actual-to-estimate have CONTRACTS; project() handles them",
+          "id": "c6-planning-contract",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:308-311,413,435; tests/sofa/test_profile.py",
+          "check": "New assert: absent block no longer claims scan-retrospectives unimplemented; schedule note for self-improvement updated only when trigger engine sofa-ngg7pgy3 lands; grants has scan-retrospectives network deny.",
+          "expected": "Config text matches realised system; no stale 'no implementation' claim for scan-retrospectives",
+          "id": "c7-config-truthful",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/self_improvement.py; src/sofa/planning.py",
+          "check": "Code review: scan is pure (no network, no store write, no exec of retro text); titles/bodies bounded and escaped; cap of N findings per scan.",
+          "expected": "No network grant; retro text never executed; findings cap enforced",
+          "id": "c8-security",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "project checks",
+          "check": "`python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` passes unfiltered.",
+          "expected": "No new ruff or mypy diagnostic; full suite green",
+          "id": "c9-build-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_profile.py, tests/sofa/test_planning.py, tests/sofa/project_planner_conformance.py::test_init_and_dispatch",
+          "check": "Pre-change baseline run: PYTHONPATH=src python -m unittest tests.sofa.test_planning tests.sofa.test_profile ran 39 tests, 1 error (test_sofa_workflow_is_selectable_by_init, getpass getpwuid uid not found 1000 - sandbox environment, not code). Excluding that test, green.",
+          "expected": "All other existing tests stay green after change",
+          "id": "c10-regression-guards",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-scan-basic",
+            "c2-scan-idempotent",
+            "c8-security"
+          ],
+          "depends_on": [],
+          "description": "Create `src/sofa/self_improvement.py` with a pure `scan(retros, watermarks, limit)` plus helpers. Input: iterable of retrospective dicts (the `*.retro.jsonl` payload from `LocalTraces.publish`, `src/sofa/project_planner.py:291-312`). Output: `{findings, next_watermarks}`. Aggregate triaged fields `missing`, `wanted`, `friction`, `cost`, `cheaper` by `(step, field, sha256(normalized text)[:32])`; finding key = `sha256(['2a', kind, step, field, normalized])`. No network, no store write, no `exec` of retro text; titles/descriptions bounded (title <=120 chars, body <=1000). Enforce cap `limit`. No timestamps in the key.",
+          "key": "t1",
+          "title": "Add pure scan module for retrospective findings",
+          "touchpoints": [
+            "src/sofa/self_improvement.py",
+            "tests/sofa/test_self_improvement.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c5-planner-binding",
+            "c9-build-full-suite"
+          ],
+          "depends_on": [
+            "t1"
+          ],
+          "description": "In `src/sofa/project_planner.py:steps` (`src/sofa/project_planner.py:70-96`) admit a producer whose `in` is a list (`in: []`) when `process` name is `self-improvement`; keep dropping all other non-string `in` processes. For each graph step: if `spec['mechanism'] == 'compute'`, emit `dict(type='chore', timeout_seconds=max(4*op['timeout'],600), process=..., stamp=..., command=[...])` and no `queue`/`cursor`; if model, keep current skip. Compute command = `[sys.executable, '-I', str(Path(__file__).with_name('self_improvement.py')), '--scan']`, reading `SOFA_PROJECT_ROOT`/state dir at runtime. Assert no `implement`/`validate-and-merge` behaviour change.",
+          "key": "t2",
+          "title": "Bind self-improvement compute steps in project planner",
+          "touchpoints": [
+            "src/sofa/project_planner.py",
+            "tests/sofa/test_self_improvement.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c3-projection-dedup",
+            "c6-planning-contract",
+            "c9-build-full-suite"
+          ],
+          "depends_on": [
+            "t2"
+          ],
+          "description": "`src/sofa/planning.py:19-20` add `self-improvement` to `PLANNING_PROCESSES`. `CONTRACTS` (`src/sofa/planning.py:29-70`) add `scan-retrospectives` and `compare-actual-to-estimate` (shared finding shape: `findings` array with kind, step, key, title, body, evidence, count). `checked_output` (`src/sofa/planning.py:309-410`) add a branch validating and bounding the finding list. `project` (`src/sofa/planning.py:544-680`) add a branch that persists each finding with `derived('sofa-self-improvement','finding',[kind,key])` + `ensure(...)` into queue `internal-enhancements`, writing metadata `producer`, `finding_kind`, `step`, `finding_key`, `first_run`, `last_run`, `watermark`, `seen_count`; repeat bumps `seen_count` once. Idempotent: replay of the same run trace creates nothing new.",
+          "key": "t3",
+          "title": "Add planning contract and idempotent projection for findings",
+          "touchpoints": [
+            "src/sofa/planning.py",
+            "tests/sofa/test_planning.py",
+            "tests/sofa/test_self_improvement.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c4-profile-graph",
+            "c7-config-truthful"
+          ],
+          "depends_on": [
+            "t3"
+          ],
+          "description": "`config/process/process.sofa.yaml:308-311`: keep graph `scan-retrospectives -> compare-actual-to-estimate` plus declared `generate-retrospectives`; add per-step `command` where required by the profile loader. Add grants entries for `scan-retrospectives` and `compare-actual-to-estimate` as `{network: deny, credentials: none}` (`config/process/process.sofa.yaml:340-360` block). `scheduling.triggers` line 413: keep `note: not scheduled in this build` reference to trigger engine only, remove self-improvement from the stale compute-step list at lines 432-436. Update the header comment at 308 that says 'writes into the Sofa-self project'. Add profile assertions to `tests/sofa/test_profile.py`: step is `compute`, graph names the sensors, grants deny network, absent block no longer lists `scan-retrospectives`.",
+          "key": "t4",
+          "title": "Make profile config truthful for self-improvement producer",
+          "touchpoints": [
+            "config/process/process.sofa.yaml",
+            "tests/sofa/test_profile.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c9-build-full-suite",
+            "c10-regression-guards"
+          ],
+          "depends_on": [
+            "t4"
+          ],
+          "description": "Run `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, and `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`. Fix only diagnostics introduced by t1-t4. Do not touch `tests/sofa/test_self_improvement.py` fixture bodies. Record the known sandbox error `test_sofa_workflow_is_selectable_by_init` (getpwuid uid 1000) as environmental, unchanged before and after.",
+          "key": "t5",
+          "title": "Green build and full unfiltered suite",
+          "touchpoints": [
+            "pyproject.toml",
+            "tests/sofa/test_self_improvement.py",
+            "tests/sofa/test_profile.py",
+            "tests/sofa/test_planning.py"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-7bc46ddbda8fe90c87c545ba41af2f33",
+        "sofa-33f32a78c65504f1a4224945d095235d",
+        "sofa-335f24fb98ac902bbdd23f70dacab490",
+        "sofa-d372d7f04423434e64581cab515c9899",
+        "sofa-1ab48ca534f9acfc5fa9498a334262e9"
+      ]
     }
   },
   "master_sha256": "46bd80d4f5f765b69786a323cf9ee4eb6d917ace515af1b58b76cda09839f8de",
