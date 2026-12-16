@@ -8,7 +8,6 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from .checks import _is_shell_command
-from .citations import resolve
 from .storage import StoreError
 from diwan import Refused, encode
 
@@ -449,8 +448,10 @@ def refuse_unresolved(tree, texts):
     A design or plan naming a file, symbol or test case absent at base sends the implement step after
     something it cannot find. The resolver's own message is raised, so the refusal states exactly what is
     missing. ``resolve`` never raises: it answers an empty string for text that resolves and, otherwise,
-    the refusal message naming the path or range the snapshot refutes.
+    the refusal message naming the path or range the snapshot refutes. The import is local: only the
+    tree-bound branch needs it.
     """
+    from .citations import resolve
     for value in texts:
         refusal = resolve(tree, value)
         need(not refusal, refusal)
