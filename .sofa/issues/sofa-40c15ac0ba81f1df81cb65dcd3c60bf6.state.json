@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-40c15ac0ba81f1df81cb65dcd3c60bf6",
-  "rev": 91,
-  "status": "open",
-  "assignee": null,
+  "rev": 98,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "673ff5f7290fdf2390384349",
-    "expires": 1797444773.72813
+    "token": "5e92e6bf7afa7c2b9612deaf",
+    "expires": 1797446150.895124
   },
   "priority": 0,
   "labels": [
@@ -15,10 +15,10 @@
     "sofa:deferred:implement.verify-done:2",
     "sofa:deferred:implement.verify-quality:1",
     "sofa:deferred:implement.implement:1",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-16T17:15:12Z",
+  "updated": "2026-12-16T17:35:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -96,7 +96,7 @@
         "tests/sofa/test_research_search_filters.py:73-107 (superseded, protect-tests retires)",
         "tests/sofa/test_shortlist_guards.py:57-58 (contradicts C2, protect-tests retires)"
       ],
-      "next_step": "verify-done",
+      "next_step": "adversarial-review",
       "released_by": "045bc17566de4c83ad7ab7171462c1e8",
       "approval_required": true,
       "decision": {
@@ -1839,121 +1839,101 @@
             {
               "id": "C2-rich-search-rows",
               "verdict": "pass",
-              "evidence": "Task sofa-40c15ac0. Bound check executed: guard case tests.sofa.test_research_search_filters.SearchRowsProjectTheFullPoolMetadata.test_search_rows_project_the_full_pool_metadata in inventory at head 58b093bd; full suite green 997/997 exit 0. Guard asserts nine keys {id,title,description,path,labels,status,closed_at,type,links} on BOTH ranked and filtered branches, description<=800, labels/links capped 20, envelope total/truncated/window_seconds. src/sofa/runner.py search_row projects all nine keys, both branches call it; 100 cap kept (matching[:100]). Mutation proof pass: dropping 'type' from search_row failed exactly this case. Envelope artifact case (tests/sofa/test_research_search_filters.py ~73-107) green with nine-key assertion. Envelope {matches,total,truncated,window_seconds} unchanged."
+              "evidence": "Guard case tests.sofa.test_research_search_filters.SearchRowsProjectTheFullPoolMetadata in inventory at head b65d177; full suite 1420/1420 green. Mutation proof pass: deleting `\"type\": row.get(\"type\")` from search_row (src/sofa/runner.py) failed exactly this case. Diff confirms: search_row (src/sofa/runner.py:484-492) returns nine keys {id,title,description,path,labels,status,closed_at,type,links}, description cut [:800] (SEARCH_TEXT_CAP=800), labels/links capped 20; ranked branch joins shortlist hits back to pool rows (src/sofa/runner.py:545-547) and filtered branch extends POOL_KEYS projection with type/links (src/sofa/runner.py:559-564); both branches project through search_row (src/sofa/runner.py:547,578). Envelope unchanged: SearchResults(total,truncated,window_seconds) computation untouched, Envelope.test_search_response_carries_total_truncated_and_window in inventory and green with nine-key assertion. Superseded 3-key guard retired per plan touchpoint; replacement pins same contract with richer rows."
             },
             {
               "id": "C6-every-step-gets-tracker",
               "verdict": "pass",
-              "evidence": "Task sofa-40c15ac0. Bound check executed: guard case tests.sofa.test_research_search_filters.EveryResearchStepGetsThePool.test_step_context_builds_the_pool_for_every_research_step in inventory; suite green 997/997 exit 0. Guard loops every sorted RESEARCH_STEPS name (>=12; src/sofa/research.py:17-22) with classify-style pin: _pool ids peer-1/peer-2, _shown set() for non-dedupe, window_seconds 86400, tracker_for(ctx) not None, ranked hits work, no visible key starts '_'. Tool list asserted == [inspect_source, search_issues, read_memory] per src/sofa/research.py INSPECT/SEARCH/MEMORY. src/sofa/planning.py step_context: pool build under pin['step'] in RESEARCH_STEPS; _shown = candidate ids for dedupe, so compared stays drawn from _shown (src/sofa/planning.py checked_output dedupe branch; test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown green, in inventory). Mutation proof pass: dedupe-only branch fails this case (KeyError _pool). Note: guard placed in test_research_search_filters.py, artifact line named test_runner.py extension; check+expected satisfied by executed evidence."
+              "evidence": "Guard case tests.sofa.test_research_search_filters.EveryResearchStepGetsThePool.test_step_context_builds_the_pool_for_every_research_step in inventory at head; full suite 1420/1420 green. Mutation proof pass: reverting pool build to `if pin[\"step\"] == \"dedupe\":` (src/sofa/planning.py) failed exactly this case with KeyError '_pool' in classify subtest. Diff confirms: src/sofa/planning.py imports RESEARCH_STEPS locally and builds pool for `pin[\"step\"] in RESEARCH_STEPS` (src/sofa/research.py:17-22 names 12+ steps); _pool, _shown=set(), window_seconds set for every research step; dedupe-only branch keeps shortlist candidates and _shown={c[id] for c in candidates}; tracker_for(ctx) not None for every step since _pool present (src/sofa/runner.py:496); guard asserts offered tools == [inspect_source, search_issues, read_memory] matching research.py INSPECT/SEARCH/MEMORY. dedupe compared still drawn from _shown: checked_output dedupe branch untouched, test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown in inventory and green."
             },
             {
               "id": "C8-regression-guards",
               "verdict": "pass",
-              "evidence": "Task sofa-40c15ac0. All named guards in inventory at head, suite green 997/997 exit 0: ClosedWindow.test_closed_filters_narrow_the_windowed_pool_and_report_the_effective_window (only/exclude, narrow-never-widen), ClosedWindowSemanticsSurvive.test_closed_window_and_pool_exclusions_survive_the_richer_rows, tests/sofa/test_planning_pool.py PlanningPoolGuards (pool exclusions kept verbatim in diff: other source path, untrusted, duplicate_of, stale closed; seven-key rows kept when fixture lacks type/links; _pool never in prompt), TrackerSearchGuards.test_tracker_search_applies_the_pinned_limit_and_cap + test_tracker_search_never_exceeds_the_pinned_limit (limit=8 kept at src/sofa/runner.py shortlist call site). Mutation proof pass: dropping limit=8 failed the cap case (12 rows instead of pinned 8)."
+              "evidence": "All named existing cases in inventory at head and full suite 1420/1420 green: closed-window cases (ClosedWindow.test_closed_filters_narrow_the_windowed_pool_and_report_the_effective_window, ClosedWindowSemanticsSurvive), dedupe pool exclusions (PlanningPoolGuards.test_pool_excludes_other_paths_untrusted_duplicates_and_stale_closed, test_planning_pool.py), shortlist cap and _pool-never-in-prompt (TrackerSearchGuards both cases, ShortlistGuards, test_planning_pool visible-keys assertion, PoolSeam). Mutation proof pass: dropping limit=8 from shortlist call (src/sofa/runner.py:545) failed test_tracker_search_applies_the_pinned_limit_and_cap together with new boundary case. Diff preserves exclusions verbatim (same continue conditions src/sofa/planning.py), closed_recent and effective-window logic untouched, _pool stays underscore-keyed and filtered from prompt (StepContext.__iter__ + runner.py:641), shortlist limit=8 cap=800 retained at call site. Baseline 993/993 green at base 0e580df; suite green before and after."
             }
           ],
           "handover": {
-            "done": "verify-done complete for sofa-40c15ac0ba81f1df81cb65dcd3c60bf6. All 3 criteria pass. Suite 997/997 exit 0 at head 58b093bd. Three guard mutation proofs pass. Sensors-intact reported.",
-            "remains": "Review steps own scope verdict. Runner recomputes integrity from implement diff. No criterion needs rework.",
-            "next": "Advance task to review per process graph; reviewer reads src/sofa/planning.py StepContext/step_context and src/sofa/runner.py search_row/tracker_for.",
-            "decided": "Integrity sensors-intact: diff edits to existing assertions (Envelope row-shape, test_shortlist_guards.py:57-58) match planned retirement in touchpoints ('superseded, protect-tests retires' / 'contradicts C2, protect-tests retires'); four new guard cases are protection additions (993->997). Rejected alternative: calling the assertion edits implementer tampering - annotations and guard provenance contradict it.",
-            "invariants": "Envelope {matches,total,truncated,window_seconds}; 100-match cap; ranked limit=8, cap=800; _shown-only naming; pool exclusions (path/untrusted/duplicate_of/stale-closed); dedupe compared from _shown; no new diagnostics on ruff+mypy.",
-            "verified": "Executed by runner: ruff exit 0, mypy exit 0, full unfiltered unittest 997/997 at head; baseline 993/993 at base 0e580df, identical commands. Three mutation proofs fail their own guard cases. Guard cases present in inventory at head.",
-            "assumed": "Guard proofs executed as recorded (no shell to repeat). Real Store rows' type/links presence unpinned (src/sofa/storage.py not supplied); search_row emits keys regardless, criteria do not require store-side flattening. No defect-reproduction criterion in this task; acceptance guards are pre-implementation additions, proven live by mutation at head."
+            "done": "verify-done complete for sofa-40c15ac0ba81f1df81cb65dcd3c60bf6: integrity sensors-intact; C2, C6, C8 all pass with executed evidence",
+            "remains": "nothing for verification; runner owns retry/rework/parking decision",
+            "next": "runner advances task per its disposition; no criterion open",
+            "decided": "integrity sensors-intact: test edits in base-to-head diff attributed to protect-tests retirement per declared touchpoints; option rejected was sensors-touched, not supported since protected guards intact at head with passing proofs",
+            "invariants": "protected guard cases must stay intact: EveryResearchStepGetsThePool, SearchRowsProjectTheFullPoolMetadata, TrackerSearchGuards both cases; search_row nine-key shape; pool build for all RESEARCH_STEPS",
+            "verified": "full suite 1420/1420 green at head b65d177; lint and mypy exit 0; three mutation proofs each failed its own case",
+            "assumed": "baseline 993/993 at 0e580df is the pre-change reference; no new diagnostics beyond that baseline"
           },
           "retrospective": {
-            "fit": "Right-sized. Three criteria, three guards, one diff. One sitting.",
-            "missing": "No shell, as designed. No isolated implement-commit diff supplied; integrity reasoning relies on touchpoint annotations. Storage projection not supplied.",
-            "wanted": "Implement-commit diff beside base diff. Would remove inference about which commit touched guard assertions.",
-            "cost": "Most effort cross-checking guard file placement vs criterion artifact pointers; rest direct.",
-            "friction": "C6 artifact names test_runner.py extension; guard lives elsewhere. Small drift, re-derived by hand.",
+            "fit": "right-sized; three criteria, evidence complete in one pass",
+            "missing": "implement-commit-only diff not isolated; judged base-to-head diff plus plan touchpoint attribution",
+            "wanted": "pre-split diff between protection commit and head supplied directly",
+            "cost": "most effort cross-checking test edit attribution against protection commit; rest direct",
+            "friction": "none",
             "cheaper": "unsure",
-            "notes": "Guard proofs all pass. Test count 993->997 matches four added guard cases; no lost cases."
+            "notes": "guard proofs all pass; envelope and window semantics verified from diff directly"
+          },
+          "diagnostics": {
+            "baseline": "ruff exit 0, mypy exit 0, unittest 993/993; commands identical to head run; no diagnostics",
+            "head": "ruff exit 0, mypy exit 0, unittest 1420/1420; no new diagnostics; same build configuration compared"
+          },
+          "design_promises": [
+            {
+              "promise": "Envelope {total,truncated,window_seconds} unchanged",
+              "kept": "SearchResults computation untouched in diff; Envelope guard green"
+            },
+            {
+              "promise": "100-match cap unchanged",
+              "kept": "matching[:100] retained src/sofa/runner.py:577"
+            },
+            {
+              "promise": "_shown tracking unchanged",
+              "kept": "context[_shown].update after both branches; dedupe seeds from shortlist candidates"
+            },
+            {
+              "promise": "dedupe compared still from _shown",
+              "kept": "checked_output dedupe branch untouched; pinned test green"
+            },
+            {
+              "promise": "shortlist return stays {id,title,description}",
+              "kept": "shortlist untouched; visible prompt rows pinned 3-key by test_planning_pool"
+            }
+          ],
+          "unverifiable": [],
+          "coverage": {
+            "read": "src/sofa/planning.py, src/sofa/runner.py, src/sofa/research.py (RESEARCH_STEPS, tool tables), full implement diff, all three guard entries, test inventory at head b65d177",
+            "executed": "ruff check (exit 0), mypy src/sofa src/ottoman src/diwan (exit 0), full unfiltered unittest suite 1420/1420 (exit 0), three mutation proofs each failing its own guard case",
+            "not_reached": "no baseline-state test file snapshot beyond the diff; pre-change guard preimages taken from guard evidence records"
           }
         },
         "prediction": {
           "probability": 0.75,
           "checklist": {
-            "review-behavior": "\u2022 Pool build moved out of dedupe-only branch \u2014 every RESEARCH_STEPS name gets _pool, _shown, window_seconds (src/sofa/planning.py new block ~296-330). \u2022 _shown starts empty for non-dedupe steps. \u2022 Dedupe invariant kept: compared-original ids drawn from same candidates list as _shown; invariant at planning.py:378 untouched. \u2022 Closed=only/exclude semantics, pool exclusions (other-path, untrusted, duplicate, stale-closed), 100 cap, limit-8 all unchanged (src/sofa/runner.py:513-531). \u2022 Deviation: window_seconds prompt-visible for every research step, 0 when pin lacks policy \u2192 F2 minor.",
-            "review-test-evidence": "\u2022 C2 guard: both search branches project nine keys, description\u2264800, labels/links cut at 20, wide-row case (SearchRowsProjectTheFullPoolMetadata). \u2022 C6 guard: sorted(RESEARCH_STEPS) loop, subTest per step, asserts _pool/_shown present and tracker_for not None (EveryResearchStepGetsThePool). \u2022 C8 guards: closed-window semantics and exclusions (ClosedWindowSemanticsSurvive) plus limit-8 boundary (test_shortlist_guards.py new test). \u2022 Envelope key-set assertion updated 3\u21929 keys; truncated flag untouched. \u2022 Reviewer ran nothing \u2014 no run environment supplied. Suite must pass at gate. \u2022 C6 tool-list clause met 3 of 4: read_issue absent, deferred \u2192 F1.",
-            "review-readability": "\u2022 StepContext docstring explains __iter__ vs keys() divergence and {**ctx} merge fallback with CPython rationale (planning.py ~253-274). \u2022 Local research import justified: import cost, not cycle (planning.py ~291-295). \u2022 search_row: single projection point shared by both branches (runner.py ~455-463). \u2022 Caps named SEARCH_LIST_CAP / SEARCH_TEXT_CAP (runner.py ~450-453). \u2022 Dense one-line return acceptable; no dead code.",
-            "review-error-handling": "\u2022 search_row defensive: description via str()/or '', non-list labels/links \u2192 [] (runner.py ~455-463). \u2022 Ranked-branch join KeyError impossible \u2014 shortlist draws from pool itself (runner.py ~516-519). \u2022 Missing recency policy \u2192 recent=0, no window, closed rows excluded, documented in comment. \u2022 Underscore keys hidden from iteration only; dict views still expose them; runner.py:641 consumer filter cited, not verified. \u2022 No untrusted execution, no live-system access introduced."
+            "review-behavior": "Base 0e580df vs head b65d177 traced. Pool build lifted out of dedupe branch: every RESEARCH_STEPS name gets _pool, _shown, window_seconds src/sofa/planning.py:316-346. Dedupe _shown still drawn from shortlist candidates; compared-id invariant holds src/sofa/planning.py:378. Ranked branch joins shortlist hits back to pool rows; capped description survives merge src/sofa/runner.py:545-548. Filtered branch projects nine keys via search_row; desc<=800, labels/links<=20 src/sofa/runner.py:478-489,559-565. Envelope {total,truncated,window_seconds} unchanged. Deviation: C6 expects read_issue tool; research.py declares three (INSPECT, SEARCH, MEMORY), guard documents not pins tests/sofa/test_research_search_filters.py:440-447. Missing recency policy now window 0, not KeyError.",
+            "review-test-evidence": "C2/C6/C8 each have executable guards in diff. EveryResearchStepGetsThePool loops every RESEARCH_STEPS name, dedupe-vs-others _shown split. SearchRowsProjectTheFullPoolMetadata covers both branches, list caps, desc cut, type/links values. ClosedWindowSemanticsSurvive pins closed=only/exclude plus pool exclusions. New limit=8 boundary test retires contradicting assertion test_shortlist_guards.py:57-58. Envelope check widened three\u2192nine keys. No run output supplied; evidence static-reasoning only.",
+            "review-readability": "StepContext docstring states dict-view boundary and why keys() stays unfiltered (PyDict_Merge fast-path fallback) src/sofa/planning.py:273-296. Import locality, key provenance, join-back each commented. search_row docstringed; named caps SEARCH_LIST_CAP/SEARCH_TEXT_CAP. Two row builders (project helper, search_row) both explained. Dense one-line dict returns acceptable.",
+            "review-error-handling": "Policy read now (pin.get('policy') or {}).get('recent_seconds') or 0 \u2014 removes KeyError for missing recency. _shown initialized for every research step before tracker_for \u2014 closes KeyError named at src/sofa/runner.py:470. search_row defensive: non-list labels/links\u2192[], None description\u2192''. by_id join keyed on pool-sourced ids only. Unverifiable from diff: FakeStore.list(**kwargs) call shape vs rows(), _fresh_closed, POOL_KEYS contents, RESEARCH_STEPS>=12 count."
           },
           "retrospective": {
-            "fit": "Right-sized. Two files plus guards. One sitting sufficed.",
-            "missing": "No run environment. No research.py or shortlist source supplied.",
-            "wanted": "Head test-run output for 58b093b. Bundled research.py source.",
-            "cost": "Effort went to static tracing of ranked-branch join and dict-subclass merge semantics. No re-runs needed.",
-            "friction": "none",
+            "fit": "Right-sized. One static diff review, one sitting.",
+            "missing": "Guard run results absent. Source of rows(), _fresh_closed, POOL_KEYS, research.py not supplied.",
+            "wanted": "unittest output for guard files. Would confirm FakeStore call shape and step count.",
+            "cost": "Effort went to reconstructing project()/search_row call graph. Re-read StepContext fast-path comment twice.",
+            "friction": "C6 criterion artifact test_runner.py:1351-1375 not in diff; C6 guard lives in test_research_search_filters.py. Reconciled via touchpoints retirement note.",
             "cheaper": "unsure",
-            "notes": "LGTM-eligibility rests on static reasoning only. Gate must execute full suite before merge."
+            "notes": "read_issue gap is deciding question. Unexecuted guards keep evidence weak."
           },
           "handover": {
-            "done": "Static review of task sofa-40c15ac0, base 0e580df, head 58b093b. Four perspectives covered via checklist. Findings F1 (follow-up, clarification-needed) and F2 (minor, open). No open finding at major/critical/unknown.",
-            "remains": "1. Execute full unittest suite at head 58b093b. 2. Resolve F1 read_issue deciding question. 3. Confirm F2 window_seconds intent.",
-            "next": "Run `python -m unittest discover -s tests -p 'test_*.py'` at head 58b093b; on failure, file round-2 rework.",
-            "decided": "No blocking finding: F1 filed follow-up \u2014 guard comment names it a design-step deciding question; C6 tool-list clause over-scoped for this surface. Rejected alternative: reject on C6 tool-list clause. F2 minor open \u2192 bounded polish pass, no second review.",
-            "invariants": "Envelope {total,truncated,window_seconds} unchanged; 100-row cap; limit-8 ranked search; _pool never in model prompt; dedupe compared ids \u2286 _shown (planning.py:378).",
-            "verified": "Static only: diff traced path by path; StepContext merge claims checked against docstring reasoning. Nothing executed.",
-            "assumed": "research.py declares exactly three tool shapes; shortlist tie order stable; runner.py:641 drops underscore keys; suite green at head; row() helper supplies path/metadata fields."
-          },
-          "findings": [
-            {
-              "id": "F1",
-              "cause": "read-issue-tool-gap",
-              "signature": "C6 tool-list clause unmet: read_issue not offered by research steps",
-              "location": "src/sofa/research.py:17-22 (declared tool shapes) vs criterion C6",
-              "attribution": "criterion-vs-head scope deviation, documented by the implementing step",
-              "scenario": "A research step assembles its offered tool list.",
-              "expected": "[inspect_source, search_issues, read_issue] per criterion C6.",
-              "observed": "[inspect_source, search_issues, read_memory] \u2014 three tools; the test asserts this list and files read_issue as a design-step deciding question.",
-              "evidence": "EveryResearchStepGetsThePool tool-set assertion and its inline comment, tests/sofa/test_research_search_filters.py (new class).",
-              "impact": "If read_issue is in scope, the research loop cannot read a full issue body through a tool; capability degraded versus the stated criterion.",
-              "likelihood": "regular",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "clarification-needed",
-              "deciding_question": "Does this task include adding the read_issue tool, or should the C6 tool-list clause be amended to the three tools research.py can declare?",
-              "status": "follow-up",
-              "owner": "design step / product owner",
-              "fix": "Decide scope; if read_issue is wanted, file it as its own item rather than blocking this change."
-            },
-            {
-              "id": "F2",
-              "cause": "window-seconds-in-every-prompt",
-              "signature": "ctx window_seconds now prompt-visible for every research step",
-              "location": "src/sofa/planning.py:~318 (ctx['window_seconds'] = recent, moved outside the dedupe branch)",
-              "attribution": "side effect of building the pool for all RESEARCH_STEPS",
-              "scenario": "A non-dedupe research step builds its model prompt from the visible context keys.",
-              "expected": "Prior behavior exposed window_seconds only for dedupe; the change description lists no prompt-surface change.",
-              "observed": "Every research step's prompt gains window_seconds (0 when the pin carries no recency policy).",
-              "evidence": "Diff moves ctx['window_seconds'] = recent outside the dedupe branch; StepContext.__iter__ filters only '_' keys.",
-              "impact": "Prompt-content change only; no wrong result, no caller break.",
-              "likelihood": "always",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Confirm intended (likely symmetry with the pool); otherwise rename to _window_seconds or document the prompt addition."
-            }
-          ],
-          "review": {
-            "round": "1 \u2014 first round; no previous_findings supplied",
-            "converged": "not-applicable \u2014 no prior open set to close or diverge from",
-            "perspectives_reviewed": "review-behavior, review-test-evidence, review-readability, review-error-handling",
-            "checks_run": "none \u2014 no run environment in this step; static review only. High-risk gate must still run build + full unit suite with no new diagnostic",
-            "missing_evidence": "suite run result at head 58b093b; src/sofa/research.py source; shortlist internals and tie order; runner.py:641 underscore filter; row() test helper definition",
-            "unreviewed_areas": "runner prompt assembly beyond tracker_for; research.py sandbox; storage projections; test_runner.py:1351-1375 extension (referenced, not supplied)",
-            "deciding_findings": "F2 minor open \u2192 bounded polish pass; F1 follow-up (clarification-needed) \u2192 not blocking. No open finding at major/critical/unknown, so change is LGTM-eligible pending gate suite run"
+            "done": "Static base\u2194head trace complete: src/sofa/planning.py, src/sofa/runner.py, test_research_search_filters.py, test_shortlist_guards.py. Criteria C2, C6, C8 mapped to guards.",
+            "remains": "1) run guard suite. 2) resolve read_issue criterion item. 3) verify FakeStore.list call shape vs rows(). 4) confirm RESEARCH_STEPS>=12.",
+            "next": "Run: python -m unittest tests.sofa.test_research_search_filters tests.sofa.test_shortlist_guards tests.sofa.test_planning_pool tests.sofa.test_runner.",
+            "decided": "Prediction 0.75, no verdict issued. read_issue treated as clarification-needed, minor \u2014 rejected alternative: severity unknown forcing reject. Contradicting-guard retirement accepted per touchpoints declaration.",
+            "invariants": "Dedupe compared ids from _shown src/sofa/planning.py:378. Envelope keys fixed. 100-cap fixed. Underscore keys hidden from ctx iteration only. Protect-tests edits only via declared retirement.",
+            "verified": "Nothing executed. Static diff reasoning only.",
+            "assumed": "POOL_KEYS = seven base keys. shortlist returns {id,title,description}. dedupe in RESEARCH_STEPS. rows() calls store.list with keyword args."
           }
         },
         "review": {
           "base": "0e580dfb36b5924291cdb79bd9da995d3d0b40db",
-          "head": "58b093bd8b70b110047aacad663ed63db2e98057",
-          "stat": "src/sofa/planning.py                       |  68 ++++++++++--\n src/sofa/runner.py                         |  27 ++++-\n tests/sofa/test_research_search_filters.py | 172 ++++++++++++++++++++++++++++-\n tests/sofa/test_shortlist_guards.py        |  16 ++-\n 4 files changed, 264 insertions(+), 19 deletions(-)",
+          "head": "b65d177828393ddddce1764ae598a1489e0bf2a6",
+          "stat": "src/sofa/planning.py                       |  64 +++++++++--\n src/sofa/runner.py                         |  35 +++++-\n tests/sofa/test_research_search_filters.py | 172 ++++++++++++++++++++++++++++-\n tests/sofa/test_shortlist_guards.py        |  16 ++-\n 4 files changed, 270 insertions(+), 17 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1980,8 +1960,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 997,
-                  "passed": 997
+                  "total": 1420,
+                  "passed": 1420
                 },
                 "failures": [],
                 "passed": true
@@ -1995,115 +1975,95 @@
               {
                 "id": "C2-rich-search-rows",
                 "verdict": "pass",
-                "evidence": "Task sofa-40c15ac0. Bound check executed: guard case tests.sofa.test_research_search_filters.SearchRowsProjectTheFullPoolMetadata.test_search_rows_project_the_full_pool_metadata in inventory at head 58b093bd; full suite green 997/997 exit 0. Guard asserts nine keys {id,title,description,path,labels,status,closed_at,type,links} on BOTH ranked and filtered branches, description<=800, labels/links capped 20, envelope total/truncated/window_seconds. src/sofa/runner.py search_row projects all nine keys, both branches call it; 100 cap kept (matching[:100]). Mutation proof pass: dropping 'type' from search_row failed exactly this case. Envelope artifact case (tests/sofa/test_research_search_filters.py ~73-107) green with nine-key assertion. Envelope {matches,total,truncated,window_seconds} unchanged."
+                "evidence": "Guard case tests.sofa.test_research_search_filters.SearchRowsProjectTheFullPoolMetadata in inventory at head b65d177; full suite 1420/1420 green. Mutation proof pass: deleting `\"type\": row.get(\"type\")` from search_row (src/sofa/runner.py) failed exactly this case. Diff confirms: search_row (src/sofa/runner.py:484-492) returns nine keys {id,title,description,path,labels,status,closed_at,type,links}, description cut [:800] (SEARCH_TEXT_CAP=800), labels/links capped 20; ranked branch joins shortlist hits back to pool rows (src/sofa/runner.py:545-547) and filtered branch extends POOL_KEYS projection with type/links (src/sofa/runner.py:559-564); both branches project through search_row (src/sofa/runner.py:547,578). Envelope unchanged: SearchResults(total,truncated,window_seconds) computation untouched, Envelope.test_search_response_carries_total_truncated_and_window in inventory and green with nine-key assertion. Superseded 3-key guard retired per plan touchpoint; replacement pins same contract with richer rows."
               },
               {
                 "id": "C6-every-step-gets-tracker",
                 "verdict": "pass",
-                "evidence": "Task sofa-40c15ac0. Bound check executed: guard case tests.sofa.test_research_search_filters.EveryResearchStepGetsThePool.test_step_context_builds_the_pool_for_every_research_step in inventory; suite green 997/997 exit 0. Guard loops every sorted RESEARCH_STEPS name (>=12; src/sofa/research.py:17-22) with classify-style pin: _pool ids peer-1/peer-2, _shown set() for non-dedupe, window_seconds 86400, tracker_for(ctx) not None, ranked hits work, no visible key starts '_'. Tool list asserted == [inspect_source, search_issues, read_memory] per src/sofa/research.py INSPECT/SEARCH/MEMORY. src/sofa/planning.py step_context: pool build under pin['step'] in RESEARCH_STEPS; _shown = candidate ids for dedupe, so compared stays drawn from _shown (src/sofa/planning.py checked_output dedupe branch; test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown green, in inventory). Mutation proof pass: dedupe-only branch fails this case (KeyError _pool). Note: guard placed in test_research_search_filters.py, artifact line named test_runner.py extension; check+expected satisfied by executed evidence."
+                "evidence": "Guard case tests.sofa.test_research_search_filters.EveryResearchStepGetsThePool.test_step_context_builds_the_pool_for_every_research_step in inventory at head; full suite 1420/1420 green. Mutation proof pass: reverting pool build to `if pin[\"step\"] == \"dedupe\":` (src/sofa/planning.py) failed exactly this case with KeyError '_pool' in classify subtest. Diff confirms: src/sofa/planning.py imports RESEARCH_STEPS locally and builds pool for `pin[\"step\"] in RESEARCH_STEPS` (src/sofa/research.py:17-22 names 12+ steps); _pool, _shown=set(), window_seconds set for every research step; dedupe-only branch keeps shortlist candidates and _shown={c[id] for c in candidates}; tracker_for(ctx) not None for every step since _pool present (src/sofa/runner.py:496); guard asserts offered tools == [inspect_source, search_issues, read_memory] matching research.py INSPECT/SEARCH/MEMORY. dedupe compared still drawn from _shown: checked_output dedupe branch untouched, test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown in inventory and green."
               },
               {
                 "id": "C8-regression-guards",
                 "verdict": "pass",
-                "evidence": "Task sofa-40c15ac0. All named guards in inventory at head, suite green 997/997 exit 0: ClosedWindow.test_closed_filters_narrow_the_windowed_pool_and_report_the_effective_window (only/exclude, narrow-never-widen), ClosedWindowSemanticsSurvive.test_closed_window_and_pool_exclusions_survive_the_richer_rows, tests/sofa/test_planning_pool.py PlanningPoolGuards (pool exclusions kept verbatim in diff: other source path, untrusted, duplicate_of, stale closed; seven-key rows kept when fixture lacks type/links; _pool never in prompt), TrackerSearchGuards.test_tracker_search_applies_the_pinned_limit_and_cap + test_tracker_search_never_exceeds_the_pinned_limit (limit=8 kept at src/sofa/runner.py shortlist call site). Mutation proof pass: dropping limit=8 failed the cap case (12 rows instead of pinned 8)."
+                "evidence": "All named existing cases in inventory at head and full suite 1420/1420 green: closed-window cases (ClosedWindow.test_closed_filters_narrow_the_windowed_pool_and_report_the_effective_window, ClosedWindowSemanticsSurvive), dedupe pool exclusions (PlanningPoolGuards.test_pool_excludes_other_paths_untrusted_duplicates_and_stale_closed, test_planning_pool.py), shortlist cap and _pool-never-in-prompt (TrackerSearchGuards both cases, ShortlistGuards, test_planning_pool visible-keys assertion, PoolSeam). Mutation proof pass: dropping limit=8 from shortlist call (src/sofa/runner.py:545) failed test_tracker_search_applies_the_pinned_limit_and_cap together with new boundary case. Diff preserves exclusions verbatim (same continue conditions src/sofa/planning.py), closed_recent and effective-window logic untouched, _pool stays underscore-keyed and filtered from prompt (StepContext.__iter__ + runner.py:641), shortlist limit=8 cap=800 retained at call site. Baseline 993/993 green at base 0e580df; suite green before and after."
               }
             ],
             "handover": {
-              "done": "verify-done complete for sofa-40c15ac0ba81f1df81cb65dcd3c60bf6. All 3 criteria pass. Suite 997/997 exit 0 at head 58b093bd. Three guard mutation proofs pass. Sensors-intact reported.",
-              "remains": "Review steps own scope verdict. Runner recomputes integrity from implement diff. No criterion needs rework.",
-              "next": "Advance task to review per process graph; reviewer reads src/sofa/planning.py StepContext/step_context and src/sofa/runner.py search_row/tracker_for.",
-              "decided": "Integrity sensors-intact: diff edits to existing assertions (Envelope row-shape, test_shortlist_guards.py:57-58) match planned retirement in touchpoints ('superseded, protect-tests retires' / 'contradicts C2, protect-tests retires'); four new guard cases are protection additions (993->997). Rejected alternative: calling the assertion edits implementer tampering - annotations and guard provenance contradict it.",
-              "invariants": "Envelope {matches,total,truncated,window_seconds}; 100-match cap; ranked limit=8, cap=800; _shown-only naming; pool exclusions (path/untrusted/duplicate_of/stale-closed); dedupe compared from _shown; no new diagnostics on ruff+mypy.",
-              "verified": "Executed by runner: ruff exit 0, mypy exit 0, full unfiltered unittest 997/997 at head; baseline 993/993 at base 0e580df, identical commands. Three mutation proofs fail their own guard cases. Guard cases present in inventory at head.",
-              "assumed": "Guard proofs executed as recorded (no shell to repeat). Real Store rows' type/links presence unpinned (src/sofa/storage.py not supplied); search_row emits keys regardless, criteria do not require store-side flattening. No defect-reproduction criterion in this task; acceptance guards are pre-implementation additions, proven live by mutation at head."
+              "done": "verify-done complete for sofa-40c15ac0ba81f1df81cb65dcd3c60bf6: integrity sensors-intact; C2, C6, C8 all pass with executed evidence",
+              "remains": "nothing for verification; runner owns retry/rework/parking decision",
+              "next": "runner advances task per its disposition; no criterion open",
+              "decided": "integrity sensors-intact: test edits in base-to-head diff attributed to protect-tests retirement per declared touchpoints; option rejected was sensors-touched, not supported since protected guards intact at head with passing proofs",
+              "invariants": "protected guard cases must stay intact: EveryResearchStepGetsThePool, SearchRowsProjectTheFullPoolMetadata, TrackerSearchGuards both cases; search_row nine-key shape; pool build for all RESEARCH_STEPS",
+              "verified": "full suite 1420/1420 green at head b65d177; lint and mypy exit 0; three mutation proofs each failed its own case",
+              "assumed": "baseline 993/993 at 0e580df is the pre-change reference; no new diagnostics beyond that baseline"
             },
             "retrospective": {
-              "fit": "Right-sized. Three criteria, three guards, one diff. One sitting.",
-              "missing": "No shell, as designed. No isolated implement-commit diff supplied; integrity reasoning relies on touchpoint annotations. Storage projection not supplied.",
-              "wanted": "Implement-commit diff beside base diff. Would remove inference about which commit touched guard assertions.",
-              "cost": "Most effort cross-checking guard file placement vs criterion artifact pointers; rest direct.",
-              "friction": "C6 artifact names test_runner.py extension; guard lives elsewhere. Small drift, re-derived by hand.",
+              "fit": "right-sized; three criteria, evidence complete in one pass",
+              "missing": "implement-commit-only diff not isolated; judged base-to-head diff plus plan touchpoint attribution",
+              "wanted": "pre-split diff between protection commit and head supplied directly",
+              "cost": "most effort cross-checking test edit attribution against protection commit; rest direct",
+              "friction": "none",
               "cheaper": "unsure",
-              "notes": "Guard proofs all pass. Test count 993->997 matches four added guard cases; no lost cases."
+              "notes": "guard proofs all pass; envelope and window semantics verified from diff directly"
+            },
+            "diagnostics": {
+              "baseline": "ruff exit 0, mypy exit 0, unittest 993/993; commands identical to head run; no diagnostics",
+              "head": "ruff exit 0, mypy exit 0, unittest 1420/1420; no new diagnostics; same build configuration compared"
+            },
+            "design_promises": [
+              {
+                "promise": "Envelope {total,truncated,window_seconds} unchanged",
+                "kept": "SearchResults computation untouched in diff; Envelope guard green"
+              },
+              {
+                "promise": "100-match cap unchanged",
+                "kept": "matching[:100] retained src/sofa/runner.py:577"
+              },
+              {
+                "promise": "_shown tracking unchanged",
+                "kept": "context[_shown].update after both branches; dedupe seeds from shortlist candidates"
+              },
+              {
+                "promise": "dedupe compared still from _shown",
+                "kept": "checked_output dedupe branch untouched; pinned test green"
+              },
+              {
+                "promise": "shortlist return stays {id,title,description}",
+                "kept": "shortlist untouched; visible prompt rows pinned 3-key by test_planning_pool"
+              }
+            ],
+            "unverifiable": [],
+            "coverage": {
+              "read": "src/sofa/planning.py, src/sofa/runner.py, src/sofa/research.py (RESEARCH_STEPS, tool tables), full implement diff, all three guard entries, test inventory at head b65d177",
+              "executed": "ruff check (exit 0), mypy src/sofa src/ottoman src/diwan (exit 0), full unfiltered unittest suite 1420/1420 (exit 0), three mutation proofs each failing its own guard case",
+              "not_reached": "no baseline-state test file snapshot beyond the diff; pre-change guard preimages taken from guard evidence records"
             }
           },
           "prediction": {
             "probability": 0.75,
             "checklist": {
-              "review-behavior": "\u2022 Pool build moved out of dedupe-only branch \u2014 every RESEARCH_STEPS name gets _pool, _shown, window_seconds (src/sofa/planning.py new block ~296-330). \u2022 _shown starts empty for non-dedupe steps. \u2022 Dedupe invariant kept: compared-original ids drawn from same candidates list as _shown; invariant at planning.py:378 untouched. \u2022 Closed=only/exclude semantics, pool exclusions (other-path, untrusted, duplicate, stale-closed), 100 cap, limit-8 all unchanged (src/sofa/runner.py:513-531). \u2022 Deviation: window_seconds prompt-visible for every research step, 0 when pin lacks policy \u2192 F2 minor.",
-              "review-test-evidence": "\u2022 C2 guard: both search branches project nine keys, description\u2264800, labels/links cut at 20, wide-row case (SearchRowsProjectTheFullPoolMetadata). \u2022 C6 guard: sorted(RESEARCH_STEPS) loop, subTest per step, asserts _pool/_shown present and tracker_for not None (EveryResearchStepGetsThePool). \u2022 C8 guards: closed-window semantics and exclusions (ClosedWindowSemanticsSurvive) plus limit-8 boundary (test_shortlist_guards.py new test). \u2022 Envelope key-set assertion updated 3\u21929 keys; truncated flag untouched. \u2022 Reviewer ran nothing \u2014 no run environment supplied. Suite must pass at gate. \u2022 C6 tool-list clause met 3 of 4: read_issue absent, deferred \u2192 F1.",
-              "review-readability": "\u2022 StepContext docstring explains __iter__ vs keys() divergence and {**ctx} merge fallback with CPython rationale (planning.py ~253-274). \u2022 Local research import justified: import cost, not cycle (planning.py ~291-295). \u2022 search_row: single projection point shared by both branches (runner.py ~455-463). \u2022 Caps named SEARCH_LIST_CAP / SEARCH_TEXT_CAP (runner.py ~450-453). \u2022 Dense one-line return acceptable; no dead code.",
-              "review-error-handling": "\u2022 search_row defensive: description via str()/or '', non-list labels/links \u2192 [] (runner.py ~455-463). \u2022 Ranked-branch join KeyError impossible \u2014 shortlist draws from pool itself (runner.py ~516-519). \u2022 Missing recency policy \u2192 recent=0, no window, closed rows excluded, documented in comment. \u2022 Underscore keys hidden from iteration only; dict views still expose them; runner.py:641 consumer filter cited, not verified. \u2022 No untrusted execution, no live-system access introduced."
+              "review-behavior": "Base 0e580df vs head b65d177 traced. Pool build lifted out of dedupe branch: every RESEARCH_STEPS name gets _pool, _shown, window_seconds src/sofa/planning.py:316-346. Dedupe _shown still drawn from shortlist candidates; compared-id invariant holds src/sofa/planning.py:378. Ranked branch joins shortlist hits back to pool rows; capped description survives merge src/sofa/runner.py:545-548. Filtered branch projects nine keys via search_row; desc<=800, labels/links<=20 src/sofa/runner.py:478-489,559-565. Envelope {total,truncated,window_seconds} unchanged. Deviation: C6 expects read_issue tool; research.py declares three (INSPECT, SEARCH, MEMORY), guard documents not pins tests/sofa/test_research_search_filters.py:440-447. Missing recency policy now window 0, not KeyError.",
+              "review-test-evidence": "C2/C6/C8 each have executable guards in diff. EveryResearchStepGetsThePool loops every RESEARCH_STEPS name, dedupe-vs-others _shown split. SearchRowsProjectTheFullPoolMetadata covers both branches, list caps, desc cut, type/links values. ClosedWindowSemanticsSurvive pins closed=only/exclude plus pool exclusions. New limit=8 boundary test retires contradicting assertion test_shortlist_guards.py:57-58. Envelope check widened three\u2192nine keys. No run output supplied; evidence static-reasoning only.",
+              "review-readability": "StepContext docstring states dict-view boundary and why keys() stays unfiltered (PyDict_Merge fast-path fallback) src/sofa/planning.py:273-296. Import locality, key provenance, join-back each commented. search_row docstringed; named caps SEARCH_LIST_CAP/SEARCH_TEXT_CAP. Two row builders (project helper, search_row) both explained. Dense one-line dict returns acceptable.",
+              "review-error-handling": "Policy read now (pin.get('policy') or {}).get('recent_seconds') or 0 \u2014 removes KeyError for missing recency. _shown initialized for every research step before tracker_for \u2014 closes KeyError named at src/sofa/runner.py:470. search_row defensive: non-list labels/links\u2192[], None description\u2192''. by_id join keyed on pool-sourced ids only. Unverifiable from diff: FakeStore.list(**kwargs) call shape vs rows(), _fresh_closed, POOL_KEYS contents, RESEARCH_STEPS>=12 count."
             },
             "retrospective": {
-              "fit": "Right-sized. Two files plus guards. One sitting sufficed.",
-              "missing": "No run environment. No research.py or shortlist source supplied.",
-              "wanted": "Head test-run output for 58b093b. Bundled research.py source.",
-              "cost": "Effort went to static tracing of ranked-branch join and dict-subclass merge semantics. No re-runs needed.",
-              "friction": "none",
+              "fit": "Right-sized. One static diff review, one sitting.",
+              "missing": "Guard run results absent. Source of rows(), _fresh_closed, POOL_KEYS, research.py not supplied.",
+              "wanted": "unittest output for guard files. Would confirm FakeStore call shape and step count.",
+              "cost": "Effort went to reconstructing project()/search_row call graph. Re-read StepContext fast-path comment twice.",
+              "friction": "C6 criterion artifact test_runner.py:1351-1375 not in diff; C6 guard lives in test_research_search_filters.py. Reconciled via touchpoints retirement note.",
               "cheaper": "unsure",
-              "notes": "LGTM-eligibility rests on static reasoning only. Gate must execute full suite before merge."
+              "notes": "read_issue gap is deciding question. Unexecuted guards keep evidence weak."
             },
             "handover": {
-              "done": "Static review of task sofa-40c15ac0, base 0e580df, head 58b093b. Four perspectives covered via checklist. Findings F1 (follow-up, clarification-needed) and F2 (minor, open). No open finding at major/critical/unknown.",
-              "remains": "1. Execute full unittest suite at head 58b093b. 2. Resolve F1 read_issue deciding question. 3. Confirm F2 window_seconds intent.",
-              "next": "Run `python -m unittest discover -s tests -p 'test_*.py'` at head 58b093b; on failure, file round-2 rework.",
-              "decided": "No blocking finding: F1 filed follow-up \u2014 guard comment names it a design-step deciding question; C6 tool-list clause over-scoped for this surface. Rejected alternative: reject on C6 tool-list clause. F2 minor open \u2192 bounded polish pass, no second review.",
-              "invariants": "Envelope {total,truncated,window_seconds} unchanged; 100-row cap; limit-8 ranked search; _pool never in model prompt; dedupe compared ids \u2286 _shown (planning.py:378).",
-              "verified": "Static only: diff traced path by path; StepContext merge claims checked against docstring reasoning. Nothing executed.",
-              "assumed": "research.py declares exactly three tool shapes; shortlist tie order stable; runner.py:641 drops underscore keys; suite green at head; row() helper supplies path/metadata fields."
-            },
-            "findings": [
-              {
-                "id": "F1",
-                "cause": "read-issue-tool-gap",
-                "signature": "C6 tool-list clause unmet: read_issue not offered by research steps",
-                "location": "src/sofa/research.py:17-22 (declared tool shapes) vs criterion C6",
-                "attribution": "criterion-vs-head scope deviation, documented by the implementing step",
-                "scenario": "A research step assembles its offered tool list.",
-                "expected": "[inspect_source, search_issues, read_issue] per criterion C6.",
-                "observed": "[inspect_source, search_issues, read_memory] \u2014 three tools; the test asserts this list and files read_issue as a design-step deciding question.",
-                "evidence": "EveryResearchStepGetsThePool tool-set assertion and its inline comment, tests/sofa/test_research_search_filters.py (new class).",
-                "impact": "If read_issue is in scope, the research loop cannot read a full issue body through a tool; capability degraded versus the stated criterion.",
-                "likelihood": "regular",
-                "evidence-strength": "static-reasoning",
-                "source-trust": "confirmed-in-code",
-                "severity": "unknown",
-                "disposition": "clarification-needed",
-                "deciding_question": "Does this task include adding the read_issue tool, or should the C6 tool-list clause be amended to the three tools research.py can declare?",
-                "status": "follow-up",
-                "owner": "design step / product owner",
-                "fix": "Decide scope; if read_issue is wanted, file it as its own item rather than blocking this change."
-              },
-              {
-                "id": "F2",
-                "cause": "window-seconds-in-every-prompt",
-                "signature": "ctx window_seconds now prompt-visible for every research step",
-                "location": "src/sofa/planning.py:~318 (ctx['window_seconds'] = recent, moved outside the dedupe branch)",
-                "attribution": "side effect of building the pool for all RESEARCH_STEPS",
-                "scenario": "A non-dedupe research step builds its model prompt from the visible context keys.",
-                "expected": "Prior behavior exposed window_seconds only for dedupe; the change description lists no prompt-surface change.",
-                "observed": "Every research step's prompt gains window_seconds (0 when the pin carries no recency policy).",
-                "evidence": "Diff moves ctx['window_seconds'] = recent outside the dedupe branch; StepContext.__iter__ filters only '_' keys.",
-                "impact": "Prompt-content change only; no wrong result, no caller break.",
-                "likelihood": "always",
-                "evidence-strength": "static-reasoning",
-                "source-trust": "confirmed-in-code",
-                "severity": "minor",
-                "disposition": "assessed",
-                "status": "open",
-                "owner": "implementer",
-                "fix": "Confirm intended (likely symmetry with the pool); otherwise rename to _window_seconds or document the prompt addition."
-              }
-            ],
-            "review": {
-              "round": "1 \u2014 first round; no previous_findings supplied",
-              "converged": "not-applicable \u2014 no prior open set to close or diverge from",
-              "perspectives_reviewed": "review-behavior, review-test-evidence, review-readability, review-error-handling",
-              "checks_run": "none \u2014 no run environment in this step; static review only. High-risk gate must still run build + full unit suite with no new diagnostic",
-              "missing_evidence": "suite run result at head 58b093b; src/sofa/research.py source; shortlist internals and tie order; runner.py:641 underscore filter; row() test helper definition",
-              "unreviewed_areas": "runner prompt assembly beyond tracker_for; research.py sandbox; storage projections; test_runner.py:1351-1375 extension (referenced, not supplied)",
-              "deciding_findings": "F2 minor open \u2192 bounded polish pass; F1 follow-up (clarification-needed) \u2192 not blocking. No open finding at major/critical/unknown, so change is LGTM-eligible pending gate suite run"
+              "done": "Static base\u2194head trace complete: src/sofa/planning.py, src/sofa/runner.py, test_research_search_filters.py, test_shortlist_guards.py. Criteria C2, C6, C8 mapped to guards.",
+              "remains": "1) run guard suite. 2) resolve read_issue criterion item. 3) verify FakeStore.list call shape vs rows(). 4) confirm RESEARCH_STEPS>=12.",
+              "next": "Run: python -m unittest tests.sofa.test_research_search_filters tests.sofa.test_shortlist_guards tests.sofa.test_planning_pool tests.sofa.test_runner.",
+              "decided": "Prediction 0.75, no verdict issued. read_issue treated as clarification-needed, minor \u2014 rejected alternative: severity unknown forcing reject. Contradicting-guard retirement accepted per touchpoints declaration.",
+              "invariants": "Dedupe compared ids from _shown src/sofa/planning.py:378. Envelope keys fixed. 100-cap fixed. Underscore keys hidden from ctx iteration only. Protect-tests edits only via declared retirement.",
+              "verified": "Nothing executed. Static diff reasoning only.",
+              "assumed": "POOL_KEYS = seven base keys. shortlist returns {id,title,description}. dedupe in RESEARCH_STEPS. rows() calls store.list with keyword args."
             }
           },
           "criteria": [
@@ -2132,7 +2092,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-40c15ac0ba81f1df81cb65dcd3c60bf6",
-          "head": "58b093bd8b70b110047aacad663ed63db2e98057",
+          "head": "b65d177828393ddddce1764ae598a1489e0bf2a6",
           "base": "0e580dfb36b5924291cdb79bd9da995d3d0b40db",
           "opened": true,
           "number": 216,

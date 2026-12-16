@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-n2n7pcohz24dxenf",
-  "rev": 13,
+  "rev": 21,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "eda2cb8545a451b6ea894595",
-    "expires": 1797443909.8391619
+    "token": "c00bfd0139957ea60b6be39b",
+    "expires": 1797446019.9830832
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:2",
     "sofa:step-pending",
     "sofa:q-internal-defects",
-    "sofa:next-bisect-blame"
+    "sofa:deferred:internal-defect.classify:1",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-16T17:05:45Z",
+  "updated": "2026-12-16T17:35:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,11 +41,14 @@
       "evidence": "Verified at base eeb6eee (git show, checkout HEAD=eeb6eee). src/sofa/decisions.py:232 `elif now >= datetime.fromisoformat(d[\"deadline\"]):` inside `tick`, loop over `rows(store, \"--label\", \"sofa:waiting\")` at :228-231; no try/except, so KeyError/ValueValue... exception aborts remaining waiters. Same direct read at :118 in `decide`. The only isinstance guard, `if not isinstance(d, dict): return None`, sits at :190 in the close/recover path, not in `tick`. Reporter's observation matches: guard covers missing block only, not missing/unparseable deadline. Tests: tests/sofa/planning_conformance.py:177-182 drives `tick` with a well-formed `m[\"decision\"][\"deadline\"]`; no damaged-deadline case found by grep. Callers with no catch: src/sofa/controller.py:903 `resolved = tick(_store(self.repo))`, src/sofa/experiment.py:313 `tick(self.store)`. Static reads only, nothing executed.",
       "step_runs": [
         "840b2051c3834c6bb42302589c2d0c8e",
-        "13c2962932b64d65865bf28a457d176e"
+        "13c2962932b64d65865bf28a457d176e",
+        "e883e650e9e34df2ad35543f1b3e24ab",
+        "4b5f28a8e5e44fbfbf3abec0219e3276",
+        "ba50f93de8644991b81dee51262b085f"
       ],
-      "last_step_run": "984946d6c8004c85ba175272f1e881c7",
+      "last_step_run": "90b6c519d60a428e8462f84e5a8af633",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "bisect-blame",
+      "next_step": "define-done",
       "duplicate_sources": {
         "sofa-6knzfmjphfqxyd65": "Independently found by the review of sofa-ca3aeca83227b1655c6df5fdc20da9ae (pull request #275) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/decisions.py tick loop at head 604a636c (hunk after line 223): guard 'if not isinstance(d, dict): ... continue' followed by 'elif d.get(\"state\") != \"waiting\": results.append(decide(store, item[\"id\"], d[\"id\"], ...))' and 'elif now >= datetime.fromisoformat(d[\"deadline\"]):'\nscenario: A waiter carries the sofa:waiting label and its metadata.sofa.decision is a dict that is missing a key a branch reads directly \u2014 for example an empty dict {} left by a partial merge-style unwind \u2014 with the item open.\nexpected: Per the stated purpose of the introduced guard ('one damaged item skips its own repair instead of aborting every other waiter in this sweep'), the damaged record is contained and the remaining waiters in the sweep are still repaired.\nobserved: The isinstance check only excludes non-dict blocks. Any dict-shaped block passes it, and the replay branch evaluates d['id'] and the expiry branch d['deadline'] as direct subscripts, so tick raises KeyError and the whole sweep aborts, stranding the other waiters until the damaged metadata is fixed by hand. This is unchanged from base, whose removed lines read d['state'] and d['actor'] as direct subscripts and aborted identically; this change narrowed the damage family it contains but did not introduce or worsen the residual one.\nevidence: Static read of the supplied implement diff (removed base lines 'd = item[\"metadata\"][\"sofa\"][\"decision\"]; if d[\"state\"] != \"waiting\":' versus the head guard and d['id']/d['deadline'] subscripts). Not executed: no own shell by design, and no damaged-metadata reproduction was run.\nsuggested fix: File as its own hardening work item on src/sofa/decisions.py: extend the introduced damaged-record guard beyond isinstance(d, dict) so that an open waiter whose decision block is a dict lacking the key the branch needs (d['id'] in the replay branch, d['deadline'] at the expiry parse) routes to the same skip-or-drop-label containment instead of a KeyError aborting the sweep; reproduce the abort on a fixture with metadata.sofa.decision == {} first. This item does not block the present pull request.",
         "sofa-ijr43qfhhebgf2cw": "Independently found by the review of sofa-ca3aeca83227b1655c6df5fdc20da9ae (pull request #275) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/decisions.py tick per-item body: replay reads d[\"id\"] and the deadline branch parses datetime.fromisoformat(d[\"deadline\"]) unguarded\nscenario: A labeled waiter whose decision block is a dict but damaged - missing \"id\", missing \"state\", or a malformed deadline string - is reached inside the tick sweep; the first such item raises.\nexpected: Per the change's own stated rationale (\"one damaged item skips its own repair instead of aborting every other waiter in this sweep\"), the remaining waiters in the same sweep are still repaired.\nobserved: Only the not-a-dict shape is defended. A dict without \"id\" or \"state\", or with an unparsable deadline, still raises KeyError/ValueError and aborts every later waiter's repair until the record is fixed; base tick (removed lines of the diff) crashed identically on these shapes, so the residual abort is on main and not caused by this change, which strictly narrows it.\nevidence: Diff eeb6eee..604a636c: defensive read covers only sofa.get(\"decision\") not being a dict; d[\"id\"] and d[\"deadline\"] remain unguarded exactly as in base; no case in tests/sofa/test_decisions.py exercises a damaged dict record, so the suite stays green over this gap.\nsuggested fix: File as its own work item: contain per-item failures in tick (try/except around the per-item body, or extend the defensive read to validate the decision dict's required keys) so one malformed record cannot abort the remaining waiters' repair in the same tick.",
@@ -316,9 +320,53 @@
           "No log field marks which waiting record the sweep stopped at; operations candidate: record id in tick error path."
         ],
         "attempts": 0
+      },
+      "blame": {
+        "decision": "blamed",
+        "evidence": "Introduced by 4e0e2f3b7d333079ad15d4d396fa65399a03707e (M1.3: turn classified issues into eligible tasks with durable approvals), attribution `introduced`. src/sofa/decisions.py:232 `elif now >= datetime.fromisoformat(d[\"deadline\"]):` rides in `tick`, loop :228-231 over `--label sofa:waiting`. No try/except. Missing key raises KeyError, bad text raises ValueError (checked by hand in python: both). One damaged waiter ends sweep; later waiters unrepaired.",
+        "handover": {
+          "assumed": "Repro test tests/sofa/test_decisions_deadline_guard.py::TickDeadlineReadGuard::test_waiting_deadline_read_is_defensive never executed here: file absent from /source (git log --all shows no commit), so worktree branch sofa/task-sofa-n2n7pcohz24dxenf red result taken from item impl.last_check.",
+          "decided": "No full bisect: real range is one revision, file creation. Rejected bisecting earlier revisions because git grep shows no `def tick(` and no `sofa:waiting` before 4e0e2f3. Rejected treating PR #275 as cause because base eeb6eee:232 holds identical bare read; guard at :190 lives in close/recover path, not tick.",
+          "done": "Blamed 4e0e2f3b7d333079ad15d4d396fa65399a03707e, attribution introduced. Line 4e0e2f3:sofa/decisions.py:101, now src/sofa/decisions.py:232. Work item sofa-n2n7pcohz24dxenf marked blamed via this result.",
+          "invariants": "src/sofa/decisions.py:232 is the blamed line. Repro test id tests/sofa/test_decisions_deadline_guard.py::TickDeadlineReadGuard::test_waiting_deadline_read_is_defensive stays sensor. Base revision eeb6eee6332c0cd75dbc92d6787dee06108ee572 untouched.",
+          "next": "Mark 4e0e2f3 defective in store with attribution introduced, artifact = repro test tests/sofa/test_decisions_deadline_guard.py. If a second run wanted, execute sensor at 4e0e2f3 and 4e0e2f3^.",
+          "remains": "1) store flag on 4e0e2f3 (runner-owned). 2) Optional executed bisect at 4e0e2f3 (file birth) and 4e0e2f3^ (no decisions.py).",
+          "verified": "Read src/sofa/decisions.py:100-235. git blame -L 226,236 -> all lines 4e0e2f3. git show 4e0e2f3:sofa/decisions.py:94-104 shows same code at lines 98-104. git ls-tree 4e0e2f3^ shows no sofa/decisions.py; git grep 'sofa:waiting' 4e0e2f3^ empty. python check: KeyError for missing key, ValueError for 'nope'."
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "Most effort: proving boundary. Needed git ls-tree + git grep at parent revision to show code absent before 4e0e2f3. Three rounds spent confirming history because shallow-graft errors ('unable to read' object) blocked -S pickaxe over full range.",
+          "fit": "Right-sized. One line, one file, one introducing commit; bisect collapsed to boundary check.",
+          "friction": "Item text pinned cause at base eeb6eee rather than asking for origin commit, so blame step needed extra history reads not hinted. Repro test absent from /source although step said scenario was runnable.",
+          "missing": "The reproduction test file (tests/sofa/test_decisions_deadline_guard.py) does not exist in /source history, and the worktree branch is not in this sandbox, so the sensor could not be run at any revision.",
+          "notes": "`git log -S` fails with 'unable to read <sha>' for missing graft objects; `git log -G` and `git grep` at explicit revisions worked.",
+          "wanted": "Ship the repro test as a committed ref (or the worktree path) with the reproduction artifact so the oracle can be run at bisected revisions instead of trusting a stored red result."
+        }
+      },
+      "diagnostics": [
+        "sofa-21d185485ad8b0c29b66979bd7617134",
+        "sofa-d3ad2fa3b9b035ed207f7f028689f190"
+      ],
+      "assessment": {
+        "basis": "- Read /source HEAD eeb6eee. src/sofa/decisions.py:226-234 tick loops rows(store,\"--label\",\"sofa:waiting\") and reads d[\"state\"], d[\"id\"], d[\"actor\"] and datetime.fromisoformat(d[\"deadline\"]) bare. No try/except. - Same bare read at :117 inside decide(). - Only isinstance(d, dict) guard at :188-190 sits in close/recover path, not tick. Reporter claim confirmed. - grep 'deadline' tests/sofa/test_decisions.py at eeb6eee: no hits. No damaged-record case pinned at base. - Caller sites: controller tick and experiment tick per item evidence; not re-run here. - Severity: degraded (remaining waiters unrepaired) x rare (needs damaged metadata). Workaround exists: fix record by hand. Minor criteria matched. Not major: no regular occurrence, single call path. - Work class defect. Not enhancement: expected behavior is stated as existing standard from PR #275 guard. - Runner impl.last_check records sensor tests/sofa/test_decisions_deadline_guard.py::TickDeadlineReadGuard::test_waiting_deadline_read_is_defensive red at head da11515 (KeyError path); that file is absent at eeb6eee, so I did not execute it. - Risk low: one function group in decisions.py, no public API change, revert restores prior state. Coverage: no shell execution of the suite; branch sofa/task-sofa-n2n7pcohz24dxenf not checked here.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the decisions.py tick guard plus its test. No persisted format change, no consumer migration. Residual: damaged record stays damaged, sweep still aborts on it until record fixed.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Repair sweep survives one damaged waiter. Other waiters still expire. Small change, real durability gain."
       }
     }
   },
   "master_sha256": "9b76fa31577b54a94e63adc619ca9ff2baf05aeaedd57afa2619fcb799e7c8be",
-  "notes": "Planning paused: Refused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 2; no retry charged"
+  "notes": "Planning paused: Refused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 2; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

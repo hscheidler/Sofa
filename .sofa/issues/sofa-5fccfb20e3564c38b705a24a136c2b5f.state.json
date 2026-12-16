@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-5fccfb20e3564c38b705a24a136c2b5f",
-  "rev": 101,
+  "rev": 105,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "8244440cccdf389f2011eb1e",
-    "expires": 1797444863.5663772
+    "token": "797b16b1357d2ab60dc18bb4",
+    "expires": 1797445439.3009677
   },
   "priority": 0,
   "labels": [
@@ -17,10 +17,10 @@
     "sofa:deferred:implement.verify-quality:3",
     "sofa:deferred:validate-and-merge.merge-conflict:3",
     "sofa:retry:validate-and-merge.merge-conflict:2",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-16T17:14:23Z",
+  "updated": "2026-12-16T17:23:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -91,7 +91,7 @@
         "src/sofa/implement.py:419",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "adversarial-review",
       "released_by": "4da20b45d0c244f8a38cd676ce7c49be",
       "approval_required": false,
       "impl": {
@@ -1355,36 +1355,36 @@
           "unverifiable_criteria": []
         },
         "prediction": {
-          "probability": 0.45,
+          "probability": 0.87,
           "checklist": {
-            "review-behavior": "Traced every touched path base..head.\n- Rework dispatch reanchors before project_validate (src/sofa/promote.py:690); empty dict skips (src/sofa/promote.py:651) \u2014 pinned tests/sofa/test_promote.py:924, :960.\n- Polish dispatch reanchors (src/sofa/promote.py:675) \u2014 pinned :975.\n- Re-review passes anchored previous_findings (src/sofa/promote.py:196, :205); stored round stays unanchored \u2014 pinned :995.\n- F1 open, severity unknown: reanchored_findings reads impl['tree']/impl['head'] (src/sofa/promote.py:653). No supplied evidence these keys exist at rework/polish dispatch \u2014 every other promote.py site uses a tree_of(m)-style local, and all call-site tests stub reanchor and set no tree. If absent: head_location == base location, no clamping, change silently no-ops; C6 promise unmet in production.\n- F2 minor, open: carried history merge (src/sofa/promote.py:219) plus report open-filter (src/sofa/promote.py:283) re-lists superseded open history as this round's finding when a location moved or a restatement is omitted; review['open'] already holds the exact set \u2014 filtering carried is strictly worse.\n- F3 minor, open: cited line past EOF clamps to last head line, empty file yields line 1 (src/sofa/promote.py:87-94) \u2014 fabricated head anchor, contradicts reanchor's own docstring rationale that a stale line is worse than no line (src/sofa/promote.py:54-56).",
-            "review-test-evidence": "Criteria met as tests, but one new path runs unverified.\n- C6 present: tests/sofa/test_promote.py:924 \u2014 head_* keys reach impl.review_findings_to_address before implement projection; ordering asserted. Met via stubbed reanchor.\n- C7 present: tests/sofa/test_promote.py:995 \u2014 every reviewer context gets anchored previous_findings; stored round unanchored. Met via stubbed reanchor.\n- Core anchoring executed against real tree: tests/sofa/test_promote.py:1078+ (in-bounds, clamp, missing file, undecodable bytes, oversized fail-closed, outside/symlink/absolute/traversal rejection, no-tree passthrough, revision stamp).\n- Static prompt-clause guard :1057; report open-only filter :1160.\n- Gap: no check executes reanchored_findings with a real tree/head \u2014 call-site tests stub sofa.promote.reanchor and set no tree; rev-parse/Refused fallback (src/sofa/promote.py:654-658) never runs; carried merge with nonempty in_scope never runs.",
-            "review-readability": "No open finding.\n- reanchor (src/sofa/promote.py:51-104) is long with four nesting levels; rationale is in comments (untrusted path :69-71, oversized fail-closed :88), names are clear: reanchor, head_location, head_revision, ANCHOR_READ_MAX.\n- Path-safety block could be a helper; optional, not demanded.\n- Comments state why, not what \u2014 good.",
-            "review-error-handling": "Fail-closed behavior pinned by direct tests: missing file, undecodable bytes, oversized read, absolute/symlink/traversal/.git rejection, non-numeric and superscript line guard (src/sofa/promote.py:74-99; tests/sofa/test_promote.py:1078+).\n- Unexecuted branches: rev-parse fallback except Refused (src/sofa/promote.py:654-658); Refused definition not visible in the supplied diff.\n- Edge: finding without location gets head_location '' (src/sofa/promote.py:66-67, :100) \u2014 noise only, trivial.\n- Empty-dict dispatch skips reanchor and rev-parse side effects (src/sofa/promote.py:651-652) \u2014 pinned :960."
+            "review-behavior": "reanchor() keeps path, clamps line, stamps head_revision: src/sofa/promote.py:51\nreview() feeds anchored previous_findings to reviewers: promote.py:197-198,207\nprior round carried as history, newest wins: promote.py:222\nPR comment lists open-only findings: promote.py:286\nboth dispatch paths anchored pre-validate: promote.py:676,691\nempty dict skipped in helper: promote.py:652\nmatches task promise incl. empty-skip on merge-failure rework",
+            "review-test-evidence": "C6 covered by ReworkReanchorTests.test_rework_dispatch: tests/sofa/test_promote.py:929 \u2014 stubs reanchor, asserts head_* keys reach implement turn, anchor before store update, urgent priority 0\nempty-dict skip case: test_promote.py:957\nC7 covered by ReviewPreviousFindingsTests: test_promote.py:991 \u2014 all reviewer contexts get anchored previous_findings, stored round stays unanchored\nReanchorUnitTests exercise real tree: test_promote.py:1072\nreport filter tests: test_promote.py:1136\nprompt-needles guard: test_promote.py:1057",
+            "review-readability": "fail-closed rationale commented at each branch: promote.py:45-47,76,86,93\ndocstrings present on reanchor(), reanchored_findings()\nnaming consistent: head_location, head_revision, ANCHOR_READ_MAX\ncomments explain history-vs-route split: promote.py:219-221,283-285",
+            "review-error-handling": "resolve() traps OSError/RuntimeError/ValueError incl. NUL byte: promote.py:72-77\nread traps OSError/UnicodeDecodeError: promote.py:88\nint() guarded past isdigit() superscripts: promote.py:93-95\ntraversal, .git, absolute, symlink refused: promote.py:70-71,79\noversized file fails closed to path-only: promote.py:86-87\ngit rev-parse Refused caught in helper: promote.py:656-659"
           },
           "handover": {
-            "done": "Diff review complete, base 5ff6aa4 \u2192 head 929a35a. Behavior, test-evidence, readability, error-handling traced. Findings: F1 dispatch-tree provenance (open, unknown), F2 stale history re-listed (open, minor), F3 clamp fabricates head line (open, minor). C6/C7 executable tests present (tests/sofa/test_promote.py:924, :995).",
-            "remains": "F1: evidence impl['tree']/'head' exist at rework/polish dispatch, or tree_of(m) fallback \u2014 src/sofa/promote.py:653. One unstubbed reanchored_findings test. F2: report from review['open'] (src/sofa/promote.py:283). F3: drop line when past EOF (src/sofa/promote.py:94).",
-            "next": "Read src/sofa/promote.py:653. If impl['tree'] unset at rework/polish dispatch, anchoring silently no-ops; add writer evidence or tree_of(m) fallback plus one unstubbed test.",
-            "decided": "Verdict: reject \u2014 F1 open at severity unknown; silent no-op risk on the change's own promise. F2/F3 minor-only would route to bounded polish. Probability 0.45 = P(change sound as written); ~0.7 after F1 is evidenced or fixed. Rejected alternative: accept C6 stub as sufficient \u2014 rejected because the stub hides the only new integration (tree resolution at dispatch).",
-            "invariants": "Prompt clause implement.py:419 unchanged (guard tests/sofa/test_promote.py:1057). reanchor fails closed: failed read \u21d2 no line. Empty dispatch dict skips reanchor (src/sofa/promote.py:651). carried keeps newest spelling, old signatures retained (src/sofa/promote.py:219).",
-            "verified": "Static trace of supplied diff only. No checks run \u2014 no repo, no shell. Execution evidence limited to supplied test code.",
-            "assumed": "finding_status treats missing status as open. Reviewer finding dicts always carry location. impl['tree']/'head' presence unknown \u2014 F1 hinges on it. Refused defined in promote.py."
+            "done": "Diff review complete. promote.py reanchor (:51), review anchoring (:197,:207), carried history (:222), report open-filter (:286), helper (:650), polish anchor (:676), rework anchor (:691). Four assigned perspectives applied.",
+            "remains": "Run pytest on tests/sofa/test_promote.py. Verify exactly one store.update precedes reanchor call in send_to_rework. Confirm Refused is imported in promote.py.",
+            "next": "Run: python -m pytest tests/sofa/test_promote.py -q",
+            "decided": "Probability reads as chance review ends LGTM with green checks, no open major+. Clamp-not-map accepted for head_location; rejected diff-based base-to-head line translation, out of stated task scope.",
+            "invariants": "reanchor runs before project_validate in both dispatch paths. Empty findings dict never reaches reanchor. Prompt clause implement.py:419 stays unchanged.",
+            "verified": "Hunk arithmetic: clamp min(int(line),count) :90-92, fail-closed oversized read :86-87, NUL ValueError fallback :72-77, path containment and symlink refusal :70-79. Each checked against matching ReanchorUnitTests case.",
+            "assumed": "send_to_rework makes exactly one store.update before reanchor. Refused importable at promote.py module level. Prompt needles present verbatim. Tests ran green during implementation verification."
           },
           "retrospective": {
-            "fit": "Right-sized. One diff, one component, one sitting.",
-            "missing": "Full promote.py at head. Writers of impl['tree']/'head'. No shell to run supplied tests.",
-            "wanted": "Full promote.py source, not hunks. One unstubbed reanchored_findings test in the PR. Pairs with missing.",
-            "cost": "Effort went to impl-key provenance hunt, re-reading reanchor guards, reconciling stub-blind tests, recomputing stale line numbers.",
-            "friction": "Task line numbers stale vs diff hunks (396/414 vs 585/600). C6 criterion itself names stub reanchor \u2014 masks real tree argument.",
+            "fit": "Diff small, one concern.\nReanchor plus four call sites plus tests.\nFits one sitting.",
+            "missing": "Full promote.py not supplied.\nVerdict built from hunks only.\nNo test runner available here.",
+            "wanted": "Repo checkout to run pytest.\nPairs with missing: no checkout given.",
+            "cost": "Effort went to reading hunks.\nRe-derived helper flow twice.\nRecounted hunk lines for cites.",
+            "friction": "Skill demands verdict prose.\nStep overrides to prediction only.\nConclusions reshaped as probability.",
             "cheaper": "unsure",
-            "notes": "Description cites promote.py:146,410 for current writes; hunks disagree. Traced by symbol instead. F1 likelihood unresolvable from supplied input."
+            "notes": "Residual: update-count assumption inside C6 test.\nRefused import in promote.py unseen.\nNeedle strings unverified against implement.py.\nNone confirmed defect; all checkable by running tests."
           }
         },
         "review": {
           "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
-          "head": "929a35ad0e5f533a01ded34d00e80300d69731d0",
-          "stat": "src/sofa/promote.py        |  99 +++++++++++++++++++--\n tests/sofa/test_promote.py | 211 +++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 305 insertions(+), 5 deletions(-)",
+          "head": "67b13b076d6b57a897821a82a0c1682899afa131",
+          "stat": "src/sofa/promote.py        | 100 +++++++++++++++++++--\n tests/sofa/test_promote.py | 217 +++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 312 insertions(+), 5 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1411,8 +1411,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 882,
-                  "passed": 882
+                  "total": 883,
+                  "passed": 883
                 },
                 "failures": [],
                 "passed": true
@@ -1426,95 +1426,119 @@
               {
                 "id": "C6",
                 "task": "sofa-5fccfb20e3564c38b705a24a136c2b5f",
+                "check": "unit test: send_to_rework with FakeStore and stub reanchor",
                 "verdict": "pass",
-                "evidence": "bound check: unit test, send_to_rework with FakeStore + stub reanchor -> impl.review_findings_to_address carries head_* keys before project_validate sets next_step=implement.\nsensor: tests.sofa.test_promote.ReworkReanchorTests.test_rework_dispatch_writes_head_anchored_findings_before_implement \u2014 collected in runner inventory @ head 929a35ad; full suite green 882/882 exit 0.\nmutation proof pass: declared mutation bypasses reanchored_findings in send_to_rework (src/sofa/promote.py); case failed under it \u2014 sensor live, not vacuous.\ndiff: send_to_rework sets impl['review_findings_to_address'] = self.reanchored_findings(...) before project_validate(task, m, 'implement'); stub records no implement projection before reanchor ran; head_location/head_revision reach implement turn.\nempty-dict skip pinned green: test_rework_skips_reanchor_when_the_finding_dict_is_empty (merge-failure rework path)."
+                "evidence": "Bound check = ReworkReanchorTests.test_rework_dispatch_writes_head_anchored_findings_before_implement. Case in test_inventory at head 67b13b0. Full suite green: unit-tests 883/883, exit 0. Guard proof pass: mutation replaced reanchored_findings call with passthrough in send_to_rework; guard case failed under it (promote.py:688-690). Diff writes reanchored findings before project_validate; empty-dict skip case also green (promote.py:378-384). Head_* keys reach implement turn per case assertions."
               },
               {
                 "id": "C7",
                 "task": "sofa-5fccfb20e3564c38b705a24a136c2b5f",
+                "check": "unit test: review() context assembly",
                 "verdict": "pass",
-                "evidence": "bound check: unit test, review() context assembly -> previous_findings supplied to reviewers contain head_location for each previous finding.\nsensor: tests.sofa.test_promote.ReviewPreviousFindingsTests.test_previous_findings_reach_reviewers_head_anchored \u2014 collected in inventory @ head 929a35ad; full suite green 882/882 exit 0.\nmutation proof pass: mutation swaps previous_findings=anchored_findings -> prior_findings in review() context (src/sofa/promote.py); case failed under it.\ndiff: review() computes anchored_findings = reanchor(prior_findings, tree, head) and passes it to every perspective turn; test asserts head_location in each reviewer context and stored round record stays unanchored."
+                "evidence": "Bound check = ReviewPreviousFindingsTests.test_previous_findings_reach_reviewers_head_anchored. Case in test_inventory at 67b13b0. Full suite green: 883/883, exit 0. Guard proof pass: mutation fed unanchored prior_findings into context; guard case failed on missing head_location (promote.py:194-203). Reviewers receive anchored copies; stored adversarial_review keeps raw dict, per case assertions."
               }
             ],
             "retrospective": {
-              "fit": "right-sized. two criteria, two files, evidence supplied.",
-              "missing": "guard proof records carry no executed-at revision; wanted head id per proof.",
-              "wanted": "add head revision field to each guard_proofs record; would confirm freshness by direct match.",
-              "cost": "effort went to suite-count arithmetic 864->882 and hunk scan for deletions; rest record matching.",
-              "friction": "none. baseline acceptance rule avoided a bogus re-run demand.",
+              "fit": "Right-sized: two criteria, four guards, one sitting.",
+              "missing": "Guard proof records name no executed command or exit; only 'guard case failed under the mutation' detail.",
+              "wanted": "Guard proof rows to carry mutation-run command, exit status, failing case line.",
+              "cost": "Effort went to reading the long test diff and matching guard case names to inventory.",
+              "friction": "none",
               "cheaper": "unsure",
-              "notes": "guards[].evidence cites protection-time head ad36249/868 run \u2014 declaration text, not execution record; freshness rests on proof records + 882/882 @ 929a35ad. no contradiction found."
+              "notes": "Integrity clean: test-file hunks are additions only; file is also a declared touchpoint."
             },
             "handover": {
-              "done": "verify-done complete for sofa-5fccfb20. C6 pass, C7 pass. integrity sensors-intact. checks green: lint/mypy exit 0, unit 882/882 @ head 929a35ad. all 4 guard mutation proofs pass.",
-              "remains": "runner projects next steps: review-prepare, then adversarial-review, then merge. no corrective round owed by verify-done.",
-              "next": "advance task from next_step=review-prepare: prepare_review records diff stat and pushes/opens the pull request.",
-              "decided": "scored both criteria from executed evidence only (inventory + suite result + mutation proofs), not implementer prose. rejected demanding a run at the protection commit: recorded baseline 864/864 @ base 5ff6aa40 covers base-green claims. rejected failing on guards[].evidence citing older head ad36249: it is declaration text, the proof records are the execution.",
-              "invariants": "protected: existing tests/sofa/test_promote.py cases; src/sofa/implement.py:419 clause needles; full unfiltered suite stays green; lint/mypy clean; no suppression flags; reanchor never reads paths outside the worktree.",
-              "verified": "diff scanned: test hunks additive only, no existing case edited/deleted; suite delta 864->882 = 18 added cases; 4 proof records matched to their cases; inventory @ head holds every new case id; no new diagnostic vs baseline.",
-              "assumed": "guard proofs executed at current head \u2014 records omit revision; runner integrity diff authoritative over this label."
+              "done": "Verified sofa-5fccfb20e3564c38b705a24a136c2b5f: C6 pass, C7 pass, integrity sensors-intact, no new diagnostics.",
+              "remains": "Review step: judge scope of review_report open-only filter (~promote.py:281) and carried-findings merge (~promote.py:216) against named line touchpoints.",
+              "next": "Open src/sofa/promote.py, hunks at lines ~216 and ~281; review decides in-scope or finding.",
+              "decided": "sensors-intact: test diff additions only, no existing acceptance test edited or deleted; test_promote.py is also a declared touchpoint. Rejected: sensors-touched (no modification seen).",
+              "invariants": "Guard cases ReworkReanchorTests, PolishReanchorTests, ReviewPreviousFindingsTests, PromptClauseUnchangedGuard must stay green; implement.py:419 clause needles 'include `resolved`: a map ' and 'Address every finding; do not silently'.",
+              "verified": "Runner-executed: lint 0, mypy 0, unit 883/883 at 67b13b0; baseline 864/864 at 5ff6aa4; four guard mutation proofs pass.",
+              "assumed": "Guard case identities match inventory entries by name; suite counts cover each guard case."
             },
-            "scope": "src/sofa/promote.py + tests/sofa/test_promote.py changed. both declared touchpoints. src/sofa/implement.py:419 untouched as planned. no file outside touchpoints. final scope call belongs to review.",
-            "diagnostics": "before @ base 5ff6aa40: lint exit 0, mypy exit 0, unit 864/864 exit 0.\nafter @ head 929a35ad: lint exit 0, mypy exit 0, unit 882/882 exit 0.\nsame three commands; no flag or suppression change. no new diagnostic. delta +18 = added cases only (ReworkReanchor 2, PolishReanchor 1, ReviewPreviousFindings 1, PromptClauseGuard 1, ReanchorUnit 11, ReviewReportOpenOnly 2).",
+            "scope": {
+              "files_changed": [
+                "src/sofa/promote.py",
+                "tests/sofa/test_promote.py"
+              ],
+              "observation": "Both files are named touchpoints. Review_report open-only filter (~promote.py:281) and carried-findings merge (~promote.py:216) sit outside named line touchpoints 396/410/414/121. Flag for review; scope verdict is review's, not here."
+            },
+            "diagnostics": {
+              "build_configuration": "Same three commands both sides: ruff check ., mypy src/sofa src/ottoman src/diwan, full unfiltered unittest suite.",
+              "before": "5ff6aa4: lint exit 0, types exit 0, unit 864/864. No diagnostics.",
+              "after": "67b13b0: lint exit 0, types exit 0, unit 883/883. No diagnostics. Delta = 19 new cases, all added tests.",
+              "new_diagnostics": "none"
+            },
             "promises": [
               {
-                "promise": "rework prompt clause (implement.py model_turn) unchanged",
-                "kept": "no implement.py hunk in diff; PromptClauseUnchangedGuard pins 3 needles; mutation proof pass"
+                "promise": "implement.py:419 prompt clause unchanged",
+                "kept_by": "Diff touches no implement.py hunk. Guard PromptClauseUnchangedGuard: mutation replaced needle 'include `resolved`: a map ' in Worker.model_turn; guard case failed (proof pass); case green on head."
               },
               {
-                "promise": "send_to_polish reanchors findings before dispatch, like rework",
-                "kept": "send_to_polish writes reanchored_findings(impl['polish']) (src/sofa/promote.py); PolishReanchorTests proof pass"
+                "promise": "polish path reanchors findings like rework",
+                "kept_by": "promote.py:673 writes self.reanchored_findings(impl['polish'], impl). Guard PolishReanchorTests proof pass."
               },
               {
-                "promise": "empty finding dict skipped on merge-failure rework paths",
-                "kept": "reanchored_findings returns empty input unchanged; skip case green"
-              },
-              {
-                "promise": "stored review findings keep history for next-round anchoring",
-                "kept": "carried = {**prior_findings, **in_scope} in review(); ReviewPreviousFindingsTests pins stored round unanchored"
-              },
-              {
-                "promise": "PR report lists only findings needing work",
-                "kept": "review_report filters finding_status==open; ReviewReportOpenOnlyTests green"
-              },
-              {
-                "promise": "untrusted location path never read outside tree; failed read never echoes stale base line",
-                "kept": "reanchor path guard + bounded read (ANCHOR_READ_MAX) + path-only fallback; ReanchorUnitTests 11 cases green"
-              },
-              {
-                "promise": "public API unchanged",
-                "kept": "no signature change; reanchor/ANCHOR_READ_MAX additive module members"
+                "promise": "stored round stays unanchored; review anchors only context",
+                "kept_by": "review() reanchors prior_findings into context only, promote.py:194-203; carried merge promotes.py:216-219 keeps history; ReviewPreviousFindingsTests pins stored dict raw."
               }
             ],
-            "reproduction": "no defect criterion; no reproduction scenario named. red/green per sensor = mutation proofs: each guard case fails under its declared wrong change, green on head.",
-            "unverifiable": [],
-            "coverage": "read: full diff, src/sofa/promote.py, src/sofa/implement.py, tests/sofa/test_promote.py @ head; baseline + current check records; 4 guard proof records; inventory @ 929a35ad.\nrunner executed: ruff, mypy, full unfiltered suite, 4 mutation proofs.\nnot reached: other test modules' bodies (count math 864+18=882 shows no removal, inventory lists pre-existing classes); live dispatch runtime; re-execution (no shell).\nuntouched touchpoint: src/sofa/implement.py:419 \u2014 deliberate per task."
+            "reproduction": {
+              "scenario": "none named by criteria",
+              "before": "Guards red pre-implement: no reanchor, no head_* keys on base 5ff6aa4 (parent answer confirms absent capability; guard mutations failed the cases).",
+              "after": "All four guard cases green at 67b13b0 within 883/883 suite."
+            },
+            "coverage": {
+              "read": [
+                "supplied diff both files",
+                "src/sofa/promote.py",
+                "src/sofa/implement.py",
+                "tests/sofa/test_promote.py",
+                "guards",
+                "guard proofs",
+                "baseline and head checks",
+                "test_inventory"
+              ],
+              "checks_executed_by_runner": [
+                "lint exit 0",
+                "types exit 0",
+                "unit 883/883 exit 0",
+                "4 guard mutation proofs: pass",
+                "test_inventory collection at 67b13b0"
+              ],
+              "not_reached": [
+                "no shell: nothing re-run by verifier",
+                "per-criterion commands beyond suite green not supplied as separate outputs",
+                "did not read files outside supplied sources"
+              ]
+            },
+            "unverifiable_criteria": []
           },
           "prediction": {
-            "probability": 0.45,
+            "probability": 0.87,
             "checklist": {
-              "review-behavior": "Traced every touched path base..head.\n- Rework dispatch reanchors before project_validate (src/sofa/promote.py:690); empty dict skips (src/sofa/promote.py:651) \u2014 pinned tests/sofa/test_promote.py:924, :960.\n- Polish dispatch reanchors (src/sofa/promote.py:675) \u2014 pinned :975.\n- Re-review passes anchored previous_findings (src/sofa/promote.py:196, :205); stored round stays unanchored \u2014 pinned :995.\n- F1 open, severity unknown: reanchored_findings reads impl['tree']/impl['head'] (src/sofa/promote.py:653). No supplied evidence these keys exist at rework/polish dispatch \u2014 every other promote.py site uses a tree_of(m)-style local, and all call-site tests stub reanchor and set no tree. If absent: head_location == base location, no clamping, change silently no-ops; C6 promise unmet in production.\n- F2 minor, open: carried history merge (src/sofa/promote.py:219) plus report open-filter (src/sofa/promote.py:283) re-lists superseded open history as this round's finding when a location moved or a restatement is omitted; review['open'] already holds the exact set \u2014 filtering carried is strictly worse.\n- F3 minor, open: cited line past EOF clamps to last head line, empty file yields line 1 (src/sofa/promote.py:87-94) \u2014 fabricated head anchor, contradicts reanchor's own docstring rationale that a stale line is worse than no line (src/sofa/promote.py:54-56).",
-              "review-test-evidence": "Criteria met as tests, but one new path runs unverified.\n- C6 present: tests/sofa/test_promote.py:924 \u2014 head_* keys reach impl.review_findings_to_address before implement projection; ordering asserted. Met via stubbed reanchor.\n- C7 present: tests/sofa/test_promote.py:995 \u2014 every reviewer context gets anchored previous_findings; stored round unanchored. Met via stubbed reanchor.\n- Core anchoring executed against real tree: tests/sofa/test_promote.py:1078+ (in-bounds, clamp, missing file, undecodable bytes, oversized fail-closed, outside/symlink/absolute/traversal rejection, no-tree passthrough, revision stamp).\n- Static prompt-clause guard :1057; report open-only filter :1160.\n- Gap: no check executes reanchored_findings with a real tree/head \u2014 call-site tests stub sofa.promote.reanchor and set no tree; rev-parse/Refused fallback (src/sofa/promote.py:654-658) never runs; carried merge with nonempty in_scope never runs.",
-              "review-readability": "No open finding.\n- reanchor (src/sofa/promote.py:51-104) is long with four nesting levels; rationale is in comments (untrusted path :69-71, oversized fail-closed :88), names are clear: reanchor, head_location, head_revision, ANCHOR_READ_MAX.\n- Path-safety block could be a helper; optional, not demanded.\n- Comments state why, not what \u2014 good.",
-              "review-error-handling": "Fail-closed behavior pinned by direct tests: missing file, undecodable bytes, oversized read, absolute/symlink/traversal/.git rejection, non-numeric and superscript line guard (src/sofa/promote.py:74-99; tests/sofa/test_promote.py:1078+).\n- Unexecuted branches: rev-parse fallback except Refused (src/sofa/promote.py:654-658); Refused definition not visible in the supplied diff.\n- Edge: finding without location gets head_location '' (src/sofa/promote.py:66-67, :100) \u2014 noise only, trivial.\n- Empty-dict dispatch skips reanchor and rev-parse side effects (src/sofa/promote.py:651-652) \u2014 pinned :960."
+              "review-behavior": "reanchor() keeps path, clamps line, stamps head_revision: src/sofa/promote.py:51\nreview() feeds anchored previous_findings to reviewers: promote.py:197-198,207\nprior round carried as history, newest wins: promote.py:222\nPR comment lists open-only findings: promote.py:286\nboth dispatch paths anchored pre-validate: promote.py:676,691\nempty dict skipped in helper: promote.py:652\nmatches task promise incl. empty-skip on merge-failure rework",
+              "review-test-evidence": "C6 covered by ReworkReanchorTests.test_rework_dispatch: tests/sofa/test_promote.py:929 \u2014 stubs reanchor, asserts head_* keys reach implement turn, anchor before store update, urgent priority 0\nempty-dict skip case: test_promote.py:957\nC7 covered by ReviewPreviousFindingsTests: test_promote.py:991 \u2014 all reviewer contexts get anchored previous_findings, stored round stays unanchored\nReanchorUnitTests exercise real tree: test_promote.py:1072\nreport filter tests: test_promote.py:1136\nprompt-needles guard: test_promote.py:1057",
+              "review-readability": "fail-closed rationale commented at each branch: promote.py:45-47,76,86,93\ndocstrings present on reanchor(), reanchored_findings()\nnaming consistent: head_location, head_revision, ANCHOR_READ_MAX\ncomments explain history-vs-route split: promote.py:219-221,283-285",
+              "review-error-handling": "resolve() traps OSError/RuntimeError/ValueError incl. NUL byte: promote.py:72-77\nread traps OSError/UnicodeDecodeError: promote.py:88\nint() guarded past isdigit() superscripts: promote.py:93-95\ntraversal, .git, absolute, symlink refused: promote.py:70-71,79\noversized file fails closed to path-only: promote.py:86-87\ngit rev-parse Refused caught in helper: promote.py:656-659"
             },
             "handover": {
-              "done": "Diff review complete, base 5ff6aa4 \u2192 head 929a35a. Behavior, test-evidence, readability, error-handling traced. Findings: F1 dispatch-tree provenance (open, unknown), F2 stale history re-listed (open, minor), F3 clamp fabricates head line (open, minor). C6/C7 executable tests present (tests/sofa/test_promote.py:924, :995).",
-              "remains": "F1: evidence impl['tree']/'head' exist at rework/polish dispatch, or tree_of(m) fallback \u2014 src/sofa/promote.py:653. One unstubbed reanchored_findings test. F2: report from review['open'] (src/sofa/promote.py:283). F3: drop line when past EOF (src/sofa/promote.py:94).",
-              "next": "Read src/sofa/promote.py:653. If impl['tree'] unset at rework/polish dispatch, anchoring silently no-ops; add writer evidence or tree_of(m) fallback plus one unstubbed test.",
-              "decided": "Verdict: reject \u2014 F1 open at severity unknown; silent no-op risk on the change's own promise. F2/F3 minor-only would route to bounded polish. Probability 0.45 = P(change sound as written); ~0.7 after F1 is evidenced or fixed. Rejected alternative: accept C6 stub as sufficient \u2014 rejected because the stub hides the only new integration (tree resolution at dispatch).",
-              "invariants": "Prompt clause implement.py:419 unchanged (guard tests/sofa/test_promote.py:1057). reanchor fails closed: failed read \u21d2 no line. Empty dispatch dict skips reanchor (src/sofa/promote.py:651). carried keeps newest spelling, old signatures retained (src/sofa/promote.py:219).",
-              "verified": "Static trace of supplied diff only. No checks run \u2014 no repo, no shell. Execution evidence limited to supplied test code.",
-              "assumed": "finding_status treats missing status as open. Reviewer finding dicts always carry location. impl['tree']/'head' presence unknown \u2014 F1 hinges on it. Refused defined in promote.py."
+              "done": "Diff review complete. promote.py reanchor (:51), review anchoring (:197,:207), carried history (:222), report open-filter (:286), helper (:650), polish anchor (:676), rework anchor (:691). Four assigned perspectives applied.",
+              "remains": "Run pytest on tests/sofa/test_promote.py. Verify exactly one store.update precedes reanchor call in send_to_rework. Confirm Refused is imported in promote.py.",
+              "next": "Run: python -m pytest tests/sofa/test_promote.py -q",
+              "decided": "Probability reads as chance review ends LGTM with green checks, no open major+. Clamp-not-map accepted for head_location; rejected diff-based base-to-head line translation, out of stated task scope.",
+              "invariants": "reanchor runs before project_validate in both dispatch paths. Empty findings dict never reaches reanchor. Prompt clause implement.py:419 stays unchanged.",
+              "verified": "Hunk arithmetic: clamp min(int(line),count) :90-92, fail-closed oversized read :86-87, NUL ValueError fallback :72-77, path containment and symlink refusal :70-79. Each checked against matching ReanchorUnitTests case.",
+              "assumed": "send_to_rework makes exactly one store.update before reanchor. Refused importable at promote.py module level. Prompt needles present verbatim. Tests ran green during implementation verification."
             },
             "retrospective": {
-              "fit": "Right-sized. One diff, one component, one sitting.",
-              "missing": "Full promote.py at head. Writers of impl['tree']/'head'. No shell to run supplied tests.",
-              "wanted": "Full promote.py source, not hunks. One unstubbed reanchored_findings test in the PR. Pairs with missing.",
-              "cost": "Effort went to impl-key provenance hunt, re-reading reanchor guards, reconciling stub-blind tests, recomputing stale line numbers.",
-              "friction": "Task line numbers stale vs diff hunks (396/414 vs 585/600). C6 criterion itself names stub reanchor \u2014 masks real tree argument.",
+              "fit": "Diff small, one concern.\nReanchor plus four call sites plus tests.\nFits one sitting.",
+              "missing": "Full promote.py not supplied.\nVerdict built from hunks only.\nNo test runner available here.",
+              "wanted": "Repo checkout to run pytest.\nPairs with missing: no checkout given.",
+              "cost": "Effort went to reading hunks.\nRe-derived helper flow twice.\nRecounted hunk lines for cites.",
+              "friction": "Skill demands verdict prose.\nStep overrides to prediction only.\nConclusions reshaped as probability.",
               "cheaper": "unsure",
-              "notes": "Description cites promote.py:146,410 for current writes; hunks disagree. Traced by symbol instead. F1 likelihood unresolvable from supplied input."
+              "notes": "Residual: update-count assumption inside C6 test.\nRefused import in promote.py unseen.\nNeedle strings unverified against implement.py.\nNone confirmed defect; all checkable by running tests."
             }
           },
           "criteria": [
@@ -1536,7 +1560,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-5fccfb20e3564c38b705a24a136c2b5f",
-          "head": "929a35ad0e5f533a01ded34d00e80300d69731d0",
+          "head": "67b13b076d6b57a897821a82a0c1682899afa131",
           "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
           "opened": true,
           "number": 196,
