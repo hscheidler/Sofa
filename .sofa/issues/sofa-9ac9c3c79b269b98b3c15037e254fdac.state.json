@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-9ac9c3c79b269b98b3c15037e254fdac",
-  "rev": 8,
+  "rev": 12,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "9f0aeb1c9c5634ceea149e31",
-    "expires": 1797425600.7590666
+    "token": "1e5483f40d98a8ef706cc9be",
+    "expires": 1797426700.0489285
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-9ac9c3c79b269b98b3c15037e254fdac",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-16T11:55:04Z",
+  "updated": "2026-12-16T12:13:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -92,7 +92,7 @@
         "src/sofa/gateway.py:601",
         "tests/sofa/test_gateway_max_input_unit_boundary.py (protected)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "8b47a85d6f4641e89a9b3cc079741585",
       "approval_required": false,
       "impl": {
@@ -1708,8 +1708,45 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
         "test_inventory_revision": "36a2bfea272bb6dc58fb215e28f4c14b6bccbee3",
-        "corrections": 1,
-        "last_correction": "tests.sofa.test_gateway_max_input_unit_boundary.MaxInputUnitContract.test_max_input_unit_constant_marks_serialized_bytes (src/sofa/gateway.py): the mutation's old occurs 0 time(s) at head, not exactly once; copy the head lines exactly:\n1: \"\"\"Trusted side of a one-turn OpenCode bridge; agents never receive upstream credentials.\"\"\"\n2: \n3: import base64\n4: import ipaddress\n5: import json\n6: import re\n7: import secrets\n8: import threading\n9: import time\n10: import uuid\n11: from contextlib import contextmanager\n12: from datetime import"
+        "corrections": 2,
+        "last_correction": "tests.sofa.test_gateway_max_input_unit_boundary.MaxInputUnitContract.test_max_input_unit_constant_marks_serialized_bytes (src/sofa/gateway.py): the mutation's old occurs 0 time(s) at head, not exactly once; copy the head lines exactly:\n1: \"\"\"Trusted side of a one-turn OpenCode bridge; agents never receive upstream credentials.\"\"\"\n2: \n3: import base64\n4: import ipaddress\n5: import json\n6: import re\n7: import secrets\n8: import threading\n9: import time\n10: import uuid\n11: from contextlib import contextmanager\n12: from datetime import",
+        "guards": [
+          {
+            "criterion": "c1-writer-unit-unchanged",
+            "path": "src/sofa/gateway.py",
+            "case": "tests.sofa.test_gateway_max_input_unit_boundary.WriterCallBoundary.test_begin_request_call_site_keeps_the_token_estimate_preimage",
+            "wrong_change": "implement rewrites the writer seam call (drops the token_estimate preimage or swaps in a different unit conversion)",
+            "mutation": {
+              "path": "src/sofa/gateway.py",
+              "old": "request = ledger.begin_request(run, route, token_estimate(bound), output)",
+              "new": "request = ledger.begin_request(run, route, bound, output)"
+            },
+            "evidence": "mutation applied at head 36a2bfea: MODULE.count of the pinned call line drops 1 -> 0, WriterCallBoundary fails; reverted, tree byte-identical (git status clean). Existing case, protected."
+          },
+          {
+            "criterion": "c4-repro-sensor-green",
+            "path": "src/sofa/gateway.py",
+            "case": "tests.sofa.test_gateway_max_input_unit_boundary.MaxInputUnitContract.test_max_input_unit_constant_marks_serialized_bytes",
+            "wrong_change": "implement adds MAX_INPUT_UNIT detached from the seam (further than 400 chars from BYTES_PER_TOKEN_FLOOR = 3), so the constant no longer marks the byte-unit seam",
+            "mutation": {
+              "path": "src/sofa/gateway.py",
+              "old": "BYTES_PER_TOKEN_FLOOR = 3",
+              "new": "# seam moved away from the constant\nBYTES_PER_TOKEN_FLOOR = 3"
+            },
+            "evidence": "mutation applied at head 36a2bfea: seam anchor displaced, |pos(constant_line)-seam| >= 400, MaxInputUnitContract fails; reverted, tree byte-identical. Existing case, protected; red at baseline is the intended pre-implementation acceptance state (risk vocabulary: acceptance_tests_pre_implementation), implement turns it green per c4."
+          },
+          {
+            "criterion": "c6-unit-truthful-read",
+            "path": "src/sofa/gateway.py",
+            "case": "tests.sofa.test_gateway_max_input_unit_boundary.MaxInputUnitContract.test_no_tokens_too_claim_survives_in_the_module",
+            "wrong_change": "implement 'fixes' the comment by rewording but leaves a 'books `max_input` as tokens too' claim, or drops the bytes marking",
+            "mutation": {
+              "path": "src/sofa/gateway.py",
+              "old": "# tokens too, so a request's size must be estimated in tokens before it is compared against either. Serialize",
+              "new": "# tokens too, so a request's size must be estimated in tokens before it is compared against either. Serialized"
+            }
+          }
+        ]
       }
     }
   },
