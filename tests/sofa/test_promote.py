@@ -2262,6 +2262,24 @@ class BaseProbeTests(unittest.TestCase):
         self.assertIn("base revision: " + "a" * 40, created["description"])
         self.assertIn("base probe: present", created["description"])
 
+    def test_a_filing_without_a_measured_probe_states_unprobed(self):
+        # C5, review finding d936064c: the probe line's honest fallback is pinned. A follow-up filed from a
+        # context that measured no probe (no entry for its signature in _review_probes) must say
+        # 'base probe: unprobed' instead of claiming a presence no probe established. Red at baseline:
+        # dropping the `or "unprobed"` fallback would render 'base probe: None' and fail here.
+        store = FakeStore()
+        w = promoter(store)
+        task = {"id": "sofa-1", "title": "T"}
+        m = {"impl": {"base": "c" * 40, "pull_request": {"number": 7}}}
+        follow = {**finding("minor", "pre-existing-unrelated"), "location": "src/sofa/x.py",
+                  "fix": "Repair the cited file"}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile", return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                w.file_followup(task, m, "sig", follow)
+        created = next(c for c in store.calls if c["op"] == "create")
+        self.assertIn("base probe: unprobed", created["description"])
+        self.assertIn("base revision: " + "c" * 40, created["description"])
+
 
 class RouteSplitTests(unittest.TestCase):
     def test_decide_keeps_the_four_way_route_after_the_route_split(self):
