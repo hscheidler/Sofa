@@ -9,6 +9,7 @@ import os
 import re
 
 from ottoman import IssueError
+from .storage import issue_parent, started_issues
 
 CHILD_OF = "child-of"
 CONTROLS = re.compile(r"[\r\n\t]")
@@ -63,14 +64,15 @@ def _parent(store, task):
 
 
 def build(store, steps, count=10):
-    """Rows for the tasks each step could claim, ordered by priority, age, step then id.
+    """Rows for the tasks each step could claim, ordered by priority, issue completion, age, step then id.
 
-    The workflow's step order breaks ties the store cannot: two tasks of equal
-    priority and age belong to the step that would run first. A positive count
-    caps the list; zero means every row.
+    Tasks belonging to an issue that already has an implemented or completed task come before new issues of the
+    same priority, so the scheduler finishes what it started. The workflow's step order breaks remaining ties. A
+    positive count caps the list; zero means every row.
     """
     from .controller import ready
 
+    started = started_issues(store.records())
     order = {name: position for position, name in enumerate(steps)}
     rows = []
     for name in steps:
@@ -87,9 +89,11 @@ def build(store, steps, count=10):
                 "issue_title": issue.get("title") or "",
                 "step": name,
                 "priority": _priority(task),
+                "completion": 0 if issue_parent(task) in started else 1,
                 "created": str(task.get("created") or task.get("created_at") or ""),
             })
-    rows.sort(key=lambda row: (row["priority"], row["created"], order[row["step"]], row["id"]))
+    rows.sort(key=lambda row: (row["priority"], row["completion"], row["created"], order[row["step"]],
+                               row["id"]))
     return rows[:count] if count > 0 else rows
 
 
