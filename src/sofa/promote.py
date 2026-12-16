@@ -180,6 +180,12 @@ class Promoter(Worker):
             self.finalize(run, out)
             reports[name], last_run = out, run
         decision, in_scope, out_of_scope = self.decide(reports, names)
+        if m.get("operator_merge_approved") and decision != "accept":
+            # The operator already approved merging this task as-is through a review gate. Subsequent
+            # reviews (for example after a merge-conflict resolution) must honor that decision instead of
+            # re-gating or reworking the same findings forever.
+            self.log("implement.review_operator_merge_approved", issue=task["id"], prior=decision)
+            decision = "accept"
         # Only a finding that still needs work is passed to the implementer or counts toward escalation. A
         # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
         # work, so it must not drive another rework or an escalation.
@@ -633,8 +639,9 @@ class Promoter(Worker):
         # resolution passed the full project checks; return directly to merge so the approved change can land.
         decision = m.get("decision") or {}
         review = impl.get("adversarial_review") or {}
-        if (review.get("decision") == "gate" and decision.get("state") == "approved"
-                and decision.get("resume") == MERGE and decision.get("queue") == "pull-request"):
+        if (m.get("operator_merge_approved")
+                or (review.get("decision") == "gate" and decision.get("state") == "approved"
+                    and decision.get("resume") == MERGE and decision.get("queue") == "pull-request")):
             self.log("implement.merge_conflict_approved_gate", issue=task["id"], gate=decision.get("id"))
             return self.project_validate(task, m, MERGE)
         return self.project_validate(task, m, REVIEW)
@@ -667,6 +674,7 @@ class Promoter(Worker):
     def send_to_polish(self, task, m):
         """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review."""
         impl = m.setdefault("impl", {})
+        m["operator_merge_approved"] = None
         n = impl.get("corrections", 0) + 1
         limit = self.correction_limit(m)
         impl["corrections"] = n
@@ -684,6 +692,7 @@ class Promoter(Worker):
 
     def send_to_rework(self, task, m, reason):
         impl = m.setdefault("impl", {})
+        m["operator_merge_approved"] = None
         impl.pop("polish", None)  # a full resubmit re-reviews; drop any earlier polish intent
         n = impl.get("corrections", 0) + 1
         limit = self.correction_limit(m)

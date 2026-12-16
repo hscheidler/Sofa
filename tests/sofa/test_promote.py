@@ -421,6 +421,27 @@ class FindingCausePreservationTests(unittest.TestCase):
         self.assertEqual(list(in_scope), [signature])
 
 
+class OperatorMergeApprovalTests(unittest.TestCase):
+    def test_review_honors_a_prior_operator_merge_approval(self):
+        p = promoter()
+        p.perspectives = lambda m: (["p"], 1)
+        p.model_turn = lambda task, step, context, **kw: (
+            {"verdict": "reject", "change_risk": "low", "evidence": "x",
+             "findings": [finding("major")]}, "run")
+        p.finalize = lambda run, out: None
+        p.tree_of = lambda m: "/wt"
+        p.git = lambda tree, *args: "HEAD0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"base": "BASE0"}
+        m["operator_merge_approved"] = True
+        self.assertEqual(p.validate(t), "merge")
+
+
 class MergeConflictTests(unittest.TestCase):
     """Done criteria c1/c2/c5: a conflicted integration is recorded as a machine-readable outcome, the
     resolver turn sees the three-way diff of each conflicted path only, and a resolved conflict re-enters
