@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "sofa-ibgsaoq54sw4lcdb",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "701b2d75f1188663cfd5ef34",
+    "expires": 1797408416.9694846
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe",
+    "sofa:deferred:internal-intake.dedupe:1"
+  ],
+  "updated": "2026-12-16T07:09:47Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "fb95d9734113de18f9a939ca46592d602d1b3986",
+        "entry_sha256": "e8a8e6aaabb04327088dea961b5fdedd3e9dd6d130d461003b17737e29abbe26"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-115d64400a5dd9e97c7e6251ea638b3c",
+        "pull_request": 116,
+        "signature": "557d0e0e056084068a9534af254d046cdcf5292bec4c5381c2efdcbfd5bdd46c",
+        "severity": "major",
+        "attribution": "pre-existing-unrelated",
+        "location": "src/sofa/promote.py finish_rejected_reset and its call site before integrate_main"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Reporter says finding restated addressed, no further fix (item text 'None further; restated addressed'). My check at revision fb95d97 disagrees on coverage. Greps over src/ and tests/ return nothing for symbol finish_rejected_reset and nothing for class FinishRejectedResetTests (both exit 0, zero lines). Reset is inline inside the unresolvable branch, src/sofa/promote.py:560-566, guarded by except Refused logging implement.merge_conflict_reset_failed at src/sofa/promote.py:566. Only three of the six claimed cases exist: reject+reset+no-push tests/sofa/test_promote.py:575, write-ahead ordering before reset tests/sofa/test_promote.py:628, plain-rework no-reset boundary tests/sofa/test_promote.py:665. No test asserts the refused-reset branch or reject-path re-entry ordering; --hard appears in tests only at test_promote.py:577,613,645,686. origin/sofa-115d64400a5dd9e97c7e6251ea638b3c absent (git rev-parse rc=1), commit 557d0e0e absent, so the six-case head inventory is unverifiable here. Suite 1190/1190 claim not re-run.",
+      "step_runs": [
+        "992b3a1fe4964fd0976b038b9fd76d8c"
+      ],
+      "last_step_run": "98a2bce09f2249a1bd0471790c24dbfb",
+      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-kex57foyodv2gfov": "Independently found by the review of sofa-115d64400a5dd9e97c7e6251ea638b3c (pull request #116) and filed rather than fixed there.\n\nseverity: major\nattribution: pre-existing-unrelated\nlocation: src/sofa/promote.py finish_rejected_reset and its merge re-entry call site\nscenario: Crash between resolve_conflict persisting the reject record and its git reset; the task re-enters the merge step with the worktree still at the rejected head.\nexpected: Per the original demand: a unittest pinning the split window \u2014 reset --hard completed on re-entry when HEAD equals rejected_head, and a companion case where HEAD has moved and no reset runs \u2014 executed green in the full suite.\nobserved: What changed: the demanded pin now exists and executes. run_reset drives finish_rejected_reset with a fake git recorder: HEAD==rejected_head issues ['reset','--hard','THEIRS0'] and logs implement.merge_conflict_reset_resumed; a missing theirs resets to origin/main; HEAD=='REWORK1' issues no reset; a record without outcome=='rejected' is a no-op; a Refused reset logs implement.merge_conflict_reset_failed and stays quiet on the resume log; the merge re-entry test pins the ordering reset before integrate_main.\nevidence: Head inventory contains all six tests.sofa.test_promote.FinishRejectedResetTests cases; suite 1190/1190 green at head 0b3ba115; implementer response 31840217 names the class; the diff adds it in tests/sofa/test_promote.py.\nsuggested fix: None further; restated addressed."
+      },
+      "research_carry": "- `search_issues` -> \n- `cd /source && git rev-parse --short HEAD; grep -rn \"finish_rejected_reset\\|FinishRejectedResetTests\" src tests 2>/dev/null | head -20; echo \"---\"; sed -n '540,600p' src/sofa/promote.py` -> fb95d97 --- else: out, run = self.model_turn(task, CONFLICT, context, process=\"validate-and-merge\") self.finalize(run, out) self.log(\"implement.merge_conflict_turn\", issue=task[\"id\"], outcome=out.get(\"outcome\"), paths=paths) if out.get(\"outcome\") == \"unresolvable\": # The resolver cannot reconcile this conflict here: reject the change and reschedule the SAME # task, with the record keeping the hunk\n- `search_issues` -> \n- `search_issues` -> \n- `search_issues` -> \n- `search_issues` -> \n- `search_issues` -> \n- `search_issues` -> \n- `search_issues` -> \n- `cd /source && grep -rn \"reset_resumed\\|reset_failed\\|rejected_head\" src tests | head -20; echo ---; sed -n '560,590p' tests/sofa/test_promote.py; echo ---; sed -n '620,700p' tests/sofa/test_promote.py` -> src/sofa/promote.py:556: \"rejected_head\": rejected, \"round\": conflict.get(\"round\")} src/sofa/promote.py:557: self.log(\"implement.merge_conflict_rejected\", issue=task[\"id\"], rejected_head=rejected, src/sofa/promote.py:566: self.log(\"implement.merge_conflict_reset_failed\", issue=task[\"id\"], error=str(exc)) tests/sofa/test_promote.py:611: self.assertEqual(mc[\"rejected_head\"], \"OURS0\") # a dropped key\n- `search_issues` -> "
+    }
+  },
+  "master_sha256": "31327c7fb65b2e15d21ab3b8a061427a648a66bb2262fd000c16d164a3e838c7",
+  "notes": "Independently found by the review of sofa-115d64400a5dd9e97c7e6251ea638b3c (pull request #116) and filed rather than fixed there.\n\nseverity: major\nattribution: pre-existing-unrelated\nlocation: src/sofa/promote.py finish_rejected_reset and its call on the merge path before integrate_main\nscenario: Merge re-entry after a crash between the persisted reject record and its reset: impl.merge_conflict.outcome=='rejected', HEAD equals rejected_head.\nexpected: The replay surface executed by a check: store the rejected record with HEAD at rejected_head, run the merge path, assert the reset to theirs and the resume log, plus the negative cases.\nobserved: What changed: the discriminating branch (outcome==rejected and HEAD==rejected_head \u2192 reset --hard) is now reached by executed cases, not just the no-op early return; the Refused branch and the origin/main fallback are also pinned. The dead-code-as-far-as-evidence-shows condition is gone.\nevidence: Head inventory contains tests.sofa.test_promote.FinishRejectedResetTests.test_a_worktree_still_on_the_rejected_head_is_reset_on_reentry and companions; suite 1190/1190 green at head 0b3ba115; implementer response 6751f040 names the pinning class and guard coverage.\nsuggested fix: None further; restated addressed.\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
+}
