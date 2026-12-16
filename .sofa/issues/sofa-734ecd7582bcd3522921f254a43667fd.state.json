@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-734ecd7582bcd3522921f254a43667fd",
-  "rev": 14,
+  "rev": 18,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-734ecd7582bcd3522921f254a43667fd",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T16:12:35Z",
+  "updated": "2026-12-16T01:53:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -84,7 +85,7 @@
         "src/sofa/runner.py:624-628",
         "src/sofa/research.py:266"
       ],
-      "next_step": "parked",
+      "next_step": "implement",
       "released_by": "2e291ab502cd449cb7d72d53a0fe33ca",
       "approval_required": false,
       "impl": {
@@ -552,11 +553,35 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 3,
+        "corrections": 0,
         "last_correction": "the guard edit did not apply: edit preimage is missing or ambiguous: tests/sofa/test_runner.py",
-        "guard_failure": "lint: F401 [*] `diwan.Refused` imported but unused | --> tests/sofa/test_impl_branch_carry_guard.py:13:19 | |"
+        "guard_failure": "lint: F401 [*] `diwan.Refused` imported but unused | --> tests/sofa/test_impl_branch_carry_guard.py:13:19 | |",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "- Stale preimage in guard edit: tests/sofa/test_runner.py.\n- Diff anchor (after SnapshotBranchTests assertTrue block, before class ReadMemoryTests) not found in live file; exact-match insert failed: 'edit preimage is missing or ambiguous'.\n- Evidence: supplied checks green \u2014 lint exit 0, mypy exit 0, 934/934 unit tests. Base intact, guard class absent.\n- Mechanical anchor mismatch, not permissions, not criteria. Retry without path widening suffices; park not warranted.",
+            "instruction": "Re-read tests/sofa/test_runner.py, rebuild the DispatchCarriedRefGuard insertion from the file's current exact text so the replacement matches exactly once, keep SnapshotBranchTests and existing assertions unchanged, then re-run c4 and c5 before resuming verification.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: the guard edit did not apply: edit preimage is missing or ambiguous: tests/sofa/test_runner.py",
+            "at": "2026-12-16T00:36:04Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "- Stale preimage in guard edit: tests/sofa/test_runner.py.\n- Diff anchor (after SnapshotBranchTests assertTrue block, before class ReadMemoryTests) not found in live file; exact-match insert failed: 'edit preimage is missing or ambiguous'.\n- Evidence: supplied checks green \u2014 lint exit 0, mypy exit 0, 934/934 unit tests. Base intact, guard class absent.\n- Mechanical anchor mismatch, not permissions, not criteria. Retry without path widening suffices; park not warranted.",
+          "instruction": "Re-read tests/sofa/test_runner.py, rebuild the DispatchCarriedRefGuard insertion from the file's current exact text so the replacement matches exactly once, keep SnapshotBranchTests and existing assertions unchanged, then re-run c4 and c5 before resuming verification.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 2 reached: the guard edit did not apply: edit preimage is missing or ambiguous: tests/sofa/test_runner.py"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.SnapshotBranchTests -v -> Still green: helper referenced_branches(research.py:266) keeps signature (checkout, text) and returns only existing sofa/task-* refs. Observed green: 2 tests OK.\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All exit-zero, full unfiltered suite passes, no new ruff/mypy diagnostic. Applies every task, every risk level.\nreview diff of dispatch ref construction -> Second arg to referenced_branches is a named runner helper call over `data`, not an inline title+description concat; referral also present in the same change that lands impl.branch carry (sofa-poiefmsadjqbecbf).",

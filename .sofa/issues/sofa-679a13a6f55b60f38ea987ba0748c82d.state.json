@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-679a13a6f55b60f38ea987ba0748c82d",
-  "rev": 32,
+  "rev": 39,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-679a13a6f55b60f38ea987ba0748c82d",
     "sofa:deferred:implement.implement:1",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T19:17:05Z",
+  "updated": "2026-12-16T14:48:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -93,7 +94,7 @@
       "touchpoints": [
         "src/sofa/runner.py"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "32ff4e73274f4319bc76bff3977092d5",
       "approval_required": true,
       "decision": {
@@ -657,8 +658,8 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 5,
-        "last_correction": "check-build failed: unit-tests: ERROR: test_validate_step_callers_without_a_tree_stay_green (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_callers_without_a_tree_stay_green) | ValueError: incomplete handover: expected an object | ERROR: test_validate_step_forwards_the_tree_to_checked_output (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_outp",
+        "corrections": 1,
+        "last_correction": "the guard test(s) tests/sofa/test_runner_tree_wiring.py are protected and outside this task's permitted files (src/sofa/runner.py); protect-tests must extend them",
         "guard_pending": "unit-tests: ERROR: test_validate_step_callers_without_a_tree_stay_green (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_callers_without_a_tree_stay_green) | ValueError: incomplete handover: expected an object | ERROR: test_validate_step_forwards_the_tree_to_checked_output (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_outp",
         "pending_guard_cases": [
           "test_validate_step_callers_without_a_tree_stay_green",
@@ -703,9 +704,33 @@
             }
           }
         ],
-        "implement_head": "21ca0ff7f0177d1429f9aa1cb7e111e3d46b317f"
+        "implement_head": "21ca0ff7f0177d1429f9aa1cb7e111e3d46b317f",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Shape check fails before tree wiring runs. validate_step calls result() first (src/sofa/runner.py:362-374); fixture TEXT in tests/sofa/test_runner_tree_wiring.py lacks required handover object, so result() raises ValueError 'incomplete handover: expected an object' in all three cases. Refusal case also asserts checked_output call args against mock return value {'design': 'ok'} instead of the parsed answer. Guard proofs claim cases green; contradicted by recorded check run, so fixtures were never valid. Runner tree threading itself matches task description; fix confined to task's own new test file, no permission widening needed.",
+            "instruction": "Fix only tests/sofa/test_runner_tree_wiring.py: make TEXT pass result()'s shape check (add the required handover object, or patch sofa.runner.result), correct the refusal case's call-args assertion to compare the parsed answer, keep every guard assertion intact, then rerun the C8/C9 commands and the C10 resolve() recheck at revision 9586409.",
+            "allowed_paths": [],
+            "request": "Correction limit 4 reached: check-build failed: unit-tests: ERROR: test_validate_step_callers_without_a_tree_stay_green (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_callers_without_a_tree_stay_green) | ValueError: incomplete handover: expected an object | ERROR: test_validate_step_forwards_the_tree_to_checked_output (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_outp",
+            "at": "2026-12-15T23:37:47Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Shape check fails before tree wiring runs. validate_step calls result() first (src/sofa/runner.py:362-374); fixture TEXT in tests/sofa/test_runner_tree_wiring.py lacks required handover object, so result() raises ValueError 'incomplete handover: expected an object' in all three cases. Refusal case also asserts checked_output call args against mock return value {'design': 'ok'} instead of the parsed answer. Guard proofs claim cases green; contradicted by recorded check run, so fixtures were never valid. Runner tree threading itself matches task description; fix confined to task's own new test file, no permission widening needed.",
+          "instruction": "Fix only tests/sofa/test_runner_tree_wiring.py: make TEXT pass result()'s shape check (add the required handover object, or patch sofa.runner.result), correct the refusal case's call-args assertion to compare the parsed answer, keep every guard assertion intact, then rerun the C8/C9 commands and the C10 resolve() recheck at revision 9586409.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 4 reached: check-build failed: unit-tests: ERROR: test_validate_step_callers_without_a_tree_stay_green (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_callers_without_a_tree_stay_green) | ValueError: incomplete handover: expected an object | ERROR: test_validate_step_forwards_the_tree_to_checked_output (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_outp"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_planning tests.sofa.test_output_contract tests.sofa.test_runner -> 4-arg checked_output/validate_step callers stay green; optional tree kwarg default None\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> all exit 0, no new ruff/mypy diagnostic, full unfiltered suite passed\nend-state: re-run resolve() over this item's stored design and done_criteria at revision 9586409 -> zero refusals: every path, range and symbol resolves at base",

@@ -18,7 +18,6 @@ from pathlib import Path
 import yaml
 
 from . import project_config
-from .profile import load_yaml
 
 
 def _meta(issue):
@@ -64,6 +63,7 @@ OUTCOMES = (
     ("abandoned", ("abandoned",)),
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
+    ("not-a-defect", ("not-a-defect", "not a defect")),
     ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
     ("other", ("other work class",)),
     ("superseded", ("superseded", "already present", "already implemented", "already exists", "already at",
@@ -111,7 +111,13 @@ def outcome(issue):
         return "superseded"
     if low.startswith("fixed directly"):
         return "fixed-directly"
-    return reason.split(".")[0][:60]
+    # A machine-readable close reason may lead with a short code and colon
+    # ("not-a-defect: ...", "already-fixed: ..."). Report that code as the category rather than
+    # slicing a file extension or sentence fragment out of the explanation.
+    head, sep, tail = low.partition(":")
+    if sep and tail[:1].isspace() and re.fullmatch(r"[a-z][a-z0-9-]{1,39}", head):
+        return head
+    return reason.split(". ")[0][:60]
 
 
 def _active_log(log_dir):
@@ -250,29 +256,28 @@ def recent_runs(ledger_path, limit):
 def _upstream_providers():
     """Map each installed gateway model alias to the upstream provider serving it.
 
-    `project_config` reads this same catalog to validate a project's `openrouter`
-    deployments (sofa/project_config.py:163-165); the report reads it to label a
-    cost row by the provider that billed it instead of by the gateway route name.
-    One rule, one catalog. A missing or unreadable catalog yields an empty map, so
-    a broken catalog cannot raise out of a report or blank its cost table, and
-    every row keeps the provider the ledger recorded.
+    `project_config` reads this same catalog to validate a project's deployments
+    (sofa/project_config.py:model_entry); the report reads it through the same
+    `gateway_rows` view to label a cost row by the provider that billed it instead
+    of by the gateway route name. One rule, one catalog, so a local `strata` member
+    is labelled like any other, not dropped. A missing or unreadable catalog yields
+    an empty map, so a broken catalog cannot raise out of a report or blank its cost
+    table, and every row keeps the provider the ledger recorded.
 
     Pure: no caching, so a second call re-reads the catalog and agrees with it.
     """
     try:
-        catalog = load_yaml(project_config.local_file(project_config.SHARED / "config" / "gateway",
-                                                      "strata.yaml").read_text(encoding="utf-8"))
-        rows = catalog["model_list"]
+        rows = project_config.gateway_rows()
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
         return {}
     providers: dict[str, str] = {}
     for row in rows if isinstance(rows, list) else []:
-        params = row.get("litellm_params") if isinstance(row, dict) else None
         alias = row.get("model_name") if isinstance(row, dict) else None
-        model = params.get("model") if isinstance(params, dict) else None
-        if (isinstance(alias, str) and alias and isinstance(model, str)
-                and model.startswith("openrouter/")):
-            providers[alias] = "openrouter"
+        provider = project_config.model_entry(row)[0]
+        # An entry that names no provider (no field, no route to fall back to) keeps the provider the
+        # ledger recorded instead of relabelling its cost row to a blank one.
+        if isinstance(alias, str) and alias and provider:
+            providers[alias] = provider
     return providers
 
 

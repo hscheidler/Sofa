@@ -47,7 +47,9 @@ def _requeue(store, item, m, labels, action):
     rem = m.setdefault("remediation", {})
     rem.setdefault("actions", []).append(action)
     rem["last"] = action
-    m.pop("park_reason", None)
+    # RFC 7386 merge removes a key only when the patch carries an explicit null; dropping it from the
+    # Python dict would leave the old reason in the persisted record.
+    m["park_reason"] = None
     m["next_step"] = action
     # Fresh cursor: only the labels for the chosen continuation survive.
     remove = {FAILED, PULL, READY, *cursor_labels(item)}
