@@ -952,7 +952,7 @@ class FollowupIdempotencyTests(unittest.TestCase):
 
 
 class ScopeByBaseTests(unittest.TestCase):
-    def test_an_absent_probe_result_moves_the_finding_in_scope(self):
+    def test_absent_finding_moves_in_scope_and_reworks(self):
         store = FakeStore()
         w = promoter(store)
         w.probe_base = lambda finding, base: "absent"
@@ -976,7 +976,7 @@ class ScopeByBaseTests(unittest.TestCase):
         self.assertEqual(payload["result"], "absent")
         self.assertEqual(payload["base"], "a" * 40)
 
-    def test_a_finding_present_at_base_stays_out_of_scope_and_is_filed_once(self):
+    def test_present_finding_stays_out_of_scope_and_files_once(self):
         store = FakeStore()
         w = promoter(store)
         w.probe_base = lambda finding, base: "present"
@@ -1029,7 +1029,7 @@ class BaseProbeTests(unittest.TestCase):
         self.assertEqual(w.probe_base({**raw, "location": "src/sofa/nope.py"}, base), "absent")
         self.assertEqual(w.probe_base(raw, "not-a-sha"), "unprobed")
 
-    def test_the_probe_log_record_and_report_name_the_base(self):
+    def test_review_records_the_base_and_probe_result(self):
         store = FakeStore()
         p = promoter(store)
         events = []
@@ -1073,7 +1073,7 @@ class BaseProbeTests(unittest.TestCase):
 
 
 class RouteSplitTests(unittest.TestCase):
-    def test_route_keeps_the_four_way_decision_on_the_classic_inputs(self):
+    def test_decide_keeps_the_four_way_route_after_the_route_split(self):
         w = promoter()
         self.assertEqual(w.decide({"p": report("LGTM", [])}, ["p"])[0], "accept")
         self.assertEqual(w.decide({"p": report("LGTM", [finding("minor")])}, ["p"])[0], "polish")
