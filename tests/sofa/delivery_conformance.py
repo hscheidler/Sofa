@@ -137,6 +137,12 @@ class CompiledDelivery(unittest.TestCase):
                             self.assertEqual(report(db)["accepted_merges"], 0)
                             advance("review-prepare", open_review=True)
                         start(0)
+                        review_contexts = []
+                        original_model = Delivery.model
+                        def record_review(obj, step, task, context, **kw):
+                            if step == "adversarial-review":
+                                review_contexts.append(dict(context))
+                            return original_model(obj, step, task, context, **kw)
                         where = meta()["delivery"]["workspace"]
                         advance("implement", dict(edits=[edit(0, -1)]))
                         self.assertEqual(advance("check-build"), "implement")
@@ -149,8 +155,13 @@ class CompiledDelivery(unittest.TestCase):
                                        expected="additional guard", observed="test missing", evidence="diff", impact="none-observed",
                                        likelihood="once", severity="minor", disposition="fix", owner=iid, fix="add coverage",
                                        **{"source-trust": "confirmed-in-code", "evidence-strength": "static-reasoning"})
-                        advance("adversarial-review", dict(verdict="reject", change_risk="medium",
-                                                           evidence="missing guard", findings=[finding]))
+                        with patch.object(Delivery, "model", record_review):
+                            advance("adversarial-review", dict(verdict="reject", change_risk="medium",
+                                                               evidence="missing guard", findings=[finding]))
+                        rejected_head = meta()["delivery"]["head"]
+                        self.assertIsNone(review_contexts[0]["previous_reviewed_head"])
+                        self.assertNotIn("delta", review_contexts[0])
+                        self.assertIn("value.h", review_contexts[0]["diff"])
                         self.assertIn("sofa:q-rework", store.issue(iid)["labels"])
                         self.assertEqual((store.issue(iid)["priority"], meta()["delivery"]["round"]), (0, 2))
                         self.assertEqual(len(meta()["delivery"]["open_findings"]), 1)
@@ -166,7 +177,15 @@ class CompiledDelivery(unittest.TestCase):
                         advance("check-build")
                         verify()
                         lgtm = dict(verdict="LGTM", change_risk="medium", evidence="checked assigned scope", findings=[])
-                        self.assertEqual(advance("adversarial-review", lgtm), "human-gate")
+                        with patch.object(Delivery, "model", record_review):
+                            self.assertEqual(advance("adversarial-review", lgtm), "human-gate")
+                        rework = review_contexts[1]
+                        self.assertEqual(rework["previous_reviewed_head"], rejected_head)
+                        self.assertNotEqual(rejected_head, meta()["delivery"]["head"])
+                        self.assertIn("test/extra.cpp", rework["delta"])
+                        self.assertNotIn("a/value.h b/value.h", rework["delta"])
+                        self.assertIn("value.h", rework["diff"])
+                        self.assertTrue(rework["previous"])
                         with self.assertRaisesRegex(Refused, "waiting"):
                             worker.advance(iid)
                         g = meta()["decision"]

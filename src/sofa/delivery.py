@@ -657,6 +657,17 @@ class Delivery:
             reports = {}
             context.update(verification=d["verification"], checks=d["precheck"], previous_findings=d.get("open_findings", {}),
                            permissions="read-only", tokens=self.bundles[step]["tokens"])
+            # A rework review must see what changed since the last review, not only the cumulative base->head
+            # diff. A correction pops ``review`` from ``d``, so the last adversarial-review entry in ``history``
+            # is the fallback source of the reviewed head; round 0 has neither and gets no fabricated delta.
+            prior = d.get("review", {}).get("head")
+            if not prior:
+                reviewed = [h["head"] for h in d["history"]
+                            if h.get("step") == "adversarial-review" and h.get("head")]
+                prior = reviewed[-1] if reviewed else None
+            context["previous_reviewed_head"] = prior or None
+            if prior and prior != head:
+                context["delta"] = git(tree, "diff", "--no-ext-diff", prior, head)
             previous = list(context["previous_findings"].values())
             for i, p in enumerate(d["perspectives"]):
                 context["assigned_perspective"] = p
