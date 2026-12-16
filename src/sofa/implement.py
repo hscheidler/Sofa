@@ -2021,9 +2021,19 @@ class Worker:
         branch = m["impl"]["branch"]
         # The worker runs in a user namespace where root-owned ssh_config.d fragments look mis-owned and
         # OpenSSH refuses them; -F /dev/null reads no user/system ssh_config and still uses the default key.
-        # A rework or polish amends the implement commit, so the branch is re-pushed under a lease (never a
-        # blind force: it refuses if someone else moved the branch).
-        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "--force-with-lease",
+        # A rework or polish amends the implement commit, so the branch is re-pushed under a lease bound to the
+        # remote head read just below: the argv carries --force-with-lease=refs/heads/<branch>:<sha>, so the push
+        # refuses if someone else moved the branch past that exact sha after the read. A branch the remote does
+        # not have yet carries no lease, and the push then creates it.
+        remote_refs = self.git(tree, "ls-remote", "--heads", "origin", "refs/heads/" + branch).split()
+        sha = remote_refs[0] if remote_refs else ""
+        # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
+        # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected
+        # answer is treated as branch-absent: the push then carries no lease, so a create succeeds and a
+        # non-fast-forward re-push is refused by git rather than forced.
+        head_sha = sha if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha) else ""
+        lease = ["--force-with-lease=refs/heads/%s:%s" % (branch, head_sha)] if head_sha else []
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", *lease,
                  "-u", "origin", branch)
         info = dict(branch=branch, head=head, base=m["impl"]["base"], opened=False)
         remote, token = self.remote(), self.forge_token()
