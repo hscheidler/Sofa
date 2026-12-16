@@ -458,7 +458,11 @@ def refuse_unresolved(tree, texts):
 
 
 def citation_gate(tree, texts):
-    """Fail-closed gate over ``refuse_unresolved``; a gated step calls it with a bound tree."""
+    """Fail-closed gate over ``refuse_unresolved``; a gated step calls it with a bound tree.
+
+    The gate never runs against None: ``checked_output`` refuses a gated step before this call when no
+    snapshot is bound, so a soft skip cannot pass an unchecked design or plan to a gate.
+    """
     refuse_unresolved(tree, texts)
 
 
