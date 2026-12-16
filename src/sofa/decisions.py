@@ -63,21 +63,50 @@ def _decision_lock(store):
         handle.close()
 
 
-def open_decision(store, item, run, question, policy, queue, resume):
+def open_decision(store, item, run, question, policy, queue, resume, *, deadline=None,
+                  remind_at=None, escalate_to=None):
+    """Open, or re-open, the native gate that carries a waiting decision.
+
+    The computed deadline runs from the gate row's own ``created_at``, as it always has: a fresh gate gets
+    the full configured window even when the item behind it is old, which a second decision on a long-lived
+    item depends on. A caller that already holds a deadline passes it in and the computed one is not used.
+    ``remind_at`` and ``escalate_to`` are optional: absent, the gate behaves exactly as before, expiring and
+    parking at the computed deadline with the same notification record. Every supplied value is validated
+    here, at the write, so an unreadable or zone-less stamp, or an escalation target that is not a name,
+    refuses by name now instead of aborting a later tick pass for every other waiting gate.
+    """
+    if remind_at is not None:
+        remind_at = _stamp(remind_at).isoformat()
+    if escalate_to is not None:
+        escalate_to = text(escalate_to, "escalation target")
     owner = text(policy["owner"], "decision owner")
     title = "Sofa decision " + run + ": " + text(question, "question")[:140]
     matches = [g for g in store.gates_for(item["id"]) if g["title"] == title]
     need(len(matches) <= 1, "ambiguous native gate")
     gate = matches[0] if matches else store.manual_gate(item["id"], title)
-    deadline = (datetime.fromisoformat(gate["created_at"].replace("Z", "+00:00"))
-                + timedelta(seconds=policy["gate_seconds"])).isoformat()
+    if deadline is None:
+        # The gate row's own stamp, not the waiter's: an item older than the window would otherwise open a gate
+        # whose deadline has already passed, and a second decision on a long-lived item would get no window at
+        # all. A caller that already holds a deadline still passes it in and the computed one is not used.
+        deadline = (_stamp(gate["created_at"]) + timedelta(seconds=policy["gate_seconds"])).isoformat()
+    else:
+        # A value that can never be honored is refused here, at the write, so it cannot sit persisted and abort
+        # every later tick pass for the other waiting gates.
+        deadline = _stamp(deadline).isoformat()
     # Store.update JSON-merges metadata (RFC 7386): a key the fresh record omits survives from the item's
     # previous decision. A new waiting gate must not inherit the last gate's outcome, or it reads as answered
     # (observed: a review-escalation gate carried the earlier high-risk approval's `answer`/`at`). Explicit
     # None removes them.
+    # remind_at, escalate_to and escalated_at ride on the same record as the decision they schedule; the
+    # store's merge patch drops an explicit None, so an unset field is absent exactly like the old record.
     record = dict(id=gate["id"], run=run, owner=owner, question=question, deadline=deadline,
+                  remind_at=remind_at, escalate_to=escalate_to, escalated_at=None,
                   state="waiting", queue=queue, resume=resume, answer=None, actor=None, at=None)
     item["metadata"]["sofa"]["decision"] = record
+    # The reminder marker sits beside the decision record, so a re-opened gate on the same item would inherit
+    # it and skip its own due reminder. Explicit None drops the stale key through the same merge patch that
+    # removes the previous outcome above.
+    item["metadata"]["sofa"]["reminder"] = None
     gate = store.issue(gate["id"])
     gate.setdefault("metadata", {})["sofa"] = dict(record, waiter=item["id"])
     persist(store, gate)
@@ -128,6 +157,10 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
                 # The answer must reach the resumed step, or a classification that gated on a code fact re-runs
                 # blind and asks the same question again. The step prompt carries metadata.sofa.operator_answer.
                 m["operator_answer"] = d["answer"]
+                if d["resume"] == "merge" and d["queue"] == "pull-request":
+                    # An operator-approved review gate authorizes merging this pull request; later conflict
+                    # resolution or re-review must not re-ask the same decision.
+                    m["operator_merge_approved"] = True
                 labels += ["sofa:q-" + d["queue"]]
                 # A first step (worktree, separate-defects) is claimed by its queue alone and must carry no
                 # cursor: adding one would make it unclaimable.
@@ -222,14 +255,171 @@ def supersede_decision(store, waiter, state="superseded", reason="", now=None):
         return d
 
 
+def answer(store, gate_id, action, actor, reply):
+    """One-action inbox answer: resolve the waiter behind a gate id, then let `decide` write it.
+
+    Only the lookup lives here, so the operator can act from a gate id alone; `decide` stays the
+    single owner check and the single decision record, and this path adds no second rule about
+    who may answer. An answer offered after the deadline is refused here instead of becoming
+    `decide`'s expiry transition: expiry belongs to `tick`, and an offer must not silently turn
+    into a different action than the one the caller asked for.
+    The sensors are the cases in tests/sofa/test_inbox.py. This path only resolves the gate id,
+    pre-checks the record and deadline, and delegates; `supersede_decision` and `_decision_lock` are
+    not on it.
+    """
+    # One lookup from the gate id alone: the gate carries metadata.sofa.waiter, so the operator never has to
+    # name the waiting item, and decide keeps the only owner check.
+    gate = store.issue(gate_id)
+    need(gate.get("type") == "gate", "not a native manual gate")
+    # `or {}` catches absence only, so every hop is named before use: a truthy non-mapping written through
+    # the store's own scalar-overwrite merge, or by an external edit, must reach the operator as a named
+    # refusal rather than a bare AttributeError out of the next `.get`.
+    gate_meta = gate.get("metadata") or {}
+    need(isinstance(gate_meta, dict), "gate metadata is not a mapping")
+    gate_sofa = gate_meta.get("sofa") or {}
+    need(isinstance(gate_sofa, dict), "gate metadata.sofa is not a mapping")
+    waiter = gate_sofa.get("waiter")
+    need(waiter, "gate has no waiting item")
+    waiter_meta = store.issue(waiter).get("metadata") or {}
+    need(isinstance(waiter_meta, dict), "waiter metadata is not a mapping")
+    waiter_sofa = waiter_meta.get("sofa") or {}
+    need(isinstance(waiter_sofa, dict), "waiter metadata.sofa is not a mapping")
+    d = waiter_sofa.get("decision") or {}
+    # The `or {}` fallbacks catch absence only: a truthy non-mapping under `decision` survives them and
+    # would raise a bare AttributeError out of d.get("id"), so name the type before the id comparison.
+    need(isinstance(d, dict), "decision record is not a mapping")
+    need(d.get("id") == gate_id, "gate does not match the waiting decision")
+    now = utcnow()
+    need(now.utcoffset() is not None, "answer clock must be timezone-aware")
+    # A record edited outside this module must not turn the operator's answer into a bare KeyError.
+    # `state` absent is malformed, not terminal: `decide` indexes that key directly, so the named
+    # refusal has to happen here, before the delegation, or the operator sees a bare KeyError.
+    need("state" in d, "decision record has no state")
+    waiting = d["state"] == "waiting"
+    deadline = d.get("deadline")
+    # A waiting record with no deadline is malformed, not elapsed: name it, so the refusal is
+    # actionable instead of a bare TypeError raised out of the datetime parse below. Each refusal
+    # sits on its own line, one check to one named failure, so a reader can tell which input
+    # produces which Refused without following a wrapped condition.
+    need(not waiting or deadline, "waiting decision has no deadline")
+    if waiting:
+        # A present but unparseable deadline is malformed the same way: refuse by name instead of
+        # letting ValueError or TypeError escape from the elapsed comparison below.
+        try:
+            expires = datetime.fromisoformat(deadline)
+        except (TypeError, ValueError):
+            raise Refused("decision deadline is not a timestamp") from None
+        # A parseable but offset-less stamp is naive; comparing it with the aware clock below raises a
+        # bare TypeError, so refuse it by name like the unparseable case, one named failure per input.
+        need(expires.utcoffset() is not None, "decision deadline is not a timezone-aware timestamp")
+        need(now < expires, "decision deadline elapsed")
+    # One clock read serves both the pre-check above and decide's expiry coercion. Sampling twice let a
+    # wall-clock crossing between the two reads turn an accepted offer into an `expired` record behind the
+    # operator's back, which is the silent action substitution the docstring forbids. decide's `*, now=None`
+    # keyword takes the caller's instant, so decide stays unchanged and adds no second authorization rule.
+    return decide(store, waiter, gate_id, action, actor, reply, now=now)
+
+
+def _stamp(value):
+    """Read one ISO stamp, refusing a value the decision clock cannot be compared with.
+
+    An unreadable or zone-less stamp is a named refusal, not a silent skip: a gate whose reminder or
+    deadline cannot be read must not sit past that deadline with nothing recorded, which is the failure the
+    field exists to prevent.
+    """
+    try:
+        stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        raise Refused("decision timestamp is unreadable") from None
+    need(stamp.utcoffset() is not None, "decision timestamp is not timezone-aware")
+    return stamp
+
+
+def _due(value, now):
+    """True when a stored ISO timestamp has passed; an unreadable stamp refuses through ``_stamp``."""
+    return now >= _stamp(value)
+
+
+def _reminded(sofa, decision):
+    """True when this decision still holds the reminder its own cycle recorded.
+
+    The marker is matched by gate id rather than by key presence: the reminder lives beside the decision
+    record, and a re-opened gate must not be silenced by a marker left from the earlier cycle.
+    """
+    marker = sofa.get("reminder")
+    return isinstance(marker, dict) and marker.get("gate") == decision.get("id")
+
+
+@contextmanager
+def _locked_decision(store, item):
+    """Hold the decision locks, hand back the item's fresh record and name its shape.
+
+    The reminder pass and the escalation pass need the same locked re-read and the same refusals for a
+    corrupt record; keeping one copy here means a check added for one pass cannot drift away from the other,
+    and a reader compares two intents instead of two eight-line preambles.
+    """
+    with writer(store), _decision_lock(store):
+        fresh = store.issue(item["id"])
+        sofa = (fresh.get("metadata") or {}).get("sofa") or {}
+        need(isinstance(sofa, dict), "waiter metadata.sofa is not a mapping")
+        d = sofa.get("decision") or {}
+        need(isinstance(d, dict), "decision record is not a mapping")
+        yield fresh, sofa, d
+
+
+def _record_reminder(store, item, now):
+    """Record the one reminder a due ``remind_at`` earns, under the locks a decision takes.
+
+    Once-only is the fresh read under ``_decision_lock``: a second pass overlapping this one sees the
+    reminder the first wrote and stops, so the operator is reminded once per gate rather than once per
+    tick. The pass never answers the gate: the decision stays waiting with its deadline untouched.
+    """
+    with _locked_decision(store, item) as (fresh, sofa, d):
+        if d.get("state") != "waiting" or _reminded(sofa, d):
+            return None
+        sofa["reminder"] = {"gate": d.get("id"), "owner": d.get("owner"), "at": now.isoformat()}
+        fresh.setdefault("metadata", {})["sofa"] = sofa
+        persist(store, fresh)
+        return sofa["reminder"]
+
+
+def _escalate(store, item, now):
+    """Hand a waiting gate whose deadline passed to the named operator, once.
+
+    The escalation replaces that pass's expiry rather than racing it: expiring would park the work the
+    escalation was asked to unblock, so a record carrying ``escalate_to`` is reassigned to that operator and
+    left waiting for the answer, with ``escalated_at`` recording when. Once ``escalated_at`` is set every
+    later pass leaves the record alone, so a slow answer cannot re-escalate or silently expire it.
+    """
+    with _locked_decision(store, item) as (fresh, sofa, d):
+        if d.get("state") != "waiting" or d.get("escalated_at"):
+            return None
+        d["owner"] = text(d.get("escalate_to"), "escalation target")
+        d["escalated_at"] = now.isoformat()
+        sofa["decision"] = d
+        fresh.setdefault("metadata", {})["sofa"] = sofa
+        persist(store, fresh)
+        return d
+
+
 def tick(store, now=None):
     now = now or utcnow()
+    need(now.utcoffset() is not None, "decision clock must be timezone-aware")
     results = []
     for item in rows(store, "--label", "sofa:waiting"):
         d = item["metadata"]["sofa"]["decision"]
         if d["state"] != "waiting":
             results.append(decide(store, item["id"], d["id"], d["state"], d["actor"], d["answer"], now=now))
-        elif now >= datetime.fromisoformat(d["deadline"]):
+            continue
+        # The reminder and the deadline are separate checks, so a record whose remind_at falls after its
+        # deadline records both instead of letting the later one hide the earlier.
+        if d.get("remind_at") and not _reminded(item["metadata"]["sofa"], d) and _due(d["remind_at"], now):
+            _record_reminder(store, item, now)
+        if not _due(d["deadline"], now) or d.get("escalated_at"):
+            continue
+        if d.get("escalate_to"):
+            _escalate(store, item, now)
+        else:
             results.append(decide(store, item["id"], d["id"], "expired", "sofa-deadline",
                                   "Decision deadline elapsed", now=now))
     return results

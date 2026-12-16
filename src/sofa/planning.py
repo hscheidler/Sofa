@@ -60,7 +60,10 @@ CONTRACTS = {
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
                    "kind is executable or checklist. Include the original reproduction sensor when present. "
                    "A design that adds a caller-visible subcommand needs an executable criterion that runs "
-                   "that subcommand; a checklist or --help-only criterion does not run it.",
+                   "that subcommand; a checklist or --help-only criterion does not run it. "
+                   "A criterion may carry an optional revision (a 40-hex sha) recording the revision its "
+                   "check was pinned to; the pin is recorded with the criterion but not yet enforced by "
+                   "run_criteria, which still runs the check in the candidate tree.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
@@ -251,8 +254,48 @@ def shortlist(item, pool, *, limit=12, cap=1500):
     return [{"id": r["id"], "title": r["title"], "description": r["description"][:cap]} for r in best]
 
 
+# One definition of a dedupe pool row: the projection and every consumer select on these keys, so a
+# renamed or dropped key must fail in one place (tests/sofa/test_pool_row.py) instead of drifting
+# between the tracker search and the pool that backs it.
+POOL_KEYS = frozenset({'id', 'title', 'description', 'path', 'labels', 'status', 'closed_at'})
+
+
+def pool_row(record):
+    """Project one tracker record onto POOL_KEYS: path comes from metadata.sofa.source; labels come from the
+    record's top-level labels key, copied so a caller cannot mutate the stored record through the row."""
+    sofa = (record.get("metadata") or {}).get("sofa") or {}
+    source = sofa.get("source") or {}
+    return {"id": record["id"], "title": record["title"], "description": record["description"],
+            "path": source.get("path"), "labels": list(record.get("labels") or []),
+            "status": record["status"], "closed_at": record.get("closed_at")}
+
+
+class StepContext(dict[str, object]):
+    """The evidence one step runs with.
+
+    An underscore key (`_pool`, `_shown`) backs the read-only tracker search: it stays reachable by name
+    (`ctx["_pool"]`, `ctx.get("_shown")`).
+
+    The boundary, path by path, so no reader over-trusts the mechanism: direct iteration (`for key in ctx`) yields
+    only the visible keys. Every other dict view exposes the underscore keys - `keys()`, `items()`, `values()`,
+    `copy()`, `dict(ctx)`, `{**ctx}`, `"_pool" in ctx`, `len(ctx)` and `repr(ctx)`. A consumer that projects a
+    context through one of those views must drop the underscore keys itself, as the runner does at
+    src/sofa/runner.py:641; the iteration filter is the convenience for the prompt path, not a closure of the type.
+
+    `keys()` cannot be filtered to match `__iter__`: a dict subclass that overrides `__iter__` no longer takes
+    CPython's `PyDict_Merge` fast path, so `{**ctx}` falls back to `keys()`, and filtering it would drop `_pool` from
+    a copied context - the closed-window guard builds its search context as `{**ctx, "_shown": set()}`
+    (tests/sofa/test_research_search_filters.py, ClosedWindowSemanticsSurvive) and needs the pool there.
+    """
+
+    def __iter__(self):
+        for key in dict.__iter__(self):
+            if not key.startswith("_"):
+                yield key
+
+
 def step_context(store, item, pin, observation):
-    ctx = {}
+    ctx = StepContext()
     if observation is not None:
         need(observation["revision"] == pin["base"], "observation is for another revision")
         ctx["observation"] = observation
@@ -270,8 +313,17 @@ def step_context(store, item, pin, observation):
         seq(observation["diagnostic_gaps"], "diagnostic_gaps", empty=True)
         for gap in observation["diagnostic_gaps"]:
             text(gap, "diagnostic gap")
-    if pin["step"] == "dedupe":
-        since = utcnow() - timedelta(seconds=pin["policy"]["recent_seconds"])
+    # Local, not module level, and not because of a cycle: research imports nothing from planning. It stays
+    # local for import cost - research.py pulls subprocess, shutil and tempfile for the sandbox
+    # (src/sofa/research.py:3-11) and planning is imported by callers (storage projections, tests) that never
+    # run a step or the sandbox.
+    from .research import RESEARCH_STEPS
+    if pin["step"] in RESEARCH_STEPS:
+        # Every research step may search the tracker, not only dedupe: the pool is the same filtered projection
+        # dedupe compares against, so build it here for all of them and let _shown start empty. A pin with no
+        # recency policy has no window, so a closed row is kept out of the pool.
+        recent = (pin.get("policy") or {}).get("recent_seconds") or 0
+        since = utcnow() - timedelta(seconds=recent)
         pool: list[dict[str, object]] = []
         for r in rows(store, "--all"):
             sofa = r.get("metadata", {}).get("sofa", {})
@@ -281,16 +333,30 @@ def step_context(store, item, pin, observation):
                     sofa.get("untrusted") or sofa.get("duplicate_of") or
                     (r["status"] == "closed" and not _fresh_closed(closed_at, since))):
                 continue
-            pool.append({"id": r["id"], "title": r["title"], "description": r["description"],
-                         "path": (sofa.get("source") or {}).get("path"),
-                         "labels": list(r.get("labels") or []), "status": r["status"],
-                         "closed_at": closed_at})
-        ctx["candidates"] = shortlist(item, pool)
-        ctx["window_seconds"] = pin["policy"]["recent_seconds"]
+            entry: dict[str, object] = pool_row(r)
+            # The seven base keys come from pool_row, so a renamed or dropped pool key fails in one place
+            # (tests/sofa/test_pool_row.py); the issue type and links ride along when the record carries them, so a
+            # search match answers with the metadata a caller filters on and a lite row keeps exactly POOL_KEYS.
+            # Whether the real Store projection flattens both onto its rows is unpinned here (the pool guards
+            # supply rows by hand), so this copies them only when present instead of claiming store rows always
+            # carry them.
+            if "type" in r:
+                entry["type"] = r["type"]
+            if "links" in r:
+                entry["links"] = r["links"] or []
+            pool.append(entry)
         # Not sent to the model: the pool backs its tracker search, and the IDs it has been shown are the only
         # ones it may name as an original.
         ctx["_pool"] = pool
-        ctx["_shown"] = {c["id"] for c in ctx["candidates"]}
+        ctx["_shown"] = set()
+        ctx["window_seconds"] = recent
+        if pin["step"] == "dedupe":
+            # Bind the shortlist to a local first: ctx is a typed mapping (dict[str, object]), so iterating
+            # ctx["candidates"] reads as `object` and mypy rejects the comprehension. The local keeps the
+            # projected list concrete and the compared-id set drawn from the same list.
+            candidates = shortlist(item, pool)
+            ctx["candidates"] = candidates
+            ctx["_shown"] = {c["id"] for c in candidates}
     return ctx
 
 
@@ -415,7 +481,45 @@ def plan(values, defined):
     need(covered == defined.keys(), "plan leaves a criterion uncovered")
 
 
-def checked_output(pin, item, output, ctx):
+def refuse_unresolved(tree, texts):
+    """Refuse the first citation that does not resolve against the base snapshot.
+
+    A design or plan naming a file, symbol or test case absent at base sends the implement step after
+    something it cannot find. The resolver's own message is raised, so the refusal states exactly what is
+    missing. The import is local: only the tree-bound branch needs it.
+    """
+    from .citations import resolve
+    for value in texts:
+        refusal = resolve(tree, value)
+        need(not refusal, refusal)
+
+
+def bound_tree(pin, ctx, tree):
+    """The base-revision snapshot the citation gate resolves against, or None to skip it.
+
+    The snapshot travels with the step: the caller that builds the pin already holds the base revision, so it
+    binds the tree there (``pin["tree"]``) or on the step context (``ctx["tree"]``) and the gate arms through
+    the same four-argument call that caller already makes - no second argument to thread, so a forgetful call
+    site cannot silently skip validation once the pin carries the snapshot. An explicit argument wins. None
+    everywhere means no snapshot exists here (a lite caller, a unit test), which keeps the pre-gate behaviour.
+    """
+    if tree is not None:
+        return tree
+    for holder in (pin, ctx):
+        candidate = holder.get("tree") if isinstance(holder, dict) else None
+        if candidate is not None:
+            return candidate
+    return None
+
+
+def checked_output(pin, item, output, ctx, tree=None):
+    """``tree`` is the base-revision snapshot; None skips citation resolution.
+
+    The gate arms whenever a snapshot is reachable: passed explicitly, or carried on the pin/context by the
+    caller that built them, so the production path arms without a call-site signature change. Only a caller
+    that holds no snapshot at all (a lite caller, a unit test) skips resolution.
+    """
+    tree = bound_tree(pin, ctx, tree)
     step, policy = pin["step"], pin["policy"]
     m = item["metadata"]["sofa"]
     if step == "dedupe":
@@ -509,6 +613,10 @@ def checked_output(pin, item, output, ctx):
         need(plannable(m["assessment"]), "unassessed work cannot define done")
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
+        if tree is not None:
+            refuse_unresolved(tree, [output["design"]])
+            refuse_unresolved(tree, [c[k] for c in defined.values()
+                                    for k in ("artifact", "check", "expected")])
         requires_executable_surface(output["design"], defined)
         sensor = m.get("reproduction", {}).get("test_ref")
         if sensor:
@@ -520,7 +628,12 @@ def checked_output(pin, item, output, ctx):
                  "missing regression sensor")
     elif step == "plan-tasks":
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
-        plan(output.get("tasks"), criteria(m["done_criteria"]))
+        defined = criteria(m["done_criteria"])
+        plan(output.get("tasks"), defined)
+        if tree is not None:
+            refuse_unresolved(tree, [c[k] for c in defined.values()
+                                    for k in ("artifact", "check", "expected")])
+            refuse_unresolved(tree, [f for t in output["tasks"] for f in (t.get("touchpoints") or [])])
     elif step == "understand-problem":
         output["problem"] = structured_text(output.get("problem"), "problem statement")
     elif step == "scope-check":
@@ -733,8 +846,24 @@ def project(store, iid, run, actor, trace, pin, out):
                 decision = out["decision"]
                 if decision == "duplicate":
                     original = store.issue(out["original"])
-                    need(not original["metadata"]["sofa"].get("duplicate_of"), "original itself is a duplicate")
-                    if original["status"] == "closed":
+                    if original["metadata"]["sofa"].get("duplicate_of"):
+                        # A parallel sibling dedupe can mark the named candidate a duplicate after this step's
+                        # candidate list was built, so follow the stored chain to the canonical original instead
+                        # of refusing mid-projection. When the chain ends at this item, this item is the
+                        # canonical original: route it as unique rather than closing it as its own duplicate.
+                        seen = {original["id"]}
+                        while original["metadata"]["sofa"].get("duplicate_of"):
+                            target = str(original["metadata"]["sofa"]["duplicate_of"])
+                            need(resolvable(store, target), "dangling duplicate_of entry " + target)
+                            if target == iid:
+                                need(not m.get("duplicate_of"), "original itself is a duplicate")
+                                decision = "unique"
+                                m["dedupe"]["kept_for_own_duplicate"] = original["id"]
+                                break
+                            need(target not in seen, "duplicate_of cycle")
+                            seen.add(target)
+                            original = store.issue(target)
+                    if decision == "duplicate" and original["status"] == "closed":
                         # A duplicate of a *closed* issue is not a duplicate to close. The problem is either
                         # still unfixed or it recurred, so exactly one of the two must be processed: closing this
                         # one too would leave nothing to fix and no regression guard. Keep this item - route it

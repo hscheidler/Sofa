@@ -1041,7 +1041,7 @@ class AccountingTests(unittest.TestCase):
 
     def test_controller_keeps_spent_models_out_of_rotation(self):
         from sofa.controller import Controller
-        from sofa.gateway import daily_budget_reason
+        from sofa.gateway import daily_budget_reason, reset_in_reason
         folder = self.path.parent
         ledger = Ledger.create(folder/"ledger.db", .11, .22)
         extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
@@ -1057,7 +1057,10 @@ class AccountingTests(unittest.TestCase):
             controller = Controller(Path("/project"), {}, steps)
             controller.enforce_daily_budgets()
             self.assertEqual(set(controller.unavailable), {"fixture:free"})
-            self.assertIn("2 of 2 requests today", controller.unavailable["fixture:free"][1])
+            reason = controller.unavailable["fixture:free"][1]
+            self.assertIn("2 of 2 requests today", reason)  # C7: substring survives the model prefix
+            self.assertTrue(reason.startswith("fixture:free: "))   # C3: labelled once, with this model
+            self.assertEqual(reason.count("fixture:free: "), 1)
             self.assertEqual(log.call_args.args[0], "model.budget_exhausted")
             # A provider 429 outranks the local count and survives a controller restart.
             controller = Controller(Path("/project"), {}, {"s": dict(slots=["local", "other:free"])})
@@ -1066,6 +1069,10 @@ class AccountingTests(unittest.TestCase):
             restarted = Controller(Path("/project"), {}, {"s": dict(slots=["local", "other:free"])})
             restarted.enforce_daily_budgets()
             self.assertEqual(set(restarted.unavailable), {"other:free"})
+            stored = restarted.unavailable["other:free"][1]
+            self.assertTrue(stored.startswith("other:free: "))    # C3: ledger record is labelled
+            self.assertEqual(stored.count("other:free: "), 1)     # C3: restart re-read not double-prefixed
+            self.assertEqual(reset_in_reason(stored), reset)      # C4: prefixed text still parses
             self.assertGreater(restarted.unavailable["other:free"][0] - time.monotonic(), 7000)
 
     def test_planning_steps_that_write_code_facing_output_can_read_the_source(self):
@@ -2331,5 +2338,130 @@ class TestPlanning(unittest.TestCase):
         commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
         self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()],
                          ["first", "second"])
+
+
+class ProjectBriefInResearchPrompt(unittest.TestCase):
+    """protect-tests guard for C7: the rewritten inspect_source description must state
+    that the command runs as /bin/sh -c, that multiline and heredoc strings are valid
+    shell input, and that tool-call markup is refused before execution. Red at base
+    by design: the sentences describe the description the implement step must write,
+    never today's output. The kept-token boundary stays with the existing
+    InspectDescriptionContractGuard in tests/sofa/test_research.py."""
+
+    def test_inspect_documents_shell_form(self):
+        from sofa.research import INSPECT
+        description = INSPECT["function"]["description"]
+        self.assertIn("/bin/sh -c", description)
+        self.assertIn("multiline", description)
+        self.assertIn("heredoc", description)
+        self.assertIn("tool-call markup is refused before execution", description)
+
+    def test_inspect_hands_a_multiline_command_to_sh_unsplit(self):
+        # C8 sensor: a multiline heredoc command reaches /bin/sh -c as one argv element, unsplit and accepted.
+        # Fails if inspect_source starts tokenizing the command, refuses a newline, or stops selecting -c.
+        from unittest.mock import Mock
+        from sofa.research import inspect
+        command = "cat <<'EOF'\nhello\nEOF\nprintf '%s\\n' 'a=1'\n"
+        seen = []
+
+        def run(argv, stdout, **kwargs):
+            seen.append(list(argv))
+            return Mock(returncode=0)
+
+        function = {"name": "inspect_source",
+                    "arguments": json.dumps(dict(command=command, then_answer=False))}
+        with patch("sofa.research.sandbox_command", return_value=[]), \
+                patch("sofa.research.subprocess.run", run):
+            value, _ = inspect(Path("fixture"), function, time.monotonic() + 10)
+        self.assertEqual(seen[0][-3:], ["/bin/sh", "-c", command])
+        self.assertEqual(value, {"exit_code": 0, "output": "", "lines": 0, "truncated": False})
+
+
+class ProjectBriefTests(unittest.TestCase):
+    """Executing guard for project_brief (src/sofa/research.py): the helper's promises must
+    be run by a check, not merely imported. project_brief is absent at base, so no
+    pre-existing case can call it; these fixture trees are its only executing evidence.
+    Covered: sorted package roots first then the three fixed skill directories, a git
+    failure returning '' without raising, an empty listing returning '', and a small cap
+    keeping lines within cap bytes with the '... (truncated)' marker."""
+
+    def _repo(self, root, files, allow_empty=False):
+        repo = root / "repo"
+        repo.mkdir()
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=repo, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        git("init")
+        git("config", "user.email", "fixture@example.invalid")
+        git("config", "user.name", "Fixture")
+        git("config", "commit.gpgsign", "false")
+        for name, body in files.items():
+            path = repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
+        if allow_empty:
+            git("commit", "--allow-empty", "-m", "fixture")
+        else:
+            git("add", "-A")
+            git("commit", "-m", "fixture")
+        return repo, git("rev-parse", "HEAD")
+
+    def test_brief_lists_sorted_package_roots_before_the_skill_directories(self):
+        # A src/<name> without __init__.py is not a package root: it must not appear, or the
+        # brief would name directories the research prompt cannot treat as packages.
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, revision = self._repo(Path(tmp).resolve(), {
+                "src/sofa/__init__.py": "",
+                "src/diwan/__init__.py": "",
+                "src/ottoman/__init__.py": "",
+                "src/no-package/module.py": "",
+                "README.md": "fixture\n",
+            })
+            brief = project_brief(repo, revision)
+        self.assertEqual(brief, "src/diwan\nsrc/ottoman\nsrc/sofa\n"
+                                "config/skills/process\nconfig/skills/review\nconfig/skills/smell\n")
+        self.assertNotIn("src/no-package", brief)
+        self.assertLessEqual(len(brief.encode("utf-8")), 4096)
+
+    def test_a_failing_git_call_returns_empty_text_without_raising(self):
+        # Covers both branches of the refusal: ls-tree on an unknown revision, and a tree where
+        # git itself fails. A raise here would crash the research prompt instead of omitting it.
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo, _revision = self._repo(root, {"README.md": "fixture\n"})
+            self.assertEqual(project_brief(repo, "0123456789abcdef0123456789abcdef01234567"), "")
+            self.assertEqual(project_brief(root / "absent", "HEAD"), "")
+
+    def test_an_empty_listing_returns_empty_text(self):
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, revision = self._repo(Path(tmp).resolve(), {}, allow_empty=True)
+            self.assertEqual(project_brief(repo, revision), "")
+
+    def test_a_small_cap_keeps_lines_within_cap_bytes_and_marks_the_cut(self):
+        # cap=40 fits the marker (15 bytes) and two roots; roots stay first, the later skill
+        # directories are dropped rather than the package map, and the marker is the last line.
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, revision = self._repo(Path(tmp).resolve(), {
+                "src/diwan/__init__.py": "",
+                "src/ottoman/__init__.py": "",
+                "src/sofa/__init__.py": "",
+            })
+            brief = project_brief(repo, revision, cap=40)
+        self.assertLessEqual(len(brief.encode("utf-8")), 40)
+        self.assertTrue(brief.endswith("... (truncated)\n"))
+        self.assertTrue(brief.startswith("src/diwan\n"))
+        self.assertIn("src/ottoman\n", brief)
+        self.assertNotIn("config/skills/smell\n", brief)
+
 
 

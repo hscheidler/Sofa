@@ -1,19 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-f173de6846f64900440c888056d3ec23",
-  "rev": 22,
-  "status": "open",
+  "rev": 27,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-f173de6846f64900440c888056d3ec23",
-    "sofa:retry:implement.protect-tests:1",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request"
+    "sofa:retry:implement.protect-tests:1"
   ],
-  "updated": "2026-12-15T01:17:32Z",
-  "closed": null,
+  "updated": "2026-12-15T07:46:01Z",
+  "closed": {
+    "at": "2026-12-15T07:46:01Z",
+    "reason": "Merged pull request #167: Name each failing search_issues rule in the refusal"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -109,14 +110,13 @@
         "src/sofa/research.py:63-73",
         "tests/sofa/test_runner.py:1225-1265"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "6044864879d54e1c87d55ce3e5153fd1",
       "approval_required": false,
       "impl": {
         "base": "4c36444bd7a91e3d8034acefb52aba92656a3b76",
         "branch": "sofa/task-sofa-f173de6846f64900440c888056d3ec23",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-f173de6846f64900440c888056d3ec23",
-        "head": "27be7fb58aba0af16e63726c844ad7a469831f90",
+        "head": "886d647c75c882d515bca5202f2a685f559e675d",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -839,6 +839,78 @@
           "opened": true,
           "number": 167,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/167"
+        },
+        "adversarial_review": {
+          "head": "27be7fb58aba0af16e63726c844ad7a469831f90",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {
+            "4f86ac71e717029008daa9be509ed35c03839f49635d685a91c41cdf04b8c5d4": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_runner.py SearchRefusalRuleNamingGuard.test_search_refusal_prefix_and_clause_are_stable (field map) and test_search_refusal_never_echoes_values_and_caps_the_key",
+              "scenario": "A future edit drifts a clause the C3 exact map does not pin (args-not-object, path-too-long, labels-too-many, label-too-long, label-charset, closed-invalid, seconds-not-int, seconds-negative) while keeping the field token, or makes search() echo a rejected path or label value; C3's assertIn and C5's query-only no-echo check would not catch it (C2 distinctness still bounds wording).",
+              "expected": "Every documented rule's clause pinned verbatim and no-echo asserted for every value-carrying field, so the guard fails on any clause drift or any value echo.",
+              "observed": "14 rules exact-pinned; the other 8 assert only a field-token substring; C5 asserts no-echo for the too-long query value and the unknown key but not for path or label values.",
+              "evidence": "Read of the new test class against the 22 raise sites in src/sofa/research.py; static walk of the stated mutations shows the exact-pinned clauses fail on drift while substring-only clauses can drift freely within distinctness.",
+              "impact": "None today (source tokens are correct and suite green); a future wording regression in the 8 unpinned clauses or a path/label value echo would reach callers unpinned by a guard.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "unassigned \u2014 file as its own small hardening item, not part of this pull request",
+              "fix": "In the C3 test move the 8 field-map entries into the exact map with their current clauses (e.g. 'arguments must be an object', 'path over 4096 characters', 'closed_within_seconds must be non-negative'); in the C5 test add assertNotIn of the 4097-char path value and the label value to the corresponding messages.",
+              "signature": "4f86ac71e717029008daa9be509ed35c03839f49635d685a91c41cdf04b8c5d4"
+            }
+          },
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 900,
+                "passed": 900
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       }
     }

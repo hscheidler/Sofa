@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "id": "sofa-b3698c0f9ec300d6ea51c6742d04114b",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-b3698c0f9ec300d6ea51c6742d04114b",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-16T11:41:15Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "36bfd46b46874d6a9ef2adf341594170",
+      "parent": "sofa-s3n27z4u2aacmdce",
+      "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Read src/sofa/decisions.py myself. :58 need() guards clock only: now.utcoffset(). - :69 decide waiting branch: `overdue = now >= datetime.fromisoformat(d[\"deadline\"])`, no stamp guard. - :120 tick waiting branch same bare compare, controller path reaches it. - Writer stamps aware isoformat at :23-26 (fromisoformat created_at replace Z + timedelta), so only foreign/hand-edited records go naive. Reporter framing confirmed in code. - Naive-vs-aware compare raises bare TypeError, no record id, no stamp value: missing diagnostic, not lost data. - Not re-run by me: reproduction test tests/sofa/test_decisions_naive_deadline.py and its reported failure are item record only; no test file at HEAD in my checkout listing. - Severity criteria matched minor: real defect, workaround exists (repair stamp / rewrite record), rare occurrence, blast radius one file. Major rejected: no normal-operation caller produces naive stamp; writer at :23-26 stamps aware. Trivial rejected: behavior-changing. - Risk medium: two call sites in one file, internal behavior correction, new test pins fix. Low rejected, no existing test pins naive stored deadline. High/extreme rejected, no public API or wire change, no migration or on-disk format change.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Should tick pre-filter naive stamps or should decide raise the named refusal? Both sites share the compare.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert guard commit restores bare compare. No data written by the guard, no consumers to coordinate. Evidence: guard sits in decide/tick read-compare path, src/sofa/decisions.py:69,:120.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Named refusal on decide/tick for parseable-but-naive stored deadline. Small guard, better diagnostics on corrupted record."
+      },
+      "pool": "chufu",
+      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
+      "done_criteria": [
+        {
+          "artifact": "new test tests/sofa/test_decisions_naive_deadline.py",
+          "check": "Callback probe: store waiting record with deadline '2024-01-01T00:00:00', call decide -> expect Refused whose message names gate/record id and the stored stamp; then call tick -> same Refused, not expiry",
+          "expected": "Pre-fix observed BARE TypeError 'can\\'t compare offset-naive and offset-aware datetimes' from decide and from tick. Expected: named Refused at both call sites. Probe run now: decide BARE, tick BARE.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/planning_conformance.py:177-182",
+          "check": "tick(store, deadline + 1s) returns one expired decision; tick(store, deadline + 2s) returns []",
+          "expected": "Aware-stamp expiry keeps working after the guard. Not re-run this step; read statically.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/decisions.py:69,120",
+          "check": "Behaviour diff: both comparisons route through one helper that parses the stored stamp and refuses tzinfo None",
+          "expected": "No silent COERCION of naive to UTC (runner.py:448-452 pattern) and no bare compare left; refusal is Refused via need() (planning.py:90-92).",
+          "id": "C5",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "full suite",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All pass, no new failure, no new diagnostic. Impl.last_check: 1288 passed, 1 error, cause is the broken reproduction test file (F841 + decide() missing 5 positional args), not the defect.",
+          "id": "C8",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-s3n27z4u2aacmdce",
+          "parent-child"
+        ],
+        [
+          "sofa-f51cdf16671fe5004e6f02471f4f0d36",
+          "validates"
+        ],
+        [
+          "sofa-de2d6d943fef1d5448d35c9b43b32533",
+          "validates"
+        ],
+        [
+          "sofa-30db4f8b8fa58f9f2ec87a9fa1c488ef",
+          "validates"
+        ],
+        [
+          "sofa-59f847010e097885df079eadc7058766",
+          "validates"
+        ],
+        [
+          "sofa-9889cad08aaf52a7ff10a758c46e856e",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/decisions.py:120 (tick waiting-branch compare)",
+        "tests/sofa/test_decisions_naive_deadline.py (tick case, same file as T1)"
+      ],
+      "next_step": "worktree",
+      "released_by": "36bfd46b46874d6a9ef2adf341594170",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Callback probe: store waiting record with deadline '2024-01-01T00:00:00', call decide -> expect Refused whose message names gate/record id and the stored stamp; then call tick -> same Refused, not expiry -> Pre-fix observed BARE TypeError 'can\\'t compare offset-naive and offset-aware datetimes' from decide and from tick. Expected: named Refused at both call sites. Probe run now: decide BARE, tick BARE.\ntick(store, deadline + 1s) returns one expired decision; tick(store, deadline + 2s) returns [] -> Aware-stamp expiry keeps working after the guard. Not re-run this step; read statically.\nBehaviour diff: both comparisons route through one helper that parses the stored stamp and refuses tzinfo None -> No silent COERCION of naive to UTC (runner.py:448-452 pattern) and no bare compare left; refusal is Refused via need() (planning.py:90-92).\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All pass, no new failure, no new diagnostic. Impl.last_check: 1288 passed, 1 error, cause is the broken reproduction test file (F841 + decide() missing 5 positional args), not the defect.",
+  "master_sha256": "d7476a12568b14ff477910f42dbf2835a23cc19053f102c961784b1ade85dc08"
+}
