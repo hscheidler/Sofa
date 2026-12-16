@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-c854cb5975f9c4c7272d4fc4ec0717e7",
-  "rev": 97,
+  "rev": 103,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "cec54725055703b6829fb011",
-    "expires": 1797449559.4509168
+    "token": "7c39ac4611a5954f99027d17",
+    "expires": 1797450224.162408
   },
   "priority": 0,
   "labels": [
@@ -17,9 +17,9 @@
     "sofa:deferred:implement.review-prepare:7",
     "sofa:deferred:validate-and-merge.adversarial-review:6",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-16T18:34:04Z",
+  "updated": "2026-12-16T18:46:09Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -91,7 +91,7 @@
         "tests/sofa/test_report_protection.py",
         "tests/sofa/test_gateway_price_headroom.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "f9084dbed6864f8791912fb5517dcff2",
       "approval_required": true,
       "decision": {
@@ -126,7 +126,7 @@
       "impl": {
         "base": "b1e7b338a73b0f3169fdcadb53332282755b93f7",
         "branch": "sofa/task-sofa-c854cb5975f9c4c7272d4fc4ec0717e7",
-        "head": "c4c43fd9e87452b5a31d75bb79d33060fefd2e34",
+        "head": "6e6608331fc4ad3f6a9276e354f3168ec9359b11",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -284,8 +284,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 974,
-                "passed": 974
+                "total": 975,
+                "passed": 975
               },
               "failures": [],
               "passed": true
@@ -334,7 +334,7 @@
           "test_registry_provider_kind_overrides_model_prefix",
           "test_report_keeps_provider_for_unknown_registry_member"
         ],
-        "protection_head": "9f779f8cb406c6dbdcb90f4c8c27676309eaf7af",
+        "protection_head": "c4c43fd9e87452b5a31d75bb79d33060fefd2e34",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -866,6 +866,7 @@
           "tests.sofa.test_preflight.CheckoutDefaultTests.test_outside_container_ignores_the_layout_checkout_but_still_passes_the_layout",
           "tests.sofa.test_preflight.CheckoutDefaultTests.test_the_box_receives_the_resolved_operator_layout",
           "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_a_namespaced_zero_price_free_deployment_is_allowed",
+          "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_a_zero_price_route_billed_by_another_provider_is_not_a_classifier",
           "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_an_openrouter_entry_without_cost_fields_is_not_priced",
           "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_gateway_providers_distinguishes_colliding_leaves",
           "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_registry_provider_kind_overrides_model_prefix",
@@ -1317,57 +1318,64 @@
             "criterion": "C5",
             "path": "tests/sofa/test_preflight.py",
             "case": "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_registry_provider_kind_overrides_model_prefix",
-            "wrong_change": "gateway_providers() regresses to parsing the openai//openrouter/ route prefix instead of the registry entry's provider field, so the two-provider registry collapses (vertex labelled by prefix, names keep the lab/ namespace)",
+            "wrong_change": "gateway_providers() reverts to route-prefix parsing: provider from openai//openrouter/ partition with hard-coded strata/openrouter map. Vertex registry row skipped; namespaced remainder lab/alpha listed instead of leaf alias.",
             "mutation": {
               "path": "src/sofa/project_config.py",
-              "old": "        name = row[\"litellm_params\"][\"model\"].rsplit(\"/\", 1)[-1]\n        providers.setdefault(model_entry(row)[0], []).append(name)",
-              "new": "        prefix, _, name = row[\"litellm_params\"][\"model\"].partition(\"/\")\n        providers.setdefault(\"strata\" if prefix == \"openai\" else prefix, []).append(name)"
+              "old": "        model = row[\"litellm_params\"][\"model\"]\n        name = model.rsplit(\"/\", 1)[-1]\n        names = providers.setdefault(model_entry(row)[0], [])",
+              "new": "        model = row[\"litellm_params\"][\"model\"]\n        prefix, _, name = model.partition(\"/\")\n        if prefix not in (\"openai\", \"openrouter\"):\n            continue\n        names = providers.setdefault(\"strata\" if prefix == \"openai\" else \"openrouter\", [])"
             },
-            "evidence": "case asserts gateway_providers() == {openrouter:[alpha], vertex:[beta], strata:[strata-local]} over the patched two-provider ROWS (tests/sofa/test_preflight.py ConfigRegistryDerivationTests.setUp patches project_config.gateway_rows); mutation reparses the route prefix, so alpha is listed as lab/alpha and the openai/ route collapses to the bogus openai provider; assertEqual fails. Proof method: apply mutation, run PYTHONPATH=src python -m unittest tests.sofa.test_preflight, observe failure, revert. Preimage verified unique against merged head 9f779f8 (only occurrence is inside gateway_providers, src/sofa/project_config.py). Case exists in the merged head tree (added by this change's own test edits, docstring names task sofa-c854cb5975f9c4c7272d4fc4ec0717e7); the supplied inventory registers the module only as a loader failure, so the head file is the registration of record."
+            "evidence": "Case asserts gateway_providers() == {openrouter:[alpha], vertex:[beta], strata:[strata-local]} over ROWS patched in ConfigRegistryDerivationTests.setUp (tests/sofa/test_preflight.py). Mutation ignores entry provider fields: alpha listed as lab/alpha, vertex dropped. assertEqual fails. Preimage copied from head c4c43fd9 gateway_providers body, matches once. Proof method: apply mutation, run PYTHONPATH=src python -m unittest tests.sofa.test_preflight, observe failure, revert, tree unchanged."
           },
           {
             "criterion": "C5",
             "path": "tests/sofa/test_preflight.py",
             "case": "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_report_keeps_provider_for_unknown_registry_member",
-            "wrong_change": "_upstream_providers() reverts to prefix-only openrouter labelling and drops the registry-declared strata (local) and vertex members, so their cost rows keep the recorded provider",
+            "wrong_change": "_upstream_providers() reverts to prefix-only openrouter labelling. Registry-declared strata (local) and vertex members drop out; their cost rows keep the recorded provider.",
             "mutation": {
               "path": "src/sofa/report.py",
-              "old": "        alias = row.get(\"model_name\") if isinstance(row, dict) else None\n        if isinstance(alias, str) and alias:\n            providers[alias] = project_config.model_entry(row)[0]",
-              "new": "        alias = row.get(\"model_name\") if isinstance(row, dict) else None\n        params = row.get(\"litellm_params\") if isinstance(row, dict) else None\n        model = params.get(\"model\") if isinstance(params, dict) else None\n        if (isinstance(alias, str) and alias and isinstance(model, str)\n                and model.startswith(\"openrouter/\")):\n            providers[alias] = \"openrouter\""
+              "old": "        alias = row.get(\"model_name\") if isinstance(row, dict) else None\n        provider = project_config.model_entry(row)[0]",
+              "new": "        alias = row.get(\"model_name\") if isinstance(row, dict) else None\n        params = row.get(\"litellm_params\") if isinstance(row, dict) else None\n        model = params.get(\"model\") if isinstance(params, dict) else None\n        provider = \"openrouter\" if isinstance(model, str) and model.startswith(\"openrouter/\") else \"\""
             },
-            "evidence": "case asserts providers.get('beta')=='vertex' and providers.get('strata')=='strata' over the patched ROWS; mutation reverts to prefix-only openrouter labelling, so beta (vertex/beta) and strata (openai/strata-local) disappear from the map and the asserts fail. Proof method: apply mutation, run tests.sofa.test_preflight, observe failure, revert; revert leaves the tree identical (pure in-place body swap). Preimage verified unique against merged head 9f779f8 (only occurrence is the loop body of _upstream_providers, src/sofa/report.py). Case exists in the merged head tree; inventory entry for the module is a stale loader failure, so the head file is the registration of record."
-          },
-          {
-            "criterion": "C9",
-            "path": "tests/sofa/test_mypy_config_guard.py",
-            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "signature drift on the registry view (model_entry annotated with a wrong return type) is a typed mypy diagnostic inside the touchpoint that turns the declared types command red, which C9 forbids",
-            "mutation": {
-              "path": "src/sofa/project_config.py",
-              "old": "def model_entry(row: object) -> tuple[str, str]:",
-              "new": "def model_entry(row: object) -> int:"
-            },
-            "evidence": "correction of the twice-stale preimage: previous rounds used 'def model_entry(row):' (matched head abe0996 only) and an int member in POOL_NAMES (diagnostic only surfaced where default mypy does not look, so the guard stayed green). Against merged head 9f779f8 the function is fully annotated, so the annotated body is always checked: 'return provider, kind' is Tuple[Any, Any], incompatible with the declared int, and the call sites model_entry(row)[0] become non-indexable, so mypy exits 1 and the registered case's assertEqual(returncode, 0) fails. Annotation-only: no runtime effect on any other case. Preimage 'def model_entry(row: object) -> tuple[str, str]:' verified unique against head 9f779f8. Proof method: apply mutation, run python -m mypy src/sofa src/ottoman src/diwan (exit 1), then the case via PYTHONPATH=src python -m unittest tests.sofa.test_mypy_config_guard, observe failure, revert."
+            "evidence": "Case asserts providers['beta']=='vertex' and providers['strata']=='strata' over patched ROWS (ConfigRegistryDerivationTests.setUp). Mutation relabels openrouter/ prefix only; beta (vertex/beta) and strata (openai/strata-local) get empty provider, skipped. Asserts get None, fail. Preimage copied from head c4c43fd9 _upstream_providers loop, matches once. Proof method: apply, run tests.sofa.test_preflight, observe failure, revert."
           },
           {
             "criterion": "C9",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "an unused import inside the touchpoint (F401) turns the pinned ruff check red, which C9 forbids",
+            "wrong_change": "Unused import inside touchpoint src/sofa/report.py. Pinned select [E4,E9,F] flags F401; python -m ruff check . exits 1; C9 command chain red.",
             "mutation": {
               "path": "src/sofa/report.py",
               "old": "import collections\nimport json\nimport re\nimport sqlite3\nimport subprocess",
               "new": "import collections\nimport json\nimport re\nimport sqlite3\nimport subprocess\nimport urllib.parse"
             },
-            "evidence": "urllib.parse is unreferenced in report.py at head 9f779f8, so the pinned F rules make python -m ruff check . exit 1 and the registered inventory case fails its assertEqual(returncode, 0). Preimage verified unique against head 9f779f8 (the five-import block appears once, at the top of src/sofa/report.py). Proof method: apply mutation, run the lint command and the case in tests.sofa.test_lint_rule_set_guard, observe failure, revert."
-          }
-        ],
-        "implement_head": "c4c43fd9e87452b5a31d75bb79d33060fefd2e34",
-        "guard_proofs": [
+            "evidence": "urllib.parse unreferenced in src/sofa/report.py at head c4c43fd9. python -m ruff check . exits 1 on F401; case asserts returncode 0, fails. Preimage unique (top import block, one occurrence). Proof method: apply, run ruff and the case, observe failure, revert."
+          },
           {
             "criterion": "C9",
+            "path": "tests/sofa/test_mypy_config_guard.py",
             "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "Type drift on the registry view: model_entry annotated with wrong return type. Annotated body always checked; mypy turns red, C9 types command red.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "def model_entry(row: object) -> tuple[str, str]:",
+              "new": "def model_entry(row: object) -> int:"
+            },
+            "evidence": "mypy flags return provider, kind (Tuple[Any, Any]) vs declared int, and model_entry(row)[0] call sites in src/sofa/project_config.py and src/sofa/report.py become non-indexable. python -m mypy src/sofa src/ottoman src/diwan exits 1; case fails. Annotation-only, no runtime effect on other cases. Preimage unique at head c4c43fd9. Proof: apply, run mypy, observe exit 1, revert."
+          }
+        ],
+        "implement_head": "6e6608331fc4ad3f6a9276e354f3168ec9359b11",
+        "guard_proofs": [
+          {
+            "criterion": "C5",
+            "case": "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_registry_provider_kind_overrides_model_prefix",
             "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C5",
+            "case": "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_report_keeps_provider_for_unknown_registry_member",
+            "path": "src/sofa/report.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           },
@@ -1375,6 +1383,13 @@
             "criterion": "C9",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
             "path": "src/sofa/report.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C9",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "path": "src/sofa/project_config.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           }
@@ -2150,23 +2165,30 @@
           }
         ],
         "review_responses": {
-          "3649eab1fb226fab19491c2800ea298c8fc78acc425292341d8503b4223a6dd8": "Added two cases: non-mapping `pools` (scalar/list/number) asserting 'expected named model pools', and empty/non-list/non-string members asserting the aliases message (tests/sofa/test_preflight.py PoolBlockValidationTests).",
-          "392c47d89cd04e8ee55099f48682b7851a68201317b14cd82fc5cb1d9a7739cd": "Restored the base control: a present-but-null verifier now raises ValueError naming config/models/models.yaml (src/sofa/project_config.py project_models), pinned by test_a_declared_but_null_verifier_is_refused_naming_the_file.",
-          "4fe190408583b4f3860032fac12d2825c6d73bc55f7fe596c3347955fd89a710": "Added test_an_openrouter_entry_without_cost_fields_is_not_priced: OpenRouter-billed row with no cost fields is absent from openrouter_rates().",
-          "b4e2d1c8a7f6930512847adeb36c05f19e8d247a6c3b9015f2748dea05c36192": "Same fix as 3649eab1: non-mapping block and empty/non-list/non-string member arms each executed; class docstring corrected so it no longer overclaims.",
-          "c9d5f0a3e7b21468dca5903e1f6b48d27a0c5e93b6f1824d7e0a39c58f2b6414": "Covered by the same priced-only case: deleting the presence guard makes openrouter_rates() include free-x and the assertion fails.",
-          "e1a8c4f2b6d30957ad82e4c6f0b93517d4a6e8c2f05b39d71c4e6a8f0b2d5393": "Added test_a_namespaced_zero_price_free_deployment_is_allowed: alias 'alpha:free' routed 'openrouter/lab/alpha:free' is admitted, so a revert to the route-string match fails.",
-          "f6b2d8a4c0e57391bd36f8a2c4e605917d3b5f8a2c4e0691d3f5a7c8e0b2d464": "_upstream_providers skips a member whose model_entry provider is empty (keeps ledger provider); gateway_providers keeps the routed path on a leaf collision; both edges pinned by cases."
+          "3649eab1fb226fab19491c2800ea298c8fc78acc425292341d8503b4223a6dd8": "Non-mapping pools and empty/non-list/non-string members are now executed by PoolBlockValidationTests.test_a_non_mapping_pools_block_is_refused and test_a_pool_members_value_must_be_a_nonempty_string_list (tests/sofa/test_preflight.py), each asserting the named-file message.",
+          "392c47d89cd04e8ee55099f48682b7851a68201317b14cd82fc5cb1d9a7739cd": "Declared-but-null verifier refused naming config/models/models.yaml (src/sofa/project_config.py project_models verifier branch) and pinned by test_a_declared_but_null_verifier_is_refused_naming_the_file.",
+          "4fe190408583b4f3860032fac12d2825c6d73bc55f7fe596c3347955fd89a710": "Priced-only skip arm pinned: test_an_openrouter_entry_without_cost_fields_is_not_priced adds an openrouter-provider row with no cost fields and asserts it is absent from openrouter_rates().",
+          "b4e2d1c8a7f6930512847adeb36c05f19e8d247a6c3b9015f2748dea05c36192": "Each malformed pools shape has its own case now (non-mapping value, member list shapes); the class docstring's every-branch claim matches the committed cases.",
+          "c9d5f0a3e7b21468dca5903e1f6b48d27a0c5e93b6f1824d7e0a39c58f2b6414": "Same case as 4fe19040: an unpriced OpenRouter-billed alias stays out of openrouter_rates(), so no (0.0, 0.0) reservation is offered.",
+          "e1a8c4f2b6d30957ad82e4c6f0b93517d4a6e8c2f05b39d71c4e6a8f0b2d5393": "Namespaced zero-price free deployment accepted by test_a_namespaced_zero_price_free_deployment_is_allowed; this round adds its negative twin, test_a_zero_price_route_billed_by_another_provider_is_not_a_classifier, so a revert to the route-string match fails a committed case.",
+          "f6b2d8a4c0e57391bd36f8a2c4e605917d3b5f8a2c4e0691d3f5a7c8e0b2d464": "Both edges pinned: report._upstream_providers omits a model-less alias (keeps recorded provider) via test_report_keeps_recorded_provider_for_a_member_without_a_provider; gateway_providers keeps two colliding leaves distinguishable via test_gateway_providers_distinguishes_colliding_leaves."
         },
-        "test_inventory_revision": "c4c43fd9e87452b5a31d75bb79d33060fefd2e34",
+        "test_inventory_revision": "6e6608331fc4ad3f6a9276e354f3168ec9359b11",
         "guard_proof_carry": {
-          "head": "c4c43fd9e87452b5a31d75bb79d33060fefd2e34",
-          "digest": "1335a8ff4710282d9094931d5677ef60fafa57c9c76392368519cb3b45554df2",
+          "head": "6e6608331fc4ad3f6a9276e354f3168ec9359b11",
+          "digest": "6d05ef7cc9809315e016245261065a6fd2e4ccd42b87190ebe4e3737935989bf",
           "proofs": [
             {
-              "criterion": "C9",
-              "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+              "criterion": "C5",
+              "case": "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_registry_provider_kind_overrides_model_prefix",
               "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C5",
+              "case": "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_report_keeps_provider_for_unknown_registry_member",
+              "path": "src/sofa/report.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation"
             },
@@ -2176,27 +2198,17 @@
               "path": "src/sofa/report.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C9",
+              "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
             }
           ]
         },
-        "guard_rejections": [
-          {
-            "criterion": "C5",
-            "case": "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_registry_provider_kind_overrides_model_prefix",
-            "path": "src/sofa/project_config.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Project declarations select resources; only the operator binds executable commands and endpoints.\"\"\"\n2: \n3: import getpass\n4: import hashlib\n5: import json\n6: import os\n7: import re\n8: import shutil\n9: import tempfile\n10: from http.client import HTTPException\n11: from pathlib import Path\n12: from urllib.error import HTTPError\n13: from urllib.parse import urlsplit\n14: \n15: from diwan import Refused\n16: \n17: from .gateway import local_json\n18: \n19: \n20: LIB = Path(__file__).resolve().parents[1]"
-          },
-          {
-            "criterion": "C5",
-            "case": "tests.sofa.test_preflight.ConfigRegistryDerivationTests.test_report_keeps_provider_for_unknown_registry_member",
-            "path": "src/sofa/report.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"A read-only status report over a project's work records, step ledger and controller log.\n2: \n3: No dashboard yet: this presents the work as the queues a user thinks in \u2014 the input queues\n4: that accept new issues, the internal queues where work waits, and the outputs that left the\n5: backlog \u2014 plus step-run health (fatal vs transient failures) and cost by provider and model.\n6: It never writes.\n7: \"\"\"\n8: \n9: import collections\n10: import json\n11: import re\n12: import sqlite3\n13: import subprocess\n14: from contextlib import closing\n15: from datetime import datetime\n16: from pathlib import Path\n17: \n18: import yaml\n19: \n20: from . import project_config"
-          }
-        ],
+        "guard_rejections": [],
         "polish": {
           "4fe190408583b4f3860032fac12d2825c6d73bc55f7fe596c3347955fd89a710": {
             "attribution": "introduced",

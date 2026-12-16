@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "id": "sofa-9ec5e7f46f538a4d1465d7b0de3f1f3d",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-9ec5e7f46f538a4d1465d7b0de3f1f3d",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-16T18:39:20Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "fa9e9d74f92e4313b565bd34f2d60968",
+      "parent": "sofa-ds4pffaghqs23d3h",
+      "base": "eeb6eee6332c0cd75dbc92d6787dee06108ee572",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Binding operator answer narrows scope to confirmed branch; superseded crash shape out of this item. - Branch confirmed by read: tick replay `if d[\"state\"] != \"waiting\": results.append(decide(...))`, src/sofa/decisions.py:229-230; tick loop :226-236. - Coverage gap confirmed: no case drives decide replay through decisions.tick; nearest test pins Store.close, tests/sofa/test_decision_unwind_in_writer.py:43; only expiry tick at tests/sofa/planning_conformance.py:179-182; test_controller_tick.py:29-42 is controller tick, not decisions.tick. - Label clear and gate close both inside decide, src/sofa/decisions.py:198,207-221; assertions requested by answer are reachable on that path. - Severity: minor indirect criteria matched - one component, confined extra work, no defect observed, no workaround needed since no failure reported. - Risk low: test-only, no public API, no caller-visible change; existing pinned behaviour reused. - Cost s: one test file, \u22643 touchpoints. - Priority normal: refactoring class default; small low-risk change; component carries many callers. - No threshold statistic named this item; no duplication/defect-density/kill-rate read available = unknown.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ":value",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert of the added test case. Consumers: none, test-only. Data: none, no on-disk change. Recovery evidence: re-run tests/sofa/test_decision_unwind_in_writer.py suite. Residual: none. Rollback floor not raised (no migration, no restore, no coordination).",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: replay branch small, src/sofa/decisions.py:227-234; reading cost already low; gap is evidence not comprehension; worth little. - later work cheaper: one guard case pins crash-recovery convergence; missing tick-replay cases measured = 1, grep shows only expiry path tests/sofa/planning_conformance.py:179-182 drives decisions.tick. - share of development carried: decisions imported by 8 src modules (planning, experiment, storage, promote, controller, recovery, delivery, chufu); tick reached via controller.maybe_tick_decisions src/sofa/controller.py:890, called :1073. Carries real work. - confusion cost: unknown; no defect filed against this branch found; untested branch may still mislead an edit assuming convergence. - spread: test-only change; cannot be copied; probability ~0. - fix risk: low; adding a test touches no product code; helper gated_waiter reusable, tests/sofa/test_decision_unwind_in_writer.py:20. Scope per binding answer: terminal approved/denied/expired replay only; superseded shape excluded (decide whitelist src/sofa/decisions.py:112 accepts approved/denied/expired only), so no StoreError path in the fix."
+      },
+      "pool": "chufu",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_decision_unwind_in_writer.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind_in_writer.DecisionReplayRepairTest.test_approved_replay_closes_gate_and_drops_waiting_label -v",
+          "expected": "exit 0; tick() returns [{'state': 'approved'}]; store.issue(gate)['status'] == 'closed'; 'sofa:waiting' not in waiter labels",
+          "id": "guard-approved-replay",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decision_unwind_in_writer.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind_in_writer.DecisionReplayRepairTest.test_denied_replay_closes_gate_and_drops_waiting_label -v",
+          "expected": "exit 0; tick() returns [{'state': 'denied'}]; gate closed; sofa:waiting dropped",
+          "id": "guard-denied-replay",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decision_unwind_in_writer.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind_in_writer.DecisionReplayRepairTest.test_expired_replay_closes_gate_and_drops_waiting_label -v",
+          "expected": "exit 0; tick() returns [{'state': 'expired'}]; gate closed; sofa:waiting dropped",
+          "id": "guard-expired-replay",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decision_unwind_in_writer.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind_in_writer -v",
+          "expected": "exit 0; both existing cases still pass: test_closing_under_the_writer_does_not_re_take_the_flock, test_terminal_decision_with_open_gate_is_repaired_on_close",
+          "id": "regression-close-unwind",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions -v",
+          "expected": "exit 0; decide/open_decision answer path unchanged; no product code touched",
+          "id": "regression-decide-answer-path",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "all exit 0; full unfiltered suite passed; no new ruff or mypy diagnostic",
+          "id": "build-clean",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ds4pffaghqs23d3h",
+          "parent-child"
+        ],
+        [
+          "sofa-ade2d4b0f4cea5663f60e4d84bcf2e31",
+          "validates"
+        ],
+        [
+          "sofa-28d5ce5c953eaf25ad59e889910f1979",
+          "validates"
+        ],
+        [
+          "sofa-b262ae0e38c29cbe708927bb343ac358",
+          "validates"
+        ],
+        [
+          "sofa-59718d8253b93c451521d7c0aa0f4e5c",
+          "validates"
+        ],
+        [
+          "sofa-e351c1ede615ce66ec9587182215b050",
+          "validates"
+        ],
+        [
+          "sofa-00b8cc919138be730b8b528343b42ad5",
+          "validates"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_decision_unwind_in_writer.py",
+        "src/sofa/decisions.py:226-236",
+        "src/sofa/decisions.py:112",
+        "src/sofa/decisions.py:192-207"
+      ],
+      "next_step": "worktree",
+      "released_by": "fa9e9d74f92e4313b565bd34f2d60968",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind_in_writer.DecisionReplayRepairTest.test_approved_replay_closes_gate_and_drops_waiting_label -v -> exit 0; tick() returns [{'state': 'approved'}]; store.issue(gate)['status'] == 'closed'; 'sofa:waiting' not in waiter labels\nPYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind_in_writer.DecisionReplayRepairTest.test_denied_replay_closes_gate_and_drops_waiting_label -v -> exit 0; tick() returns [{'state': 'denied'}]; gate closed; sofa:waiting dropped\nPYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind_in_writer.DecisionReplayRepairTest.test_expired_replay_closes_gate_and_drops_waiting_label -v -> exit 0; tick() returns [{'state': 'expired'}]; gate closed; sofa:waiting dropped\nPYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind_in_writer -v -> exit 0; both existing cases still pass: test_closing_under_the_writer_does_not_re_take_the_flock, test_terminal_decision_with_open_gate_is_repaired_on_close\nPYTHONPATH=src python -m unittest tests.sofa.test_decisions -v -> exit 0; decide/open_decision answer path unchanged; no product code touched\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> all exit 0; full unfiltered suite passed; no new ruff or mypy diagnostic",
+  "master_sha256": "a63b214b0eff209ba1a9fa02dbf37ba5f4be70c1b38b5c7ccccdb82d80d4bf5b"
+}

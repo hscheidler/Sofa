@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-5fccfb20e3564c38b705a24a136c2b5f",
-  "rev": 131,
+  "rev": 135,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ba3f294ad522346ea35afce3",
-    "expires": 1797449193.9731486
+    "token": "641031de3f238963fc4c68cf",
+    "expires": 1797450234.8804753
   },
   "priority": 0,
   "labels": [
@@ -15,12 +15,12 @@
     "sofa:deferred:implement.review-prepare:3",
     "sofa:deferred:validate-and-merge.adversarial-review:3",
     "sofa:deferred:implement.verify-quality:3",
-    "sofa:deferred:validate-and-merge.merge-conflict:3",
     "sofa:retry:validate-and-merge.merge-conflict:2",
-    "sofa:q-pull-request",
-    "sofa:next-merge-conflict"
+    "sofa:deferred:validate-and-merge.merge-conflict:4",
+    "sofa:next-implement",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-16T18:26:33Z",
+  "updated": "2026-12-16T18:43:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -91,7 +91,7 @@
         "src/sofa/implement.py:419",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "merge-conflict",
+      "next_step": "implement",
       "released_by": "4da20b45d0c244f8a38cd676ce7c49be",
       "approval_required": false,
       "impl": {
@@ -1234,7 +1234,7 @@
           }
         ],
         "implement_head": "b6bb3fb3b489059191a60d29c9fdb91a173b37b1",
-        "corrections": 2,
+        "corrections": 3,
         "guard_proofs": [
           {
             "criterion": "C6",
@@ -1628,29 +1628,11 @@
           "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
           "ours": "b6bb3fb3b489059191a60d29c9fdb91a173b37b1",
           "theirs": "279f19f62c5aee7ba171f78c7b0c2fe4667d574c",
-          "round": 2
+          "round": 2,
+          "outcome": "rejected",
+          "rejected_head": "b6bb3fb3b489059191a60d29c9fdb91a173b37b1"
         },
-        "polish": {
-          "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643": {
-            "attribution": "introduced",
-            "location": "src/sofa/promote.py reanchored_findings() rev-parse fallback: `except Refused: head = None` (new in this diff)",
-            "scenario": "A rework or polish dispatch runs where impl carries a tree but no head and `git rev-parse HEAD` raises Refused; the wrapper must catch Refused and dispatch with tree-derived clamping and no head_revision stamp. No collected check executes the except branch: ReworkDispatchExecutedTests.test_a_missing_head_is_read_from_the_worktree stubs w.git to return 'HEAD2', and every other dispatch case either sets impl['head'] or omits impl['tree'], so the fallback never runs.",
-            "expected": "An executed, asserting check runs the Refused configuration and fails if the wrapper lets Refused propagate out of send_to_rework/send_to_polish or skips the tree-clamping fallback, so an error-tolerance regression cannot ship green.",
-            "observed": "The branch is dead in the collected inventory: a mutation removing the try/except would pass every check including the guards, because the only executed rev-parse case stubs git to succeed. Divergence call-out: genuinely new signature this round, not in the previous open set \u2014 both previous signatures are now addressed, and this is the sole open finding (minor), so the verdict stays LGTM via the bounded polish pass.",
-            "evidence": "tests/sofa/test_promote.py ReworkDispatchExecutedTests (success-path rev-parse only) and ReanchorUnitTests.test_no_tree_leaves_the_location_alone (covers reanchor with tree=None, not the wrapper's Refused path); runner-executed suite 887/887 green at c6256981 with no case red \u2014 static trace of which branches the inventory executes.",
-            "impact": "If the tolerance regresses to a propagating exception, a promotion round with a broken worktree crashes the dispatch instead of handing the implementer tree-clamped locations \u2014 a wasted round with an operator-visible error; no wrong data, recoverable on retry.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of sofa-5fccfb20e3564c38b705a24a136c2b5f",
-            "fix": "Add one executed case in ReworkDispatchExecutedTests: impl carries {'review_findings_to_address': {one finding with location 'src/a.py:2'}, 'tree': str(tmp tree)} with no 'head', and w.git stubbed to raise Refused; assert send_to_rework returns 'implement', the finding's head_location is tree-derived ('src/a.py:2') and 'head_revision' is absent.",
-            "cause": "revparse-refused-branch-unexecuted",
-            "signature": "533da71f603ab4297499931144d97d37853aebad19be96f163d95f4b84fd9643"
-          }
-        }
+        "last_correction": "unresolvable merge conflict: resolver could not reconcile the hunks"
       },
       "remediation": {
         "actions": [
@@ -1662,5 +1644,5 @@
   },
   "acceptance_criteria": "unit test: send_to_rework with FakeStore and stub reanchor -> impl.review_findings_to_address carries head_* keys before project_validate sets next_step=implement\nunit test: review() context assembly -> previous_findings supplied to reviewers contain head_location for each previous finding",
   "master_sha256": "4b521a89626dacb9e2d12c402ab981ba5fa53ddf76a7624ab0602ff441ca2b86",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: Refused: missing text: prediction evidence; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nSofa step validate-and-merge.merge-conflict exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge-conflict exited 1; attempt 2/3, queued for retry"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: Refused: missing text: prediction evidence; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nSofa step validate-and-merge.merge-conflict exited 1; attempt 1/3, queued for retry\nSofa step validate-and-merge.merge-conflict exited 1; attempt 2/3, queued for retry\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged"
 }
