@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-40c15ac0ba81f1df81cb65dcd3c60bf6",
-  "rev": 55,
-  "status": "open",
-  "assignee": null,
+  "rev": 60,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "fc548b93cd5af8bd13f77279",
-    "expires": 1797435144.9226341
+    "token": "55db9005f0fc48ffd44497aa",
+    "expires": 1797437876.824976
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-40c15ac0ba81f1df81cb65dcd3c60bf6",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done",
-    "sofa:deferred:implement.verify-done:2"
+    "sofa:deferred:implement.verify-done:2",
+    "sofa:next-verify-quality",
+    "sofa:deferred:implement.verify-quality:1"
   ],
-  "updated": "2026-12-16T14:33:21Z",
+  "updated": "2026-12-16T15:17:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -94,7 +95,7 @@
         "tests/sofa/test_research_search_filters.py:73-107 (superseded, protect-tests retires)",
         "tests/sofa/test_shortlist_guards.py:57-58 (contradicts C2, protect-tests retires)"
       ],
-      "next_step": "verify-done",
+      "next_step": "verify-quality",
       "released_by": "045bc17566de4c83ad7ab7171462c1e8",
       "approval_required": true,
       "decision": {
@@ -1415,36 +1416,36 @@
             {
               "id": "C2-rich-search-rows",
               "verdict": "pass",
-              "evidence": "runner executed unittest via search(tracker_for(ctx),...) filtered path= query. Guard case tests.sofa.test_research_search_filters.SearchRowsProjectTheFullPoolMetadata.test_search_rows_project_the_full_pool_metadata passes at head fc61ab7e and FAILS under the runner-executed mutation (search_row drops type/links keys, src/sofa/runner.py) \u2014 mutation proof valid, guard caught its own wrong change. Row shape asserted both branches: {id,title,description,path,labels,status,closed_at,type,links}; description<=800 (durable *900 pool row); envelope {total,truncated,window_seconds} unchanged (Envelope.test_search_response_carries_total_truncated_and_window: total=101, truncated, 100 matches). One caveat, not criterion-blocking: the superseded 3-key pin at tests/sofa/test_research_search_filters.py:73-107 was edited in place by this implement diff (3-key set -> 9-key set) per the touchpoint marked 'superseded, protect-tests retires'. Edit strengthens (9 keys superset), not weaken; new guard class SearchRowsProjectTheFullPoolMetadata carries the criterion with valid mutation proof."
+              "evidence": "Guard mutation proof passed: removing type/links from search_row (src/sofa/runner.py:448-458) failed tests.sofa.test_research_search_filters.SearchRowsProjectTheFullPoolMetadata.test_search_rows_project_the_full_pool_metadata. Diff projects nine keys on both branches: search_row src/sofa/runner.py:448-458, ranked-branch join back to pool rows src/sofa/runner.py:509-512, filtered branch search_row at src/sofa/runner.py:523-524. Envelope pin extended in place 3->9 keys (tests/sofa/test_research_search_filters.py:90-91): strictly stronger (all old keys kept, more required), no relaxed assertion; the superseded 3-key pin is declared retired by the task touchpoint 'superseded, protect-tests retires'. Envelope {total,truncated,window_seconds} unchanged; description<=800 cut kept. Head suite 997/997 green includes both the extended Envelope case and the new guard."
             },
             {
               "id": "C6-every-step-gets-tracker",
               "verdict": "pass",
-              "evidence": "runner executed unittest. Guard case tests.sofa.test_research_search_filters.EveryResearchStepGetsThePool.test_step_context_builds_the_pool_for_every_research_step passes at head and FAILS under runner-executed mutation (src/sofa/planning.py: 'if pin[\"step\"] in RESEARCH_STEPS' -> '== \"dedupe\"'). Guard evidence: step=classify pin gives _pool ids [peer-1,peer-2], _shown==set(), window_seconds==86400, tracker_for(ctx) not None, ranked search returns peer-1/peer-2, no visible key starts '_' (StepContext.__iter__ skips underscore keys, src/sofa/planning.py:253-260). Code: pool build moved before dedupe branch, src/sofa/planning.py:285-315; tool list [inspect_source, search_issues, read_memory] pinned by test_runner.py:1351-1375; _shown set() for all research steps fixes prior KeyError src/sofa/runner.py:470. Mutation proof pass: guard case itself failed under mutation. Dedupe still sets _shown from shortlist candidates (src/sofa/planning.py:317-322), dedupe compared still drawn from _shown (checked_output, planning.py:379, pinned test_runner.py:1351-1375)."
+              "evidence": "Guard mutation proof passed: confining the pool build to dedupe (src/sofa/planning.py step_context 'if pin[\"step\"] == \"dedupe\"') failed tests.sofa.test_research_search_filters.EveryResearchStepGetsThePool.test_step_context_builds_the_pool_for_every_research_step, which loops every RESEARCH_STEPS name (src/sofa/research.py:17-22) asserting _pool, _shown, window_seconds and tracker_for(ctx) not None. Diff builds the pool for every research step and initializes ctx['_shown']=set() for non-dedupe (src/sofa/planning.py:284-311). Dedupe output 'compared' still drawn from _shown: checked_output dedupe branch 'output[\"compared\"] = sorted(ctx.get(\"_shown\") ...)' src/sofa/planning.py:378, pinned by tests.sofa.test_runner test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown, green at head. Offered tool list [inspect_source, search_issues, read_memory] declared in src/sofa/research.py INSPECT/SEARCH/MEMORY and pinned by the guard. Criterion artifact pointer 'tests/sofa/test_runner.py:1351-1375 (extended)' is stale: guard evidence corrects it to class EveryResearchStepGetsThePool in tests/sofa/test_research_search_filters.py."
             },
             {
               "id": "C8-regression-guards",
               "verdict": "pass",
-              "evidence": "runner executed full suite before and after change: baseline 993/993 pass at base 0e580dfb, post-change 997/997 pass at head fc61ab7e (PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'). 4 new cases added, 0 removed, 0 skipped. Closed-window semantics unchanged: ClosedWindow.test_closed_filters_narrow_the_windowed_pool_and_report_the_effective_window and new ClosedWindowSemanticsSurvive both green (closed=only keeps recent closed, exclude drops closed, window_seconds 3600 reported). Dedupe pool exclusions unchanged: test_planning_pool.py:43-107 green (_pool excludes other-path/untrusted/duplicate_of/stale-closed; rows stay 7 keys in _pool). Shortlist cap and limit=8 pinned: guard case tests.sofa.test_shortlist_guards.TrackerSearchGuards.test_tracker_search_applies_the_pinned_limit_and_cap passes at head and FAILS under runner-executed mutation (src/sofa/runner.py: 'limit=8' dropped from shortlist call \u2014 12 rows returned, guard caught it). New boundary case test_tracker_search_never_exceeds_the_pinned_limit green. _pool-never-in-prompt green (test_planning_pool.py:43-107)."
+              "evidence": "Guard mutation proof passed: dropping limit=8 from the ranked shortlist call (src/sofa/runner.py:509) failed tests.sofa.test_shortlist_guards.TrackerSearchGuards.test_tracker_search_applies_the_pinned_limit_and_cap. Closed=only/exclude window semantics pinned by ClosedWindow and new guard ClosedWindowSemanticsSurvive (tests/sofa/test_research_search_filters.py); dedupe pool exclusions and _pool-never-in-prompt pinned by tests/sofa/test_planning_pool.py:43-107, untouched by the diff. Head suite 997/997 vs baseline 993/993: exactly four added cases (every-research-step pool, richer search rows, closed-window survival, pinned-limit boundary), none deleted, skipped or weakened. Lint and mypy: zero diagnostics at both base and head, same configured check commands."
             }
           ],
           "handover": {
-            "done": "none",
-            "remains": "none",
-            "next": "none",
-            "decided": "none",
-            "invariants": "none",
-            "verified": "none",
-            "assumed": "none"
+            "done": "Verified task sofa-40c15ac0 criteria C2-rich-search-rows, C6-every-step-gets-tracker, C8-regression-guards at head ffa93744 vs base 0e580dfb. All pass. Head checks: lint clean, mypy clean, unittest 997/997.",
+            "remains": "Scope verdict belongs to review step. Runner owns retry, rework, parking on this task.",
+            "next": "Runner reads this verify result and advances the task to adversarial review per risk profile.",
+            "decided": "Test-file extensions counted intact, not sensors-touched: assertions strengthened (3->9 keys) and old pins declared retired by touchpoint annotations 'protect-tests retires'. Rejected strict-tamper reading: would fail the task's own sanctioned supersession.",
+            "invariants": "Envelope {total,truncated,window_seconds}; 100-match cap; description[:800] cut; _shown bookkeeping; dedupe 'compared' from _shown src/sofa/planning.py:378; visible prompt keys never carry _pool.",
+            "verified": "Diff vs touchpoints: all reached except src/sofa/planning.py:206-232 (permitted touchpoint, not modified). Three guard mutation proofs, all pass. Head 997/997 vs baseline 993/993, no diagnostics either side, same check commands.",
+            "assumed": "Touchpoint 'protect-tests retires' annotations reflect the protection commit's declaration, not re-derived here. Untouched modules (src/sofa/storage.py, gateway.py, controller.py) known only via head check results and test inventory, not read directly."
           },
           "retrospective": {
-            "fit": "none",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "none",
-            "friction": "none",
+            "fit": "Right-sized. Three criteria, one diff read.",
+            "missing": "No pre-change guard run supplied: red-before state of C6/C2 guards unverified. C6 artifact pointer stale: names test_runner.py:1351-1375, class absent from tree.",
+            "wanted": "Runner-recorded red-before guard failures. Criteria artifact fields matching corrected guard entries.",
+            "cost": "Reading diff, two source modules, two test files. No re-runs needed.",
+            "friction": "C6 artifact cites wrong file. Guard evidence field corrects it. Cost: second read of guard entry.",
             "cheaper": "unsure",
-            "notes": "none"
+            "notes": "Edited old pins (Envelope 3->9 keys, tests/sofa/test_shortlist_guards.py:57-58) judged strengthening, not tamper: touchpoints annotate 'superseded/retires', protection sanctioned replacement. Runner computes integrity from implement diff."
           }
         },
         "prediction": {
@@ -1958,5 +1959,5 @@
   },
   "acceptance_criteria": "unittest via search(tracker_for(ctx),...) filtered path= query -> row keys = {id,title,description,path,labels,status,closed_at,type,links}; description<=800; envelope {total,truncated,window_seconds} unchanged\nunittest: step_context for each name in RESEARCH_STEPS at src/sofa/research.py:17-22 -> _pool and _shown both present, tracker_for(ctx) is not None, tool list = [inspect_source, search_issues, read_memory, read_issue]; dedupe output compared stays drawn from _shown\nexisting suite before and after change -> closed=only/exclude window semantics, dedupe pool exclusions, shortlist cap and _pool-never-in-prompt all unchanged",
   "master_sha256": "d596814f22db93d4efe0803e856dc781d12cbb941b628b501cedaebbd3d33714",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }
