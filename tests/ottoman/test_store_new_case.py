@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ottoman import Tracker
+from ottoman import IssueError, Tracker
 
 
 class CorruptMemoryNoteTests(unittest.TestCase):
@@ -27,11 +27,28 @@ class CorruptMemoryNoteTests(unittest.TestCase):
         self.tracker.memory_put("good-note", "clean text")
         self._write_note("broken-note.md", "no front matter here\n")
         with self.assertLogs("ottoman.store", level="WARNING") as logs:
-            found = self.tracker.memory_search()
+            try:
+                found = self.tracker.memory_search()
+            except IssueError as exc:
+                # A guard must go red as a failing assertion, not as a bare error: the contract under test is
+                # that one corrupt note is named and the scan continues, so raising here is the defect itself.
+                self.fail(f"one corrupt note aborted the bulk scan: {exc}")
         self.assertEqual([note["key"] for note in found], ["good-note"])
         self.assertEqual(found[0]["text"], "clean text")
         self.assertEqual(len(logs.output), 1, logs.output)
         self.assertIn("broken-note.md", logs.output[0])
+
+
+class MemorySearchProblemReportingTests(unittest.TestCase):
+    """The remaining guards: one reported problem per bad note, and the clean-store caller shape unchanged."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.tracker = Tracker(Path(self.tmp.name) / ".sofa", prefix="sofa")
+
+    def _write_note(self, name, text):
+        (self.tracker.memory_dir / name).write_text(text, encoding="utf-8")
 
     def test_memory_search_collects_one_corrupt_note_problem_per_bad_note(self):
         # c2-problem-named: problems=[] gets exactly one 'corrupt memory note
@@ -56,6 +73,22 @@ class CorruptMemoryNoteTests(unittest.TestCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("memory/scalar-links.md", problems[0])
         self.assertIn("links", problems[0])
+
+    def test_memory_search_names_a_note_whose_front_matter_is_not_a_mapping(self):
+        # The non-mapping branch: _split_master returns whatever yaml.safe_load produced, so a scalar or list
+        # front matter reaches memory_search as a non-dict. It is named and skipped, never left to reach
+        # front.get('expires') and crash the scan the branch exists to keep alive.
+        self.tracker.memory_put("good-note", "clean text")
+        self._write_note("scalar-front.md", "---\njust-a-scalar\n---\n\nbody\n")
+        self._write_note("list-front.md", "---\n- a\n- b\n---\n\nbody\n")
+        problems = []
+        found = self.tracker.memory_search(problems=problems)
+        self.assertEqual([note["key"] for note in found], ["good-note"])
+        self.assertEqual(len(problems), 2, problems)
+        self.assertTrue(any(row.startswith("corrupt memory note scalar-front.md:")
+                            and "front matter is not a mapping" in row for row in problems), problems)
+        self.assertTrue(any(row.startswith("corrupt memory note list-front.md:")
+                            and "front matter is not a mapping" in row for row in problems), problems)
 
     def test_memory_search_clean_store_shape_stays_list_of_dicts_with_key_text_and_front_fields(self):
         # g1-existing-memory-tests: return shape stays a list of dicts with
