@@ -272,7 +272,7 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     project whose reviewers attach minor advisory findings to a pass sets it False and reads the per-reviewer
     verdict itself."""
     need(set(reports) == set(perspectives), "missing required perspective")
-    findings = {}
+    occurrences = {}
     blocked = False
     for p in perspectives:
         r = reports[p]
@@ -307,8 +307,16 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
             else:
                 key = digest([f["attribution"], f["location"],
                               cause if cause is not None else f["scenario"]])
-            if key not in findings or SEVERITY.index(f["severity"]) > SEVERITY.index(findings[key]["severity"]):
-                findings[key] = dict(f, signature=key)
+            occurrences.setdefault(key, []).append(dict(f, signature=key))
+    # Several reviewers reporting the same cause must not let whichever report was aggregated first erase a
+    # later open one: keep the most severe still-open report if any reviewer kept it open, otherwise the most
+    # severe report. The verdict is still the reviewer's own; this only preserves the finding they named.
+    from .promote import finding_status
+    findings = {}
+    for key, items in occurrences.items():
+        open_items = [f for f in items if finding_status(f) == "open"]
+        pool = open_items or items
+        findings[key] = max(pool, key=lambda f: SEVERITY.index(f["severity"]))
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings
 
 

@@ -199,6 +199,11 @@ class Promoter(Worker):
                  findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
         self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
         if decision == "accept":
+            # An accepted review closes the current rework intent. Leaving the last round's findings on the
+            # record makes a later implement correction (verify-done, merge conflict) look like that stale
+            # rework and sends the implementer after findings the reviewer already accepted.
+            impl.pop("review_findings_to_address", None)
+            impl.pop("polish", None)
             return self.project_validate(task, m, MERGE)
         if decision == "polish":
             return self.send_to_polish(task, m)

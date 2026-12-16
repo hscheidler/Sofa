@@ -1448,11 +1448,11 @@ class Worker:
             if decision == "allow_exception" and paths:
                 allowed = {touchpoint_path(p) for p in m.get("touchpoints") or []}
                 m["touchpoints"] = sorted(allowed | set(paths))
-            if req.get("kind") == "correction_limit" or decision == "retry":
-                # A referee decision grants one focused extra correction round, not a fresh full budget:
-                # the next correction lands at the configured cap and a further one returns to the referee
-                # (bounded by REFEREE_LIMIT) or parks. The task's verify_rounds_max remains the ceiling.
-                impl["corrections"] = max(0, self.correction_limit(m) - 1)
+            # Any refereed continuation (retry or an allowed exception) grants one focused extra correction
+            # round, not a fresh full budget: the next correction lands at the configured cap and a further
+            # one returns to the referee (bounded by REFEREE_LIMIT) or parks. This holds for protected-test
+            # exception requests too, which are created by triage with corrections already over the cap.
+            impl["corrections"] = max(0, self.correction_limit(m) - 1)
             impl["referee_directive"] = {"root_cause": root_cause, "instruction": instruction,
                                          "decision": decision, "paths": paths}
             impl["referee_request"] = None

@@ -1165,6 +1165,25 @@ class ReviewInventoryRevisionTests(unittest.TestCase):
                                    "test_inventory_revision": None})
         self.assertEqual(ctx.get("test_inventory_revision"), "")
 
+    def test_an_accepted_review_clears_stale_rework_findings(self):
+        p = promoter()
+        p.perspectives = lambda m: (["p"], 1)
+        p.model_turn = lambda task, step, context, **kw: (
+            {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run")
+        p.finalize = lambda run, out: None
+        p.tree_of = lambda m: "/wt"
+        p.git = lambda tree, *args: "HEAD0"
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"base": "BASE0", "review_findings_to_address": {"old": finding("major")}, "polish": {}}
+        self.assertEqual(p.review(t, m), "merge")
+        self.assertNotIn("review_findings_to_address", m["impl"])
+        self.assertNotIn("polish", m["impl"])
+
 
 if __name__ == "__main__":
     unittest.main()

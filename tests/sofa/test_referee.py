@@ -55,6 +55,26 @@ class RefereeDecisionTests(unittest.TestCase):
         self.assertIsNone(m["impl"].get("referee_request"))
         self.assertTrue(m["impl"]["referee_history"])
 
+    def test_protected_test_exception_also_gets_one_bounded_extra_round(self):
+        # Triage creates protected_test_exception requests with corrections already over the cap. The
+        # allowed continuation must grant one focused round, not leave the task immediately over budget.
+        w = worker()
+        t = task(touchpoints=["src/sofa/a.py"],
+                 impl={"corrections": 6, "last_correction": "the guard test(s) tests/sofa/test_a.py "
+                                                            "are protected and outside this task's permitted files"})
+        m = t["metadata"]["sofa"]
+        self._request(m, kind="protected_test_exception", resume="protect-tests")
+        out = {"decision": "allow_exception", "root_cause": "extend the guard",
+               "allowed_paths": ["tests/sofa/test_a.py"], "instruction": "edit the guard in protect-tests"}
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "tests" / "sofa").mkdir(parents=True)
+            (tree / "tests" / "sofa" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+            self.assertEqual(w.apply_model_step(t, m, "referee", out, tree), "protect-tests")
+        self.assertIn("tests/sofa/test_a.py", m["touchpoints"])
+        self.assertEqual(m["impl"]["corrections"], max(0, w.correction_limit(m) - 1))
+        self.assertEqual(m["impl"]["referee_directive"]["decision"], "allow_exception")
+
     def test_retry_resets_corrections_and_returns_the_requested_cursor(self):
         w = worker()
         t = task(touchpoints=[], impl={"corrections": 3})
