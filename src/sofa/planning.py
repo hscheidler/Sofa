@@ -270,8 +270,32 @@ def pool_row(record):
             "status": record["status"], "closed_at": record.get("closed_at")}
 
 
+class StepContext(dict[str, object]):
+    """The evidence one step runs with.
+
+    An underscore key (`_pool`, `_shown`) backs the read-only tracker search: it stays reachable by name
+    (`ctx["_pool"]`, `ctx.get("_shown")`).
+
+    The boundary, path by path, so no reader over-trusts the mechanism: direct iteration (`for key in ctx`) yields
+    only the visible keys. Every other dict view exposes the underscore keys - `keys()`, `items()`, `values()`,
+    `copy()`, `dict(ctx)`, `{**ctx}`, `"_pool" in ctx`, `len(ctx)` and `repr(ctx)`. A consumer that projects a
+    context through one of those views must drop the underscore keys itself, as the runner does at
+    src/sofa/runner.py:641; the iteration filter is the convenience for the prompt path, not a closure of the type.
+
+    `keys()` cannot be filtered to match `__iter__`: a dict subclass that overrides `__iter__` no longer takes
+    CPython's `PyDict_Merge` fast path, so `{**ctx}` falls back to `keys()`, and filtering it would drop `_pool` from
+    a copied context - the closed-window guard builds its search context as `{**ctx, "_shown": set()}`
+    (tests/sofa/test_research_search_filters.py, ClosedWindowSemanticsSurvive) and needs the pool there.
+    """
+
+    def __iter__(self):
+        for key in dict.__iter__(self):
+            if not key.startswith("_"):
+                yield key
+
+
 def step_context(store, item, pin, observation):
-    ctx = {}
+    ctx = StepContext()
     if observation is not None:
         need(observation["revision"] == pin["base"], "observation is for another revision")
         ctx["observation"] = observation
@@ -289,8 +313,17 @@ def step_context(store, item, pin, observation):
         seq(observation["diagnostic_gaps"], "diagnostic_gaps", empty=True)
         for gap in observation["diagnostic_gaps"]:
             text(gap, "diagnostic gap")
-    if pin["step"] == "dedupe":
-        since = utcnow() - timedelta(seconds=pin["policy"]["recent_seconds"])
+    # Local, not module level, and not because of a cycle: research imports nothing from planning. It stays
+    # local for import cost - research.py pulls subprocess, shutil and tempfile for the sandbox
+    # (src/sofa/research.py:3-11) and planning is imported by callers (storage projections, tests) that never
+    # run a step or the sandbox.
+    from .research import RESEARCH_STEPS
+    if pin["step"] in RESEARCH_STEPS:
+        # Every research step may search the tracker, not only dedupe: the pool is the same filtered projection
+        # dedupe compares against, so build it here for all of them and let _shown start empty. A pin with no
+        # recency policy has no window, so a closed row is kept out of the pool.
+        recent = (pin.get("policy") or {}).get("recent_seconds") or 0
+        since = utcnow() - timedelta(seconds=recent)
         pool: list[dict[str, object]] = []
         for r in rows(store, "--all"):
             sofa = r.get("metadata", {}).get("sofa", {})
@@ -300,13 +333,30 @@ def step_context(store, item, pin, observation):
                     sofa.get("untrusted") or sofa.get("duplicate_of") or
                     (r["status"] == "closed" and not _fresh_closed(closed_at, since))):
                 continue
-            pool.append(pool_row(r))
-        ctx["candidates"] = shortlist(item, pool)
-        ctx["window_seconds"] = pin["policy"]["recent_seconds"]
+            entry: dict[str, object] = pool_row(r)
+            # The seven base keys come from pool_row, so a renamed or dropped pool key fails in one place
+            # (tests/sofa/test_pool_row.py); the issue type and links ride along when the record carries them, so a
+            # search match answers with the metadata a caller filters on and a lite row keeps exactly POOL_KEYS.
+            # Whether the real Store projection flattens both onto its rows is unpinned here (the pool guards
+            # supply rows by hand), so this copies them only when present instead of claiming store rows always
+            # carry them.
+            if "type" in r:
+                entry["type"] = r["type"]
+            if "links" in r:
+                entry["links"] = r["links"] or []
+            pool.append(entry)
         # Not sent to the model: the pool backs its tracker search, and the IDs it has been shown are the only
         # ones it may name as an original.
         ctx["_pool"] = pool
-        ctx["_shown"] = {c["id"] for c in ctx["candidates"]}
+        ctx["_shown"] = set()
+        ctx["window_seconds"] = recent
+        if pin["step"] == "dedupe":
+            # Bind the shortlist to a local first: ctx is a typed mapping (dict[str, object]), so iterating
+            # ctx["candidates"] reads as `object` and mypy rejects the comprehension. The local keeps the
+            # projected list concrete and the compared-id set drawn from the same list.
+            candidates = shortlist(item, pool)
+            ctx["candidates"] = candidates
+            ctx["_shown"] = {c["id"] for c in candidates}
     return ctx
 
 
