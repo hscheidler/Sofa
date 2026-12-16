@@ -158,11 +158,13 @@ class InboxAnswerTests(unittest.TestCase):
         """
         store = self._store()
         # Legacy leg: a gate opened without remind_at/escalate_to expires and
-        # parks exactly as today, including the notification record.
+        # parks exactly as today, including the notification record. The window
+        # runs from the gate's own opening, so a later gate on the same item is
+        # never opened already expired.
         waiter, gate = self._waiting(store)
         record = store.issue(waiter)["metadata"]["sofa"]["decision"]
         deadline = datetime.fromisoformat(record["deadline"])
-        created = datetime.fromisoformat(store.issue(waiter)["created_at"])
+        created = datetime.fromisoformat(store.issue(gate)["created_at"].replace("Z", "+00:00"))
         self.assertEqual(
             deadline,
             created + timedelta(seconds=POLICY["gate_seconds"]),
@@ -194,11 +196,7 @@ class InboxAnswerTests(unittest.TestCase):
         rrecord = store.issue(reminded)["metadata"]["sofa"]["decision"]
         rdeadline = datetime.fromisoformat(rrecord["deadline"])
         remind_at = (rdeadline - timedelta(minutes=30)).isoformat()
-        record_sofa = store.issue(reminded)["metadata"]["sofa"]
-        store.update(reminded, metadata={"sofa": dict(
-            record_sofa,
-            decision=dict(rrecord, remind_at=remind_at, escalate_to="reviewer"),
-        )})
+        self._set_decision(store, reminded, remind_at=remind_at, escalate_to="reviewer")
         early = (rdeadline - timedelta(hours=1)).astimezone(timezone.utc)
         self.assertEqual(tick(store, now=early), [])
         early_sofa = store.issue(reminded)["metadata"]["sofa"]
@@ -228,6 +226,88 @@ class InboxAnswerTests(unittest.TestCase):
         escalated_at = datetime.fromisoformat(escalated["escalated_at"])
         self.assertIsNotNone(escalated_at.utcoffset())
         self.assertIn("reminder", store.issue(reminded)["metadata"]["sofa"])
+        # Once-only: a later due pass must not re-escalate or silently expire it.
+        tick(store, now=rdeadline + timedelta(hours=2))
+        held = store.issue(reminded)["metadata"]["sofa"]["decision"]
+        self.assertEqual(held["owner"], "reviewer")
+        self.assertEqual(held["escalated_at"], escalated["escalated_at"])
+        self.assertEqual(held["state"], "waiting")
+        # Remind-only leg: the two optional fields compose independently, so a
+        # gate with a reminder and no escalation target still expires as legacy.
+        remind_only, remind_only_gate = self._waiting(store)
+        rrd = datetime.fromisoformat(
+            store.issue(remind_only)["metadata"]["sofa"]["decision"]["deadline"])
+        self._set_decision(store, remind_only, remind_at=(rrd - timedelta(minutes=10)).isoformat())
+        tick(store, now=rrd + timedelta(hours=1))
+        remind_only_sofa = store.issue(remind_only)["metadata"]["sofa"]
+        self.assertEqual(remind_only_sofa["decision"]["state"], "expired")
+        self.assertEqual(remind_only_sofa["decision"]["owner"], OWNER)
+        self.assertEqual(remind_only_sofa["reminder"]["gate"], remind_only_gate)
+        # Escalate-only leg: no remind_at, yet the named operator is handed the
+        # gate at the deadline and no reminder key is written.
+        escalate_only, _ = self._waiting(store)
+        erd = datetime.fromisoformat(
+            store.issue(escalate_only)["metadata"]["sofa"]["decision"]["deadline"])
+        self._set_decision(store, escalate_only, escalate_to="reviewer")
+        tick(store, now=erd + timedelta(hours=1))
+        escalate_only_sofa = store.issue(escalate_only)["metadata"]["sofa"]
+        self.assertEqual(escalate_only_sofa["decision"]["owner"], "reviewer")
+        self.assertIsNotNone(escalate_only_sofa["decision"]["escalated_at"])
+        self.assertNotIn("reminder", escalate_only_sofa)
+        # Re-open leg: a later gate on the same item keeps its own full window
+        # and records its own reminder instead of inheriting the old marker.
+        reopened = store.issue(reminded)
+        open_decision(store, reopened, "run-2", "Approve the later change?", POLICY,
+                      "ready-for-implementation", "worktree")
+        # open_decision mutates the passed item dict in memory without persisting it, so the fresh sofa
+        # must be written back before the stored row shows the later gate.
+        store.update(reminded, metadata={"sofa": dict(reopened["metadata"]["sofa"])})
+        later = store.issue(reminded)["metadata"]["sofa"]["decision"]
+        self.assertNotEqual(later["id"], reminded_gate)
+        later_created = datetime.fromisoformat(
+            store.issue(later["id"])["created_at"].replace("Z", "+00:00"))
+        later_deadline = datetime.fromisoformat(later["deadline"])
+        self.assertEqual(later_deadline,
+                         later_created + timedelta(seconds=POLICY["gate_seconds"]),
+                         "a later gate keeps its own full window")
+        self._set_decision(store, reminded,
+                          remind_at=(later_deadline - timedelta(minutes=30)).isoformat())
+        tick(store, now=later_deadline - timedelta(minutes=29))
+        fresh = store.issue(reminded)["metadata"]["sofa"]
+        self.assertEqual(fresh["reminder"]["gate"], later["id"])
+        self.assertEqual(fresh["decision"]["state"], "waiting")
+        # Refusal legs: an unusable stamp or target is a named refusal, at the
+        # write when a caller supplies it and at the tick that reads a value
+        # written another way.
+        for bad, reason in (("not-a-timestamp", "decision timestamp is unreadable"),
+                            ("2999-01-01T00:00:00", "decision timestamp is not timezone-aware")):
+            bad_item = store.create(title="Bad stamp", issue_type="task", metadata={"sofa": {}})
+            with self.assertRaisesRegex(Refused, reason):
+                open_decision(store, bad_item, "run-3", "Approve " + reason + "?", POLICY,
+                              "ready-for-implementation", "worktree", remind_at=bad)
+            with self.assertRaisesRegex(Refused, reason):
+                open_decision(store, bad_item, "run-3", "Approve " + reason + "?", POLICY,
+                              "ready-for-implementation", "worktree", deadline=bad)
+        bad_target = store.create(title="Bad target", issue_type="task", metadata={"sofa": {}})
+        with self.assertRaisesRegex(Refused, "escalation target"):
+            open_decision(store, bad_target, "run-3", "Approve the target?", POLICY,
+                          "ready-for-implementation", "worktree", escalate_to=123)
+        stored, _ = self._waiting(store)
+        sr = store.issue(stored)["metadata"]["sofa"]["decision"]
+        self._set_decision(store, stored, remind_at="not-a-timestamp")
+        with self.assertRaisesRegex(Refused, "decision timestamp is unreadable"):
+            tick(store, now=datetime.fromisoformat(sr["deadline"]) + timedelta(minutes=1))
+        self.assertEqual(store.issue(stored)["metadata"]["sofa"]["decision"]["state"], "waiting")
+
+    def _set_decision(self, store, item, **fields):
+        """Merge decision fields onto the stored waiting record, re-reading sofa first.
+
+        Every leg that schedules a reminder or an escalation needs the same read-merge-write, so one
+        helper keeps the legs from drifting apart in item, record or field list.
+        """
+        sofa = store.issue(item)["metadata"]["sofa"]
+        store.update(item, metadata={"sofa": dict(
+            sofa, decision=dict(sofa["decision"], **fields))})
 
     def _unchanged(self, store, waiter, gate):
         held = store.issue(waiter)
