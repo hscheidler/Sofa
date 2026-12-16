@@ -309,16 +309,105 @@ def dedupe_guards(guards):
     return out
 
 
+# Bound of a stale-guard refusal: correct() stores reason[:1500], so the message caps its own entries and names
+# the remaining cases in a tail instead of letting the join be cut mid-entry.
+STALE_SHOWN = 2
+STALE_EXCERPT = 300
+STALE_NAMES = 400
+# The whole refusal, not only its entries, stays under correct()'s reason[:1500] store bound, so the tail the
+# next turn re-declares from is never the part the store cuts off.
+STALE_TOTAL = 1400
+
+
+def stale_guard_message(stale):
+    """Name every refused guard mutation inside the correction bound, so the next protection turn can re-declare
+    each one.
+
+    ``correct`` stores ``reason[:1500]``; an unbounded join of every stale entry cut the tail entries' case names
+    and head excerpts, so a multi-guard declaration arrived with nothing to copy for most of its guards. The
+    first ``STALE_SHOWN`` entries keep their numbered excerpt, every remaining case is named in a bounded tail,
+    and the whole message stays inside the bound.
+    """
+    parts = []
+    for item in stale[:STALE_SHOWN]:
+        case, count, hint = item[0], item[1], item[2]
+        # The file the preimage must come from, when the caller supplies it: a multi-guard refusal that names
+        # only the case leaves the next turn guessing which of several files to copy the head lines out of.
+        where = item[3] if len(item) > 3 and item[3] else ""
+        entry = "%s%s: the mutation's old occurs %d time(s) at head, not exactly once" % (
+            case, " (" + str(where) + ")" if where else "", count)
+        if hint:
+            entry += "; copy the head lines exactly:\n" + hint[:STALE_EXCERPT]
+        parts.append(entry)
+    # A tail entry keeps its file too: with several stale guards across files the case name alone does not
+    # say where the preimage lives, and the next turn has to copy the head lines out of that file.
+    rest = [(str(item[0]) + (" (" + str(item[3]) + ")" if len(item) > 3 and item[3] else ""))
+            for item in stale[STALE_SHOWN:]]
+    if rest:
+        # Whole case names only: cutting the join at a character offset emitted a truncated id, and the next
+        # turn could neither match nor re-declare it. The budget drops trailing names, never part of one.
+        listed, used = [], 0
+        for case in rest:
+            if used + len(case) + 2 > STALE_NAMES:
+                break
+            listed.append(case)
+            used += len(case) + 2
+        tail = ", ".join(listed)
+        if len(listed) < len(rest):
+            tail = (tail + ", ...") if tail else "..."
+        parts.append("and %d more stale guard(s): %s" % (len(rest), tail))
+    message = "\n".join(parts)
+    if len(message) > STALE_TOTAL:
+        # Long case ids plus excerpts can still overflow the bound, so fall back to one name line per refused
+        # guard: the next turn can re-read a file it is told to re-read, but it cannot re-declare a case whose
+        # name the store cut off, so names outrank excerpts here. Each line is added whole and trailing lines
+        # are dropped once the budget is spent: slicing the joined text ended the message in the middle of a
+        # case id, which is the same unnameable refusal in another shape. A single line longer than the whole
+        # budget is kept intact rather than trimmed, for the same reason.
+        lines, used = [], 0
+        for item in stale:
+            line = "%s%s: the mutation's old does not occur exactly once at head" % (
+                str(item[0]), " (" + str(item[3]) + ")" if len(item) > 3 and item[3] else "")
+            if lines and used + len(line) + 1 > STALE_TOTAL:
+                break
+            lines.append(line)
+            used += len(line) + 1
+        message = "\n".join(lines)
+    return message
+
+
 def unknown_case_message(cases, inventory, permitted):
     """Name why each guard case is not in the inventory: a case whose module collected nothing is a module that
     did not import (``did not collect``), while one whose module collected other cases is merely ``absent from
     the inventory``. The two want different repairs, so the message separates them and repeats the task's
-    permitted files, which is what the next protection turn needs in order to repair itself."""
+    permitted files, which is what the next protection turn needs in order to repair itself.
+
+    A case id's module is derived from both its ``module.Class`` and its ``module`` prefix: a function-style id
+    has the same dot count as a ``pkg.module.Class`` one. A prefix only counts when it is the module (or module
+    and class) of a collected entry, and the two-component prefix is counted only when the entry it came from
+    carries a Class-style remainder: for a function-style entry that prefix is a bare package shared with
+    unrelated modules, so counting it would turn a module that failed to import into a merely absent case.
+    """
+    known = set()
+    for entry in inventory or []:
+        value = str(entry or "")
+        # A `_FailedTest` placeholder marks a module that did not import: its own id must never count as a
+        # collected module, or the failure would be reported as a merely absent case name.
+        if value.startswith("unittest.loader._FailedTest."):
+            continue
+        parts = value.split(".")
+        # Only a Class-style remainder makes the two-component prefix a module. For a function-style id that
+        # prefix is a bare package shared with unrelated modules, so counting it would report a module that
+        # failed to import as a case name merely absent from a package that collected something else.
+        class_style = len(parts) >= 3 and parts[-2][:1].isupper()
+        known.update(part for part in (value.rsplit(".", 1)[0],
+                                       value.rsplit(".", 2)[0] if class_style else "")
+                     if part and part != value)
     missed, absent = [], []
     for case in cases:
         name = str(case or "")
-        module = name.rsplit(".", 2)[0] if name.count(".") >= 2 else ""
-        if module and any(entry == module or entry.startswith(module + ".") for entry in inventory):
+        prefixes = {name.rsplit(".", cut)[0] for cut in (2, 1) if name.count(".") >= cut}
+        if prefixes & known:
             absent.append(name)
         else:
             missed.append(name)
@@ -1140,6 +1229,46 @@ class Worker:
             return set()
         return {Path(path).stem for path in changed if path.endswith(".py")}
 
+    def stale_guards(self, tree, guards):
+        """The guard mutations whose ``old`` does not occur exactly once at head.
+
+        A guard is stored only when its declared preimage is present and unique, so the declare turn is the last
+        moment the correction can name the head text to copy; storing it would only fail later as an ambiguous
+        edit. A path the tree does not hold is a new-file edit and is allowed, and an unsafe path is left to
+        prove_guard, which refuses it without reading outside the tree.
+        """
+        stale = []
+        if tree is None or not Path(tree).is_dir():
+            return stale
+        for guard in guards or []:
+            mutation = (guard or {}).get("mutation")
+            if not (isinstance(mutation, dict) and mutation.get("path") and mutation.get("old")):
+                continue
+            path = touchpoint_path(mutation["path"])
+            parts = PurePosixPath(path).parts
+            if not parts or PurePosixPath(path).is_absolute() or ".." in parts:
+                continue
+            fp = Path(tree) / path
+            if fp.is_symlink() or not fp.is_file():
+                continue
+            try:
+                content = fp.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            count = content.count(mutation["old"])
+            if count != 1:
+                # The path travels with the refusal so the correction names the file whose head lines the next
+                # turn must copy, not only the case that failed. A preimage that is present but repeated is
+                # echoed around its first occurrence: a refusal that showed only the file head made the next
+                # turn copy the wrong lines. A zero-occurrence preimage has no location to centre on, so the
+                # declared lines (or the file head) are echoed instead.
+                first = content[:content.find(mutation["old"])].count("\n") + 1
+                span = mutation["old"].count("\n") + 1
+                hint = (line_excerpt(content, "%s:%d-%d" % (path, max(1, first - 3), first + span + 2))
+                        if count else self.mutation_hint(tree, guard, mutation))
+                stale.append((str(guard.get("case") or ""), count, hint, path))
+        return stale
+
     def mutation_hint(self, tree, guard, mutation):
         """The lines a failed mutation preimage must match, read at the tree's current revision."""
         path = touchpoint_path((mutation or {}).get("path") or (guard or {}).get("path") or "")
@@ -1552,6 +1681,11 @@ class Worker:
                 return self.correct(task, m, "the mutation for %s is prose; give a {path,old,new} edit to production "
                                              "code that makes the guard case fail (a description cannot be executed)"
                                     % ", ".join(map(str, prose)), nxt="protect-tests")
+            stale = self.stale_guards(tree, guards)
+            if stale:
+                # Refuse the stale declaration here, with the head text to copy: a stored guard would only fail
+                # later as an ambiguous edit, and this correction is the last turn that can name the preimage.
+                return self.correct(task, m, stale_guard_message(stale), nxt="protect-tests")
             inventory = impl["test_inventory"]
             unknown = [g.get("case") for g in guards
                        if inventory and not self.known_case(g.get("case"), inventory)
