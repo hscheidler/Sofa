@@ -510,25 +510,11 @@ class Tracker:
                         except (ValueError, AttributeError, OSError):
                             problems.append(f"unreadable state: {self._state_path(iid).name}")
                         else:
-                            # A corrupt log must not abort the sweep and must not read as no-history: name
-                            # it and keep scanning, exactly as _missing_pair does.
-                            events, problem = self._read_history(iid)
-                            if problem:
-                                problems.append(problem)
-                            elif not events:
+                            if not self.history(iid):
                                 problem = self._adopt(iid)
                                 if problem:
                                     problems.append(problem)
-                            problem = self._park(iid, path.name)
-                            if problem:
-                                problems.append(problem)
-                    else:
-                        # main parks a duplicate id even without a state half; _park then degrades to
-                        # _park_state, which reports the missing bytes and writes nothing. Its problem string
-                        # is appended, as the state-id-mismatch branch does, so a fallback report is not lost.
-                        problem = self._park(iid, path.name)
-                        if problem:
-                            problems.append(problem)
+                    self._park(iid, path.name)
                 else:
                     problems.append(f"master id mismatch: {path.name} claims {iid}")
                     if self._state_path(iid).is_file():
@@ -536,10 +522,7 @@ class Tracker:
                         if problem:
                             problems.append(problem)
             elif not self._state_path(iid).is_file():
-                events, problem = self._read_history(iid)
-                if problem:
-                    problems.append(problem)
-                elif events:
+                if self.history(iid):
                     problems.append(f"missing state for {iid}")
                 else:
                     self._create_state(iid)
@@ -563,16 +546,12 @@ class Tracker:
                     problem = self._park(iid, self._state_path(iid).name)
                     if problem:
                         problems.append(problem)
-                else:
-                    events, problem = self._read_history(iid)
+                elif not self.history(iid):
+                    problem = self._adopt(iid)
                     if problem:
                         problems.append(problem)
-                    elif not events:
-                        problem = self._adopt(iid)
-                        if problem:
-                            problems.append(problem)
-                    else:
-                        problems.extend(self._drift(iid, state, path, events))
+                else:
+                    problems.extend(self._drift(iid, state, path))
         for path in sorted(self.issues.glob("*.state.json")):
             iid = path.name[: -len(".state.json")]
             if self._master_path(iid).is_file():
@@ -619,30 +598,8 @@ class Tracker:
                     problems.append(f"memory/{path.name} links missing target {target}")
         return problems
 
-    def _read_history(self, iid):
-        """Return an issue's history lines, or the problem string when the log cannot be read.
-
-        A health sweep that stops at the first damaged file hides every problem behind it, so a corrupt log is
-        named here exactly as _missing_pair names it and the caller keeps scanning.
-        """
-        try:
-            events = self.history(iid)
-        except (OSError, ValueError, UnicodeDecodeError):
-            return [], f"unreadable history for {iid}: {iid}.jsonl"
-        # A line that parses to a non-object is damage too: _drift dereferences row.get, and an
-        # AttributeError here would abort the sweep exactly as an unparseable line would.
-        if not all(isinstance(row, dict) for row in events):
-            return [], f"unreadable history for {iid}: {iid}.jsonl"
-        return events, None
-
-    def _drift(self, iid, state, master_path, history=None):
-        """Name a foreign master edit or a state rev with no history line behind it, without repairing either.
-
-        The caller inside reconcile passes the history it already validated; a caller that passes none has it
-        read here.
-        """
-        if history is None:
-            history = self.history(iid)
+    def _drift(self, iid, state, master_path):
+        """Name a foreign master edit or a state rev with no history line behind it, without repairing either."""
         recorded = state.get("master_sha256")
         actual = _sha256(master_path.read_bytes())
         hash_changed = bool(recorded) and recorded != actual
