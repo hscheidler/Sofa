@@ -575,8 +575,8 @@ class PullReadyLatchTests(unittest.TestCase):
 
 class TriggerRequestPathTests(unittest.TestCase):
     """Done criterion c6 (sofa-85d7da5a48305e18e04ae5d1cb48febe): the manual
-    and event trigger request path through serve_clients
-    (src/sofa/controller.py:952-995).
+    and event trigger request path through the serve_clients trigger branch
+    (src/sofa/controller.py).
 
     Added before the seam exists: the pre-implementation acceptance guard the
     implement step is measured against, so it is red until the change lands.
@@ -594,6 +594,23 @@ class TriggerRequestPathTests(unittest.TestCase):
       str(repo)), so one item is created per caller key and a replayed key
       is accepted without a second item; the queue is empty after a drain.
     """
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
 
     def test_manual_and_event_requests_use_same_trigger_path(self) -> None:
         import socket
@@ -861,6 +878,26 @@ class TriggerRequestRefusalTests(unittest.TestCase):
     whitelist would have started minting items with the suite green. One case
     per refusal branch, plus the drain's defensive skip, pins the promise.
     """
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        # The drain forgets a fired or caller-refused request, which rewrites
+        # triggers.json under state_dir(repo). Sandbox the state root so no case
+        # writes triggers.json into the machine's real state directory.
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
 
     def _controller(self):
         import threading
@@ -1148,6 +1185,27 @@ class PendingRequestStateTests(unittest.TestCase):
         self.assertEqual(state.next_edge("ready-empty"), 3)
         self.assertEqual(state.pending_requests(), [])
 
+    def test_key_bound_to_a_fired_item_is_refused_at_accept(self) -> None:
+        """Review finding e550ad73: never accept a key already fired with another body.
+
+        The pending record is gone after a fire, so a pending-only conflict check
+        accepted the request and the drain then dropped it silently. The fired
+        map carries the binding, so the refusal lands at accept time.
+        """
+        from diwan import Refused
+        from sofa.triggers import Trigger, TriggersState, fire_key
+
+        state = TriggersState(self.repo)
+        key = "k1"
+        state.mark_fired(key, fire_key(str(self.repo), Trigger(kind="manual"), 0.0, key))
+        state.save()
+        with self.assertRaises(Refused) as ctx:
+            TriggersState(self.repo).record_request(
+                {"trigger": "manual", "key": key, "body": "second body"}
+            )
+        self.assertIn("conflicting trigger request body", str(ctx.exception))
+        self.assertEqual(TriggersState(self.repo).pending_requests(), [])
+
     def test_conflicting_accept_keeps_the_first_body(self) -> None:
         from diwan import Refused
         from sofa.triggers import TriggersState
@@ -1167,6 +1225,24 @@ class PendingRequestStateTests(unittest.TestCase):
         self.assertEqual(
             TriggersState(self.repo).pending_requests(),
             [{"trigger": "manual", "key": "k1", "body": "first body"}],
+        )
+
+    def test_kind_change_under_one_key_keeps_the_first_request(self) -> None:
+        """Review finding 259880a5: a cross-kind accept must not overwrite."""
+        from diwan import Refused
+        from sofa.triggers import TriggersState
+
+        state = TriggersState(self.repo)
+        state.record_request(
+            {"trigger": "event", "key": "k1", "body": "same body"}
+        )
+        with self.assertRaises(Refused):
+            state.record_request(
+                {"trigger": "manual", "key": "k1", "body": "same body"}
+            )
+        self.assertEqual(
+            TriggersState(self.repo).pending_requests(),
+            [{"trigger": "event", "key": "k1", "body": "same body"}],
         )
 
     def test_stale_instance_cannot_overwrite_a_recorded_body(self) -> None:
@@ -1521,9 +1597,18 @@ class AdvanceTriggerWiringTests(unittest.TestCase):
             def issue(self, item_id: str) -> dict:
                 return dict(self.items[item_id])
 
-        store = Recorder()
+        class ScanningStore(Recorder):
+            """Recorder plus the one full scan advance() takes before the drain."""
+
+            def records(self) -> list[dict]:
+                return []
+
+        store = ScanningStore()
         controller = Controller.__new__(Controller)
         controller.repo = "/tmp/sofa-advance-trigger-wiring"
+        # The Store commit cadence is another case's subject; advance() reads
+        # store_at on every pass, so it must exist here too.
+        controller.store_at = float("inf")
         controller.workers = {}
         controller.pool_models = set()
         controller.draining = False
@@ -1537,7 +1622,8 @@ class AdvanceTriggerWiringTests(unittest.TestCase):
                 patch("sofa.controller.activity", new=lambda *a, **k: None), \
                 patch("sofa.triggers.TriggersState.forget_request",
                       new=lambda self, key: None), \
-                patch.object(Controller, "pull_ready_edge", new=lambda self: None), \
+                patch.object(Controller, "pull_ready_edge",
+                             new=lambda self, store=None, records=None: None), \
                 patch.object(Controller, "maybe_tick_decisions",
                              new=lambda self: ticks.append(1)), \
                 patch.object(Controller, "ledger_gate", new=lambda self: False):
@@ -1622,4 +1708,220 @@ class TriggerDrainUnexpectedFaultTests(unittest.TestCase):
             self.assertEqual(
                 [r["key"] for r in controller.trigger_requests], ["k1", "k2"]
             )
+
+
+class ForgetFaultRequeueTests(unittest.TestCase):
+    """Review finding df3e5641: a non-ERRORS fault at the forget keeps the queue.
+
+    The swap empties the in-memory queue before the loop, so only a guard around
+    the forget keeps the faulting and every unprocessed request in memory.
+    """
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
+    def test_unexpected_forget_fault_requeues_and_propagates(self) -> None:
+        import threading
+        from unittest.mock import patch
+
+        from sofa.controller import Controller
+        from sofa.storage import StoreError
+
+        class Boom(RuntimeError):
+            """Out-of-contract: neither Refused nor one of controller.ERRORS."""
+
+        class Recorder:
+            def __init__(self) -> None:
+                self.items: dict[str, dict] = {}
+                self.creates = 0
+
+            def create(self, **fields: object) -> None:
+                self.creates += 1
+                if fields["id"] in self.items:
+                    raise StoreError(f"item {fields['id']} already exists")
+                self.items[fields["id"]] = dict(fields)
+
+            def issue(self, item_id: str) -> dict:
+                return dict(self.items[item_id])
+
+        store = Recorder()
+        controller = Controller.__new__(Controller)
+        controller.repo = "/tmp/sofa-forget-fault"
+        controller.lock = threading.Lock()
+        controller.trigger_requests = [
+            {"trigger": "manual", "key": "k1", "body": "b"},
+            {"trigger": "event", "key": "k2", "body": "b"},
+        ]
+        events: list[str] = []
+
+        def remember(event: str, **fields: object) -> None:
+            events.append(event)
+
+        def explode(self, key: str) -> None:
+            raise Boom("state defect outside the contract")
+
+        with patch("sofa.triggers.TriggersState.forget_request", new=explode), \
+                patch("sofa.controller.activity", new=remember):
+            with self.assertRaises(Boom):
+                controller.drain_trigger_requests(store)
+        # k1 fired, k2 never processed; both stay queued for the next tick.
+        self.assertEqual(store.creates, 1)
+        self.assertIn("trigger.drain_unexpected", events)
+        with controller.lock:
+            self.assertEqual(
+                [r["key"] for r in controller.trigger_requests], ["k1", "k2"]
+            )
+
+
+class RefusedRecordReplyTests(unittest.TestCase):
+    """Review finding 0bc33c4b: a Refused accept answers refused, not a drop.
+
+    A conflicting pending body is the reachable refusal; the reply must name it
+    and the queue must stay untouched, so the responder thread survives.
+    """
+
+    def setUp(self) -> None:
+        import os
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_STATE_HOME")
+        os.environ["XDG_STATE_HOME"] = str(Path(self._tmp.name) / "state")
+
+    def tearDown(self) -> None:
+        import os
+
+        if self._previous is None:
+            os.environ.pop("XDG_STATE_HOME", None)
+        else:
+            os.environ["XDG_STATE_HOME"] = self._previous
+        self._tmp.cleanup()
+
+    def test_conflicting_pending_body_is_refused_and_not_queued(self) -> None:
+        import socket
+        import threading
+
+        from sofa.controller import Controller, message, send, serve_clients
+        from sofa.triggers import TriggersState
+
+        repo = Path(self._tmp.name) / "repo"
+        repo.mkdir()
+        TriggersState(repo).record_request(
+            {"trigger": "manual", "key": "k1", "body": "first body"}
+        )
+        controller = Controller.__new__(Controller)
+        controller.repo = repo
+        controller.steps = {}
+        controller.lock = threading.Lock()
+        controller.trigger_requests = []
+
+        class OneShotListener:
+            def __init__(self, client: socket.socket) -> None:
+                self.client = client
+                self.calls = 0
+
+            def accept(self):
+                self.calls += 1
+                if self.calls == 1:
+                    return self.client, None
+                raise OSError("no further clients")
+
+        operator, controller_end = socket.socketpair()
+        try:
+            send(operator, {"trigger": "manual", "key": "k1", "body": "second body"})
+            controller.listener = OneShotListener(controller_end)
+            serve_clients(controller, threading.Event())
+            with operator.makefile("rb") as stream:
+                reply = message(stream)
+        finally:
+            operator.close()
+            controller_end.close()
+        # Refused with a reply, never a dropped connection, and nothing queued.
+        self.assertEqual(
+            reply, {"state": "refused", "reason": "could not record trigger request"}
+        )
+        with controller.lock:
+            self.assertEqual(controller.trigger_requests, [])
+
+    def test_already_fired_key_is_refused_with_a_distinct_reason(self) -> None:
+        """Review finding e379d401: a spent key says so, not a body conflict."""
+        import socket
+        import threading
+
+        from sofa.controller import Controller, message, send, serve_clients
+        from sofa.triggers import Trigger, TriggersState, fire_key
+
+        repo = Path(self._tmp.name) / "fired"
+        repo.mkdir()
+        state = TriggersState(repo)
+        state.mark_fired("k1", fire_key(str(repo), Trigger(kind="manual"), 0.0, "k1"))
+        state.save()
+        controller = Controller.__new__(Controller)
+        controller.repo = repo
+        controller.steps = {}
+        controller.lock = threading.Lock()
+        controller.trigger_requests = []
+
+        class OneShotListener:
+            def __init__(self, client: socket.socket) -> None:
+                self.client = client
+                self.calls = 0
+
+            def accept(self):
+                self.calls += 1
+                if self.calls == 1:
+                    return self.client, None
+                raise OSError("no further clients")
+
+        operator, controller_end = socket.socketpair()
+        try:
+            send(operator, {"trigger": "manual", "key": "k1", "body": "body"})
+            controller.listener = OneShotListener(controller_end)
+            serve_clients(controller, threading.Event())
+            with operator.makefile("rb") as stream:
+                reply = message(stream)
+        finally:
+            operator.close()
+            controller_end.close()
+        self.assertEqual(
+            reply, {"state": "refused", "reason": "trigger key already fired"}
+        )
+        with controller.lock:
+            self.assertEqual(controller.trigger_requests, [])
+
+    def test_corrupt_state_starts_with_empty_replay_queue(self) -> None:
+        from unittest.mock import patch
+
+        from sofa.controller import Controller
+        from sofa.project_config import state_dir
+
+        repo = Path(self._tmp.name) / "corrupt"
+        repo.mkdir()
+        folder = state_dir(repo)
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        (folder / "triggers.json").write_text("{not json", encoding="utf-8")
+        events: list[str] = []
+
+        def remember(event: str, **fields: object) -> None:
+            events.append(event)
+
+        with patch("sofa.controller.activity", new=remember):
+            controller = Controller(repo, {}, {})
+        # Startup completes and names the corruption instead of dying on it.
+        self.assertEqual(controller.trigger_requests, [])
+        self.assertEqual(events, ["trigger.state_unreadable"])
 

@@ -1029,37 +1029,51 @@ class Controller:
             try:
                 enqueue_fire(store, str(self.repo), Trigger(kind=request["trigger"]), 0.0,
                              request["body"], key=request["key"])
+                # The swap above already emptied the in-memory queue, so the
+                # forget runs inside the same guard: a fault here must keep this
+                # request and every unprocessed one queued exactly like a fire
+                # fault, or an acknowledged trigger waits for a restart.
+                self.forget_trigger_request(request["key"])
             except Refused as exc:
                 # A genuine caller-key conflict is the caller's error: one item
                 # already exists with a different body, so drop this request.
                 activity("trigger.fire_failed", kind=request["trigger"], reason=str(exc))
+                self.forget_trigger_request(request["key"])
             except ERRORS as exc:
                 # The store failed before the fire landed. The client was already
                 # told `accepted`, so keep this request and every unprocessed one
                 # for the next tick instead of losing them.
-                with self.lock:
-                    self.trigger_requests = pending[index:] + self.trigger_requests
+                self.requeue_trigger_requests(pending, index)
                 activity("trigger.drain_failed", kind=request["trigger"], reason=str(exc))
                 return
             except BaseException:
                 # An out-of-contract fault (a store defect, a bug) must not
                 # withhold acknowledged work: keep this request and every
                 # unprocessed one queued, then let the fault surface.
-                with self.lock:
-                    self.trigger_requests = pending[index:] + self.trigger_requests
+                self.requeue_trigger_requests(pending, index)
                 activity("trigger.drain_unexpected", kind=request["trigger"])
                 raise
-            # The fire landed (or was refused as a caller-key conflict), so the
-            # durable record can go: a crash before this point replays a request
-            # the caller key makes idempotent, never a second item.
-            self.forget_trigger_request(request["key"])
+
+    def requeue_trigger_requests(self, pending, index):
+        """Put the faulting request and every unprocessed one back, under the lock.
+
+        One definition for both fault branches, so a transient store failure and
+        an out-of-contract fault withhold exactly the same set of requests.
+        """
+        with self.lock:
+            self.trigger_requests = pending[index:] + self.trigger_requests
 
     def forget_trigger_request(self, key):
-        """Delete a fired request's durable record; a failed delete only costs a replay."""
+        """Delete a fired request's durable record; a failed delete only costs a replay.
+
+        `ERRORS` already contains `Refused`; stating it here keeps the drain's
+        `except Refused` branch meaning only the fire's caller-key conflict, so a
+        corrupt-state refusal at the delete never drops the unprocessed suffix.
+        """
         from .triggers import TriggersState
         try:
             TriggersState(self.repo).forget_request(key)
-        except ERRORS as exc:
+        except (Refused, *ERRORS) as exc:
             # The item exists already, so a failed delete costs one idempotent
             # replay after the next restart, never a second item.
             activity("trigger.request_forget_failed", key=key, reason=str(exc))
@@ -1457,7 +1471,7 @@ def pending_trigger_requests(repo):
     from .triggers import TriggersState
     try:
         return TriggersState(repo).pending_requests()
-    except ERRORS as exc:
+    except (Refused, *ERRORS) as exc:
         # The replay queue is what makes an acknowledged request outlive the
         # process: an unreadable state file drops it, so name the loss at the
         # moment it happens instead of starting clean and silent.
@@ -1493,7 +1507,18 @@ def serve_clients(c, stop):
                     # Recorded before the reply: `accepted` for a request only
                     # this process remembers is lost with the process.
                     record_trigger_request(c.repo, request)
+                except Refused as exc:
+                    # A fired caller key is spent, not a body conflict: name it so
+                    # a retrying operator stops instead of minting a second item.
+                    reason = ("trigger key already fired"
+                              if "trigger key already fired" in str(exc)
+                              else "could not record trigger request")
+                    activity("trigger.request_record_failed", reason=str(exc))
+                    send(client, {"state": "refused", "reason": reason})
+                    continue
                 except ERRORS as exc:
+                    # A state write fails as OSError; a corrupt file is refused.
+                    # Both answer refused, so neither kills the responder thread.
                     activity("trigger.request_record_failed", reason=str(exc))
                     send(client, {"state": "refused", "reason": "could not record trigger request"})
                     continue

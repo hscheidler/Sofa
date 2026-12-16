@@ -344,6 +344,8 @@ class TriggersState:
         from .project_config import state_dir
 
         self.path = Path(state_dir(repo)) / 'triggers.json'
+        # Kept for the fire-key derivation the accept path shares with the drain.
+        self.repo = repo
         self._fired: dict[str, str] = {}
         self._paused: set[str] = set()
         self._edges: dict[str, int] = {}
@@ -455,18 +457,33 @@ class TriggersState:
             # conflicting body and reports success for a request the file will
             # never hold.
             on_disk = self._read()
+            disk_fired: dict[str, str] = {}
             if on_disk is not None:
+                # Unpack by name, as _save_locked does: a positional index reads
+                # the wrong field the moment the state tuple grows.
+                disk_fired, _paused, _edges, disk_pending = on_disk
                 # Rebuild from the disk authority instead of merging into this
                 # snapshot: a key another writer forgot since this instance
                 # loaded must stay forgotten, or the next save resurrects it.
-                self._pending = {k: v for k, v in on_disk[3].items() if k not in self._forgotten}
+                self._pending = {k: v for k, v in disk_pending.items() if k not in self._forgotten}
+            fired = dict(self._fired)
+            fired.update(disk_fired)
+            # A key already bound to a fired item would be accepted here and then
+            # dropped by the drain's Refused branch, so the caller would never
+            # learn its trigger produced nothing. Refuse at accept time instead;
+            # the drain's Refused drop stays the backstop past FIRED_LIMIT.
+            if fire_key(str(self.repo), Trigger(kind=entry['trigger']), 0.0, key) in fired.values():
+                # Distinct from a live-record conflict: the caller retrying an
+                # already-executed key must stop, not conclude its body clashed.
+                raise Refused('conflicting trigger request body: ' + key
+                              + ' (trigger key already fired)')
             known = self._pending.get(key)
-            if known is not None and known.get('body') != entry['body']:
-                # The fire path refuses a conflicting body for a live key, so the
-                # record path must not silently replace an unfired body either:
-                # the first acknowledged request keeps its record and this one is
-                # refused, so the caller learns it was not accepted.
-                raise Refused('conflicting trigger request body: ' + key)
+            if known is not None and (known.get('trigger') != entry['trigger']
+                                      or known.get('body') != entry['body']):
+                # A kind change is a different fire id under one caller key; keep
+                # the first acknowledged record and refuse the second, or an
+                # unfired event request is overwritten and never fires.
+                raise Refused('conflicting trigger request: ' + key)
             if known is None and len(self._pending) >= PENDING_LIMIT:
                 raise Refused('too many unfired trigger requests')
             self._pending[key] = entry
