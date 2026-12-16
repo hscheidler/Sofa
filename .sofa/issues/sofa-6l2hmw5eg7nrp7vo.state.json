@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6l2hmw5eg7nrp7vo",
-  "rev": 9,
+  "rev": 21,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f777a8bc4f05a9c882f375cd",
-    "expires": 1797386648.202012
+    "token": "5b38f7441e37a4314782955a",
+    "expires": 1797389662.4877214
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
+    "sofa:deferred:internal-defect.classify:1",
     "sofa:q-internal-defects",
-    "sofa:next-bisect-blame"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-16T01:04:08Z",
+  "updated": "2026-12-16T01:54:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -39,11 +40,14 @@
       "evidence": "Reporter: C4 guard_proofs record pins a single-line preimage `return [part for t in tasks for part in (t[\"title\"], ...)]` that head 0eb7b68e's `_task_texts` no longer contains, so its \"pass\" proof cannot apply to head. I verified the mechanism, not the record: src/sofa/implement.py:908-913 rejects mutations whose `old` is absent (proof=\"rejected\", reason=\"stale-old\"); implement.py:934 emits proof=\"pass\" detail 'the guard case failed under the mutation'. At checkout revision 19f8318 `grep -c _task_texts src/sofa/planning.py` = 0 and commit 0eb7b68e is not a valid object; the symbol and head live outside this sandbox. Missing check: inspect the C4 guard_proofs record at the item's head and re-run prove_guards against the actual `_task_texts` lines.",
       "step_runs": [
         "72d1bf38bb1247e483145b6d5bc9300b",
-        "f8e841733c2544e19d493f231afbb139"
+        "f8e841733c2544e19d493f231afbb139",
+        "2c9ddf85775549faae19b4d51eebaa9e",
+        "6710de06c48f4bed8aa42e9b18ea1de9",
+        "600f2f3bdd4c41809b6ab52f24601de6"
       ],
-      "last_step_run": "99bc29297e9f429c8db4c1baa9e4dde6",
+      "last_step_run": "c99a9d37460f48b0ab0134957ca034a1",
       "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
-      "next_step": "bisect-blame",
+      "next_step": "classify",
       "dedupe": {
         "decision": "unique",
         "evidence": ": stale preimage rejection and pass proof are generic mechanisms. src/sofa/implement.py:355-373 `mutation_occurs` requires exact `old` in file. src/sofa/implement.py:908-913 emits proof=rejected reason=stale-old. src/sofa/implement.py:934 emits proof=pass detail 'the guard case failed under the mutation'.\n: item is one guard record fix. C4 record for `_task_texts`, not pipeline capability. No candidate names `_task_texts`, C4-touchpoint, or planning.py touchpoint scan.\n: sandbox blocks record check. /source HEAD 19f8318 `grep -rn _task_texts src tests` = 0 hits. Head 0eb7b68e absent. Reason label 'Unique _task_texts line in head' unverifiable here. Does not change duplicate decision.\n: nearest candidate sofa-myis5k7mnyjmsu2v asks generic runner-side stale-old rejection plus proof per criterion. This item asks regenerate one C4 record against multi-line `t.get('title')` form and execute its proof. Different fix scope. Related, not duplicate.",
@@ -142,8 +146,84 @@
           "no store or suite sensor asserts that every recorded guard mutation old-string occurs in the referenced file, so record drift from refactors ships silently (this test closes that for now)"
         ],
         "attempts": 0
-      }
+      },
+      "blame": {
+        "decision": "not-determinable",
+        "evidence": "/source HEAD 19f8318a is the item's own revision (source.revision 19f8318a72c7c050a07fba2169229ad1efb4577b). Work-item head 0eb7b68e is not a valid git object here (git cat-file -t 0eb7b68e -> fatal); base 137cf87b likewise absent. `grep -rn _task_texts .` in /source = 0 hits, and a scan of all 1183 reachable commits (`git rev-list --all | while read c; do git show $c:src/sofa/planning.py | grep -q _task_texts; done`) found none. src/sofa/planning.py:409 `def plan` validates each task and src/sofa/planning.py:419 reads `t.get(\"touchpoints\")`, but no `_task_texts` function exists in any reachable revision. The reproduction test file tests/sofa/test_c4_guard_record_pins_head.py is absent from /source (ls -> No such file), and the impl work tree /home/.../work/sofa-6l2hmw5eg7nrp7vo named in impl.tree/last_check does not exist. The test cannot be run at any revision, so no oracle exists for bisection.",
+        "handover": {
+          "assumed": "I assume the item's own revision is 19f8318a because source.revision names it and /source HEAD matches it; I assume 0eb7b68e is a real head elsewhere that simply is not fetched into this sandbox.",
+          "decided": "Return not-determinable rather than blame: the old-string/defensive-form defect in `_task_texts` cannot be observed at any revision reachable from /source because the symbol `_task_texts` does not exist in 1183 commits. Rejected: blaming the most recent reachable planning.py commit (2c59c83) \u2014 that would be guesswork because no tested revision even contains the function.",
+          "done": "Read /source HEAD (19f8318a) and confirmed src/sofa/planning.py has no `_task_texts`; scanned all 1183 reachable revisions for `_task_texts` (0 hits) and for `for t in tasks` (src/sofa/planning.py:480, src/sofa/planning.py:826 only). Confirmed 0eb7b68e and 137cf87b are absent objects, origin/sofa/task-sofa-6l2hmw5eg7nrp7vo is absent, and tests/sofa/test_c4_guard_record_pins_head.py is not present.",
+          "invariants": "Do not bisect on prose or on a revision where the test cannot run. Do not edit /source. Treat missing refs (0eb7b68e, origin/task branch) as outside the sandbox, not a human question.",
+          "next": "Inspect the repo that owns head 0eb7b68e: `git log -S _task_texts -- src/sofa/planning.py` in that checkout, and locate the C4 guard_proofs record for src/sofa/planning.py.",
+          "remains": "Bisect between the revision where the C4 record's old string matched `_task_texts` (introducing change) and 0eb7b68e where the defensive multi-line form replaced it; requires access to the repository holding those revisions and its stored guard_proofs records.",
+          "verified": "Ran grep across /source (0 hits of _task_texts), git cat-file on 0eb7b68e/137cf87b (invalid), git rev-parse on origin/task branch (absent). Scan of all reachable commits found no _task_texts and no `part for t in tasks` source line. The reproduction test file does not exist in /source, so the test could not be executed at any revision."
+        },
+        "retrospective": {
+          "cheaper": "unsure",
+          "cost": "Mostly rereading planning.py at different line ranges and re-running the all-commit grep after the first one timed out; little on actual blame because the symbol is absent.",
+          "fit": "Right-sized in intent but impossible here: the defect's revisions and history live outside /source, so bisection had no search space.",
+          "friction": "The item names heads (0eb7b68e, 137cf87b) and a work tree that the sandbox does not contain; the reproduction test is absent from /source, so the oracle could not be run and the instructions to bisect read as a hard requirement despite absent data.",
+          "missing": "Access to the repository containing head 0eb7b68e and the commit history of src/sofa/planning.py `_task_texts`, plus tests/sofa/test_c4_guard_record_pins_head.py to run the oracle.",
+          "notes": "Reached all 1183 available commits; none contain _task_texts, so the symbol and its changes are not in this checkout's history.",
+          "wanted": "A pre-fetched ref for the item head 0eb7b68e (or origin/sofa/task-sofa-6l2hmw5eg7nrp7vo) and the reproduction test file materialised in /source so bisect can run the oracle."
+        }
+      },
+      "diagnostics": [
+        "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+        "sofa-0a007266b295f12fd42dbfce601540d6"
+      ],
+      "research_carry": "- `cd /source && git log --oneline -1 && grep -c \"_task_texts\" src/sofa/planning.py; grep -rn \"_task_texts\" src tests | head; ls tests/sofa/test_c4_guard_record_pins_head.py 2>&1; git rev-parse --verify --quiet 0eb7b68e; echo \"---\"; sed -n '900,940p' src/sofa/implement.py` -> 19f8318 Merge pull request 'Guard gateway probe subprocess.run with except OSError' (#244) from sofa/task-sofa-f3deb4108756fe85e52bd371f5fb78f6 into main 0 ls: cannot access 'tests/sofa/test_c4_guard_record_pins_head.py': No such file or directory --- case, mutation = guard.get(\"case\"), guard.get(\"mutation\") entry = dict(criterion=guard.get(\"criterion\"), case=case, path=(mutation or {}).get(\"path\"\n- `cd /source && grep -rn \"guard_proofs\" src/sofa/implement.py | head -20; echo ===; grep -rn \"stale-old\" src/sofa/*.py | head` -> 1193: ctx[\"guard_proofs\"] = impl.get(\"guard_proofs\", []) 1259: proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m) === src/sofa/implement.py:912: return dict(entry, proof=\"rejected\", reason=\"stale-old\", src/sofa/implement.py:944: \"\"\"A failed/weak proof, or a stale-old rejected mutation the protection step must re-declare.\"\"\" src/sofa/implement.py:946: or (proof.get(\"proof\") == \"rejected\" an",
+      "assessment": {
+        "basis": "- Class defect. Guard record is a model-executed artifact, wrong instruction, effect is stale proof.\n- Cause label pre-existing-unrelated from review of PR #253 (metadata.origin).\n- Severity minor. Diagnostics/dead-coverage criterion. Sensor unproven, no caller harm.\n- Boundary checked. Not major: runner rejects stale old strings, src/sofa/implement.py:908-913 proof=rejected reason=stale-old.\n- Boundary checked. Runner routes stale to protection, src/sofa/implement.py:944-946 proof_needs_protection.\n- Pass proof text confirmed, src/sofa/implement.py:934 'the guard case failed under the mutation'.\n- Likelihood always. Record text never matches head until regenerated.\n- Risk low. One record edit, one test file, no public API change.\n- Rollback readily reversible. guard_proofs is per-task store data, src/sofa/implement.py:1193 and src/sofa/implement.py:1259.\n- Cost s. Touchpoints: guard_proofs record, tests/sofa/test_c4_guard_record_pins_head.py. No API change.\n- Priority normal. Impact low. Cost small. Risk low. Small low-risk change wins the boundary upward.\n- Coverage gap. /source HEAD 19f8318 has 0 hits for _task_texts. Head 0eb7b68e and base 137cf87b are absent objects. Reproduction test file absent.\n- Related candidate sofa-myis5k7mnyjmsu2v (generic stale-old rejection). Different scope. No link created without record evidence.\n- Not performance_only. Benefit is proof validity, not speed.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "evidence-needed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "always",
+        "measurement": "tests/sofa/test_c4_guard_record_pins_head.py (reproduction ref only; file absent in /source, so no measurement observed)",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Which fix intent: regenerate the C4 record against the multi-line t.get('title') form, or revert _task_texts to the single-line direct-index form? Also needed: the guard_proofs record at head 0eb7b68e, which is outside this sandbox.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the regenerated guard_proofs record or revert the defensive rewrite commit. Data lives in per-task impl record, src/sofa/implement.py:1193, src/sofa/implement.py:1259. No on-disk or wire format change. Evidence limited: record store not readable in this sandbox.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Guard-record accuracy only. No customer path. Restores proof that C4 touchpoint sensor fires on real source. Value is maintenance trust, not feature."
+      },
+      "decision": {
+        "id": "sofa-fwy2esgh3rjlx2l3",
+        "run": "c99a9d37460f48b0ab0134957ca034a1",
+        "owner": "vscode",
+        "question": "Which fix intent: regenerate the C4 record against the multi-line t.get('title') form, or revert _task_texts to the single-line direct-index form? Also needed: the guard_proofs record at head 0eb7b68e, which is outside this sandbox.",
+        "deadline": "2026-12-23T01:24:13+00:00",
+        "state": "approved",
+        "queue": "internal-defects",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Fix intent: regenerate the C4-touchpoint guard mutation/proof record against the actual head 0eb7b68e multi-line defensive _task_texts form (remove the touchpoint element from the t.get() form), rather than reverting _task_texts to the single-line direct-index form. The guard_proofs record is task metadata and is regenerated by the protect-tests/proof machinery; classify as an assessed defect and forward to define-done.",
+        "at": "2026-12-16T01:45:38.410480+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-fwy2esgh3rjlx2l3",
+          "run": "c99a9d37460f48b0ab0134957ca034a1",
+          "owner": "vscode",
+          "question": "Which fix intent: regenerate the C4 record against the multi-line t.get('title') form, or revert _task_texts to the single-line direct-index form? Also needed: the guard_proofs record at head 0eb7b68e, which is outside this sandbox.",
+          "deadline": "2026-12-23T01:24:13+00:00",
+          "state": "approved",
+          "queue": "internal-defects",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Fix intent: regenerate the C4-touchpoint guard mutation/proof record against the actual head 0eb7b68e multi-line defensive _task_texts form (remove the touchpoint element from the t.get() form), rather than reverting _task_texts to the single-line direct-index form. The guard_proofs record is task metadata and is regenerated by the protect-tests/proof machinery; classify as an assessed defect and forward to define-done.",
+          "at": "2026-12-16T01:45:38.410480+00:00"
+        }
+      ],
+      "operator_answer": "Fix intent: regenerate the C4-touchpoint guard mutation/proof record against the actual head 0eb7b68e multi-line defensive _task_texts form (remove the touchpoint element from the t.get() form), rather than reverting _task_texts to the single-line direct-index form. The guard_proofs record is task metadata and is regenerated by the protect-tests/proof machinery; classify as an assessed defect and forward to define-done."
     }
   },
-  "master_sha256": "b9a14ca4553e9b1c14d3f1a152dacf4ac48534bd9998d7cc0934c4642bf92900"
+  "master_sha256": "fd8d7cfa9626acf361a650583589c279cf3d19d1ae70cdf0a73bf5a6896d0fc9",
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

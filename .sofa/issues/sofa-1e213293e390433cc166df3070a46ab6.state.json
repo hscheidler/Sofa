@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-1e213293e390433cc166df3070a46ab6",
-  "rev": 97,
-  "status": "open",
-  "assignee": null,
+  "rev": 100,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "b74e754b8e1d9dba0fbaa977",
-    "expires": 1797386626.9487083
+    "token": "3c7cdf8051a47484d583627d",
+    "expires": 1797389632.413708
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:deferred:validate-and-merge.adversarial-review:2",
     "sofa:deferred:validate-and-merge.merge-conflict:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-verify-quality"
   ],
-  "updated": "2026-12-16T01:05:08Z",
+  "updated": "2026-12-16T01:53:52Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -81,7 +81,7 @@
         "src/ottoman/store.py:423-427",
         "tests/ottoman/test_reconcile_unreadable_state.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "verify-quality",
       "released_by": "928354b669ef488d9b766600a52c41dc",
       "approval_required": false,
       "impl": {
@@ -1077,34 +1077,34 @@
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "Case tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest::test_reconcile_names_unreadable_state_and_continues is in the runner inventory at head c19e3a54 and the full unfiltered suite passed 777/777 (exit 0), so the named case ran green. Oracle import repaired as prescribed: tests/ottoman/test_reconcile_unreadable_state.py imports `from ottoman.store import Tracker`, not Store, so the recorded pre-change ImportError ('cannot import name Store') no longer blocks the module; recorded pre-change state was ERROR at import (assertion body never ran), post-change green. Mutation proof: replacing `problems.append(f\"unreadable state: {self._state_path(iid).name}\")` with `raise` in src/ottoman/store.py made this very case fail (guard proof pass), so the green result is attributable to the guard, not vacuous."
+              "evidence": "Task sofa-1e213293e390433cc166df3070a46ab6. Case in collected inventory at head 99a2f06b (tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_unreadable_state_and_continues). Full unfiltered suite green: 778/778, exit 0. Oracle imports Tracker, not Store: tests/ottoman/test_reconcile_unreadable_state.py:13 \u2014 reproduce-step ImportError gone, module collects. Before: recorded ERROR at module import (ImportError 'cannot import name Store'), assertion body never ran. After: green. Sensor proven: guard mutation swapped append+continue (src/ottoman/store.py:425-426) for raise; case failed under mutation (guard_proofs C1 proof pass, control run 777/777 green at c19e3a54). Case measures the guarded parse, not collection luck."
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "The C1 case body encodes exactly this scenario (tests/ottoman/test_reconcile_unreadable_state.py): Tracker in tmpdir, create a and b, overwrite both issues/<id>.state.json with b'{', call reconcile(), assert isinstance(list), assertEqual(len(problems), 2), and for each id assertIn(f\"unreadable state: {iid}.state.json\", problems) plus path.read_bytes() == b'{' \u2014 exactly 2 strings, one per corrupt pair, each naming its own id and 'unreadable state:', corrupt files byte-identical, scan not aborted (a raise would error the case). src/ottoman/store.py else-branch wraps the state parse in try/except (ValueError, AttributeError, OSError) \u2014 ValueError subsumes json.JSONDecodeError and UnicodeDecodeError \u2014 appends the prescribed f\"unreadable state: {self._state_path(iid).name}\" and continues, so later corrupt pairs are still reported. Suite green 777/777 at head; the 'must hold after' clause also holds: test_reconcile_returns_a_list_of_strings and test_reconcile_reports_a_missing_state are in the inventory and green. Guard mutation proof (append\u2192raise) failed this case, confirming the two-entry behavior is load-bearing."
+              "evidence": "Task sofa-1e213293e390433cc166df3070a46ab6. Oracle case runs the exact scenario: two issues, both issues/<id>.state.json overwritten with b'{', exactly 2 entries, each f'unreadable state: {iid}.state.json', corrupt bytes asserted unchanged (tests/ottoman/test_reconcile_unreadable_state.py:19-35). Green in 778/778 run, exit 0. Bound guard test_reconcile_names_non_object_state failed under its mutation (isinstance-dict raise removed; int 7 reaches state.get, scan aborts with AttributeError) \u2014 proof pass, sensor live. Extra faces green in inventory: invalid UTF-8 state, duplicate-id corrupt canonical state. Source confirms must-holds: else-branch handler appends then continue (src/ottoman/store.py:425-426); no write to state files on corrupt path; reconcile still returns list[str] (existing test_reconcile_returns_a_list_of_strings and test_reconcile_reports_a_missing_state in inventory, green)."
             }
           ],
           "scope": "Within touchpoints. Diff touches only src/ottoman/store.py (else-branch of reconcile, region 421-435, wrapping prescribed lines 423-427) and tests/ottoman/test_reconcile_unreadable_state.py (named touchpoint). No other files.",
           "reproduction_test": "before: loader failure, ImportError 'cannot import name Store' (inventory row); not assertion-red pre-fix, oracle could not import. after: green in suite 762/762; mutation (append\u2192raise) red \u2014 fails for this defect only. Import repair is new file in judged diff, body byte-matches C2 spec.",
           "diagnostics": "Before: ruff exit 0, mypy exit 0, suite 761/761. After: same commands, same config (no flag/suppression change in diff), ruff exit 0, mypy exit 0, suite 763/763 unfiltered. No new compiler/analyzer/sanitizer diagnostic.",
           "retrospective": {
-            "fit": "Right-sized: two criteria, one module, evidence supplied inline.",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "Most effort reading the large implement diff to separate the described guard from the surrounding rewrite.",
-            "friction": "Diff shows whole branch base\u2192head, so change size dwarfs the described edit; scope not mine to grade.",
+            "fit": "Right-sized. One pass sufficed. Inputs carried full final sources and executed checks. Untangling round slice from branch-wide diff cost most time.",
+            "missing": "Pre-implement oracle body (reproduce-step version) to prove assertion byte-identity. Per-commit diff split (protection vs implement) to attribute the 761\u2192777\u2192778 test-count steps.",
+            "wanted": "Those two artifacts attached to verify inputs; then byte-identity and commit attribution stop being assumptions.",
+            "cost": "Reading ~300-line reconcile rewrite to locate guarded parse and confirm no write on corrupt path. Recounting test totals across base b3cda37 / control c19e3a54 / head 99a2f06b. No re-runs possible: no shell.",
+            "friction": "Task description states a minimal wrap; supplied diff carries whole reconcile repair (adoption, parking, drift, tombstone, claim fast path, durable writes). Scope verdict forbidden at this step, so overshoot note travels via handover only.",
             "cheaper": "yes",
-            "notes": "Guard proof claim 'unique in the file' is off \u2014 the append line appears twice (duplicate-id branch and else-branch) \u2014 but every-occurrence mutation still fails the C1 case, so the sensor holds."
+            "notes": "For review: src/ottoman/store.py change far exceeds cited lines 423-427; old reconcile docstring (old line 413) rewritten though task said leave untouched; new file tests/ottoman/test_reconcile_guards.py outside declared touchpoints, its 13 cases green in inventory. Claim gained attribute={'id'} fast path; writes gained fsync durability \u2014 caller-visible additions, pinned by green tests, review decides. _read and _records untouched per constraint. Except tuple broadened from spec (ValueError for json.JSONDecodeError): superset, also covers invalid UTF-8."
           },
           "handover": {
-            "done": "C1 and C2 both pass: oracle imports Tracker, case green in 777/777 suite at head c19e3a54; guard mutation proof failed the case under append\u2192raise; sensors-intact.",
-            "remains": "Review step to weigh that the implement diff extends past the named touchpoints (reconcile rewrite, helpers, fsync, claim fast path, PARK, tests/ottoman/test_reconcile_guards.py) before promote.",
-            "next": "Run review on diff b3cda375..c19e3a54 for task sofa-1e213293e390433cc166df3070a46ab6.",
-            "decided": "Scored only from runner-executed evidence per instructions; no shell. Baseline 761/761 at b3cda375 accepted as recorded. Kept integrity sensors-intact: only new test files in diff.",
-            "invariants": "Protected tests untouched; oracle assertion body stays byte-identical per criteria; corrupt state files stay byte-identical; reconcile returns list[str].",
-            "verified": "Full suite 777/777 exit 0 at head; lint and mypy exit 0; case present in runner inventory; guard proof pass.",
-            "assumed": "Baseline 761/761 reflects the simple reconcile at base; the wholesale rewrite rode in this implement commit rather than a prior round."
+            "done": "Task sofa-1e213293e390433cc166df3070a46ab6 verified at head 99a2f06b: C1 pass, C2 pass. Integrity sensors-intact. Full checks green: ruff 0 diagnostics, mypy 0 diagnostics, unit 778/778 unfiltered; baseline 761/761 at base b3cda37; no new diagnostic, same commands both revisions.",
+            "remains": "No rework from this step: both criteria pass. Review round still owed per process; review owns scope and design promises, not this step. Then promote per runner.",
+            "next": "Run review on diff b3cda375f23275beb2450f05008e44f0ff2690ce..99a2f06b0b0d236b6d45f2a6d4123062e63a0656; start from src/ottoman/store.py reconcile rewrite vs declared touchpoint src/ottoman/store.py:423-427.",
+            "decided": "Scored C1/C2 from runner's executed evidence only (inventory at head + 778/778 suite + two guard proofs), not implementer prose. Accepted except tuple (ValueError, AttributeError, OSError) over spec's (json.JSONDecodeError, AttributeError, OSError): JSONDecodeError is a ValueError subclass, superset also covers invalid UTF-8 the must-hold requires. Rejected: failing criteria over docstring rewrite and reconcile overshoot \u2014 not criteria, handed to review.",
+            "invariants": "Oracle imports Tracker, never Store (tests/ottoman/test_reconcile_unreadable_state.py:13). Else-branch handler stays append+continue (src/ottoman/store.py:425-426). Corrupt state bytes unchanged by reconcile. _read/_records untouched. PARK literal 'sofa:needs-inspection' must equal controller label. Check commands fixed: ruff, mypy src/sofa src/ottoman src/diwan, unfiltered unittest discover.",
+            "verified": "By runner execution, no shell here: unit-tests 778/778 exit 0 at 99a2f06b; baseline 761/761 at b3cda37; ruff/mypy exit 0, no diagnostics, both revisions. Both guard mutations failed their own cases (guard_proofs both pass; C1 proof recorded via static trace with green control at c19e3a54). Read full final src/ottoman/store.py and both test files supplied in sources.",
+            "assumed": "No existing acceptance test edited between protection commit c19e3a54 and head: guard evidence says existing case intact, diff shows no hunks to existing test files. Oracle assertion body matches criterion text; byte-identity vs reproduce-step original not independently checkable \u2014 file absent at base, no pre-implement body supplied. Commit attribution of tests/ottoman/test_reconcile_guards.py (protection vs implement) unverified; adding tests is intact either way."
           },
           "reproduction": "Before: red at module import (ImportError 'Store'; inventory shows _FailedTest entry; assertion body never ran). After: green \u2014 case runs and passes in full suite. Red because of this defect only: mutation proof \u2014 re-raise mutation makes case error at tracker.reconcile().",
           "promises": [

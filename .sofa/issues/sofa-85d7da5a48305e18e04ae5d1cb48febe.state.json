@@ -1,25 +1,25 @@
 {
   "schema": 1,
   "id": "sofa-85d7da5a48305e18e04ae5d1cb48febe",
-  "rev": 113,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 118,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "742b32c36b7a068a6294faf3",
-    "expires": 1797386794.9751878
+    "token": "a3c2a579d55a5980d225fac9",
+    "expires": 1797387078.9914713
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-85d7da5a48305e18e04ae5d1cb48febe",
     "sofa:deferred:implement.protect-tests:1",
     "sofa:retry:implement.protect-tests:1",
-    "sofa:deferred:validate-and-merge.adversarial-review:4",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.verify-done:1",
-    "sofa:next-review-prepare"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:6"
   ],
-  "updated": "2026-12-16T01:06:34Z",
+  "updated": "2026-12-16T01:46:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -76,7 +76,7 @@
         "src/sofa/triggers.py",
         "tests/sofa/test_triggers.py"
       ],
-      "next_step": "review-prepare",
+      "next_step": "adversarial-review",
       "released_by": "4784a9b856364dceb5dcd382cb833ba6",
       "approval_required": true,
       "decision": {
@@ -1304,8 +1304,8 @@
         },
         "review": {
           "base": "d501819cbdfaa84691d5cf8f03f2571cd05f9c13",
-          "head": "d3f9be6c04b9712436bbbdfe0c86122ca98ac6d8",
-          "stat": "src/sofa/controller.py      | 102 +++++++++++-\n tests/sofa/test_triggers.py | 376 ++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 477 insertions(+), 1 deletion(-)",
+          "head": "68e782fd855b7b9bc704852083dbe89dca697c58",
+          "stat": "src/sofa/controller.py      | 102 ++++++++++-\n tests/sofa/test_triggers.py | 420 ++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 521 insertions(+), 1 deletion(-)",
           "checks": {
             "checks": [
               {
@@ -1332,8 +1332,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 859,
-                  "passed": 859
+                  "total": 860,
+                  "passed": 860
                 },
                 "failures": [],
                 "passed": true
@@ -1347,41 +1347,30 @@
               {
                 "id": "c6",
                 "verdict": "pass",
-                "evidence": "Bound case in runner inventory at head d3f9be6c: tests.sofa.test_triggers.TriggerRequestPathTests.test_manual_and_event_requests_use_same_trigger_path. Runner executed full unfiltered suite at head: PYTHONPATH=src python -m unittest discover, 859/859 passed, exit 0 \u2014 case ran, suite green. Red before: guard evidence records case red at base d501819c (trigger_requests queue, drain_trigger_requests, accepted reply all absent pre-implementation). Guard mutation proof recorded pass: mutation in src/sofa/triggers.py drops enqueue_fire existing-item early return (return item_id -> existing = None); replayed key k1 re-enters store.create (creates 2), guard asserts store.creates == 1 after replay, so case failed under mutation; same mutation also reds FireKeyContractTests.test_repeated_interval_fire_enqueues_once \u2014 guard is a proven sensor. Diff matches pinned contract: serve_clients normalizes via trigger_request, appends request dict under c.lock, replies {\"state\": \"accepted\"} with no Store write on responder thread; advance() drains via drain_trigger_requests -> triggers.enqueue_fire keyed by caller key, parent str(repo) \u2014 same idempotent fire path as scheduled kinds; replayed key returns held item, no second create; genuine key conflict drops with trigger.fire_failed; store failure requeues pending[index:] for next tick. Counts pin no test loss: baseline 852 -> head 859, +7 = exactly the 7 added cases; lint and mypy exit 0 with empty diagnostics at both revisions, no config file touched."
+                "evidence": "Bound check executed by runner. Case tests.sofa.test_triggers.TriggerRequestPathTests.test_manual_and_event_requests_use_same_trigger_path present in runner inventory at head 68e782f; full unfiltered suite green 860/860 exit 0 (baseline 852/852; +8 new cases, none removed, lint ruff 0 diag, mypy 0 diag). Red-before recorded by guard: seam absent pre-change (no trigger_requests queue, no drain, no accepted reply), operator read hits closed connection \u2014 matches criterion expected 'red now'. Green-after: same case in green suite. Mutation proof pass: mutation drops replay early return `return item_id` in src/sofa/triggers.py enqueue_fire; replayed key k1 re-enters store.create (creates 2, items 1); guard asserts creates==1 after replay so guard's own case fails under mutation \u2014 live sensor. Same mutation also reds FireKeyContractTests.test_repeated_interval_fire_enqueues_once. Case body pins criterion terms: responder thread queues dict under c.lock (src/sofa/controller.py serve_clients trigger branch, ~:1263) and replies {\"state\": \"accepted\"} with store.creates==0 (accepted, not fired); drain_trigger_requests (~:969) fires via shared enqueue_fire keyed fire_key(repo, Trigger(kind), 0.0, key) \u2014 one item per caller key, replayed k1 accepted without second item, event k2 same path, queue empty after drain."
               }
             ],
             "retrospective": {
-              "fit": "One criterion, one diff, evidence inline. Right-sized.",
-              "missing": "Mutation proof carries verdict pass but no captured output; trusted recorded detail. Per-case results folded into suite counts; matched 852+7=859 by hand.",
-              "wanted": "Per-case result records beside suite summary; captured mutation-run output attached to proof.",
-              "cost": "Reading 380-line test addition plus controller diff; relocating cited seam lines 952-995 in head file.",
-              "friction": "Citation controller.py:952-995 absent at base revision and shifted at head; re-located seam by reading serve_clients directly.",
+              "fit": "right-sized; one criterion, evidence supplied",
+              "missing": "no case-level result rows in checks payload; suite totals plus inventory had to serve per protocol",
+              "wanted": "per-case executed result row for the bound case in checks payload",
+              "cost": "reading diff and guard test body; small re-derivation of hunk line numbers",
+              "friction": "full file sources re-sent beside diff; had to match hunks to lines by hand",
               "cheaper": "unsure",
-              "notes": "Scope deliberately ungraded here: controller diff spans more than cited lines and triggers.py touchpoint untouched \u2014 review decides. Runner recomputes integrity from implement diff."
+              "notes": "decisions-tick additions ride same diff; flagged for review scope call, not graded here"
             },
             "handover": {
-              "done": "Verified task sofa-85d7da5a48305e18e04ae5d1cb48febe criterion c6: pass. Integrity sensors-intact. Head d3f9be6c04b9712436bbbdfe0c86122ca98ac6d8, base d501819cbdfaa84691d5cf8f03f2571cd05f9c13. No failing criterion, so no implementer action named.",
-              "remains": "Runner routes next step (review is usual consumer). Scope judgment on controller.py changes beyond cited lines is review's, not this verdict.",
-              "next": "Run review on diff d501819c..d3f9be6c; touchpoints src/sofa/controller.py, tests/sofa/test_triggers.py.",
-              "decided": "c6 scored pass from executed evidence only: inventory membership at head + 859/859 green + recorded mutation proof; implementer prose not used. Rejected: unverifiable over stale citation range \u2014 bound check was executed, citation gap is a stale line pointer.",
-              "invariants": "Protected guard set unchanged; pre-existing test classes in tests/sofa/test_triggers.py verbatim at head. enqueue_fire existing-item early return in src/sofa/triggers.py is the pinned sensor. Checks: ruff, mypy on src/sofa src/ottoman src/diwan, full unfiltered unittest suite.",
-              "verified": "Suite 859/859 exit 0 at head vs 852/852 at baseline; diagnostics empty both sides, no config change in diff; case present in head inventory; guard mutation proof recorded pass.",
-              "assumed": "Recorded guard-proof detail trusted (no captured output supplied). Integrity label assumes implement commit did not edit the protection-added guard; supplied base-to-head diff shows additions only in the test file. Decisions-tick timer judged via its new cases, not a live controller run."
+              "done": "c6 (sofa-85d7da5a48305e18e04ae5d1cb48febe) verified pass. Change head 68e782f: lint exit 0, mypy exit 0, suite 860/860 exit 0. Guard mutation proof pass (src/sofa/triggers.py replay early-return). Integrity sensors-intact.",
+              "remains": "review step on diff d501819..68e782f (scope + findings); runner owns promote/rework. Review must judge decisions-tick additions (controller.py:39-44, :893-916, :1115) riding this diff.",
+              "next": "open diff d501819..68e782f, run review; criterion c6 evidence in this result is the sensor record.",
+              "decided": "c6 scored pass from executed evidence only (inventory + green suite + red-before record + mutation proof). Integrity sensors-intact: test-file hunk pure additions, no existing case edited or deleted.",
+              "invariants": "acceptance case TriggerRequestPathTests.test_manual_and_event_requests_use_same_trigger_path stays unweakened; enqueue_fire replay early-return in src/sofa/triggers.py pinned by mutation proof; FireKeyContractTests idempotency pin stays.",
+              "verified": "suite 860/860 exit 0; ruff and mypy exit 0; guard case red pre-change, green post; guard fails under mutation; case present in head inventory.",
+              "assumed": "protection commit added acceptance tests before implementation (guard docstring + red record); line range 952-995 drifted to ~1229-1272 at head; prior-round harness correction predates this round."
             },
             "task": "sofa-85d7da5a48305e18e04ae5d1cb48febe",
-            "reproduction": {
-              "criterion": "c6",
-              "before": "red at base d501819: seam absent \u2014 no trigger_requests, no drain_trigger_requests, serve_clients has no trigger branch (guard evidence records case red)",
-              "after": "green at head 969f5f1: case collected and suite 856/856",
-              "specificity": "mutation proof isolates the pinned defect: dropping the enqueue_fire replay early return fails the guard on creates 2 vs 1 after replay, not on harness behavior"
-            },
-            "diagnostics": {
-              "build_config_compared": "same three commands at both revisions: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Diff touches no config file; no flag or suppression change.",
-              "before": "baseline d501819: lint exit 0 no diagnostics, types exit 0 no diagnostics, unit-tests 852/852 exit 0",
-              "after": "head 969f5f1: lint exit 0 no diagnostics, types exit 0 no diagnostics, unit-tests 856/856 exit 0",
-              "new_diagnostics": "none",
-              "unfiltered": "total==passed (856), suite unfiltered"
-            },
+            "reproduction": "c6 guard red before change (runner record, seam absent); green after (full suite). No separate crash scenario named by criterion; guard case is the reproduction.",
+            "diagnostics": "before (base d501819): ruff 0 diag, mypy 0 diag, unittest 852/852 exit 0. after (head 68e782f): ruff 0 diag, mypy 0 diag, unittest 860/860 exit 0. Same commands, same scan set; diff touches no lint/mypy config or suppression; no new diagnostic.",
             "design_promises": [
               "accepted, not fired: serve_clients replies {state: accepted} and continues, no store call on responder thread (src/sofa/controller.py:1263-1272); test pins store.creates == 0 after accept",
               "queued under c.lock: `with c.lock: c.trigger_requests.append(request)` (src/sofa/controller.py:1269)",
@@ -1392,35 +1381,27 @@
               "no collateral contract change: src/sofa/triggers.py untouched; triggers.json format unchanged; no public API change beyond intended serve_clients trigger branch"
             ],
             "unverifiable": [],
-            "coverage": {
-              "read": [
-                "src/sofa/controller.py \u2014 full supplied source plus full diff",
-                "src/sofa/triggers.py \u2014 full supplied source; unchanged by diff",
-                "tests/sofa/test_triggers.py \u2014 full supplied source plus additive diff",
-                "guard proofs, baseline and head check records, head test inventory, citation-gaps record"
-              ],
-              "runner_executed": [
-                "python -m ruff check . \u2014 exit 0, no diagnostics, both revisions",
-                "python -m mypy src/sofa src/ottoman src/diwan \u2014 exit 0, no diagnostics, both revisions",
-                "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 852/852 baseline, 856/856 head, exit 0",
-                "guard mutation proof c6 (src/sofa/triggers.py) \u2014 guard case failed under mutation; proof pass"
-              ],
-              "not_reached": [
-                "no shell: every verdict rests on runner-executed records, none self-run",
-                "cited artifact controller.py:952-995 not resolvable at base (supplied citation gap: 'cited but absent at base revision'); before-state rebuilt from diff hunks and guard evidence instead",
-                "modules referenced but not supplied: src/sofa/decisions.py tick, src/sofa/storage.py Store, diwan \u2014 judged only through suite result",
-                "per-case results for the 856 cases not supplied beyond totals",
-                "controller.py edits span regions beyond cited lines 952-995 (constant ~:42, __init__ fields ~:687, maybe_tick_decisions ~:893-916, advance wiring ~:1106-1117, comment ~:1151, trigger_request ~:1229, serve_clients branch ~:1263); file is a declared touchpoint \u2014 line-level scope left to review"
-              ]
-            }
+            "coverage": "read: full base\u2192head diff, full head sources src/sofa/controller.py, src/sofa/triggers.py, tests/sofa/test_triggers.py. Runner executed: ruff check (exit 0), mypy src/sofa src/ottoman src/diwan (exit 0), unfiltered unittest discover 860/860 (exit 0), c6 guard mutation proof (pass). Not reached: decisions.py, planning.py, storage.py, project_config.py bodies; base-revision inventory list (used baseline totals + pure-addition test hunk instead).",
+            "scope": "changed files: src/sofa/controller.py, tests/sofa/test_triggers.py \u2014 both declared touchpoints; src/sofa/triggers.py declared, untouched (mutation target only). No outsider file. Note for review, not a verdict: diff also carries decisions-tick timer (DECISIONS_TICK_SECONDS, maybe_tick_decisions ~:893, advance wiring ~:1115) plus its own guards DecisionsTickTests; review judges fit.",
+            "promises": [
+              "request appended under c.lock, reply accepted, not fired \u2014 kept: serve_clients does `with c.lock: c.trigger_requests.append(request)` then send accepted; no Store call on responder thread; guard asserts store.creates==0",
+              "drained in advance on controller thread, same idempotent fire path \u2014 kept: advance() calls drain_trigger_requests(_store(self.repo)) (~:1108) which calls triggers.enqueue_fire, the path FireKeyContractTests already pins; drain test pins one item per key and replay without second item",
+              "existing control protocol unchanged \u2014 kept: new branch gated on `\"trigger\" in action`; status/stop/pid handling untouched; malformed trigger refused, never queued (TriggerRequestRefusalTests)",
+              "failed store write keeps accepted requests for next tick \u2014 kept: drain requeues pending[index:] on ERRORS; TriggerRequestDurabilityTests pins red-then-green behavior"
+            ],
+            "unverified": [
+              "no mutation proof for refusal/durability branches (TriggerRequestRefusalTests, TriggerRequestDurabilityTests) \u2014 green coverage only, not criterion-bound guards",
+              "citation gap: controller.py:952-995 absent at base revision (line drift); artifact located in head at ~:1229-1272; executed check unaffected",
+              "src/sofa/decisions.py tick, planning.derived, storage.Store internals not read this step; behavior carried by green guards (DecisionsTickTests, FireKeyContractTests, suite)"
+            ]
           },
           "prediction": {
             "probability": 0.85,
             "checklist": {
-              "review-behavior": "- serve_clients queues under c.lock, replies accepted, no Store write on responder thread: controller.py:1263-1272.\n- Reply accepted, creates==0 pinned: test_triggers.py:661-662.\n- Drain evaluates via enqueue_fire, key=request key, delay 0.0, parent str(repo): controller.py:982-984.\n- Replay accepted, no second item: test_triggers.py:678-685.\n- Event shares path, own key: test_triggers.py:687-696.\n- advance() drains before pull_ready_edge, ticks decisions after: controller.py:1107-1117.\n- Matches c6 contract; head drain lands ~969-997 vs criterion artifact controller.py:952-995.",
-              "review-test-evidence": "- c6 executable test present at head: test_manual_and_event_requests_use_same_trigger_path, test_triggers.py:597; criterion expected red pre-implementation, green at head.\n- Every new branch executed: accept 661, refuse 917-921, whitelist Nones 868-878, drain error requeue 741-748, drain skip 944-946, tick pace 803-816, tick store failure 836.\n- Prior round finding 38fc09e (refuse branch unreached) covered: test_triggers.py:839-846.\n- Residual gap: advance() call sites for drain and maybe_tick_decisions lack executed case in supplied tests; tick and drain bodies unit-pinned directly.",
-              "review-readability": "- Comments give why, not what: timer rationale controller.py:42-45, queue purpose controller.py:687-689, drain threading reason controller.py:970-973, store-arg-before-swap note controller.py:1108-1109.\n- trigger_request docstring states whitelist scope: controller.py:1230-1234.\n- Harness wiring correction documented inline: test_triggers.py:644-649.\n- Naming matches existing seams: enqueue_fire, fire_key, activity events.",
-              "review-error-handling": "- Store failure keeps accepted request: re-queue pending[index:] under lock, trigger.drain_failed: controller.py:989-996; pinned test_triggers.py:741-748.\n- _store failure at advance caught, requests stay queued: controller.py:1107-1114.\n- Caller-key conflict dropped via trigger.fire_failed: controller.py:985-988.\n- Unreadable store during tick is skip, not fault: controller.py:908-913; pinned test_triggers.py:829-836.\n- Malformed request refused, never queued, never fired: controller.py:978-981, 1264-1267; pinned test_triggers.py:880-948."
+              "review-behavior": "serve_clients queues request under c.lock, replies accepted, responder thread writes nothing to Store: controller.py:1263-1272; path test asserts reply==accepted, creates==0, one queued item.\ndrain evaluates via enqueue_fire, id minted by fire_key(repo, Trigger, 0.0, key): controller.py:952-995; test asserts first item == fire_key.\nreplay same key+body: no second item; event same shared path, own key: test_triggers.py path test tail.\nconflicting replay (same key, different body) dropped, logs trigger.fire_failed: controller.py:984-988; ConflictStore case.\nmalformed request refused at socket, never queued: controller.py:1265-1269; refusal socket case.\ndecisions timer paced 60s, advance calls it after pull_ready_edge, before ledger_gate, so pause cannot block gate replay: controller.py:893-916, 1106-1113.\nexisting dispatch untouched; ready() probe guard is comment-only: controller.py:1151-1152.",
+              "review-test-evidence": "c6 test present, name matches criterion exactly: test_triggers.py def test_manual_and_event_requests_use_same_trigger_path.\nred at base d501819: drain_trigger_requests, trigger_requests, trigger_request absent; base serve_clients would reply stopped for trigger dict.\nrefusal branches, one case each \u2014 closes finding 38fc09e: whitelist unit case, socket refusal case, drain skip case.\nexcept Refused drop covered \u2014 closes finding 066d4d3f: ConflictStore case.\ndurability: store failure re-queues accepted request, FlakyStore case.\ntimer: due-pass pacing plus skip-on-unreadable-store cases.\ngap: outer advance catch for _store(self.repo) failure has no direct case; duplicates inner re-queue \u2014 low risk.\nno checks executed by this step; green depends on runner suite run.",
+              "review-readability": "docstrings state why: responder thread write-free for status latency; controller-mode gate timer gap; paced because scan is full, not indexed: controller.py:893-916, 969-975.\nreplaced comment documents pinned probe contract and why ready() stays: controller.py:1151-1152.\nnaming consistent: trigger_requests, decisions_at, DECISIONS_TICK_SECONDS.\nminor: outer catch logs trigger.drain_failed without kind field, inner catch includes kind: controller.py:1110 vs 986. Trivial.",
+              "review-error-handling": "Refused = caller error, drop plus log; ERRORS = store failure, re-queue pending[index:] plus newly arrived, under lock: controller.py:977-998. Split pinned by ConflictStore and FlakyStore cases.\n_store evaluated before lock-protected swap; unreadable store leaves queue intact: controller.py:1106-1109.\ntick failure is paced skip, not fault; pace advanced before try: controller.py:897-913.\nwhitelist passes only trigger/key/body; nothing builds a command or path from request: controller.py:1229-1240; eight malformed shapes covered.\nno nested locks; swap, re-queue, serve_clients append share only c.lock \u2014 no deadlock path.\nassumption: Refused, ERRORS names resolvable at controller module scope at head; not visible in supplied diff \u2014 suite run confirms."
             },
             "findings": [
               {
@@ -1463,22 +1444,22 @@
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. One diff, four perspectives, one sitting.",
-              "missing": "src/sofa/triggers.py and src/sofa/decisions.py absent; enqueue_fire, fire_key, tick, _store, ERRORS contents unverifiable.",
-              "wanted": "Full triggers.py and decisions.py text; would settle Refused vs idempotent duplicate handling.",
-              "cost": "Reading dominated. Re-derived socketpair direction twice. Recounted hunk line arithmetic twice.",
-              "friction": "c6 artifact cites controller.py:952-995; head hunk arithmetic puts drain at ~969-997. Forced recount.",
-              "cheaper": "unsure",
-              "notes": "Round 2: prior harness AssertionError fixed (test_triggers.py:644-649); finding 38fc09e covered by refusal tests. No new defect found in diff; unseen imported seams cap probability below 1."
+              "fit": "Right-sized. One diff, four perspectives.",
+              "missing": "triggers.py source absent. Base module imports unseen: Refused, ERRORS, our_peer, enqueue_fire. No execution environment.",
+              "wanted": "triggers.py enqueue_fire source. Runnable pytest command. previous_findings records for 38fc09e, 066d4d3f.",
+              "cost": "Reading dominated. Duck-store contract re-derived from tests. Socket harness traced twice.",
+              "friction": "Prior findings appear only inside test docstrings. Criteria name one check; diff adds four test classes.",
+              "cheaper": "yes",
+              "notes": "our_peer silence on client socket inferred from prior round's echoed-request AssertionError. Refused/ERRORS scope unresolved from supplied content; recorded as assumption."
             },
             "handover": {
-              "done": "- Traced diff d501819..d3f9be6 against c6 contract, task sofa-85d7da5a48305e18e04ae5d1cb48febe.\n- Assessed behavior, test-evidence, readability, error-handling.\n- Finding 38fc09e restated as addressed: refusal tests, test_triggers.py:839-948.",
-              "remains": "- Verify enqueue_fire, fire_key in src/sofa/triggers.py.\n- Verify ERRORS and Refused contents in src/sofa/controller.py.\n- Run tests/sofa/test_triggers.py.\n- Then issue verdict.",
-              "next": "Run python -m pytest tests/sofa/test_triggers.py -k 'TriggerRequest or DecisionsTick' -x",
-              "decided": "- Predicted LGTM odds 0.85; no verdict issued, prediction step.\n- advance() wiring gap judged not reject-level: drain and tick bodies run with populated inputs; call site is loop wiring.\n- Rejected alternative: probability 1.0 \u2014 four imported seams unseen.",
-              "invariants": "- c6 test name fixed: test_manual_and_event_requests_use_same_trigger_path.\n- One item per caller key; replay no second item.\n- Reply accepted, no fire on responder thread.\n- Refusal reason string exact: 'trigger request needs manual or event, a key and a body'.",
-              "verified": "- Nothing executed; static diff read only.\n- Checked refusal reply string matches assertion: controller.py:1265-1266 vs test_triggers.py:917-921.\n- Checked fire_key args in tests match drain call: controller.py:982-984 vs test_triggers.py:673-675.",
-              "assumed": "- ERRORS includes StoreError; Refused caught before ERRORS.\n- enqueue_fire consults issue() before create, so replay keeps creates==1.\n- serve_clients swallows listener OSError.\n- Head suite green; existing advance() tests exist outside supplied files."
+              "done": "Reviewed diff d501819..68e782f, task sofa-85d7da5a48305e18e04ae5d1cb48febe. Four assigned perspectives traced. Checklist plus probability 0.85 returned. No files modified.",
+              "remains": "Runner executes c6 and new test classes at head. Report step formalizes findings, verdict.",
+              "next": "Run pytest tests/sofa/test_triggers.py -v; confirm test_manual_and_event_requests_use_same_trigger_path green at head.",
+              "decided": "No reject-level finding; every new path executed by a new case. Accepted-then-crash loss treated context-only: caller-key retry recovers because replay is idempotent. Rejected: filing crash window as open finding.",
+              "invariants": "c6 test name fixed. Drain contract: one item per caller key, responder thread write-free. Refused=drop, ERRORS=re-queue split unchanged.",
+              "verified": "Static diff trace only: hunks checked against test assertions. Nothing executed \u2014 no environment.",
+              "assumed": "Refused, ERRORS resolvable at controller scope. enqueue_fire duck contract: issue KeyError leads to create, same body noop, body conflict Refused. our_peer writes no message to client socket. Suite green at head."
             }
           },
           "criteria": [
@@ -1493,7 +1474,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-85d7da5a48305e18e04ae5d1cb48febe",
-          "head": "d3f9be6c04b9712436bbbdfe0c86122ca98ac6d8",
+          "head": "68e782fd855b7b9bc704852083dbe89dca697c58",
           "base": "d501819cbdfaa84691d5cf8f03f2571cd05f9c13",
           "opened": true,
           "number": 175,
@@ -8247,5 +8228,5 @@
   },
   "acceptance_criteria": "new tests/sofa/test_triggers.py::test_manual_and_event_requests_use_same_trigger_path -> red now; both enqueue once per caller idempotency key; replay accepted without second item",
   "master_sha256": "671be089a26fd66874cb0d88e07e8b0f57742d681eb37006e07752f8bd86b7ed",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nworker stopped before completion; attempt 1/3, queued for retry\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: adversarial-review: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: unreconciled provider request; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged"
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nworker stopped before completion; attempt 1/3, queued for retry\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: adversarial-review: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: unreconciled provider request; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 503; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged"
 }
