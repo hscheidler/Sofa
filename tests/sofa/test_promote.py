@@ -1096,6 +1096,36 @@ class FollowupProbeTests(unittest.TestCase):
         w = promoter(self.ProbeStore({"id": "sofa-blank", "external_ref": None}))
         self.assertIsNone(w.find_followup(cause, None))          # a row carrying no ref is never a match
 
+    def test_a_broken_store_list_degrades_to_no_match_and_logs(self):
+        # find_followup's declared guarantee: a probe that raised would abort the whole review step, so a broken
+        # store.list() returns None and leaves review.followup_probe_failed in the run log instead.
+        class BrokenStore:
+            def list(self, *a, **kw):
+                raise RuntimeError("store unreadable")
+
+        events = []
+        w = promoter(BrokenStore())
+        w.log = lambda event, **kw: events.append(event)
+        self.assertIsNone(w.find_followup("sofa:review-finding:cause"))
+        self.assertIn("review.followup_probe_failed", events)
+
+    def test_malformed_rows_are_skipped_without_raising(self):
+        # A row that is not a record, or carries no id, cannot be the filed item: the probe skips it and still
+        # returns the real match instead of raising AttributeError/KeyError into the review step.
+        cause = "sofa:review-finding:cause"
+
+        class RowStore:
+            def list(self, *a, **kw):
+                return ["not a record", {"external_ref": cause},
+                        {"id": "sofa-real", "title": "real", "external_ref": cause}]
+
+        class OnlyBadRows:
+            def list(self, *a, **kw):
+                return [None, 7, {"external_ref": cause}]
+
+        self.assertEqual(promoter(RowStore()).find_followup(cause)["id"], "sofa-real")
+        self.assertIsNone(promoter(OnlyBadRows()).find_followup(cause))
+
 
 class ReviewConvergencePriorShapeTests(unittest.TestCase):
     """The prior open-set shapes a persisted rework record can carry: None, a non-dict, or an explicit empty dict.
@@ -1129,13 +1159,15 @@ class FinishRejectedResetTests(unittest.TestCase):
     same conflict every merge until the round cap parked it.
     """
 
-    def run_reset(self, head, conflict, reset_refuses=False):
+    def run_reset(self, head, conflict, reset_refuses=False, rev_parse_refuses=False):
         events, calls = [], []
 
         def fake_git(tree, *args):
             a = [str(x) for x in args]
             calls.append(a)
             if a[0] == "rev-parse":
+                if rev_parse_refuses:
+                    raise Refused("rev-parse refused")
                 return head
             if a[0] == "reset" and reset_refuses:
                 raise Refused("reset refused")
@@ -1173,6 +1205,14 @@ class FinishRejectedResetTests(unittest.TestCase):
                                                   "theirs": "THEIRS0"}, reset_refuses=True)
         self.assertIn("implement.merge_conflict_reset_failed", events)
         self.assertNotIn("implement.merge_conflict_reset_resumed", events)
+
+    def test_a_refused_rev_parse_is_logged_not_raised(self):
+        # The head probe can refuse too (a missing worktree): the reset is skipped and the failure logged, so a
+        # merge re-entry reports the reason instead of raising out of the step.
+        events, calls = self.run_reset("OURS0", {"outcome": "rejected", "rejected_head": "OURS0",
+                                                 "theirs": "THEIRS0"}, rev_parse_refuses=True)
+        self.assertIn("implement.merge_conflict_reset_failed", events)
+        self.assertFalse([a for a in calls if a[0] == "reset"])
 
     def test_the_merge_reentry_resets_before_integrating_main(self):
         store = FakeStore()

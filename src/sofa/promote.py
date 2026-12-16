@@ -7,6 +7,7 @@ that ``blocks``-depend on it — and removes the task's worktree. A failing revi
 to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.
 """
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -307,9 +308,9 @@ class Promoter(Worker):
         empty string. Read-only; nothing stored is re-keyed, and the recipe is pinned literally in the tests so a
         changed separator or field order cannot silently stop every pre-cause-key follow-up from deduping.
 
-        A malformed finding (not a record) hashes as empty fields instead of raising AttributeError: this runs
-        inside file_followup, and a raise there aborts the whole review step instead of filing the finding."""
-        import hashlib
+        A malformed finding (not a record) is treated as empty fields by the triple recipe and then rejected by
+        the all-empty guard, returning None instead of raising AttributeError: this runs inside file_followup,
+        and a raise there aborts the whole review step instead of filing the finding."""
         record = finding if isinstance(finding, dict) else {}
         triple = "|".join(str(record.get(k) or "") for k in ("attribution", "location", "scenario"))
         # No attribution, location or scenario means no older key to match: an all-empty digest could coincide
@@ -351,7 +352,6 @@ class Promoter(Worker):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
         pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it. Idempotent
         on the finding's signature, so a re-review does not file the same item twice."""
-        import hashlib
         from .project_config import load_workflow
         from .profile import load_profile
         ref = "sofa:review-finding:" + key
