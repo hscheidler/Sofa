@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-2de210c854b5807dc7b2c687cfcab1cf",
-  "rev": 79,
-  "status": "open",
-  "assignee": null,
+  "rev": 84,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6c6050885572305f4b70e713",
-    "expires": 1797383250.2799218
+    "token": "3deef3683bc83c283eb9cbd3",
+    "expires": 1797384975.0268345
   },
   "priority": 0,
   "labels": [
@@ -15,11 +15,11 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.verify-quality:1",
     "sofa:deferred:validate-and-merge.merge-conflict:1",
-    "sofa:next-adversarial-review",
-    "sofa:q-pull-request",
-    "sofa:deferred:validate-and-merge.adversarial-review:1"
+    "sofa:deferred:validate-and-merge.adversarial-review:1",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-16T00:09:17Z",
+  "updated": "2026-12-16T00:36:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -85,13 +85,13 @@
         "tests/ottoman/test_store.py",
         "src/sofa/storage.py:57-90"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "check-build",
       "released_by": "f3b2d14a87524e6988262fa8ff0e27a4",
       "approval_required": false,
       "impl": {
         "base": "fb95d9734113de18f9a939ca46592d602d1b3986",
         "branch": "sofa/task-sofa-2de210c854b5807dc7b2c687cfcab1cf",
-        "head": "8103c701ee0e7ef755ce75cc1cf063d542901c0b",
+        "head": "0f0423a3389b150cba3d2170fa4e9c1597b70499",
         "candidate_ids": [
           "sofa-115d64400a5dd9e97c7e6251ea638b3c",
           "sofa-16552d871bed4febaee58b1fff18b89a",
@@ -1450,7 +1450,7 @@
             "evidence": "corrected revision of the failed attempt: the previous run referenced this case as existing, but it is absent from the head inventory, so the proof ran green against a case that was never collected; this attempt adds the case (edit to tests/ottoman/test_store.py) so the proof can fail. Proof method: mutation applied in a scratch copy, configured suite command run, added case fails: the case writes future_key into the state file, tracker.get() hits the whitelist and raises IssueError before either assertEqual. The two-line old matches exactly once (the only other `state = json.loads(state_path.read_text(...))` in _adopt is followed by `field = _adopt_defect(state)`, not the return). A whitelist that omits master_sha256 instead fails the same case even earlier, at create()'s own read-back. Precision: test_a_state_without_hashes_still_reads stays green under this mutation (a missing key passes the whitelist), so the sensor fires only on rejection of extra keys, which is exactly the c3 promise. Guard pins the c3 tolerance contract (extra top-level keys are read through), not current output; sofa-adapter side (src/sofa/storage.py:57-90) covered by the c3 checklist grep plus static read - _shape copies and adds keys, never validates."
           }
         ],
-        "implement_head": "8103c701ee0e7ef755ce75cc1cf063d542901c0b",
+        "implement_head": "0f0423a3389b150cba3d2170fa4e9c1597b70499",
         "guard_proofs": [
           {
             "criterion": "c7-producer-records-hashes",
@@ -1467,8 +1467,8 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 1,
-        "last_correction": "guard proof failed: c7-producer-records-hashes (TrackerTests.test_writes_record_content_hashes, src/ottoman/store.py): mutation rejected (stale-old) | c3-record-key-tolerance (TrackerTests.test_an_unknown_state_key_still_reads, src/ottoman/store.py): the guard stayed green under the mutation",
+        "corrections": 2,
+        "last_correction": "review rejected: minor src/ottoman/store.py _write (~:193-195) bound to tests/ottoman/test_store.py test_the_written_state_dict_and_get_expose_the_master_hash (:210): In tests/ottoman/test_store.py, make the dict-level assertion depend on _write: build the caller dict fresh (e.g. copy the _read result and pop master_sha256, or construct the state dict the way create()'s caller does) before calling _write, or vary the master bytes (edit body) between create and th",
         "verification": {
           "integrity": "sensors-intact",
           "integrity_note": "implement diff edits tests/ottoman/test_store.py only by adding two cases; no existing acceptance case edited or deleted; hash guard cases untouched.",
@@ -1867,7 +1867,7 @@
           "note": "pull request already open"
         },
         "adversarial_review": {
-          "head": "0c1d87687614936abea44f4843ded64c775b89b9",
+          "head": "8103c701ee0e7ef755ce75cc1cf063d542901c0b",
           "decision": "rework",
           "reviewers": [
             "review-behavior",
@@ -1876,8 +1876,8 @@
           ],
           "verdicts": {
             "review-behavior": "LGTM",
-            "review-test-evidence": "LGTM",
-            "review-error-handling": "reject"
+            "review-test-evidence": "reject",
+            "review-error-handling": "LGTM"
           },
           "findings": {
             "d7fd8a96f7e01133d713fa0fb536ad36fa67f578f3790bb58f54b6c14007f1e1": {
@@ -1885,15 +1885,15 @@
               "location": "tests/ottoman/test_store.py (bound to src/ottoman/store.py _write :129-137)",
               "scenario": "A future edit restores the base copy-form json.dumps({**state, \"master_sha256\": master_sha}, ...) or otherwise drops the in-place state[\"master_sha256\"] assignment; create()/update() callers no longer receive a state dict naming the master bytes the state file was written against, while every state file and history line still carries correct hashes.",
               "expected": "The change's promised and specified delta - the caller's state dict (and the dict get()/update() hand back) carries master_sha256 equal to sha256 of the exact master bytes - is pinned by an assertion that fails when the hash stops reaching the caller's dict.",
-              "observed": "No case asserts the dict-level key: test_writes_record_content_hashes asserts only the state file and history line (both already correct at base), test_an_unknown_state_key_still_reads asserts only that an extra key is tolerated, and no other inventory case names master_sha256 at dict level. The implementer's own verification records 'dict-level exposure: no dedicated assertion; visible in diff, exercised indirectly by green suite'. Both executed mutation proofs leave the caller's dict untouched by construction (the c7 mutation filters only the dumped text; the c3 mutation touches _read), so neither sensor can detect loss of the dict-level promise. Reverting the mechanism to the base copy-form keeps the full suite green.",
-              "evidence": "Supplied diff (only file-level writes change, dict mutation is the sole behavioral delta); both guard_proofs entries (mutation targets state_text dump and _read whitelist, never the returned/mutated dict); verification block not_verified entry admitting the missing dedicated assertion; executed suite 644/644 at head with failures empty; static read of src/sofa/storage.py:57-90 and _record passthrough showing no consumer asserts the dict key's presence.",
+              "observed": "addressed at head: test_the_written_state_dict_and_get_expose_the_master_hash reads the record, bumps rev, calls _write with the caller-held dict, then asserts the caller's dict itself carries master_sha256 equal to sha256 of the exact master file bytes read back from disk, and that tracker.get(id)['master_sha256'] equals the same value; under a copy-form revert the dict-level lookup raises KeyError, so the regression the finding described now fails the suite instead of passing green",
+              "evidence": "stored finding d7fd8a96f7e01133d713fa0fb536ad36fa67f578f3790bb58f54b6c14007f1e1 re-stated from the previous round; addressal evidence: supplied diff adds test_the_written_state_dict_and_get_expose_the_master_hash to tests/ottoman/test_store.py (declared at :210 in the implementer response d7fd8a96f7e01133d713fa0fb536ad36fa67f578f3790bb58f54b6c14007f1e1); the case is present in the head inventory (revision 8103c70) and the unfiltered suite is green 1178/1178 at head with lint and mypy clean; the head source line `state[\"master_sha256\"] = _sha256(master_bytes)` is what the case's first assertEqual depends on, so the copy-form revert the scenario names now fails the suite instead of passing silently",
               "impact": "The one behavior this change exists to deliver can silently regress to the base copy-form with the entire suite green; callers lose the promised in-dict master_sha256 without any failing check, and the new comment's promise becomes false with no sensor noticing.",
               "likelihood": "regular",
-              "evidence-strength": "confirmed-by-check",
+              "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer of sofa-2de210c854b5807dc7b2c687cfcab1cf",
               "fix": "In tests/ottoman/test_store.py add one focused case (or extend test_writes_record_content_hashes): call create() (and update()) with a caller-held state dict, then assert the caller's dict itself carries master_sha256 == hashlib.sha256 of the exact master file bytes as written, and that tracker.get(id)['master_sha256'] equals the same value; declare the mutation proof against the in-place assignment line (state[\"master_sha256\"] = _sha256(master_bytes)) so the guard fails when the hash stops reaching the caller's dict while file-level companions stay green.",
               "signature": "d7fd8a96f7e01133d713fa0fb536ad36fa67f578f3790bb58f54b6c14007f1e1"
@@ -2029,15 +2029,15 @@
               "location": "src/ottoman/store.py _park (except IssueError clause) and reconcile duplicate-id branch (`self._park(iid, path.name)` call)",
               "scenario": "reconcile() runs on a store holding a duplicate master file that claims an existing id while that record's state file contains invalid JSON (the foreign-writer corruption reconcile exists for); get(iid) inside _park raises a non-IssueError (JSONDecodeError) that the `except IssueError` does not catch",
               "expected": "the park fallback fires for every unreadable-state mode _park_state was written to absorb, and a park failure inside reconcile is surfaced in problems like the sibling branch does",
-              "observed": "_park routes the get(iid) failure to _park_state only on IssueError, but the unreadable-state modes _park_state itself absorbs are OSError and ValueError (json.JSONDecodeError); if _read leaves the json.loads in its quoted tail unwrapped, a state file with invalid JSON raises through get() past _park's handler and aborts reconcile. Additionally, in the duplicate-id branch reconcile discards _park's return value, so the `unreadable state: ...` string _park_state can return is dropped, unlike the state-id-mismatch branch which appends it",
-              "evidence": "diff hunks: `try: row = self.get(iid) except IssueError: return self._park_state(iid, note)`; `_park_state` handler list `(OSError, ValueError, TypeError)` with return f\"unreadable state: {path.name}\"; c3 guard registration quotes _read tail `state = json.loads(state_path.read_text(encoding=\"utf-8\"))` with no wrapping in the quoted region; duplicate-id branch calls self._park without capturing the return while the state-id-mismatch branch captures it (`problem = self._park(...); if problem: problems.append(problem)`)",
+              "observed": "addressed at head: _park catches (IssueError, OSError, ValueError) around get(iid) and routes to _park_state, so an unreadable or non-parsing state half no longer aborts the sweep; reconcile's duplicate-id branch now captures _park's return and appends truthy problems, mirroring the state-id-mismatch branch, so a park failure is reported instead of dropped",
+              "evidence": "stored finding b8898634be2117128f93d440b81ca42de0dea2a118dc1d58349e2c7f18ddc011 re-stated from the previous round; addressal evidence: two supplied diff hunks (reconcile duplicate branch now `problem = self._park(iid, path.name)` + conditional append at ~:510-514; _park except widened at ~:688-698 with the explanatory comment naming exactly the OSError/ValueError modes _park_state absorbs); implementer response b8898634be2117128f93d440b81ca42de0dea2a118dc1d58349e2c7f18ddc011 '_park catches OSError/ValueError at src/ottoman/store.py:695; duplicate branch appends problem at :513'; head 8103c70 suite 1178/1178 green including the reconcile park idempotency and unreadable-orphan-state cases",
               "impact": "reconcile, the drift-recovery entry point, raises instead of reporting exactly on a drifted store (duplicate master plus unreadable state); the problems list is lost and no park label is written, so the record is never flagged for a person and the pass must be re-run after hand repair",
               "likelihood": "rare",
               "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer of sofa-2de210c854b5807dc7b2c687cfcab1cf",
               "fix": "one-line hardening in src/ottoman/store.py _park: catch (IssueError, OSError, ValueError) around get(iid) before routing to _park_state, and capture _park's return in the duplicate-id branch of reconcile (problem = self._park(iid, path.name); if problem: problems.append(problem)), mirroring the state-id-mismatch branch",
               "signature": "b8898634be2117128f93d440b81ca42de0dea2a118dc1d58349e2c7f18ddc011"
@@ -2047,15 +2047,15 @@
               "location": "src/ottoman/store.py _atomic_write_bytes: os.fsync inside the try, _fsync_dir(path.parent) after the except BaseException cleanup block",
               "scenario": "a durability failure during a tracker write: os.fsync raises on the temp file (cleanup path) versus _fsync_dir raising after os.replace has already swapped the target into place (post-cleanup path)",
               "expected": "either durability steps are ordered so a failure always reports not-durable-and-not-applied, or a post-rename durability failure is wrapped with the target path and the fact that the bytes are in place, so the caller can distinguish an unapplied write from an applied-but-unverified one",
-              "observed": "when os.fsync on the temp file raises, the handler unlinks the temp and the target keeps its previous bytes, so the exception matches the on-disk state; when _fsync_dir raises after os.replace has succeeded, the target already holds the new bytes but the exception is indistinguishable from a write that never landed, and an fsync errno carries no file name",
-              "evidence": "hunk: `+            stream.flush()` / `+            os.fsync(stream.fileno())` inside the with block, above `os.replace(temp, path)` which sits inside the same try whose handler unlinks temp; `_fsync_dir(path.parent)` is placed after the except block; _fsync_dir body raises OSError on open or fsync failure by design (docstring) and takes no filename argument",
+              "observed": "addressed at head: the post-rename _fsync_dir(path.parent) is wrapped in try/except OSError and re-raised as OSError(exc.errno, \"applied but not verified durable: {path} holds the new bytes; fsync of {path.parent} failed: {exc.strerror}\") from exc, so the caller can now distinguish an applied-but-unverified write from one that never landed, and the message names the record's path; errno is preserved and the exception type stays OSError, so existing handlers are unaffected; the pre-rename temp cleanup path is unchanged",
+              "evidence": "stored finding 02ab0b3548e264530389b65755605fe08f43326a7c520c51618fffb11449538c re-stated from the previous round; addressal evidence: supplied diff hunk at src/ottoman/store.py (~:99-110) showing the try/except OSError wrap and the wrapped re-raise with path, applied-bytes fact and exc.strerror, chained `from exc`; implementer response 02ab0b3548e264530389b65755605fe08f43326a7c520c51618fffb11449538c 'Post-rename fsync wrapped at src/ottoman/store.py:99; applied-not-durable path named'; head 8103c70 suite 1178/1178 green, lint and mypy clean, no new diagnostic vs baseline fb95d97",
               "impact": "a caller's retry or recovery logic treats the write as not applied and can duplicate side effects (an eventful update re-applied, a claim retried against a record that is already claimed on disk); diagnosis loses which record's directory failed",
               "likelihood": "rare",
               "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer of sofa-2de210c854b5807dc7b2c687cfcab1cf",
               "fix": "in _atomic_write_bytes, wrap the post-rename `_fsync_dir(path.parent)` in try/except OSError and re-raise with the target path and the applied-bytes fact, or move the directory fsync ahead of reporting success with its failure mapped to the same wrapped error; keep the pre-rename fsync failures on the existing cleanup path",
               "signature": "02ab0b3548e264530389b65755605fe08f43326a7c520c51618fffb11449538c"
@@ -2077,6 +2077,24 @@
               "owner": "implementer of sofa-2de210c854b5807dc7b2c687cfcab1cf",
               "fix": "none further; the sensor now exists and is bound to the in-place assignment",
               "signature": "03206bc64ad464756b13c8febac9831712468105f3f9dbd17d47a14bb084317a"
+            },
+            "ccff5b39ab2ec3e72dfc20a82d29dda1137c313d1049748d623b23cf189c0b54": {
+              "attribution": "introduced",
+              "location": "src/ottoman/store.py _write (~:193-195) bound to tests/ottoman/test_store.py test_the_written_state_dict_and_get_expose_the_master_hash (:210)",
+              "scenario": "A future edit restores the base copy-form json.dumps({**state, \"master_sha256\": master_sha}, ...) or otherwise drops the in-place state[\"master_sha256\"] assignment; create()/update() callers no longer receive a state dict naming the master bytes the state file was written against, while every state file and history line still carries correct hashes.",
+              "expected": "The dict-level promise is pinned by an assertion that fails when the hash stops reaching the caller's dict: the test must write a caller-held state dict that does not already carry master_sha256 (or change the master bytes between writes), so the assertion depends on _write setting the key.",
+              "observed": "test_the_written_state_dict_and_get_expose_the_master_hash seeds its dict via _read after create(), so the dict already holds master_sha256 = H1 from the state file; the manual _write rewrites identical master bytes (front and body unchanged, only state rev bumped), so under a copy-form reversion the stale H1 equals expected, assertEqual passes, and get() still returns the hash from the copy-form file. Static trace: both assertions green under reversion; no registered mutation targets the in-place assignment line (the recorded c7 mutation filters the dump line only). Nothing in the executed suite fails when the dict-level delta is reverted.",
+              "evidence": "Diff hunk @@ -182,11 +190,12 @@ (in-place assignment; dump switches from {**state, key: v} to state); new test body (create -> _read -> rev bump -> _write -> assertEqual(state[\"master_sha256\"], sha256 of master file bytes) -> assertEqual(get()[\"master_sha256\"], expected)); _read tail from the c3 guard record returns the parsed state dict unfiltered; guard_proofs entries list only the dump-filter mutation (failing case test_writes_record_content_hashes) and the _read whitelist mutation, neither of which reverts the in-place assignment; suite 1178/1178 at head.",
+              "impact": "The single behavior this change exists to deliver can silently regress to the base copy-form with the full suite green; callers lose the promised in-dict master_sha256 and no sensor notices, repeating exactly the hole the previous round's finding was filed to close.",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-2de210c854b5807dc7b2c687cfcab1cf",
+              "fix": "In tests/ottoman/test_store.py, make the dict-level assertion depend on _write: build the caller dict fresh (e.g. copy the _read result and pop master_sha256, or construct the state dict the way create()'s caller does) before calling _write, or vary the master bytes (edit body) between create and the manual _write so a stale pre-loaded hash cannot match; keep the get() assertion. Alternatively declare the mutation proof against the in-place assignment line state[\"master_sha256\"] = _sha256(master_bytes) so the guard demonstrably fails when the hash stops reaching the caller's dict.",
+              "signature": "ccff5b39ab2ec3e72dfc20a82d29dda1137c313d1049748d623b23cf189c0b54"
             }
           },
           "open": {
@@ -2133,6 +2151,24 @@
               "owner": "implementer of sofa-2de210c854b5807dc7b2c687cfcab1cf",
               "fix": "in _atomic_write_bytes, wrap the post-rename `_fsync_dir(path.parent)` in try/except OSError and re-raise with the target path and the applied-bytes fact, or move the directory fsync ahead of reporting success with its failure mapped to the same wrapped error; keep the pre-rename fsync failures on the existing cleanup path",
               "signature": "02ab0b3548e264530389b65755605fe08f43326a7c520c51618fffb11449538c"
+            },
+            "ccff5b39ab2ec3e72dfc20a82d29dda1137c313d1049748d623b23cf189c0b54": {
+              "attribution": "introduced",
+              "location": "src/ottoman/store.py _write (~:193-195) bound to tests/ottoman/test_store.py test_the_written_state_dict_and_get_expose_the_master_hash (:210)",
+              "scenario": "A future edit restores the base copy-form json.dumps({**state, \"master_sha256\": master_sha}, ...) or otherwise drops the in-place state[\"master_sha256\"] assignment; create()/update() callers no longer receive a state dict naming the master bytes the state file was written against, while every state file and history line still carries correct hashes.",
+              "expected": "The dict-level promise is pinned by an assertion that fails when the hash stops reaching the caller's dict: the test must write a caller-held state dict that does not already carry master_sha256 (or change the master bytes between writes), so the assertion depends on _write setting the key.",
+              "observed": "test_the_written_state_dict_and_get_expose_the_master_hash seeds its dict via _read after create(), so the dict already holds master_sha256 = H1 from the state file; the manual _write rewrites identical master bytes (front and body unchanged, only state rev bumped), so under a copy-form reversion the stale H1 equals expected, assertEqual passes, and get() still returns the hash from the copy-form file. Static trace: both assertions green under reversion; no registered mutation targets the in-place assignment line (the recorded c7 mutation filters the dump line only). Nothing in the executed suite fails when the dict-level delta is reverted.",
+              "evidence": "Diff hunk @@ -182,11 +190,12 @@ (in-place assignment; dump switches from {**state, key: v} to state); new test body (create -> _read -> rev bump -> _write -> assertEqual(state[\"master_sha256\"], sha256 of master file bytes) -> assertEqual(get()[\"master_sha256\"], expected)); _read tail from the c3 guard record returns the parsed state dict unfiltered; guard_proofs entries list only the dump-filter mutation (failing case test_writes_record_content_hashes) and the _read whitelist mutation, neither of which reverts the in-place assignment; suite 1178/1178 at head.",
+              "impact": "The single behavior this change exists to deliver can silently regress to the base copy-form with the full suite green; callers lose the promised in-dict master_sha256 and no sensor notices, repeating exactly the hole the previous round's finding was filed to close.",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of sofa-2de210c854b5807dc7b2c687cfcab1cf",
+              "fix": "In tests/ottoman/test_store.py, make the dict-level assertion depend on _write: build the caller dict fresh (e.g. copy the _read result and pop master_sha256, or construct the state dict the way create()'s caller does) before calling _write, or vary the master bytes (edit body) between create and the manual _write so a stale pre-loaded hash cannot match; keep the get() assertion. Alternatively declare the mutation proof against the in-place assignment line state[\"master_sha256\"] = _sha256(master_bytes) so the guard demonstrably fails when the hash stops reaching the caller's dict.",
+              "signature": "ccff5b39ab2ec3e72dfc20a82d29dda1137c313d1049748d623b23cf189c0b54"
             }
           },
           "out_of_scope": {
@@ -2153,15 +2189,35 @@
               "owner": "unassigned (filed for triage)",
               "fix": "file as its own work item (not this pull request): wrap the per-record body of both reconcile loops in try/except (OSError, ValueError, IssueError), append a `reconcile could not examine <path>: <reason>` problem, and continue the pass",
               "signature": "490b1e5052311b4d30e4caeedde647c1ec27ef5e67d8f2bd80aa2dea8d0531ac"
+            },
+            "5af44b8072c4dd3649d47a5ef1c5fca2a8523b5b6601dc74485ecc161788e1e0": {
+              "attribution": "pre-existing-unrelated",
+              "location": "src/ottoman/store.py _park get(iid) catch tuple (IssueError, OSError, ValueError) versus _park_state handler list (OSError, ValueError, TypeError)",
+              "scenario": "a corrupt or foreign-written state file holds a parseable JSON document that is not an object (e.g. an array or scalar); json.loads succeeds, _read returns it unchanged (its quoted tail has no mapping validation), and the first mapping operation on it in the get()/_record path raises TypeError or AttributeError, which the widened catch in _park does not absorb, so reconcile still aborts instead of parking - at base the same document aborted reconcile through the narrower except, so this change did not introduce or newly expose it, it only narrowed the gap",
+              "expected": "every malformed-state mode _park_state was written to absorb routes to the park fallback in _park as well, so the surviving half always carries the label and reconcile always reports instead of raising",
+              "observed": "asymmetry confirmed in the head catch tuples: _park_state absorbs (OSError, ValueError, TypeError) but _park's widened catch omits TypeError, and AttributeError is in neither; whether a non-object state document actually raises TypeError through get(iid) is not established - _record (:136-137) and the body of _read (:121-127) beyond the quoted tail were not available to read",
+              "evidence": "previous-round code citation quoting _park_state's handler list (OSError, ValueError, TypeError) beside _park's head catch (IssueError, OSError, ValueError) in the supplied diff; c3 guard record quoting _read's tail `state = json.loads(state_path.read_text(encoding=\"utf-8\"))` / `return front, state, body` with no validation visible; no executed check exercised a non-object state document through _park",
+              "impact": "on such a document reconcile aborts mid-sweep exactly as before the change; the drift report is lost and no park label is written until the mode is confirmed and handled",
+              "likelihood": "unknown",
+              "evidence-strength": "hypothesis",
+              "source-trust": "reported-only",
+              "severity": "unknown",
+              "disposition": "evidence-needed",
+              "status": "follow-up",
+              "owner": "unassigned - filed as its own work item against pre-existing main, not this change",
+              "fix": "read _read (:121-127) and _record (:136-137) in full and determine what a parseable non-object state document raises through get(iid); if it is TypeError (matching _park_state's absorb set), extend _park's catch to (IssueError, OSError, ValueError, TypeError) or have _read raise IssueError for a non-mapping state document so the existing park fallback covers it; file the check and any fix as a separate item",
+              "signature": "5af44b8072c4dd3649d47a5ef1c5fca2a8523b5b6601dc74485ecc161788e1e0"
             }
           },
           "follow_ups": [
             {
-              "id": "sofa-rkvrcqtkselpvwl3",
-              "title": "file as its own work item (not this pull request): wrap the per-record body of\u2026"
+              "id": "sofa-vizn4k7mse2mshug",
+              "title": "read _read (:121-127) and _record (:136-137) in full and determine what a\u2026"
             }
           ],
-          "survived": {}
+          "survived": {
+            "ccff5b39ab2ec3e72dfc20a82d29dda1137c313d1049748d623b23cf189c0b54": 1
+          }
         },
         "review_findings_to_address": {
           "d7fd8a96f7e01133d713fa0fb536ad36fa67f578f3790bb58f54b6c14007f1e1": {
@@ -2217,12 +2273,31 @@
             "owner": "implementer of sofa-2de210c854b5807dc7b2c687cfcab1cf",
             "fix": "in _atomic_write_bytes, wrap the post-rename `_fsync_dir(path.parent)` in try/except OSError and re-raise with the target path and the applied-bytes fact, or move the directory fsync ahead of reporting success with its failure mapped to the same wrapped error; keep the pre-rename fsync failures on the existing cleanup path",
             "signature": "02ab0b3548e264530389b65755605fe08f43326a7c520c51618fffb11449538c"
+          },
+          "ccff5b39ab2ec3e72dfc20a82d29dda1137c313d1049748d623b23cf189c0b54": {
+            "attribution": "introduced",
+            "location": "src/ottoman/store.py _write (~:193-195) bound to tests/ottoman/test_store.py test_the_written_state_dict_and_get_expose_the_master_hash (:210)",
+            "scenario": "A future edit restores the base copy-form json.dumps({**state, \"master_sha256\": master_sha}, ...) or otherwise drops the in-place state[\"master_sha256\"] assignment; create()/update() callers no longer receive a state dict naming the master bytes the state file was written against, while every state file and history line still carries correct hashes.",
+            "expected": "The dict-level promise is pinned by an assertion that fails when the hash stops reaching the caller's dict: the test must write a caller-held state dict that does not already carry master_sha256 (or change the master bytes between writes), so the assertion depends on _write setting the key.",
+            "observed": "test_the_written_state_dict_and_get_expose_the_master_hash seeds its dict via _read after create(), so the dict already holds master_sha256 = H1 from the state file; the manual _write rewrites identical master bytes (front and body unchanged, only state rev bumped), so under a copy-form reversion the stale H1 equals expected, assertEqual passes, and get() still returns the hash from the copy-form file. Static trace: both assertions green under reversion; no registered mutation targets the in-place assignment line (the recorded c7 mutation filters the dump line only). Nothing in the executed suite fails when the dict-level delta is reverted.",
+            "evidence": "Diff hunk @@ -182,11 +190,12 @@ (in-place assignment; dump switches from {**state, key: v} to state); new test body (create -> _read -> rev bump -> _write -> assertEqual(state[\"master_sha256\"], sha256 of master file bytes) -> assertEqual(get()[\"master_sha256\"], expected)); _read tail from the c3 guard record returns the parsed state dict unfiltered; guard_proofs entries list only the dump-filter mutation (failing case test_writes_record_content_hashes) and the _read whitelist mutation, neither of which reverts the in-place assignment; suite 1178/1178 at head.",
+            "impact": "The single behavior this change exists to deliver can silently regress to the base copy-form with the full suite green; callers lose the promised in-dict master_sha256 and no sensor notices, repeating exactly the hole the previous round's finding was filed to close.",
+            "likelihood": "regular",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of sofa-2de210c854b5807dc7b2c687cfcab1cf",
+            "fix": "In tests/ottoman/test_store.py, make the dict-level assertion depend on _write: build the caller dict fresh (e.g. copy the _read result and pop master_sha256, or construct the state dict the way create()'s caller does) before calling _write, or vary the master bytes (edit body) between create and the manual _write so a stale pre-loaded hash cannot match; keep the get() assertion. Alternatively declare the mutation proof against the in-place assignment line state[\"master_sha256\"] = _sha256(master_bytes) so the guard demonstrably fails when the hash stops reaching the caller's dict.",
+            "signature": "ccff5b39ab2ec3e72dfc20a82d29dda1137c313d1049748d623b23cf189c0b54"
           }
         },
         "review_responses": {
-          "d7fd8a96f7e01133d713fa0fb536ad36fa67f578f3790bb58f54b6c14007f1e1": "In-place assignment exact at src/ottoman/store.py:194; dict-level test at tests/ottoman/test_store.py:210.",
-          "02ab0b3548e264530389b65755605fe08f43326a7c520c51618fffb11449538c": "Post-rename fsync wrapped at src/ottoman/store.py:99; applied-not-durable path named.",
-          "b8898634be2117128f93d440b81ca42de0dea2a118dc1d58349e2c7f18ddc011": "_park catches OSError/ValueError at src/ottoman/store.py:695; duplicate branch appends problem at :513."
+          "d7fd8a96f7e01133d713fa0fb536ad36fa67f578f3790bb58f54b6c14007f1e1": "same edit gives the dict-level promise its own sensor: caller-held dict has no hash before _write, master bytes differ from create's, assertIn+assertEqual bound to the in-place assignment; get() assertion kept.",
+          "02ab0b3548e264530389b65755605fe08f43326a7c520c51618fffb11449538c": "source already wraps post-rename durability step: src/ottoman/store.py:99-110 catches OSError from _fsync_dir and re-raises with target path plus 'applied but not verified durable'; pre-rename fsync stays on cleanup path. Read in supplied source; tests/ottoman/test_atomic_write_fsync.py not supplied, so its coverage is unverified here.",
+          "b8898634be2117128f93d440b81ca42de0dea2a118dc1d58349e2c7f18ddc011": "source already hardened: _park catches (IssueError, OSError, ValueError) ~src/ottoman/store.py:688-698; reconcile duplicate-id branch captures _park return and appends ~src/ottoman/store.py:510-514. Read in supplied source; tests/ottoman/test_reconcile_unreadable_master.py not supplied, coverage unverified here.",
+          "ccff5b39ab2ec3e72dfc20a82d29dda1137c313d1049748d623b23cf189c0b54": "test rewritten: dict comes from _read with master_sha256 popped, body changed to 'a different body', so a copy-form reversion loses state['master_sha256'] (assertIn fails) and a stale hash cannot match the new master bytes."
         },
         "merge_conflict": {
           "paths": [

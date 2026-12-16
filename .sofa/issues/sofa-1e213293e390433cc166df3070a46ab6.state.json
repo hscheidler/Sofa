@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-1e213293e390433cc166df3070a46ab6",
-  "rev": 91,
-  "status": "open",
-  "assignee": null,
+  "rev": 94,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "08655d97cc0797a5441f0941",
-    "expires": 1797382104.5711567
+    "token": "0cf9e14de3c812cc9e9159ea",
+    "expires": 1797384811.7205546
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:deferred:validate-and-merge.adversarial-review:2",
     "sofa:deferred:validate-and-merge.merge-conflict:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T23:56:03Z",
+  "updated": "2026-12-16T00:33:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -81,13 +81,13 @@
         "src/ottoman/store.py:423-427",
         "tests/ottoman/test_reconcile_unreadable_state.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "928354b669ef488d9b766600a52c41dc",
       "approval_required": false,
       "impl": {
         "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
         "branch": "sofa/task-sofa-1e213293e390433cc166df3070a46ab6",
-        "head": "c19e3a544010e75e75d6f79a28470257a6dff687",
+        "head": "4742e5bc77188e2ad33751bd00d54295b9f97e6b",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
@@ -199,8 +199,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 777,
-                "passed": 777
+                "total": 778,
+                "passed": 778
               },
               "failures": [],
               "passed": true
@@ -247,7 +247,7 @@
         "pending_guard_cases": [
           "test_reconcile_names_unreadable_state_and_continues"
         ],
-        "protection_head": "0aa89d9ff4794812fec76363753886ff24e7ee67",
+        "protection_head": "4742e5bc77188e2ad33751bd00d54295b9f97e6b",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -273,6 +273,7 @@
           "tests.ottoman.test_reconcile_guards.ReconcileGuardTest.test_state_without_master_is_named_and_parked",
           "tests.ottoman.test_reconcile_guards.ReconcileGuardTest.test_write_that_cannot_be_made_durable_raises",
           "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_invalid_utf8_state",
+          "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_non_object_state",
           "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_unreadable_state_and_continues",
           "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_unreadable_state_under_duplicate_id",
           "tests.ottoman.test_store.MergeTests.test_a_writer_appends_by_handing_back_the_whole_array",
@@ -1032,13 +1033,25 @@
             "criterion": "C1",
             "path": "tests/ottoman/test_reconcile_unreadable_state.py",
             "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_unreadable_state_and_continues",
-            "wrong_change": "reconcile's new except handler re-raises instead of appending the unreadable-state entry and continuing; scan aborts on first corrupt pair, later corrupt issues go unreported",
+            "wrong_change": "reconcile's guarded state parse re-raises on corrupt state bytes instead of appending the unreadable-state entry and continuing; the scan aborts and the reproduction case dies at tracker.reconcile() instead of asserting (also covers the oracle-import regression: with the old Store import the module errors at collection and the same check is red)",
             "mutation": {
               "path": "src/ottoman/store.py",
-              "old": "problems.append(f\"unreadable state: {self._state_path(iid).name}\")",
-              "new": "raise"
+              "old": "                    problems.append(f\"unreadable state: {self._state_path(iid).name}\")\n                    continue",
+              "new": "                    raise"
             },
-            "evidence": "Post-fix, the except body re-raises the JSONDecodeError from the state parse; reconcile() then propagates before returning, so the case errors at the tracker.reconcile() call instead of asserting. Pre-fix the case is red the same way (store.py:424 json.loads raises), post-fix green, mutated red: the case is a working sensor. old is the verbatim line prescribed by the task description and is unique in the file."
+            "evidence": "Existing registered case already carries C1; oracle imports Tracker (tests/ottoman/test_reconcile_unreadable_state.py line 9), so the module collects. Control run recorded green: unit-tests 777/777 exit 0 at head c19e3a54 (includes this case), lint and mypy exit 0. Mutation: the 20-space append+continue pair is the else-branch handler at src/ottoman/store.py:425-426 (the duplicate-branch copy sits at 28 spaces and is not followed by continue, so old matches exactly once); replacing it with raise re-raises json.JSONDecodeError out of reconcile for the first corrupt pair, the case errors at the tracker.reconcile() call instead of returning a list, so the check fails. Proof method: static trace of the mutated line through reconcile to the case, control run taken from the recorded baseline checks; no scratch edit was left in the tree."
+          },
+          {
+            "criterion": "C2",
+            "path": "tests/ottoman/test_reconcile_unreadable_state.py",
+            "case": "tests.ottoman.test_reconcile_unreadable_state.ReconcileUnreadableStateTest.test_reconcile_names_non_object_state",
+            "wrong_change": "the isinstance-dict guard inside the guarded parse is dropped, so a state file holding valid JSON that is not an object (e.g. b'7') escapes the except tuple, state.get aborts the scan with AttributeError, and the pair goes unnamed",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "                    state = json.loads(self._state_path(iid).read_text(encoding=\"utf-8\"))\n                    if not isinstance(state, dict):\n                        raise ValueError(\"state is not an object\")",
+              "new": "                    state = json.loads(self._state_path(iid).read_text(encoding=\"utf-8\"))"
+            },
+            "evidence": "New case added by this step's edit to the declared touchpoint file (extends the oracle, does not touch any existing case). Green at head: json.loads('7') succeeds, isinstance check raises ValueError inside the try, handler appends and continues, so two non-object pairs yield exactly 2 'unreadable state:' entries. Mutation removes the isinstance raise (three-line old at 20/24-space indent; the duplicate-branch copy is at 28/32 spaces, so old matches exactly once); with it gone, int 7 reaches state.get(\"id\") outside the try, AttributeError propagates out of reconcile, the new case errors at the reconcile call. Carries the task must-hold 'reconcile returns list[str] on invalid state bytes' for the non-object face the current set did not pin (the invalid-status-refusal and park-rev residuals live outside this touchpoint in _adopt_defect/_park_state and stay tracked under their existing findings)."
           }
         ],
         "implement_head": "c19e3a544010e75e75d6f79a28470257a6dff687",
@@ -3455,7 +3468,7 @@
           ],
           "passed": true
         },
-        "test_inventory_revision": "c19e3a544010e75e75d6f79a28470257a6dff687",
+        "test_inventory_revision": "4742e5bc77188e2ad33751bd00d54295b9f97e6b",
         "guard_proof_carry": {
           "head": "c19e3a544010e75e75d6f79a28470257a6dff687",
           "digest": "533607117f6d7c4f570acc70a0170e9f7163f730831fa49fdc1e94db523dce50",
@@ -3482,13 +3495,7 @@
             "request": "Correction limit 3: review rejected: minor src/ottoman/store.py, PARK constant comment \u2014 hunk @@ -28,6 +28,10 @@ at head c19e3a54: 'The controller's HOLD literal, repeated rather than imported: the store layer takes no controller dependency, and a parked record must stay out of every later claim without one (tests/sofa/test_hold_label_parity.py pins the two strings together).': Must be fixed in this change: add tests/sofa/test_hold_label_parity.py defining/importing the controller HOLD literal and asserting it equals ottoman.store.PARK (or correct the comment if an existing pin was misnamed). This finding decides the verdict. | minor src/ottoman/store.py, _park_state (state['rev'] = rev + 1 written directly with _atomic_write, no history line) interacting with _drift's rev_ahead check \u2014 hunk @@ -411,21 +470,303 @@ at head c19e3a54: Must be fixed in this change: account for the park bump \u2014 e.g. _park_state records a 'parked' history line when the log is writable, or _drift treats a rev accounted by the reconcile park note as not ahead \u2014 and pin with a case that parks a state-without-master, restores the master, and asserts no r | minor src/ottoman/store.py at head 7ad1ac8e \u2014 _park/_park_state label writes, _adopt/_adopt_defect (success and refusal paths), _create_state, _drift, _missing_pair, claim() id fast path (hunk @@ -278,6 +318,25 @@), _fsync_dir/_atomic_write_bytes durability, reconcile() memory-notes and history-tombstone sweeps (hunk @@ -411,21 +470,276 @@): Must be f",
             "at": "2026-12-15T23:02:12Z"
           }
-        ],
-        "referee_directive": {
-          "root_cause": "Root cause of loop: review cycles keep opening faces of the same new surface rather than a single blocker. Evidence: (1) 479ed8a0/bca4ea23 \u2014 _park_state bumps rev with no history line, so _drift reports 'state rev ahead' after every later reconcile on repaired pairs; needs the park bump accounted (parked history line or drift treatment) plus a restore-then-reconcile case. (2) 1545c172/90705cb3 \u2014 PARK comment cites tests/sofa/test_hold_label_parity.py which does not exist; either add the parity test or fix the comment. (3) c613d5d2 \u2014 duplicate-id branch parses the canonical state unguarded in _adopt, so corrupt bytes abort the whole scan (the exact class the change closes); needs the same except tuple as the else-branch plus a duplicate-with-corrupt-state case.",
-          "instruction": "Fix in one pass: account for the _park_state rev bump against _drift's rev_ahead check (parked history line or drift exception), align the PARK comment with reality (cite no test or add a correct one), guard _adopt's duplicate-branch parse with the same unreadable-state except tuple, then apply the same guard to history reads and memory-note YAML parsing, and pin each with an executed case.",
-          "decision": "retry",
-          "paths": []
-        }
+        ]
       },
       "remediation": {
         "actions": [

@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-bb519a9034f739052785c503d41e005d",
-  "rev": 23,
+  "rev": 25,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6fd694713859611da949cea8",
+    "expires": 1797384253.3962843
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-bb519a9034f739052785c503d41e005d",
-    "sofa:next-referee",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T21:10:47Z",
+  "updated": "2026-12-16T00:24:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -135,7 +139,7 @@
         "tests/sofa/test_instance_guard.py:56-57 K4",
         "tests/sofa/controller_conformance.py:53-55 rejected host"
       ],
-      "next_step": "referee",
+      "next_step": "protect-tests",
       "released_by": "63154b4c8c4b4b149b75f8ddef46b619",
       "approval_required": false,
       "impl": {
@@ -672,7 +676,7 @@
           }
         ],
         "implement_head": "571b6cdd29d7d9f2a4d4c3158f541a6db1df00ed",
-        "corrections": 3,
+        "corrections": 0,
         "last_correction": "guard proof failed: K3 (tests.sofa.test_controller_lifecycle.BlockedStateTests.test_the_held_launch_lock_marks_a_launch_in_progress, src/sofa/controller.py): the guard stayed green under the mutation",
         "guard_proofs": [
           {
@@ -698,12 +702,23 @@
           }
         ],
         "referee_rounds": 1,
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 2 reached: guard proof failed: K3 (tests.sofa.test_controller_lifecycle.BlockedStateTests.test_the_held_launch_lock_marks_a_launch_in_progress, src/sofa/controller.py): the guard stayed green under the mutation",
-          "resume": "protect-tests",
-          "paths": [],
-          "round": 1
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Guard sensor mismatch, not a code defect.\n- K3 guard mutation rewrites launch() lock path only (src/sofa/controller.py, `with (config/\"launch.lock\")` -> `(repo/\".sofa\"/\"launch.lock\")`) \u2014 writer side.\n- Referenced sensor tests/sofa/test_controller_lifecycle.py:34-47 never calls launch(): it holds the state_dir lock itself and reads launching() only \u2014 reader side.\n- Reader-only case cannot see a writer-side mutation, so it stays green; the guard proof \"fail\" is correct sensor feedback, not a bad diff.\n- Correction budget burned re-proving an unprovable pairing; sensor must move to a case that drives launch().\n- Fix needs no widened permissions: tests/sofa/test_launch_fresh_state_dir.py is already the agent's only touchpoint (K5, only-new-file rule).",
+            "instruction": "Register the K3 guard against a new writer-side case in tests/sofa/test_launch_fresh_state_dir.py instead of the untouched tests/sofa/test_controller_lifecycle.py:34-47 case \u2014 stub the fresh-repo refusal so controller.lifecycle('launch') raises a sentinel while its lock is held and, inside that stub, assert the lock is visible where launching() reads it (state_dir(repo)/'launch.lock') \u2014 so the case fails under the src/sofa/controller.py lock-path mutation, keeping K1/K4 wiring and the existing test file unchanged.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: guard proof failed: K3 (tests.sofa.test_controller_lifecycle.BlockedStateTests.test_the_held_launch_lock_marks_a_launch_in_progress, src/sofa/controller.py): the guard stayed green under the mutation",
+            "at": "2026-12-16T00:24:13Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Guard sensor mismatch, not a code defect.\n- K3 guard mutation rewrites launch() lock path only (src/sofa/controller.py, `with (config/\"launch.lock\")` -> `(repo/\".sofa\"/\"launch.lock\")`) \u2014 writer side.\n- Referenced sensor tests/sofa/test_controller_lifecycle.py:34-47 never calls launch(): it holds the state_dir lock itself and reads launching() only \u2014 reader side.\n- Reader-only case cannot see a writer-side mutation, so it stays green; the guard proof \"fail\" is correct sensor feedback, not a bad diff.\n- Correction budget burned re-proving an unprovable pairing; sensor must move to a case that drives launch().\n- Fix needs no widened permissions: tests/sofa/test_launch_fresh_state_dir.py is already the agent's only touchpoint (K5, only-new-file rule).",
+          "instruction": "Register the K3 guard against a new writer-side case in tests/sofa/test_launch_fresh_state_dir.py instead of the untouched tests/sofa/test_controller_lifecycle.py:34-47 case \u2014 stub the fresh-repo refusal so controller.lifecycle('launch') raises a sentinel while its lock is held and, inside that stub, assert the lock is visible where launching() reads it (state_dir(repo)/'launch.lock') \u2014 so the case fails under the src/sofa/controller.py lock-path mutation, keeping K1/K4 wiring and the existing test file unchanged.",
+          "decision": "retry",
+          "paths": []
         }
       },
       "remediation": {
