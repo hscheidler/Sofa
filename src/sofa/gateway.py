@@ -291,7 +291,8 @@ COMPACTED_HEADER = "Compacted earlier research:"
 # `max_input` as that same token estimate, so a request's size must be estimated in tokens before it is
 # compared against either. Serialize once and divide by a conservative bytes-per-token for the ASCII/JSON
 # these prompts carry. 3 is the floor for code/JSON: a higher divisor undercounts the window and makes an
-# over-window request look admissible.
+# over-window request look admissible. The guard test scans this whole file, so a bytes claim re-wrapped
+# into a docstring or a string here turns it red, not only one left in a comment line.
 BYTES_PER_TOKEN_FLOOR = 3
 # The pre-seam name stays as an alias at the same floor, so a module that still imports it reads the divisor the
 # seam uses; new code calls token_estimate and never divides by either name itself.
@@ -333,7 +334,11 @@ def _window_size(size_bytes, output):
     `context_tokens` is the model's window in tokens, so the comparison must be in tokens. Bounding the request
     by its byte size instead undercounts the window, which made a large work-item prompt fail `context
     threshold reached` on the first research round. The ledger prices and bounds `max_input` by that same
-    token estimate, so the window compare and the booking never disagree."""
+    token estimate, so the window compare and the booking never disagree. This wording is pinned by
+    tests/sofa/test_gateway_contract_text_guard.py, which scans this whole file -- comment, docstring or
+    string literal -- for a bytes claim and requires this docstring to name the token estimate, so a bytes
+    claim written back anywhere here turns that guard red instead of quietly re-deriving the wrong seam
+    for the next reader."""
     return token_estimate(size_bytes) + (output or 0)
 
 
