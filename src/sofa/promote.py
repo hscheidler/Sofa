@@ -730,16 +730,16 @@ class Promoter(Worker):
         return written
 
     def send_to_polish(self, task, m):
-        """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review."""
+        """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review.
+
+        Polish is the closing pass of a review that already passed, not another submission loop, so it does
+        not consume or check the correction budget. If the polish edit then fails the checks, the ordinary
+        correction path charges that failure against the budget (and a task already at its cap parks there) —
+        but a review that said LGTM with minor findings must not be parked before the implementer gets to
+        make that final edit.
+        """
         impl = m.setdefault("impl", {})
         m["operator_merge_approved"] = None
-        n = impl.get("corrections", 0) + 1
-        limit = self.correction_limit(m)
-        impl["corrections"] = n
-        if n > limit:
-            m["park_reason"] = f"Correction limit {limit} reached while addressing minor findings"
-            self.cleanup(m)
-            return self.project_validate(task, m, None, parked=True)
         review = impl.get("adversarial_review") or {}
         # Polish only the findings that still need work: a re-stated one already fixed is not a reason to edit.
         findings = review["open"] if "open" in review else (review.get("findings") or {})
@@ -747,7 +747,7 @@ class Promoter(Worker):
         impl["review_findings_to_address"] = impl["polish"]
         # The polish instruction replaces any earlier correction text; explicit null clears the stored one.
         impl["last_correction"] = None
-        self.log("implement.polish", issue=task["id"], round=n, limit=limit, findings=sorted(impl["polish"]))
+        self.log("implement.polish", issue=task["id"], findings=sorted(impl["polish"]))
         return self.project_validate(task, m, "implement")
 
     def send_to_rework(self, task, m, reason):

@@ -282,6 +282,33 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(Promoter.review_convergence({"decision": "polish", "findings": {"a": finding("minor")}},
                                                      {"a": finding("minor")}), (None, {}))
 
+    def test_polish_is_a_final_pass_not_blocked_by_the_correction_cap(self):
+        # Review said LGTM with minor findings; polish fixes them and merges without another review. A task
+        # that reached that decision at or over its correction cap still gets the closing edit, never parked.
+        p = promoter()
+        p.log = lambda event, **kw: None
+        captured = {}
+
+        def project_validate(task, m, nxt, **kw):
+            captured["next"] = nxt
+            captured["parked"] = bool(kw.get("parked"))
+            return nxt
+
+        p.project_validate = project_validate
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["assessment"] = {"change_risk": "low"}
+        m["impl"] = {"corrections": 2, "last_correction": "previous rework",
+                     "adversarial_review": {"decision": "polish",
+                                            "open": {"a": finding("minor"), "b": finding("trivial")}}}
+        self.assertEqual(p.send_to_polish(t, m), "implement")
+        self.assertEqual(captured, {"next": "implement", "parked": False})
+        self.assertEqual(set(m["impl"]["polish"]), {"a", "b"})
+        self.assertEqual(set(m["impl"]["review_findings_to_address"]), {"a", "b"})
+        self.assertEqual(m["impl"]["corrections"], 2)       # the final pass is not a correction
+        self.assertIsNone(m["impl"]["last_correction"])
+        self.assertNotIn("park_reason", m)
+
     def test_rework_clears_a_prior_polish_with_an_rfc_null(self):
         p = promoter()
         p.log = lambda event, **kw: None
