@@ -82,8 +82,9 @@ class SelfDeployReportGuard(unittest.TestCase):
         """No stub fixes the marker schema: passthrough keeps deploy's real reader.
 
         The report is compared against what deploy.read_state actually returned
-for the same directory, so a renamed or nested producer field fails here
-instead of mis-rendering the line silently.
+for the same directory, and the rendered running and target tokens are taken
+from that same return, so a renamed, nested or dropped producer field fails
+here instead of mis-rendering the line silently.
         """
         log_dir = tempfile.mkdtemp()
         marker = {"pending": 2, "running": "rebuild", "target": "abc1234"}
@@ -104,8 +105,14 @@ instead of mis-rendering the line silently.
             return
         if isinstance(state, dict) and state:
             self.assertEqual(data["self_deploy"], state)
+            rendered = report.render(data)
             self.assertIn(
-                "self deploy: %s pending" % state["pending"], report.render(data))
+                "self deploy: %s pending" % state["pending"], rendered)
+            # The remaining tokens come from the reader's actual return too, so
+            # a producer rename, nest or drop fails here instead of rendering
+            # '-' silently.
+            self.assertIn("running %s" % state["running"], rendered)
+            self.assertIn("(target %s)" % state["target"], rendered)
         else:
             self.assertEqual(data["self_deploy"], None)
             self.assertIn("self deploy: none", report.render(data))
