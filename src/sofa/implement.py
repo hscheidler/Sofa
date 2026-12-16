@@ -582,12 +582,11 @@ class Worker:
     def __init__(self, repo, state, store, ledger, op, profile, files, versions, stamp, path, log=None):
         self.repo, self.state, self.store, self.ledger = Path(repo), Path(state), store, ledger
         self.op, self.p, self.files, self.versions = op, profile, files, versions
-        # `log` alone has a default, so a caller that only needs one pure helper (the stamp collector's
-        # degradation sensor) can build a Worker without a step log. That sensor also passes ten
-        # arguments, leaving `path` None, so None maps to the working directory instead of raising
-        # Path(None); the helpers a Worker built that way serves write no step file, and every real
-        # caller passes its own step path explicitly (pinned in tests/sofa/test_implement.py).
-        self.stamp, self.path = stamp, Path(path or ".")
+        # Only `log` has a default: a caller that needs one pure helper (the stamp collector's degradation
+        # sensor) may omit the step log, whose writer then does nothing. `path` stays strict, so a missing step
+        # path fails at construction instead of silently aiming step artifacts at the working directory
+        # (pinned in tests/sofa/test_implement.py::WorkerConstructionTests).
+        self.stamp, self.path = stamp, Path(path)
         self.log = log or (lambda *a, **k: None)
         self.bands = load_yaml(resource(ROOT, "Project Configuration/estimate-bands.yaml").read_bytes())["bands"]
         self.risk = {level["name"]: level["effect"]
@@ -1403,7 +1402,7 @@ class Worker:
                 continue
             try:
                 content = fp.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
+            except _READ_ERRORS:
                 continue
             count = content.count(mutation["old"])
             if count != 1:

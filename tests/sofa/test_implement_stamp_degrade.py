@@ -15,7 +15,10 @@ from sofa.implement import Worker
 
 
 def degrading_worker():
-    return Worker(".", ".", None, None, {}, {}, {}, "stamp", "x", None)
+    # The referee exception (root cause: sensor passed path=None, which only constructed while Worker.__init__
+    # carried the review-flagged `Path(path or ".")` fallback). Worker.path is strict again, so the sensor
+    # passes an explicit step path; every assertion and the refusal pin are unchanged.
+    return Worker(".", ".", None, None, {}, {}, {}, "stamp", "x", ".")
 
 
 class StampDegradesOutsideRefusalChannel(unittest.TestCase):
