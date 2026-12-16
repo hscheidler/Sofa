@@ -309,6 +309,31 @@ class TrackerTests(unittest.TestCase):
         self.assertTrue(any("master without a usable id" in problem for problem in problems))
         self.assertFalse((self.tracker.root.parent / "escape.state.json").exists())
 
+    def test_reconcile_names_an_unreadable_master_and_keeps_the_rest_of_the_report(self):
+        # e294679e: one damaged master must not abort the sweep and hide every problem behind it.
+        healthy = self.tracker.create(title="healthy")
+        (self.tracker.issues / f"{healthy['id']}.state.json").unlink()
+        broken = self.tracker.issues / "aaa-broken.md"
+        broken.write_bytes(b"\xff\xfe not utf-8")
+        problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertTrue(all(isinstance(problem, str) for problem in problems))
+        self.assertIn("unreadable master: aaa-broken.md", problems)
+        self.assertTrue(any(healthy["id"] in problem for problem in problems), problems)
+        self.assertTrue(broken.is_file())
+
+    def test_reconcile_names_a_history_only_id_without_recreating_it(self):
+        # c9e4b393/1240b820: a history-only id is named with the missing-pair wording and nothing is recreated.
+        vanished = self.tracker.create(title="vanished")
+        (self.tracker.issues / f"{vanished['id']}.md").unlink()
+        (self.tracker.issues / f"{vanished['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertIn(
+            f"missing master and state for {vanished['id']}: history records it, nothing was recreated",
+            problems)
+        self.assertFalse((self.tracker.issues / f"{vanished['id']}.md").exists())
+        self.assertFalse((self.tracker.issues / f"{vanished['id']}.state.json").exists())
+
     def test_reconcile_adopt_refreshes_a_stale_state_hash(self):
         issue = self.tracker.create(title="t")
         state_path = self.tracker.issues / f"{issue['id']}.state.json"
@@ -525,7 +550,7 @@ class TrackerTests(unittest.TestCase):
         # refused adoption, parked with a note naming the original value, and never given an
         # 'imported' history line; both files stay and the report stays a list of strings.
         for field, value, was in (("rev", "x", "'x'"), ("rev", True, "True"),
-                                  ("status", "bogus", "'bogus'")):
+                                  ("rev", 0, "0"), ("status", "bogus", "'bogus'")):
             with self.subTest(field=field, value=value):
                 root = Path(self.tmp.name) / f"refused-{field}-{value}"
                 tracker = Tracker(root, prefix="sofa")
@@ -550,6 +575,20 @@ class TrackerTests(unittest.TestCase):
                     any(row["event"] == "imported" for row in tracker.history(issue["id"])))
                 self.assertTrue(duplicate.is_file())
                 self.assertTrue((tracker.issues / f"{issue['id']}.md").is_file())
+                # The refusal is on disk, not only in the returned record: a person opening the pair sees the
+                # park label on the surviving state half and a rev _park_state can add one to, so the state
+                # stays readable after the rev normalisation the refusal may have performed.
+                on_disk = json.loads(state_path.read_text(encoding="utf-8"))
+                self.assertIn("sofa:needs-inspection", on_disk["labels"])
+                self.assertIsInstance(on_disk["rev"], int)
+                self.assertGreater(on_disk["rev"], 0)
+                # A second sweep neither re-imports the refused pair nor stacks a second copy of its note.
+                again = tracker.reconcile()
+                self.assertIsInstance(again, list)
+                self.assertLessEqual(
+                    len([row for row in tracker.history(issue["id"])
+                         if row["event"] == "imported"]), 1)
+                self.assertEqual(tracker.get(issue["id"])["notes"].count(f"invalid {field}"), 1)
 
 
 if __name__ == "__main__":
