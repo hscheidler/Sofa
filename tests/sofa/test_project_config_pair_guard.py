@@ -172,3 +172,83 @@ class GuardTests(InitializeConfigLedgerBindingPairTest):
             "operator binding exists but ledger is missing; restore it before running")
         self.assertFalse(self.db.exists())
         self.assertFalse(self.project_json.exists())
+
+
+class PoolsBindingAcceptance(InitializeConfigLedgerBindingPairTest):
+    """Acceptance cases for the pools binding (sofa-170cdd330137f5a4eb48602c9d47877d, C10).
+
+    The binding `sofa init` writes names pools - implementation, verification,
+    classification and decision, member ids or null - and no longer carries the
+    model/verifier_model/classifier_model alias keys; an empty pool is refused
+    naming the registry file; a stale alias binding is refused with the rerun
+    way out. These cases fail until the change lands; they are the sensors the
+    implementation step is measured against.
+    """
+
+    def test_operator_json_names_pools_and_drops_alias_keys(self):
+        """c10-pools-written: the fresh-init binding carries pools with all four
+        roles (member ids or null) and no model/verifier_model/classifier_model
+        alias keys, and the answered pair still sizes the ledger."""
+        with mock.patch("diwan.Ledger.create") as create:
+            self._run()
+        create.assert_called_once_with(self.db, SOFT, HARD)
+        binding = json.loads(self.operator.read_text())
+        pools = binding["pools"]
+        for role in ("implementation", "verification", "classification", "decision"):
+            self.assertIn(role, pools)
+            members = pools[role]
+            self.assertTrue(
+                members is None
+                or (isinstance(members, list) and all(isinstance(m, str) for m in members)),
+                f"pools.{role} must be null or a list of member ids")
+        for alias_key in ("model", "verifier_model", "classifier_model"):
+            self.assertNotIn(alias_key, binding)
+
+    def test_empty_pool_is_refused_naming_the_registry_file(self):
+        """c10-empty-pool-refused: an empty pool is refused with
+        `config/models/models.yaml: pools.<name> is empty`."""
+        with self.assertRaises(ValueError) as caught:
+            project_config.project_models(self.repo, {
+                "planner": "strata",
+                "pools": {"classification": ["strata"], "verification": ["z-ai/glm-5.3-flash"],
+                          "implementation": ["deepseek/deepseek-v4.1-flash-1017"], "decision": []},
+            })
+        self.assertIn("config/models/models.yaml: pools.decision is empty", str(caught.exception))
+
+    def test_stale_alias_binding_is_refused_with_rerun_init(self):
+        """c10-stale-binding-refused: a previous operator.json whose pools name
+        an alias the registry no longer lists is refused before any write with
+        the rerun way out."""
+        Ledger.create(self.db, SOFT, HARD)
+        self.operator.write_text(json.dumps(dict(
+            CARRIED, pools={"implementation": [MODEL], "verification": ["retired-alias"],
+                            "classification": [MODEL], "decision": [MODEL]})))
+        before = self.db.read_bytes()
+        with self.assertRaises(ValueError) as caught:
+            self._run()
+        self.assertIn("rerun sofa init", str(caught.exception))
+        self.assertFalse(self.project_json.exists())
+        self.assertEqual(self.db.read_bytes(), before)
+
+
+class TouchpointSourcePins(unittest.TestCase):
+    """Source pins for the two touchpoints outside project_config.py (C10).
+
+    controller.py builds the planner health's registered providers from
+    model_pools.providers(doc), not the gateway strata row, and chufu.py gives
+    freeze_delivery model_pools.local_ids(doc) instead of the single implementer
+    alias. No behavior harness for either layer is collectable from this task's
+    permitted test file, so these pins detect the pattern, not the call.
+    """
+
+    def test_controller_reports_registered_providers_from_model_pools(self):
+        import sofa.controller as controller
+        source = Path(controller.__file__).read_text()
+        self.assertIn("model_pools.providers", source)
+        self.assertNotIn('gateway_providers().get("strata")', source)
+
+    def test_chufu_freezes_delivery_with_pool_local_models(self):
+        import sofa.chufu as chufu
+        source = Path(chufu.__file__).read_text()
+        self.assertIn("model_pools.local_ids", source)
+        self.assertNotIn("local_models=[a.implementer]", source)
