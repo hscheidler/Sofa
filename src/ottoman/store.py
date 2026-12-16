@@ -29,8 +29,8 @@ FRONT = "---"
 MASTER_KEYS = ("title", "type", "source", "external_ref", "author", "body")
 OPEN, IN_PROGRESS, CLOSED = "open", "in_progress", "closed"
 # The controller's HOLD literal, repeated rather than imported: the store layer takes no controller dependency,
-# and a parked record must stay out of every later claim without one (tests/sofa/test_hold_label_parity.py
-# pins the two strings together).
+# and a parked record must stay out of every later claim without one. The two strings are not pinned by a test;
+# a change to either literal must keep them equal.
 PARK = "sofa:needs-inspection"
 
 
@@ -624,9 +624,14 @@ class Tracker:
         named here exactly as _missing_pair names it and the caller keeps scanning.
         """
         try:
-            return self.history(iid), None
+            events = self.history(iid)
         except (OSError, ValueError, UnicodeDecodeError):
             return [], f"unreadable history for {iid}: {iid}.jsonl"
+        # A line that parses to a non-object is damage too: _drift dereferences row.get, and an
+        # AttributeError here would abort the sweep exactly as an unparseable line would.
+        if not all(isinstance(row, dict) for row in events):
+            return [], f"unreadable history for {iid}: {iid}.jsonl"
+        return events, None
 
     def _drift(self, iid, state, master_path, history):
         """Name a foreign master edit or a state rev with no history line behind it, without repairing either."""
@@ -765,6 +770,14 @@ class Tracker:
         state["rev"] = rev + 1
         state["updated"] = _now()
         _atomic_write(path, json.dumps(state, indent=2) + "\n")
+        # Record the bump in the log when it is writable: a revived pair must not read as drift, because
+        # _drift compares the state rev with the last history rev. A log that cannot be written is not
+        # allowed to abort the health sweep; the label is already on disk.
+        try:
+            with (self.history_dir / f"{iid}.jsonl").open("a", encoding="utf-8") as log:
+                log.write(json.dumps({"at": _now(), "rev": state["rev"], "event": "parked"}) + "\n")
+        except OSError:
+            pass
         return None
 
 
