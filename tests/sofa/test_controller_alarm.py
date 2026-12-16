@@ -10,8 +10,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
-from sofa import controller
+from sofa import controller, runner
 from sofa.controller import Controller, Worker
+from sofa.delivery import DELIVERY_CONTRACTS
 from sofa.operator import duration
 from sofa.runner import stall_seconds
 
@@ -58,6 +59,35 @@ def _raiser(exc):
     def raise_it(*args, **kwargs):
         raise exc
     return raise_it
+
+
+MISSING = object()
+
+
+def _bundle_settings(stall=MISSING):
+    """Operator settings shaped for one delivery bundle; `stall` stays absent unless the caller supplies it."""
+    settings = {"budget_classes": {"minimal": {"tokens": 1 << 20, "usd": 0.0}},
+                "strata_model": "local-test", "copilot_variants": {}, "host_limits": {},
+                "step_timeout": "1m", "gate_timeout": "1m", "recent_closed_window": "1m",
+                "diagnostic_task_limit": 0}
+    if stall is not MISSING:
+        settings["stall_timeout"] = stall
+    return settings
+
+
+def _bundle(settings):
+    """The bundle one delivery step ships, so its `stall_seconds` value is the one a worker receives."""
+    step = sorted(DELIVERY_CONTRACTS)[0]
+    profile = {"processes": [{"name": "implement", "in": "ready-for-implementation", "graph": step, "out": None},
+                             {"name": "internal-intake", "in": "separate-defects",
+                              "graph": "separate-defects -> dedupe -> classify", "out_by_class": {}}],
+               "steps": {step: {"skill": "test-skill", "cost": "s"}, "verify-quality": {"checklist": []}},
+               "step_defaults": {"retry": {"delays": ["1m"]}}, "review_skills": [], "common_activities": (),
+               "source": {}, "classification": {"dispositions": ["assessed"], "report_ranks": {}}}
+    vocab = {"bands": [{"name": "s", "budget_class": "minimal", "max_iterations": 4}], "levels": []}
+    with mock.patch("sofa.profile.load_yaml", lambda text: vocab):
+        return runner.bundle_for_step(settings, profile, {"Skills/test-skill/SKILL.md": "digest"},
+                                      "v", lambda name: "text", "implement", step, None)
 
 
 def _worker(issue, started_at):
@@ -172,6 +202,13 @@ class DeadlineAlarmTest(unittest.TestCase):
         self.assertIsNone(stall_seconds({"stall_timeout": None}))
         self.assertIsNone(stall_seconds({}))
         self.assertEqual(stall_seconds({"stall_timeout": "90s"}), duration("90s"))
+
+    def test_bundle_ships_no_stall_window_for_null_or_absent_timeout(self):
+        absent = _bundle_settings()
+        self.assertNotIn("stall_timeout", absent)
+        self.assertIsNone(_bundle(absent)["stall_seconds"])
+        self.assertIsNone(_bundle(_bundle_settings(None))["stall_seconds"])
+        self.assertEqual(_bundle(_bundle_settings("90s"))["stall_seconds"], duration("90s"))
 
     def test_unreadable_workflow_raises_no_alarm_and_no_gap_note(self):
         stale = time.time() - 3600
