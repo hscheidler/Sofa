@@ -2178,6 +2178,45 @@ class ReanchorUnitTests(unittest.TestCase):
         self.assertEqual(out["a"]["head_revision"], "HEAD0")
 
 
+class ReanchorRefusalBranchTests(unittest.TestCase):
+    """The probe's refusal branches, executed: absolute, traversal and symlinked locations.
+
+    Each case names a file that exists and is readable, so removing its guard clamps the line to that file's
+    own count; the bare-path assertion is what goes red, which is the regression this covers.
+    """
+
+    def test_an_absolute_location_degrades_to_the_bare_path(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        absolute = Path(tmp.name) / "abs.py"
+        absolute.write_text("one\ntwo\n", encoding="utf-8")
+        out = reanchor({"a": {**finding("minor"), "location": str(absolute) + ":9"}}, tmp.name, "HEAD0")
+        self.assertEqual(out["a"]["head_location"], str(absolute))
+        self.assertEqual(out["a"]["head_revision"], "HEAD0")
+
+    def test_a_traversal_location_degrades_to_the_bare_path(self):
+        # The traversal resolves back inside the tree, so only the path guard refuses it; without that guard the
+        # probe reads src/a.py through 'src/../src/a.py' and stamps a clamped line.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        (Path(tmp.name) / "src" / "a.py").write_text("one\ntwo\nthree\n", encoding="utf-8")
+        out = reanchor({"a": {**finding("minor"), "location": "src/../src/a.py:9"}}, tmp.name, "HEAD0")
+        self.assertEqual(out["a"]["head_location"], "src/../src/a.py")
+        self.assertEqual(out["a"]["head_revision"], "HEAD0")
+
+    def test_a_symlinked_location_degrades_to_the_bare_path(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        target = Path(tmp.name) / "src" / "real.py"
+        target.write_text("one\ntwo\nthree\n", encoding="utf-8")
+        (Path(tmp.name) / "src" / "a.py").symlink_to(target)
+        out = reanchor({"a": {**finding("minor"), "location": "src/a.py:9"}}, tmp.name, "HEAD0")
+        self.assertEqual(out["a"]["head_location"], "src/a.py")
+        self.assertEqual(out["a"]["head_revision"], "HEAD0")
+
+
 class ReworkReanchorTests(unittest.TestCase):
     """C6: the rework/polish dispatch hands the implementer head-anchored findings."""
 
