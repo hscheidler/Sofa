@@ -1,22 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-im7ymlhzfrqb2pzs",
-  "rev": 33,
+  "rev": 42,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "e1d97fb7a837066c9d086ba5",
-    "expires": 1797372452.119991
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:7",
-    "sofa:step-pending",
-    "sofa:q-internal-enhancements",
-    "sofa:next-design"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-15T21:07:59Z",
+  "updated": "2026-12-15T22:39:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -44,9 +38,13 @@
         "32418fbbc92d4da5bfe0b777cb671741",
         "7bf3d1eb58c14fd4b8e24c433cd7f95b",
         "6fe8742cdf0e4c7582ea8c7e05744f90",
-        "8f70aa047cbd42f2bdab53bfdb59638b"
+        "8f70aa047cbd42f2bdab53bfdb59638b",
+        "b1d924651a9747b0a42612862fa2d0b8",
+        "a27af320e5094cbf9dcdeba1c8163435",
+        "bd37b16862f54846bc6ff6d37ee1e439",
+        "0bb8c4cb08254f7ba9ec74f9da1293c1"
       ],
-      "last_step_run": "aab9cb3551fe46ddb205c6c3c2c83ed4",
+      "last_step_run": "4447dd0d402543ecb962c273a549fde8",
       "process_version": "d82357fd58412dbeb895ba172b4f649b8bc0b3fc99b7d9a5181c2769140865ad",
       "decision": {
         "id": "sofa-nt2kbya5vq4puwry",
@@ -61,7 +59,7 @@
         "answer": "Accept documented canonical dotted coverage: docs/design/dashboard-design.md and the sensor comment should state that the C-no-egress sensor covers the canonical dotted import/call forms it pins; tripwire expansion for bare from-imports, variable-receiver socket.connect and subprocess clients is not required now and can be a separate enhancement if wanted.",
         "at": "2026-12-15T19:32:40.905958+00:00"
       },
-      "next_step": "design",
+      "next_step": "planned",
       "decisions": [
         {
           "id": "sofa-nt2kbya5vq4puwry",
@@ -267,7 +265,93 @@
       "scope_check": {
         "in_scope": true,
         "reason": "Work targets this project's dashboard: the C-no-egress guarantee and its sensor contract. docs/design/dashboard-design.md owns the threat limits at :70 and contract checklist at :81; tests/sofa/test_dashboard.py owns the tripwire. Operator decision sofa-nt2kbya5vq4puwry already accepted the documentation scope, so no scope change is needed. Item changes documentation of behaviour the project owns, not another product's work."
-      }
+      },
+      "design": "Docs-only wording fix plus one sensor-scope sentence. No runtime code change. No new subcommand, no API.\n\nRejected alternative: widen the tripwire (_OUTBOUND needles for bare from-imports, variable-receiver socket.connect, subprocess clients). Rejected by operator decision sofa-nt2kbya5vq4puwry: expansion deferred to a separate enhancement; widening risks false positives on the loopback listener.\nRejected alternative 2: add a stub comment describing a sensor the tree lacks. Base b0ad433 tests/sofa/test_dashboard.py:33 carries only _LOOPBACK_BIND; no _OUTBOUND exists (grep, HEAD b0ad433). A comment about a nonexistent tripwire is the stub the rules forbid.\n\nChange: new fifth bullet under '## Threat limits' (docs/design/dashboard-design.md:56-70), '**no egress.**' stating dashboard.py issues no outbound request; the source-text outbound tripwire, where the module carries one, matches canonical dotted client forms it pins (urllib.request, urlopen, requests., http.client, httpx., aiohttp, socket.create_connection); bare `from <client> import`, variable-receiver `socket.connect((host, port))` and subprocess clients (curl/wget) are out of scope, covered by review not the sensor.\nCompanion edit: docs/design/dashboard-design.md:82 'the four bullets under \"Threat limits\"' -> 'five bullets' in same commit.\nSensor comment: scope sentence belongs to the outbound tripwire comment (PR #165 tests/sofa/test_dashboard.py:38-43, :190-194). That branch ref absent (`git rev-parse origin/sofa-task-69edae4f1f48cee4848c64552c77f110` rc=1). At base, comment at tests/sofa/test_dashboard.py:29-31 covers _LOOPBACK_BIND only; no outbound comment is added here.\n\nBoundaries unchanged: loopback bind literal tests/sofa/test_dashboard.py:33 and its case :445-460; _WRITES sensor :20-24; docstring loopback claim src/sofa/dashboard.py:10-14; routes, no-writes, no-secrets, transcript confinement, no execution bullets; pinned needles 'no writes'/'no secrets'/'no execution'/'transcript confinement' (tests/sofa/test_dashboard_design_guard.py:10-21, tests/sofa/test_dashboard_design_needles_guard.py:20-25).",
+      "assessment": {
+        "basis": "Checked /source HEAD b0ad433f. grep egress/outbound/sensor in docs/design/dashboard-design.md returns only loopback :49, no execution :70, checklist rows :81,:87. tests/sofa/test_dashboard.py has only _LOOPBACK_BIND at :33 used at :456; no _OUTBOUND/_NETWORK. `git rev-parse --verify --quiet origin/sofa-task-69edae4f1f48cee4848c64552c77f110` rc=1: PR #165 branch outside sandbox. Reporter's _OUTBOUND alternation at tests/sofa/test_dashboard.py:38-43 and strength case :534+ therefore unverified, reported-only. Operator answer sofa-nt2kbya5vq4puwry binding: document canonical dotted coverage; tripwire expansion deferred, so no recall-gap fix priced here. Severity criteria matched: documentation/contract-clarity change, no behavior, wrong-result rule not triggered. Risk low boundary matched: no public API, docs-only, local revert.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert one docs commit. No data, no runtime code, no consumers. Evidence: change touches docs/design/dashboard-design.md and a test comment only.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Docs say dashboard is loopback-only and no-execution (docs/design/dashboard-design.md:49,70) but never state egress sensor scope. Contributor cannot tell which outbound idioms tripwire catches. Owner-accepted fix is one doc sentence plus matching sensor comment."
+      },
+      "done_criteria": [
+        {
+          "artifact": "docs/design/dashboard-design.md",
+          "check": "python - <<'PY'\nimport pathlib,re\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nassert 'no egress' in t\nassert 'canonical dotted' in t\nfor w in ('from-import','socket.connect','subprocess'):\n    assert w in t, w\nprint('ok')\nPY",
+          "expected": "exit 0: doc carries a 'no egress' threat-limit bullet naming canonical dotted coverage and the three out-of-scope idioms",
+          "id": "C1-doc-scope-bullet",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/dashboard-design.md",
+          "check": "python - <<'PY'\nimport pathlib,re\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nsec=t.split('## Threat limits')[1].split('## Contract checklist')[0]\nbullets=len(re.findall(r'^- \\*\\*', sec, re.M))\nline=[l for l in t.splitlines() if 'under \"Threat limits\"' in l][0]\nword={'four':4,'five':5,'six':6}[line.split('the ')[1].split(' ')[0]]\nassert bullets==word,(bullets,line)\nprint('ok',bullets)\nPY",
+          "expected": "exit 0: checklist count word equals threat-limit bullet count (4 before change, 5 after)",
+          "id": "C2-bullet-count-consistent",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/dashboard.py",
+          "check": "test -z \"$(grep -nE 'urllib\\.request|urlopen|urlretrieve|requests\\.|httpx\\.|aiohttp|socket\\.create_connection|socket\\.socket|subprocess' src/sofa/dashboard.py)\"",
+          "expected": "exit 0: guarantee text is true at candidate revision; zero outbound idioms in dashboard.py",
+          "id": "C3-guarantee-true-at-revision",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/dashboard-design.md",
+          "check": "python - <<'PY'\nimport pathlib\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nassert 'loopback' in t and '127.0.0.1' in t and 'no writes' in t and 'no secrets' in t and 'no execution' in t and 'transcript confinement' in t\nprint('ok')\nPY",
+          "expected": "exit 0: pins held by tests/sofa/test_dashboard_design_guard.py and test_dashboard_design_needles_guard.py survive (5 pinned bullets: adds one, edits none)",
+          "id": "C4-existing-design-pins-intact",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/dashboard-design.md",
+          "check": "git diff --name-only",
+          "expected": "only docs/design/dashboard-design.md (no src/, no tests/, no config/)",
+          "id": "C5-diff-docs-only",
+          "kind": "executable"
+        },
+        {
+          "artifact": "docs/design/dashboard-design.md",
+          "check": "python - <<'PY'\nimport pathlib\nt=pathlib.Path('docs/design/dashboard-design.md').read_text()\nl=[x for x in t.splitlines() if 'tripwire' in x.lower() or 'sensor' in x.lower()]\nassert sum(1 for x in l if 'canonical dotted' in x)<=1\nprint('ok')\nPY",
+          "expected": "exit 0: scope stated once; no duplicate restatement (doc rule: each element stated once)",
+          "id": "C6-no-duplicate-restatement",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-doc-scope-bullet",
+            "C2-bullet-count-consistent",
+            "C3-guarantee-true-at-revision",
+            "C4-existing-design-pins-intact",
+            "C5-diff-docs-only",
+            "C6-no-duplicate-restatement"
+          ],
+          "depends_on": [],
+          "description": "Edit docs/design/dashboard-design.md only.\nAdd fifth bullet under '## Threat limits' (after 'no execution' bullet, docs/design/dashboard-design.md:69-70): '**no egress.**' stating dashboard.py issues no outbound request; the source-text outbound tripwire, where the module carries one, matches canonical dotted client forms it pins (urllib.request, urlopen, urlretrieve, requests., http.client, httpx., aiohttp, socket.create_connection); bare `from <client> import` forms, variable-receiver `socket.connect((host, port))` and subprocess clients (curl/wget) are out of scope, covered by review not the sensor.\nUpdate docs/design/dashboard-design.md:82 'the four bullets under \"Threat limits\"' -> 'the five bullets'.\nState scope exactly once; do not restate in Contract tests section.\nDo not edit src/, tests/, config/.\nDo not add a comment about a tripwire the tree lacks: base b0ad433 tests/sofa/test_dashboard.py:33 has only _LOOPBACK_BIND; _OUTBOUND lives on absent PR #165 branch.\nInvariants after change: five threat-limit bullets; count word matches; all pinned needles present; dashboard.py still has zero outbound idioms; full suite green (guards read doc only).",
+          "key": "T1-egress-scope-bullet",
+          "title": "Document C-no-egress sensor scope in dashboard design doc",
+          "touchpoints": [
+            "docs/design/dashboard-design.md:56-70",
+            "docs/design/dashboard-design.md:82"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-7eccf0c7f184c1c15bc630739119a30e"
+      ]
     }
   },
   "master_sha256": "c349d9c157b0d883c8f7e68db55e3e5ea8f129ba5c8b6eda80586eff10610214",

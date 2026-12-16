@@ -229,6 +229,28 @@ def integrity_verdict(statuses, declared=()):
     return "sensors-intact"
 
 
+def merge_patch_removed(old, new):
+    """RFC 7386 replace semantics for a dict tree: keys removed from ``new`` become explicit nulls.
+
+    Store.update merges metadata with a JSON merge patch, so assigning a smaller map (for example a new
+    review round's findings/open set, or the implementer's resolved responses) would otherwise leave every
+    removed key from earlier rounds behind in storage and re-present stale findings forever.
+    """
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return new
+    out, changed = dict(new), False
+    for key in old:
+        if key not in new:
+            out[key] = None
+            changed = True
+        elif isinstance(old.get(key), dict) and isinstance(new.get(key), dict):
+            cleaned = merge_patch_removed(old[key], new[key])
+            if cleaned is not new[key]:
+                out[key] = cleaned
+                changed = True
+    return out if changed else new
+
+
 def edit_in_scope(path, allowed, tree):
     """A declared touchpoint, or a new test file a criterion requires, is in scope. Editing any other
     existing file is not, so an implementer cannot revert a main fix to make a check pass."""
@@ -287,16 +309,169 @@ def dedupe_guards(guards):
     return out
 
 
+def guard_gaps(m, proofs, rejections=(), include_rejections=True):
+    """Name every done criterion without an executed guard proof, plus every stale guard rejection.
+
+    The gate must never read a partial proof set as complete: a criterion whose proof is missing is named, a
+    persisted done_criteria entry the gate cannot read is named rather than dropped, and a mutation the
+    protection step must re-declare is named with its case. The set comparison mirrors the delivery acceptance
+    check (src/sofa/delivery.py:388) without importing it. ``include_rejections=False`` lets the check-build
+    caller leave readable rejections to its richer stale section instead of spending the store bound twice.
+    """
+    proven = set()
+    for proof in proofs or []:
+        ident = (proof or {}).get("criterion") if isinstance(proof, dict) else None
+        if isinstance(ident, str) and ident.strip():
+            proven.add(ident.strip())
+    gaps = []
+    for index, criterion in enumerate(m.get("done_criteria") or [], 1):
+        # A non-dict entry, or one with no id, cannot be matched to a proof. Dropping it silently would let the
+        # gate read an unreadable criterion as satisfied - the failure class this gate exists to close.
+        ident = criterion.get("id") if isinstance(criterion, dict) else None
+        if not isinstance(ident, str) or not ident.strip():
+            gaps.append("done criterion %d is malformed and cannot be proof-checked" % index)
+            continue
+        if ident.strip() not in proven:
+            gaps.append("criterion %s has no executed guard proof" % ident.strip())
+    for index, record in enumerate(rejections or [], 1):
+        # A rejection the gate cannot read is named for the same reason a malformed criterion is: skipped, the
+        # guard stays invisible and the gate reads the refused proof set as complete.
+        if not isinstance(record, dict):
+            gaps.append("guard rejection %d is malformed and cannot be read" % index)
+            continue
+        if not include_rejections:
+            # The correction already names this rejection in the richer stale section; repeating it here spent
+            # the store bound on a duplicate line and pushed the criterion gaps out of the message.
+            continue
+        gaps.append("guard %s (%s) is stale: %s" % (record.get("case"), record.get("criterion"),
+                                                    record.get("reason") or "rejected"))
+    return gaps
+
+
+# Bound of a stale-guard refusal: correct() stores reason[:1500], so the message caps its own entries and names
+# the remaining cases in a tail instead of letting the join be cut mid-entry.
+STALE_SHOWN = 2
+STALE_EXCERPT = 300
+STALE_NAMES = 400
+# The whole refusal, not only its entries, stays under correct()'s reason[:1500] store bound, so the tail the
+# next turn re-declares from is never the part the store cuts off.
+STALE_TOTAL = 1400
+# The whole correction the check-build gate stores: correct() keeps reason[:1500]. One budget governs the proof,
+# gap and stale sections, every part is added whole and trailing parts are counted in a tail note, so the stored
+# message never ends in the middle of a case id or a gap line.
+CORRECTION_TOTAL = 1500
+CORRECTION_FLOOR = 200
+PROOF_TOTAL = 400
+GAP_TOTAL = 450
+
+
+def bounded_lines(lines, limit, tail="and %d more line(s)"):
+    """Join whole lines inside ``limit``, counting the dropped trailing ones in one tail note.
+
+    A character cut ends the message in the middle of a case id or a gap line, and the next turn can neither
+    match nor re-declare that entry; stopping at a line boundary costs only the count.
+    """
+    kept, used = [], 0
+    for index, line in enumerate(lines or []):
+        if not line:
+            continue
+        if kept and used + len(line) + 3 > limit:
+            kept.append(tail % len([rest for rest in (lines or [])[index:] if rest]))
+            break
+        kept.append(line)
+        used += len(line) + 3
+    return " | ".join(kept)
+
+
+def stale_guard_message(stale):
+    """Name every refused guard mutation inside the correction bound, so the next protection turn can re-declare
+    each one.
+
+    ``correct`` stores ``reason[:1500]``; an unbounded join of every stale entry cut the tail entries' case names
+    and head excerpts, so a multi-guard declaration arrived with nothing to copy for most of its guards. The
+    first ``STALE_SHOWN`` entries keep their numbered excerpt, every remaining case is named in a bounded tail,
+    and the whole message stays inside the bound.
+    """
+    parts = []
+    for item in stale[:STALE_SHOWN]:
+        case, count, hint = item[0], item[1], item[2]
+        # The file the preimage must come from, when the caller supplies it: a multi-guard refusal that names
+        # only the case leaves the next turn guessing which of several files to copy the head lines out of.
+        where = item[3] if len(item) > 3 and item[3] else ""
+        entry = "%s%s: the mutation's old occurs %d time(s) at head, not exactly once" % (
+            case, " (" + str(where) + ")" if where else "", count)
+        if hint:
+            entry += "; copy the head lines exactly:\n" + hint[:STALE_EXCERPT]
+        parts.append(entry)
+    # A tail entry keeps its file too: with several stale guards across files the case name alone does not
+    # say where the preimage lives, and the next turn has to copy the head lines out of that file.
+    rest = [(str(item[0]) + (" (" + str(item[3]) + ")" if len(item) > 3 and item[3] else ""))
+            for item in stale[STALE_SHOWN:]]
+    if rest:
+        # Whole case names only: cutting the join at a character offset emitted a truncated id, and the next
+        # turn could neither match nor re-declare it. The budget drops trailing names, never part of one.
+        listed, used = [], 0
+        for case in rest:
+            if used + len(case) + 2 > STALE_NAMES:
+                break
+            listed.append(case)
+            used += len(case) + 2
+        tail = ", ".join(listed)
+        if len(listed) < len(rest):
+            tail = (tail + ", ...") if tail else "..."
+        parts.append("and %d more stale guard(s): %s" % (len(rest), tail))
+    message = "\n".join(parts)
+    if len(message) > STALE_TOTAL:
+        # Long case ids plus excerpts can still overflow the bound, so fall back to one name line per refused
+        # guard: the next turn can re-read a file it is told to re-read, but it cannot re-declare a case whose
+        # name the store cut off, so names outrank excerpts here. Each line is added whole and trailing lines
+        # are dropped once the budget is spent: slicing the joined text ended the message in the middle of a
+        # case id, which is the same unnameable refusal in another shape. A single line longer than the whole
+        # budget is kept intact rather than trimmed, for the same reason.
+        lines, used = [], 0
+        for item in stale:
+            line = "%s%s: the mutation's old does not occur exactly once at head" % (
+                str(item[0]), " (" + str(item[3]) + ")" if len(item) > 3 and item[3] else "")
+            if lines and used + len(line) + 1 > STALE_TOTAL:
+                break
+            lines.append(line)
+            used += len(line) + 1
+        message = "\n".join(lines)
+    return message
+
+
 def unknown_case_message(cases, inventory, permitted):
     """Name why each guard case is not in the inventory: a case whose module collected nothing is a module that
     did not import (``did not collect``), while one whose module collected other cases is merely ``absent from
     the inventory``. The two want different repairs, so the message separates them and repeats the task's
-    permitted files, which is what the next protection turn needs in order to repair itself."""
+    permitted files, which is what the next protection turn needs in order to repair itself.
+
+    A case id's module is derived from both its ``module.Class`` and its ``module`` prefix: a function-style id
+    has the same dot count as a ``pkg.module.Class`` one. A prefix only counts when it is the module (or module
+    and class) of a collected entry, and the two-component prefix is counted only when the entry it came from
+    carries a Class-style remainder: for a function-style entry that prefix is a bare package shared with
+    unrelated modules, so counting it would turn a module that failed to import into a merely absent case.
+    """
+    known = set()
+    for entry in inventory or []:
+        value = str(entry or "")
+        # A `_FailedTest` placeholder marks a module that did not import: its own id must never count as a
+        # collected module, or the failure would be reported as a merely absent case name.
+        if value.startswith("unittest.loader._FailedTest."):
+            continue
+        parts = value.split(".")
+        # Only a Class-style remainder makes the two-component prefix a module. For a function-style id that
+        # prefix is a bare package shared with unrelated modules, so counting it would report a module that
+        # failed to import as a case name merely absent from a package that collected something else.
+        class_style = len(parts) >= 3 and parts[-2][:1].isupper()
+        known.update(part for part in (value.rsplit(".", 1)[0],
+                                       value.rsplit(".", 2)[0] if class_style else "")
+                     if part and part != value)
     missed, absent = [], []
     for case in cases:
         name = str(case or "")
-        module = name.rsplit(".", 2)[0] if name.count(".") >= 2 else ""
-        if module and any(entry == module or entry.startswith(module + ".") for entry in inventory):
+        prefixes = {name.rsplit(".", cut)[0] for cut in (2, 1) if name.count(".") >= cut}
+        if prefixes & known:
             absent.append(name)
         else:
             missed.append(name)
@@ -718,14 +893,60 @@ class Worker:
                 self.relink_worktree(tree, branch)
             except Refused as exc:
                 self.quarantine_worktree(tree, "worktree has no git link: " + str(exc)[:160], task["id"])
+        recorded_tree = impl.get("tree")
+        if tree.exists() and recorded_tree != str(tree):
+            # cleanup marked the task tree removed, so an existing directory here is an unrecorded tree from an
+            # interrupted recreation or a first attempt that failed before projection. Keep a valid fresh tree,
+            # but when the
+            # task has a recorded head that is not an ancestor of the directory's HEAD, an older recovery built
+            # it from main: preserve it aside and rebuild from the pushed branch/recorded head below.
+            recorded_head = impl.get("head")
+            stale = False
+            if recorded_head:
+                actual = self.git(tree, "rev-parse", "HEAD")
+                if actual != recorded_head:
+                    try:
+                        self.git(self.repo, "merge-base", "--is-ancestor", recorded_head, actual)
+                    except Refused:
+                        stale = True
+            if stale:
+                self.quarantine_worktree(tree, "worktree not recorded in task state", task["id"])
         if not tree.exists():
             (self.state / "work").mkdir(mode=0o700, parents=True, exist_ok=True)
-            base = self.git(self.repo, "rev-parse", "HEAD")
-            if branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split():
+            start = None
+            for ref in ("refs/remotes/origin/" + branch, impl.get("head"), impl.get("base")):
+                if not ref:
+                    continue
+                try:
+                    start = self.git(self.repo, "rev-parse", "--verify", ref + "^{commit}")
+                    break
+                except Refused:
+                    continue
+            local = branch in self.git(self.repo, "branch", "--list", "--format=%(refname:short)", branch).split()
+            if local:
+                if recorded_tree != str(tree) and start is not None:
+                    tip = self.git(self.repo, "rev-parse", branch)
+                    if tip != start:
+                        # The local branch was recreated from main by an older recovery; point it back at the
+                        # pushed task tip or recorded head before checking it out.
+                        self.git(self.repo, "branch", "-f", branch, start)
                 self.git(self.repo, "worktree", "add", "--quiet", str(tree), branch)
             else:
-                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), base)
-            impl["base"] = base
+                # When a parked task's worktree and local branch were removed by cleanup, its pushed branch and
+                # reviewed HEAD still exist (remote-tracking ref or the recorded impl.head). Rebuilding the branch
+                # from the repository's current HEAD would silently replace the task change with main and make
+                # the recorded base..head diff include every commit since the old base. Prefer the existing work;
+                # fall back to the recorded base, and only then to the current HEAD.
+                if start is None:
+                    start = self.git(self.repo, "rev-parse", "HEAD")
+                self.git(self.repo, "worktree", "add", "--quiet", "-b", branch, str(tree), start)
+        if not impl.get("base"):
+            anchor = self.git(tree, "rev-parse", "HEAD")
+            try:
+                impl["base"] = self.git(self.repo, "merge-base", anchor,
+                                        self.git(self.repo, "rev-parse", "HEAD"))
+            except Refused:
+                impl["base"] = anchor
         impl.update(branch=branch, tree=str(tree), head=self.git(tree, "rev-parse", "HEAD"))
         return tree
 
@@ -990,6 +1211,29 @@ class Worker:
             parts.append("%s (%s, %s): %s" % (p.get("criterion"), p.get("case"), p.get("path"), detail))
         return "guard proof failed: " + " | ".join(parts) if parts else "guard proof failed"
 
+    def stale_guard_failures(self, tree, rejections, limit=1400):
+        """Name each stale guard rejection with its criterion, case, path, the HEAD sha the preimage must match
+        and the head lines to copy, inside the ``limit`` the caller budgets from correct()'s stored reason bound;
+        entries stay whole and a tail note counts the rest."""
+        records = [r for r in rejections or [] if isinstance(r, dict)]
+        if not records:
+            return ""
+        try:
+            head = self.git(tree, "rev-parse", "HEAD")
+        except Refused:
+            head = "unknown"
+        parts, used = [], 0
+        for record in records:
+            entry = "%s (%s, %s) at head %s: mutation %s rejected; copy the head lines exactly:\n%s" % (
+                record.get("criterion"), record.get("case"), record.get("path"), head,
+                record.get("reason") or "rejected", str(record.get("head_excerpt") or "")[:300])
+            if parts and used + len(entry) + 3 > limit:
+                parts.append("and %d more stale guard(s)" % (len(records) - len(parts)))
+                break
+            parts.append(entry)
+            used += len(entry) + 3
+        return "stale guard proof: " + " | ".join(parts)
+
     def test_inventory(self, tree):
         """The collected unittest case ids, so a criterion that names a case can be confirmed as present and
         green instead of being called unverifiable. Best effort: enumeration failure yields []."""
@@ -1091,6 +1335,46 @@ class Worker:
             return set()
         return {Path(path).stem for path in changed if path.endswith(".py")}
 
+    def stale_guards(self, tree, guards):
+        """The guard mutations whose ``old`` does not occur exactly once at head.
+
+        A guard is stored only when its declared preimage is present and unique, so the declare turn is the last
+        moment the correction can name the head text to copy; storing it would only fail later as an ambiguous
+        edit. A path the tree does not hold is a new-file edit and is allowed, and an unsafe path is left to
+        prove_guard, which refuses it without reading outside the tree.
+        """
+        stale = []
+        if tree is None or not Path(tree).is_dir():
+            return stale
+        for guard in guards or []:
+            mutation = (guard or {}).get("mutation")
+            if not (isinstance(mutation, dict) and mutation.get("path") and mutation.get("old")):
+                continue
+            path = touchpoint_path(mutation["path"])
+            parts = PurePosixPath(path).parts
+            if not parts or PurePosixPath(path).is_absolute() or ".." in parts:
+                continue
+            fp = Path(tree) / path
+            if fp.is_symlink() or not fp.is_file():
+                continue
+            try:
+                content = fp.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            count = content.count(mutation["old"])
+            if count != 1:
+                # The path travels with the refusal so the correction names the file whose head lines the next
+                # turn must copy, not only the case that failed. A preimage that is present but repeated is
+                # echoed around its first occurrence: a refusal that showed only the file head made the next
+                # turn copy the wrong lines. A zero-occurrence preimage has no location to centre on, so the
+                # declared lines (or the file head) are echoed instead.
+                first = content[:content.find(mutation["old"])].count("\n") + 1
+                span = mutation["old"].count("\n") + 1
+                hint = (line_excerpt(content, "%s:%d-%d" % (path, max(1, first - 3), first + span + 2))
+                        if count else self.mutation_hint(tree, guard, mutation))
+                stale.append((str(guard.get("case") or ""), count, hint, path))
+        return stale
+
     def mutation_hint(self, tree, guard, mutation):
         """The lines a failed mutation preimage must match, read at the tree's current revision."""
         path = touchpoint_path((mutation or {}).get("path") or (guard or {}).get("path") or "")
@@ -1129,6 +1413,23 @@ class Worker:
         except Refused:
             return base
         return upstream or base
+
+    def integrity_boundary(self, task, tree, impl, head):
+        """The commit the implement diff is judged against. A recorded protection head is used only while
+        it is still an ancestor of the implement commit: after a worktree/branch recovery the record can be
+        a commit from a discarded attempt, and diffing that stale tip against head sweeps unrelated main
+        history into the test-integrity check as if the implementer edited those sensors."""
+        boundary = impl.get("protection_head")
+        if boundary and head:
+            try:
+                self.git(tree, "merge-base", "--is-ancestor", boundary, head)
+            except Refused:
+                self.log("implement.protection_boundary_stale", issue=task["id"],
+                         protection_head=boundary, head=head)
+                boundary = None
+        if not boundary and head:
+            boundary = head + "^"
+        return boundary
 
     def test_integrity(self, tree, base, head, declared=()):
         """The authoritative test-integrity verdict for an implementation, or None when the boundary commits
@@ -1330,13 +1631,36 @@ class Worker:
             else:
                 impl["test_inventory"] = self.test_inventory(tree)
                 impl["test_inventory_revision"] = self.test_inventory_revision(tree)
-                # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason.
-                proofs = impl["guard_proofs"] = self.prove_guards(tree, m)
-                if any(self.proof_needs_protection(p) for p in proofs):
+                # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason. A rejected
+                # mutation goes to its own list, so guard_proofs keeps only proofs and the gate still sees it.
+                rejections = []
+                proofs = impl["guard_proofs"] = self.prove_guards(tree, m, rejections)
+                impl["guard_rejections"] = rejections
+                gaps = guard_gaps(m, proofs, rejections, include_rejections=False)
+                bad = [p for p in proofs if self.proof_needs_protection(p)]
+                # A stale rejection with every criterion already proved is still a guard the protection step
+                # must re-declare; include_rejections=False leaves it out of gaps, so the readable check below
+                # is the only signal left. Read it before the branch so that case cannot fall through.
+                readable = any(isinstance(r, dict) for r in rejections or [])
+                if bad or gaps or readable:
                     # The guard or its mutation is at fault, and only the protection step may change a guard
                     # test; send it back there to re-declare the sensor rather than asking the implementer to
-                    # guess at a test it is not allowed to touch.
-                    nxt = self.correct(task, m, self.proof_failures(proofs), nxt="protect-tests")
+                    # guess at a test it is not allowed to touch. A stale rejection names the criterion, case,
+                    # path, HEAD sha and head excerpt, so the next turn can re-declare the exact preimage.
+                    # One budget governs the whole message: each part is measured before the next is built and
+                    # the parts are joined whole, so correct()'s reason[:1500] store never cuts an entry and no
+                    # empty segment is joined when the rejections hold no readable record.
+                    proof_part = (bounded_lines(self.proof_failures(bad).split(" | "), PROOF_TOTAL)
+                                  if bad else "")
+                    gaps_part = bounded_lines(gaps, GAP_TOTAL) if gaps else ""
+                    # The final join spends three characters per part; reserve them so a full budget cannot
+                    # make bounded_lines drop the last part for a separator it has not counted.
+                    remaining = CORRECTION_TOTAL - 60 - len(proof_part) - len(gaps_part)
+                    stale_part = (self.stale_guard_failures(tree, rejections, max(CORRECTION_FLOOR, remaining))
+                                  if readable else "")
+                    message = bounded_lines([proof_part, gaps_part, stale_part], CORRECTION_TOTAL,
+                                            tail="and %d more correction part(s)")
+                    nxt = self.correct(task, m, message, nxt="protect-tests")
                     parked = nxt is None
                 else:
                     nxt = "verify-done"
@@ -1399,8 +1723,9 @@ class Worker:
             need(isinstance(raw_paths, list), "referee allowed_paths must be an array")
             paths = []
             for raw in raw_paths:
-                normalized = safe_path(str(raw))
-                path = touchpoint_path(normalized)
+                # A referee often names the file with a line range or symbol suffix (path:71-77);
+                # touchpoint_path strips that suffix before the path-safety check.
+                path = safe_path(touchpoint_path(str(raw)))
                 if path and path not in paths:
                     paths.append(path)
             for path in paths:
@@ -1420,8 +1745,11 @@ class Worker:
             if decision == "allow_exception" and paths:
                 allowed = {touchpoint_path(p) for p in m.get("touchpoints") or []}
                 m["touchpoints"] = sorted(allowed | set(paths))
-            if req.get("kind") == "correction_limit" or decision == "retry":
-                impl["corrections"] = 0
+            # Any refereed continuation (retry or an allowed exception) grants one focused extra correction
+            # round, not a fresh full budget: the next correction lands at the configured cap and a further
+            # one returns to the referee (bounded by REFEREE_LIMIT) or parks. This holds for protected-test
+            # exception requests too, which are created by triage with corrections already over the cap.
+            impl["corrections"] = max(0, self.correction_limit(m) - 1)
             impl["referee_directive"] = {"root_cause": root_cause, "instruction": instruction,
                                          "decision": decision, "paths": paths}
             impl["referee_request"] = None
@@ -1482,6 +1810,11 @@ class Worker:
                 return self.correct(task, m, "the mutation for %s is prose; give a {path,old,new} edit to production "
                                              "code that makes the guard case fail (a description cannot be executed)"
                                     % ", ".join(map(str, prose)), nxt="protect-tests")
+            stale = self.stale_guards(tree, guards)
+            if stale:
+                # Refuse the stale declaration here, with the head text to copy: a stored guard would only fail
+                # later as an ambiguous edit, and this correction is the last turn that can name the preimage.
+                return self.correct(task, m, stale_guard_message(stale), nxt="protect-tests")
             inventory = impl["test_inventory"]
             unknown = [g.get("case") for g in guards
                        if inventory and not self.known_case(g.get("case"), inventory)
@@ -1544,7 +1877,7 @@ class Worker:
             # otherwise show main's own test edits as "touched". The protection commit (recorded going forward)
             # is exact; the implement commit's parent is the fallback for a task that predates that record.
             head = impl.get("implement_head")
-            boundary = impl.get("protection_head") or (head + "^" if head else None)
+            boundary = self.integrity_boundary(task, tree, impl, head)
             declared = {touchpoint_path(t) for t in m.get("touchpoints", [])}
             computed = self.test_integrity(tree, boundary, head, declared)
             if computed and computed != out.get("integrity"):
@@ -1813,6 +2146,25 @@ class Worker:
         before_cases = set(self.test_inventory(tree))
         output, run = self.model_turn(task, "reproduce", self.context(task, m, "reproduce", tree),
                                       process="internal-defect")
+        decision = str(output.get("decision") or "reproduced").strip().lower().replace("_", "-")
+        if decision in ("not-reproduced", "not reproduced"):
+            allowed = (self.p.get("steps", {}).get("reproduce", {}).get("not_reproduced_kinds")
+                       or ["missing-information", "environment-mismatch", "not-in-current-build"])
+            kind = str(output.get("not_reproduced_kind") or "").strip().lower().replace("_", "-")
+            need(kind in allowed, "invalid not_reproduced_kind: " + repr(kind))
+            detail = output.get("observed") or output.get("scenario") or "not reproduced"
+            m["reproduction"] = dict(
+                status="not-reproduced", kind=kind, reason=kind + ": " + detail, test_ref=None,
+                observation=detail, scenario=output.get("scenario"), expected=output.get("expected"),
+                observed=output.get("observed"), diagnostic_gaps=output.get("diagnostic_gaps") or [],
+                environment_facts=output.get("environment_facts"),
+                questions=output.get("questions_for_reporter"),
+                external_info_needed=output.get("external_info_needed"),
+                attempts=impl.get("reproduce_attempts", 0))
+            self.log("implement.reproduce", issue=task["id"], status="not-reproduced", kind=kind,
+                     detail=detail, attempts=m["reproduction"]["attempts"])
+            self.finalize(run, output)
+            return self.project_reproduce(task, m, "unreproducible-defects")
         edits = output.get("edits") or []
         need(edits, "reproduce returned no test")
         before = self.git(tree, "rev-parse", "HEAD")
@@ -1885,10 +2237,32 @@ class Worker:
             m["next_step"] = "bisect-blame"
             add = {"sofa:q-internal-defects", "sofa:next-bisect-blame"}
         task["metadata"]["sofa"] = m
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         return m["next_step"]
+
+    def store_metadata(self, task, m):
+        """Build the metadata patch for Store.update, nulling impl subkeys removed from the in-memory tree.
+
+        The patch is computed against the stored impl so removed review findings/open entries/responses are
+        actually deleted by the RFC merge instead of lingering as stale open work.
+        """
+        new_impl = m.get("impl")
+        if not isinstance(new_impl, dict):
+            return task["metadata"]
+        try:
+            old = ((self.store.issue(task["id"]).get("metadata") or {}).get("sofa") or {}).get("impl")
+        except Exception:
+            old = None
+        if not isinstance(old, dict):
+            return task["metadata"]
+        cleaned = merge_patch_removed(old, new_impl)
+        if cleaned is new_impl:
+            return task["metadata"]
+        metadata = dict(task["metadata"])
+        metadata["sofa"] = {**m, "impl": cleaned}
+        return metadata
 
     # --- projection ----------------------------------------------------------------------
     def project(self, task, m, nxt, *, parked=False):
@@ -1909,7 +2283,7 @@ class Worker:
             add = {"sofa:q-" + QUEUE, "sofa:next-" + nxt}
         task["metadata"]["sofa"] = m
         self.log("implement.advanced", issue=task["id"], next=m["next_step"], labels=sorted(add))
-        self.store.update(task["id"], metadata=task["metadata"], add=sorted(add - remove),
+        self.store.update(task["id"], metadata=self.store_metadata(task, m), add=sorted(add - remove),
                           remove=sorted(remove - add), set={"assignee": None, "status": "open"},
                           guard={"assignee": ACTOR, "status": "in_progress"})
         return m["next_step"]
