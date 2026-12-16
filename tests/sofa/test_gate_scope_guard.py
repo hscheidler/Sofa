@@ -36,13 +36,45 @@ class FullSuiteScopeGuard(unittest.TestCase):
         )
 
     def test_registered_sensor_modules_stay_on_registered_paths(self):
-        import unittest
+        import importlib
+        import pathlib
+        import pkgutil
 
-        for module_name in ("test_dashboard", "test_project_usage_metavar"):
-            with self.subTest(module=module_name):
-                loader = unittest.defaultTestLoader
-                module = loader.loadTestsFromName(f"tests.sofa.{module_name}")
-                self.assertGreaterEqual(module.countTestCases(), 1)
+        import tests.sofa as sofa_tests
+
+        canary = "test_a_registered_module_renamed_out_of_the_pattern_fails_loudly"
+        package_dir = pathlib.Path(sofa_tests.__file__).resolve().parent
+        canary_counted = False
+        for module_info in sorted(
+            pkgutil.iter_modules([str(package_dir)]), key=lambda info: info.name
+        ):
+            if not module_info.name.startswith("test_"):
+                continue
+            with self.subTest(module=module_info.name):
+                module = importlib.import_module(f"tests.sofa.{module_info.name}")
+                cases = unittest.defaultTestLoader.loadTestsFromModule(module)
+                self.assertGreaterEqual(
+                    cases.countTestCases(),
+                    1,
+                    f"tests/sofa/{module_info.name}.py collects no counted case; "
+                    "the full unfiltered suite would shrink silently",
+                )
+                if module_info.name == "test_gate_scope_guard":
+                    self.assertTrue(
+                        any(
+                            hasattr(obj, canary)
+                            for obj in vars(module).values()
+                            if isinstance(obj, type)
+                            and issubclass(obj, unittest.TestCase)
+                        ),
+                        "the canary case must stay on its registered test_ path",
+                    )
+                    canary_counted = True
+        self.assertTrue(
+            canary_counted,
+            "the canary test_a_registered_module_renamed_out_of_the_pattern_fails_loudly "
+            "must stay registered in tests/sofa/test_gate_scope_guard.py",
+        )
 
     def test_a_registered_module_renamed_out_of_the_pattern_fails_loudly(self):
         import tests.sofa.test_suite_integrity as integrity
