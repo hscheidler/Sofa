@@ -1,23 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-n2n7pcohz24dxenf",
-  "rev": 21,
+  "rev": 25,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c00bfd0139957ea60b6be39b",
-    "expires": 1797446019.9830832
+    "token": "99f9eb06a9330342ea3ac83e",
+    "expires": 1797447967.292245
   },
   "priority": 3,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:2",
     "sofa:step-pending",
-    "sofa:q-internal-defects",
-    "sofa:deferred:internal-defect.classify:1",
-    "sofa:next-define-done"
+    "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-16T17:35:48Z",
+  "updated": "2026-12-16T18:09:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -44,11 +42,13 @@
         "13c2962932b64d65865bf28a457d176e",
         "e883e650e9e34df2ad35543f1b3e24ab",
         "4b5f28a8e5e44fbfbf3abec0219e3276",
-        "ba50f93de8644991b81dee51262b085f"
+        "ba50f93de8644991b81dee51262b085f",
+        "a79c651473fd4b3baa82bec8453e73df",
+        "39a6ca3a1eea4433935c1ab981e67c6b"
       ],
-      "last_step_run": "90b6c519d60a428e8462f84e5a8af633",
+      "last_step_run": "179080fd087348fb90ca4c85195bf733",
       "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
-      "next_step": "define-done",
+      "next_step": "planned",
       "duplicate_sources": {
         "sofa-6knzfmjphfqxyd65": "Independently found by the review of sofa-ca3aeca83227b1655c6df5fdc20da9ae (pull request #275) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/decisions.py tick loop at head 604a636c (hunk after line 223): guard 'if not isinstance(d, dict): ... continue' followed by 'elif d.get(\"state\") != \"waiting\": results.append(decide(store, item[\"id\"], d[\"id\"], ...))' and 'elif now >= datetime.fromisoformat(d[\"deadline\"]):'\nscenario: A waiter carries the sofa:waiting label and its metadata.sofa.decision is a dict that is missing a key a branch reads directly \u2014 for example an empty dict {} left by a partial merge-style unwind \u2014 with the item open.\nexpected: Per the stated purpose of the introduced guard ('one damaged item skips its own repair instead of aborting every other waiter in this sweep'), the damaged record is contained and the remaining waiters in the sweep are still repaired.\nobserved: The isinstance check only excludes non-dict blocks. Any dict-shaped block passes it, and the replay branch evaluates d['id'] and the expiry branch d['deadline'] as direct subscripts, so tick raises KeyError and the whole sweep aborts, stranding the other waiters until the damaged metadata is fixed by hand. This is unchanged from base, whose removed lines read d['state'] and d['actor'] as direct subscripts and aborted identically; this change narrowed the damage family it contains but did not introduce or worsen the residual one.\nevidence: Static read of the supplied implement diff (removed base lines 'd = item[\"metadata\"][\"sofa\"][\"decision\"]; if d[\"state\"] != \"waiting\":' versus the head guard and d['id']/d['deadline'] subscripts). Not executed: no own shell by design, and no damaged-metadata reproduction was run.\nsuggested fix: File as its own hardening work item on src/sofa/decisions.py: extend the introduced damaged-record guard beyond isinstance(d, dict) so that an open waiter whose decision block is a dict lacking the key the branch needs (d['id'] in the replay branch, d['deadline'] at the expiry parse) routes to the same skip-or-drop-label containment instead of a KeyError aborting the sweep; reproduce the abort on a fixture with metadata.sofa.decision == {} first. This item does not block the present pull request.",
         "sofa-ijr43qfhhebgf2cw": "Independently found by the review of sofa-ca3aeca83227b1655c6df5fdc20da9ae (pull request #275) and filed rather than fixed there.\n\nseverity: minor\nattribution: pre-existing-unrelated\nlocation: src/sofa/decisions.py tick per-item body: replay reads d[\"id\"] and the deadline branch parses datetime.fromisoformat(d[\"deadline\"]) unguarded\nscenario: A labeled waiter whose decision block is a dict but damaged - missing \"id\", missing \"state\", or a malformed deadline string - is reached inside the tick sweep; the first such item raises.\nexpected: Per the change's own stated rationale (\"one damaged item skips its own repair instead of aborting every other waiter in this sweep\"), the remaining waiters in the same sweep are still repaired.\nobserved: Only the not-a-dict shape is defended. A dict without \"id\" or \"state\", or with an unparsable deadline, still raises KeyError/ValueError and aborts every later waiter's repair until the record is fixed; base tick (removed lines of the diff) crashed identically on these shapes, so the residual abort is on main and not caused by this change, which strictly narrows it.\nevidence: Diff eeb6eee..604a636c: defensive read covers only sofa.get(\"decision\") not being a dict; d[\"id\"] and d[\"deadline\"] remain unguarded exactly as in base; no case in tests/sofa/test_decisions.py exercises a damaged dict record, so the suite stays green over this gap.\nsuggested fix: File as its own work item: contain per-item failures in tick (try/except around the per-item body, or extend the defensive read to validate the decision dict's required keys) so one malformed record cannot abort the remaining waiters' repair in the same tick.",
@@ -364,7 +364,78 @@
         "severity": "minor",
         "source_trust": "confirmed-in-code",
         "value": "Repair sweep survives one damaged waiter. Other waiters still expire. Small change, real durability gain."
-      }
+      },
+      "design": "Goal: one damaged waiting record must not abort tick's repair sweep; remaining waiters still repaired.\n\nFix: in tick's expiry branch (src/sofa/decisions.py:232) replace the bare read with a contained read. Derive the deadline once per item (for example deadline = d.get(\"deadline\") only when it is a str; otherwise None), parse inside try/except (TypeError, ValueError); when absent or unparseable, skip this record (continue, no decide call, no label change) and keep looping. Well-formed overdue record still calls decide(..., \"expired\", \"sofa-deadline\", ...). tick signature and return list unchanged.\n\nRejected: a broad try/except around the whole per-item body (would swallow decide refusals, store errors and unrelated KeyErrors, and would pre-empt the separate dict-key hardening items sofa-6knzfmjphfqxyd65 / sofa-ijr43qfhhebgf2cw / sofa-o2y4uouxbawkekz5). Rejected: raising Refused naming the damaged record (still ends the sweep). Rejected: dropping sofa:waiting or parking the record (state change not asked for; owners are the duplicate hardening items).\n\nBoundaries: decide() :118 bare d[\"deadline\"] stays as is (residual exposure already recorded as duplicate sources; not in this item's scope). Missing-decision-block guard path in close/recover (:195-212) untouched. No public API, no wire format, no persisted schema. Callers src/sofa/controller.py:903 and src/sofa/experiment.py:313 still receive the list of completed repairs.\n\nTouchpoints: src/sofa/decisions.py tick only; sensor tests/sofa/test_decisions_deadline_guard.py (exists at runner head da11515, absent at base eeb6eee in /source).\n\nRisk: low (one function group, no API change, git revert restores prior state). No pre-implementation acceptance tests written: low effect acceptance_tests_pre_implementation=false. Reproduction sensor is the red oracle, recorded red at da115156e043a6bf2be11e91b40b84c3a84769ee.\n\nBuild rule for every task: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (full, unfiltered, expects total==passed) \u2014 no new compiler, lint or type diagnostic.\n\nCriterion/task binding: plan not yet made; binding pending. c1,c3 check tick; c2,c4 are guards; c5,c6 are diff reviews.\n\nUnresolved: none requiring a human. Sensor file absent from /source base tree \u2014 sandbox gap, not a question.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_decisions_deadline_guard.py::TickDeadlineReadGuard::test_waiting_deadline_read_is_defensive",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions_deadline_guard -v",
+          "expected": "green: tick deadline branch reads deadline through a defensive access; missing or unparseable deadline no longer raises out of tick",
+          "id": "c1-repro-sensor",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/decisions.py tick :226-234",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions -v",
+          "expected": "green: operator answer path unchanged; manual gate prerequisite, refusal on unwired gate, reopened gate semantics hold",
+          "id": "c2-answer-path-guard",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/decisions.py tick expiry branch",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions_deadline_guard -v",
+          "expected": "green: a well-formed overdue waiting waiter still calls decide with action expired and sofa-deadline actor",
+          "id": "c3-expiry-still-expires",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit 0, no new lint or type diagnostic",
+          "id": "c4-build-clean",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/decisions.py tick per-item body",
+          "check": "review diff: per-item deadline read is contained; no try/except wraps the whole tick body or decide call",
+          "expected": "damage containment is per deadline read; unrelated KeyError, decide refusal and store error are not swallowed",
+          "id": "c5-containment-scope",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/decisions.py:118 decide",
+          "check": "review diff: decide() deadline read and refusal text untouched",
+          "expected": "no change to decide() behaviour, expiry semantics, label handling or tick return shape",
+          "id": "c6-decide-boundary",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-repro-sensor",
+            "c2-answer-path-guard",
+            "c3-expiry-still-expires",
+            "c4-build-clean",
+            "c5-containment-scope",
+            "c6-decide-boundary"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/decisions.py tick (:228-234), replace the bare `datetime.fromisoformat(d[\"deadline\"])` with a contained read: obtain deadline via `d.get(\"deadline\")` only when it is a str, else None; parse inside try/except (TypeError, ValueError); on absent or unparseable deadline `continue` (no decide call, no label change) so the sweep keeps repairing later waiters. A well-formed overdue waiter still calls `decide(store, item[\"id\"], d[\"id\"], \"expired\", \"sofa-deadline\", \"Decision deadline elapsed\", now=now)`. Keep tick signature and returned list shape. Do not wrap the whole per-item body or the decide call in try/except; do not change decide() :118, the close/recover isinstance guard (:190-212), labels, or refusal text. Do not edit or delete tests/sofa/test_decisions_deadline_guard.py. After: one damaged waiting record skips its own repair, remaining waiters repaired; ruff, mypy, full unfiltered unittest all green.",
+          "key": "task-tick-deadline-guard",
+          "title": "Contain a damaged waiting-decision deadline inside tick",
+          "touchpoints": [
+            "src/sofa/decisions.py tick :228-234",
+            "src/sofa/decisions.py decide :118 (must stay unchanged)",
+            "tests/sofa/test_decisions_deadline_guard.py (protected sensor, no edits)",
+            "tests/sofa/test_decisions.py (answer-path guard, unchanged run)",
+            "tests/sofa/planning_conformance.py:177-182 (expired-path pin, unchanged run)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-dd6f371dab37ca49c0e4f68e851183da"
+      ]
     }
   },
   "master_sha256": "9b76fa31577b54a94e63adc619ca9ff2baf05aeaedd57afa2619fcb799e7c8be",
