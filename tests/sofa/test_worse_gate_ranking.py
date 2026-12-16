@@ -8,7 +8,7 @@ informational re-review would force the adversarial-review human gate.
 
 import unittest
 
-from sofa.delivery import SEVERITY
+from sofa.delivery import SEVERITY, sev_rank
 
 
 class SeverityRankingTests(unittest.TestCase):
@@ -29,16 +29,16 @@ class WorseGateEscalationTests(unittest.TestCase):
         # C7: a re-review whose findings are all lesser or equal to the
         # previous round must not escalate, or the conformance rework flow
         # (one finding, reject, rework, LGTM, merge) cannot complete.
-        previous_max = SEVERITY.index("major")
+        previous_max = sev_rank("major")
         for severity in ("trivial", "minor", "major", "unknown"):
             self.assertLessEqual(
-                SEVERITY.index(severity), previous_max,
+                sev_rank(severity), previous_max,
                 "new finding must not read as worse than the previous round",
             )
 
     def test_strictly_worse_new_finding_escalates(self):
         # Escalation must survive for a genuinely worse known severity.
-        self.assertGreater(SEVERITY.index("critical"), SEVERITY.index("major"))
+        self.assertGreater(sev_rank("critical"), sev_rank("major"))
 
 
 if __name__ == "__main__":
