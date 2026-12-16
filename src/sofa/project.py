@@ -59,6 +59,17 @@ def _serve_error(stream):
     return (": " + tail) if tail else ""
 
 
+def stored_digest(body):
+    """Digest of the body as the store persists it, not as the caller passed it in.
+
+    The store strips surrounding whitespace (ottoman Store.create), so a digest of the raw input never
+    matched the stored record and dispatch refused the item as "claim or source changed". Computed once
+    before the single create so a crash after the write still leaves a correct digest -- no corrective
+    second write hides it.
+    """
+    return hashlib.sha256(body.strip().encode()).hexdigest()
+
+
 def file_issue(repo, env, title, description):
     """File one trusted internal issue for intake. The runner trusts a record whose source path matches the
     profile's, whose revision is a real commit in the project, and whose entry_sha256 is the body's digest."""
@@ -74,8 +85,9 @@ def file_issue(repo, env, title, description):
     profile, _versions = load_profile(name=name)
     source = (profile.get("source") or {}).get("path") or "internal"
     revision = command(repo, env, "git", "rev-parse", "HEAD^{commit}")
+    digest = stored_digest(description)
     metadata = {"sofa": {"schema_version": 1, "source": {
-        "path": source, "revision": revision, "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}}
+        "path": source, "revision": revision, "entry_sha256": digest}}}
     with serving(repo, env) as store:
         # The same problem may already be in the system: add this filing's detail to that item instead of
         # creating a second one, so intake is not spent on a duplicate the dedupe step would close later.
@@ -87,13 +99,6 @@ def file_issue(repo, env, title, description):
                     "source": source, "revision": revision, "reused": True}
         saved = store.create(title=title, description=description, issue_type="chore",
                              labels=["sofa:q-internal-issues"], metadata=metadata)
-        # The store persists the body with its surrounding whitespace stripped, so the digest must be of the
-        # stored body, not the raw input, or dispatch refuses the record as "claim or source changed".
-        stored = store.issue(saved["id"]).get("description") or ""
-        digest = hashlib.sha256(stored.encode()).hexdigest()
-        if digest != metadata["sofa"]["source"]["entry_sha256"]:
-            store.update(saved["id"], metadata={"sofa": {"source": {**metadata["sofa"]["source"],
-                                                                 "entry_sha256": digest}}})
     return {"id": saved["id"], "title": title, "source": source, "revision": revision}
 
 
