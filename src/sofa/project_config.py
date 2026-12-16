@@ -146,7 +146,13 @@ def gateway_bearer(machine):
     return {"Authorization": "Bearer " + key} if key else {}
 
 
-def write_json(path, value):
+def write_json(path, value, *, mode=None):
+    """Write `value` atomically; `mode`, when given, is set on the temp file before the replace.
+
+    Setting the mode before the swap is what keeps a private file private for its whole life:
+    `os.replace` carries the temp file's mode, so a chmod after it leaves a permissive window and a
+    crash between the two leaves the file readable for good. Absent, the umask default is unchanged.
+    """
     if path.is_symlink():
         raise ValueError(f"refusing linked configuration: {path}")
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
@@ -155,6 +161,8 @@ def write_json(path, value):
             json.dump(value, f, indent=None if path.suffix == ".jsonl" else 2)
             f.write("\n")
             f.close()
+            if mode is not None:
+                tmp.chmod(mode)
             tmp.replace(path)
         finally:
             tmp.unlink(missing_ok=True)

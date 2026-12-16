@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-b9249078206508255d2178ac0bd142ae",
-  "rev": 171,
-  "status": "open",
+  "rev": 174,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "5a21b3d481ca0938d6cd3985",
-    "expires": 1797401350.3999395
-  },
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-b9249078206508255d2178ac0bd142ae",
-    "sofa:deferred:implement.implement:1",
-    "sofa:next-merge",
-    "sofa:q-pull-request"
+    "sofa:deferred:implement.implement:1"
   ],
-  "updated": "2026-12-16T05:09:37Z",
-  "closed": null,
+  "updated": "2026-12-16T05:11:51Z",
+  "closed": {
+    "at": "2026-12-16T05:11:51Z",
+    "reason": "Merged pull request #187: Refuse stale mutation preimages at declare time"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -87,13 +84,13 @@
         "src/sofa/implement.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "merge",
+      "next_step": "closed-successful",
       "released_by": "f585e4a329dc4ca9b16e852f0b49283d",
       "approval_required": false,
       "impl": {
         "base": "f7152978173a4206f97e88fda051d6aee3e0b906",
         "branch": "sofa/task-sofa-b9249078206508255d2178ac0bd142ae",
-        "head": "2fd1bd64b6d441b8a27c189bc087344d9d2b5be4",
+        "head": "a11043b222dcb4643940a9812e46ef5ae8546ced",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -4354,8 +4351,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 899,
-                "passed": 899
+                "total": 1237,
+                "passed": 1237
               },
               "failures": [],
               "passed": true
@@ -4504,7 +4501,6 @@
           "e42bd3d0fbd093e482e6dbf91636c85579de2ab3448c4a860e02919b5a51d635": "test_the_overflow_fallback_keeps_whole_case_names_inside_the_bound forces len(message) > STALE_TOTAL (six long ids plus 300-char excerpts) and asserts <=1500, one whole name per line, trailing lines dropped."
         },
         "referee_rounds": 2,
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-b9249078206508255d2178ac0bd142ae",
         "referee_history": [
           {
             "round": 1,
@@ -4549,65 +4545,6 @@
               "detail": "the guard case failed under the mutation"
             }
           ]
-        },
-        "polish": {
-          "0f7c31a45be03a6b2d4a1e4bd0e18c07b78a5590f4d2ff92d9067ecb28c1c9da": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py, unknown_case_message known-set construction (the known.update loop over inventory entries)",
-            "scenario": "protect-tests declares a guard whose case id is function-style in a module that failed to collect (a _FailedTest placeholder in the inventory), while the inventory also holds a collected function-style id from a sibling module; the new both-prefix classification decides the miss/absent split.",
-            "expected": "Per the function's own new docstring, a package prefix shared with unrelated collected modules must not make a module that failed to import read as merely absent; 'did not collect' should survive whatever function-style ids the inventory may later contain.",
-            "observed": "known is fed by both rsplit cuts of every non-_FailedTest entry, so a collected function-style id contributes its bare package prefix: inventory entry 'tests.sofa.test_other.test_ok' adds 'tests.sofa' to known, and a later unknown case 'tests.sofa.test_ghost.test_func' in a module whose only inventory trace is a skipped _FailedTest placeholder intersects known on 'tests.sofa' and is told it is 'absent from the inventory'. The current collected inventory is entirely Class-shaped so the path is latent, but the docstring's stated invariant already does not hold for the derivation it documents.",
-            "evidence": "src/sofa/implement.py unknown_case_message (head :359 area): known.update over value.rsplit(\".\", 2)[0] and value.rsplit(\".\", 1)[0] adds the rsplit2 part unconditionally for a function-style entry, while the new docstring claims 'a package prefix shared with unrelated modules cannot turn a module that failed to import into a case name that is merely absent'. Both new UnknownCaseMessageTests use an inventory whose only collected entry is Class-style, so the poisoned-prefix state is never exercised; lint, mypy and the 1191/1191 suite are green either way.",
-            "impact": "Diagnostic quality only: the correction still fires and names the case, but the named reason is wrong ('absent from the inventory' instead of 'did not collect'), sending the next protection turn to add-the-test when the right repair is fixing the import. No wrong guard is stored and no unproven surface is trusted.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of sofa-b9249078206508255d2178ac0bd142ae",
-            "fix": "Either restrict the rsplit2-derived prefix so a bare package prefix from a function-style entry cannot enter `known` (e.g. only count a prefix that is the rsplit1 module of a collected entry, or gate the rsplit2 part on the entry carrying a Class-style remainder), or weaken the docstring claim to state the known limitation; either closes the gap between the documented contract and the derivation.",
-            "cause": "0f7c31a45be03a6b2d4a1e4bd0e18c07b78a5590f4d2ff92d9067ecb28c1c9da",
-            "signature": "0f7c31a45be03a6b2d4a1e4bd0e18c07b78a5590f4d2ff92d9067ecb28c1c9da"
-          },
-          "e42bd3d0fbd093e482e6dbf91636c85579de2ab3448c4a860e02919b5a51d635": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py, stale_guard_message overflow fallback (the len(message) > STALE_TOTAL branch that rebuilds one whole name line per refused guard)",
-            "scenario": "A protect-tests declaration carries enough stale guards, or long enough case ids/excerpts, that the two-excerpt + tail message exceeds STALE_TOTAL=1400; the fallback branch is the code that must keep every case name whole inside correct()'s reason[:1500] store, and the only execution it ever gets in the suite or the guard proofs is a regression in production",
-            "expected": "Every new behavior path a change adds is executed by at least one check before merge; the overflow fallback \u2014 the last defense for the bounded-refusal guarantee this round exists to provide \u2014 should be exercised and shown to emit whole case names within the 1500-character store bound",
-            "observed": "The suite executes only the under-budget shape: test_the_refusal_names_every_stale_case_inside_the_correction_bound uses 6 entries whose message lands near 1.2k characters, below STALE_TOTAL, so the fallback loop (per-line budget accounting, first-line-kept-intact exception, trailing-line drop) is never run by any check; a defect there reproduces exactly the cut-name refusal the prior round fixed",
-            "evidence": "stale_guard_message in the diff: fallback entered only when len(message) > STALE_TOTAL=1400; the pinned bounded case (tests/sofa/test_implement.py:1441) produces 2 excerpt entries (~440 chars each with hint[:300]) plus a 4-name tail well under 1400; no other test, and neither executed guard proof (D4 zero-occurrence single guard, D7 ruff), reaches the fallback; arithmetic re-derived from the diff text, evidence-strength static-reasoning",
-            "impact": "If the fallback regresses, a large multi-guard refusal is stored truncated mid-name and the next protection turn cannot re-declare the tail guards \u2014 delayed convergence of the protection loop, extra declare/refuse rounds, no wrong guard stored and no unproven surface trusted",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of sofa-b9249078206508255d2178ac0bd142ae",
-            "fix": "Add one temp-tree case alongside test_the_refusal_names_every_stale_case_inside_the_correction_bound that forces the fallback (e.g. 8+ stale guards with long case ids or excerpt-filling preimages) and asserts the message stays <=1500, every emitted case name is whole, and the dropped tail is announced",
-            "cause": "stale-guard-message-overflow-fallback-unexecuted",
-            "signature": "e42bd3d0fbd093e482e6dbf91636c85579de2ab3448c4a860e02919b5a51d635"
-          },
-          "3113920575a17e2575311cbfefa86edd42996066692ce78cdf8591f9c266f137": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py, stale_guard_message tail comprehension: rest = [(str(item[0]) + (\" (\" + str(item[3]) + \")\") if len(item) > 3 and item[3] else \"\") for item in stale[STALE_SHOWN:]]",
-            "scenario": "A caller passes stale_guard_message a tail tuple shorter than four elements or with an empty path \u2014 exactly the shape the entry's own len(item) > 3 check anticipates \u2014 and that entry's tail line is rendered.",
-            "expected": "The case name is always rendered and the file is appended only when present, as the first-entry loop and the overflow fallback both do ('%s%s:' with the parenthesised path as the conditional argument).",
-            "observed": "The ternary binds over the whole concatenation, so a falsy condition yields the empty string, not str(item[0]): the case name \u2014 the one thing the next turn must re-declare \u2014 is dropped together with the file, and the joined tail degrades to empty entries. Unreachable through the sole current caller: stale_guards appends only 4-tuples with a nonempty path (an empty touchpoint_path result is filtered earlier by 'if not parts ... continue'), so no executed check can fire it today; it is a latent defect in this change's new code, contrary to the function's own stated intent that names outrank excerpts.",
-            "evidence": "Operator precedence in the diff (conditional expression binds looser than +, so the whole 'str(item[0]) + ...' expression is the true-branch); contrast with the correct argument-level conditional in the first-entry loop and the fallback loop of the same function; no test drives a short or path-less tuple.",
-            "impact": "If a future caller ever passes a 3-tuple or empty path, tail case names silently vanish from the refusal and the next protection turn cannot re-declare those guards \u2014 the same unnameable-refusal damage the bounded-message work exists to prevent; no effect with the current sole caller.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of sofa-b9249078206508255d2178ac0bd142ae",
-            "fix": "Parenthesise the concatenation so the conditional covers only the path part: rest = [(str(item[0]) + ((\" (\" + str(item[3]) + \")\") if len(item) > 3 and item[3] else \"\")) for item in stale[STALE_SHOWN:]] \u2014 one-line edit, matching the pattern already used in the fallback line; optionally pin with a short-tuple case.",
-            "cause": "stale-tail-entry-drops-case-name-when-file-absent",
-            "signature": "3113920575a17e2575311cbfefa86edd42996066692ce78cdf8591f9c266f137"
-          }
         }
       },
       "remediation": {
