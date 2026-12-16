@@ -2221,6 +2221,47 @@ class BaseProbeTests(unittest.TestCase):
         self.assertIn("absent", text)
         self.assertFalse([c for c in store.calls if c["op"] == "create"])
 
+    def test_filed_followup_records_base_head_and_probe_provenance(self):
+        # C5: a filed follow-up keeps reviewed-base provenance. source.revision and
+        # origin.base_revision equal impl['base'], origin.head_revision is the head the
+        # review was taken at (never the base), and the body states the base revision
+        # and the probe result. Red at baseline: the pending change has not landed, so
+        # this guard is the sensor the implement step is measured against.
+        store = FakeStore()
+        p = promoter(store)
+        p.tree_of = lambda m: "/wt"
+        p.diff_base = lambda tree, base, head: base
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            if a[0] == "rev-parse":
+                return "HEAD9"
+            return ""
+
+        p.git = git
+        raw = {**finding("minor", "pre-existing-unrelated"),
+               "location": "src/sofa/x.py:1", "symbol": "target"}
+        p.model_turn = lambda task, step, context, **kw: (
+            {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": [raw]}, "run-1")
+        p.finalize = lambda run, out: None
+        p.probe_base = lambda finding, base: "present"
+        p.log = lambda event, **kw: None
+        p.comment = lambda number, body: None
+        p.project_validate = lambda task, m, nxt, **kw: nxt or "parked"
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = {"impl": {"base": "a" * 40}}
+        with patch("sofa.project_config.load_workflow", return_value=({}, {"profile": "mvp"}, {})):
+            with patch("sofa.profile.load_profile", return_value=({"source": {"path": "src/sofa/x.py"}}, {})):
+                self.assertEqual(p.review(t, m), "merge")
+        created = next(c for c in store.calls if c["op"] == "create")
+        sofa_meta = created["metadata"]["sofa"]
+        self.assertEqual(sofa_meta["source"]["revision"], "a" * 40)
+        self.assertEqual(sofa_meta["origin"]["base_revision"], "a" * 40)
+        self.assertEqual(sofa_meta["origin"]["head_revision"], "HEAD9")
+        self.assertIn("base revision: " + "a" * 40, created["description"])
+        self.assertIn("base probe: present", created["description"])
+
 
 class RouteSplitTests(unittest.TestCase):
     def test_decide_keeps_the_four_way_route_after_the_route_split(self):
