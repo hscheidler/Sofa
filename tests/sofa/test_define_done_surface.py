@@ -105,6 +105,18 @@ class DefineDoneSurfaceTests(unittest.TestCase):
             tree=str(self.root))
         self.assertEqual(output["design"], design)
 
+    def test_a_gated_step_called_without_a_snapshot_refuses_with_the_documented_message(self):
+        # The class fixture always binds a tree, so it hides the fail-closed half of the gate: with no
+        # base-revision snapshot bound anywhere, define-done must refuse instead of handing an unchecked
+        # design to the gate (C0-unwired; also pinned in tests/sofa/test_planning.py).
+        item = {"id": "sofa-surface-guard", "metadata": {"sofa": {"assessment": dict(ASSESSMENT)}}}
+        pin = {"step": "define-done", "policy": {}}
+        with self.assertRaises(Refused) as refused:
+            planning.checked_output(pin, item, {
+                "design": DESIGN,
+                "criteria": [_criterion("executable", "PYTHONPATH=src python -m sofa.project list")]}, {})
+        self.assertEqual(str(refused.exception), "citation gate needs the base-revision snapshot")
+
 
 if __name__ == "__main__":
     unittest.main()

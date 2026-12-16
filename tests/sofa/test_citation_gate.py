@@ -8,6 +8,7 @@ the real src/sofa/planning.py, as the criteria record.
 """
 
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -176,6 +177,47 @@ class CitationGateTests(unittest.TestCase):
             self.assertEqual(output["tasks"][0]["touchpoints"], ["src/sofa/planning.py"])
         finally:
             tree.cleanup()
+
+
+BASE_REVISION = "19f8318a72c7c050a07fba2169229ad1efb4577b"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _base_source(path):
+    """The file's text at the base revision, read from git, or "" when git cannot answer.
+
+    The C9 check is a grep over the pre-change file, so the executed proof reads that revision
+    out of git object storage rather than the candidate tree, where the gate now exists by
+    design. A git that cannot answer makes the proof unexecutable, and an unexecuted proof is a
+    failure here, never a pass.
+    """
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "show", BASE_REVISION + ":" + path],
+            capture_output=True, text=True, check=False, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return done.stdout if done.returncode == 0 else ""
+
+
+class GapConfirmationTests(unittest.TestCase):
+    """C9-gap-confirmed: at the base revision the gate is absent, not merely unbound.
+
+    The criterion's check is ``grep -rn 'citations\|resolve(' src/sofa/planning.py`` before the
+    change, and its expected result is no match. Running that grep on the candidate tree can only
+    find the gate the change adds, so the executed proof reads the base revision instead and pins
+    that the pre-change module carried neither the resolver import nor a call to it.
+    """
+
+    def test_c9_the_base_revision_planning_module_carries_no_citation_gate(self):
+        base = _base_source("src/sofa/planning.py")
+        self.assertTrue(base, "C9 check needs git to read src/sofa/planning.py at the base revision")
+        self.assertNotIn("citations", base)
+        self.assertNotIn("resolve(", base)
+        # The candidate tree does carry the gate, so the two reads are different files: the absence
+        # above is evidence about the base revision, not about this working tree.
+        self.assertIn("from .citations import resolve",
+                      Path(planning_module.__file__).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
