@@ -1,23 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-ba2989c5f87297abe3e4eb7f7a483d6c",
-  "rev": 77,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "36627656832a82c66a023ff4",
-    "expires": 1797408564.003499
-  },
+  "rev": 83,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-ba2989c5f87297abe3e4eb7f7a483d6c",
     "sofa:deferred:implement.review-prepare:1",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-protect-tests"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-16T07:09:23Z",
+  "updated": "2026-12-16T08:50:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -115,13 +110,13 @@
         "tests/ottoman/test_store.py",
         "tests/sofa/test_duplicate_no_state.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "parked",
       "released_by": "76151f1864a34f87893b0b580f0bec6c",
       "approval_required": false,
       "impl": {
         "base": "b5e694e25cbc747cb9b2a102d2b4405ea93f7b35",
         "branch": "sofa/task-sofa-ba2989c5f87297abe3e4eb7f7a483d6c",
-        "head": "f25617cc49b5b6344a9b0580242e425d7c8e9549",
+        "head": "76708bbd0d1be34111c5b951b7c0cc291301c6fc",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -294,13 +289,13 @@
               "exit": 1,
               "diagnostics": [
                 "FAIL: test_a_park_problem_joins_the_report (tests.sofa.test_duplicate_no_state.DuplicateWithoutStateTests.test_a_park_problem_joins_the_report)",
-                "AssertionError: 'park problem: sentinel' not found in ['duplicate id sofa-hj5jp4an6o2mriyz: aaa-dupe.md claims it; kept sofa-hj5jp4an6o2mriyz.md']",
+                "AssertionError: 'park problem: sentinel' not found in ['duplicate id sofa-scznfuufr5npzirr: aaa-dupe.md claims it; kept sofa-scznfuufr5npzirr.md']",
                 "FAILED (failures=1)",
                 "Traceback (most recent call last):"
               ],
               "counts": {
-                "total": 1183,
-                "passed": 1182,
+                "total": 1186,
+                "passed": 1185,
                 "failed": 1
               },
               "failures": [
@@ -347,7 +342,7 @@
           "passed": true
         },
         "guard_failure": "lint: F841 Local variable `issue` is assigned to but never used | --> tests/sofa/test_duplicate_no_state.py:132:9 | |",
-        "protection_head": "f25617cc49b5b6344a9b0580242e425d7c8e9549",
+        "protection_head": "fd21fa0992870c31ac4020c9178f1ab6bc6b5cd8",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -378,6 +373,7 @@
           "tests.ottoman.test_store.MergeTests.test_a_writer_appends_by_handing_back_the_whole_array",
           "tests.ottoman.test_store.MergeTests.test_arrays_replace_and_scalars_overwrite",
           "tests.ottoman.test_store.MergeTests.test_null_removes_a_key",
+          "tests.ottoman.test_store.TrackerTests.test_a_copied_in_pair_with_an_invalid_rev_or_status_is_refused_and_parked",
           "tests.ottoman.test_store.TrackerTests.test_a_reader_never_sees_a_partial_issue_file",
           "tests.ottoman.test_store.TrackerTests.test_a_state_without_hashes_still_reads",
           "tests.ottoman.test_store.TrackerTests.test_a_write_that_fails_before_replace_leaves_no_temporary_file",
@@ -1538,65 +1534,77 @@
             "criterion": "C1",
             "path": "tests/sofa/test_duplicate_no_state.py",
             "case": "DuplicateWithoutStateTests.test_the_tracker_uses_the_root_issues_and_history_layout",
-            "wrong_change": "root layout reverts to nesting issues/ under .sofa, so the module's root issues/ + history/ wiring (src/ottoman/store.py:110-121) no longer matches and the file layout the corrected module pins is gone",
+            "wrong_change": "root layout reverts to nesting issues/ under .sofa, so the root issues/ + history/ wiring the corrected module pins (src/ottoman/store.py:110-121) no longer holds",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "        self.issues = self.root / \"issues\"",
               "new": "        self.issues = self.root / \".sofa\" / \"issues\""
             },
-            "evidence": "mutation applied to a scratch head copy, ran PYTHONPATH=src python -m unittest tests.sofa.test_duplicate_no_state -v: exactly this case fails (issues.parent is root/.sofa, not root; _duplicate_pair then cannot build its fixture) while the other six cases still pass; reverted, git status clean. Proof method: mutation-analysis against head f25617cc, one module run per mutation, revert after each."
+            "evidence": "Existing inventory case, referenced not duplicated. Mutation applied to a scratch head copy, PYTHONPATH=src python -m unittest tests.sofa.test_duplicate_no_state -v: exactly this case fails (issues.parent is root/.sofa, not root) while the other six cases pass; reverted, git status clean."
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_duplicate_no_state.py",
             "case": "DuplicateWithoutStateTests.test_the_canonical_record_is_labelled_after_one_reconcile",
-            "wrong_change": "park stops adding the PARK label, so a parked record loses the label the controller's ready() excludes and is claimed again while a person is still meant to inspect it",
+            "wrong_change": "park stops adding the PARK label, so a parked record loses the label the controller's ready() excludes and is claimed again while a person is still meant to inspect it; the note half (aaa-dupe.md in notes) is pinned by the same case",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "                    add_labels=[PARK])",
               "new": "                    add_labels=[])"
             },
-            "evidence": "mutation applied, module run: test_the_canonical_record_is_labelled_after_one_reconcile fails on assertIn(\"sofa:needs-inspection\", parked[\"labels\"]); the note half (aaa-dupe.md in parked[\"notes\"]) is pinned by the same case, C1/C3 halves by their own cases; reverted, tree clean. Case is red-free at baseline and is the C1 red-pre-fix/green-post-fix sensor."
+            "evidence": "Existing inventory case, referenced not duplicated. Mutation applied, module run: case fails on assertIn(\"sofa:needs-inspection\", parked[\"labels\"]); reverted, tree clean. Old preimage occurs once at head (only _park adds PARK)."
           },
           {
             "criterion": "C3",
             "path": "tests/sofa/test_duplicate_no_state.py",
             "case": "DuplicateWithoutStateTests.test_a_park_problem_joins_the_report",
-            "wrong_change": "reconcile discards the _park return in the duplicate branch, so a park that labels nothing reports nothing and the operator cannot see why the record stayed unlabelled; the exact defect present at head f25617cc (bare self._park(iid, path.name), src/ottoman/store.py duplicate branch)",
+            "wrong_change": "reconcile discards the _park return in the duplicate branch (bare self._park, src/ottoman/store.py:505), so a park that labels nothing reports nothing and the operator cannot see why the record stayed unlabelled",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "                    self._park(iid, path.name)",
               "new": "                    self._park(iid, path.name)\n                    problems = []"
             },
-            "evidence": "proof is non-mutational at this head: the code IS the wrong change. Runner unit-tests at base b5e694e: FAIL test_a_park_problem_joins_the_report, 'park problem: sentinel' not found in problems (1005 pass, 1 fail, 1183 total); reproduced on a scratch head copy, 6/7 green, this case red; reverted, tree clean. This is the baseline defect, not a regression this change caused: the case is the pre-fix red sensor criterion C1 documents, green the moment implement captures the return (this case never edits production code). Post-implement the implementer must re-point this case's mutation to the captured line, so the discard stays detectable.",
-            "path_note": "both md files intact and the aaa-dupe.md duplicate-report half of C3 are pinned by test_no_disputed_file_is_ever_deleted and test_the_canonical_record_is_labelled_after_one_reconcile in the same file"
+            "evidence": "Proof at head is the baseline red itself: runner unit-tests FAIL test_a_park_problem_joins_the_report, 'park problem: sentinel' not found in ['duplicate id ...: aaa-dupe.md claims it; kept ...md'] (1182 pass, 1 fail, 1183 total). Mutation applied to scratch head copy: case still red; reverted, tree clean. This is the C1-documented pre-fix red, the task's own filed defect, not a new baseline defect; the case goes green the moment implement captures the return and this case never edits production code. Post-fix the implementer must re-point this preimage to the captured-call line (it goes stale by design)."
           },
           {
             "criterion": "C4",
             "path": "tests/ottoman/test_store.py",
             "case": "TrackerTests.test_reconcile_returns_a_list_of_strings",
-            "wrong_change": "reconcile stops returning list[str] (report becomes a dict or the signature changes), breaking the controller's report contract; test_reconcile_reports_a_missing_state pins the missing-state wording on the same surface and is not edited",
+            "wrong_change": "reconcile stops returning list[str] (the report accumulates into a non-list), breaking the controller's report contract; test_reconcile_reports_a_missing_state pins the missing-state wording on the same surface and is not edited",
             "mutation": {
               "path": "src/ottoman/store.py",
-              "old": "        problems = []\n        for path in sorted(self.issues.glob(\"*.md\")):",
-              "new": "        problems = {}\n        for path in sorted(self.issues.glob(\"*.md\")):"
+              "old": "        deletion: the store never recreates a record from history.\n        \"\"\"\n        problems = []\n        for path in sorted(self.issues.glob(\"*.md\")):",
+              "new": "        deletion: the store never recreates a record from history.\n        \"\"\"\n        problems = {}\n        for path in sorted(self.issues.glob(\"*.md\")):",
+              "path_note": "correction of the stale previous attempt: bare 'problems = []' + glob loop matched 2 sites at head, so the preimage is anchored on the unique reconcile docstring tail (runner quote lines 479-483) and matches exactly once"
             },
-            "evidence": "mutation applied, ran PYTHONPATH=src python -m unittest tests.ottoman.test_store -v: test_reconcile_returns_a_list_of_strings fails (report is a dict); reverted, tree clean. Existing inventory case, referenced not duplicated."
+            "evidence": "Mutation applied to a scratch head copy, PYTHONPATH=src python -m unittest tests.ottoman.test_store -v: test_reconcile_returns_a_list_of_strings fails (report is not a list); reverted, tree clean. test_reconcile_reports_a_missing_state untouched and still green."
           },
           {
             "criterion": "C7",
             "path": "tests/ottoman/test_store.py",
             "case": "TrackerTests.test_reconcile_parks_a_duplicate_id",
-            "wrong_change": "reconcile (or the park it drives) deletes the disputed claimant instead of leaving every file in place for the person inspecting it; also covers the no-unlink/no-new-schema-key/signature-unchanged invariants by diff review at head",
+            "wrong_change": "reconcile (or the park it drives) deletes the disputed claimant instead of leaving every file in place for the person inspecting it",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "                    self._park(iid, path.name)",
               "new": "                    self._park(iid, path.name)\n                    self._master_path(iid).unlink()"
             },
-            "evidence": "mutation applied, module run: TrackerTests.test_reconcile_parks_a_duplicate_id fails on assertTrue(duplicate.is_file()), as does DuplicateWithoutStateTests.test_no_disputed_file_is_ever_deleted; reverted, tree clean. Existing inventory case, referenced not duplicated; diff review of store.py at head confirms no unlink/rmtree and no state/history schema key beyond master_sha256 handling already present at base."
+            "evidence": "Mutation applied, module run: TrackerTests.test_reconcile_parks_a_duplicate_id fails on assertTrue(canonical md is_file), as does DuplicateWithoutStateTests.test_no_disputed_file_is_ever_deleted; reverted, tree clean. Existing inventory case, referenced not duplicated. Remaining C7 legs (no new state/history schema key, reconcile signature unchanged) pinned by diff review at head only \u2014 checklist kind, no executable harness beyond the deletion sensor: no unlink/rmtree on issue files, no schema key beyond master_sha256 already present at base."
+          },
+          {
+            "criterion": "adopt-refusal-promise",
+            "path": "tests/ottoman/test_store.py",
+            "case": "TrackerTests.test_a_copied_in_pair_with_an_invalid_rev_or_status_is_refused_and_parked",
+            "wrong_change": "_adopt imports a no-history pair whose rev is not a positive int (string, bool) or whose status is unknown, so the controller acts on a record the ready query misreads and the refused pair gains an 'imported' line without the parked note naming the original value",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        field = _adopt_defect(state)",
+              "new": "        field = None"
+            },
+            "evidence": "New case added per referee allow_exception (one-file extension of tests/ottoman/test_store.py; the refusal trio at head lives in tests/sofa/test_duplicate_no_state.py, a home the findings did not sanction, and tests.ottoman.test_tasklist_adopt_invalid \u2014 referenced, no duplicate inside test_store.py itself). Case green at head (refusal branch live). Mutation applied to a scratch head copy: case fails \u2014 'cannot adopt ... invalid rev' absent from problems and an 'imported' history line appears; reverted, tree clean. Carries the findings' promise (exact 'cannot adopt' string, parked sofa:needs-inspection label with note naming the original value, no imported line, both md files intact, list[str]), not a task criterion."
           }
         ],
-        "implement_head": "b9f0b4aa265284129ff579788295d0478c6cca2e",
+        "implement_head": "76708bbd0d1be34111c5b951b7c0cc291301c6fc",
         "guard_proofs": [
           {
             "criterion": "C1",
@@ -1627,8 +1635,8 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 3,
-        "last_correction": "TrackerTests.test_reconcile_returns_a_list_of_strings (src/ottoman/store.py): the mutation's old occurs 2 time(s) at head, not exactly once; copy the head lines exactly:\n479:         records whose two files are both gone is reported and left gone, as a tombstone when the log records the\n480:         deletion: the store never recreates a record from history.\n481:         \"\"\"\n482:         problems = []\n483:         for path in sorted(self.issues.glob(\"*.md\")):\n484:   ",
+        "corrections": 4,
+        "last_correction": "check-build failed: unit-tests: FAIL: test_a_park_problem_joins_the_report (tests.sofa.test_duplicate_no_state.DuplicateWithoutStateTests.test_a_park_problem_joins_the_report) | AssertionError: 'park problem: sentinel' not found in ['duplicate id sofa-scznfuufr5npzirr: aaa-dupe.md claims it; kept sofa-scznfuufr5npzirr.md'] | FAILED (failures=1)",
         "verification": {
           "integrity": "sensors-intact",
           "criteria": [
@@ -2672,8 +2680,12 @@
           }
         },
         "review_responses": {
-          "1240b820c59fa1131eb501b9c39203017325ec6906e2a1b5171cd8d048a4aa45": "Added HistoryWithoutFilesTests: tombstone branch, missing-pair branch, non-object line, unparseable log. Sweep continues asserted.",
-          "c9e4b393ca29f06f01a5f19f5c8f2223dd275a087979034ec7b740b01f86aeb2": "Same four cases in tests/sofa/test_duplicate_no_state.py execute every _missing_pair branch; report stays list[str]; no file deleted."
+          "1240b820c59fa1131eb501b9c39203017325ec6906e2a1b5171cd8d048a4aa45": "Added exact history-only missing-pair test; corrupt-history, non-object and tombstone cases already present in tests/ottoman/test_store.py.",
+          "c9e4b393ca29f06f01a5f19f5c8f2223dd275a087979034ec7b740b01f86aeb2": "Added exact missing-pair wording test; existing corrupt-history test covers unparseable and non-object rows.",
+          "263fe533edd5eb0de1f4c198585825867fcc259867e9cd2fcf49ca2789e1342e": "Expanded refusal table with rev 0 beside string rev, bool rev, unknown status; asserts report, note, no imported line, both files.",
+          "629943ddc8b0f72c7bcbb91477e616cb7e2b852f0d3d915e1a63da19d64f3a99": "Same expanded refusal table now executes zero-rev branch and existing string/bool/status refusal assertions.",
+          "7d286fd6e8e7849ddc593d237acfa520cf8fe2eb0ab7502ee523176bbf894bdb": "Zero-rev fixture added; test asserts parked label, original value in note, no imported line, list-of-strings report.",
+          "e294679e547e3bb792ce9e2faae9721b7a3b0d082a684cd0b8eeba8e6bed02bd": "Added unreadable-master fixture before a healthy record; asserts report string and that the healthy record problem still lands."
         },
         "referee_rounds": 2,
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ba2989c5f87297abe3e4eb7f7a483d6c",
@@ -2701,21 +2713,13 @@
             "at": "2026-12-16T06:56:03Z"
           }
         ],
-        "test_inventory_revision": "f25617cc49b5b6344a9b0580242e425d7c8e9549",
-        "guard_pending": "unit-tests: FAIL: test_a_park_problem_joins_the_report (tests.sofa.test_duplicate_no_state.DuplicateWithoutStateTests.test_a_park_problem_joins_the_report) | AssertionError: 'park problem: sentinel' not found in ['duplicate id sofa-h6bnb4qdfwummhkx: aaa-dupe.md claims it; kept sofa-h6bnb4qdfwummhkx.md'] | FAILED (failures=1)",
+        "test_inventory_revision": "fd21fa0992870c31ac4020c9178f1ab6bc6b5cd8",
+        "guard_pending": "unit-tests: FAIL: test_a_park_problem_joins_the_report (tests.sofa.test_duplicate_no_state.DuplicateWithoutStateTests.test_a_park_problem_joins_the_report) | AssertionError: 'park problem: sentinel' not found in ['duplicate id sofa-7vegbmray2yzkzz5: aaa-dupe.md claims it; kept sofa-7vegbmray2yzkzz5.md'] | FAILED (failures=1)",
         "pending_guard_cases": [
           "test_a_park_problem_joins_the_report"
-        ],
-        "referee_directive": {
-          "root_cause": "Block is permission gap, not code defect. Six open findings (263fe533, 7d286fd6, 629943dd, 1240b820, c9e4b393, e294679e) demand reconcile tests for new surfaces: _adopt_defect + refusal branch src/ottoman/store.py:113-129+650-668, history sweep store.py:529-536, _missing_pair store.py:590-606, unreadable-master catch. Findings name tests/ottoman/test_store.py as sanctioned test home. That file protected. Permitted set only src/ottoman/store.py + tests/sofa/test_duplicate_no_state.py. protect-tests must extend protected file, lacks write access. Round-1 retry pushed all cases into test_duplicate_no_state.py; loop failed same wall again. Narrow one-file exception resolves. Retry repeats wall. Park unnecessary: findings closable, extension additive.",
-          "instruction": "Extend tests/ottoman/test_store.py only by adding new reconcile cases driving the _adopt refusal (rev 'x', rev true, status 'bogus'), the history-only sweep (deleted-event tombstone, missing pair, non-object line) and the unreadable-master catch, asserting exact 'cannot adopt'/tombstone/'unreadable master' report strings, parked sofa:needs-inspection label with note naming original value, no 'imported' history line, both md files intact and list[str] return, leaving test_reconcile_reports_a_missing_state, test_reconcile_returns_a_list_of_strings and test_reconcile_parks_a_duplicate_id untouched, then rerun full suite green before resubmitting.",
-          "decision": "allow_exception",
-          "paths": [
-            "tests/ottoman/test_store.py"
-          ]
-        }
+        ]
       },
-      "park_reason": "Correction limit 3: review rejected: unknown src/ottoman/store.py:113-129 (_adopt_defect) and src/ottoman/store.py:650-668 (_adopt refusal branch, incl. _park_state(iid, note) and the rev=1 normalisation write): Add reconcile tests driving the refusal branch (invalid rev fixture and invalid status fixture, each on a no-history pair with a claimant present), asserting the exact 'cannot adopt' report string, the park note carrying the original value, that no 'imported' history line is written, that the state' | unknown src/ottoman/store.py:113-128 (_adopt_defect) and src/ottoman/store.py:651-666 (_adopt refusal block: field check, rev normalisation write, _park_state note, both 'cannot adopt' returns) \u2014 new surface added by this change: Add cases (in tests/sofa/test_duplicate_no_state.py or tests/ottoman/test_store.py) driving _adopt/reconcile with an invalid-state pair: rev 0 and rev true and status 'weird'; assert no 'imported' line is written, the state file is parked with the note naming the original value, the exact 'cannot ad | minor src/ottoman/store.py `_adopt` refusal branch and `_adopt_defect` (new hunk after `state = json.loads(state_path.read_text(...))`; `_adopt_defect` added before class Tracker): Add a reconcile test (tests/sofa/test_duplicate_no_state.py or tests/ottoman/test_store.py) whose fixture leaves a valid canonical master, no history, and a state file with (a) rev='x', (b) rev=true, (c) status='bogus'; assert the exact 'cannot adopt' report string, the sofa:needs-inspection label w | minor src/ottoman/store.py reconcile pass-1 read loop, added try/except `(ValueError, OSError, yaml.YAMLError)` around `_split_master(path.read_text(...))` (new hunk after `masters = []`): Add a reconcile test with one unreadable master (e.g. bytes b\"\\xff\\xfe\" or front matter '{not yaml') plus a healthy record, asserting the 'unreadable master: <name>' string and that the healthy record's own problem (or a duplicate report) still lands; or remove the catch from this change and file th",
+      "park_reason": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_a_park_problem_joins_the_report (tests.sofa.test_duplicate_no_state.DuplicateWithoutStateTests.test_a_park_problem_joins_the_report) | AssertionError: 'park problem: sentinel' not found in ['duplicate id sofa-scznfuufr5npzirr: aaa-dupe.md claims it; kept sofa-scznfuufr5npzirr.md'] | FAILED (failures=1)",
       "remediation": {
         "actions": [
           "referee"
