@@ -2034,7 +2034,8 @@ class Worker:
         # remote head read just below: the argv carries --force-with-lease=refs/heads/<branch>:<sha>, so the push
         # refuses if someone else moved the branch past that exact sha after the read. A branch the remote does
         # not have yet carries no lease, and the push then creates it.
-        remote_refs = self.git(tree, "ls-remote", "--heads", "origin", "refs/heads/" + branch).split()
+        remote_refs = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null",
+                               "ls-remote", "--heads", "origin", "refs/heads/" + branch).split()
         sha = remote_refs[0] if remote_refs else ""
         # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
         # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected

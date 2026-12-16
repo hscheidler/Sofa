@@ -42,7 +42,7 @@ class PushAndOpenRefusalGuard(unittest.TestCase):
 
         def fake_git(tree, *args):
             calls.append(list(args))
-            if args and args[0] == "ls-remote":
+            if "ls-remote" in args:
                 return SHA + "\trefs/heads/sofa/task-t"
             raise Refused(REFUSAL)
 
