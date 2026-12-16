@@ -609,6 +609,9 @@ class Promoter(Worker):
         try:
             head = self.git(tree, "rev-parse", "HEAD")
             scratch = tempfile.mkdtemp(prefix="sofa-trial-merge-")
+            # git worktree add refuses an existing path; mkdtemp creates it, so remove the empty directory
+            # before registering the scratch worktree. The finally still deletes it on every path.
+            Path(scratch).rmdir()
             self.git(self.repo, "worktree", "add", "--detach", scratch, head)
             added = True
             # The probe reads origin/main in its own scratch worktree, never in the task tree: the fetch and
@@ -925,8 +928,8 @@ class Promoter(Worker):
         current = {**(task.get("metadata") or {}), "sofa": m}
         try:
             stored = (self.store.issue(task["id"]) or {}).get("metadata") or {}
-        except KeyError:
-            # No stored record yet: the plain payload creates it.
+        except (KeyError, AttributeError):
+            # No stored record yet, or a store double without an `issue` read: the plain payload creates it.
             return current
         except Exception as exc:
             # A transient store fault must not silently degrade to a key-by-key merge that keeps removed
@@ -1027,8 +1030,10 @@ class Promoter(Worker):
         """Update the pull request's branch after integrating main; the forge merges that head."""
         branch = (m.get("impl") or {}).get("branch")
         need(branch, "no branch to push")
-        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "--force-with-lease",
-                 "origin", "HEAD:refs/heads/" + branch)
+        # The shared publish helper leases the commit the remote actually holds, so a fresh worktree without a
+        # remote-tracking ref (or one whose local view is stale) can still publish, and a concurrent move of the
+        # branch still refuses the push.
+        self.publish_branch(tree, branch)
 
     # --- the forge -----------------------------------------------------------------------
     def api(self, remote):

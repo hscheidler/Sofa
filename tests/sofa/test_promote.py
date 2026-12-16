@@ -1121,11 +1121,14 @@ class MergeConflictTests(unittest.TestCase):
         pushes = [a for a in argvs if "push" in a]
         self.assertTrue(pushes)                    # real pushes recorded: not a vacuous pass
         for a in pushes:
-            specs = [x for x in a if "refs/" in x]
+            self.assertIn("origin", a, a)
+            # The refspec is the token after the remote: the lease's own 'refs/...' expect token sits inside
+            # --force-with-lease= and must not be read as a second destination element.
+            specs = [a[i + 1] for i, x in enumerate(a[:-1]) if x == "origin"]
             self.assertEqual(len(specs), 1, a)     # exactly one refspec: never a second destination element
-            # The refspec's shape is pinned by equality, not startswith: 'HEAD:refs/heads/sofa/task-x:refs/heads/main'
+            # The destination is pinned by equality, not startswith: 'HEAD:refs/heads/sofa/task-x:refs/heads/main'
             # keeps startswith() true, so a main-targeting destination is rejected only by the exact form.
-            self.assertEqual(specs[0], "HEAD:refs/heads/sofa/task-sofa-1", a)
+            self.assertEqual(specs[0].split(":")[-1], "refs/heads/sofa/task-sofa-1", a)
             self.assertNotIn("refs/heads/main", a)  # never main
         self.assertFalse(any("refs/heads/main" in x for a in argvs for x in a))
 
@@ -1391,7 +1394,55 @@ class MergeConflictTests(unittest.TestCase):
         p.push_branch = lambda tree, im: None
         self.assertEqual(p.validate(t), "adversarial-review")
         self.assertEqual(m["impl"]["test_inventory_revision"], "RESOLVED1")
-        self.assertFalse(any("refs/heads/main" in x for a in log["git"] for x in a))
+        # No no-main assertion here: push_branch is stubbed to a no-op above, so this case records no push
+        # argv and such a check would pass vacuously. The push guarantee lives in
+        # test_conflict_paths_never_push_or_force_push_main, which drives the real push_branch across the
+        # resolve and reject turns and pins destination equality on HEAD:refs/heads/sofa/task-*.
+
+
+
+    def test_a_trial_merge_probe_leaves_no_scratch_directory_behind(self):
+        # 2287a5f7: the fake answers `worktree remove` with success without touching the filesystem, so the
+        # finally's rmtree is what deletes the real mkdtemp'd directory. Nothing may leak into the temp dir.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            log.setdefault("git", []).append(a)
+            if a[0] == "rev-parse":
+                return "OURS0"
+            return ""                     # worktree add/remove, fetch and the trial merge all report success
+
+        p.git = git
+        self.assertEqual(p.trial_merge_conflicts("/wt"), [])
+        added = [a for a in log["git"] if a[0] == "worktree" and "add" in a]
+        self.assertEqual(len(added), 1)
+        self.assertFalse(Path(added[0][-2]).exists())   # the registered scratch dir is gone
+
+    def test_an_oserror_cleanup_failure_keeps_the_probe_result_and_prunes(self):
+        # 3ad243bd / c90de5bf / e84f032b: the finally catches the same failure set the body does, so an OSError
+        # from `worktree remove` neither escapes nor discards the computed tri-state; the fallback deletes the
+        # directory and prunes the stale registration it would otherwise leave in the shared repository.
+        store, log = FakeStore(), {}
+        p, t = self.worker(store, log)
+
+        def git(tree, *args):
+            a = [str(x) for x in args]
+            log.setdefault("git", []).append(a)
+            if a[0] == "worktree" and "remove" in a:
+                raise OSError("worktree remove failed")
+            if a[0] == "rev-parse":
+                return "OURS0"
+            return ""
+
+        p.git = git
+        self.assertEqual(p.trial_merge_conflicts("/wt"), [])   # the result survives the cleanup failure
+        self.assertIn("merge.trial_merge_cleanup_failed", log.get("logs", []))
+        self.assertIn(["worktree", "prune"], log["git"])        # no stale admin entry outlives the dir
+        added = [a for a in log["git"] if a[0] == "worktree" and "add" in a]
+        self.assertEqual(len(added), 1)
+        self.assertFalse(Path(added[0][-2]).exists())
 
 
 class ReviewContextTests(unittest.TestCase):
