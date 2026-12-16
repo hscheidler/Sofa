@@ -199,11 +199,11 @@ class Promoter(Worker):
                  findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)
         self.comment((impl.get("pull_request") or {}).get("number"), self.review_report(m, decision))
         if decision == "accept":
-            # An accepted review closes the current rework intent. Leaving the last round's findings on the
-            # record makes a later implement correction (verify-done, merge conflict) look like that stale
-            # rework and sends the implementer after findings the reviewer already accepted.
-            impl.pop("review_findings_to_address", None)
-            impl.pop("polish", None)
+            # An accepted review closes the current rework intent. Explicit nulls are required: metadata updates
+            # are RFC 7386 merge patches, so dropping the key in Python would leave the stored stale value behind
+            # and make a later implement correction (verify-done, merge conflict) chase findings already accepted.
+            impl["review_findings_to_address"] = None
+            impl["polish"] = None
             return self.project_validate(task, m, MERGE)
         if decision == "polish":
             return self.send_to_polish(task, m)
@@ -559,7 +559,7 @@ class Promoter(Worker):
                 return self.send_to_rework(task, m, "pull request could not be merged (conflict or checks)")
         self.refresh_main()
         self.cleanup(m)
-        impl.pop("polish", None)
+        impl["polish"] = None
         self.close_item(task, m, f"Merged pull request #{number}: {task['title']}")
         self.log("implement.merged", issue=task["id"], number=number)
         return "closed-successful"
@@ -692,13 +692,17 @@ class Promoter(Worker):
         findings = review["open"] if "open" in review else (review.get("findings") or {})
         impl["polish"] = {k: f for k, f in findings.items() if f.get("severity") in ("minor", "trivial")}
         impl["review_findings_to_address"] = impl["polish"]
+        # The polish instruction replaces any earlier correction text; explicit null clears the stored one.
+        impl["last_correction"] = None
         self.log("implement.polish", issue=task["id"], round=n, limit=limit, findings=sorted(impl["polish"]))
         return self.project_validate(task, m, "implement")
 
     def send_to_rework(self, task, m, reason):
         impl = m.setdefault("impl", {})
         m["operator_merge_approved"] = None
-        impl.pop("polish", None)  # a full resubmit re-reviews; drop any earlier polish intent
+        # A full resubmit re-reviews; clear any earlier polish intent with an explicit null so the RFC merge
+        # patch removes it from storage (a dropped key would leave the old polish routing to merge).
+        impl["polish"] = None
         n = impl.get("corrections", 0) + 1
         limit = self.correction_limit(m)
         impl["corrections"], impl["last_correction"] = n, reason[:500]

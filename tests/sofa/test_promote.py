@@ -248,6 +248,23 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(Promoter.review_convergence({"decision": "polish", "findings": {"a": finding("minor")}},
                                                      {"a": finding("minor")}), (None, {}))
 
+    def test_rework_clears_a_prior_polish_with_an_rfc_null(self):
+        p = promoter()
+        p.log = lambda event, **kw: None
+        captured = {}
+
+        def project_validate(task, m, nxt, **kw):
+            captured["next"] = nxt
+            return nxt
+
+        p.project_validate = project_validate
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"polish": {"a": finding("minor")}, "corrections": 0}
+        self.assertEqual(p.send_to_rework(t, m, "review rejected: major x"), "implement")
+        self.assertEqual(captured["next"], "implement")
+        self.assertIsNone(m["impl"].get("polish"))
+
     def test_review_report_lists_the_findings_and_decision(self):
         m = {"impl": {"adversarial_review": {"decision": "polish", "reviewers": ["review-behavior"],
                                              "verdicts": {"review-behavior": "LGTM"},
@@ -1181,8 +1198,9 @@ class ReviewInventoryRevisionTests(unittest.TestCase):
         m = t["metadata"]["sofa"]
         m["impl"] = {"base": "BASE0", "review_findings_to_address": {"old": finding("major")}, "polish": {}}
         self.assertEqual(p.review(t, m), "merge")
-        self.assertNotIn("review_findings_to_address", m["impl"])
-        self.assertNotIn("polish", m["impl"])
+        # Explicit nulls are the RFC 7386 delete signal persisted to the store.
+        self.assertIsNone(m["impl"].get("review_findings_to_address"))
+        self.assertIsNone(m["impl"].get("polish"))
 
 
 if __name__ == "__main__":
