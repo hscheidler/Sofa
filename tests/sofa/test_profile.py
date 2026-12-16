@@ -33,7 +33,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertTrue(any(k.endswith("/SKILL.md") for k in versions))
 
     def test_planning_order_declares_served_keys(self):
-        """c1: both shipped profiles load; every `scheduling.planning_order`
+        """Both shipped profiles load; every `scheduling.planning_order`
         entry is a string `proc.step` with `proc` in `processes` and `step`
         in that process graph; no duplicate; nonempty. Red before the
         change: the key is absent and the read fails with `KeyError`."""
@@ -58,29 +58,94 @@ class ProfileTests(unittest.TestCase):
                     seen.add(key)
 
     def test_planning_order_equals_the_served_step_reversal(self):
-        """c8: the declared planning_order equals the exact reverse of
-        today's served emission (project_planner.py:71-131): every planning
-        graph is emitted forward and `reproduce` is emitted last, so the
-        reverse starts with `internal-defect.reproduce`, then
-        validate-and-merge and implement reversed, then the planning groups
-        reversed. The design-sketch order (merge, adversarial-review or
-        reproduce after implement) fails here."""
-        groups = ["internal-intake", "internal-defect", "unreproducible", "enhancement",
-                  "imported-refactoring", "imported-ktlo", "implement", "validate-and-merge"]
+        """The declared planning_order equals the frozen served-emission reversal.
+
+        The oracle is a frozen literal with provenance project_planner.py:71-131:
+        the planning groups are emitted forward and `reproduce` is emitted last,
+        so the served reversal opens with `internal-defect.reproduce`.
+
+        The rule this case enforces is one-directional. A profile-side
+        `planning_order` edit fails here, because the frozen literal does not
+        move with the profile. A planner-side emission change does not fail
+        here -- neither the profile nor the literal changes -- and is caught
+        only when this literal is regenerated from project_planner.py:71-131;
+        pinning the literal to the live emitter is filed as separate work.
+        Deriving the oracle from the same profile graphs was rejected: it
+        compares the profile to a copy of itself and detects nothing, which is
+        the defect this case is written against.
+        """
+        served = {
+            "mvp": [
+                "internal-defect.reproduce",
+                "validate-and-merge.merge",
+                "validate-and-merge.adversarial-review",
+                "implement.referee",
+                "implement.review-prepare",
+                "implement.verify-quality",
+                "implement.verify-done",
+                "implement.check-build",
+                "implement.implement",
+                "implement.protect-tests",
+                "implement.related-tasks",
+                "implement.worktree",
+                "imported-ktlo.plan-tasks",
+                "imported-ktlo.define-done",
+                "imported-ktlo.classify-indirect",
+                "imported-refactoring.plan-tasks",
+                "imported-refactoring.define-done",
+                "imported-refactoring.classify-indirect",
+                "enhancement.plan-tasks",
+                "enhancement.define-done",
+                "enhancement.classify",
+                "unreproducible.diagnostic-coverage",
+                "internal-defect.plan-tasks",
+                "internal-defect.define-done",
+                "internal-defect.classify",
+                "internal-defect.diagnostic-coverage",
+                "internal-intake.dedupe",
+                "internal-intake.separate-defects",
+            ],
+            "sofa": [
+                "internal-defect.reproduce",
+                "validate-and-merge.merge",
+                "validate-and-merge.adversarial-review",
+                "validate-and-merge.merge-conflict",
+                "implement.referee",
+                "implement.review-prepare",
+                "implement.verify-quality",
+                "implement.verify-done",
+                "implement.check-build",
+                "implement.implement",
+                "implement.protect-tests",
+                "implement.related-tasks",
+                "implement.worktree",
+                "imported-ktlo.plan-tasks",
+                "imported-ktlo.define-done",
+                "imported-ktlo.classify-indirect",
+                "imported-ktlo.assess-finding",
+                "imported-refactoring.plan-tasks",
+                "imported-refactoring.define-done",
+                "imported-refactoring.classify-indirect",
+                "enhancement.plan-tasks",
+                "enhancement.define-done",
+                "enhancement.classify",
+                "enhancement.design",
+                "enhancement.scope-check",
+                "enhancement.understand-problem",
+                "unreproducible.diagnostic-coverage",
+                "internal-defect.plan-tasks",
+                "internal-defect.define-done",
+                "internal-defect.classify",
+                "internal-defect.diagnostic-coverage",
+                "internal-defect.bisect-blame",
+                "internal-intake.dedupe",
+                "internal-intake.separate-defects",
+            ],
+        }
         for name in ("mvp", "sofa"):
             with self.subTest(name=name):
                 p, _ = load_profile(name=name)
-                by_name = {proc["name"]: proc for proc in p["processes"]}
-                emitted = []
-                for proc_name in groups:
-                    graph = [s.strip() for s in by_name[proc_name]["graph"].split("->")]
-                    for step in graph:
-                        if proc_name == "internal-defect" and step == "reproduce":
-                            continue
-                        emitted.append(f"{proc_name}.{step}")
-                emitted.append("internal-defect.reproduce")
-                self.assertEqual(p["scheduling"]["planning_order"],
-                                 list(reversed(emitted)))
+                self.assertEqual(p["scheduling"]["planning_order"], served[name])
 
     def test_planning_order_absent_stays_legal(self):
         """The key is optional: a profile without `scheduling.planning_order`
