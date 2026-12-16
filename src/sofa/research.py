@@ -14,6 +14,9 @@ from diwan import Refused
 
 
 CLASSIFIERS = {"separate-defects", "classify", "classify-indirect"}
+# One definition of the search_issues refusal prefix: the bad-JSON raise and every field/rule refusal in
+# search() share it, so the message a caller reads cannot drift between raise sites.
+_SEARCH_ARGS = "invalid search_issues arguments"
 # Planning steps that must read the code, not just the report: a plan or a done criterion built from the item text
 # alone names the wrong files and checks, closing a duplicate on wording alone is unverifiable, and a problem
 # statement, a design, a blame, a diagnostic or a finding that names paths and checks must have read the code it
@@ -67,7 +70,7 @@ SEARCH = {"type": "function", "function": {
 
 def _refuse(field, rule):
     """Name the one search_issues rule a bad call broke; a caller must read which field and which rule."""
-    return Refused(f"invalid search_issues arguments: {field} {rule}")
+    return Refused(f"{_SEARCH_ARGS}: {field} {rule}")
 
 
 def search(tracker, function):
@@ -78,7 +81,7 @@ def search(tracker, function):
     try:
         args = json.loads(function["arguments"])
     except (TypeError, ValueError) as exc:
-        raise Refused("invalid search_issues arguments") from exc
+        raise Refused(_SEARCH_ARGS) from exc
     allowed = {"query", "then_answer", "path", "labels", "closed", "closed_within_seconds"}
     if not isinstance(args, dict):
         raise _refuse("arguments", "must be an object")

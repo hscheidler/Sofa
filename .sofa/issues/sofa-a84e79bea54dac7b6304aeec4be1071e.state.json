@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-a84e79bea54dac7b6304aeec4be1071e",
-  "rev": 27,
+  "rev": 30,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-a84e79bea54dac7b6304aeec4be1071e",
-    "sofa:next-referee",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T21:10:47Z",
+  "updated": "2026-12-16T01:22:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -171,14 +171,14 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/storage.py:81-96",
-        "src/sofa/storage.py:9-12",
-        "src/diwan/__init__.py:14",
-        "tests/sofa/test_storage_closed_at_write_boundary.py (new)",
-        "tests/sofa/test_storage.py:36-48",
-        "tests/sofa/test_planning_pool.py:48-67"
+        "src/diwan/__init__.py",
+        "src/sofa/storage.py",
+        "tests/sofa/test_planning_malformed_closed_at.py",
+        "tests/sofa/test_planning_pool.py",
+        "tests/sofa/test_storage.py",
+        "tests/sofa/test_storage_closed_at_write_boundary.py"
       ],
-      "next_step": "referee",
+      "next_step": "implement",
       "released_by": "b934c5d30f9946dcbded3cfbad774b0e",
       "approval_required": false,
       "impl": {
@@ -688,7 +688,7 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 4,
+        "corrections": 0,
         "last_correction": "check-build failed: unit-tests: ERROR: test_a_malformed_closed_at_row_is_kept_out_of_the_pool (tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_malformed_closed_at_row_is_kept_out_of_the_pool) | diwan.Refused: closed_at must be an ISO-8601 timestamp with a timezone, got 'not-a-timestamp' | ERROR: test_a_naive_iso_closed_at_row_is_kept_out_of_the_pool (tests.sofa.test_planning_malformed_close",
         "guard_pending": "unit-tests: FAIL: test_update_must_not_persist_unparseable_closed_at (tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_must_not_persist_unparseable_closed_at) | AssertionError: Refused not raised | FAIL: test_update_refuses_a_naive_stamp (tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_refuses_a_naive_stamp)",
         "pending_guard_cases": [
@@ -926,12 +926,27 @@
           }
         ],
         "referee_rounds": 1,
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_a_malformed_closed_at_row_is_kept_out_of_the_pool (tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_malformed_closed_at_row_is_kept_out_of_the_pool) | diwan.Refused: closed_at must be an ISO-8601 timestamp with a timezone, got 'not-a-timestamp' | ERROR: test_a_naive_iso_closed_at_row_is_kept_out_of_the_pool (tests.sofa.test_planning_malformed_close",
-          "resume": "implement",
-          "paths": [],
-          "round": 1
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "New write guard in src/sofa/storage.py Store.update raises diwan.Refused for malformed/naive/None closed_at (per task C2-C4). Existing tests/sofa/test_planning_malformed_closed_at.py seeds such rows by calling store.update(set={'closed_at': ...}) to pin the tolerant reader (planning._fresh_closed keeps bad rows out of the pool). Setup now hits the new guard: 3 unit-test errors, exact guard message in traceback. Reader-tolerance assertions still valid \u2014 only the seed route is blocked. File is outside declared touchpoints, so the correction loop cannot repair it. Retry cannot fix: criteria require update to refuse, old test requires same call to accept. Park not needed: one-path exception resolves.",
+            "instruction": "Update tests/sofa/test_planning_malformed_closed_at.py to seed each malformed, naive and None closed_at row directly into the store record (bypassing Store.update), keeping the existing keep-out-of-pool assertions unchanged and the new write-boundary guard in src/sofa/storage.py intact.",
+            "allowed_paths": [
+              "tests/sofa/test_planning_malformed_closed_at.py"
+            ],
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_a_malformed_closed_at_row_is_kept_out_of_the_pool (tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_malformed_closed_at_row_is_kept_out_of_the_pool) | diwan.Refused: closed_at must be an ISO-8601 timestamp with a timezone, got 'not-a-timestamp' | ERROR: test_a_naive_iso_closed_at_row_is_kept_out_of_the_pool (tests.sofa.test_planning_malformed_close",
+            "at": "2026-12-16T00:22:34Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "New write guard in src/sofa/storage.py Store.update raises diwan.Refused for malformed/naive/None closed_at (per task C2-C4). Existing tests/sofa/test_planning_malformed_closed_at.py seeds such rows by calling store.update(set={'closed_at': ...}) to pin the tolerant reader (planning._fresh_closed keeps bad rows out of the pool). Setup now hits the new guard: 3 unit-test errors, exact guard message in traceback. Reader-tolerance assertions still valid \u2014 only the seed route is blocked. File is outside declared touchpoints, so the correction loop cannot repair it. Retry cannot fix: criteria require update to refuse, old test requires same call to accept. Park not needed: one-path exception resolves.",
+          "instruction": "Update tests/sofa/test_planning_malformed_closed_at.py to seed each malformed, naive and None closed_at row directly into the store record (bypassing Store.update), keeping the existing keep-out-of-pool assertions unchanged and the new write-boundary guard in src/sofa/storage.py intact.",
+          "decision": "allow_exception",
+          "paths": [
+            "tests/sofa/test_planning_malformed_closed_at.py"
+          ]
         }
       },
       "remediation": {
