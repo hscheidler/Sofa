@@ -186,19 +186,30 @@ def reanchor(findings, tree=None, head=None):
         count = 0
         if path and not path.startswith("/") and ".." not in path.split("/"):
             fp = root / path
-            if fp.is_file() and not fp.is_symlink():
+            # A malformed path (an embedded NUL, an unencodable byte) makes the stat itself raise ValueError;
+            # that is an unreadable location like any other, so the probe degrades instead of aborting a whole
+            # dispatch round.
+            try:
+                probe = fp.is_file() and not fp.is_symlink()
+            except (OSError, ValueError):
+                probe = False
+            if probe:
                 try:
                     count = len(fp.read_text(encoding="utf-8").splitlines())
-                except (OSError, UnicodeDecodeError):
+                except (OSError, UnicodeDecodeError, ValueError):
                     count = 0
+        # Only a line the reviewer actually wrote is re-anchored: a path-only location carries no line to
+        # clamp, so stamping ":1" would assert a precision the reviewer never gave and point the implementer at
+        # line 1 of a whole-file finding. A line whose file is gone at head keeps the path without a stale
+        # number, so both shapes agree.
+        line = match.group("line") if match else None
         target = location
-        if match and count:
-            start = min(max(1, int(match.group("line") or 1)), count)
+        if match and count and line:
+            start = min(max(1, int(line)), count)
             end = match.group("end")
             target = ("%s:%d-%d" % (path, start, min(int(end), count)) if end
                       else "%s:%d" % (path, start))
-        elif match and match.group("line"):
-            # The file is gone at head: still hand over the reviewer's path, without a stale line number.
+        elif match:
             target = path
         anchored["head_location"] = target
         if head:

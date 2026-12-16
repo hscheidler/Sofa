@@ -2127,6 +2127,61 @@ class ReanchorUnitTests(unittest.TestCase):
         self.assertEqual(out["a"]["head_location"], "src/a.py:2")
         self.assertNotIn("head_revision", out["a"])
 
+    def test_a_path_only_location_stays_a_bare_path(self):
+        # The reviewer wrote no line, so none is invented: head_location keeps the whole-file path and the
+        # revision is still stamped. A ':1' here misdirects the implementer to line 1 of a whole-file finding.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        (Path(tmp.name) / "src" / "a.py").write_text("one\ntwo\nthree\n", encoding="utf-8")
+        out = reanchor({"a": {**finding("minor"), "location": "src/a.py"}}, tmp.name, "HEAD0")
+        self.assertEqual(out["a"]["head_location"], "src/a.py")
+        self.assertEqual(out["a"]["head_revision"], "HEAD0")
+
+    def test_a_range_end_is_clamped_to_the_head_file(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        (Path(tmp.name) / "src" / "a.py").write_text("one\ntwo\nthree\n", encoding="utf-8")
+        out = reanchor({"a": {**finding("minor"), "location": "src/a.py:9-12"}}, tmp.name, "HEAD0")
+        self.assertEqual(out["a"]["head_location"], "src/a.py:3-3")
+
+    def test_a_file_gone_at_head_drops_the_stale_line(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        out = reanchor({"a": {**finding("minor"), "location": "src/a.py:9"}}, tmp.name, "HEAD0")
+        self.assertEqual(out["a"]["head_location"], "src/a.py")
+        self.assertEqual(out["a"]["head_revision"], "HEAD0")
+
+    def test_an_unreadable_head_file_degrades_to_the_bare_path(self):
+        # The read guard: a statable but unreadable head file must degrade to the path-only form with the
+        # revision still stamped, never abort the dispatch with a propagating error.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        target = Path(tmp.name) / "src" / "a.py"
+        target.write_text("one\ntwo\nthree\n", encoding="utf-8")
+        real = Path.read_text
+
+        def deny(self, *a, **kw):
+            if self == target:
+                raise PermissionError("denied")
+            return real(self, *a, **kw)
+
+        with patch.object(Path, "read_text", deny):
+            out = reanchor({"a": {**finding("minor"), "location": "src/a.py:9"}}, tmp.name, "HEAD0")
+        self.assertEqual(out["a"]["head_location"], "src/a.py")
+        self.assertEqual(out["a"]["head_revision"], "HEAD0")
+
+    def test_a_malformed_location_degrades_instead_of_raising(self):
+        # A NUL in the path makes the stat raise ValueError on the path layer; the anchor must degrade like any
+        # unreadable file rather than crash the rework, polish or review-context assembly.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        out = reanchor({"a": {**finding("minor"), "location": "src/a\x00.py:2"}}, tmp.name, "HEAD0")
+        self.assertEqual(out["a"]["head_location"], "src/a\x00.py")
+        self.assertEqual(out["a"]["head_revision"], "HEAD0")
+
 
 class ReworkReanchorTests(unittest.TestCase):
     """C6: the rework/polish dispatch hands the implementer head-anchored findings."""
@@ -2229,6 +2284,27 @@ class ReworkDispatchExecutedTests(unittest.TestCase):
                                        {"sig": {**finding("major"), "location": "src/a.py:2"}})
         self.assertEqual(step, "implement")
         self.assertEqual(captured["findings"]["sig"]["head_location"], "src/a.py:2")
+        self.assertNotIn("head_revision", captured["findings"]["sig"])
+
+    def test_refused_rev_parse_still_clamps_the_line_to_the_tree(self):
+        # The refused branch must hand over a TREE-clamped location, not the reviewer's raw line. The sibling
+        # case uses 'src/a.py:2', which the tree already holds, so a fallback that dropped the tree (reanchor
+        # with tree=None returning the findings untouched) would still fail there only on the missing key. Here
+        # the reviewer's line is past the file's 3 lines: only a fallback that still passes the tree can clamp
+        # it, so a lost tree in the except branch is red.
+        p = promoter(FakeStore())
+
+        def git(tree, *args):
+            if args[:1] == ("rev-parse",):
+                raise Refused("rev-parse refused")
+            return "SHA0"
+
+        p.git = git
+        step, captured = self.dispatch(p, {"base": "BASE0", "tree": self.tmp.name},
+                                       {"sig": {**finding("major"), "location": "src/a.py:99"}})
+        self.assertEqual(step, "implement")
+        self.assertEqual(captured["findings"]["sig"]["head_location"], "src/a.py:3")
+        self.assertEqual(captured["findings"]["sig"]["location"], "src/a.py:99")   # reviewer text preserved
         self.assertNotIn("head_revision", captured["findings"]["sig"])
 
 
