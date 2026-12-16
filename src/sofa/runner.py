@@ -556,7 +556,13 @@ def tracker_for(context):
             # here instead of silently selecting nothing.
             if "path" not in row:
                 row = pool_row(row)
-            return {key: row.get(key) for key in POOL_KEYS}
+            projected = {key: row.get(key) for key in POOL_KEYS}
+            # POOL_KEYS defines selection, not the whole search row: carry the
+            # issue type and links beside the selected fields, or the filtered
+            # branch drops what the ranked branch joins back from its pool row.
+            projected["type"] = row.get("type")
+            projected["links"] = row.get("links") or []
+            return projected
 
         matching = []
         for row in context["_pool"]:
