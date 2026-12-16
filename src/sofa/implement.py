@@ -871,7 +871,9 @@ class Worker:
         """
         need(branch, "no branch to push")
         ref = "refs/heads/" + str(branch)
-        out = self.git(tree, "ls-remote", "origin", ref)
+        # Same user-namespace ssh_config problem as push_and_open: ls-remote must not read the root-owned
+        # system fragments OpenSSH refuses as mis-owned, or publishing fails before the push is attempted.
+        out = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "ls-remote", "origin", ref)
         held = out.split()[0] if out.split() else ""
         args = ["-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet"]
         if held:
@@ -1686,7 +1688,7 @@ class Worker:
         if head != base:
             return False
         try:
-            self.git(tree, "fetch", "--quiet", "origin", "main")
+            self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
             latest = self.git(tree, "rev-parse", "origin/main")
         except Refused:
             return False
