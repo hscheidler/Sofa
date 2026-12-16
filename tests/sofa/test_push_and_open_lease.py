@@ -31,7 +31,10 @@ class PushAndOpenLeaseCommentGuard(unittest.TestCase):
 
     def test_no_comment_claims_the_lease_refuses_a_moved_branch_unless_the_argv_binds_it(self):
         source = inspect.getsource(sofa.implement.Worker.push_and_open)
-        argv_binds_lease = "--force-with-lease=" in source
+        # The argv scan reads only non-comment lines: a comment naming the bound flag must not
+        # satisfy the scan, or the stale-claim check can never fire for the comment it targets.
+        code = "\n".join(line.split("#", 1)[0] for line in source.splitlines())
+        argv_binds_lease = "--force-with-lease=" in code
         claims_refusal = "refuses if someone else moved the branch" in source
         self.assertFalse(
             claims_refusal and not argv_binds_lease,
