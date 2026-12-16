@@ -159,7 +159,7 @@ def profile_name(template):
     name = template.get("profile") or template.get("planner")
     if not isinstance(name, str) or not name.strip():
         raise ValueError("workflow declares no profile or planner")
-    return name
+    return name.strip()
 
 
 def concurrency_limits(repo):
