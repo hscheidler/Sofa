@@ -18,6 +18,27 @@ from test_preflight import bindings
 DELIVERY_HELPERS = {"delivery_conformance.py", "planning_conformance.py",
                     "store_conformance.py", "test_runner.py"}
 
+# The host-kept review record has a fixed shape. A consumer reads these four fields, so a renamed
+# or dropped key is refused here, at the drill, instead of degrading the record silently.
+REVIEW_RECORD_KEYS = ("kind", "perspectives", "replayed", "totals")
+
+
+def checked_review(record, pattern):
+    """The forwarded review record, refused loudly (naming the pattern) when its shape drifts."""
+    if set(record) != set(REVIEW_RECORD_KEYS):
+        raise SystemExit("review evidence for " + pattern + " must carry exactly "
+                         + ", ".join(REVIEW_RECORD_KEYS) + "; saw " + ", ".join(sorted(record)))
+    if record["kind"] != "review-resume-replay":
+        raise SystemExit("review evidence for " + pattern + " has kind " + repr(record["kind"]))
+    # The counters are what a consumer reconciles. A record whose totals do not cover exactly the
+    # reviewed perspectives, or that replays one it never reviewed, is refused here rather than
+    # read later by a consumer that cannot tell a drifted record from a real one.
+    if not isinstance(record["totals"], dict) or set(record["totals"]) != set(record["perspectives"]):
+        raise SystemExit("review evidence for " + pattern + " must total exactly the perspectives it lists")
+    if not isinstance(record["replayed"], dict) or not set(record["replayed"]) <= set(record["perspectives"]):
+        raise SystemExit("review evidence for " + pattern + " replays a perspective it did not review")
+    return record
+
 
 def sandbox_case(pattern, *, planning=False, delivery=False):
     box = Sandbox(ROOT.parent / "b-tree")
@@ -86,8 +107,18 @@ with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src:
                                          delete=False, encoding="utf8") as f:
             json.dump(evidence, f, indent=2)
             print("Compiled fixture evidence:", f.name)
-        reviews = [json.loads(line.removeprefix(b"REVIEW_EVIDENCE=")) for line in proc.stdout.splitlines()
-                   if line.startswith(b"REVIEW_EVIDENCE=")]
+        reviews = []
+        for line in proc.stdout.splitlines():
+            if not line.startswith(b"REVIEW_EVIDENCE="):
+                continue
+            try:
+                reviews.append(checked_review(json.loads(line.removeprefix(b"REVIEW_EVIDENCE=")), pattern))
+            except ValueError as malformed:
+                raise SystemExit("review evidence for " + pattern + " is not JSON") from malformed
+        # Two records mean the stage printed twice; keeping the first would persist a record the drill
+        # no longer agrees with, so the host refuses instead of picking one silently.
+        if len(reviews) > 1:
+            raise SystemExit("multiple review records forwarded for " + pattern)
         if pattern == "delivery_conformance.py" and not reviews:
             raise SystemExit("no REVIEW_EVIDENCE forwarded for " + pattern)
         if reviews:
