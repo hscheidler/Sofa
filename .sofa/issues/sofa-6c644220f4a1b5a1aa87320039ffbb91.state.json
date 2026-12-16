@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6c644220f4a1b5a1aa87320039ffbb91",
-  "rev": 10,
-  "status": "open",
+  "rev": 32,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-6c644220f4a1b5a1aa87320039ffbb91",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:deferred:implement.verify-done:1",
+    "sofa:retry:implement.verify-done:1",
+    "sofa:deferred:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-14T20:02:43Z",
-  "closed": null,
+  "updated": "2026-12-15T08:07:16Z",
+  "closed": {
+    "at": "2026-12-15T08:07:16Z",
+    "reason": "Merged pull request #171: Capture partial child output in timed-out check records"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -89,14 +93,13 @@
         "src/sofa/checks.py:63-66",
         "tests/sofa/test_timeout_partial_output.py"
       ],
-      "next_step": "implement",
+      "next_step": "closed-successful",
       "released_by": "3345e753e83f4c08a761e62a394d093d",
       "approval_required": false,
       "impl": {
         "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
         "branch": "sofa/task-sofa-6c644220f4a1b5a1aa87320039ffbb91",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6c644220f4a1b5a1aa87320039ffbb91",
-        "head": "323e62bc59193a68acd8b766667b72bfb2108100",
+        "head": "3dc454cfa2d51b7bbfee1b8af3ce6773044a517a",
         "candidate_ids": [
           "sofa-03998eebcc38e79a5462e84d7c92c130",
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
@@ -221,33 +224,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_payloadless_timeout_keeps_the_timed_out_record (tests.sofa.test_timeout_partial_output.PayloadlessTimeout.test_payloadless_timeout_keeps_the_timed_out_record)",
-                "KeyError: 'output'",
-                "ERROR: test_only_timeout_records_gain_output (tests.sofa.test_timeout_partial_output.RecordShape.test_only_timeout_records_gain_output)",
-                "KeyError: 'output'",
-                "FAIL: test_not_run_record_keeps_output_written_before_timeout (tests.sofa.test_timeout_partial_output.KeepPartialOutput.test_not_run_record_keeps_output_written_before_timeout)",
-                "AssertionError: 'probe-wrote-before-hang' not found in ''",
-                "FAILED (failures=1, errors=2)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 794,
-                "passed": 791,
-                "failed": 3
+                "passed": 794
               },
-              "failures": [
-                "test_payloadless_timeout_keeps_the_timed_out_record",
-                "test_only_timeout_records_gain_output",
-                "test_not_run_record_keeps_output_written_before_timeout"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -555,10 +542,313 @@
             },
             "evidence": "Pins the promised unchanged boundary at src/sofa/checks.py:63-66, which no existing case exercises (existing checks tests stub execute). Case is green now and must stay green; under the mutation the unpack fails. The line is declared untouched by the change, so the preimage applies post-implement."
           }
-        ]
+        ],
+        "implement_head": "a5f9430a974cc57957dbaad2a8c6c10e9540bb6a",
+        "guard_proofs": [
+          {
+            "criterion": "c1-pending-acceptance",
+            "case": "test_not_run_record_keeps_output_written_before_timeout",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c3-no-payload-timeout",
+            "case": "test_payloadless_timeout_keeps_the_timed_out_record",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "c6-record-shape",
+            "case": "test_only_timeout_records_gain_output",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "design-boundary:_subprocess-signature-untouched",
+            "case": "test_subprocess_returns_exit_and_combined_output",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          }
+        ],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1-pending-acceptance",
+              "verdict": "pass",
+              "evidence": "- Reproduction case now green: runner executed `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` at head a5f9430a, exit 0, 794/794 passed.\n- Case `tests.sofa.test_timeout_partial_output.KeepPartialOutput.test_not_run_record_keeps_output_written_before_timeout` present in collected inventory and suite green.\n- Red before: reproduce step recorded case red at base (ERROR, suite 781/782); green after. Fails for this defect only (record output empty at base).\n- Mutation proof executed: dropping `as exc` at src/sofa/checks.py:96 made this case fail under the mutation (proof pass)."
+            },
+            {
+              "id": "c3-no-payload-timeout",
+              "verdict": "pass",
+              "evidence": "- Diff src/sofa/checks.py `_partial` (beside `_clean`): loops `(exc.output, exc.stderr)`; None and empty values skipped; payload-less timeout returns `_clean(\"\")` == \"\".\n- Handler src/sofa/checks.py:96: `exit_code, output = 124, _partial(exc) + \"timed out\"` \u2014 payload-less output stays exactly \"timed out\"; no AttributeError/TypeError (TimeoutExpired always carries .output/.stderr, docstring states it).\n- Executed evidence: guard case `test_payloadless_timeout_keeps_the_timed_out_record` in inventory, suite green, asserts exit 124, passed False, diagnostics == [\"timed out\"], output == \"timed out\".\n- Mutation proof pass: mutation `exc.output + exc.stderr + \"timed out\"` (direct concat of None) made the case fail with TypeError inside the handler."
+            },
+            {
+              "id": "c6-record-shape",
+              "verdict": "pass",
+              "evidence": "- Diff src/sofa/checks.py:107-113: record dict keeps the seven prior keys (name, command, exit, diagnostics, counts, failures, passed); `output` added only under `if timed_out:`. Non-timeout records unchanged.\n- run_criteria timeout branch (src/sofa/checks.py:203-205) adds `output=_capped(_partial(exc))[0]` to the not-run record; non-timeout branch unchanged.\n- Executed evidence: guard case `test_only_timeout_records_gain_output` in inventory, suite green, asserts the non-timeout record key set exactly; mutation proof pass (unconditional `output=output` made the case fail).\n- Consumers checked in supplied source: src/sofa/implement.py reads check name/exit/diagnostics/failures/passed (e.g. :305, :682, :714); extra `output` key on timeout records invisible to them. Unverified: other report consumers outside the supplied sources (see handover.assumed)."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Three criteria, all judged from supplied diff and executed checks. No re-derivation needed.",
+            "missing": "Consumer sources beyond src/sofa/implement.py not supplied. c6 asks grep of report['checks'] consumers; only implement.py in bundle.",
+            "wanted": "Bundle listing modules that consume report['checks'], so c6 consumer check is complete.",
+            "cost": "Effort mostly diff reading and line checks. Small. No retries.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "Baseline green-at-base evidence accepted per prompt rule (790/790 at 2663395b)."
+          },
+          "handover": {
+            "done": "- verify-done for sofa-6c644220f4a1b5a1aa87320039ffbb91 complete.\n- 3/3 criteria pass: c1-pending-acceptance, c3-no-payload-timeout, c6-record-shape.\n- Integrity sensors-intact; scope clean: only touchpoints src/sofa/checks.py and tests/sofa/test_timeout_partial_output.py (new file).\n- Suite 794/794 at head a5f9430a; baseline 790/790 at 2663395b; 4 mutation proofs pass.",
+            "remains": "- Pipeline: verify-quality, review-prepare, adversarial-review, merge.\n- Review should confirm report['checks'] consumers outside supplied sources tolerate the new `output` key on timeout records.",
+            "next": "Run verify-quality for this task on worktree branch sofa/task-sofa-6c644220f4a1b5a1aa87320039ffbb91; read impl.review once prepared.",
+            "decided": "- Integrity label sensors-intact: implement diff = src/sofa/checks.py plus new test file; no existing test edited or deleted.\n- c3 accepted `_partial` direct attribute access over literal 'getattr': TimeoutExpired always carries .output/.stderr; expected outcome (old record, no crash) holds and guard proves it.\n- Rejected: demanding a fresh baseline run at cited commit \u2014 prompt binds baseline evidence to criterion pass.",
+            "invariants": "- Do not edit tests/sofa/test_timeout_partial_output.py (protected sensor set).\n- src/sofa/checks.py:63-66 `_subprocess` signature and return pair untouched.\n- Only timeout records carry the `output` key; exit stays 124; passed False on timeout.",
+            "verified": "- Runner executed lint, mypy, full suite at head: all green, 794/794.\n- Baseline executed at 2663395b: green, 790/790.\n- 4 guard mutation proofs executed at check-build: all pass, each guard's own case failed under its mutation.\n- Test inventory lists all 4 new cases collected.",
+            "assumed": "- Modules consuming report['checks'] outside supplied sources read only named keys; new `output` key on timeout records invisible to them. Not verified \u2014 flagged for review.\n- Red-before state of c1 taken from reproduce step's recorded result (781/782, ERROR), not re-executed here."
+          }
+        },
+        "prediction": {
+          "probability": 0.9,
+          "checklist": {
+            "review-behavior": "Checked. Diff base 2663395b->head a5f9430a: timeout handler src/sofa/checks.py:95-99 binds exc, output=_partial(exc)+'timed out', reason last (old trim base :78-83). Payload-less: _partial yields '' (src/sofa/checks.py:38-44), old 'timed out' record kept \u2014 criterion c3 met. run_criteria timeout record gains output key src/sofa/checks.py:203-205. Guard src/sofa/checks.py:112-116 adds output only when timed_out; non-timeout keys unchanged. _subprocess :63-66, break-on-failure :117-118, exit 124, passed False untouched.",
+            "review-test-evidence": "Checked statically; not run here. tests/sofa/test_timeout_partial_output.py:21-29 run_criteria partial-output guard, :35-45 payload-less run guard, :51-64 record-shape guard, :70-79 _subprocess boundary. Every new path covered by a test. Criterion c1 executable deferred to acceptance (id c1-pending-acceptance); test file recreated from item scenario, absent from /source per task description.",
+            "review-readability": "Checked. _partial beside _clean, contract docstring src/sofa/checks.py:31-44. Comments at src/sofa/checks.py:96-98 and :113-114 explain reason-last and additive-key choices. Test class docstrings state intent. No dead code; naming matches module style (_clean, _partial).",
+            "review-error-handling": "Checked. _partial tolerates output=None and stderr=None (src/sofa/checks.py:39-43); bytes decoded errors='replace' :40-41; no new raise path. Direct exc.output/exc.stderr access safe: TimeoutExpired.__init__ sets both attrs (docstring src/sofa/checks.py:34-36), same effect as getattr default None. Consumers read named keys per criteria c6 (src/sofa/implement.py:682,714); not grepped here. _capped definition not in supplied diff; presence assumed, exercised at both call sites by c1."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One source file, one new test file. Static review fits one sitting.",
+            "missing": "No shell, no repo checkout. Could not run criterion c1, grep src/sofa/implement.py:682,714, or read _capped definition in src/sofa/checks.py.",
+            "wanted": "Head content of src/sofa/checks.py. Command access for PYTHONPATH=src python -m unittest tests.sofa.test_timeout_partial_output -v.",
+            "cost": "Effort: diff line-by-line read, head line-number remapping from hunks, consumer-shape reasoning. No retries.",
+            "friction": "Task touchpoints cite base lines (:75-76, :87-88); head lines differ; had to recompute. Base sources not supplied.",
+            "cheaper": "unsure",
+            "notes": "Verdict withheld per contract; probability is prediction of acceptance outcome. No findings raised: diff matches description and criteria c3, c6; c1 executable deferred to acceptance."
+          },
+          "handover": {
+            "done": "Reviewed diff for sofa-6c644220f4a1b5a1aa87320039ffbb91, base 2663395b -> head a5f9430a. Files: src/sofa/checks.py, tests/sofa/test_timeout_partial_output.py (new). Criteria c3, c6 confirmed statically. No findings.",
+            "remains": "Run c1: PYTHONPATH=src python -m unittest tests.sofa.test_timeout_partial_output -v; expect 4 tests green, incl. test_not_run_record_keeps_output_written_before_timeout. Then acceptance gate.",
+            "next": "If c1 red, open src/sofa/checks.py:95-99 and :203-205 first; else proceed to gate, probability 0.9.",
+            "decided": "Direct exc.output/exc.stderr access not a defect: TimeoutExpired.__init__ sets both attrs (src/sofa/checks.py:34-36); rejected flagging vs described getattr. Payload-less timeout record gains output='timed out' key; accepted as intended per criteria c6 wording.",
+            "invariants": "Do not edit tests/sofa/test_timeout_partial_output.py; protect once landed. Keep _subprocess signature src/sofa/checks.py:63-66, exit 124, passed False, break-on-failure, 'timed out' reason last.",
+            "verified": "Nothing run; no shell supplied. All evidence from diff hunks and criteria text only.",
+            "assumed": "_capped exists in base src/sofa/checks.py and returns indexable sequence. src/sofa/implement.py:682,714 read named keys only, no key iteration. Full suite green at head except repro pre-state."
+          }
+        },
+        "review": {
+          "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
+          "head": "a5f9430a974cc57957dbaad2a8c6c10e9540bb6a",
+          "stat": "src/sofa/checks.py                        | 38 +++++++++++---\n tests/sofa/test_timeout_partial_output.py | 83 +++++++++++++++++++++++++++++++\n 2 files changed, 115 insertions(+), 6 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 794,
+                  "passed": 794
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1-pending-acceptance",
+                "verdict": "pass",
+                "evidence": "- Reproduction case now green: runner executed `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` at head a5f9430a, exit 0, 794/794 passed.\n- Case `tests.sofa.test_timeout_partial_output.KeepPartialOutput.test_not_run_record_keeps_output_written_before_timeout` present in collected inventory and suite green.\n- Red before: reproduce step recorded case red at base (ERROR, suite 781/782); green after. Fails for this defect only (record output empty at base).\n- Mutation proof executed: dropping `as exc` at src/sofa/checks.py:96 made this case fail under the mutation (proof pass)."
+              },
+              {
+                "id": "c3-no-payload-timeout",
+                "verdict": "pass",
+                "evidence": "- Diff src/sofa/checks.py `_partial` (beside `_clean`): loops `(exc.output, exc.stderr)`; None and empty values skipped; payload-less timeout returns `_clean(\"\")` == \"\".\n- Handler src/sofa/checks.py:96: `exit_code, output = 124, _partial(exc) + \"timed out\"` \u2014 payload-less output stays exactly \"timed out\"; no AttributeError/TypeError (TimeoutExpired always carries .output/.stderr, docstring states it).\n- Executed evidence: guard case `test_payloadless_timeout_keeps_the_timed_out_record` in inventory, suite green, asserts exit 124, passed False, diagnostics == [\"timed out\"], output == \"timed out\".\n- Mutation proof pass: mutation `exc.output + exc.stderr + \"timed out\"` (direct concat of None) made the case fail with TypeError inside the handler."
+              },
+              {
+                "id": "c6-record-shape",
+                "verdict": "pass",
+                "evidence": "- Diff src/sofa/checks.py:107-113: record dict keeps the seven prior keys (name, command, exit, diagnostics, counts, failures, passed); `output` added only under `if timed_out:`. Non-timeout records unchanged.\n- run_criteria timeout branch (src/sofa/checks.py:203-205) adds `output=_capped(_partial(exc))[0]` to the not-run record; non-timeout branch unchanged.\n- Executed evidence: guard case `test_only_timeout_records_gain_output` in inventory, suite green, asserts the non-timeout record key set exactly; mutation proof pass (unconditional `output=output` made the case fail).\n- Consumers checked in supplied source: src/sofa/implement.py reads check name/exit/diagnostics/failures/passed (e.g. :305, :682, :714); extra `output` key on timeout records invisible to them. Unverified: other report consumers outside the supplied sources (see handover.assumed)."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Three criteria, all judged from supplied diff and executed checks. No re-derivation needed.",
+              "missing": "Consumer sources beyond src/sofa/implement.py not supplied. c6 asks grep of report['checks'] consumers; only implement.py in bundle.",
+              "wanted": "Bundle listing modules that consume report['checks'], so c6 consumer check is complete.",
+              "cost": "Effort mostly diff reading and line checks. Small. No retries.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "Baseline green-at-base evidence accepted per prompt rule (790/790 at 2663395b)."
+            },
+            "handover": {
+              "done": "- verify-done for sofa-6c644220f4a1b5a1aa87320039ffbb91 complete.\n- 3/3 criteria pass: c1-pending-acceptance, c3-no-payload-timeout, c6-record-shape.\n- Integrity sensors-intact; scope clean: only touchpoints src/sofa/checks.py and tests/sofa/test_timeout_partial_output.py (new file).\n- Suite 794/794 at head a5f9430a; baseline 790/790 at 2663395b; 4 mutation proofs pass.",
+              "remains": "- Pipeline: verify-quality, review-prepare, adversarial-review, merge.\n- Review should confirm report['checks'] consumers outside supplied sources tolerate the new `output` key on timeout records.",
+              "next": "Run verify-quality for this task on worktree branch sofa/task-sofa-6c644220f4a1b5a1aa87320039ffbb91; read impl.review once prepared.",
+              "decided": "- Integrity label sensors-intact: implement diff = src/sofa/checks.py plus new test file; no existing test edited or deleted.\n- c3 accepted `_partial` direct attribute access over literal 'getattr': TimeoutExpired always carries .output/.stderr; expected outcome (old record, no crash) holds and guard proves it.\n- Rejected: demanding a fresh baseline run at cited commit \u2014 prompt binds baseline evidence to criterion pass.",
+              "invariants": "- Do not edit tests/sofa/test_timeout_partial_output.py (protected sensor set).\n- src/sofa/checks.py:63-66 `_subprocess` signature and return pair untouched.\n- Only timeout records carry the `output` key; exit stays 124; passed False on timeout.",
+              "verified": "- Runner executed lint, mypy, full suite at head: all green, 794/794.\n- Baseline executed at 2663395b: green, 790/790.\n- 4 guard mutation proofs executed at check-build: all pass, each guard's own case failed under its mutation.\n- Test inventory lists all 4 new cases collected.",
+              "assumed": "- Modules consuming report['checks'] outside supplied sources read only named keys; new `output` key on timeout records invisible to them. Not verified \u2014 flagged for review.\n- Red-before state of c1 taken from reproduce step's recorded result (781/782, ERROR), not re-executed here."
+            }
+          },
+          "prediction": {
+            "probability": 0.9,
+            "checklist": {
+              "review-behavior": "Checked. Diff base 2663395b->head a5f9430a: timeout handler src/sofa/checks.py:95-99 binds exc, output=_partial(exc)+'timed out', reason last (old trim base :78-83). Payload-less: _partial yields '' (src/sofa/checks.py:38-44), old 'timed out' record kept \u2014 criterion c3 met. run_criteria timeout record gains output key src/sofa/checks.py:203-205. Guard src/sofa/checks.py:112-116 adds output only when timed_out; non-timeout keys unchanged. _subprocess :63-66, break-on-failure :117-118, exit 124, passed False untouched.",
+              "review-test-evidence": "Checked statically; not run here. tests/sofa/test_timeout_partial_output.py:21-29 run_criteria partial-output guard, :35-45 payload-less run guard, :51-64 record-shape guard, :70-79 _subprocess boundary. Every new path covered by a test. Criterion c1 executable deferred to acceptance (id c1-pending-acceptance); test file recreated from item scenario, absent from /source per task description.",
+              "review-readability": "Checked. _partial beside _clean, contract docstring src/sofa/checks.py:31-44. Comments at src/sofa/checks.py:96-98 and :113-114 explain reason-last and additive-key choices. Test class docstrings state intent. No dead code; naming matches module style (_clean, _partial).",
+              "review-error-handling": "Checked. _partial tolerates output=None and stderr=None (src/sofa/checks.py:39-43); bytes decoded errors='replace' :40-41; no new raise path. Direct exc.output/exc.stderr access safe: TimeoutExpired.__init__ sets both attrs (docstring src/sofa/checks.py:34-36), same effect as getattr default None. Consumers read named keys per criteria c6 (src/sofa/implement.py:682,714); not grepped here. _capped definition not in supplied diff; presence assumed, exercised at both call sites by c1."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One source file, one new test file. Static review fits one sitting.",
+              "missing": "No shell, no repo checkout. Could not run criterion c1, grep src/sofa/implement.py:682,714, or read _capped definition in src/sofa/checks.py.",
+              "wanted": "Head content of src/sofa/checks.py. Command access for PYTHONPATH=src python -m unittest tests.sofa.test_timeout_partial_output -v.",
+              "cost": "Effort: diff line-by-line read, head line-number remapping from hunks, consumer-shape reasoning. No retries.",
+              "friction": "Task touchpoints cite base lines (:75-76, :87-88); head lines differ; had to recompute. Base sources not supplied.",
+              "cheaper": "unsure",
+              "notes": "Verdict withheld per contract; probability is prediction of acceptance outcome. No findings raised: diff matches description and criteria c3, c6; c1 executable deferred to acceptance."
+            },
+            "handover": {
+              "done": "Reviewed diff for sofa-6c644220f4a1b5a1aa87320039ffbb91, base 2663395b -> head a5f9430a. Files: src/sofa/checks.py, tests/sofa/test_timeout_partial_output.py (new). Criteria c3, c6 confirmed statically. No findings.",
+              "remains": "Run c1: PYTHONPATH=src python -m unittest tests.sofa.test_timeout_partial_output -v; expect 4 tests green, incl. test_not_run_record_keeps_output_written_before_timeout. Then acceptance gate.",
+              "next": "If c1 red, open src/sofa/checks.py:95-99 and :203-205 first; else proceed to gate, probability 0.9.",
+              "decided": "Direct exc.output/exc.stderr access not a defect: TimeoutExpired.__init__ sets both attrs (src/sofa/checks.py:34-36); rejected flagging vs described getattr. Payload-less timeout record gains output='timed out' key; accepted as intended per criteria c6 wording.",
+              "invariants": "Do not edit tests/sofa/test_timeout_partial_output.py; protect once landed. Keep _subprocess signature src/sofa/checks.py:63-66, exit 124, passed False, break-on-failure, 'timed out' reason last.",
+              "verified": "Nothing run; no shell supplied. All evidence from diff hunks and criteria text only.",
+              "assumed": "_capped exists in base src/sofa/checks.py and returns indexable sequence. src/sofa/implement.py:682,714 read named keys only, no key iteration. Full suite green at head except repro pre-state."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_timeout_partial_output.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_timeout_partial_output -v (reproduction test, already written by reproduce step; do not modify)",
+              "expected": "test_not_run_record_keeps_output_written_before_timeout goes green: record is not-run/exit 124 and contains 'probe-wrote-before-hang'; currently red (ERROR, suite 781/782)",
+              "id": "c1-pending-acceptance",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/checks.py:75-76",
+              "check": "review diff: handler uses getattr/_partial tolerating TimeoutExpired with output=None and stderr=None; output then equals the old 'timed out' string",
+              "expected": "payload-less timeout produces the previous record (exit 124, reason present, passed False), no AttributeError/TypeError",
+              "id": "c3-no-payload-timeout",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "src/sofa/checks.py:86-88",
+              "check": "diff src/sofa/checks.py:87-88 and grep consumers of report['checks']/diagnostics",
+              "expected": "non-timeout records keep existing keys (name, command, exit, diagnostics, counts, failures, passed); only timeout records gain 'output'; src/sofa/implement.py:682,714 callers unaffected",
+              "id": "c6-record-shape",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-6c644220f4a1b5a1aa87320039ffbb91",
+          "head": "a5f9430a974cc57957dbaad2a8c6c10e9540bb6a",
+          "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
+          "opened": true,
+          "number": 171,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/171"
+        },
+        "adversarial_review": {
+          "head": "a5f9430a974cc57957dbaad2a8c6c10e9540bb6a",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "5d31c46a7dbc89e02aefb14a77a328051db7a8ec01e50c243ac4d48ad96e2de6": {
+              "attribution": "introduced",
+              "location": "src/sofa/checks.py run() timeout handler (diff hunk @@ -73,10 +89,14 @@), output = _partial(exc) + \"timed out\"",
+              "scenario": "A hung check wrote partial output whose last line has no trailing newline (e.g. progress text printed without a final \\n, then blocked); the run() timeout record's output/diagnostic text renders as '<lastline>timed out' with the reason glued to the partial line instead of on its own line.",
+              "expected": "The reason 'timed out' remains visually separate from the captured partial output in the diagnostics text a reader sees.",
+              "observed": "When the partial text does not end with a newline, the concatenation merges the reason into the last partial line. Rendering is clean in the common case (line-buffered output ends with \\n, as in the pinned probe case) and payload-less output is exactly 'timed out' per c3; the concatenation-with-reason-last order is the design the task itself specifies, and no parsed field (counts, failures, exit, passed) is affected.",
+              "evidence": "Diff of the run() handler; guard cases test_payloadless_timeout_keeps_the_timed_out_record (output == 'timed out') and test_only_timeout_records_gain_output (PROBE + '\\\\n' renders clean), both green in the 794/794 suite with passing mutation proofs; run_criteria() handler unaffected (reason stored in the separate reason field).",
+              "impact": "Cosmetic only: a diagnosing reader may momentarily misread the merged line in the rare no-trailing-newline case; no parsed or routed field changes.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer (optional polish, not required for merge)",
+              "fix": "None required. If ever polished, join with a newline when the partial text is non-empty and does not already end with one (e.g. _partial(exc) + ('\\\\ntimed out' if _partial(exc) and not _partial(exc).endswith('\\\\n')) else 'timed out'); the current behavior matches the specified design so this must not hold the change.",
+              "signature": "5d31c46a7dbc89e02aefb14a77a328051db7a8ec01e50c243ac4d48ad96e2de6"
+            }
+          },
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": []
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 917,
+                "passed": 917
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_timeout_partial_output -v (reproduction test, already written by reproduce step; do not modify) -> test_not_run_record_keeps_output_written_before_timeout goes green: record is not-run/exit 124 and contains 'probe-wrote-before-hang'; currently red (ERROR, suite 781/782)\nreview diff: handler uses getattr/_partial tolerating TimeoutExpired with output=None and stderr=None; output then equals the old 'timed out' string -> payload-less timeout produces the previous record (exit 124, reason present, passed False), no AttributeError/TypeError\ndiff src/sofa/checks.py:87-88 and grep consumers of report['checks']/diagnostics -> non-timeout records keep existing keys (name, command, exit, diagnostics, counts, failures, passed); only timeout records gain 'output'; src/sofa/implement.py:682,714 callers unaffected",
-  "master_sha256": "9947b202980ceb9932019072a2849ce0c96b87a377d16826461e6c812b38ccb8"
+  "master_sha256": "9947b202980ceb9932019072a2849ce0c96b87a377d16826461e6c812b38ccb8",
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nSofa step implement.verify-done exited 1; attempt 1/3, queued for retry\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

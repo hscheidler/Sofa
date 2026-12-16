@@ -50,6 +50,13 @@ The server binds `127.0.0.1` and nothing else. There is no host flag, no
 so the dashboard cannot be reached from another machine. A port already in
 use is a startup error, not a reason to bind elsewhere.
 
+Network contract: locality only. This is a loopback listener, not a client:
+the server makes no outbound request to any remote host, and a test guard
+(`tests/sofa/test_dashboard_no_outbound_guard.py`) flags an added client call
+in `src/sofa/dashboard.py`. The claim is bounded on purpose: it is not a
+product no-exfiltration guarantee, only a statement about this server's own
+code path.
+
 ## Threat limits
 
 - **no writes.** Every route is `GET`. The handler rejects other methods with
@@ -97,10 +104,12 @@ read path changes.
 
 Two guard files pin the checklist above, so a later edit that drops a promised
 element fails a test instead of passing silently. The registered guard is
-protected: this task does not edit it, and widening its pins belongs to the
-protect-tests step. The second guard pins the root route table row verbatim, because a bare
-`/` needle would also match `/api/snapshot` and so pin nothing; that row
-needle fails the moment the root route is dropped.
+protected: it records the dashboard task's pins; that task did not edit it,
+and widening its pins belongs to the protect-tests step. A later criterion
+whose mandate covers a missing pin may extend `REQUIRED_NEEDLES` in that same
+change, following the C4 precedent. The second guard pins the root route table
+row verbatim, because a bare `/` needle would also match `/api/snapshot` and
+so pin nothing; that row needle fails the moment the root route is dropped.
 
 - `tests/sofa/test_dashboard_design_guard.py` pins the three module paths, the
   two JSON routes, the loopback binding, and two of the threat limits.

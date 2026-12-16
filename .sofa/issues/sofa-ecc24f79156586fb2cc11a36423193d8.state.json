@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "id": "sofa-ecc24f79156586fb2cc11a36423193d8",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-ecc24f79156586fb2cc11a36423193d8",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-15T14:15:34Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "2e4802985e6b4dc1a182e9ecc95b167f",
+      "parent": "sofa-zv5v5jjcaoxzdwhp",
+      "base": "2599ae3fead22b694e1ebf22372c1fe3bec34c37",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- gateway_rows returns load_yaml(...)['model_list'] verbatim, confirmed src/sofa/project_config.py:66-69 at HEAD 2599ae3.\n- load_yaml bare yaml.load, confirmed src/sofa/profile.py. Empty 'model_list:' -> None.\n- Degrade precedents confirmed: gateway_binding catches Exception -> {} src/sofa/project_config.py:131-137; isinstance(rows, list) guard at :277.\n- route_parallel_caps, cap_unavailable: zero hits grep over /source src+tests. Loop :87 and try :83-86 unread; PR #208 branch out of sandbox.\n- origin/sofa/task-sofa-zv5v5jjcaoxzdwhp absent: git rev-parse --verify exit 1.\n- impl block: guard test tests/sofa/test_route_parallel_caps_guard.py fails red, but with AttributeError 'no attribute route_parallel_caps', not TypeError. Reproduction claim not matched by observed failure.\n- Reporter severity minor adopted: catalog already broken, gateway tick fails anyway; delta is missing cap_unavailable record and unclear error. Matches minor criteria: diagnostics-class harm, rare occurrence, localized blast radius.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "tests/sofa/test_route_parallel_caps_guard.py (reproduction step; red via AttributeError, not TypeError)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Loop at project_config.py:87 unread here. Confirm loop sits outside try and guard test reaches TypeError once function exists. Does reproduction red need re-basing onto PR #208 head?",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert guard patch. One file, no data, no consumers. Prior state fully restored.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Hardening. Restores documented degrade-to-{} contract. Better error naming for bad operator edit."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py:104-136",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom -v",
+          "expected": "CatalogBoundaryGuardTest.test_zero_price_classifier_rule_stays_intact still passes; classifier_deployments unchanged",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml, config/process/process.sofa.yaml project_checks.sofa",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "ruff exit 0, mypy exit 0, suite 1040 passed 0 failed; no new analyzer diagnostic",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:9x caller path (PR #208 only, unread at 2599ae3)",
+          "check": "read caller: route.cap_unavailable recorded when route_parallel_caps returns {}",
+          "expected": "caller sees {} and records cap_unavailable instead of TypeError escaping",
+          "id": "C6",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-zv5v5jjcaoxzdwhp",
+          "parent-child"
+        ],
+        [
+          "sofa-55452c04d713985789bf28449ae1bf83",
+          "validates"
+        ],
+        [
+          "sofa-b8fc72f0a78bee7f0576b795f508a2ac",
+          "validates"
+        ],
+        [
+          "sofa-f74def4e22e356276285b019afe72b18",
+          "validates"
+        ],
+        [
+          "sofa-6e0f097a2a3b8f578bf2a75075ba235b",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_route_parallel_caps_guard.py (run only)",
+        "tests/sofa/test_gateway_price_headroom.py (run only)",
+        "src/sofa/project_config.py:95-110 caller read (PR #208 only)"
+      ],
+      "next_step": "worktree",
+      "released_by": "2e4802985e6b4dc1a182e9ecc95b167f",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_price_headroom -v -> CatalogBoundaryGuardTest.test_zero_price_classifier_rule_stays_intact still passes; classifier_deployments unchanged\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> ruff exit 0, mypy exit 0, suite 1040 passed 0 failed; no new analyzer diagnostic\nread caller: route.cap_unavailable recorded when route_parallel_caps returns {} -> caller sees {} and records cap_unavailable instead of TypeError escaping",
+  "master_sha256": "2fbdfa7ce756a6f5dd370eef94fc60757919f902ce9d1c80e0589370d898a60a"
+}

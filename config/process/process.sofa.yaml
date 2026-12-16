@@ -183,6 +183,9 @@ steps:
   implement:           { mechanism: model, role: work, skill: implement-sofa,
                          requires: [task.work_description, task.done_criteria, workspace, base_revision, project_vocabulary.risk, project_checks.sofa, project_memory],
                          cost: l }
+  referee:             { mechanism: model, role: route, skill: referee,
+                         requires: [task.done_criteria, task.work_description, workspace, project_checks.sofa],
+                         cost: s }
   check-build:         { mechanism: compute, role: sensor, commands_ref: project_checks.sofa,
                          requires: [workspace, project_checks.sofa],
                          signals: [pass, fail, inconclusive] }
@@ -233,7 +236,11 @@ steps:
 review_skills: [review-behavior, review-test-evidence, review-readability, review-error-handling,
   review-component-design, review-state-resources, review-data-durability, review-architecture,
   review-api-contract, review-api-consumer-fit, review-documentation, review-performance,
-  review-security-input-handling, review-build-reproducibility]
+  review-security-input-handling, review-build-reproducibility,
+  review-journey-correctness, review-journey-recovery, review-privacy,
+  review-production-operations, review-protocol-contract, review-protocol-resilience,
+  review-security-access-control, review-security-attack-surface,
+  review-security-memory-concurrency, review-build-supply-chain, review-release-recovery]
 sensor_sets:
   minimal: [check-build, verify-done, adversarial-review]
   default: [check-build, protect-tests, verify-done, adversarial-review]
@@ -286,7 +293,7 @@ processes:
   - name: implement                    # §1f
     in: [ready-for-implementation, operations, rework]
     graph: worktree -> related-tasks -> protect-tests -> implement -> check-build
-           -> verify-done -> verify-quality -> review-prepare
+           -> verify-done -> verify-quality -> review-prepare -> referee
     out: pull-request
     resume_at: { rework: implement }
     model_rule: implement must differ from define-done and all model verification and review steps, including on fallback
@@ -340,6 +347,9 @@ project_checks:
       - { name: types, cmd: "python -m mypy src/sofa src/ottoman src/diwan", expect: exit-zero }
       - { name: unit-tests, cmd: "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'", expect: full-unfiltered-suite-passed }
     baseline: [lint, types]     # configuration checks that gate implementation
+    # A check killed by its timeout is reported as exit 124, never as a pass
+    # (tests/sofa/test_checks.py test_a_timeout_is_not_a_pass); the partial output
+    # captured before the kill is kept so a reader sees what the check wrote.
     verification_diagnostics: ruff and mypy diagnostics fail check-build
     merge_success: lint, type-check and the unit suite pass on the same candidate revision
     extend_later: [conformance sandboxes (beads_conformance.py, delivery_conformance.py, ...), coverage]
@@ -426,6 +436,7 @@ scheduling:
     - validate-and-merge.merge
     - validate-and-merge.adversarial-review
     - validate-and-merge.merge-conflict
+    - implement.referee
     - implement.review-prepare
     - implement.verify-quality
     - implement.verify-done
@@ -459,8 +470,10 @@ scheduling:
   # planning and delivery steps in flight at once. per_project and classifier are the only limits the
   # controller reads (`concurrency_limits`); the rest are declared ceilings the full factory enforces (5).
   # The classifier is no longer the operator's single-slot local model: it is a hosted, multi-slot route
-  # (gateway max_parallel_requests 8), so several classifications run at once and a deferral on one item no
-  # longer stalls the whole intake queue. Delivery parallelism is bounded by the two delivery aliases (8 each).
+  # (classifier route cap 8), so several classifications run at once and a deferral on one item no
+  # longer stalls the whole intake queue. Delivery parallelism is bounded by the two delivery aliases
+  # (8 each). The classifier route cap 8 and the profile per_provider strata 4 are pinned by the guard
+  # tests/sofa/test_gateway_deepseek_headroom.py.
   concurrency:
     per_project: 12
     classifier: 4
@@ -504,3 +517,8 @@ absent:
     project memory repository (§7) and the measured-threshold records (§6.16): the
     classify steps record their criteria and evidence, but no memory graph or
     threshold store is populated yet.
+
+# Evidence rule for project_checks.sofa (criterion C5-full-suite): the unit-tests
+# command above is the full, unfiltered discovery. It must run to completion with a
+# long timeout; a run truncated by the tool timeout is not a pass and records no
+# passed/failed counts.
