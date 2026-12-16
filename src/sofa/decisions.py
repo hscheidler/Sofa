@@ -128,6 +128,10 @@ def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
                 # The answer must reach the resumed step, or a classification that gated on a code fact re-runs
                 # blind and asks the same question again. The step prompt carries metadata.sofa.operator_answer.
                 m["operator_answer"] = d["answer"]
+                if d["resume"] == "merge" and d["queue"] == "pull-request":
+                    # An operator-approved review gate authorizes merging this pull request; later conflict
+                    # resolution or re-review must not re-ask the same decision.
+                    m["operator_merge_approved"] = True
                 labels += ["sofa:q-" + d["queue"]]
                 # A first step (worktree, separate-defects) is claimed by its queue alone and must carry no
                 # cursor: adding one would make it unclaimable.

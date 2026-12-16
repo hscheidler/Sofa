@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-145358fcffe99b8717327000df037784",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-145358fcffe99b8717327000df037784",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-15T03:11:25Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "e5210cf0cf2c4d8ba9a27955ae087c37",
+      "parent": "sofa-h76tcd3uaq23fte3",
+      "base": "4d6a834e47d31f66f2c4c109f52ffa64f61c9a80",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Log gap confirmed by reading: src/sofa/implement.py:519-535 ensure_worktree has no self.log; only implement.cancel_unreconciled :497, implement.reproduce :1316, implement.advanced :1377. Refusal text src/sofa/implement.py:516 carries git subcommand, exit code and 200 chars stderr only. Reproduction record: 'ensure_worktree logs nothing on worktree_ok false'.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the added self.log call and the refusal-message suffix; no state or on-disk format changes, existing refusal prefix at implement.py:516 stays.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Next stranded worktree leaves a named log event with task id, quarantine path and prune result, so a repeat is diagnosable without reporter input."
+      },
+      "pool": "chufu",
+      "process_version": "fc461f6e46e0e08a8fe2d31c5d40934ffcf6a87a49ea55abbb62ad8aace735f1",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_implement_worktree_log.py",
+          "check": "Build a temp git repo, call ensure_worktree, unlink the worktree's .git link file, call ensure_worktree again with a capturing log callable.",
+          "expected": "One implement.worktree_recovered event with issue=<task id>, tree=<worktree path>, quarantine=<moved-aside path>, pruned=<bool>, and the branch used.",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement_worktree_log.py",
+          "check": "Force quarantine to fail (parent work dir read-only) and call ensure_worktree on the broken tree.",
+          "expected": "Refused message contains the task id, the tree path, and the next action (free the path for quarantine); still starts with the git-refusal prefix when raised from git().",
+          "id": "c2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-h76tcd3uaq23fte3",
+          "discovered-from"
+        ],
+        [
+          "sofa-aa7d5b1c09623069ea7a4965a3422b7c",
+          "validates"
+        ],
+        [
+          "sofa-aa1221c3bc2e83e749615840afbffef3",
+          "validates"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "e5210cf0cf2c4d8ba9a27955ae087c37",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Build a temp git repo, call ensure_worktree, unlink the worktree's .git link file, call ensure_worktree again with a capturing log callable. -> One implement.worktree_recovered event with issue=<task id>, tree=<worktree path>, quarantine=<moved-aside path>, pruned=<bool>, and the branch used.\nForce quarantine to fail (parent work dir read-only) and call ensure_worktree on the broken tree. -> Refused message contains the task id, the tree path, and the next action (free the path for quarantine); still starts with the git-refusal prefix when raised from git().",
+  "master_sha256": "6b91a8b136b7af671ca55188106bdace1c7d8ac8731f63400116d55bf06f0f73"
+}

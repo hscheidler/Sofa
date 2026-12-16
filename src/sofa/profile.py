@@ -45,6 +45,32 @@ def positive_int(value):
     return type(value) is int and value > 0
 
 
+def signal_outcomes(step, signals):
+    '''The outcome names a step declares in `signals`.
+
+    A list (or tuple/set) declares outcomes directly. A mapping declares one
+    group per key, as `verify-done` does (`integrity`, `per_criterion`), and its
+    values are unioned. Any other shape is a profile defect named with the step:
+    a bare string or a mapping of scalars would otherwise silently declare
+    nothing and exempt every route on that step.
+    '''
+    if isinstance(signals, (list, tuple, set)):
+        groups = [signals]
+    elif isinstance(signals, dict):
+        groups = list(signals.values())
+    else:
+        raise ValueError(f'invalid signals for {step}: expected a list or a mapping of outcome lists')
+    outcomes = set()
+    for group in groups:
+        if not isinstance(group, (list, tuple, set)):
+            raise ValueError(f'invalid signals for {step}: expected a list or a mapping of outcome lists')
+        for outcome in group:
+            if not (isinstance(outcome, str) and outcome):
+                raise ValueError(f'invalid signals for {step}: expected a list or a mapping of outcome lists')
+            outcomes.add(outcome)
+    return outcomes
+
+
 def classification_label(profile, field, key, display):
     rank = profile["classification"]["report_ranks"][field][key]
     return f"{rank}-{display}"
@@ -298,6 +324,21 @@ def validate_profile(p, voc):
     for proc, step, outcome, required_target in required_routes:
         actual = routes_by_name[proc].get("routes", {}).get(step, {}).get(outcome)
         require(actual == required_target, f"invalid {step}.{outcome} route: expected {required_target}")
+    # A pinned route has its own reviewed target and is checked by the loop
+    # above; checking it against `signals` too would reject the Sofa
+    # `merge.conflict` route, whose `merge` step declares only pass/fail.
+    pinned = {(proc, step, outcome) for proc, step, outcome, _ in required_routes}
+    for process in p["processes"]:
+        for step, outcomes in process.get("routes", {}).items():
+            declared = (None if "signals" not in steps[step]
+                        else signal_outcomes(step, steps[step]["signals"]))
+            if declared is None:
+                continue
+            for outcome in outcomes:
+                if (process["name"], step, outcome) in pinned:
+                    continue
+                require(outcome in declared,
+                        f"invalid {step}.{outcome} route: {step} declares no {outcome} signal")
     require(routes_by_name["validate-and-merge"].get("before_merge") == "human-gate"
             and routes_by_name["implement"]["loop_back"]["on_exhaustion"] == "failed-work",
             "missing human approval or correction exhaustion gate")
@@ -377,6 +418,8 @@ def validate_profile(p, voc):
         if "emits_tasks_to" in step:
             require(step["emits_tasks_to"] in queues, f"unknown emitted queue: {name}")
         require(set(step.get("checklist", [])) <= review, f"unresolved review checklist: {name}")
+        if "signals" in step:
+            signal_outcomes(name, step["signals"])
 
 
 def resource(root, name):
