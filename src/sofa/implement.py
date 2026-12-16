@@ -1580,6 +1580,10 @@ class Worker:
         if step == "verify-done":
             ctx["baseline"] = impl.get("baseline")
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
+            # Refreshed, then passed through: the protection-time snapshot can predate a case a done
+            # criterion names, so the stored pair is recollected from this tree before the context reads it.
+            impl["test_inventory"] = self.test_inventory(tree)
+            impl["test_inventory_revision"] = self.test_inventory_revision(tree)
             ctx["test_inventory"] = impl.get("test_inventory", [])
             ctx["test_inventory_revision"] = impl.get("test_inventory_revision", "")
         if step in ("implement", "protect-tests", "referee") and impl.get("referee_directive"):
@@ -1656,8 +1660,11 @@ class Worker:
                 routed = bool(failures & guard_cases(m)) and self.broken_guard(report)
                 if not routed:
                     changed = self.changed_test_modules(tree, impl.get("base"))
+                    # Discovery is a subprocess. The predicate is false for every row when either operand is
+                    # empty, so the inventory is collected only where it can change the routing.
+                    inventory = self.test_inventory(tree) if changed and failures else []
                     routed = any(c.split(".")[0] in changed and c.split(".")[-1] in failures
-                                 for c in impl.get("test_inventory") or [])
+                                 for c in inventory)
                 nxt = self.correct(task, m, "check-build failed: " + self.diagnostics(report),
                                    nxt="protect-tests" if routed else "implement")
                 parked = nxt is None

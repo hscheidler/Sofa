@@ -7,8 +7,9 @@ stale list. This case pins the promised contract: the verify-done context equals
 ``Worker.test_inventory(tree)`` and the collection holds no loader placeholder.
 """
 
-import subprocess
+import inspect
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,15 +43,82 @@ class VerifyDoneFreshInventoryTests(unittest.TestCase):
 
     def test_verify_done_context_answers_with_a_fresh_inventory(self):
         root = self._fixture_tree()
+        # __init__ loads the profile, the estimate bands and the ledger handles; the context and test_inventory
+        # surfaces read only the tree, so a bare instance keeps this sensor off the run configuration.
         worker = Worker.__new__(Worker)
         task = {"id": "sensor", "title": "sensor", "description": ""}
-        ctx = Worker.context(worker, task, {"impl": {}}, "verify-done", root)
-        fresh = Worker.test_inventory(worker, root)
+        ctx = worker.context(task, {"impl": {}}, "verify-done", root)
+        fresh = worker.test_inventory(root)
         self.assertTrue(fresh, "fixture must collect at least one real case")
         self.assertFalse(
             any(row.startswith("unittest.loader._FailedTest.") for row in fresh),
             "every fixture module must import cleanly: " + repr(fresh))
+        self.assertIn("tests.test_ok.OkTests.test_ok", fresh,
+                      "the inventory must hold the fixture's real collected id: " + repr(fresh))
         self.assertEqual(
             ctx["test_inventory"], fresh,
             "verify-done must answer with the freshly collected inventory, "
             "not the cached impl snapshot")
+        for key in ("baseline", "guard_proofs", "sources", "test_inventory_revision"):
+            self.assertIn(key, ctx, "the verify-done context must carry " + key)
+        self.assertEqual(
+            ctx["test_inventory_revision"], worker.test_inventory_revision(root),
+            "verify-done must answer with the freshly collected revision, not the cached impl snapshot")
+        snippet = inspect.getsource(Worker.test_inventory)
+        for token in ("top_level_dir='.'", "discover('tests', 'test_*.py'"):
+            self.assertIn(token, snippet, "the collection snippet must stay unchanged: " + token)
+        advance = inspect.getsource(Worker.advance)
+        self.assertIn("inventory = self.test_inventory(tree)", advance,
+                      "the failing-check routing must read a fresh inventory")
+        self.assertNotIn('for c in impl.get("test_inventory")', advance,
+                         "the failing-check routing must not read the cached snapshot")
+
+
+class _RoutingWorker(Worker):
+    """A Worker whose check-build inputs are supplied, so routing is observed instead of text-matched."""
+
+    def __init__(self, tree, report, inventory, changed):
+        self._tree, self._report, self._inventory, self._changed = tree, report, inventory, changed
+        self.routed_to = []
+
+    def tree_exists(self, m):
+        return True
+
+    def tree_of(self, m):
+        return self._tree
+
+    def run_checks(self, tree):
+        return self._report
+
+    def changed_test_modules(self, tree, base):
+        return self._changed
+
+    def test_inventory(self, tree):
+        return self._inventory
+
+    def correct(self, task, m, reason, *, nxt="implement"):
+        self.routed_to.append(nxt)
+        return nxt
+
+    def project(self, task, m, nxt, *, parked=False):
+        return nxt
+
+
+class FailingCheckRoutingTests(unittest.TestCase):
+    """A failing case in a changed test module routes to protect-tests on the fresh collection."""
+
+    def test_routing_reads_a_fresh_inventory_not_the_cached_snapshot(self):
+        report = {"passed": False,
+                  "checks": [{"name": "unit", "passed": False, "exit": 1, "failures": ["test_bad"],
+                              "diagnostics": ["AssertionError: boom"]}]}
+        worker = _RoutingWorker(Path("/nonexistent"), report,
+                                ["test_stale.StaleTests.test_bad"], {"test_stale"})
+        task = {"id": "sensor", "title": "sensor", "description": "",
+                "metadata": {"sofa": {"next_step": "check-build",
+                                      # The protection-time snapshot predates the case failing now: routing
+                                      # off this list would send the round to the implementer instead.
+                                      "impl": {"tree": "/nonexistent", "base": "base-sha",
+                                               "test_inventory": ["test_other.OtherTests.test_ok"]}}}}
+        self.assertEqual(worker.advance(task), "protect-tests",
+                         "a failing case in a changed test module belongs to protect-tests")
+        self.assertEqual(worker.routed_to, ["protect-tests"])
