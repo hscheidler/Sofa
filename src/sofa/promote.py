@@ -863,8 +863,10 @@ class Promoter(Worker):
         """Update the pull request's branch after integrating main; the forge merges that head."""
         branch = (m.get("impl") or {}).get("branch")
         need(branch, "no branch to push")
-        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet", "--force-with-lease",
-                 "origin", "HEAD:refs/heads/" + branch)
+        # The shared publish helper leases the commit the remote actually holds, so a fresh worktree without a
+        # remote-tracking ref (or one whose local view is stale) can still publish, and a concurrent move of the
+        # branch still refuses the push.
+        self.publish_branch(tree, branch)
 
     # --- the forge -----------------------------------------------------------------------
     def api(self, remote):

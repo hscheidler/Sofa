@@ -860,6 +860,25 @@ class Worker:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
 
+    def publish_branch(self, tree, branch):
+        """Push ``branch`` to origin and tolerate a remote head that diverged from this worktree.
+
+        A bare ``--force-with-lease`` reads the local remote-tracking ref, which a fresh task worktree does not
+        have, so the push refuses ("cannot force-with-lease without a remote-tracking ref"); a blind force would
+        overwrite a head someone else moved. Ask the remote which commit it holds for the branch and lease exactly
+        that one: the push is accepted over a stale local view and still refused if the branch moves between the
+        two calls. A branch the remote does not have yet is pushed without an expect clause.
+        """
+        need(branch, "no branch to push")
+        ref = "refs/heads/" + str(branch)
+        out = self.git(tree, "ls-remote", "origin", ref)
+        held = out.split()[0] if out.split() else ""
+        args = ["-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet"]
+        if held:
+            args.append("--force-with-lease=" + ref + ":" + held)
+        args += ["origin", "HEAD:" + ref]
+        self.git(tree, *args)
+
     def ensure_worktree(self, task, m):
         tree = self.state / "work" / task["id"]
         branch = "sofa/task-" + task["id"]
