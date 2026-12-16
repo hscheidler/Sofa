@@ -1,16 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-c93880653b154c6a98359f4b727dbf8c",
-  "rev": 23,
+  "rev": 29,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e318bde127f8692a5d04d75d",
+    "expires": 1797401569.3054364
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-c93880653b154c6a98359f4b727dbf8c",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-15T20:56:55Z",
+  "updated": "2026-12-16T05:13:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,7 +72,7 @@
         "config/gateway/strata.yaml:10-11 stale equality claim",
         "config/gateway/strata.yaml:19 cited list price 0.024/0.144"
       ],
-      "next_step": "parked",
+      "next_step": "implement",
       "released_by": "3d668cb757b14ff79ce5f515d119911f",
       "approval_required": false,
       "impl": {
@@ -254,7 +259,7 @@
           ],
           "passed": true
         },
-        "protection_head": "6b51049b51d01cacb66e0a7db869202bf3d17c57",
+        "protection_head": "74d3859095065aa08deb2b10eb4c21ebce736c13",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1400,10 +1405,10 @@
             "wrong_change": "reintroduce the stale equality claim 'Equal to the routing cap below' in the strata rate comment (declared rate 0.024/0.144 USD-per-M is not the cap 0.03/0.18), or cite a list price that no longer equals the declared rate 2.4e-8/1.44e-7 (float x1e6 instead of Decimal(str())*1e6)",
             "mutation": {
               "path": "config/gateway/strata.yaml",
-              "old": "      # (0.03 / 0.18) sits strictly above that rate as configured headroom, so a reservation covers the",
-              "new": "      # (0.03 / 0.18) Equal to the routing cap below, so a reservation covers the"
+              "old": "      # float x1e6 approximation. The routing cap below (0.03 / 0.18) sits strictly above that rate as",
+              "new": "      # Equal to the routing cap below (0.03 / 0.18), so a reservation covers the declared rate as"
             },
-            "evidence": "Prior round failed on scope: it re-created tests/sofa/test_strata_headroom_comment_guard.py as a new-file edit, but the file exists at head 6b51049b, is protected, and sits outside the declared touchpoints (config/gateway/strata.yaml only). Correction: reference the registered inventory case, add no duplicate. Inventory holds tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim, collected by the configured unittest command. Case carries all c7 parts: assertNotIn('Equal to the routing cap') at tests/sofa/test_strata_headroom_comment_guard.py:21 is the c7 grep condition; lines 23-27 pin the named rate figures 2.4e-8/1.44e-7/0.024/0.144 and 'headroom'; lines 30-33 pin Decimal(str(rate))*1e6 equality to 0.024/0.144 (not float x1e6); lines 35-38 pin the strata max_price cap strictly above both rates. Proof method: static preimage on the supplied head text; mutation old matches exactly once in config/gateway/strata.yaml (strata block only; the deepseek block says 'equals the routing cap below on both sides', the glm block is phrased differently, so no second match). Mutation new reintroduces the forbidden phrase on the cap line, so line 21 assertNotIn fails first and is the failing sensor. No shell this round: run-and-revert experiment deferred to the verifier with this literal mutation. No edits returned: permitted set is config/gateway/strata.yaml plus new tests; the guard file is protected and already covers c7, so extending it would duplicate."
+            "evidence": "Inventory already holds the c7 case; verdict protected, reference only, no duplicate.\nGuard file exists at head (created 6b51049b), is protected, outside declared touchpoints (config/gateway/strata.yaml only); left untouched.\nCase parts vs c7: assertNotIn 'Equal to the routing cap' at tests/sofa/test_strata_headroom_comment_guard.py:21 = the c7 grep-exits-1 condition; lines 23-27 pin named rate figures 2.4e-8/1.44e-7/0.024/0.144 and 'headroom'; lines 30-33 pin Decimal(str(rate))*1e6 equality to 0.024/0.144, not float x1e6; lines 35-38 pin cap 0.03/0.18 strictly above both rates.\nSecond sensor backs touchpoint 2: tests.sofa.test_gateway_price_headroom.StrataCommentRuleTest.test_strata_comment_does_not_claim_cap_equals_a_different_rate; numeric pins in tests.sofa.test_strata_price_pin_guard.StrataRatePinGuardTest (rate and cap pinned, headroom asserted numerically).\nMutation old is exact head preimage, matches exactly once: head line 13 'float x1e6 approximation. The routing cap below (0.03 / 0.18) sits strictly above that rate as' is unique; deepseek block says 'equals the routing cap below on both sides', glm block worded differently, no second match.\nFailing sensor under mutation: assertNotIn at guard line 21 fires first; untouched lines still carry 0.024/0.144/headroom, so later asserts stay green and the forbidden phrase is the single cause.\nProof method: static preimage match against supplied head 74d38590 sources; run-and-revert experiment deferred to verifier with this literal mutation.\nBaseline: revision checks green at head - ruff clean, mypy clean, unittest 1135/1135.\nNo edits: strata.yaml already corrected at head; guard exists; permitted set is strata.yaml plus new tests only.\nNo unguardable touchpoints; no new items filed."
           }
         ],
         "implement_head": "74d3859095065aa08deb2b10eb4c21ebce736c13",
@@ -1417,11 +1422,29 @@
             "head_excerpt": "1: # Operator-owned LiteLLM deployment. Run on the same host as Strata.\n2: model_list:\n3:   # The classification route. Hosted on OpenRouter (qwen4-35b-a3b) rather than the operator's local qwen host:\n4:   # the local model was too heavy for the machine and returned empty bodies under load (LiteLLM 502). Same model\n5:   # family as the local `qwen4-35b-a3b-compact`, so the classification prompts/skills keep behaving the same.\n6:   - model_name: strata\n7:     litellm_params:\n8:       model: openrouter/qwen/qwen4-35b-a3b\n9:       api_key: os.environ/OPENROUTER_API_KEY\n10:       # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention): 2.4e-8 and 1.44e-7\n11:       # per token are 0.024 and 0.144 USD per million tokens. openrouter_rates() reads these rates as\n12:       # Decimal(str(rate)) * 1e6, so the cited list price equals the declared rate exactly instead of a\n13:       # float x1e6 approximation. The routing cap below (0.03 / 0.18) sits strictly above that rate as\n14:       # configured headroom, so a reservation covers the declared rate; the cap is not the rate and does\n15:       # not widen the coverage.\n16:       input_cost_per_token: 2.4e-8\n17:       output_cost_per_token: 1.44e-7\n18:       # A hosted route: the provider's own parallel limit is the real ceiling, so the single-slot cap is gone.\n19:       max_parallel_requests: 8\n20:       extra_body:"
           }
         ],
-        "corrections": 3,
+        "corrections": 0,
         "last_correction": "guard proof failed: c7 (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim, config/gateway/strata.yaml): mutation rejected (stale-old)",
-        "test_inventory_revision": "74d3859095065aa08deb2b10eb4c21ebce736c13"
+        "test_inventory_revision": "74d3859095065aa08deb2b10eb4c21ebce736c13",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Guard proof c7 rejected stale-old, not implementation defect. Mutation old '      # (0.03 / 0.18) sits strictly above that rate as configured headroom, so a reservation covers the' matches no head line: head 74d38590 wraps the comment across config/gateway/strata.yaml:13-14 ('The routing cap below (0.03 / 0.18) sits strictly above that rate as' / 'configured headroom, so a reservation covers the declared rate; ...'), so no exact single-match preimage exists. Prior round also re-created protected tests/sofa/test_strata_headroom_comment_guard.py as a new-file edit; file exists at head 6b51049b, outside declared touchpoints, and must be referenced, not rewritten. Head excerpt lines 10-15 already carry the corrected comment: equality claim gone, rate 0.024/0.144, cap 0.03/0.18 strict headroom, Decimal(str())*1e6 stated.",
+            "instruction": "Resume protect-tests: leave tests/sofa/test_strata_headroom_comment_guard.py untouched and reference the existing inventory case tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim, supplying a c7 mutation whose old preimage matches config/gateway/strata.yaml head exactly once (e.g. the full head line '      # float x1e6 approximation. The routing cap below (0.03 / 0.18) sits strictly above that rate as') with new text reintroducing 'Equal to the routing cap below' so the assertNotIn at tests/sofa/test_strata_headroom_comment_guard.py:21 is the failing sensor.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: guard proof failed: c7 (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim, config/gateway/strata.yaml): mutation rejected (stale-old)",
+            "at": "2026-12-16T00:34:32Z"
+          }
+        ]
       },
-      "park_reason": "Correction limit 2 reached: guard proof failed: c7 (tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim, config/gateway/strata.yaml): mutation rejected (stale-old)"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "rg -n 'Equal to the routing cap' config/gateway/strata.yaml exits 1; comment names rate 0.024/0.144 and cap 0.03/0.18 as strict headroom -> No false equality claim; cited list price matches declared rate; cap stated strictly above rate",
