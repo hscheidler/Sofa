@@ -1,4 +1,5 @@
 """The implementation worker: edit application, model routing, the step machine's cursor projection."""
+import ast
 import re
 import shutil
 import subprocess
@@ -1916,6 +1917,99 @@ class PushAndOpenArgvTests(unittest.TestCase):
                                     "ls-remote", "--heads", "origin", "refs/heads/" + branch))
         self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
         self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
+
+
+class WorkerConstructionTests(unittest.TestCase):
+    """The constructor keeps the step path strict and defaults only the step log."""
+
+    def test_a_missing_step_path_fails_and_the_log_defaults(self):
+        # The protected stamp sensor builds a Worker with ten arguments and an explicit step path ("x"),
+        # so no falsy-path branch is needed. Pin the strict path: a forgotten step path must fail at
+        # construction, never redirect step artifacts to the working directory. The defaulted log is the
+        # one relaxation a partial construction needs, and it is a no-op writer.
+        with self.assertRaises(TypeError):
+            Worker(".", ".", None, None, OP, {}, {}, {}, "stamp", None)
+        partial = Worker(".", ".", None, None, OP, {}, {}, {}, "stamp", "x")
+        self.assertEqual(partial.path, Path("x"))
+        self.assertIsNone(partial.log("implement.request", run="run-1"))
+        self.assertEqual(Worker(".", ".", None, None, OP, {}, {}, {}, "stamp", "step.jsonl").path,
+                         Path("step.jsonl"))
+
+
+class BroadCatchSiteTests(unittest.TestCase):
+    """Review finding 17da7123: a broad catch is allowed only at the sites the module already carries.
+
+    ``tests/sofa/test_implement_git_catch_pin.py`` matches a caught type by its normalized text, so its
+    ``Exception`` entry cannot tell the module's existing broad handlers from a new one placed around a
+    Worker.git call. This pin closes that from the caller side: every broad handler is enumerated with the
+    scope that carries it, so a caller catch widened to ``except Exception:`` lands at a new site and fails
+    here until a maintainer adds that site deliberately.
+    """
+
+    # One entry per broad handler at head, sorted, so a removed handler is a deliberate edit too.
+    SITES = ["Worker.context -> Exception",
+             "Worker.finalize -> Exception",
+             "Worker.model_turn -> Exception",
+             "Worker.model_turn -> Exception",
+             "Worker.project_memory -> Exception",
+             "Worker.store_metadata -> Exception"]
+
+    @staticmethod
+    def broad_handlers(source):
+        """(scope path, caught type) for every handler that catches Exception, BaseException or nothing."""
+        found = []
+
+        def walk(node, path):
+            for child in ast.iter_child_nodes(node):
+                here = (path + [child.name]
+                        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else path)
+                if isinstance(child, ast.ExceptHandler):
+                    caught = "bare" if child.type is None else " ".join(ast.unparse(child.type).split())
+                    if child.type is None or "Exception" in caught:
+                        found.append(".".join(here) + " -> " + caught)
+                walk(child, here)
+
+        walk(ast.parse(source), [])
+        return found
+
+    def test_a_broad_catch_stays_at_the_enumerated_sites(self):
+        import sofa.implement
+        source = Path(sofa.implement.__file__).read_text(encoding="utf-8")
+        self.assertEqual(sorted(self.broad_handlers(source)), self.SITES,
+                         "a broad catch appeared or moved: an Exception-form caller catch would swallow the "
+                         "Refused channel exactly as a raw OSError catch would")
+
+    def test_no_broad_catch_wraps_a_git_call(self):
+        import sofa.implement
+        source = Path(sofa.implement.__file__).read_text(encoding="utf-8")
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Try):
+                body = " ".join(ast.unparse(part) for part in node.body)
+                broad = [h for h in node.handlers
+                         if h.type is None or "Exception" in " ".join(ast.unparse(h.type).split())]
+                if broad and ".git(" in body:
+                    self.fail("a broad catch wraps a git call: Worker.git turns a spawn failure into Refused, "
+                              "so the refusal channel must be caught as Refused")
+
+
+class GitCatchPinSensingTests(unittest.TestCase):
+    """Review finding e5a1c3d7: the AST pin's own red path is exercised, not only reasoned about."""
+
+    def test_an_alias_spelled_widened_catch_is_not_a_pinned_form(self):
+        # The line-scan predecessor was blind to a tuple wrapped across lines naming an alias. Drive the pin's
+        # own normalization over that spelling: the widened form must fall outside PINNED (so the pin fails on
+        # it) while the refusal channel itself stays accepted. Formatting-independent, so a tuple spelled
+        # differently by ast.unparse still proves the mechanism.
+        from tests.sofa.test_implement_git_catch_pin import PINNED, spelled
+        source = ("try:\n    pass\nexcept (Refused,\n        _SPAWN_ERRORS):\n    pass\n"
+                  "try:\n    pass\nexcept Refused:\n    pass\n")
+        handlers = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.ExceptHandler)]
+        self.assertEqual(len(handlers), 2)
+        widened = [spelled(h) for h in handlers if "_SPAWN_ERRORS" in spelled(h)]
+        self.assertEqual(len(widened), 1)
+        self.assertNotIn(widened[0], PINNED,
+                         "the alias-spelled widened catch must fall outside the pin's allowlist")
+        self.assertIn("Refused", PINNED)
 
 
 if __name__ == "__main__":
