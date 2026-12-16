@@ -155,6 +155,67 @@ def metadata_patch(stored, current):
     return patch
 
 
+# A finding's `location` is `<path>` or `<path>:<line>[-<end>]`. Re-anchoring keeps the reviewer's path and
+# clamps the line to the head file's own line count, so a previous round's location still points at head.
+LOCATION = re.compile(r"^(?P<path>[^:\n]+?)(?::(?P<line>\d+)(?:-(?P<end>\d+))?)?$")
+
+
+def reanchor(findings, tree=None, head=None):
+    """Copy each finding with a `head_location` resolved against the head worktree.
+
+    A review finding's line is written against the revision the reviewer saw, and this task's own rework commits
+    move every later line down, so the implementer can be handed a location that no longer exists. Re-anchoring
+    keeps the reviewer's path and clamps the line to the head file's line count. With no tree there is no head
+    file to read, so the findings come back untouched; a head that could not be resolved leaves the revision
+    unstamped rather than inventing one.
+    """
+    if not isinstance(findings, dict) or not findings or tree is None:
+        return findings
+    root = Path(tree)
+    out = {}
+    for key, finding in findings.items():
+        if not isinstance(finding, dict):
+            out[key] = finding
+            continue
+        anchored = dict(finding)
+        location = str(finding.get("location") or "").strip()
+        match = LOCATION.match(location)
+        path = match.group("path") if match else ""
+        count = 0
+        if path and not path.startswith("/") and ".." not in path.split("/"):
+            fp = root / path
+            # A malformed path (an embedded NUL, an unencodable byte) makes the stat itself raise ValueError;
+            # that is an unreadable location like any other, so the probe degrades instead of aborting a whole
+            # dispatch round.
+            try:
+                probe = fp.is_file() and not fp.is_symlink()
+            except (OSError, ValueError):
+                probe = False
+            if probe:
+                try:
+                    count = len(fp.read_text(encoding="utf-8").splitlines())
+                except (OSError, UnicodeDecodeError, ValueError):
+                    count = 0
+        # Only a line the reviewer actually wrote is re-anchored: a path-only location carries no line to
+        # clamp, so stamping ":1" would assert a precision the reviewer never gave and point the implementer at
+        # line 1 of a whole-file finding. A line whose file is gone at head keeps the path without a stale
+        # number, so both shapes agree.
+        line = match.group("line") if match else None
+        target = location
+        if match and count and line:
+            start = min(max(1, int(line)), count)
+            end = match.group("end")
+            target = ("%s:%d-%d" % (path, start, min(int(end), count)) if end
+                      else "%s:%d" % (path, start))
+        elif match:
+            target = path
+        anchored["head_location"] = target
+        if head:
+            anchored["head_revision"] = head
+        out[key] = anchored
+    return out
+
+
 class Promoter(Worker):
     def perspectives(self, m):
         """The review perspectives the task's risk and severity select, and the reviewer cap."""
@@ -216,7 +277,7 @@ class Promoter(Worker):
                        # truthiness - so a record carrying both keys with an empty open set hands over {} and
                        # not the addressed echoes. A legacy record keyed by "findings" is still supported, and
                        # handing the reviewers nothing would make a restated finding read as growth.
-                       previous_findings=previous_open)
+                       previous_findings=reanchor(previous_open, tree, head))
         reports, last_run = {}, None
         for name in names:
             out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name),
@@ -1157,6 +1218,23 @@ class Promoter(Worker):
         self.git(tree, "add", "--", *written)
         return written
 
+    def reanchored_findings(self, findings, impl):
+        """The findings with head anchors, reading the head from the worktree when the record has none.
+
+        A tree-only record (a resumed dispatch) still anchors against the tree; a refused `rev-parse` is a
+        tree-clamped dispatch with no revision stamp, never a crash in the dispatch step.
+        """
+        if not findings or not isinstance(findings, dict):
+            return findings
+        tree = (impl or {}).get("tree")
+        head = (impl or {}).get("head")
+        if tree and not head:
+            try:
+                head = self.git(tree, "rev-parse", "HEAD")
+            except Refused:
+                head = None
+        return reanchor(findings, tree, head)
+
     def send_to_polish(self, task, m):
         """Only minor/trivial findings: fix them, re-run the project checks, merge — with no new review.
 
@@ -1172,7 +1250,7 @@ class Promoter(Worker):
         # Polish only the findings that still need work: a re-stated one already fixed is not a reason to edit.
         findings = review["open"] if "open" in review else (review.get("findings") or {})
         impl["polish"] = {k: f for k, f in findings.items() if f.get("severity") in ("minor", "trivial")}
-        impl["review_findings_to_address"] = impl["polish"]
+        impl["review_findings_to_address"] = self.reanchored_findings(impl["polish"], impl)
         # The polish instruction replaces any earlier correction text; explicit null clears the stored one.
         impl["last_correction"] = None
         self.log("implement.polish", issue=task["id"], findings=sorted(impl["polish"]))
@@ -1184,6 +1262,10 @@ class Promoter(Worker):
         # A full resubmit re-reviews; clear any earlier polish intent with an explicit null so the RFC merge
         # patch removes it from storage (a dropped key would leave the old polish routing to merge).
         impl["polish"] = None
+        findings = impl.get("review_findings_to_address") or {}
+        if findings:
+            # Anchor before the implementer reads them: a previous round's line drifts once this task commits.
+            impl["review_findings_to_address"] = self.reanchored_findings(findings, impl)
         n = impl.get("corrections", 0) + 1
         limit = self.correction_limit(m)
         impl["corrections"], impl["last_correction"] = n, reason[:500]
