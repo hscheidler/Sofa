@@ -14,9 +14,17 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E4", "E9", "F"]
-# tests/sofa/test_gate_scope_guard.py asserts this literal and the mypy files
-# list below: narrowing either half of the full gate shrinks the sensor set and
-# fails that guard loudly instead of passing over fewer checks.
+# Pinned literals: tests/sofa/test_gate_scope_guard.py asserts this select set
+# and the mypy files list below, so narrowing either half of the full gate fails
+# loudly instead of passing over fewer checks. For the third gate leg (the
+# unfiltered suite, `PYTHONPATH=src python3 -m unittest discover -s tests -t . -p
+# 'test_*.py'`) that guard enforces only: every tests/**/test_*.py module still
+# on the pattern imports and collects at least one case (its walk recurses
+# through every tests package), and test_dashboard.py,
+# test_project_usage_metavar.py and its own canary stay on their registered
+# paths. Arbitrary renames out of the pattern are caught by
+# tests/sofa/test_suite_integrity.py; narrowing the discover pattern in the gate
+# command by tests/sofa/test_process_check_commands_guard.py.
 
 [tool.mypy]
 # Keep this header bare (no trailing comment, no indentation): the regression

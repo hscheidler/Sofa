@@ -5,9 +5,20 @@ module stops matching the discovery pattern ``test_*.py`` the suite shrinks
 silently and the gate reports green over fewer sensors. This case fails
 loudly when that happens, instead of letting coverage drain unnoticed.
 
-Wrong change this catches: renaming or moving a registered test module out
-of the discovery pattern (for example tests/sofa/test_dashboard.py), or the
-discovery pattern itself being narrowed in the gate command.
+What these cases enforce, and nothing more:
+
+- the ruff ``select`` and mypy ``files`` literals in pyproject.toml stay
+  pinned, so narrowing either half of the full gate fails here;
+- every ``tests/**/test_*.py`` module still on the discovery pattern imports
+  and collects at least one counted case, walking the whole ``tests`` tree so
+  a sensor moved into a subpackage is still visited;
+- ``tests/sofa/test_dashboard.py``, ``tests/sofa/test_project_usage_metavar.py``
+  and this file's own canary stay on their registered paths.
+
+Wrong changes caught elsewhere, not here: renaming any other registered module
+out of the pattern is caught by tests/sofa/test_suite_integrity.py, and
+narrowing the discover pattern in the gate command by
+tests/sofa/test_process_check_commands_guard.py.
 """
 
 import os
@@ -40,26 +51,37 @@ class FullSuiteScopeGuard(unittest.TestCase):
         import pathlib
         import pkgutil
 
-        import tests.sofa as sofa_tests
+        import tests as tests_package
 
         canary = "test_a_registered_module_renamed_out_of_the_pattern_fails_loudly"
-        package_dir = pathlib.Path(sofa_tests.__file__).resolve().parent
+        tests_root = pathlib.Path(tests_package.__file__).resolve().parent
         canary_counted = False
+        visited = 0
+        # walk_packages, not iter_modules: unittest discovery recurses into
+        # packages, so a top-level-only walk would never visit a sensor moved
+        # into tests/<pkg>/ and the gate would report green over a shrunken
+        # suite.
         for module_info in sorted(
-            pkgutil.iter_modules([str(package_dir)]), key=lambda info: info.name
+            pkgutil.walk_packages([str(tests_root)], prefix="tests."),
+            key=lambda info: info.name,
         ):
-            if not module_info.name.startswith("test_"):
+            dotted = module_info.name
+            if not dotted.rsplit(".", 1)[-1].startswith("test_"):
                 continue
-            with self.subTest(module=module_info.name):
-                module = importlib.import_module(f"tests.sofa.{module_info.name}")
+            visited += 1
+            with self.subTest(module=dotted):
+                # Import first: a failed import must raise here, because the
+                # loader wraps it in a _FailedTest shell that countTestCases()
+                # still counts, silently passing the assertion below.
+                module = importlib.import_module(dotted)
                 cases = unittest.defaultTestLoader.loadTestsFromModule(module)
                 self.assertGreaterEqual(
                     cases.countTestCases(),
                     1,
-                    f"tests/sofa/{module_info.name}.py collects no counted case; "
-                    "the full unfiltered suite would shrink silently",
+                    f"{dotted} collects no counted case; the full unfiltered "
+                    "suite would shrink silently",
                 )
-                if module_info.name == "test_gate_scope_guard":
+                if dotted == "tests.sofa.test_gate_scope_guard":
                     self.assertTrue(
                         any(
                             hasattr(obj, canary)
@@ -70,6 +92,13 @@ class FullSuiteScopeGuard(unittest.TestCase):
                         "the canary case must stay on its registered test_ path",
                     )
                     canary_counted = True
+        self.assertGreaterEqual(
+            visited,
+            3,
+            "the walk must reach the tests/sofa, tests/install and tests/ottoman "
+            "sensor modules; a walk that stops at tests/ visits none and would "
+            "report green over a shrunken suite",
+        )
         self.assertTrue(
             canary_counted,
             "the canary test_a_registered_module_renamed_out_of_the_pattern_fails_loudly "
