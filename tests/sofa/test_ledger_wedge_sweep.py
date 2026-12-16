@@ -1,0 +1,152 @@
+"""Pre-implementation acceptance tests for the worker-less reservation sweep.
+
+sofa-22533bdf0277f92df7664c76b794bae2 (protect-tests): every case here pins a done
+promise, never today's output. C2 and C3 are red at base by design; they go green
+on the candidate.
+
+- test_dead_workerless_run_is_retired_and_the_pause_clears_with_no_operator_call
+  guards C1: a real Ledger paused 'unreconciled provider request' with one reserved
+  project-owned run holding one pending request and no live worker is retired and
+  the pause clears inside one ledger_gate call, with no operator action.
+- test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id
+  guards C2: a run whose worker is alive is left reserved with its request pending
+  across repeated ledger_gate calls, whether the worker map keys run ids or issue
+  ids. Red at base: base checks only run['item'] in self.workers.
+- test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named
+  guards C3: a pin without claim_actor (or with a foreign one) stays reserved, the
+  pause stays, and the refusal is named in the controller log. Red at base: base
+  swallows the Refused silently.
+- test_the_reconciled_path_still_clears_once_with_no_duplicate_recovery_event
+  guards C4: the plain reconciled pause still clears exactly once with no sweep
+  retirement and no duplicate ledger.recovered event.
+- test_after_the_sweep_the_item_is_reclaimable_with_no_chufu_slot_occupied
+  guards C9's ledger half: after the sweep, the freed slot lets the same item be
+  admitted again, and the retired run's state is terminal.
+
+Wrong changes these cases must catch are recorded in the protect-tests guards and
+must be re-proved (mutation applied -> case fails -> reverted) at implement.
+"""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from diwan import Ledger, PROJECT_ACTOR
+
+from sofa import controller
+from sofa.controller import Controller
+
+
+FREE_ROUTE = {"provider": "strata", "model": "local-fixture", "version": "fixture", "options": {},
+              "input_usd_per_token": 0, "output_usd_per_token": 0, "max_output_tokens": 100}
+
+
+def flat_pin(item, actor=PROJECT_ACTOR, family="fixture-family"):
+    return {"item": item, "family": family, "step": "deliver", "process": "fixture",
+            "claim_actor": actor, "routes": [FREE_ROUTE], "reserve_usd": 0, "tokens": 1000,
+            "iterations": 3}
+
+
+class WedgeSweepTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "ledger.sqlite"
+        self.ledger = Ledger.create(self.path, 1, 2)
+        self.addCleanup(self.ledger.close)
+
+    def reserve_with_pending(self, item, actor=PROJECT_ACTOR):
+        run = self.ledger.admit([flat_pin(item, actor=actor)])
+        request = self.ledger.begin_request(run, FREE_ROUTE, 4, 4)
+        self.ledger.pause("unreconciled provider request")
+        return run, request
+
+    def controller(self, workers=None):
+        c = Controller(self.path.parent, {}, {"deliver": {"queue": "fixture"}})
+        c.workers = workers or {}
+        return c
+
+    def gate(self, c, workers=None):
+        events = []
+        with (patch.object(controller, "ledger_path", return_value=self.path),
+              patch.object(controller, "activity",
+                           lambda event, **fields: events.append((event, fields)))):
+            allowed = c.ledger_gate()
+        return allowed, events
+
+    def test_dead_workerless_run_is_retired_and_the_pause_clears_with_no_operator_call(self):
+        # C1: worker-less reserved run with a pending request is retired and the pause
+        # clears with no operator call, within one ledger_gate invocation.
+        run, _request = self.reserve_with_pending("wedged-item")
+        c = self.controller()
+        allowed, events = self.gate(c)
+        self.assertTrue(allowed)
+        self.assertIsNone(self.ledger.paused_reason())
+        row = self.ledger.get(run)
+        self.assertEqual(row["state"], "failed")
+        self.assertEqual(self.ledger.usage(run)[0]["state"], "interrupted")
+        self.assertIn("ledger.recovered", [event for event, _fields in events])
+
+    def test_a_live_run_is_left_alone_whether_the_worker_map_keys_run_id_or_issue_id(self):
+        # C2: a live run is untouched whether the worker map keys run ids or issue ids.
+        # Red at base: base only checks run['item'] in self.workers.
+        run, _request = self.reserve_with_pending("live-item")
+        for workers in ({run: object()}, {"live-item": object()}):
+            with self.subTest(keys="run-id" if run in workers else "issue-id"):
+                self.ledger.pause("unreconciled provider request")
+                c = self.controller(workers=workers)
+                allowed, _events = self.gate(c)
+                self.assertFalse(allowed)
+                self.assertEqual(self.ledger.paused_reason(), "unreconciled provider request")
+                self.assertEqual(self.ledger.get(run)["state"], "reserved")
+                self.assertEqual(self.ledger.usage(run)[0]["state"], "pending")
+                allowed, _events = self.gate(c)
+                allowed, _events = self.gate(c)
+                self.assertEqual(self.ledger.get(run)["state"], "reserved")
+                self.assertEqual(self.ledger.usage(run)[0]["state"], "pending")
+
+    def test_an_unowned_or_foreign_actor_reservation_is_left_for_the_operator_and_named(self):
+        # C3: ownership-scoped retirement; a refused run is named, not swallowed. Red at
+        # base: base catches Refused and continues without logging per run.
+        for actor in (None, "some-other-actor"):
+            with self.subTest(actor=actor):
+                run, _request = self.reserve_with_pending("foreign-item", actor=actor)
+                c = self.controller()
+                allowed, events = self.gate(c)
+                self.assertFalse(allowed)
+                self.assertEqual(self.ledger.paused_reason(), "unreconciled provider request")
+                self.assertEqual(self.ledger.get(run)["state"], "reserved")
+                self.assertEqual(self.ledger.usage(run)[0]["state"], "pending")
+                blocked = [fields for event, fields in events if event == "ledger.blocked"]
+                self.assertTrue(any(run in json.dumps(fields, default=str) for fields in blocked),
+                                "the refused run must be named in the controller log")
+
+    def test_the_reconciled_path_still_clears_once_with_no_duplicate_recovery_event(self):
+        # C4: the plain reconciled pause clears exactly once; the sweep neither retires
+        # a run with no pending request nor emits a duplicate ledger.recovered event.
+        run = self.ledger.admit([flat_pin("quiet-item")])
+        self.ledger.pause("unreconciled provider request")
+        c = self.controller()
+        allowed, events = self.gate(c)
+        self.assertTrue(allowed)
+        self.assertIsNone(self.ledger.paused_reason())
+        recovered = [event for event, _fields in events if event == "ledger.recovered"]
+        self.assertEqual(len(recovered), 1)
+        self.assertEqual(self.ledger.get(run)["state"], "reserved")
+        self.assertNotIn("step.reservation_retired", [event for event, _fields in events])
+        self.assertNotIn("step.reservation_reconciled", [event for event, _fields in events])
+
+    def test_after_the_sweep_the_item_is_reclaimable_with_no_chufu_slot_occupied(self):
+        # C9 ledger half: the freed slot lets the same item be admitted again.
+        run, _request = self.reserve_with_pending("reclaim-item")
+        c = self.controller()
+        self.gate(c)
+        self.assertEqual(self.ledger.get(run)["state"], "failed")
+        again = self.ledger.admit([flat_pin("reclaim-item")])
+        self.assertNotEqual(again, run)
+
+
+if __name__ == "__main__":
+    unittest.main()
