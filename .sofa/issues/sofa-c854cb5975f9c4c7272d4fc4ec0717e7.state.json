@@ -1,24 +1,25 @@
 {
   "schema": 1,
   "id": "sofa-c854cb5975f9c4c7272d4fc4ec0717e7",
-  "rev": 71,
+  "rev": 83,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "cbf0f5db06a49fe984ec2e97",
-    "expires": 1797436211.0528245
+    "token": "f2ee352c45942525379b76e0",
+    "expires": 1797440485.444742
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-c854cb5975f9c4c7272d4fc4ec0717e7",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.verify-done:1",
-    "sofa:next-review-prepare",
-    "sofa:deferred:implement.review-prepare:4"
+    "sofa:deferred:implement.review-prepare:7",
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:2"
   ],
-  "updated": "2026-12-16T14:50:53Z",
+  "updated": "2026-12-16T16:15:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -90,7 +91,7 @@
         "tests/sofa/test_report_protection.py",
         "tests/sofa/test_gateway_price_headroom.py"
       ],
-      "next_step": "review-prepare",
+      "next_step": "adversarial-review",
       "released_by": "f9084dbed6864f8791912fb5517dcff2",
       "approval_required": true,
       "decision": {
@@ -1461,8 +1462,8 @@
         },
         "review": {
           "base": "b1e7b338a73b0f3169fdcadb53332282755b93f7",
-          "head": "81bf04e1af45ad8b46cd87905639d6c8851daefc",
-          "stat": "src/sofa/project_config.py   | 142 ++++++++++++++++++++++++++++++++-----------\n src/sofa/report.py           |  25 +++-----\n tests/sofa/test_preflight.py |  46 +++++++++++++-\n 3 files changed, 162 insertions(+), 51 deletions(-)",
+          "head": "5f9a861ba86e061e9cb19e6db548ef777410219b",
+          "stat": "src/sofa/project_config.py   | 152 +++++++++++++++++++++++++++++++++----------\n src/sofa/report.py           |  25 +++----\n tests/sofa/test_preflight.py | 106 +++++++++++++++++++++++++++++-\n 3 files changed, 232 insertions(+), 51 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1489,8 +1490,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 960,
-                  "passed": 960
+                  "total": 967,
+                  "passed": 967
                 },
                 "failures": [],
                 "passed": true
@@ -1504,88 +1505,71 @@
               {
                 "id": "C5",
                 "verdict": "pass",
-                "evidence": "Diff shows registry-derived derivation: model_entry prefers entry provider/kind fields, prefix only fallback (src/sofa/project_config.py:72-90); gateway_providers keyed by model_entry (src/sofa/project_config.py:108-120); local_models via kind==local (src/sofa/project_config.py:123-129); openrouter_rates takes any priced entry (src/sofa/project_config.py:93-105); report._upstream_providers maps every alias through gateway_rows+model_entry, strata included (src/sofa/report.py:228-260). project_models: pools accepted (src/sofa/project_config.py:381-385), unknown pool refused naming config/models/models.yaml (src/sofa/project_config.py:362-364), verifier must be in pools.verification (src/sofa/project_config.py:401-403), verifier not implementation (src/sofa/project_config.py:404-405), verifier != planner (src/sofa/project_config.py:399-400), openrouter-only provider refusal removed (src/sofa/project_config.py:386-396). Bound check executed: full suite 960/960 green including tests.sofa.test_preflight, whose new ConfigRegistryDerivationTests asserts gateway_providers/local_models/openrouter_rates/_upstream_providers over patched openrouter+vertex+strata registry (tests/sofa/test_preflight.py:266-310). Both C5 guards are live sensors: mutation proofs recorded the guard case failing under each mutation (gateway_providers prefix reparse; _upstream_providers prefix-only revert), proof pass."
+                "evidence": "Bound check executed: tests.sofa.test_preflight ran inside full suite at head 5f9a861b, 967/967, exit 0. Inventory at 5f9a861b registers ConfigRegistryDerivationTests (2 cases) + PoolBlockValidationTests (7 cases). Fixture assertions over patched two-provider ROWS: gateway_providers()=={openrouter:[alpha],vertex:[beta],strata:[strata-local]}, local_models()=={strata}, openrouter_rates()=={alpha:(5e-8,3e-7)}; _upstream_providers() maps alpha\u2192openrouter, beta\u2192vertex, strata\u2192strata (local member included). PoolBlockValidationTests: pools block accepted with verifier in pools.verification; second hosted provider accepted (openrouter-only refusal removed, project_config.py project_models); unknown pool refused naming config/models/models.yaml; declared-empty pools refused; pool aliases distinct+registered; verifier outside pools.verification refused; verifier==implementation refused. Guard proofs: both C5 guard cases failed under their recorded mutations (src/sofa/project_config.py prefix-parse mutation; src/sofa/report.py prefix-only mutation), proof=pass \u2014 criterion mutation-sensed, not only green."
               },
               {
                 "id": "C9",
                 "verdict": "pass",
-                "evidence": "Runner executed all three profile commands on candidate revision: ruff exit 0 no diagnostics; mypy exit 0 no diagnostics; full unfiltered suite 960/960 exit 0. Baseline same commands: 958/958, zero diagnostics; delta +2 = the two added guard cases in tests/sofa/test_preflight.py, no removed or newly failing case, no new ruff/mypy diagnostic. Recorded outputs contain no sandbox-only errors (getpwuid, sqlite3 disk I/O, /workspaces), so nothing was masked. Both C9 guards proven: mypy signature mutation (model_entry -> int) made mypy exit 1 and failed tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check; unused-import mutation made ruff exit 1 and failed tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check; both proof pass."
+                "evidence": "Runner-executed at head 5f9a861b: ruff exit 0 (diagnostics []), mypy src/sofa src/ottoman src/diwan exit 0 ([]), full unfiltered suite 967/967 exit 0. Baseline b1e7b338: same three commands, 958/958. No new diagnostic; delta +9 == exactly the 9 added cases, no case lost. Sandbox-only faults named in caveat (getpwuid, sqlite disk I/O, /workspaces) absent from both records. C9 guards live: test_mypy_config_guard and test_lint_rule_set_guard cases each failed under their mutations (proof=pass)."
               }
             ],
-            "reproduction": {
-              "obligation": "none named in criteria",
-              "note": "Enhancement task: no red/green reproduction test required. C5 guards were added new; no already-green test claimed as defect fix."
-            },
-            "diagnostics": {
-              "before": "ruff clean, mypy clean, unittest 958/958 (baseline b1e7b33)",
-              "after": "ruff clean, mypy clean, unittest 960/960 (head 81bf04e)",
-              "build_config": "same three profile commands from config/process/process.sofa.yaml project_checks.sofa, compared as recorded; no flag or suppression change in pyproject.toml in diff",
-              "new_diagnostics": "none"
-            },
-            "design_promises": [
-              {
-                "promise": "gateway_rows() name kept (test_gateway_price_headroom.py:118 patches it)",
-                "kept": "diff renames nothing; gateway_rows still defined at src/sofa/project_config.py:66"
-              },
-              {
-                "promise": "ledger model labels, cost rows, planner-timing.json keys unchanged",
-                "kept": "no diff line touches ledger writes or planner-timing.json; report stays read-only, relabel only via _relabel_cost"
-              },
-              {
-                "promise": "zero-price classifier rule intact",
-                "kept": "classifier_deployments still requires :free + max_price 0 (src/sofa/project_config.py:443-449); tests/sofa/test_gateway_price_headroom.py fixtures pass unchanged because model_entry prefix fallback yields openrouter for openrouter/ routes"
-              }
-            ],
-            "unverifiable_criteria": [],
-            "coverage": {
-              "read": "full diff vs base b1e7b33; src/sofa/project_config.py; src/sofa/report.py; tests/sofa/test_preflight.py; tests/sofa/test_report.py; tests/sofa/test_report_protection.py; tests/sofa/test_gateway_price_headroom.py; both guard test files; process.sofa.yaml project_checks",
-              "checks_executed_by_runner": "lint (exit 0), types (exit 0), unit-tests 960/960 (exit 0), plus 4 mutation-proof runs recording guard-case failure under mutation",
-              "not_reached": "no shell, so no independent rerun; test inventory shows many loader-failure entries (environmental, inventory collection artifact) not reconcilable here; modules outside diff (preflight.py, profile.py, gateway_admin.py) not read"
-            },
+            "reproduction": "none named in criteria; defect red\u2192green rule not applicable (enhancement change)",
+            "diagnostics": "before b1e7b338: lint 0, types 0, unit 958/958; after 5f9a861b: lint 0, types 0, unit 967/967. Same build configuration compared (ruff pin E4/E9/F, mypy files=src/sofa src/ottoman src/diwan): no diagnostic appeared, none vanished via flag change.",
+            "coverage": "Read: implement diff vs base b1e7b338, head sources of project_config.py, report.py, test_preflight.py, test_report_protection.py, test_gateway_price_headroom.py, 4 guard proofs, before/after check records, test inventory at head. Runner-executed checks seen: lint, types, unit suite (before and after) plus 4 mutation proofs. Not reached: no shell re-run (by design); non-touchpoint modules judged only via suite result; real installed catalog read only through test fixtures and passing protection cases.",
             "handover": {
-              "done": "none",
-              "remains": "none",
-              "next": "none",
-              "decided": "none",
-              "invariants": "none",
-              "verified": "none",
-              "assumed": "none"
+              "done": "verify-done for sofa-c854cb5975f9c4c7272d4fc4ec0717e7: C5 pass, C9 pass, integrity sensors-intact; head 5f9a861ba86e061e9cb19e6db548ef777410219b vs base b1e7b338a73b0f3169fdcadb53332282755b93f7",
+              "remains": "verify-quality, review-prepare, adversarial-review, merge per implement/validate graphs",
+              "next": "run review-prepare with base b1e7b338, head 5f9a861b, recorded check results",
+              "decided": "C5 scored from fixture-bound guards plus green suite; kept shipped-catalog strata\u2192openrouter (protection tests green); rejected flagging the unneeded test_report_protection edit as failure",
+              "invariants": "protected test files unedited; gateway_rows name pinned; full unfiltered suite required; pinned ruff/mypy commands unchanged",
+              "verified": "runner check records for 3 commands before/after; 4 guard mutation proofs (each case failed under mutation); head inventory lists 9 new cases",
+              "assumed": "guard-evidence inventory remark stale; head inventory 5f9a861b is registration of record; shipped catalog row shapes as tests describe"
             },
             "retrospective": {
-              "fit": "none",
-              "missing": "none",
-              "wanted": "none",
-              "cost": "none",
-              "friction": "none",
+              "fit": "right-sized; one sitting sufficed",
+              "missing": "consistent inventory/guard snapshot: guard prose cites loader-failure state, structured inventory lists cases",
+              "wanted": "single per-revision inventory record guards cite",
+              "cost": "reading diff, reconciling 958\u2192967 count, cross-checking strata mapping",
+              "friction": "guard evidence prose duplicates structured fields and conflicts with inventory",
               "cheaper": "unsure",
-              "notes": "none"
-            }
+              "notes": "count delta +9 matches added cases exactly; fixture and protection-test strata mappings agree"
+            },
+            "scope": "Changed: src/sofa/project_config.py, src/sofa/report.py, tests/sofa/test_preflight.py \u2014 all within task touchpoints. Permitted but untouched: tests/sofa/test_report.py, tests/sofa/test_report_protection.py, tests/sofa/test_gateway_price_headroom.py. No file outside touchpoints. Final scope call belongs to review.",
+            "promises": [
+              "gateway_rows name kept (src/sofa/project_config.py:74) \u2014 test_gateway_price_headroom patches it, still green",
+              "ledger model labels and cost rows: _ledger/_relabel_cost/recent_runs untouched in diff (src/sofa/report.py)",
+              "planner-timing.json keys: context_tokens() untouched",
+              "report read-only pin untouched (_read_only)",
+              "shipped catalog still maps strata\u2192openrouter via prefix fallback, so test_report_protection EXPECTED_PROVIDERS unchanged and green \u2014 no caller-visible relabel"
+            ],
+            "unverifiable": [],
+            "gaps": "citation_gaps says project_config.py cited-but-absent at base revision; base hunk context shows the file present at base, so gap is spurious for judging \u2014 scored from diff hunks and runner records. Guard-evidence prose claims inventory shows a loader failure for test_preflight; supplied inventory at 5f9a861b lists all cases as registered \u2014 treated head inventory as registration of record."
           },
           "prediction": {
-            "probability": 0.4,
+            "probability": 0.8,
             "checklist": {
-              "review-behavior": "Core mapping matches spec: model_entry (project_config.py:72-87) reads entry provider/kind, prefix only as fallback; gateway_providers/local_models/classifier_deployments now key off it; report.py:228-249 maps every alias incl. strata via gateway_rows \u2014 one catalog. New tests in test_preflight.py ConfigRegistryDerivationTests assert all three over a two-provider registry and agree with the implementation. Deltas beyond the stated scope: gateway_providers now emits last route segment (rsplit) where old code emitted post-first-slash remainder, so openrouter/lab/alpha yields 'alpha' not 'lab/alpha' \u2014 caller compatibility unverified; openrouter_rates drops unpriced openrouter routes that previously rated (0,0) and now returns non-OpenRouter rates under an OpenRouter name; explicit verifier:null now accepted (old code refused); classifier Deployments allowed-set flips entries whose provider field disagrees with route prefix. Callers of gateway_providers/openrouter_rates not in evidence; flagged, not confirmed.",
-              "review-test-evidence": "Gap that drives the prediction: the supplied diff touches only project_config.py, report.py, test_preflight.py \u2014 but the description and touchpoints also list test_report.py (EXPECTED_PROVIDERS gains strata), test_report_protection.py (path gate ('models','models.yaml')) and test_gateway_price_headroom.py (fixtures to registry shape); none appear in the diff. If head==diff, _upstream_providers now returns strata while test_report expectations are unedited, and any existing test pinning the old project_models messages ('expected registered provider openrouter\u2026', the old allowed-keys sentence, which gained 'pools') fails. The new pools surface (_pools_block, verifier-in-pools.verification, verifier\u2209implementation, unknown-pool refusal) is executed by no test in the diff \u2014 unverified new path. C9 full-suite run not evidenced here; sandbox-only errors (getpwuid, sqlite disk I/O, /workspaces) must be shown pre-existing per config/process/process.sofa.yaml:330-334.",
-              "review-readability": "Names drift from behavior: openrouter_rates no longer OpenRouter-specific; test_report_keeps_provider_for_unknown_registry_member actually asserts all three known members, none unknown. Docstrings are accurate and justify the prefix-fallback rule (route vs billing party); inline comments at the classifier change explain the old silent drop. MODELS_FILE constant centralizes the path named in errors. Minor only.",
-              "review-error-handling": "_pools_block refuses unknown pool names, non-distinct/unregistered/empty members by name, citing config/models/models.yaml (project_config.py:349-369); verifier errors name pools.verification and the implementer/verifier split. Weakness: the error text names config/models/models.yaml even when value came from repo/.sofa JSON or was passed inline \u2014 misleading diagnostic; also 'must be a registered OpenRouter alias in providers.openrouter' persists for the no-pools path in a now multi-provider world. report._upstream_providers keeps the OSError/ValueError/KeyError/TypeError/YAMLError guard around gateway_rows, so a broken catalog still cannot raise out of a report. Removal of from .profile import load_yaml is safe only if report.py uses load_yaml nowhere else \u2014 ruff/mypy would catch F821, not evidenced here."
+              "review-behavior": "diff src/sofa/project_config.py: model_entry reads row provider/kind, route prefix only fallback; gateway_providers, local_models, openrouter_rates, classifier_deployments consume it; src/sofa/report.py:_upstream_providers maps every alias via model_entry, strata no longer omitted (matches C5). Legacy verifier rule kept when pools absent. Two minor static observations: explicit verifier:null now passes silently (old branch raised 'a verifier requires...'), openrouter_rates skips rows with no cost keys (old wrote 0,0). No caller-visible wrong result evidenced.",
+              "review-test-evidence": "C5 executable satisfied on read: tests/sofa/test_preflight.py:266-372 pin the registry-derived providers (gateway_providers, local_models, openrouter_rates, report._upstream_providers) and every pool branch: accepted block, unknown pool name, declared-empty block, duplicate/unregistered members, verifier outside pools.verification, verifier==implementation; second hosted provider accepted covers removed openrouter-only refusal (project_config.py:327-329). Gap: C9 unrun (no executor here, exit zero unproven); diffs for tests/sofa/test_report.py, test_report_protection.py, test_gateway_price_headroom.py described but not supplied - unreviewed.",
+              "review-readability": "Docstrings state entry-over-prefix contract, alias naming, and namespace stripping (project_config.py model_entry, gateway_providers, openrouter_rates); classifier_deployments comment explains dropped route-string match. Ruff not run, no new-diagnostic evidence.",
+              "review-error-handling": "_pools_block refuses non-dict, declared-empty, unknown pool name, unregistered/duplicate members, naming config/models/models.yaml; None return keeps absent block apart from declared-empty, caller branches on None not truthiness. report.py keeps the OSError/ValueError/KeyError/TypeError/YAMLError guard around gateway_rows so a broken catalog yields an empty map. Mypy unrun."
             },
             "handover": {
-              "done": "Reviewed sofa-c854cb5975f9c4c7272d4fc4ec0717e7 (base b1e7b33, head 81bf04e) as prediction. Diff read whole. model_entry + registry-backed gateway_providers/local_models/openrouter_rates/classifier_deployments + pools block in project_models + report._upstream_providers via gateway_rows: all match description. New test ConfigRegistryDerivationTests checked against implementation: expected values consistent.",
-              "remains": "1) Obtain/confirm full head tree: test_report.py, test_report_protection.py, test_gateway_price_headroom.py edits described but absent from supplied diff. 2) Run C9 suite + ruff + mypy on head; show sandbox errors pre-existing. 3) Add pool-block cases for project_models (accept pools, reject verifier outside pools.verification, reject verifier==implementation, reject unknown pool) \u2014 none in diff. 4) Trace callers of gateway_providers/openrouter_rates for the rsplit name change and unpriced-rate drop. 5) Confirm load_yaml unused in report.py post-import-removal.",
-              "next": "Open src/sofa/report.py and grep load_yaml; then run PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' on head 81bf04e.",
-              "decided": "Prediction 0.4, not LGTM \u2014 prediction-only step, verdict belongs to the review step. Weighted: correct core logic vs untested pools surface + three described test files missing from diff. Rejected alternative: scoring 0.7 on code quality alone \u2014 ignores the skill's unverified-surface reject rule.",
-              "invariants": "Ledger model labels, cost rows, planner-timing.json keys unchanged per task. Do not modify the change \u2014 review only. Criteria C5+C9 from revision-bound input are the gate; sandbox-only errors (getpwuid 1000, sqlite disk I/O, missing /workspaces) are pre-existing, never masked.",
-              "verified": "Diff traced line-by-line against description and C5; new test expectations recomputed against model_entry/gateway_providers/local_models/openrouter_rates/_upstream_providers semantics \u2014 all four assertions consistent with the code as diffed. Nothing executed: no checkout, no test run available in this step.",
-              "assumed": "Supplied diff is the complete base..head delta (three files only). Existing test_preflight ConfigTests may pin old project_models messages now edited \u2014 unconfirmed. report.py has no other load_yaml use \u2014 unconfirmed. Real installed catalog entries may lack provider/kind fields, making the prefix fallback the live path \u2014 unconfirmed."
+              "done": "Reviewed task sofa-c854cb5975f9c4c7272d4fc4ec0717e7. Diff b1e7b33..5f9a861 traced. project_config.py helpers checked against C5. report.py:228-247 checked. New tests matched to code. Static only.",
+              "remains": "Run C9 commands on head 5f9a861. Show sandbox errors pre-existing. Obtain test_report.py, test_report_protection.py, test_gateway_price_headroom.py diffs. Verify ruff and mypy clean.",
+              "next": "Execute python -m ruff check . then mypy then full unittest per config/process/process.sofa.yaml:330-334 on 5f9a861.",
+              "decided": "verifier:null loosening rated minor. Unpriced-rates skip rated minor. Rejected: unknown severity; no wrong result shown. Rollback per operator_answer: revert patch, coordinated.",
+              "invariants": "Keep gateway_rows name (test_gateway_price_headroom.py:118 patches it). Ledger model labels, cost rows, planner-timing.json keys unchanged. openai/->strata fallback preserved.",
+              "verified": "Diff read against C5 expectations. Tests matched code branch-by-branch. Nothing executed.",
+              "assumed": "classifier_deployments tail returns dict[str,str]. Removed load_yaml import unused elsewhere in report.py. Unsupplied test diffs land as described."
             },
             "retrospective": {
-              "fit": "Right-sized. One diff, two source files, one test file. Single sitting sufficed.",
-              "missing": "No checkout of base or head; no test run. test_report.py, test_report_protection.py, test_gateway_price_headroom.py absent from evidence though listed as touchpoints \u2014 cannot check existing-test breakage or the promised EXPECTED_PROVIDERS edit. No caller index for gateway_providers/openrouter_rates.",
-              "wanted": "Full head tree or working checkout. Then the three missing test files answerable in minutes instead of flagged unverified.",
-              "cost": "Effort went to re-deriving old-vs-new name semantics (partition vs rsplit) and verifier branch restructure; second pass on openrouter_rates scope creep. Reading dominated; no retries.",
+              "fit": "Right-sized. One diff, two criteria, static trace done.",
+              "missing": "No shell to run C5/C9. Three test-file diffs absent from input.",
+              "wanted": "CI log or candidate worktree for 5f9a861. Remaining test diffs in message.",
+              "cost": "Reading diff. Re-deriving old verifier branch. Guessing report.py import use.",
               "friction": "none",
               "cheaper": "unsure",
-              "notes": "Description promises four test-file edits; diff carries one. Either diff truncated or change incomplete \u2014 this fork decides the verdict, so the runner should pass the full tree to the review step, not the diff alone."
+              "notes": "Tests match code branch-for-branch on read. Residual risk sits on unrun C9 and unsupplied test diffs."
             }
           },
           "criteria": [
@@ -1607,11 +1591,12 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-c854cb5975f9c4c7272d4fc4ec0717e7",
-          "head": "81bf04e1af45ad8b46cd87905639d6c8851daefc",
+          "head": "5f9a861ba86e061e9cb19e6db548ef777410219b",
           "base": "b1e7b338a73b0f3169fdcadb53332282755b93f7",
           "opened": true,
           "number": 204,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/204"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/204",
+          "note": "pull request already open"
         },
         "adversarial_review": {
           "head": "81bf04e1af45ad8b46cd87905639d6c8851daefc",
@@ -2075,5 +2060,5 @@
   },
   "acceptance_criteria": "`python -m unittest tests.sofa.test_preflight` plus an assertion on `project_config.gateway_providers()`, `local_models()`, `report._upstream_providers()` over a two-provider registry -> All three derive provider/kind from the registry model entry, not the `openai/`/`openrouter/` prefix; `_upstream_providers()` returns an entry for the local `strata` member too (today it omits it). `project_models` accepts a `pools` block, rejects a verifier outside `pools.verification`, rejects verifier == implementation, rejects an unknown pool, and no longer refuses providers other than openrouter (`project_config.py:325-343`).\n`python -m ruff check .` then `python -m mypy src/sofa src/ottoman src/diwan` then `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> Exit zero on the candidate revision, full unfiltered suite, no new ruff/mypy diagnostic. Applies to every task (config/process/process.sofa.yaml:330-334). Environment caveat: sandbox-only errors (`getpwuid(): uid not found: 1000`, `sqlite3 disk I/O error`, missing `/workspaces`) are pre-existing here and must be shown pre-existing, not masked.",
   "master_sha256": "7fc7fc9a2111beaaf535745a6edf5639661dbf238696f6af70ffc5044f705acf",
-  "notes": "Planning paused: Refused: Your last reply is missing these required keys: verdict, guards, evidence, edits. Return the whole final result again as one JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: protect-tests: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged"
+  "notes": "Planning paused: Refused: Your last reply is missing these required keys: verdict, guards, evidence, edits. Return the whole final result again as one JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: protect-tests: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged"
 }

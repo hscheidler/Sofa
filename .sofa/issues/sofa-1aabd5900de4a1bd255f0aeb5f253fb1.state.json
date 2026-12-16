@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-1aabd5900de4a1bd255f0aeb5f253fb1",
-  "rev": 52,
-  "status": "open",
+  "rev": 61,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "364e34bc323146bb522c74cc",
-    "expires": 1797436083.7533169
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-1aabd5900de4a1bd255f0aeb5f253fb1",
-    "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.referee:1",
-    "sofa:next-verify-quality"
+    "sofa:deferred:implement.referee:1"
   ],
-  "updated": "2026-12-16T14:53:16Z",
-  "closed": null,
+  "updated": "2026-12-16T15:46:16Z",
+  "closed": {
+    "at": "2026-12-16T15:46:16Z",
+    "reason": "Merged pull request #219: Package-root map helper and inspect_source description"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -82,13 +79,13 @@
         "src/sofa/research.py:331-370",
         "tests/sofa/test_runner.py:1585-1600"
       ],
-      "next_step": "verify-quality",
+      "next_step": "closed-successful",
       "released_by": "bf64a2400a534b50aed84f38f71e3c58",
       "approval_required": false,
       "impl": {
         "base": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
         "branch": "sofa/task-sofa-1aabd5900de4a1bd255f0aeb5f253fb1",
-        "head": "0f7f0990d05abb0bfb453c6ac42f27ba8b45f8b9",
+        "head": "b1b25cbdeaeb7e079b048015fc40ee07187bf46f",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1397,36 +1394,36 @@
           "design_promises": "inspect() argv untouched: diff hunks on src/sofa/research.py are only INSPECT description (src/sofa/research.py:28-40) and new project_brief function (diff hunk src/sofa/research.py +365,58); guard pins the tail.\nNo parser change at src/sofa/research.py:345: none in diff.\nNo new dependency: project_brief uses already-imported subprocess, shutil, tempfile, os, Path; ruff+mypy green.\nPublic surface additive only: project_brief is new; INSPECT description change is the task's intended caller-visible change; no serialized format or layer boundary touched.\nproject_brief promises pinned by executing ProjectBriefTests cases in inventory, all green: sorted roots first, fixed skill dirs, 4096 cap with '... (truncated)' marker, '' on git failure or empty listing, never raise."
         },
         "prediction": {
-          "probability": 0.45,
+          "probability": 0.85,
           "checklist": {
-            "review-behavior": "Change = text plus new helper, no behavior swap. inspect() argv untouched: no diff hunk enters inspect body; parser invariant research.py:345 intact. New sentences research.py:31-34 document /bin/sh -c form only. project_brief research.py:369+ pure addition, zero caller in diff \u2192 no consumer-visible change today. Risk: new surface unexercised, see test-evidence.",
-            "review-test-evidence": "C7 pinned: test_inspect_documents_shell_form test_runner.py:2233 asserts '/bin/sh -c', 'multiline', 'heredoc', 'tool-call markup is refused before execution' \u2014 each present literally in head description research.py:31-34. C8 sensor test_runner.py:2243 mocks sandbox_command+subprocess.run, asserts argv tail ['/bin/sh','-c',command]; contract of inspect() return (2-tuple) not verifiable from supplied diff. Gap: project_brief body no test, no caller in diff \u2192 surface added by change never run by any check \u2192 skill \u00a76 reject rule risk. Kept-token list test_research.py:268-300 not supplied; diff context preserves original description lines 30-33, lines 34-40 outside hunks = unchanged. C8 shell check has operator answer sofa-he5s3nig3zwnaxhg, not re-run this step \u2014 stated limitation.",
-            "review-readability": "Insertion flows coherently research.py:30-35: '...Git revision.' \u2192 /bin/sh -c sentences \u2192 'Read files...'. Docstring states best-effort '' contract research.py:369-373. Comment justifies empty-gitdir guard research.py:379-380. Cap logic simple: marker 16 bytes, budget cap-16, only full-fit lines kept, total \u2264 cap verified by arithmetic.",
-            "review-error-handling": "project_brief except tuple (OSError, ValueError, SubprocessError) \u2192 '' covers bad revision, missing git, UnicodeDecodeError (\u2282ValueError). TemporaryDirectory inside try, cleanup on error. cap\u22640 \u2192 ''. GAP: shutil/tempfile module imports not visible in supplied hunk; if absent, NameError escapes except tuple \u2192 violates never-raise. Unverifiable from supplied content \u2014 stated, not assumed resolved."
+            "review-behavior": "Diff hunks touch only INSPECT description text (research.py:28-40) and insert project_brief between snapshot and inspect; inspect() argv and the parser at research.py:345 are untouched, satisfying the stated invariants. project_brief behavior matches spec: depth-3 src/*/__init__.py roots (src/__init__.py and deeper nesting excluded), sorted roots first then config/skills/{process,review,smell}, cap 4096 default, '' on git failure or empty listing. C8 heredoc execution covered by recorded operator answer sofa-he5s3nig3zwnaxhg plus the no-parser-change invariant, per the criterion's own 'not re-run inside bwrap this step'.",
+            "review-test-evidence": "test_inspect_documents_shell_form asserts the four substrings '/bin/sh -c', 'multiline', 'heredoc', 'tool-call markup is refused before execution' \u2014 all present verbatim in the added description, so C7 holds by static substring match (assertIn semantics); base description text is only prepended to, so tokens required by tests/sofa/test_research.py:268-300 are preserved. ProjectBriefTests give executing evidence for project_brief: sorted-roots-then-skills happy path, bad-revision and absent-tree returning '', empty commit returning '', cap=40 truncation keeping roots first with the marker last (budget 40-15=25 keeps diwan 10B + ottoman 12B, drops the rest; length 37 <= 40). Not verified here: an actual test run on head 0f7f0990; Mock-based sensor test_inspect_hands_a_multiline_command_to_sh_unsplit compatibility with inspect()'s real return shape and module-top imports (json, time, patch, Mock, subprocess, tempfile, Path) are assumed, not checked.",
+            "review-readability": "Docstrings state the best-effort contract; comment explains the empty-gitdir guard; added description sentences are plain and grammatical; truncation loop is small and commented by structure. Trivial: comment on test_a_small_cap says 'the later skill directories are dropped' but the cut also drops root src/sofa; assertions remain correct.",
+            "review-error-handling": "except net (OSError, ValueError, subprocess.SubprocessError) covers CalledProcessError, TimeoutExpired, and UnicodeDecodeError (ValueError subclass) from text=True decoding of non-UTF8 paths; shutil.which None and empty gitdir both return ''; cap<=0 and budget<0 branches guarded; TemporaryDirectory cleans up even when ls-tree raises inside the with block; HOME redirected to the tempdir with GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL=os.devnull isolates config. Residual rare-path observation, not a defect: the first rev-parse call uses the ambient env rather than the restricted env, and --path-format=absolute needs git >= 2.31 \u2014 both degrade to '' per the best-effort contract."
           },
           "retrospective": {
-            "fit": "Right-sized. Two files, one diff, one sitting.",
-            "missing": "Full head files. Imports of research.py, snapshot env pattern research.py:283-292, test_research.py:268-300 kept tokens \u2014 none supplied.",
-            "wanted": "Head src/sofa/research.py full text plus tests/sofa/test_research.py:260-310. Pairs with missing above.",
-            "cost": "Reading diff, recomputing hunk line numbers, cap byte arithmetic, assertIn string checks.",
-            "friction": "Touchpoint line refs drift: tests/sofa/test_runner.py:1585-1600 listed, new tests sit 2226+; had to re-derive positions from hunks.",
-            "cheaper": "yes",
-            "notes": "Static diff review only; no checks run, none authorized."
+            "fit": "Right-sized: static diff review of two criteria through four lenses, done in one sitting; no scope creep.",
+            "missing": "No execution ability in this step: could not run the new tests on head 0f7f0990, and neither inspect()'s body nor snapshot()'s env block (research.py:283-292) was supplied, so the sensor test's Mock signature and env-pattern parity could not be confirmed.",
+            "wanted": "Test-run output for tests/sofa/test_runner.py::ProjectBriefInResearchPrompt and ::ProjectBriefTests attached to the review input, and the full src/sofa/research.py in context to confirm the Mock-based sensor against inspect()'s actual return shape.",
+            "cost": "Nearly all effort went to reading: re-deriving inspect()'s call shape from the sensor test and hand-simulating the cap=40 truncation arithmetic; some guessing about module-top imports in test_runner.py.",
+            "friction": "Criteria marked kind:executable mix checks already answered by the operator (C8, sofa-he5s3nig3zwnaxhg) with checks verifiable statically (C7 substring assertions) without attaching run output, forcing an explicit limitation note instead of a result.",
+            "cheaper": "unsure",
+            "notes": "Substring criteria (C7) are fully decidable by static reading; only the Mock-interplay and import risks genuinely needed a run."
           },
           "handover": {
-            "done": "Reviewed base 365722a\u2192head 27bfdba. C7 sentences verified present research.py:31-34. C8 sensor present test_runner.py:2243. Checklist mapped, probability 0.45 issued.",
-            "remains": "Confirm shutil+tempfile imported research.py head. Confirm no project_brief test/caller exists elsewhere in suite. Runner resolves LGTM/reject; \u00a76 rule flags untested new surface.",
-            "next": "Open src/sofa/research.py imports and tests/sofa/test_research.py:268-300 at head; grep suite for project_brief callers.",
-            "decided": "Prediction-only step, no LGTM issued. Probability 0.45: criteria C7/C8 satisfied, reject risk from unexercised project_brief. Rejected alternative: assuming imports exist from snapshot pattern similarity \u2014 unverified.",
-            "invariants": "No parser change research.py:345. inspect() argv untouched. INSPECT kept tokens test_research.py:268-300 intact.",
-            "verified": "String containment of 4 required substrings in head description, read from diff. Cap arithmetic: kept+marker \u2264 cap bytes.",
-            "assumed": "shutil/tempfile imported module-level. test_runner.py imports json/time/Path already. inspect() returns 2-tuple. No project_brief test or caller outside diff."
+            "done": "Reviewed change sofa-1aabd5900de4a1bd255f0aeb5f253fb1 (base 365722a1 -> head 0f7f0990): INSPECT description rewrite and new project_brief in src/sofa/research.py plus guard/sensor/tests in tests/sofa/test_runner.py. C7 confirmed statically (all four asserted substrings verbatim in the diff; base tokens preserved). C8 accepted on the recorded operator answer sofa-he5s3nig3zwnaxhg plus the intact no-parser-change and argv invariants. Prediction returned: 0.85; no LGTM issued per step contract.",
+            "remains": "1) Run on head 0f7f0990: python -m unittest tests.sofa.test_runner.ProjectBriefInResearchPrompt tests.sofa.test_runner.ProjectBriefTests and the existing InspectDescriptionContractGuard in tests/sofa/test_research.py. 2) Confirm module-top imports in tests/sofa/test_runner.py cover json, time, patch, Mock, subprocess, tempfile, Path. 3) If the suite passes, the routing step issues the verdict; if the sensor test errors on Mock stdout handling, inspect()'s shape needs re-checking before rework.",
+            "next": "Run the unittest command from remains item 1 against head 0f7f0990 and compare to the prediction.",
+            "decided": "Treated C8 as satisfied via the criterion's own recorded operator answer and the untouched-parser invariant instead of re-running the heredoc check in-sandbox; rejected re-deriving shell behavior here because the criterion explicitly says it is not re-run this step. Treated the restricted-env rev-parse observation as within the best-effort contract, not a defect.",
+            "invariants": "No parser change at src/sofa/research.py:345; inspect() argv construction untouched; tokens required by tests/sofa/test_research.py:268-300 must stay in the INSPECT description; project_brief must return '' rather than raise.",
+            "verified": "By static reading of the supplied diff and criteria: substring presence for C7, truncation arithmetic for cap=40 (marker 15 bytes, budget 25, kept 22 bytes, total 37<=40), exception-net coverage of the never-raise contract, and diff hunks limited to lines 28-40 and the post-snapshot insertion.",
+            "assumed": "That the implement step ran the suite and the sensor test's Mock signature matches inspect()'s real subprocess.run call and return tuple; that tests/sofa/test_runner.py already imports json, time, patch, Mock, subprocess, tempfile and Path; that tests/sofa/test_research.py:268-300 tokens are only prepended-to by this diff."
           }
         },
         "review": {
           "base": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
-          "head": "27bfdba6d4c60fc322d41d6871c20fbeed95bdca",
-          "stat": "src/sofa/research.py      | 56 +++++++++++++++++++++++++++++++++++++++++++++++\n tests/sofa/test_runner.py | 38 ++++++++++++++++++++++++++++++++\n 2 files changed, 94 insertions(+)",
+          "head": "0f7f0990d05abb0bfb453c6ac42f27ba8b45f8b9",
+          "stat": "src/sofa/research.py      |  56 +++++++++++++++++++++\n tests/sofa/test_runner.py | 125 ++++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 181 insertions(+)",
           "checks": {
             "checks": [
               {
@@ -1453,8 +1450,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 1004,
-                  "passed": 1004
+                  "total": 1008,
+                  "passed": 1008
                 },
                 "failures": [],
                 "passed": true
@@ -1468,60 +1465,61 @@
               {
                 "id": "C7",
                 "verdict": "pass",
-                "evidence": "Required sentences present: src/sofa/research.py:31-34 states '/bin/sh -c', 'multiline and heredoc command strings are valid shell input', 'tool-call markup is refused before execution'. Bound check tests/sofa/test_runner.py:2226-2263::ProjectBriefInResearchPrompt.test_inspect_documents_shell_form assertIn all four substrings; green in executed full suite 1004/1004, exit 0. Guard mutation proof pass: deleting the three added sentences failed exactly this case (AssertionError '/bin/sh -c' not found); all other 1003 cases green, kept tokens of InspectDescriptionContractGuard untouched. Red at base by design, green at head: red->green obligation met."
+                "evidence": "Bound check: unittest assertIn on INSPECT['function']['description'].\nCase tests.sofa.test_runner.ProjectBriefInResearchPrompt.test_inspect_documents_shell_form in collected inventory at head 0f7f0990.\nFull unfiltered suite green: 1008/1008, exit 0.\nSupplied src/sofa/research.py INSPECT description carries all required sentences, each once: 'runs as /bin/sh -c', 'multiline and heredoc command strings are valid shell input', 'tool-call markup is refused before execution' (src/sofa/research.py:28-40).\nGuard is a proven sensor: sentences deleted -> guard AssertionError '/bin/sh -c' not found, other cases green (guard_proofs C7 proof: pass).\nKept-token boundary intact: InspectDescriptionContractGuard still in inventory, green.\nLimitation, not a check failure: gateway.py:27 TOOL_MARKUP cite unreadable - file absent at base revision, not supplied; bound check independent of it."
               },
               {
                 "id": "C8",
                 "verdict": "pass",
-                "evidence": "Check text defers to operator answer sofa-he5s3nig3zwnaxhg (real /bin/sh -c multiline heredoc, exit 0, expected text), not re-run in bwrap this step by design. Diff leaves inspect() argv untouched: argv still single element ['/bin/sh','-c',args['command']] (src/sofa/research.py:331-370, guard artifact range); no parser change at :345, no hunk reaches it. Guard tests/sofa/test_runner.py::test_inspect_hands_a_multiline_command_to_sh_unsplit green in suite 1004/1004; mutation splitting command into argv words failed only that case, proof pass. TOOL_MARKUP refusal unchanged, pinned by existing green suite cases."
+                "evidence": "Guard case tests.sofa.test_runner.ProjectBriefInResearchPrompt.test_inspect_hands_a_multiline_command_to_sh_unsplit in inventory at head 0f7f0990; suite green 1008/1008, exit 0.\nCase asserts heredoc command reaches /bin/sh -c as one argv element (assertEqual on seen[0][-3:]).\nGuard is a proven sensor: mutation '\"--\", \"/bin/sh\", \"-c\", args[\"command\"]' -> '*args[\"command\"].split()]' failed exactly this case (guard_proofs C8 proof: pass).\nInvariant holds in diff: inspect() untouched; supplied source shows argv tail [\"--\", \"/bin/sh\", \"-c\", args[\"command\"]]; no parser change at src/sofa/research.py:345.\nShell-side execution evidence: recorded operator answer sofa-he5s3nig3zwnaxhg - heredoc run exits 0, expected text; check text designates it, not re-run inside bwrap this step."
               }
             ],
-            "diagnostics": "baseline 365722a: ruff exit 0, 0 diag; mypy exit 0, 0 diag; unittest 1002/1002. head 27bfdba6: ruff exit 0, 0 diag; mypy exit 0, 0 diag; unittest 1004/1004. Identical commands both runs, no flag or suppression change. +2 cases = the two new guards. No new diagnostic; suite green unfiltered.",
-            "coverage": "Read: full supplied src/sofa/research.py, full tests/sofa/test_runner.py, implement diff base 365722a -> head 27bfdba, both guard proofs, operator answer, baseline and head check records. Runner-executed: ruff, mypy, full suite 1004/1004 exit 0; two mutation-proof suite runs with byte-identical revert. Not reached: src/sofa/gateway.py (TOOL_MARKUP site) not supplied; tests/sofa/test_research.py not supplied, kept-token boundary covered by green InspectDescriptionContractGuard; live bwrap heredoc rerun (criterion assigns it to operator answer). Note: diff adds project_brief() after snapshot() (src/sofa/research.py, diff hunk 3) with no criterion in this round's supplied set; scored nothing, flagged for review. Test hunk is pure addition; no existing test edited, deleted, skipped or weakened.",
+            "diagnostics": "Baseline 365722a: ruff exit 0; mypy exit 0; unittest 1002/1002.\nHead 0f7f0990: ruff exit 0; mypy exit 0; unittest 1008/1008.\nCommand strings identical - no flag or suppression change, no diagnostic silenced by config.\nSuite ran unfiltered (discover -p 'test_*.py').\nNo new compiler, analyzer or sanitizer diagnostic.\nNo reproduction scenario bound to this change; no extra scenario run applies.\nCount math confirms additive suite: 1002 + 6 new cases = 1008; diff to tests/sofa/test_runner.py is pure addition.",
+            "coverage": "Read: supplied src/sofa/research.py and tests/sofa/test_runner.py in full; diff; guard entries and guard_proofs; baseline and head check results; test inventory at 0f7f0990.\nRunner executed, scored from: ruff (exit 0), mypy (exit 0), full suite 1008/1008 (exit 0), two guard mutation proofs (proof: pass; guard's own case failed under mutation).\nProof revision discrepancy noted: guard evidence cites head d12f414d with 1004 cases; head field is 0f7f0990 with 1008. Declared mutation preimages match supplied head source exactly once each; both guard cases present and green in head inventory. Not re-proven here - no shell.\nNot read: src/sofa/gateway.py - cited at gateway.py:27,475 for TOOL_MARKUP, absent at base revision, not supplied; markup-refusal implementation unverified by reading.\nUntouched files elsewhere not read.\nNo criterion unverifiable.",
             "retrospective": {
-              "fit": "Right-sized. One diff, two criteria. All evidence supplied in inputs.",
-              "missing": "Fresh test inventory at head. Supplied inventory lists loader-failure rows (tests.sofa.test_runner as _FailedTest) contradicting green 1004/1004.",
-              "wanted": "Inventory regenerated at head commit. Would remove cross-checking against guard-evidence prose.",
-              "cost": "Reading. Large test_runner.py source. Matching guard proof wording to diff hunks. No shell work.",
-              "friction": "Stale inventory forced re-deriving case registration from guard evidence text instead of inventory rows.",
-              "cheaper": "yes",
-              "notes": "none"
+              "fit": "Right-sized. Two executable criteria, evidence supplied.",
+              "missing": "gateway.py absent though C7 cites gateway.py:27,475. Guard proof revision label d12f414d vs head 0f7f0990 unreconciled.",
+              "wanted": "Cited files shipped with criteria. Proof commits labelled same as head field.",
+              "cost": "Reading two large supplied sources. Reconciling 1002/1004/1008 case counts. No shell needed.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "C8 scored pass using operator answer as the check's own designated execution record; guard pin plus mutation proof back it. C7 scored on bound assertIn, not on gateway cite."
             },
             "handover": {
-              "done": "C7 and C8 scored pass. Integrity sensors-intact. Head 27bfdba6: ruff clean, mypy clean, full suite 1004/1004 exit 0.",
-              "remains": "Review and gate steps per profile. Verifier part complete; runner owns next dispatch.",
-              "next": "Runner proceeds to review on task sofa-1aabd5900de4a1bd255f0aeb5f253fb1.",
-              "decided": "C8 pass on operator answer sofa-he5s3nig3zwnaxhg plus argv mutation guard; rejected demanding a fresh bwrap heredoc run because the criterion text itself defers to the operator answer. C7 pass on suite green, mutation proof and source substring match.",
-              "invariants": "inspect() argv keeps single /bin/sh -c element (src/sofa/research.py:331-370). No parser change at src/sofa/research.py:345. INSPECT kept tokens pinned by InspectDescriptionContractGuard. Existing acceptance tests untouchable.",
-              "verified": "Suite 1004/1004, ruff and mypy exit 0 at head. Description substrings read at src/sofa/research.py:31-34. Every diff hunk matched against criteria and touchpoints.",
-              "assumed": "Operator answer sofa-he5s3nig3zwnaxhg is genuine executed evidence. Inventory _FailedTest rows are collection artifacts, not real failures. project_brief() covered by prior rounds; suite green is its only signal this round."
-            }
+              "done": "Verified C7 pass, C8 pass. Integrity sensors-intact. Diff 365722a -> 0f7f0990 read. Head checks green: lint, types, 1008/1008.",
+              "remains": "Review owns scope verdict. gateway.py:27,475 TOOL_MARKUP cite unverified by reading. Guard proof revision cross-check outstanding.",
+              "next": "Reviewer: read src/sofa/gateway.py:27,475 or correct the cite; judge scope of tests/sofa/test_runner.py addition (diff hunk +2223,128, new classes at end) against declared touchpoints.",
+              "decided": "C8 pass on recorded operator answer sofa-he5s3nig3zwnaxhg plus proven guard; rejected unverifiable - check text designates that answer as its execution. C7 pass on bound assertIn; rejected failing it for gateway cite gap - cite is context, not the check. Changed files for review: src/sofa/research.py, tests/sofa/test_runner.py; rejected returning out-of-scope here - review owns scope.",
+              "invariants": "inspect() argv tail ['/bin/sh', '-c', command]. No parser change at src/sofa/research.py:345. INSPECT kept tokens pinned by InspectDescriptionContractGuard.",
+              "verified": "Inventory at 0f7f0990 lists both guard cases and four ProjectBriefTests cases. Suite 1008/1008 exit 0. Ruff exit 0, mypy exit 0. Both mutation proofs: guard case failed under mutation, preimages match supplied source once each.",
+              "assumed": "Guard proofs at d12f414d cover same guard code as head - preimages match head source, but proof not re-run by me. Baseline acceptance of 1002-green taken as recorded. gateway.py behavior taken as cited, not read."
+            },
+            "design_promises": "inspect() argv untouched: diff hunks on src/sofa/research.py are only INSPECT description (src/sofa/research.py:28-40) and new project_brief function (diff hunk src/sofa/research.py +365,58); guard pins the tail.\nNo parser change at src/sofa/research.py:345: none in diff.\nNo new dependency: project_brief uses already-imported subprocess, shutil, tempfile, os, Path; ruff+mypy green.\nPublic surface additive only: project_brief is new; INSPECT description change is the task's intended caller-visible change; no serialized format or layer boundary touched.\nproject_brief promises pinned by executing ProjectBriefTests cases in inventory, all green: sorted roots first, fixed skill dirs, 4096 cap with '... (truncated)' marker, '' on git failure or empty listing, never raise."
           },
           "prediction": {
-            "probability": 0.45,
+            "probability": 0.85,
             "checklist": {
-              "review-behavior": "Change = text plus new helper, no behavior swap. inspect() argv untouched: no diff hunk enters inspect body; parser invariant research.py:345 intact. New sentences research.py:31-34 document /bin/sh -c form only. project_brief research.py:369+ pure addition, zero caller in diff \u2192 no consumer-visible change today. Risk: new surface unexercised, see test-evidence.",
-              "review-test-evidence": "C7 pinned: test_inspect_documents_shell_form test_runner.py:2233 asserts '/bin/sh -c', 'multiline', 'heredoc', 'tool-call markup is refused before execution' \u2014 each present literally in head description research.py:31-34. C8 sensor test_runner.py:2243 mocks sandbox_command+subprocess.run, asserts argv tail ['/bin/sh','-c',command]; contract of inspect() return (2-tuple) not verifiable from supplied diff. Gap: project_brief body no test, no caller in diff \u2192 surface added by change never run by any check \u2192 skill \u00a76 reject rule risk. Kept-token list test_research.py:268-300 not supplied; diff context preserves original description lines 30-33, lines 34-40 outside hunks = unchanged. C8 shell check has operator answer sofa-he5s3nig3zwnaxhg, not re-run this step \u2014 stated limitation.",
-              "review-readability": "Insertion flows coherently research.py:30-35: '...Git revision.' \u2192 /bin/sh -c sentences \u2192 'Read files...'. Docstring states best-effort '' contract research.py:369-373. Comment justifies empty-gitdir guard research.py:379-380. Cap logic simple: marker 16 bytes, budget cap-16, only full-fit lines kept, total \u2264 cap verified by arithmetic.",
-              "review-error-handling": "project_brief except tuple (OSError, ValueError, SubprocessError) \u2192 '' covers bad revision, missing git, UnicodeDecodeError (\u2282ValueError). TemporaryDirectory inside try, cleanup on error. cap\u22640 \u2192 ''. GAP: shutil/tempfile module imports not visible in supplied hunk; if absent, NameError escapes except tuple \u2192 violates never-raise. Unverifiable from supplied content \u2014 stated, not assumed resolved."
+              "review-behavior": "Diff hunks touch only INSPECT description text (research.py:28-40) and insert project_brief between snapshot and inspect; inspect() argv and the parser at research.py:345 are untouched, satisfying the stated invariants. project_brief behavior matches spec: depth-3 src/*/__init__.py roots (src/__init__.py and deeper nesting excluded), sorted roots first then config/skills/{process,review,smell}, cap 4096 default, '' on git failure or empty listing. C8 heredoc execution covered by recorded operator answer sofa-he5s3nig3zwnaxhg plus the no-parser-change invariant, per the criterion's own 'not re-run inside bwrap this step'.",
+              "review-test-evidence": "test_inspect_documents_shell_form asserts the four substrings '/bin/sh -c', 'multiline', 'heredoc', 'tool-call markup is refused before execution' \u2014 all present verbatim in the added description, so C7 holds by static substring match (assertIn semantics); base description text is only prepended to, so tokens required by tests/sofa/test_research.py:268-300 are preserved. ProjectBriefTests give executing evidence for project_brief: sorted-roots-then-skills happy path, bad-revision and absent-tree returning '', empty commit returning '', cap=40 truncation keeping roots first with the marker last (budget 40-15=25 keeps diwan 10B + ottoman 12B, drops the rest; length 37 <= 40). Not verified here: an actual test run on head 0f7f0990; Mock-based sensor test_inspect_hands_a_multiline_command_to_sh_unsplit compatibility with inspect()'s real return shape and module-top imports (json, time, patch, Mock, subprocess, tempfile, Path) are assumed, not checked.",
+              "review-readability": "Docstrings state the best-effort contract; comment explains the empty-gitdir guard; added description sentences are plain and grammatical; truncation loop is small and commented by structure. Trivial: comment on test_a_small_cap says 'the later skill directories are dropped' but the cut also drops root src/sofa; assertions remain correct.",
+              "review-error-handling": "except net (OSError, ValueError, subprocess.SubprocessError) covers CalledProcessError, TimeoutExpired, and UnicodeDecodeError (ValueError subclass) from text=True decoding of non-UTF8 paths; shutil.which None and empty gitdir both return ''; cap<=0 and budget<0 branches guarded; TemporaryDirectory cleans up even when ls-tree raises inside the with block; HOME redirected to the tempdir with GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL=os.devnull isolates config. Residual rare-path observation, not a defect: the first rev-parse call uses the ambient env rather than the restricted env, and --path-format=absolute needs git >= 2.31 \u2014 both degrade to '' per the best-effort contract."
             },
             "retrospective": {
-              "fit": "Right-sized. Two files, one diff, one sitting.",
-              "missing": "Full head files. Imports of research.py, snapshot env pattern research.py:283-292, test_research.py:268-300 kept tokens \u2014 none supplied.",
-              "wanted": "Head src/sofa/research.py full text plus tests/sofa/test_research.py:260-310. Pairs with missing above.",
-              "cost": "Reading diff, recomputing hunk line numbers, cap byte arithmetic, assertIn string checks.",
-              "friction": "Touchpoint line refs drift: tests/sofa/test_runner.py:1585-1600 listed, new tests sit 2226+; had to re-derive positions from hunks.",
-              "cheaper": "yes",
-              "notes": "Static diff review only; no checks run, none authorized."
+              "fit": "Right-sized: static diff review of two criteria through four lenses, done in one sitting; no scope creep.",
+              "missing": "No execution ability in this step: could not run the new tests on head 0f7f0990, and neither inspect()'s body nor snapshot()'s env block (research.py:283-292) was supplied, so the sensor test's Mock signature and env-pattern parity could not be confirmed.",
+              "wanted": "Test-run output for tests/sofa/test_runner.py::ProjectBriefInResearchPrompt and ::ProjectBriefTests attached to the review input, and the full src/sofa/research.py in context to confirm the Mock-based sensor against inspect()'s actual return shape.",
+              "cost": "Nearly all effort went to reading: re-deriving inspect()'s call shape from the sensor test and hand-simulating the cap=40 truncation arithmetic; some guessing about module-top imports in test_runner.py.",
+              "friction": "Criteria marked kind:executable mix checks already answered by the operator (C8, sofa-he5s3nig3zwnaxhg) with checks verifiable statically (C7 substring assertions) without attaching run output, forcing an explicit limitation note instead of a result.",
+              "cheaper": "unsure",
+              "notes": "Substring criteria (C7) are fully decidable by static reading; only the Mock-interplay and import risks genuinely needed a run."
             },
             "handover": {
-              "done": "Reviewed base 365722a\u2192head 27bfdba. C7 sentences verified present research.py:31-34. C8 sensor present test_runner.py:2243. Checklist mapped, probability 0.45 issued.",
-              "remains": "Confirm shutil+tempfile imported research.py head. Confirm no project_brief test/caller exists elsewhere in suite. Runner resolves LGTM/reject; \u00a76 rule flags untested new surface.",
-              "next": "Open src/sofa/research.py imports and tests/sofa/test_research.py:268-300 at head; grep suite for project_brief callers.",
-              "decided": "Prediction-only step, no LGTM issued. Probability 0.45: criteria C7/C8 satisfied, reject risk from unexercised project_brief. Rejected alternative: assuming imports exist from snapshot pattern similarity \u2014 unverified.",
-              "invariants": "No parser change research.py:345. inspect() argv untouched. INSPECT kept tokens test_research.py:268-300 intact.",
-              "verified": "String containment of 4 required substrings in head description, read from diff. Cap arithmetic: kept+marker \u2264 cap bytes.",
-              "assumed": "shutil/tempfile imported module-level. test_runner.py imports json/time/Path already. inspect() returns 2-tuple. No project_brief test or caller outside diff."
+              "done": "Reviewed change sofa-1aabd5900de4a1bd255f0aeb5f253fb1 (base 365722a1 -> head 0f7f0990): INSPECT description rewrite and new project_brief in src/sofa/research.py plus guard/sensor/tests in tests/sofa/test_runner.py. C7 confirmed statically (all four asserted substrings verbatim in the diff; base tokens preserved). C8 accepted on the recorded operator answer sofa-he5s3nig3zwnaxhg plus the intact no-parser-change and argv invariants. Prediction returned: 0.85; no LGTM issued per step contract.",
+              "remains": "1) Run on head 0f7f0990: python -m unittest tests.sofa.test_runner.ProjectBriefInResearchPrompt tests.sofa.test_runner.ProjectBriefTests and the existing InspectDescriptionContractGuard in tests/sofa/test_research.py. 2) Confirm module-top imports in tests/sofa/test_runner.py cover json, time, patch, Mock, subprocess, tempfile, Path. 3) If the suite passes, the routing step issues the verdict; if the sensor test errors on Mock stdout handling, inspect()'s shape needs re-checking before rework.",
+              "next": "Run the unittest command from remains item 1 against head 0f7f0990 and compare to the prediction.",
+              "decided": "Treated C8 as satisfied via the criterion's own recorded operator answer and the untouched-parser invariant instead of re-running the heredoc check in-sandbox; rejected re-deriving shell behavior here because the criterion explicitly says it is not re-run this step. Treated the restricted-env rev-parse observation as within the best-effort contract, not a defect.",
+              "invariants": "No parser change at src/sofa/research.py:345; inspect() argv construction untouched; tokens required by tests/sofa/test_research.py:268-300 must stay in the INSPECT description; project_brief must return '' rather than raise.",
+              "verified": "By static reading of the supplied diff and criteria: substring presence for C7, truncation arithmetic for cap=40 (marker 15 bytes, budget 25, kept 22 bytes, total 37<=40), exception-net coverage of the never-raise contract, and diff hunks limited to lines 28-40 and the post-snapshot insertion.",
+              "assumed": "That the implement step ran the suite and the sensor test's Mock signature matches inspect()'s real subprocess.run call and return tuple; that tests/sofa/test_runner.py already imports json, time, patch, Mock, subprocess, tempfile and Path; that tests/sofa/test_research.py:268-300 tokens are only prepended-to by this diff."
             }
           },
           "criteria": [
@@ -1543,199 +1541,90 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-1aabd5900de4a1bd255f0aeb5f253fb1",
-          "head": "27bfdba6d4c60fc322d41d6871c20fbeed95bdca",
+          "head": "0f7f0990d05abb0bfb453c6ac42f27ba8b45f8b9",
           "base": "365722a1a8163ca37727a2bd5c70d88bb2336b9f",
           "opened": true,
           "number": 219,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/219"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/219",
+          "note": "pull request already open"
         },
         "adversarial_review": {
-          "head": "27bfdba6d4c60fc322d41d6871c20fbeed95bdca",
-          "decision": "rework",
+          "head": "0f7f0990d05abb0bfb453c6ac42f27ba8b45f8b9",
+          "decision": "accept",
           "reviewers": [
             "review-behavior",
             "review-test-evidence",
             "review-error-handling"
           ],
           "verdicts": {
-            "review-behavior": "reject",
-            "review-test-evidence": "reject",
-            "review-error-handling": "reject"
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM",
+            "review-error-handling": "LGTM"
           },
           "findings": {
             "ad73e188fac27f29ba4dc3d7104180b0fff95377f90f2c986f4b83596755ccea": {
               "attribution": "introduced",
               "location": "src/sofa/research.py:368-419 (new project_brief, diff hunk 3)",
-              "scenario": "A caller of the new helper project_brief(tree, revision) \u2014 and the research step that will consume the brief \u2014 relies on the promised contract: package roots first, then config/skills/{process,review,smell}, capped at cap bytes with a '... (truncated)' marker line, and '' (never a raise) when the git call fails or yields nothing.",
-              "expected": "A caller-visible surface this change adds is executed by a check before merge: at least one unit test that runs project_brief end to end (fixture tree/revision asserting root selection and skill-dir lines, a failing or absent revision and an empty listing both returning '', and a small cap producing the truncation marker within cap bytes). The project's own rule is explicit: a change whose own new path is never run by any check is not LGTM, whatever the severity reads; test_review_rejects_an_unexecuted_change encodes it.",
-              "observed": "No check executes project_brief. It is added by this diff (absent at base 365722a), no supplied criterion covers it (C7/C8 cover only the INSPECT description and the /bin/sh -c form), no test in tests/sofa/test_runner.py, tests/sofa/test_research.py or the 1004-case inventory calls it, the suite count went 1002 -> 1004 = exactly the two new description guards, and both mutation proofs mutate the description/argv, not project_brief. The verifier's own coverage note flags the gap ('no criterion in this round's supplied set; scored nothing, flagged for review') and its handover can only assume 'covered by prior rounds' \u2014 previous_findings is empty and no project_brief test exists at head, so the promised never-raise and cap behavior is an unverified claim.",
-              "evidence": "src/sofa/research.py diff hunk 3 (project_brief added after snapshot); criteria list contains only C7/C8; test-inventory deltas 1002 -> 1004 match the two added ProjectBriefInResearchPrompt cases; both guard_proofs target INSPECT description and inspect() argv; verifier coverage note and handover quoted above; suite green 1004/1004 is import-signal only for this function.",
-              "impact": "If project_brief misbehaves (raises instead of returning '', wrong cap arithmetic, wrong root selection), the defect ships unobserved and surfaces later in the research prompt path, where it would degrade or crash research steps; today the blast radius is contained because no caller is wired yet.",
+              "scenario": "A caller of the new helper project_brief(tree, revision) - and the research step that will consume the brief - relies on the promised contract: package roots first, then config/skills/{process,review,smell}, capped at cap bytes with a '... (truncated)' marker line, and '' (never a raise) when the git call fails or yields nothing.",
+              "expected": "A caller-visible surface this change adds is executed by a check before merge: at least one unit test running project_brief end to end (fixture tree/revision asserting root selection and skill-dir lines, a failing or absent revision and an empty listing both returning '', and a small cap producing the truncation marker within cap bytes).",
+              "observed": "Addressed. Four ProjectBriefTests cases in tests/sofa/test_runner.py drive project_brief end to end against real git fixture trees (init, config, commit, rev-parse HEAD), covering the success body, both refusal branches, and cap=40 truncation; suite count rose 1004 -> 1008, exactly the four new cases plus the two ProjectBriefInResearchPrompt guards, all green. Implementer response ad73e188 matches.",
+              "evidence": "Diff hunk adding ProjectBriefTests; head inventory rows tests.sofa.test_runner.ProjectBriefTests.* at revision 0f7f0990; suite record 1008/1008 exit 0; implementer response ad73e188.",
+              "impact": "If project_brief misbehaved (raises instead of returning '', wrong cap arithmetic, wrong root selection), the defect would have shipped unobserved; with the executing cases green the blast radius is pinned at head.",
               "likelihood": "unknown",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer of sofa-1aabd5900de4a1bd255f0aeb5f253fb1",
-              "fix": "Add unit tests that execute project_brief against a fixture tree: one asserting the exact brief body (sorted src/<pkg> roots first, then config/skills/process, review, smell) within the default cap; one asserting a bad revision or failing git returns '' without raising; one asserting a small cap returns only lines that fit plus the '... (truncated)' marker and never exceeds cap bytes. These can live beside ProjectBriefInResearchPrompt in tests/sofa/test_runner.py or in tests/sofa/test_research.py.",
-              "signature": "ad73e188fac27f29ba4dc3d7104180b0fff95377f90f2c986f4b83596755ccea"
+              "fix": "Add end-to-end executing tests for project_brief against fixture trees beside ProjectBriefInResearchPrompt - fulfilled in head 0f7f0990.",
+              "signature": "ad73e188fac27f29ba4dc3d7104180b0fff95377f90f2c986f4b83596755ccea",
+              "cause": "ad73e188fac27f29ba4dc3d7104180b0fff95377f90f2c986f4b83596755ccea"
             },
             "ace5017f54d149172b22552981bc952d570a9ffcc5a10d47decba37b295a70aa": {
               "attribution": "introduced",
-              "location": "src/sofa/research.py, project_brief() added after snapshot() in diff hunk 3 (head lines ~368-421); no test in tests/sofa/test_runner.py::ProjectBriefInResearchPrompt, no inventory row, no criterion or guard_proof executes it",
+              "location": "src/sofa/research.py, project_brief() added after snapshot() in diff hunk 3 (head lines ~368-421); originally no test in tests/sofa/test_runner.py::ProjectBriefInResearchPrompt, now tests/sofa/test_runner.py::ProjectBriefTests",
               "scenario": "Any research step that later calls project_brief(tree, revision): the success path building the brief, a git rev-parse/ls-tree failure, an empty listing, and a listing whose byte size exceeds cap (truncation keeping roots first plus the marker line) - every path of the new function.",
               "expected": "The task's own promises: returns '' when the git call fails or yields nothing and never raises; lists package roots first then config/skills/{process,review,smell}; output stays within cap bytes with a '... (truncated)' marker line.",
-              "observed": "Zero executing evidence. Base 365722a does not contain project_brief, so no pre-existing test can call it; the diff's only new tests exercise the INSPECT description and inspect() argv; guard_proofs cover C7/C8 only; ruff and mypy check the function statically. The surface this change adds is never run by any check.",
-              "evidence": "Supplied diff (only the two inspect-focused cases added), test_inventory (no project_brief case), guard_proofs (C7/C8 only), verifier note 'project_brief() ... scored nothing, flagged for review', and the 1004/1004 suite record, which cannot execute an uncalled function.",
-              "impact": "indirect - no caller exists at head, so no customer workflow breaks today; the never-raise and cap guarantees are unproven for the research-prompt builder that will consume the brief.",
-              "likelihood": "unknown",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "evidence-needed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Add unit tests that execute project_brief before merge: (1) a success listing asserting sorted package roots first then config/skills/{process,review,smell}; (2) a rev-parse or ls-tree failure returning '' without raising; (3) an empty listing returning ''; (4) cap truncation asserting the kept lines stay within cap bytes and the '... (truncated)' marker is appended with roots retained first.",
-              "signature": "ace5017f54d149172b22552981bc952d570a9ffcc5a10d47decba37b295a70aa"
-            },
-            "ee0d8d5bbb6d6e522784fae0a43a88f30ad988a46d33b2330c84a6f51bc5243d": {
-              "attribution": "introduced",
-              "location": "src/sofa/research.py:368-419 (new project_brief, diff hunk 3, base 365722a \u2192 head 27bfdba)",
-              "scenario": "A caller (the planned research-prompt wiring) invokes project_brief on a tree whose git rev-parse/ls-tree fails or whose listing is empty; per the task text it must return '' and never raise. Today no scenario runs at all: no check, no caller, no test executes any path of the function, so the promised failure behavior is asserted by nobody.",
-              "expected": "A change's own new path is executed by some check before review can pass it (process rule: an unverified change is not LGTM); the task's promised failure contract 'Return \"\" when the git call fails or yields nothing, never raise' is pinned by an executed test.",
-              "observed": "No executed check reaches project_brief. This round's criteria are C7/C8 only; the two added tests (tests/sofa/test_runner.py:2226-2263) assert INSPECT description text and inspect() argv shape only; suite count delta baseline 1002 \u2192 head 1004 is exactly those two cases, and the test hunk is a pure addition, so no existing case changed to call it; the supplied test inventory contains no project_brief case; project_brief does not exist at base, so no pre-existing case can call it. Verifier coverage: 'scored nothing, flagged for review'; the 'covered by prior rounds' handover line is recorded there as assumed, not verified.",
-              "evidence": "Diff hunk 3 adds project_brief with zero call sites; guard_proofs supplied cover only C7 and C8 mutations on src/sofa/research.py:28-40 and the argv line, none on project_brief; executed suite records (baseline 1002/1002, head 1004/1004, exit 0) show exactly +2 named cases; verifier verification.coverage note flags the hunk as outside the supplied criterion set.",
-              "impact": "If the never-raise promise is broken, the first caller \u2014 a research step composing the brief \u2014 fails or crashes instead of degrading to a brief-less prompt; at head the function is unreachable dead code, so no customer workflow is hit yet, but the unpinned failure contract ships and any later wiring inherits it unverified.",
-              "likelihood": "unknown",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "evidence-needed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Add an executed check that exercises project_brief's failure paths and pins the promise: call it against a tree/revision where the git call fails (e.g., a nonexistent revision) and against a valid tree, asserting '' or the expected listing with no exception; include the truncation path if convenient. While adding it, note the two subprocess calls carry no timeout unlike the wall-clock-bounded inspect() path \u2014 a timeout= argument (TimeoutExpired is already caught via SubprocessError) or a recorded reason for omitting one would close that gap in the same edit.",
-              "signature": "ee0d8d5bbb6d6e522784fae0a43a88f30ad988a46d33b2330c84a6f51bc5243d"
-            }
-          },
-          "open": {
-            "ad73e188fac27f29ba4dc3d7104180b0fff95377f90f2c986f4b83596755ccea": {
-              "attribution": "introduced",
-              "location": "src/sofa/research.py:368-419 (new project_brief, diff hunk 3)",
-              "scenario": "A caller of the new helper project_brief(tree, revision) \u2014 and the research step that will consume the brief \u2014 relies on the promised contract: package roots first, then config/skills/{process,review,smell}, capped at cap bytes with a '... (truncated)' marker line, and '' (never a raise) when the git call fails or yields nothing.",
-              "expected": "A caller-visible surface this change adds is executed by a check before merge: at least one unit test that runs project_brief end to end (fixture tree/revision asserting root selection and skill-dir lines, a failing or absent revision and an empty listing both returning '', and a small cap producing the truncation marker within cap bytes). The project's own rule is explicit: a change whose own new path is never run by any check is not LGTM, whatever the severity reads; test_review_rejects_an_unexecuted_change encodes it.",
-              "observed": "No check executes project_brief. It is added by this diff (absent at base 365722a), no supplied criterion covers it (C7/C8 cover only the INSPECT description and the /bin/sh -c form), no test in tests/sofa/test_runner.py, tests/sofa/test_research.py or the 1004-case inventory calls it, the suite count went 1002 -> 1004 = exactly the two new description guards, and both mutation proofs mutate the description/argv, not project_brief. The verifier's own coverage note flags the gap ('no criterion in this round's supplied set; scored nothing, flagged for review') and its handover can only assume 'covered by prior rounds' \u2014 previous_findings is empty and no project_brief test exists at head, so the promised never-raise and cap behavior is an unverified claim.",
-              "evidence": "src/sofa/research.py diff hunk 3 (project_brief added after snapshot); criteria list contains only C7/C8; test-inventory deltas 1002 -> 1004 match the two added ProjectBriefInResearchPrompt cases; both guard_proofs target INSPECT description and inspect() argv; verifier coverage note and handover quoted above; suite green 1004/1004 is import-signal only for this function.",
-              "impact": "If project_brief misbehaves (raises instead of returning '', wrong cap arithmetic, wrong root selection), the defect ships unobserved and surfaces later in the research prompt path, where it would degrade or crash research steps; today the blast radius is contained because no caller is wired yet.",
+              "observed": "Addressed. Head 0f7f0990 adds tests/sofa/test_runner.py::ProjectBriefTests with exactly the four demanded executing cases: test_brief_lists_sorted_package_roots_before_the_skill_directories (exact body, sorted roots, no-package dir excluded), test_a_failing_git_call_returns_empty_text_without_raising (unknown revision and absent tree), test_an_empty_listing_returns_empty_text, and test_a_small_cap_keeps_lines_within_cap_bytes_and_marks_the_cut (cap=40, roots first, marker last). All four are green in the 1008/1008 suite and listed in the head inventory; implementer response ace5017f names them.",
+              "evidence": "Diff hunk @@ -2223,3 +2223,128 @@ adds ProjectBriefTests; head test inventory at revision 0f7f0990 lists all four ProjectBriefTests rows; checks: lint exit 0, types exit 0, unit-tests 1008/1008 exit 0; implementer response ace5017f.",
+              "impact": "indirect",
               "likelihood": "unknown",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer of sofa-1aabd5900de4a1bd255f0aeb5f253fb1",
-              "fix": "Add unit tests that execute project_brief against a fixture tree: one asserting the exact brief body (sorted src/<pkg> roots first, then config/skills/process, review, smell) within the default cap; one asserting a bad revision or failing git returns '' without raising; one asserting a small cap returns only lines that fit plus the '... (truncated)' marker and never exceeds cap bytes. These can live beside ProjectBriefInResearchPrompt in tests/sofa/test_runner.py or in tests/sofa/test_research.py.",
-              "signature": "ad73e188fac27f29ba4dc3d7104180b0fff95377f90f2c986f4b83596755ccea"
-            },
-            "ace5017f54d149172b22552981bc952d570a9ffcc5a10d47decba37b295a70aa": {
-              "attribution": "introduced",
-              "location": "src/sofa/research.py, project_brief() added after snapshot() in diff hunk 3 (head lines ~368-421); no test in tests/sofa/test_runner.py::ProjectBriefInResearchPrompt, no inventory row, no criterion or guard_proof executes it",
-              "scenario": "Any research step that later calls project_brief(tree, revision): the success path building the brief, a git rev-parse/ls-tree failure, an empty listing, and a listing whose byte size exceeds cap (truncation keeping roots first plus the marker line) - every path of the new function.",
-              "expected": "The task's own promises: returns '' when the git call fails or yields nothing and never raises; lists package roots first then config/skills/{process,review,smell}; output stays within cap bytes with a '... (truncated)' marker line.",
-              "observed": "Zero executing evidence. Base 365722a does not contain project_brief, so no pre-existing test can call it; the diff's only new tests exercise the INSPECT description and inspect() argv; guard_proofs cover C7/C8 only; ruff and mypy check the function statically. The surface this change adds is never run by any check.",
-              "evidence": "Supplied diff (only the two inspect-focused cases added), test_inventory (no project_brief case), guard_proofs (C7/C8 only), verifier note 'project_brief() ... scored nothing, flagged for review', and the 1004/1004 suite record, which cannot execute an uncalled function.",
-              "impact": "indirect - no caller exists at head, so no customer workflow breaks today; the never-raise and cap guarantees are unproven for the research-prompt builder that will consume the brief.",
-              "likelihood": "unknown",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "evidence-needed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Add unit tests that execute project_brief before merge: (1) a success listing asserting sorted package roots first then config/skills/{process,review,smell}; (2) a rev-parse or ls-tree failure returning '' without raising; (3) an empty listing returning ''; (4) cap truncation asserting the kept lines stay within cap bytes and the '... (truncated)' marker is appended with roots retained first.",
-              "signature": "ace5017f54d149172b22552981bc952d570a9ffcc5a10d47decba37b295a70aa"
+              "fix": "Add the four executing unit tests (success listing body, git failure returning '', empty listing, cap truncation with roots retained first and the marker) - fulfilled in head 0f7f0990.",
+              "signature": "ace5017f54d149172b22552981bc952d570a9ffcc5a10d47decba37b295a70aa",
+              "cause": "ace5017f54d149172b22552981bc952d570a9ffcc5a10d47decba37b295a70aa"
             },
             "ee0d8d5bbb6d6e522784fae0a43a88f30ad988a46d33b2330c84a6f51bc5243d": {
               "attribution": "introduced",
-              "location": "src/sofa/research.py:368-419 (new project_brief, diff hunk 3, base 365722a \u2192 head 27bfdba)",
-              "scenario": "A caller (the planned research-prompt wiring) invokes project_brief on a tree whose git rev-parse/ls-tree fails or whose listing is empty; per the task text it must return '' and never raise. Today no scenario runs at all: no check, no caller, no test executes any path of the function, so the promised failure behavior is asserted by nobody.",
-              "expected": "A change's own new path is executed by some check before review can pass it (process rule: an unverified change is not LGTM); the task's promised failure contract 'Return \"\" when the git call fails or yields nothing, never raise' is pinned by an executed test.",
-              "observed": "No executed check reaches project_brief. This round's criteria are C7/C8 only; the two added tests (tests/sofa/test_runner.py:2226-2263) assert INSPECT description text and inspect() argv shape only; suite count delta baseline 1002 \u2192 head 1004 is exactly those two cases, and the test hunk is a pure addition, so no existing case changed to call it; the supplied test inventory contains no project_brief case; project_brief does not exist at base, so no pre-existing case can call it. Verifier coverage: 'scored nothing, flagged for review'; the 'covered by prior rounds' handover line is recorded there as assumed, not verified.",
-              "evidence": "Diff hunk 3 adds project_brief with zero call sites; guard_proofs supplied cover only C7 and C8 mutations on src/sofa/research.py:28-40 and the argv line, none on project_brief; executed suite records (baseline 1002/1002, head 1004/1004, exit 0) show exactly +2 named cases; verifier verification.coverage note flags the hunk as outside the supplied criterion set.",
-              "impact": "If the never-raise promise is broken, the first caller \u2014 a research step composing the brief \u2014 fails or crashes instead of degrading to a brief-less prompt; at head the function is unreachable dead code, so no customer workflow is hit yet, but the unpinned failure contract ships and any later wiring inherits it unverified.",
+              "location": "src/sofa/research.py:368-419 (new project_brief, diff hunk 3, base 365722a -> head)",
+              "scenario": "A caller (the planned research-prompt wiring) invokes project_brief on a tree whose git rev-parse/ls-tree fails or whose listing is empty; per the task text it must return '' and never raise. Previously no scenario ran at all, and the two subprocess calls carried no timeout unlike the wall-clock-bounded inspect() path.",
+              "expected": "The change's own new path is executed by some check before review can pass it, the promised failure contract 'Return \"\" when the git call fails or yields nothing, never raise' is pinned by an executed test, and the subprocess calls carry a timeout or a recorded reason for omitting one.",
+              "observed": "Addressed. The never-raise promise is pinned by tests.sofa.test_runner.ProjectBriefTests.test_a_failing_git_call_returns_empty_text_without_raising, green in the 1008/1008 suite; and timeout=30 is now carried on both project_brief subprocess calls (rev-parse and ls-tree), with TimeoutExpired caught through the existing except (OSError, ValueError, subprocess.SubprocessError) clause - both visible in the supplied head source. Implementer response ee0d8d5b states both edits.",
+              "evidence": "Diff hunk for project_brief showing timeout=30 on both check_output calls and the except clause; head inventory row for the failing-git-call case; suite record 1008/1008 exit 0; implementer response ee0d8d5b.",
+              "impact": "If the never-raise promise were broken, the first caller - a research step composing the brief - would fail instead of degrading to a brief-less prompt; with the failure paths executed and green, the contract is established.",
               "likelihood": "unknown",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "unknown",
-              "disposition": "evidence-needed",
-              "status": "open",
+              "disposition": "assessed",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Add an executed check that exercises project_brief's failure paths and pins the promise: call it against a tree/revision where the git call fails (e.g., a nonexistent revision) and against a valid tree, asserting '' or the expected listing with no exception; include the truncation path if convenient. While adding it, note the two subprocess calls carry no timeout unlike the wall-clock-bounded inspect() path \u2014 a timeout= argument (TimeoutExpired is already caught via SubprocessError) or a recorded reason for omitting one would close that gap in the same edit.",
-              "signature": "ee0d8d5bbb6d6e522784fae0a43a88f30ad988a46d33b2330c84a6f51bc5243d"
+              "fix": "Add an executed failure-path check pinning the never-raise promise and add timeout= to both project_brief subprocess calls - fulfilled in head 0f7f0990.",
+              "signature": "ee0d8d5bbb6d6e522784fae0a43a88f30ad988a46d33b2330c84a6f51bc5243d",
+              "cause": "ee0d8d5bbb6d6e522784fae0a43a88f30ad988a46d33b2330c84a6f51bc5243d"
             }
           },
+          "open": {},
           "out_of_scope": {},
-          "follow_ups": [],
-          "survived": {}
-        },
-        "review_findings_to_address": {
-          "ad73e188fac27f29ba4dc3d7104180b0fff95377f90f2c986f4b83596755ccea": {
-            "attribution": "introduced",
-            "location": "src/sofa/research.py:368-419 (new project_brief, diff hunk 3)",
-            "scenario": "A caller of the new helper project_brief(tree, revision) \u2014 and the research step that will consume the brief \u2014 relies on the promised contract: package roots first, then config/skills/{process,review,smell}, capped at cap bytes with a '... (truncated)' marker line, and '' (never a raise) when the git call fails or yields nothing.",
-            "expected": "A caller-visible surface this change adds is executed by a check before merge: at least one unit test that runs project_brief end to end (fixture tree/revision asserting root selection and skill-dir lines, a failing or absent revision and an empty listing both returning '', and a small cap producing the truncation marker within cap bytes). The project's own rule is explicit: a change whose own new path is never run by any check is not LGTM, whatever the severity reads; test_review_rejects_an_unexecuted_change encodes it.",
-            "observed": "No check executes project_brief. It is added by this diff (absent at base 365722a), no supplied criterion covers it (C7/C8 cover only the INSPECT description and the /bin/sh -c form), no test in tests/sofa/test_runner.py, tests/sofa/test_research.py or the 1004-case inventory calls it, the suite count went 1002 -> 1004 = exactly the two new description guards, and both mutation proofs mutate the description/argv, not project_brief. The verifier's own coverage note flags the gap ('no criterion in this round's supplied set; scored nothing, flagged for review') and its handover can only assume 'covered by prior rounds' \u2014 previous_findings is empty and no project_brief test exists at head, so the promised never-raise and cap behavior is an unverified claim.",
-            "evidence": "src/sofa/research.py diff hunk 3 (project_brief added after snapshot); criteria list contains only C7/C8; test-inventory deltas 1002 -> 1004 match the two added ProjectBriefInResearchPrompt cases; both guard_proofs target INSPECT description and inspect() argv; verifier coverage note and handover quoted above; suite green 1004/1004 is import-signal only for this function.",
-            "impact": "If project_brief misbehaves (raises instead of returning '', wrong cap arithmetic, wrong root selection), the defect ships unobserved and surfaces later in the research prompt path, where it would degrade or crash research steps; today the blast radius is contained because no caller is wired yet.",
-            "likelihood": "unknown",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer of sofa-1aabd5900de4a1bd255f0aeb5f253fb1",
-            "fix": "Add unit tests that execute project_brief against a fixture tree: one asserting the exact brief body (sorted src/<pkg> roots first, then config/skills/process, review, smell) within the default cap; one asserting a bad revision or failing git returns '' without raising; one asserting a small cap returns only lines that fit plus the '... (truncated)' marker and never exceeds cap bytes. These can live beside ProjectBriefInResearchPrompt in tests/sofa/test_runner.py or in tests/sofa/test_research.py.",
-            "signature": "ad73e188fac27f29ba4dc3d7104180b0fff95377f90f2c986f4b83596755ccea"
-          },
-          "ace5017f54d149172b22552981bc952d570a9ffcc5a10d47decba37b295a70aa": {
-            "attribution": "introduced",
-            "location": "src/sofa/research.py, project_brief() added after snapshot() in diff hunk 3 (head lines ~368-421); no test in tests/sofa/test_runner.py::ProjectBriefInResearchPrompt, no inventory row, no criterion or guard_proof executes it",
-            "scenario": "Any research step that later calls project_brief(tree, revision): the success path building the brief, a git rev-parse/ls-tree failure, an empty listing, and a listing whose byte size exceeds cap (truncation keeping roots first plus the marker line) - every path of the new function.",
-            "expected": "The task's own promises: returns '' when the git call fails or yields nothing and never raises; lists package roots first then config/skills/{process,review,smell}; output stays within cap bytes with a '... (truncated)' marker line.",
-            "observed": "Zero executing evidence. Base 365722a does not contain project_brief, so no pre-existing test can call it; the diff's only new tests exercise the INSPECT description and inspect() argv; guard_proofs cover C7/C8 only; ruff and mypy check the function statically. The surface this change adds is never run by any check.",
-            "evidence": "Supplied diff (only the two inspect-focused cases added), test_inventory (no project_brief case), guard_proofs (C7/C8 only), verifier note 'project_brief() ... scored nothing, flagged for review', and the 1004/1004 suite record, which cannot execute an uncalled function.",
-            "impact": "indirect - no caller exists at head, so no customer workflow breaks today; the never-raise and cap guarantees are unproven for the research-prompt builder that will consume the brief.",
-            "likelihood": "unknown",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "evidence-needed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add unit tests that execute project_brief before merge: (1) a success listing asserting sorted package roots first then config/skills/{process,review,smell}; (2) a rev-parse or ls-tree failure returning '' without raising; (3) an empty listing returning ''; (4) cap truncation asserting the kept lines stay within cap bytes and the '... (truncated)' marker is appended with roots retained first.",
-            "signature": "ace5017f54d149172b22552981bc952d570a9ffcc5a10d47decba37b295a70aa"
-          },
-          "ee0d8d5bbb6d6e522784fae0a43a88f30ad988a46d33b2330c84a6f51bc5243d": {
-            "attribution": "introduced",
-            "location": "src/sofa/research.py:368-419 (new project_brief, diff hunk 3, base 365722a \u2192 head 27bfdba)",
-            "scenario": "A caller (the planned research-prompt wiring) invokes project_brief on a tree whose git rev-parse/ls-tree fails or whose listing is empty; per the task text it must return '' and never raise. Today no scenario runs at all: no check, no caller, no test executes any path of the function, so the promised failure behavior is asserted by nobody.",
-            "expected": "A change's own new path is executed by some check before review can pass it (process rule: an unverified change is not LGTM); the task's promised failure contract 'Return \"\" when the git call fails or yields nothing, never raise' is pinned by an executed test.",
-            "observed": "No executed check reaches project_brief. This round's criteria are C7/C8 only; the two added tests (tests/sofa/test_runner.py:2226-2263) assert INSPECT description text and inspect() argv shape only; suite count delta baseline 1002 \u2192 head 1004 is exactly those two cases, and the test hunk is a pure addition, so no existing case changed to call it; the supplied test inventory contains no project_brief case; project_brief does not exist at base, so no pre-existing case can call it. Verifier coverage: 'scored nothing, flagged for review'; the 'covered by prior rounds' handover line is recorded there as assumed, not verified.",
-            "evidence": "Diff hunk 3 adds project_brief with zero call sites; guard_proofs supplied cover only C7 and C8 mutations on src/sofa/research.py:28-40 and the argv line, none on project_brief; executed suite records (baseline 1002/1002, head 1004/1004, exit 0) show exactly +2 named cases; verifier verification.coverage note flags the hunk as outside the supplied criterion set.",
-            "impact": "If the never-raise promise is broken, the first caller \u2014 a research step composing the brief \u2014 fails or crashes instead of degrading to a brief-less prompt; at head the function is unreachable dead code, so no customer workflow is hit yet, but the unpinned failure contract ships and any later wiring inherits it unverified.",
-            "likelihood": "unknown",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "unknown",
-            "disposition": "evidence-needed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add an executed check that exercises project_brief's failure paths and pins the promise: call it against a tree/revision where the git call fails (e.g., a nonexistent revision) and against a valid tree, asserting '' or the expected listing with no exception; include the truncation path if convenient. While adding it, note the two subprocess calls carry no timeout unlike the wall-clock-bounded inspect() path \u2014 a timeout= argument (TimeoutExpired is already caught via SubprocessError) or a recorded reason for omitting one would close that gap in the same edit.",
-            "signature": "ee0d8d5bbb6d6e522784fae0a43a88f30ad988a46d33b2330c84a6f51bc5243d"
-          }
+          "follow_ups": []
         },
         "referee_rounds": 1,
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-1aabd5900de4a1bd255f0aeb5f253fb1",
         "referee_history": [
           {
             "round": 1,
@@ -1774,7 +1663,42 @@
             }
           ]
         },
-        "guard_rejections": []
+        "guard_rejections": [],
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1385,
+                "passed": 1385
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
       },
       "remediation": {
         "actions": [

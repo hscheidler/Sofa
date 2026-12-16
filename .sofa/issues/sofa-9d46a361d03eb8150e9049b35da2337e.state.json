@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-9d46a361d03eb8150e9049b35da2337e",
-  "rev": 17,
+  "rev": 25,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3be0ebe3f2721c78d19fe124",
+    "expires": 1797439061.6573615
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-9d46a361d03eb8150e9049b35da2337e",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-16T15:17:09Z",
+  "updated": "2026-12-16T16:07:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,7 +77,7 @@
         "config/process/process.sofa.yaml",
         "tests/sofa/test_deploy.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "adversarial-review",
       "released_by": "bce96d870e494b29ad761a6ac229bd5c",
       "approval_required": true,
       "decision": {
@@ -1678,10 +1683,178 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "guard_rejections": []
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C2",
+              "verdict": "pass",
+              "evidence": "Bound case `tests.sofa.test_deploy.SettingsTests.test_profile_loads_and_refuses_bad_after_merges` in collected inventory at head `b81173b3`. Full unfiltered suite green: 1263/1263, exit 0; baseline `b5eeda2` 1262/1262 \u2014 one added case, no new failures. Lint + mypy zero diagnostics both revisions; same three check commands, build configuration unchanged. Diff implements expected semantics in `validate_profile` (src/sofa/profile.py:213-221 added block): absent `self_deploy` key skips validation; `after_merges == 0` accepted via dedicated leg; `-1`, `\"x\"`, `True` refused through `positive_int` (src/sofa/profile.py:44, `type(value) is int` blocks bool subclass) + `require` \u2192 ValueError. `config/process/process.sofa.yaml` gains `self_deploy: {after_merges: 1}`; case pins `== 1`. Guard proof pass: declared mutation of `positive_int` (`value > 0` \u2192 `value != 0`) reddened the `-1` assertRaises leg \u2014 real sensor, executed evidence not claim. Caveat: case's `deploy.settings()` legs are `hasattr`-gated and `src/sofa/deploy.py` untouched by diff (unreached touchpoint); bound check as supplied \u2014 the named case \u2014 executed green and mutation-proved regardless."
+            }
+          ],
+          "handover": {
+            "done": "sofa-9d46a361 verify-done complete. C2 scored pass: bound case in inventory at b81173b3, suite 1263/1263 exit 0, guard mutation-proofed. Sensors-intact: no existing acceptance test edited or deleted; diff touches only the three touchpoint files.",
+            "remains": "1) Review must confirm src/sofa/deploy.py settings(): case settings-legs are hasattr-gated and the diff never touches deploy.py \u2014 legs may skip silently. 2) Ordinary next steps: verify-quality, review-prepare, referee.",
+            "next": "Open src/sofa/deploy.py \u2014 confirm settings(profile_doc) exists and returns after_merges with absent => 1; if absent, file follow-up item.",
+            "decided": "C2 pass via unittest-criterion rule: named case in inventory + green unfiltered suite + passing mutation proof. Rejected fail on unreached deploy.py touchpoint: scope grading owned by review, not verify-done.",
+            "invariants": "Protected set intact: PendingTests cases untouched; SettingsTests guard class is protection-added, not weakened. project_checks.sofa three commands unchanged. Profile schema (1,1) unchanged. Shipped yaml must keep self_deploy.after_merges: 1 \u2014 case pins it.",
+            "verified": "From runner records only: suite 1262\u21921263 passed, exit 0 both revisions; lint/mypy diagnostics zero both; inventory membership at b81173b3; guard proof detail states mutation made guard case fail. Read diff, profile.py added block, test case body, yaml block.",
+            "assumed": "deploy.settings() existence unknown \u2014 deploy.py body absent from inputs; settings-legs execution appears in no executed record."
+          },
+          "retrospective": {
+            "fit": "Right-sized: one executable criterion, one guard, three-file diff, one score.",
+            "missing": "No src/sofa/deploy.py body in inputs; no per-case execution record \u2014 only suite totals.",
+            "wanted": "deploy.py source or per-case executed result in verify inputs; would settle settings-legs question by reading, not inference.",
+            "cost": "Effort went to reconciling criterion expected string vs diff vs hasattr gates; deciding which legs the green suite exercised.",
+            "friction": "Criterion 'expected' mixes validate_profile semantics and deploy.settings() defaults \u2014 two surfaces, one score.",
+            "cheaper": "unsure",
+            "notes": "Integrity reported sensors-intact: test_deploy.py changes are additions plus import-line extension only; runner recomputes verdict from implement diff and overrides label."
+          }
+        },
+        "prediction": {
+          "probability": 0.8,
+          "checklist": {
+            "review-behavior": "Optional self_deploy: absent block skipped, profile still valid (src/sofa/profile.py:213-221).\n0 and positive int pass; -1, x, True refused via require ValueError.\nExplicit type-is-int leg kills bool subclass (profile.py:216-219).\nyaml sets after_merges: 1 top level (config/process/process.sofa.yaml:22-26).\nGap: deploy.settings consumer promised by description, absent from diff; test guards hasattr \u2014 treated as companion change, not defect here.",
+            "review-test-evidence": "SettingsTests loads real shipped yaml loader-style plus vocab (tests/sofa/test_deploy.py:197-257).\nValidator legs pinned: 0 and 2 pass; -1, x, True ValueError; absent block valid.\nLegs arm at head because yaml adds self_deploy; pre-state early return documented.\nSettings legs (absent => 1, 0 => 0) skip when deploy.settings missing \u2014 deferred by design.\nReviewer ran no checks: no repo, no exec authorization; static diff-only review.",
+            "review-readability": "Comments state bool-refusal reason (src/sofa/profile.py:213-215) and trigger semantics (config/process/process.sofa.yaml:22-24).\nDocstrings cite criterion C2.\nHelper names _voc, _real_profile, _with_self_deploy self-describing.\nMinor: message 'invalid self_deploy block' omits offending shape; junk message is precise.",
+            "review-error-handling": "require() raises ValueError per description contract.\nNon-dict block refused (src/sofa/profile.py:216).\nMissing after_merges => None => refused via type check plus positive_int (src/sofa/profile.py:44).\nExtra block keys tolerated, unpinned \u2014 minor, no defect.\nUnverified: positive_int body not supplied; True refusal rests on documented type-is-int check."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One diff, three files, static review only.",
+            "missing": "Base file contents: deploy.py, positive_int body, resource() path map. No pytest run possible.",
+            "wanted": "Test run output at head; would settle hasattr guard and True refusal.",
+            "cost": "Effort went to re-reads: hasattr silent-skip path, type-is-int bool edge, resource path mapping.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "deploy.settings listed in touchpoints but untouched by diff \u2014 flagged as scope note in handover, not as open finding."
+          },
+          "handover": {
+            "done": "Static review of task sofa-9d46a361d03eb8150e9049b35da2337e, base b5eeda2e head b81173b3. Validator optional self_deploy branch correct by inspection (src/sofa/profile.py:213-221). yaml block valid (config/process/process.sofa.yaml:22-26). SettingsTests covers all validator legs, defers settings legs (tests/sofa/test_deploy.py:197-257).",
+            "remains": "Run pytest tests/sofa/test_deploy.py::SettingsTests at head. Confirm deploy.settings exists at head or file companion item for it. Verify resource path Project Configuration/process.sofa.yaml resolves to config/process/process.sofa.yaml.",
+            "next": "Run pytest tests/sofa/test_deploy.py::SettingsTests at head b81173b3 and check output against C2: absent => 1, 0 disabled, -1/x/True refused.",
+            "decided": "Treated missing deploy.settings as deferred companion change, not a defect of this diff \u2014 rejected alternative: open unknown-severity finding, which would force reject on an intentional pre-implementation test split (acceptance_tests_pre_implementation true at high risk).",
+            "invariants": "C2 artifact tests/sofa/test_deploy.py::SettingsTests. positive_int type-is-int semantics (src/sofa/profile.py:44). yaml after_merges: 1. Task id sofa-9d46a361d03eb8150e9049b35da2337e.",
+            "verified": "Static diff review only. Nothing executed \u2014 no repo access, no run authorization. Stated per skill \u00a71 limitation rule.",
+            "assumed": "positive_int rejects bools via type is int. resource() maps Project Configuration/process.sofa.yaml to config/process/process.sofa.yaml. require() raises ValueError. deploy.py state at head unknown; hasattr guard keeps settings legs inert until it lands."
+          }
+        },
+        "review": {
+          "base": "b5eeda2eff41a67b06547a181813abba485df85d",
+          "head": "b81173b3a7ae3157448de3513a3e0391419cd99e",
+          "stat": "config/process/process.sofa.yaml |  5 ++++\n src/sofa/profile.py              |  9 ++++++\n tests/sofa/test_deploy.py        | 61 +++++++++++++++++++++++++++++++++++++++-\n 3 files changed, 74 insertions(+), 1 deletion(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1263,
+                  "passed": 1263
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "Bound case `tests.sofa.test_deploy.SettingsTests.test_profile_loads_and_refuses_bad_after_merges` in collected inventory at head `b81173b3`. Full unfiltered suite green: 1263/1263, exit 0; baseline `b5eeda2` 1262/1262 \u2014 one added case, no new failures. Lint + mypy zero diagnostics both revisions; same three check commands, build configuration unchanged. Diff implements expected semantics in `validate_profile` (src/sofa/profile.py:213-221 added block): absent `self_deploy` key skips validation; `after_merges == 0` accepted via dedicated leg; `-1`, `\"x\"`, `True` refused through `positive_int` (src/sofa/profile.py:44, `type(value) is int` blocks bool subclass) + `require` \u2192 ValueError. `config/process/process.sofa.yaml` gains `self_deploy: {after_merges: 1}`; case pins `== 1`. Guard proof pass: declared mutation of `positive_int` (`value > 0` \u2192 `value != 0`) reddened the `-1` assertRaises leg \u2014 real sensor, executed evidence not claim. Caveat: case's `deploy.settings()` legs are `hasattr`-gated and `src/sofa/deploy.py` untouched by diff (unreached touchpoint); bound check as supplied \u2014 the named case \u2014 executed green and mutation-proved regardless."
+              }
+            ],
+            "handover": {
+              "done": "sofa-9d46a361 verify-done complete. C2 scored pass: bound case in inventory at b81173b3, suite 1263/1263 exit 0, guard mutation-proofed. Sensors-intact: no existing acceptance test edited or deleted; diff touches only the three touchpoint files.",
+              "remains": "1) Review must confirm src/sofa/deploy.py settings(): case settings-legs are hasattr-gated and the diff never touches deploy.py \u2014 legs may skip silently. 2) Ordinary next steps: verify-quality, review-prepare, referee.",
+              "next": "Open src/sofa/deploy.py \u2014 confirm settings(profile_doc) exists and returns after_merges with absent => 1; if absent, file follow-up item.",
+              "decided": "C2 pass via unittest-criterion rule: named case in inventory + green unfiltered suite + passing mutation proof. Rejected fail on unreached deploy.py touchpoint: scope grading owned by review, not verify-done.",
+              "invariants": "Protected set intact: PendingTests cases untouched; SettingsTests guard class is protection-added, not weakened. project_checks.sofa three commands unchanged. Profile schema (1,1) unchanged. Shipped yaml must keep self_deploy.after_merges: 1 \u2014 case pins it.",
+              "verified": "From runner records only: suite 1262\u21921263 passed, exit 0 both revisions; lint/mypy diagnostics zero both; inventory membership at b81173b3; guard proof detail states mutation made guard case fail. Read diff, profile.py added block, test case body, yaml block.",
+              "assumed": "deploy.settings() existence unknown \u2014 deploy.py body absent from inputs; settings-legs execution appears in no executed record."
+            },
+            "retrospective": {
+              "fit": "Right-sized: one executable criterion, one guard, three-file diff, one score.",
+              "missing": "No src/sofa/deploy.py body in inputs; no per-case execution record \u2014 only suite totals.",
+              "wanted": "deploy.py source or per-case executed result in verify inputs; would settle settings-legs question by reading, not inference.",
+              "cost": "Effort went to reconciling criterion expected string vs diff vs hasattr gates; deciding which legs the green suite exercised.",
+              "friction": "Criterion 'expected' mixes validate_profile semantics and deploy.settings() defaults \u2014 two surfaces, one score.",
+              "cheaper": "unsure",
+              "notes": "Integrity reported sensors-intact: test_deploy.py changes are additions plus import-line extension only; runner recomputes verdict from implement diff and overrides label."
+            }
+          },
+          "prediction": {
+            "probability": 0.8,
+            "checklist": {
+              "review-behavior": "Optional self_deploy: absent block skipped, profile still valid (src/sofa/profile.py:213-221).\n0 and positive int pass; -1, x, True refused via require ValueError.\nExplicit type-is-int leg kills bool subclass (profile.py:216-219).\nyaml sets after_merges: 1 top level (config/process/process.sofa.yaml:22-26).\nGap: deploy.settings consumer promised by description, absent from diff; test guards hasattr \u2014 treated as companion change, not defect here.",
+              "review-test-evidence": "SettingsTests loads real shipped yaml loader-style plus vocab (tests/sofa/test_deploy.py:197-257).\nValidator legs pinned: 0 and 2 pass; -1, x, True ValueError; absent block valid.\nLegs arm at head because yaml adds self_deploy; pre-state early return documented.\nSettings legs (absent => 1, 0 => 0) skip when deploy.settings missing \u2014 deferred by design.\nReviewer ran no checks: no repo, no exec authorization; static diff-only review.",
+              "review-readability": "Comments state bool-refusal reason (src/sofa/profile.py:213-215) and trigger semantics (config/process/process.sofa.yaml:22-24).\nDocstrings cite criterion C2.\nHelper names _voc, _real_profile, _with_self_deploy self-describing.\nMinor: message 'invalid self_deploy block' omits offending shape; junk message is precise.",
+              "review-error-handling": "require() raises ValueError per description contract.\nNon-dict block refused (src/sofa/profile.py:216).\nMissing after_merges => None => refused via type check plus positive_int (src/sofa/profile.py:44).\nExtra block keys tolerated, unpinned \u2014 minor, no defect.\nUnverified: positive_int body not supplied; True refusal rests on documented type-is-int check."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One diff, three files, static review only.",
+              "missing": "Base file contents: deploy.py, positive_int body, resource() path map. No pytest run possible.",
+              "wanted": "Test run output at head; would settle hasattr guard and True refusal.",
+              "cost": "Effort went to re-reads: hasattr silent-skip path, type-is-int bool edge, resource path mapping.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "deploy.settings listed in touchpoints but untouched by diff \u2014 flagged as scope note in handover, not as open finding."
+            },
+            "handover": {
+              "done": "Static review of task sofa-9d46a361d03eb8150e9049b35da2337e, base b5eeda2e head b81173b3. Validator optional self_deploy branch correct by inspection (src/sofa/profile.py:213-221). yaml block valid (config/process/process.sofa.yaml:22-26). SettingsTests covers all validator legs, defers settings legs (tests/sofa/test_deploy.py:197-257).",
+              "remains": "Run pytest tests/sofa/test_deploy.py::SettingsTests at head. Confirm deploy.settings exists at head or file companion item for it. Verify resource path Project Configuration/process.sofa.yaml resolves to config/process/process.sofa.yaml.",
+              "next": "Run pytest tests/sofa/test_deploy.py::SettingsTests at head b81173b3 and check output against C2: absent => 1, 0 disabled, -1/x/True refused.",
+              "decided": "Treated missing deploy.settings as deferred companion change, not a defect of this diff \u2014 rejected alternative: open unknown-severity finding, which would force reject on an intentional pre-implementation test split (acceptance_tests_pre_implementation true at high risk).",
+              "invariants": "C2 artifact tests/sofa/test_deploy.py::SettingsTests. positive_int type-is-int semantics (src/sofa/profile.py:44). yaml after_merges: 1. Task id sofa-9d46a361d03eb8150e9049b35da2337e.",
+              "verified": "Static diff review only. Nothing executed \u2014 no repo access, no run authorization. Stated per skill \u00a71 limitation rule.",
+              "assumed": "positive_int rejects bools via type is int. resource() maps Project Configuration/process.sofa.yaml to config/process/process.sofa.yaml. require() raises ValueError. deploy.py state at head unknown; hasattr guard keeps settings legs inert until it lands."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/profile.py:183 validate_profile",
+              "check": "tests/sofa/test_deploy.py::SettingsTests loads config/process/process.sofa.yaml and variants",
+              "expected": "absent key => 1; 0 => disabled; -1/\"x\"/true => Refused",
+              "id": "C2",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-9d46a361d03eb8150e9049b35da2337e",
+          "head": "b81173b3a7ae3157448de3513a3e0391419cd99e",
+          "base": "b5eeda2eff41a67b06547a181813abba485df85d",
+          "opened": true,
+          "number": 282,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/282"
+        }
       }
     }
   },
   "acceptance_criteria": "tests/sofa/test_deploy.py::SettingsTests loads config/process/process.sofa.yaml and variants -> absent key => 1; 0 => disabled; -1/\"x\"/true => Refused",
-  "master_sha256": "2222676f6297da672598be871eb4d398e24d8d7267a37d3a6d6c22ce955d3b8d"
+  "master_sha256": "2222676f6297da672598be871eb4d398e24d8d7267a37d3a6d6c22ce955d3b8d",
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged"
 }

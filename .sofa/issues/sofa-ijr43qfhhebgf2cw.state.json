@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-ijr43qfhhebgf2cw",
-  "rev": 2,
+  "rev": 9,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a7da0dd23661b4cf05eb4298",
+    "expires": 1797440144.195075
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-16T15:04:23Z",
+  "updated": "2026-12-16T15:56:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -27,8 +34,19 @@
         "severity": "minor",
         "attribution": "pre-existing-unrelated",
         "location": "src/sofa/decisions.py tick per-item body: replay reads d[\"id\"] and the deadline branch parses datetime.fromisoformat(d[\"deadline\"]) unguarded"
-      }
+      },
+      "research_carry": "- `sed -n '1,40p' src/sofa/decisions.py; echo ---; grep -n \"decision\\|deadline\\|def tick\\|get(\\\"decision\\\")\" src/sofa/decisions.py | head -60\n</parameter>\n</function >\n<function=read_memory>\n<parameter=key>\nprocess` -> \"\"\"Native manual gates, planner-validated task offers and the operator control surface.\"\"\" import argparse import fcntl import json import threading from contextlib import contextmanager from datetime import datetime, timedelta from pathlib import Path from .storage import Store, StoreError from diwan import Refused, encode from .planning import criteria, derived, edges, need, persist, plannable, \n- `sed -n '180,250p' src/sofa/decisions.py; echo ---TESTS---; grep -n \"tick\\|decision\\[\" tests/sofa/test_decisions.py | head -40; echo ---HIST---; git log --oneline -5\n</parameter>\n</function\n>\n<parameter=read_memory>\n<parameter=key>\nprocess` -> made at the same moment. Every step is also idempotent, so a crash between the decision write, its history entry and the gate close is completed by the next call rather than left as a decision pair that cannot replay. \"\"\" now = now or utcnow() need(now.utcoffset() is not None, \"decision clock must be timezone-aware\") with _decision_lock(store): item = store.issue(waiter) sofa = (item.get(\"metadata",
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "Verified in /source checkout. src/sofa/decisions.py:225-235 tick(): loop over label sofa:waiting reads d[\"state\"] (:230), d[\"id\"] (:231), datetime.fromisoformat(d[\"deadline\"]) (:232) with no per-item try/except; one damaged record raises KeyError/ValueError and aborts the sweep. Precedent for containment exists in same file: offers() catches (Refused, KeyError, TypeError, ValueError) per item, src/sofa/decisions.py:279-285. Tests: grep of tests/sofa/test_decisions.py shows only well-formed decision records (lines 51-100 read decision[\"id\"]); no damaged-dict case. Reporter's diff claims (eeb6eee..604a636c narrowing only the not-a-dict shape) not re-verified here \u2014 no git diff run; base-equivalent crash is reporter observation. Callers found: src/sofa/experiment.py:313, src/sofa/controller.py:903, src/sofa/decisions.py:385,435, tests/sofa/planning_conformance.py:179-182.",
+      "step_runs": [
+        "a983e7c5dc1b4f0497908e05a7deb294"
+      ],
+      "last_step_run": "dd70eb07aac449f3a6fe51632518d120",
+      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "f51e560bd49b66aa9276b11c193791781f1f61d0276fa89a3f5948f4385efb35"
+  "master_sha256": "f51e560bd49b66aa9276b11c193791781f1f61d0276fa89a3f5948f4385efb35",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
 }

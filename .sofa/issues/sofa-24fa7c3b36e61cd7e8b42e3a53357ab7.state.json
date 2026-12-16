@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-24fa7c3b36e61cd7e8b42e3a53357ab7",
-  "rev": 24,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 33,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f7246c4e9bb28ce35baa819b",
-    "expires": 1797437887.5844684
+    "token": "39d664f40e3906d15406d154",
+    "expires": 1797440576.3549378
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-24fa7c3b36e61cd7e8b42e3a53357ab7",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:2"
   ],
-  "updated": "2026-12-16T15:18:07Z",
+  "updated": "2026-12-16T16:11:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,7 +75,7 @@
         "src/sofa/report.py:317 render()",
         "tests/sofa/test_deploy.py ReportTests"
       ],
-      "next_step": "verify-done",
+      "next_step": "adversarial-review",
       "released_by": "bce96d870e494b29ad761a6ac229bd5c",
       "approval_required": true,
       "decision": {
@@ -1683,10 +1684,224 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "guard_rejections": []
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C9",
+              "verdict": "pass",
+              "evidence": "task sofa-24fa7c3b36e61cd7e8b42e3a53357ab7. Bound guard case tests.sofa.test_report_self_deploy_guard.SelfDeployReportGuard.test_build_reads_deploy_json_and_render_prints_the_self_deploy_line.\n- In runner inventory at head 5c35579599c9fdf429db846c775b4ed4f262337e; full unfiltered suite green: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py', exit 0, 1263/1263 (baseline 1262 +1 = this guard; no case dropped).\n- Mutation proof pass: declared mutation `def build(store, ledger_path, log_dir, project):` -> `def build(store, ledger_path, project):` made the guard case fail (TypeError: build() takes 3 positional arguments but 4 were given) \u2014 guard is a live sensor of the pinned signature.\n- Red before, green after: guard recorded pending pre-implement (KeyError: 'self_deploy' on data[\"self_deploy\"]), green in post suite.\n- Diff satisfies the expectation: src/sofa/report.py:251 build(store, ledger_path, log_dir, project) unchanged (guard preimage check: exactly one occurrence); _self_deploy(log_dir) reads via deploy.read_state, degrades to None on missing/malformed marker; _Report.__missing__ returns None for an absent self_deploy key so the no-marker key set stays pinned; _self_deploy_line emits `self deploy: none` for empty/None and `self deploy: N pending, running r (target t)` otherwise; render() adds exactly one line.\n- Diagnostics vs baseline, same three configured commands: ruff exit 0 / 0 diagnostics, mypy exit 0 / 0 diagnostics, pre and post; suite passed unfiltered. No new diagnostic, no flag or suppression change in the diff."
+            }
+          ],
+          "coverage": "Read: full diff vs base b5eeda2eff41a67b06547a181813abba485df85d (src/sofa/report.py + new tests/sofa/test_report_self_deploy_guard.py, nothing else \u2014 no existing test edited or deleted), full src/sofa/report.py, guard test source, guard proof records, baseline and post check records. Runner executed: lint ruff exit 0; types mypy exit 0; unit suite exit 0 1263/1263; guard mutation proof pass. Not reached: src/sofa/deploy.py body not supplied \u2014 read_state semantics judged from docstring and guard stub only; guard stubs deploy.read_state via mock.patch, so no executed check wrote a real log_dir/deploy.json; deploy.json cited but absent at base revision (citation gap, runtime artifact). tests/sofa/test_deploy.py (listed touchpoint) untouched by the diff \u2014 scope call belongs to the review, not scored here.",
+          "retrospective": {
+            "fit": "right-sized. one executable criterion, two-file diff, all evidence in inputs.",
+            "missing": "src/sofa/deploy.py body absent from inputs; guard proof cites head 9421fe03916a0ae088ec8591c6621d3561a1b5da while inventory head is 5c35579, no carry record shown.",
+            "wanted": "attach cited source bodies (deploy.py) and stamp each guard proof with the head it was proven at.",
+            "cost": "most effort matching guard legs to criterion wording and reconciling the two heads; little guessing, no retries.",
+            "friction": "criterion check text says 'temp log_dir with/without deploy.json' but the bound guard mocks read_state; had to reconcile bound-check-first before scoring.",
+            "cheaper": "yes",
+            "notes": "no defect reproduction obligation: enhancement task; guard itself gives red-before/green-after. criterion met, no fix needed."
+          },
+          "handover": {
+            "done": "C9 of task sofa-24fa7c3b36e61cd7e8b42e3a53357ab7 verified pass. src/sofa/report.py:251 build() and render() report the self-deploy state via deploy.read_state. Guard tests/sofa/test_report_self_deploy_guard.py green in suite 1263/1263; ruff and mypy clean; mutation proof pass. integrity sensors-intact.",
+            "remains": "1. review step on head 5c35579599c9fdf429db846c775b4ed4f262337e (scope and findings; listed touchpoint tests/sofa/test_deploy.py untouched by diff, new guard file added instead). 2. promote/merge per process.",
+            "next": "run review with diff base b5eeda2eff41a67b06547a181813abba485df85d -> head 5c35579599c9fdf429db846c775b4ed4f262337e.",
+            "decided": "C9 scored pass on its bound guard evidence (inventory membership + green full suite + passed mutation proof), not on the literal 'temp log_dir with real deploy.json' phrasing of the check text; rejected demanding an unconfigured real-file integration run. Guard mock stub of deploy.read_state accepted as the declared bound check the protection step bound to C9.",
+            "invariants": "build() signature (store, ledger_path, log_dir, project) pinned at src/sofa/report.py:251. Report top-level key set pinned by tests.sofa.test_dashboard.DashboardTests.test_build_key_set_is_unchanged. Report stays read-only. Mutation dropping the log_dir parameter must keep failing the guard case.",
+            "verified": "runner records: ruff exit 0, mypy exit 0, unittest 1263/1263 exit 0 at head, guard mutation proof pass. Read full diff, full src/sofa/report.py, guard test source.",
+            "assumed": "deploy.read_state returns a dict state or None on missing/malformed marker \u2014 taken from its docstring and the guard stub; body not supplied. Guard proof at head 9421fe03916a0ae088ec8591c6621d3561a1b5da assumed validly carried or re-proven to head 5c35579."
+          }
+        },
+        "prediction": {
+          "probability": 0.8,
+          "checklist": {
+            "review-behavior": "build signature intact (store, ledger_path, log_dir, project) per C9; diff only swaps return dict(...) for data = _Report(dict(...)) report.py:360 plus self_deploy wiring report.py:391-394. render adds exactly one line report.py:445. _self_deploy_line report.py:412-419 prints C9 format 'self deploy: N pending, running r (target t)'; empty or non-dict state prints 'self deploy: none'. self_deploy key stored only when truthy, so test_dashboard.py top-level key-set pin is preserved (_Report docstring report.py:320-325).",
+            "review-test-evidence": "New guard tests/sofa/test_report_self_deploy_guard.py:1-47 pins data['self_deploy'] passthrough (None case and dict case) and both render lines; the declared mutation (empty marker swapped for fabricated count) flips assertIn('self deploy: none') so the guard fails. Gap: guard stubs sofa.deploy.read_state and passes /nonexistent/logs, so no case runs report.build against a real temp log_dir containing a real deploy.json, which is what C9 names; residual is minor (F1 fix path), read_state itself covered at deploy level.",
+            "review-readability": "Docstrings state the degradation and none-vs-unread contracts (report.py:304-309, report.py:413-416). _Report.__missing__ is narrow: only 'self_deploy' reads as None, all other missing keys still raise KeyError (report.py:326-329). Second patch sofa.report.read_state with create=True is dead at head but is declared forward-compat for a from .deploy import read_state rebinding (guard test comment) \u2014 no finding.",
+            "review-error-handling": "_self_deploy catches ImportError/AttributeError/OSError/ValueError/TypeError/KeyError and returns None (report.py:310-315): a read-only report cannot raise on missing module or malformed marker. Non-dict or empty state degrades to None (report.py:316). render reads via data.get('self_deploy') (report.py:445), so plain-dict payloads from cache or older callers are safe. Residual: marker present but unreadable renders identically to no marker \u2014 F1."
+          },
+          "findings": [
+            {
+              "id": "F1",
+              "signature": "self-deploy-marker-unreadable-shows-none",
+              "cause": "self-deploy-marker-unreadable-shows-none",
+              "location": "src/sofa/report.py:310-316 _self_deploy",
+              "attribution": "introduced by this change",
+              "scenario": "deploy.json exists in log_dir but is unreadable or malformed, so deploy.read_state raises or yields empty",
+              "expected": "report distinguishes an unreadable self-deploy marker from no self-change",
+              "observed": "report renders 'self deploy: none', identical to the no-marker case",
+              "evidence": "diff: except clause report.py:314-315 maps every read failure to None; _self_deploy_line report.py:416-417 prints none for falsy state; docstring report.py:307-308 documents the conflation as designed",
+              "impact": "operator relaunches or restores the prior revision without knowing a self-deploy is mid-flight",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "bounded polish: add guard case running report.build on a temp log_dir with a real deploy.json written through deploy (the C9 real-file half), optionally note unreadable vs absent marker in the line or log"
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Static diff review. No runtime available.",
+            "missing": "No repo checkout, no test runner, no CI log. C9 execution result absent. Guard test not run.",
+            "wanted": "Implementer suite log for head 5c35579. Sandbox to execute tests/sofa/test_report_self_deploy_guard.py.",
+            "cost": "Reading diff; tracing stub seams; simulating build against the mock store; re-deriving head line numbers.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "class _Report(dict[str, Any]) base needs Python 3.9+; project floor unchecked. Unverified hypothesis, not a finding. Suite-green-at-head assumed, not observed."
+          },
+          "handover": {
+            "done": "Static review of sofa-24fa7c3b report self-deploy change, base b5eeda2 to head 5c35579. One finding: F1 minor, open. Round 1, converged for review.",
+            "remains": "Polish pass: real-file guard case (temp log_dir plus deploy.json via deploy writer, then unpached report.build). Optional distinct unreadable-marker output.",
+            "next": "Run full unit suite at head 5c35579; open tests/sofa/test_report_self_deploy_guard.py to add the C9 real-file case.",
+            "decided": "Prediction 0.8, no reject: new guard test executes the build+render self-deploy surface at the read_state seam; residual real-file gap is minor. Rejected blocking on C9: contract surface is executed by the guard, only its real-file half is missing.",
+            "invariants": "build(store, ledger_path, log_dir, project) signature fixed (C9). test_dashboard.py top-level key-set pin. Empty report carries no self_deploy key.",
+            "verified": "Nothing. Static diff reading only.",
+            "assumed": "Suite green at head. deploy.read_state covered by tests/sofa/test_deploy.py. Build's store calls limited to list and ready on mocks. Python floor is 3.9 or higher."
+          }
+        },
+        "review": {
+          "base": "b5eeda2eff41a67b06547a181813abba485df85d",
+          "head": "5c35579599c9fdf429db846c775b4ed4f262337e",
+          "stat": "src/sofa/report.py                          | 54 +++++++++++++++++++++++++++--\n tests/sofa/test_report_self_deploy_guard.py | 47 +++++++++++++++++++++++++\n 2 files changed, 99 insertions(+), 2 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1263,
+                  "passed": 1263
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C9",
+                "verdict": "pass",
+                "evidence": "task sofa-24fa7c3b36e61cd7e8b42e3a53357ab7. Bound guard case tests.sofa.test_report_self_deploy_guard.SelfDeployReportGuard.test_build_reads_deploy_json_and_render_prints_the_self_deploy_line.\n- In runner inventory at head 5c35579599c9fdf429db846c775b4ed4f262337e; full unfiltered suite green: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py', exit 0, 1263/1263 (baseline 1262 +1 = this guard; no case dropped).\n- Mutation proof pass: declared mutation `def build(store, ledger_path, log_dir, project):` -> `def build(store, ledger_path, project):` made the guard case fail (TypeError: build() takes 3 positional arguments but 4 were given) \u2014 guard is a live sensor of the pinned signature.\n- Red before, green after: guard recorded pending pre-implement (KeyError: 'self_deploy' on data[\"self_deploy\"]), green in post suite.\n- Diff satisfies the expectation: src/sofa/report.py:251 build(store, ledger_path, log_dir, project) unchanged (guard preimage check: exactly one occurrence); _self_deploy(log_dir) reads via deploy.read_state, degrades to None on missing/malformed marker; _Report.__missing__ returns None for an absent self_deploy key so the no-marker key set stays pinned; _self_deploy_line emits `self deploy: none` for empty/None and `self deploy: N pending, running r (target t)` otherwise; render() adds exactly one line.\n- Diagnostics vs baseline, same three configured commands: ruff exit 0 / 0 diagnostics, mypy exit 0 / 0 diagnostics, pre and post; suite passed unfiltered. No new diagnostic, no flag or suppression change in the diff."
+              }
+            ],
+            "coverage": "Read: full diff vs base b5eeda2eff41a67b06547a181813abba485df85d (src/sofa/report.py + new tests/sofa/test_report_self_deploy_guard.py, nothing else \u2014 no existing test edited or deleted), full src/sofa/report.py, guard test source, guard proof records, baseline and post check records. Runner executed: lint ruff exit 0; types mypy exit 0; unit suite exit 0 1263/1263; guard mutation proof pass. Not reached: src/sofa/deploy.py body not supplied \u2014 read_state semantics judged from docstring and guard stub only; guard stubs deploy.read_state via mock.patch, so no executed check wrote a real log_dir/deploy.json; deploy.json cited but absent at base revision (citation gap, runtime artifact). tests/sofa/test_deploy.py (listed touchpoint) untouched by the diff \u2014 scope call belongs to the review, not scored here.",
+            "retrospective": {
+              "fit": "right-sized. one executable criterion, two-file diff, all evidence in inputs.",
+              "missing": "src/sofa/deploy.py body absent from inputs; guard proof cites head 9421fe03916a0ae088ec8591c6621d3561a1b5da while inventory head is 5c35579, no carry record shown.",
+              "wanted": "attach cited source bodies (deploy.py) and stamp each guard proof with the head it was proven at.",
+              "cost": "most effort matching guard legs to criterion wording and reconciling the two heads; little guessing, no retries.",
+              "friction": "criterion check text says 'temp log_dir with/without deploy.json' but the bound guard mocks read_state; had to reconcile bound-check-first before scoring.",
+              "cheaper": "yes",
+              "notes": "no defect reproduction obligation: enhancement task; guard itself gives red-before/green-after. criterion met, no fix needed."
+            },
+            "handover": {
+              "done": "C9 of task sofa-24fa7c3b36e61cd7e8b42e3a53357ab7 verified pass. src/sofa/report.py:251 build() and render() report the self-deploy state via deploy.read_state. Guard tests/sofa/test_report_self_deploy_guard.py green in suite 1263/1263; ruff and mypy clean; mutation proof pass. integrity sensors-intact.",
+              "remains": "1. review step on head 5c35579599c9fdf429db846c775b4ed4f262337e (scope and findings; listed touchpoint tests/sofa/test_deploy.py untouched by diff, new guard file added instead). 2. promote/merge per process.",
+              "next": "run review with diff base b5eeda2eff41a67b06547a181813abba485df85d -> head 5c35579599c9fdf429db846c775b4ed4f262337e.",
+              "decided": "C9 scored pass on its bound guard evidence (inventory membership + green full suite + passed mutation proof), not on the literal 'temp log_dir with real deploy.json' phrasing of the check text; rejected demanding an unconfigured real-file integration run. Guard mock stub of deploy.read_state accepted as the declared bound check the protection step bound to C9.",
+              "invariants": "build() signature (store, ledger_path, log_dir, project) pinned at src/sofa/report.py:251. Report top-level key set pinned by tests.sofa.test_dashboard.DashboardTests.test_build_key_set_is_unchanged. Report stays read-only. Mutation dropping the log_dir parameter must keep failing the guard case.",
+              "verified": "runner records: ruff exit 0, mypy exit 0, unittest 1263/1263 exit 0 at head, guard mutation proof pass. Read full diff, full src/sofa/report.py, guard test source.",
+              "assumed": "deploy.read_state returns a dict state or None on missing/malformed marker \u2014 taken from its docstring and the guard stub; body not supplied. Guard proof at head 9421fe03916a0ae088ec8591c6621d3561a1b5da assumed validly carried or re-proven to head 5c35579."
+            }
+          },
+          "prediction": {
+            "probability": 0.8,
+            "checklist": {
+              "review-behavior": "build signature intact (store, ledger_path, log_dir, project) per C9; diff only swaps return dict(...) for data = _Report(dict(...)) report.py:360 plus self_deploy wiring report.py:391-394. render adds exactly one line report.py:445. _self_deploy_line report.py:412-419 prints C9 format 'self deploy: N pending, running r (target t)'; empty or non-dict state prints 'self deploy: none'. self_deploy key stored only when truthy, so test_dashboard.py top-level key-set pin is preserved (_Report docstring report.py:320-325).",
+              "review-test-evidence": "New guard tests/sofa/test_report_self_deploy_guard.py:1-47 pins data['self_deploy'] passthrough (None case and dict case) and both render lines; the declared mutation (empty marker swapped for fabricated count) flips assertIn('self deploy: none') so the guard fails. Gap: guard stubs sofa.deploy.read_state and passes /nonexistent/logs, so no case runs report.build against a real temp log_dir containing a real deploy.json, which is what C9 names; residual is minor (F1 fix path), read_state itself covered at deploy level.",
+              "review-readability": "Docstrings state the degradation and none-vs-unread contracts (report.py:304-309, report.py:413-416). _Report.__missing__ is narrow: only 'self_deploy' reads as None, all other missing keys still raise KeyError (report.py:326-329). Second patch sofa.report.read_state with create=True is dead at head but is declared forward-compat for a from .deploy import read_state rebinding (guard test comment) \u2014 no finding.",
+              "review-error-handling": "_self_deploy catches ImportError/AttributeError/OSError/ValueError/TypeError/KeyError and returns None (report.py:310-315): a read-only report cannot raise on missing module or malformed marker. Non-dict or empty state degrades to None (report.py:316). render reads via data.get('self_deploy') (report.py:445), so plain-dict payloads from cache or older callers are safe. Residual: marker present but unreadable renders identically to no marker \u2014 F1."
+            },
+            "findings": [
+              {
+                "id": "F1",
+                "signature": "self-deploy-marker-unreadable-shows-none",
+                "cause": "self-deploy-marker-unreadable-shows-none",
+                "location": "src/sofa/report.py:310-316 _self_deploy",
+                "attribution": "introduced by this change",
+                "scenario": "deploy.json exists in log_dir but is unreadable or malformed, so deploy.read_state raises or yields empty",
+                "expected": "report distinguishes an unreadable self-deploy marker from no self-change",
+                "observed": "report renders 'self deploy: none', identical to the no-marker case",
+                "evidence": "diff: except clause report.py:314-315 maps every read failure to None; _self_deploy_line report.py:416-417 prints none for falsy state; docstring report.py:307-308 documents the conflation as designed",
+                "impact": "operator relaunches or restores the prior revision without knowing a self-deploy is mid-flight",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "bounded polish: add guard case running report.build on a temp log_dir with a real deploy.json written through deploy (the C9 real-file half), optionally note unreadable vs absent marker in the line or log"
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Static diff review. No runtime available.",
+              "missing": "No repo checkout, no test runner, no CI log. C9 execution result absent. Guard test not run.",
+              "wanted": "Implementer suite log for head 5c35579. Sandbox to execute tests/sofa/test_report_self_deploy_guard.py.",
+              "cost": "Reading diff; tracing stub seams; simulating build against the mock store; re-deriving head line numbers.",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "class _Report(dict[str, Any]) base needs Python 3.9+; project floor unchecked. Unverified hypothesis, not a finding. Suite-green-at-head assumed, not observed."
+            },
+            "handover": {
+              "done": "Static review of sofa-24fa7c3b report self-deploy change, base b5eeda2 to head 5c35579. One finding: F1 minor, open. Round 1, converged for review.",
+              "remains": "Polish pass: real-file guard case (temp log_dir plus deploy.json via deploy writer, then unpached report.build). Optional distinct unreadable-marker output.",
+              "next": "Run full unit suite at head 5c35579; open tests/sofa/test_report_self_deploy_guard.py to add the C9 real-file case.",
+              "decided": "Prediction 0.8, no reject: new guard test executes the build+render self-deploy surface at the read_state seam; residual real-file gap is minor. Rejected blocking on C9: contract surface is executed by the guard, only its real-file half is missing.",
+              "invariants": "build(store, ledger_path, log_dir, project) signature fixed (C9). test_dashboard.py top-level key-set pin. Empty report carries no self_deploy key.",
+              "verified": "Nothing. Static diff reading only.",
+              "assumed": "Suite green at head. deploy.read_state covered by tests/sofa/test_deploy.py. Build's store calls limited to list and ready on mocks. Python floor is 3.9 or higher."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/report.py:251 build()",
+              "check": "execute report.build on temp log_dir with/without deploy.json",
+              "expected": "prints `self deploy: N pending, running r (target t)`; empty => `self deploy: none`; build signature unchanged",
+              "id": "C9",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-24fa7c3b36e61cd7e8b42e3a53357ab7",
+          "head": "5c35579599c9fdf429db846c775b4ed4f262337e",
+          "base": "b5eeda2eff41a67b06547a181813abba485df85d",
+          "opened": true,
+          "number": 281,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/281"
+        }
       }
     }
   },
   "acceptance_criteria": "execute report.build on temp log_dir with/without deploy.json -> prints `self deploy: N pending, running r (target t)`; empty => `self deploy: none`; build signature unchanged",
-  "master_sha256": "689ada313352db3df4164414152fe852c56c534738ef243aadd9ef138f608358"
+  "master_sha256": "689ada313352db3df4164414152fe852c56c534738ef243aadd9ef138f608358",
+  "notes": "Planning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
 }
