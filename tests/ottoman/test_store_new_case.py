@@ -21,7 +21,7 @@ class CorruptMemoryNoteTests(unittest.TestCase):
     def _write_note(self, name, text):
         (self.tracker.memory_dir / name).write_text(text, encoding="utf-8")
 
-    def test_memory_search_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest(self):
+    def test_memory_search_with_no_problems_kwarg_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest(self):
         # c1-bulk-scan-continues: one damaged note must not cost the scan the
         # other notes; the corrupt file is named once on the logger.
         self.tracker.memory_put("good-note", "clean text")
