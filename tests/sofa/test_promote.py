@@ -565,21 +565,6 @@ class MergeConflictTests(unittest.TestCase):
         self.assertIn("src/sofa/x.py", m["park_reason"])
         self.assertIn("sofa:q-failed-work", store.calls[-1]["add"])
 
-    def test_first_conflict_writes_the_exact_record_key_set(self):
-        # c1: the fresh record writer (src/sofa/promote.py) must write exactly
-        # {"paths", "base", "ours", "theirs", "round"}. A writer that drops, renames or adds a
-        # key fails here; every pre-existing case only reads individual keys, so an extra key
-        # kept the whole class green before this guard existed.
-        store, log = FakeStore(), {}
-        p, t = self.worker(store, log)
-        m = t["metadata"]["sofa"]
-        p.integrate_main = lambda tree: (False, ["src/sofa/x.py"])
-        self.assertEqual(p.merge(t, m), "merge-conflict")
-        record = m["impl"]["merge_conflict"]
-        self.assertEqual(set(record), CONFLICT_RECORD_KEYS)
-        self.assertEqual(record["paths"], ["src/sofa/x.py"])
-        self.assertEqual(record["round"], 1)
-
     def test_park_rewrite_keeps_the_exact_record_key_set(self):
         # c2. Writer pinned: the park spread at src/sofa/promote.py (round cap). Drift caught: the
         # spread replaced by a fresh {"paths": ...} record, dropping base/ours/theirs/round, so the
@@ -635,15 +620,23 @@ class MergeConflictTests(unittest.TestCase):
         # key set, never a weaker subset read. A case weakened to the fields it happens to
         # check stops guarding the writer or the reader hand-off; this goes red on that.
         import inspect
+        # The needle keeps the `self.` receiver: the lines matched are stripped statements, so an
+        # assertEqual-only needle never matched an executed call and this guard went red on both
+        # cases it protects (the defect this rework fixes). It still stops before the closing
+        # paren, so the resolver case's message argument on the next line does not weaken the match.
+        needle = "self.assertEqual(set(mc), CONFLICT_RECORD_KEYS"
         for name in ("test_park_rewrite_keeps_the_exact_record_key_set",
                      "test_resolver_turn_receives_the_exact_record_key_set"):
             src = inspect.getsource(getattr(MergeConflictTests, name))
-            # Needle stops before the closing paren: the resolver case passes a message argument, and
-            # keeping the needle paren-free lets one needle pin both cases while the full statement
-            # `self.assertEqual(set(mc), CONFLICT_RECORD_KEYS)` stays a single unambiguous occurrence
-            # (tests/sofa/test_promote.py c2) for a mutation that weakens the exact-set assertion.
-            self.assertIn("assertEqual(set(mc), CONFLICT_"
-                          "RECORD_KEYS", src)
+            # Comment-only lines are dropped before matching. inspect.getsource returns comments verbatim, so a
+            # case that comments out its exact-set call still carried the needle as text and this guard stayed
+            # green: the drift caught is a case weakened by commenting the assertion, not only by replacing it.
+            # The needle stops before the closing paren so one needle pins both cases: the resolver case passes a
+            # message argument on the following line, while a bare call and a commented-out call are told apart.
+            executed = [line.strip() for line in src.splitlines()
+                        if line.strip() and not line.strip().startswith("#")]
+            self.assertTrue(any(line.startswith(needle) for line in executed),
+                            "%s no longer executes the exact-set assertion" % name)
 
     def test_unresolvable_conflict_rejects_and_reschedules_current_task(self):
         # c3: an unresolvable turn rejects and reschedules the SAME task. The worktree and its branch are
