@@ -4,6 +4,7 @@ classification turn does not consume a delivery slot."""
 
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
 
@@ -177,10 +178,12 @@ class WorkerEnvProfileTests(unittest.TestCase):
                  "p.verify": dict(command=["/usr/bin/true"], timeout_seconds=60, stamp="pin-456")}
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             root = Path(tmp).resolve()
-            with (mock.patch("sofa.controller.ready", side_effect=probe),
-                  mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
-                  mock.patch("sofa.controller.activity"),
-                  mock.patch("sofa.controller.subprocess.Popen")) as popen:
+            with ExitStack() as stack:
+                stack.enter_context(mock.patch("sofa.controller.ready", side_effect=probe))
+                stack.enter_context(mock.patch("sofa.controller.new_step_log",
+                                               return_value=root / "planner.jsonl"))
+                stack.enter_context(mock.patch("sofa.controller.activity"))
+                popen = stack.enter_context(mock.patch("sofa.controller.subprocess.Popen"))
                 c = controller.Controller(root, {"SOFA_MAX_WORKERS": "3",
                                                  "SOFA_STEP_LOG_DIR": str(root)}, steps)
                 c.advance()
