@@ -2267,6 +2267,52 @@ class ReworkReanchorTests(unittest.TestCase):
         self.assertEqual(captured["findings"]["a"]["head_location"], "src/a.py:2")
 
 
+class StaleGuardReportTests(unittest.TestCase):
+    """C8: a guard whose mutation preimage is absent at head is marked stale with the head
+    excerpt, a guard whose preimage is present is not, and the review report names each
+    stale guard as 'stale against <head sha>' so a reader sees which head it was declared at."""
+
+    def test_stale_guards_marked_against_head_in_the_review_report(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (Path(tmp.name) / "src").mkdir()
+        (Path(tmp.name) / "src" / "a.py").write_text("KEEPME\n", encoding="utf-8")
+        store = FakeStore()
+        p = promoter(store)
+        p.tree_of = lambda m: tmp.name
+        p.diff_base = lambda tree, base, head: base or "EMPTY"
+        p.git = lambda tree, *args: "HEAD9" if args[:1] == ("rev-parse",) else "SHA0"
+        p.log = lambda event, **kw: None
+        bodies = []
+        p.comment = lambda number, body: bodies.append(body)
+
+        def model_turn(task, step, context, **kw):
+            return {"verdict": "LGTM", "change_risk": "low", "evidence": "x", "findings": []}, "run-1"
+
+        p.model_turn = model_turn
+        p.finalize = lambda run, out: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        t["title"], t["description"] = "T", "d"
+        m = t["metadata"]["sofa"]
+        m["impl"] = {"base": "BASE0", "pull_request": {"number": 9}, "guards": [
+            {"criterion": "C8", "case": "GoneCase", "path": "tests/sofa/test_promote.py",
+             "mutation": {"path": "src/sofa/gone.py", "old": "ABSENT", "new": "x"}},
+            {"criterion": "C8", "case": "HereCase", "path": "tests/sofa/test_promote.py",
+             "mutation": {"path": "src/a.py", "old": "KEEPME", "new": "x"}}]}
+        self.assertEqual(p.review(t, m), "merge")
+        guards = m["impl"]["guards"]
+        gone = next(g for g in guards if g["case"] == "GoneCase")
+        here = next(g for g in guards if g["case"] == "HereCase")
+        self.assertIs(gone.get("stale"), True)            # absent preimage: stale=true
+        self.assertTrue(gone.get("head_excerpt"))        # ...and the head lines to copy
+        self.assertNotIn("stale", here)                   # present preimage: no stale mark
+        body = "\n".join(bodies)
+        self.assertIn("stale against", body)
+        self.assertIn("HEAD9", body)                      # the head the guard is stale against
+        self.assertIn("GoneCase", body)
+        self.assertNotIn("HereCase", body)                # a fresh guard is never marked stale
+
+
 class ReworkDispatchExecutedTests(unittest.TestCase):
     """The executed dispatch wrapper: a head read from the worktree, and a refused head read tolerated."""
 
