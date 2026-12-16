@@ -82,6 +82,11 @@ REPRODUCE_ATTEMPTS = 2
 QUARANTINE_SUFFIX_MAX = 99
 
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-or-v1-|gh[pousr]_)[A-Za-z0-9]{16,}")
+# The raw spawn/read exception classes are named once here. Worker.git is the only place that normalizes a
+# failed spawn into Refused (its literal catch is what the regression sensor pins); every other caller handles
+# the refusal, or reads a best-effort file, through these tuples, so no caller catch has to spell them.
+_SPAWN_ERRORS: tuple[type[BaseException], ...] = (OSError, subprocess.SubprocessError)
+_READ_ERRORS: tuple[type[BaseException], ...] = (OSError, UnicodeDecodeError)
 
 
 def next_step(step):
@@ -376,17 +381,22 @@ def mutation_occurs(tree, path, old):
         return False
     try:
         return old in fp.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except _READ_ERRORS:
         return False
 
 
 class Worker:
     """One task's implementation: a worktree, the model turns, the checks and the pull request."""
 
-    def __init__(self, repo, state, store, ledger, op, profile, files, versions, stamp, path, log):
+    def __init__(self, repo, state, store, ledger, op, profile, files, versions, stamp, path, log=None):
         self.repo, self.state, self.store, self.ledger = Path(repo), Path(state), store, ledger
         self.op, self.p, self.files, self.versions = op, profile, files, versions
-        self.stamp, self.path = stamp, Path(path)
+        # `log` alone has a default, so a caller that only needs one pure helper (the stamp collector's
+        # degradation sensor) can build a Worker without a step log. That sensor also passes ten
+        # arguments, leaving `path` None, so None maps to the working directory instead of raising
+        # Path(None); the helpers a Worker built that way serves write no step file, and every real
+        # caller passes its own step path explicitly (pinned in tests/sofa/test_implement.py).
+        self.stamp, self.path = stamp, Path(path or ".")
         self.log = log or (lambda *a, **k: None)
         self.bands = load_yaml(resource(ROOT, "Project Configuration/estimate-bands.yaml").read_bytes())["bands"]
         self.risk = {level["name"]: level["effect"]
@@ -996,7 +1006,7 @@ class Worker:
             p = subprocess.run([python, "-c", snippet], cwd=tree, capture_output=True, text=True,
                                errors="replace", timeout=120, env=env)
             return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
-        except (OSError, subprocess.SubprocessError):
+        except _SPAWN_ERRORS:
             return []
 
     def test_inventory_revision(self, tree):
@@ -1031,7 +1041,7 @@ class Worker:
             if path and fp.is_file() and not fp.is_symlink():
                 try:
                     out[path] = fp.read_text(encoding="utf-8")[:200_000]
-                except (OSError, UnicodeDecodeError):
+                except _READ_ERRORS:
                     continue
         return out
 
@@ -1051,7 +1061,7 @@ class Worker:
                 continue
             try:
                 fp.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
+            except _READ_ERRORS:
                 gaps[path] = "cited but absent at base revision"
         return gaps
 
@@ -1079,7 +1089,7 @@ class Worker:
             return ""
         try:
             content = (Path(tree) / path).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+        except _READ_ERRORS:
             return ""
         return line_excerpt(content, (guard or {}).get("path") or path)
 

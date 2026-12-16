@@ -1338,5 +1338,19 @@ class UnknownRejectionGuardTests(unittest.TestCase):
         self.assertIn("tests/test_profile.py", msg)
 
 
+class WorkerConstructionTests(unittest.TestCase):
+    """The constructor's partial-construction defaults, which the protected stamp sensor relies on."""
+
+    def test_a_partial_construction_defaults_the_step_path_and_the_log(self):
+        # C1's sensor builds a Worker with ten arguments, so `path` is None and `log` is defaulted.
+        # Pin both: Path(path or ".") is deliberate, not incidental, and a real caller's step path
+        # is kept verbatim.
+        partial = Worker(".", ".", None, None, OP, {}, {}, {}, "stamp", None)
+        self.assertEqual(partial.path, Path("."))
+        self.assertIsNone(partial.log("implement.request", run="run-1"))
+        self.assertEqual(Worker(".", ".", None, None, OP, {}, {}, {}, "stamp", "step.jsonl").path,
+                         Path("step.jsonl"))
+
+
 if __name__ == "__main__":
     unittest.main()
