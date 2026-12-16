@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from pathlib import Path
 
 from diwan import Refused
 
@@ -186,3 +187,21 @@ class SiblingValidatorBoundaryGuard(unittest.TestCase):
                 "fixture", {"name": "inspect_source", "arguments": json.dumps(args)}, 0
             )
         self.assertEqual(str(ctx.exception), "invalid inspect_source arguments")
+
+
+class SearchArgsConstantGuard(unittest.TestCase):
+    """C4 pin, read from the checked-in source rather than the imported module: the refusal
+    prefix has exactly one definition and no raise site carries a literal copy, so a
+    re-inlined message or a reworded constant fails here even when an installed or stale
+    sofa.research would still answer the runtime probes."""
+
+    def test_the_checked_in_source_keeps_one_definition_and_no_literal_raise(self):
+        source = Path(__file__).resolve().parents[2] / "src/sofa/research.py"
+        self.assertTrue(source.is_file(), "no src/sofa/research.py to pin the refusal constant")
+        text = source.read_text(encoding="utf-8")
+        # Quote-agnostic count: a re-inlined copy in either quote style must fail this pin, not only the
+        # double-quoted form; the bare substring occurs once, in the single _SEARCH_ARGS definition.
+        self.assertEqual(text.count("invalid search_issues arguments"), 1)
+        self.assertIn('_SEARCH_ARGS = "invalid search_issues arguments"', text)
+        self.assertNotIn('Refused("invalid search_issues arguments")', text)
+        self.assertNotIn("Refused('invalid search_issues arguments')", text)
