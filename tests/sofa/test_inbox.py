@@ -299,6 +299,45 @@ class InboxAnswerTests(unittest.TestCase):
             tick(store, now=datetime.fromisoformat(sr["deadline"]) + timedelta(minutes=1))
         self.assertEqual(store.issue(stored)["metadata"]["sofa"]["decision"]["state"], "waiting")
 
+    def test_channels_share_one_answer_path(self):
+        """Criterion C5: CLI and web are two views of one decision path.
+
+        Both channels render the same rows with the same decisive fields for
+        one store, and answering through either channel leaves the stored
+        state a direct decide call would have written, with no channel-local
+        state on the record.
+        """
+        from sofa import inbox
+
+        store = self._store()
+        waiters = [self._waiting(store)[0] for _ in range(2)]
+        cli = inbox.cli_channel(store)
+        web = inbox.web_channel(store)
+        rows = cli.render(inbox.waiting_rows(store))
+        self.assertEqual(
+            rows, web.render(inbox.waiting_rows(store)),
+            "channels must render identical rows for one store",
+        )
+        decisive = ("id", "waiter", "question", "owner", "state", "deadline")
+        self.assertTrue(all(all(row[k] == rows[0][k] for row in rows[1:])
+                            or len({row[k] for row in rows}) == len(rows)
+                            for k in decisive), "decisive fields must survive render")
+        record = web.answer(waiters[1], "approved", "Approved: proceed", OWNER)
+        cli.answer(waiters[0], "approved", "Approved: proceed", OWNER)
+        direct, direct_gate = self._waiting(store)
+        decide(store, direct, direct_gate, "approved", OWNER, "Approved: proceed")
+        reference = store.issue(direct)["metadata"]["sofa"]["decision"]
+        skip = ("id", "deadline", "at")
+        for waiter in waiters:
+            stored = store.issue(waiter)["metadata"]["sofa"]["decision"]
+            self.assertEqual({k: v for k, v in stored.items() if k not in skip},
+                             {k: v for k, v in reference.items() if k not in skip},
+                             "both channels must write decide-equivalent state")
+            self.assertEqual(store.issue(waiter)["metadata"]["sofa"]["next_step"],
+                             "worktree")
+            self.assertNotIn("sofa:waiting", store.issue(waiter)["labels"])
+        self.assertEqual(record, store.issue(waiters[1])["metadata"]["sofa"]["decision"])
+
     def _set_decision(self, store, item, **fields):
         """Merge decision fields onto the stored waiting record, re-reading sofa first.
 
