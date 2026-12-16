@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-3a7fa06d80a234b5c1c9f800182359dc",
-  "rev": 28,
+  "rev": 32,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-3a7fa06d80a234b5c1c9f800182359dc",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T19:24:52Z",
+  "updated": "2026-12-16T01:53:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -110,7 +111,7 @@
         "tests/ottoman/test_store_new_case.py (new, protected)",
         "src/sofa/storage.py:341,346 callers"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "c359f81263b24d8c816fe8a84f8a5dbd",
       "approval_required": false,
       "impl": {
@@ -610,7 +611,7 @@
           "unittest.loader._FailedTest.tests.sofa.test_triggers",
           "unittest.loader._FailedTest.tests.sofa.test_worker_git_guard"
         ],
-        "corrections": 4,
+        "corrections": 0,
         "last_correction": "guard proof failed: c1-bulk-scan-continues (tests.ottoman.test_store_new_case.CorruptMemoryNoteTests.test_memory_search_with_no_problems_kwarg_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest, src/ottoman/store.py): the suite failed, but not on the guard's own case",
         "guard_pending": "unit-tests: ERROR: test_memory_search_collects_one_corrupt_note_problem_per_bad_note (tests.ottoman.test_store_new_case.CorruptMemoryNoteTests.test_memory_search_collects_one_corrupt_note_problem_per_bad_note) | TypeError: Tracker.memory_search() got an unexpected keyword argument 'problems' | ERROR: test_memory_search_names_a_note_with_non_list_links_instead_of_skipping_it (tests.ottoman.test_sto",
         "pending_guard_cases": [
@@ -717,9 +718,33 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           }
-        ]
+        ],
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Guard c1 binding stale, not code defect.\nRegistered case: test_memory_search_with_no_problems_kwarg_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest.\nFile tests/ottoman/test_store_new_case.py defines test_memory_search_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest ('with_no_problems_kwarg' missing).\nProof run: mutation continue\u2192break applied, suite failed on the real method, registered case absent, so verifier logged 'suite failed, but not on the guard's own case' \u2192 proof weak.\nOther proofs c2/c3/g1/g2 pass; checks suite 1043/1043 green, lint/mypy clean.\nFix is name alignment only; no permission widening, no behavior change.",
+            "instruction": "Rebind the c1 guard: rename the method test_memory_search_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest in tests/ottoman/test_store_new_case.py to the registered name test_memory_search_with_no_problems_kwarg_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest with assertions unchanged, then re-run the c1-bulk-scan-continues guard proof and confirm it fails on that exact case under the continue\u2192break mutation.",
+            "allowed_paths": [],
+            "request": "Correction limit 3 reached: guard proof failed: c1-bulk-scan-continues (tests.ottoman.test_store_new_case.CorruptMemoryNoteTests.test_memory_search_with_no_problems_kwarg_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest, src/ottoman/store.py): the suite failed, but not on the guard's own case",
+            "at": "2026-12-16T00:23:52Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Guard c1 binding stale, not code defect.\nRegistered case: test_memory_search_with_no_problems_kwarg_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest.\nFile tests/ottoman/test_store_new_case.py defines test_memory_search_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest ('with_no_problems_kwarg' missing).\nProof run: mutation continue\u2192break applied, suite failed on the real method, registered case absent, so verifier logged 'suite failed, but not on the guard's own case' \u2192 proof weak.\nOther proofs c2/c3/g1/g2 pass; checks suite 1043/1043 green, lint/mypy clean.\nFix is name alignment only; no permission widening, no behavior change.",
+          "instruction": "Rebind the c1 guard: rename the method test_memory_search_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest in tests/ottoman/test_store_new_case.py to the registered name test_memory_search_with_no_problems_kwarg_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest with assertions unchanged, then re-run the c1-bulk-scan-continues guard proof and confirm it fails on that exact case under the continue\u2192break mutation.",
+          "decision": "retry",
+          "paths": []
+        }
       },
-      "park_reason": "Correction limit 3 reached: guard proof failed: c1-bulk-scan-continues (tests.ottoman.test_store_new_case.CorruptMemoryNoteTests.test_memory_search_with_no_problems_kwarg_skips_a_corrupt_note_logs_one_warning_and_returns_the_rest, src/ottoman/store.py): the suite failed, but not on the guard's own case"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "python -m unittest tests.ottoman.test_store_new_case -> memory_search with no problems kwarg: returns the good note and emits one logged warning naming the corrupt file; does not raise.\npython -m unittest tests.ottoman.test_store_new_case -> memory_search(problems=[]) appends exactly one string beginning 'corrupt memory note <name>:' per corrupt note; no exception.\npython -m unittest tests.ottoman.test_store_new_case -> note whose front matter has links: 'a' (a string) is reported as a problem, not silently skipped; no iteration error.\npython -m unittest tests.ottoman.test_store -> Existing memory round-trip tests pass unchanged; memory_search return shape stays list of dicts with key/text/front fields.\npython -m unittest discover -s tests -p 'test_*.py' -> Callers using memory_search() without kwargs keep working; keys/linked results unchanged on a clean store.",

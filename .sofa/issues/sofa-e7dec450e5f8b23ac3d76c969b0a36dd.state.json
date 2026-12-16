@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-e7dec450e5f8b23ac3d76c969b0a36dd",
-  "rev": 10,
+  "rev": 11,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-e7dec450e5f8b23ac3d76c969b0a36dd",
-    "sofa:q-failed-work"
+    "sofa:next-protect-tests",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-15T15:57:37Z",
+  "updated": "2026-12-15T21:07:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -121,7 +122,7 @@
         "src/diwan/__init__.py:26-27 (encode)",
         "config/process/process.sofa.yaml:330-334 (checks)"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "894f7b1f2dab4be0b5c45d4a419cb91b",
       "approval_required": false,
       "impl": {
@@ -333,7 +334,12 @@
           "passed": false
         }
       },
-      "park_reason": "baseline checks failed: unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAILED (failures=1)"
+      "remediation": {
+        "actions": [
+          "protect-tests"
+        ],
+        "last": "protect-tests"
+      }
     }
   },
   "acceptance_criteria": "Executed grep for the symbol the item names; result empty at this revision, nonempty by src/sofa/project_planner.py in tests/ at main 506ae15. -> At base 3b7a959 zero hits. At the revision where stamp_bytes exists, docs line exists AND tests/sofa refers to it.\nRegression guard: test_stamp_is_digest_of_template_op_and_versions (tests/sofa/test_profile_declared.py:65) passes before and after. -> PASS; bindings()[4] == digest(encode([template, op, versions]).encode()); len(bindings())==7.\nNew test calls stamp_bytes on sample strings and compares to str.encode(). Gated by unittest.skipUnless(hasattr(importlib.import_module('sofa.project_planner'),'stamp_bytes')) so base stays green. -> stamp_bytes(s) == s.encode() for ASCII s='payload', for s='' , and for non-ASCII s='\u00e9' (exercises ensure_ascii path, diwan/__init__.py:27).\nNew test builds fixture from tests/sofa/test_profile_declared.py:46-58 (temp repo, operator.json, ledger touch, cfg, template) and independently recomputes stamp. -> bindings(repo,cfg,template)[4] == digest(encode([template, op, versions]).encode()); equal whether digest takes .encode() directly or through stamp_bytes.\nSensitivity check: same fixture, mutate one versions entry; value must move. Proves the test pins bytes, not shape, and is not tautological. -> stamp_1 != stamp_2 when versions differ by one digest; stamp_1 == stamp_2 on identical inputs (determinism).\nProject build at candidate revision (config/process/process.sofa.yaml:330-334). Lint select E4,E9,F (pyproject.toml:20); mypy py3.10, untyped bodies unchecked (pyproject.toml:25-32); full unfiltered suite. -> All three exit 0; no new ruff/mypy diagnostic; suite passes on same revision.",

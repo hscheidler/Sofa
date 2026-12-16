@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-428e3a921542c694df41f24d7c860025",
-  "rev": 26,
+  "rev": 30,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-428e3a921542c694df41f24d7c860025",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-15T19:34:04Z",
+  "updated": "2026-12-16T01:53:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -82,11 +83,11 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/implement.py:881-899",
-        "tests/sofa/test_implement.py:137-153",
-        "config/process/process.sofa.yaml:339-340"
+        "config/process/process.sofa.yaml",
+        "src/sofa/implement.py",
+        "tests/sofa/test_implement.py"
       ],
-      "next_step": "parked",
+      "next_step": "protect-tests",
       "released_by": "819269016c854dc0a92ccdd222e6227d",
       "approval_required": false,
       "impl": {
@@ -671,10 +672,38 @@
             "assumed": "Recorded test_inventory reflects the head-revision collector output (inferred from runner step order: check-build re-collects after the implement commit). Exact mechanism producing placeholder ids in the collector while the suite imports cleanly was not reproduced locally \u2014 no shell available; fix belongs to next implement round."
           }
         },
-        "corrections": 3,
-        "last_correction": "guard proof failed: C3-inventory-parity (tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders, src/sofa/implement.py): mutation rejected (stale-old)"
+        "corrections": 0,
+        "last_correction": "guard proof failed: C3-inventory-parity (tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders, src/sofa/implement.py): mutation rejected (stale-old)",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "Stale guard mutation preimage. Implement rewrote test_inventory, src/sofa/implement.py:955-969: top_level_dir='.' replaced by baked absolute root, sys.path injection, chdir. Legitimate fix: answers C3 failure \u2014 recorded inventory held ~90 unittest.loader._FailedTest ids while full suite passed 1040/1040, head 560d16d9. Guard test tests/sofa/test_implement.py:137-153 still declares mutation old preimage top_level_dir='.'. Preimage absent at head 1be12492. Proof rejected (stale-old) regardless of code correctness. Reverting would reintroduce placeholder inventory; C3 fails again. Collector change sits in declared touchpoint src/sofa/implement.py:881-899. Only the guard's textual preimage is stale, not its detection intent.",
+            "instruction": "Update the C3 guard's declared mutation preimage in tests/sofa/test_implement.py:137-153 to target the rewritten collector snippet (mutate top_level_dir=root back to a wrong discovery root, e.g. 'tests') while keeping its real-case-ids/no-FailedTest assertions unchanged, then re-run the guard proof and re-record the inventory.",
+            "allowed_paths": [
+              "tests/sofa/test_implement.py"
+            ],
+            "request": "Correction limit 2 reached: guard proof failed: C3-inventory-parity (tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders, src/sofa/implement.py): mutation rejected (stale-old)",
+            "at": "2026-12-16T00:30:30Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Stale guard mutation preimage. Implement rewrote test_inventory, src/sofa/implement.py:955-969: top_level_dir='.' replaced by baked absolute root, sys.path injection, chdir. Legitimate fix: answers C3 failure \u2014 recorded inventory held ~90 unittest.loader._FailedTest ids while full suite passed 1040/1040, head 560d16d9. Guard test tests/sofa/test_implement.py:137-153 still declares mutation old preimage top_level_dir='.'. Preimage absent at head 1be12492. Proof rejected (stale-old) regardless of code correctness. Reverting would reintroduce placeholder inventory; C3 fails again. Collector change sits in declared touchpoint src/sofa/implement.py:881-899. Only the guard's textual preimage is stale, not its detection intent.",
+          "instruction": "Update the C3 guard's declared mutation preimage in tests/sofa/test_implement.py:137-153 to target the rewritten collector snippet (mutate top_level_dir=root back to a wrong discovery root, e.g. 'tests') while keeping its real-case-ids/no-FailedTest assertions unchanged, then re-run the guard proof and re-record the inventory.",
+          "decision": "allow_exception",
+          "paths": [
+            "tests/sofa/test_implement.py"
+          ]
+        }
       },
-      "park_reason": "Correction limit 2 reached: guard proof failed: C3-inventory-parity (tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders, src/sofa/implement.py): mutation rejected (stale-old)"
+      "remediation": {
+        "actions": [
+          "referee"
+        ],
+        "last": "referee"
+      }
     }
   },
   "acceptance_criteria": "collect ids via defaultTestLoader.discover('tests','test_*.py',top_level_dir='.') and count -> No id contains 'FailedTest'; tests.sofa.test_promote.* ids present (observed today: 926 ids, 0 FailedTest, 60 test_promote ids)\nPYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v -> OK (currently green, ran today)\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> Both exit 0, no new diagnostic",

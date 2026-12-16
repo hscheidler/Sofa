@@ -1,14 +1,10 @@
 {
   "schema": 1,
   "id": "sofa-6f542f2d0113e4974ec34de5585da7b0",
-  "rev": 109,
+  "rev": 121,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "a92348f326e6d36c2bf7a9ca",
-    "expires": 1797369605.1653795
-  },
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-6f542f2d0113e4974ec34de5585da7b0",
@@ -17,10 +13,11 @@
     "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:deferred:implement.verify-quality:1",
     "sofa:deferred:implement.review-prepare:9",
-    "sofa:next-referee",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-implement",
+    "sofa:deferred:implement.implement:4"
   ],
-  "updated": "2026-12-15T20:56:19Z",
+  "updated": "2026-12-15T23:04:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -107,7 +104,7 @@
         "src/sofa/promote.py:644-649",
         "tests/sofa/test_promote_publish_divergence_guard.py"
       ],
-      "next_step": "referee",
+      "next_step": "implement",
       "released_by": "8a5bbc1eaebd4345b045d4b9dfaa9049",
       "approval_required": true,
       "decision": {
@@ -140,9 +137,9 @@
       ],
       "operator_answer": "Approved: reversible. Revert the patch restores the code paths; state left repaired is recovered by re-raising the decision (open_decision, storage.py:190). A coordinated, not one-way, rollback, so the operator records the rationale and the change keeps its normal review and merge gates.",
       "impl": {
-        "base": "69981d8b4ea8083f122bbe36d64c78f8567402f4",
+        "base": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
         "branch": "sofa/task-sofa-6f542f2d0113e4974ec34de5585da7b0",
-        "head": "cd40abc0bb46ba2aa8ca33d2c35e84b3f9283e0c",
+        "head": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -614,7 +611,7 @@
             "detail": "the guard case failed under the mutation"
           }
         ],
-        "corrections": 5,
+        "corrections": 0,
         "last_correction": "checks failed after resolving the conflict: unit-tests: FAIL: test_a_pending_guard_is_proved_when_its_mutation_still_applies (tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies) | AssertionError: Lists differ: ['tests.t.Guard.test_stale', 'tests.t.Guard.test_applies', 'te[19 chars]een'] != ['tests.t.Guard.test_applies', 'tests.t.Guard.test_green'] | FAIL: test_merge_conflict_contract_an",
         "verification": {
           "integrity": "sensors-intact",
@@ -5971,12 +5968,24 @@
           "b4b0c3dd2b8850c232ae90917900f3541e51058e38f2fba2fc0de0615508d78f": "Fixed: production call site supplies rejected=[] collector, proof_needs_protection now reachable for rejected records; protected pending-skip test stays green (no test edited)."
         },
         "referee_rounds": 1,
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 4: checks failed after resolving the conflict: unit-tests: FAIL: test_a_pending_guard_is_proved_when_its_mutation_still_applies (tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies) | AssertionError: Lists differ: ['tests.t.Guard.test_stale', 'tests.t.Guard.test_applies', 'te[19 chars]een'] != ['tests.t.Guard.test_applies', 'tests.t.Guard.test_green'] | FAIL: test_merge_conflict_contract_an",
-          "resume": "implement",
-          "paths": [],
-          "round": 1
+        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6f542f2d0113e4974ec34de5585da7b0",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Conflict resolution regressed pinned guard-proof behavior, not the lease task. ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies now sees rejected/stale-old case tests.t.Guard.test_stale inside returned proofs; the pin forbids that (src/sofa/implement.py prove_guards docstring: rejections 'kept out of the returned proofs; only a caller-supplied rejected list collects it'). Implementer applied the findings' minimal alternative (append rejections to returned proofs) instead of the primary fix; the minimal alternative breaks the pin, the primary fix (findings b4b0c3dd, 26fc42b3: pass a caller-supplied rejected list at the production call site, route on proofs + rejects) preserves it. No task criterion (C1-C5: publish_branch/push_branch lease path, new guard file) authorizes changing prove_guards return semantics. Both failures sit in tests/sofa/test_implement.py, a protected existing test file; editing it to make the failures disappear would weaken the regression pin and needs no exception. Root cause is fixable inside the declared touchpoint src/sofa/implement.py, so no park and no path widening.",
+            "instruction": "Redo the merge resolution keeping Worker.prove_guards' returned proofs free of rejected/stale-old records \u2014 collect rejections only into a caller-supplied rejected list at the production call site in src/sofa/implement.py and route any(self.proof_needs_protection(p) for p in proofs + rejected) back to protect-tests \u2014 so tests/sofa/test_implement.py passes without edits.",
+            "allowed_paths": [],
+            "request": "Correction limit 4: checks failed after resolving the conflict: unit-tests: FAIL: test_a_pending_guard_is_proved_when_its_mutation_still_applies (tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies) | AssertionError: Lists differ: ['tests.t.Guard.test_stale', 'tests.t.Guard.test_applies', 'te[19 chars]een'] != ['tests.t.Guard.test_applies', 'tests.t.Guard.test_green'] | FAIL: test_merge_conflict_contract_an",
+            "at": "2026-12-15T21:20:45Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Conflict resolution regressed pinned guard-proof behavior, not the lease task. ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies now sees rejected/stale-old case tests.t.Guard.test_stale inside returned proofs; the pin forbids that (src/sofa/implement.py prove_guards docstring: rejections 'kept out of the returned proofs; only a caller-supplied rejected list collects it'). Implementer applied the findings' minimal alternative (append rejections to returned proofs) instead of the primary fix; the minimal alternative breaks the pin, the primary fix (findings b4b0c3dd, 26fc42b3: pass a caller-supplied rejected list at the production call site, route on proofs + rejects) preserves it. No task criterion (C1-C5: publish_branch/push_branch lease path, new guard file) authorizes changing prove_guards return semantics. Both failures sit in tests/sofa/test_implement.py, a protected existing test file; editing it to make the failures disappear would weaken the regression pin and needs no exception. Root cause is fixable inside the declared touchpoint src/sofa/implement.py, so no park and no path widening.",
+          "instruction": "Redo the merge resolution keeping Worker.prove_guards' returned proofs free of rejected/stale-old records \u2014 collect rejections only into a caller-supplied rejected list at the production call site in src/sofa/implement.py and route any(self.proof_needs_protection(p) for p in proofs + rejected) back to protect-tests \u2014 so tests/sofa/test_implement.py passes without edits.",
+          "decision": "retry",
+          "paths": []
         }
       },
       "remediation": {
@@ -5990,5 +5999,5 @@
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_promote_publish_divergence_guard -v -> Module runs; test_publish_path_tolerates_diverged_remote green after fix. Absent at HEAD: ModuleNotFoundError (item reproduction.test_ref).\nTest calls Promote.push_branch against a fake git that returns an old sha for `ls-remote origin refs/heads/<branch>` and records push argv -> Push argv contains `--force-with-lease=refs/heads/<branch>:<old-sha>`; no bare `--force-with-lease` without expect.\nTest: local HEAD rewritten behind stale remote head, ls-remote returns stale sha, push accepted by fake -> push_branch returns normally; no Refused raised; branch refspec targets refs/heads/<branch>.\nTest: ls-remote returns sha A, remote actually at sha B, fake push refuses lease -> Refused raised with a named reason; impl.merge_conflict.rejected_head not cleared and no ref moved.",
   "master_sha256": "271c9beace83b0d722d9eeb8af7f5ee43ae95b32455641eb455cce83ec11da4e",
-  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 8; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 9; no retry charged"
+  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 8; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 9; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged"
 }
