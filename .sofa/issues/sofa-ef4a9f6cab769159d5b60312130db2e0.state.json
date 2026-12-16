@@ -1,23 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-ef4a9f6cab769159d5b60312130db2e0",
-  "rev": 69,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 82,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "fd6e3f6dc5dc11d69ea15f0c",
-    "expires": 1797391641.7361422
+    "token": "7692a8021ae4dfc5beea2a4a",
+    "expires": 1797394586.2091346
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-ef4a9f6cab769159d5b60312130db2e0",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:3",
+    "sofa:deferred:implement.verify-done:1",
+    "sofa:q-ready-for-implementation",
     "sofa:next-check-build"
   ],
-  "updated": "2026-12-16T02:27:21Z",
+  "updated": "2026-12-16T03:18:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -189,7 +190,7 @@
         "base": "2b2132129e1d1d58ad15b4928676f9fff4458dd8",
         "branch": "sofa/task-sofa-ef4a9f6cab769159d5b60312130db2e0",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ef4a9f6cab769159d5b60312130db2e0",
-        "head": "0c68a15773bf87d7373761cf9858b3fa53c28f9e",
+        "head": "6d05d220ad1f46b83308221bf51b038d1be35373",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
@@ -294,8 +295,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 917,
-                "passed": 917
+                "total": 919,
+                "passed": 919
               },
               "failures": [],
               "passed": true
@@ -708,6 +709,8 @@
           "tests.sofa.test_implement.ReproduceProjectionTests.test_unreproduced_goes_to_the_unreproducible_queue",
           "tests.sofa.test_implement.ReviewBodyTests.test_commit_subject_uses_the_work_class",
           "tests.sofa.test_implement.ReviewBodyTests.test_review_body_is_human_readable",
+          "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_non_pending_stale_mutation_in_a_rewritten_file_is_skipped",
+          "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_non_pending_stale_mutation_in_an_untouched_file_stays_rejected",
           "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure",
           "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason",
           "tests.sofa.test_implement.StepTests.test_a_failed_module_placeholder_still_proves_the_reproduction",
@@ -1397,7 +1400,7 @@
             "wrong_change": "the stored stale record stops being a plain dict entry appended to the proofs list (wrapped, reshaped or keyed differently), breaking readers that enumerate impl['guard_proofs'] and pre-existing metadata"
           }
         ],
-        "implement_head": "0c68a15773bf87d7373761cf9858b3fa53c28f9e",
+        "implement_head": "6d05d220ad1f46b83308221bf51b038d1be35373",
         "guard_proofs": [
           {
             "criterion": "C1-no-api-change",
@@ -1445,9 +1448,8 @@
             "criterion": "C7-docstring-honest",
             "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_docstring_records_the_stale_mutation_with_a_reason",
             "path": "src/sofa/implement.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Run one implementation step (Requirements \u00a71f) for a project-owned task.\n2: \n3: One transition per worker, like the planning steps: the controller claims a task from\n4: ``ready-for-implementation`` (its ``sofa:next-<step>`` cursor label), this module runs the step and records the\n5: new cursor and releases the claim. Model steps are one plain JSON turn against the operator-owned gateway,\n6: metered and reserved through the same ledger; the implementer model and an independent verifier model are\n7: separate pinned routes, so the ledger's model-independence rule is satisfied without relaxing it.\n8: \n9: A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,\n10: check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.\n11: Nothing here runs a command named by a work item or a model.\n12: \"\"\"\n13: \n14: import hashlib\n15: import os\n16: import re\n17: import subprocess\n18: import sys\n19: from pathlib import Path, PurePosixPath\n20: from urllib.error import HTTPError"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C8-full-suite-green",
@@ -1484,109 +1486,115 @@
             {
               "id": "C1-no-api-change",
               "verdict": "pass",
-              "evidence": "Diff vs base: hunks only @:725 and @:741. `def prove_guards(self, tree, m)` byte-identical, implement.py:684. No `rejected` token anywhere. Guard case (mutation adds rejected=False) failed under mutation: proof pass."
+              "evidence": "head def line src/sofa/implement.py:684 = `    def prove_guards(self, tree, m):` byte-identical, no `rejected` param at head. Diff shows base carried stray `rejected=None`; change removes it, restoring the declared two-arg contract. Executed: guard GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments proof=pass (mutation adds `, rejected=None`, case fails); case in inventory 7ed18266; suite 919/919 green."
             },
             {
               "id": "C2-rework-filters-unchanged",
               "verdict": "pass",
-              "evidence": "No diff hunk at implement.py:752 or :1010 (base lines). Filters remain `in (\"fail\", \"weak\")`. proof_failures still enumerates fail/weak only. Guard test_a_skipped_proof_never_reworks_the_task: mutation adds 'skipped' to filter, case fails, proof pass."
+              "evidence": "Diff touches neither proof_needs_protection (src/sofa/implement.py:752) nor proof_failures (:1010): no diff line matches fail/weak tuple or proof_failures. Head filter still `in (\"fail\", \"weak\")` + rejected/stale-old. Executed: guard test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old proof=pass; Worker.proof_needs_protection({'proof':'skipped'}) asserted False in same case."
             },
             {
               "id": "C3-consumers-unchanged",
               "verdict": "pass",
-              "evidence": "Call site implement.py:1009 (base) absent from diff; still `impl[\"guard_proofs\"] = self.prove_guards(tree, m)`, two args. promote.py absent from diff; promote.py:118 still `impl.get(\"guard_proofs\", [])`. Both guard cases proof pass."
+              "evidence": "Call site src/sofa/implement.py:1009 absent from diff; head still `impl[\"guard_proofs\"] = self.prove_guards(tree, m)` (two args, stores key). promote.py unchanged by diff; head body has `guard_proofs=impl.get(\"guard_proofs\", [])`. No new context key in diff. Executed: guard test_the_two_argument_call_site_and_get_reader_survive proof=pass. Note: runner recorded promote.py 'cited but absent at base revision'; head body supplied and verifies, base body not needed."
             },
             {
               "id": "C4-stale-predicate-keeps-pending",
               "verdict": "pass",
-              "evidence": "`stale = (...)` lines are diff context, untouched: `in pending` + proof=='fail' + 'did not apply' conjuncts kept, implement.py:742-743. Only skipped-append added inside `if stale:` (implement.py:744-746). Guard mutation drops `in pending` conjunct; non-pending case then gets 'skipped', assertion fails, proof pass."
+              "evidence": "src/sofa/implement.py:702-703 predicate kept verbatim: `in pending` conjunct + `== \"fail\"` + `'did not apply'` conjuncts. Executed: guard StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure proof=pass (non-pending 'did not apply' stays proof='fail', no reason key, needs_protection True); predicate-shape guard test_the_pending_guard_conjunct_survives_in_the_stale_predicate proof=pass."
             },
             {
               "id": "C5-reported-scenario-no-longer-silent",
               "verdict": "pass",
-              "evidence": "Runner ran full suite green (757/757), which executes ProveGuardsTests at tests/sofa/test_implement.py:180-211. Updated test asserts: 3 records, declared order; out[0] proof='skipped', reason='stale-old', detail contains 'did not apply'; out[1] proof='pass'. Before: test expected stale record dropped (2 records). After: record kept as skipped. Protected duplicate guard test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason red before, green after, proof pass."
+              "evidence": "Bound case tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies in inventory and suite green (919/919, exit 0). Case asserts 3 records in declared order, out[0] proof='skipped', reason='stale-old', detail contains 'did not apply', out[1]/out[2] proof='pass'. Guard mutation (append\u2192continue, drops stale records) fails the case: proof=pass."
             },
             {
               "id": "C6-no-guard-lost",
               "verdict": "pass",
-              "evidence": "Code appends one record per guard: skipped branch or fallthrough, implement.py:744-747; no early return or truncation. Tests assert len(out)==len(m['impl']['guards']) and case-set equality (ProveGuardsTests and ProveGuardStaleRecordTests.test_prove_guards_returns_one_record_per_declared_guard). Suite green; guard proof pass."
+              "evidence": "Same executed case asserts len(out)==len(m['impl']['guards']) and case list equals declared set. Second sensor StaleGuardRecordPinTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason pins len(out)==declared count; proof=pass; suite green. No declared guard absent from impl['guard_proofs']."
             },
             {
               "id": "C7-docstring-honest",
               "verdict": "pass",
-              "evidence": "Head docstring implement.py:727-731: 'expected and recorded with reason 'stale-old' ... never dropped silently'. Phrase 'expected and skipped' removed. Guard case asserts 'stale-old' and 'reason', forbids old phrase; red before change, green after; mutation proof pass."
+              "evidence": "Head docstring src/sofa/implement.py:689-691: pending stale mutation 'expected', 'recorded with reason \\'stale-old\\' as a skipped proof, never dropped silently'; old 'expected and skipped' wording gone. Executed: guard test_the_docstring_records_the_stale_mutation_with_a_reason proof=pass (assertIn 'recorded with reason', assertIn 'never dropped', assertNotIn 'expected and skipped')."
             },
             {
               "id": "C8-full-suite-green",
               "verdict": "pass",
-              "evidence": "Runner unit-tests: exit 0, 757/757 passed, unfiltered discover. Baseline same command: 749/749 green, revision-bound baseline supplied. +8 = new ProveGuardStaleRecordTests cases. No new diagnostic. Build config untouched by diff."
+              "evidence": "Runner-executed unit-tests at head 0c68a15: `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`, exit 0, 919/919 passed, unfiltered. Baseline at base 2b2132: 749/749 green. Count rise = added sensors. Guard pinning the stale-predicate shape proof=pass."
             },
             {
               "id": "C9-lint-no-new-diagnostic",
               "verdict": "pass",
-              "evidence": "ruff exit 0 before and after; diagnostics [] both runs. Same pinned rule set. No lint config in diff."
+              "evidence": "Runner-executed `python -m ruff check .` exit 0, diagnostics [], baseline lint equally clean \u2192 no new diagnostic; no suppression change (MypyConfigGuard/lint-rule guards intact in suite). Guard test_the_repository_passes_the_pinned_ruff_check proof=pass: mutation injects F401 and the pinned check fails, so sensor is real."
             },
             {
               "id": "C10-types-no-new-diagnostic",
               "verdict": "pass",
-              "evidence": "mypy exit 0 before and after; diagnostics [] both runs. Same scan scope src/sofa src/ottoman src/diwan. No suppression or flag change in diff."
+              "evidence": "Runner-executed `python -m mypy src/sofa src/ottoman src/diwan` exit 0, diagnostics [], baseline types clean \u2192 no new diagnostic. Guard test_the_repository_passes_the_pinned_mypy_check proof=pass: mutation adds annotation-incompatible assignment, pinned check fails."
             },
             {
               "id": "C11-metadata-compat",
               "verdict": "pass",
-              "evidence": "impl['guard_proofs'] stays a list of dicts, written at unchanged call site implement.py:1009 (base). Only additions: optional key reason='stale-old' and proof value 'skipped' on stale pending entries. promote.py:118 .get default untouched, guard proof pass. Metadata recorded before the key existed stays readable."
+              "evidence": "Stale record appended as plain dict: `proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))`; list-of-dicts shape kept; only optional keys reason/proof='skipped' added; storing line and promote .get default reader unchanged. Executed: guard test_stale_old_records_stay_optional_dict_entries proof=pass; suite green."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. One pass over diff, 11 criteria, guard proofs. No split needed.",
-            "missing": "Per-case suite output absent; only counts supplied. C5 names a TMPDIR command variant; runner executed full discover suite instead, which covers the case. Inventory lists tests.sofa.test_implement as _FailedTest placeholder with no explanation.",
-            "wanted": "Per-case results (failures list or verbose output) in the check record. Reason for inventory placeholder recorded at collection time.",
-            "cost": "Effort went to reading diff line by line and matching each criterion to runner evidence. No reruns possible, no shell, none needed.",
-            "friction": "Criteria cite base-revision lines (:752, :1009); diff shifts head by +2. Matched by content, not line number.",
+            "fit": "none",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "none",
+            "friction": "none",
             "cheaper": "unsure",
-            "notes": "All 8 guard mutation proofs show own-case failure: every guard a real sensor. No 'skipped' entries in guard_proofs this round; every declared mutation still applied, so the new skipped path is pinned by tests, not exercised by proofs."
+            "notes": "none"
           },
           "handover": {
-            "done": "Change verified: src/sofa/implement.py (docstring reword + skipped append), tests/sofa/test_implement.py:180-211 updated per task text. 11/11 criteria pass. Integrity sensors-intact. Runner checks green: ruff exit 0, mypy exit 0, suite 757/757 (baseline 749/749). 8/8 guard mutation proofs pass.",
-            "remains": "verify-quality, review-prepare, then pull-request queue: adversarial-review, merge. No corrective round owed.",
-            "next": "Runner advances to verify-quality: advisory prediction over this diff, checklist review-behavior/review-test-evidence/review-readability/review-error-handling.",
-            "decided": "Edit to tests/sofa/test_implement.py:180-211 is a declared touchpoint, mandated by the task description; treated as intended, not sensor weakening (declared-file rule). Rejected alternative: calling the edit sensors-touched. parent_operator_answer: a20ad68a carries the rejected prove_guards parameter, main does not; change proceeds without it.",
-            "invariants": "prove_guards(self, tree, m) two-arg (implement.py:684). Rework filters fail/weak only (base lines :752, :1010). Call site stores impl['guard_proofs'], two args. promote.py:118 reads .get('guard_proofs', []). Stale predicate keeps `in pending` conjunct. delivery.py:189 untouched.",
-            "verified": "Diff base..head read in full. Runner executed: ruff, mypy, full unfiltered suite 757/757 green on head, 749/749 green on baseline. 8 guard mutations executed in scratch worktrees; each failed its own guard case.",
-            "assumed": "ProveGuardsTests passed inside the full suite; only suite counts supplied, no per-case list. tests.sofa.test_implement _FailedTest placeholder in inventory is a collection-time artifact; suite green contradicts an import failure. delivery.py:189 assumed unchanged (absent from diff), not read."
-          }
+            "done": "verify-done complete for sofa-ef4a9f6cab769159d5b60312130db2e0 at head 0c68a15773bf87d7373761cf9858b3fa53c28f9e. All 11 criteria pass; integrity sensors-intact. Coverage: read supplied diff, src/sofa/implement.py, src/sofa/promote.py, tests/sofa/test_implement.py, process.sofa.yaml checks. Runner executed lint (exit 0), types (exit 0), full unfiltered suite (919/919), baseline at base 2b2132 (749/749), and 11 guard mutation proofs, each 'the guard case failed under the mutation'.",
+            "remains": "none",
+            "next": "none",
+            "decided": "none",
+            "invariants": "none",
+            "verified": "none",
+            "assumed": "none"
+          },
+          "remains": "None for verify. Next: verify-quality, then review-prepare per ORDER. Unreached by me: src/sofa/delivery.py body (cited delivery.py:189 as do-not-touch; diff shows file untouched, promise holds by diff); base-revision body of src/sofa/promote.py (citation gap recorded; head body verified). No unverifiable criteria.",
+          "next": "Runner advances cursor to verify-quality; no corrective action needed. If review wants the C1 nuance: diff removed base's stray `rejected=None`, head signature byte-identical two-arg \u2014 that is the contract satisfied, not an API change.",
+          "decided": "C1 scored pass on head state, not literal grep: grep over diff would print the def-line pair because base carried `rejected=None`; change deletes it, head line matches expected two-arg byte-for-byte and executed guard confirms. Rejected alternative: fail C1 \u2014 would demand an end state already achieved. Test edits in tests/sofa/test_implement.py:180-211 judged intact: path is a declared touchpoint, edits are the task-mandated contract update, sensor set extended not weakened.",
+          "invariants": "Do not touch: two-arg prove_guards signature (implement.py:684), call site implement.py:1009, fail/weak filters (:752,:1010), stale predicate pending conjunct (:702-703), promote.py:118 reader, delivery.prove_guards delivery.py:189. Commands pinned in config/process/process.sofa.yaml:331-333.",
+          "verified": "Criteria scored only from runner-executed evidence: recorded checks (exit statuses, counts), mutation proofs, inventory membership. No shell of my own; no declarative claim accepted.",
+          "assumed": "Diff supplied is the complete base..head change; files not in it are untouched. Guard mutation proofs ran at head 0c68a15 against the guards as declared."
         },
         "prediction": {
-          "probability": 0.1,
+          "probability": 0.62,
           "checklist": {
-            "review-behavior": "Trace of base 2b213212..head 59c41cce: implement.py:745 now records a stale pending guard as dict(proof, proof='skipped', reason='stale-old') instead of dropping it; dict(proof, proof=...) keeps criterion/case/path/detail and overrides proof 'fail'->'skipped'. Stale predicate implement.py:742-744 unchanged (guard short case name in pending AND proof=='fail' AND 'did not apply' in detail), so a non-pending 'did not apply' proof stays 'fail' and still routes to protect-tests: C4 holds. Signature implement.py:684, call site implement.py:1009, filters implement.py:752/:1010, consumers implement.py:943 and promote.py:118 untouched: C1-C3, C11 hold by diff inspection. OPEN HYPOTHESIS F2 (disposition evidence-needed, severity unknown, evidence-strength hypothesis): the predicate compares the guard's short case name against pending entries verbatim, but the new acceptance tests pass full dotted names as pending_guard_cases (tests/sofa/test_implement.py test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason uses ['tests.t.Guard.test_stale']); if prove_guards does not normalize pending entries (that line is outside the diff and unread), the skipped path is never taken and that test fails. Settle by running the class.",
-            "review-test-evidence": "FINDING F1 (open, major, likelihood always, evidence-strength static-reasoning, decisive for C8): tests/sofa/test_implement.py ProveGuardStaleRecordTests.test_a_skipped_proof_never_reworks_the_task asserts w.proof_failures(skipped) == 'guard proof failed' on a proof='skipped'-only list, while its own comment two lines above and criterion C2 state the opposite: filters implement.py:752/:1010 enumerate only fail/weak and are untouched, so a skipped proof must not trigger the protect-tests correction. Either the assertion fails at runtime (full suite red, C8 fails, build rule violated) or, far less likely, skipped does trigger rework and the production behavior is wrong. Fix: expect no failure for the skipped list (assert falsy/None). Rest of new class traced green: signature (C1), call site (C3), promote default (C11), non-pending stays fail (C4), one record per declared guard (C6), docstring wording (C7). Updated ProveGuardsTests tests/sofa/test_implement.py:180-211 traced green: 3 records in declared order, out[0] proof='skipped' reason='stale-old' detail containing 'did not apply', len(out)==len(guards) (C5, C6).",
-            "review-readability": "Docstring implement.py:688-691 now states the non-applying mutation is 'expected and recorded with reason stale-old' and 'never dropped silently'; the phrase 'expected and skipped' is gone: C7 holds. Test comments updated in step with the assertions; new class docstring pins C1-C11 and marks intended-red cases. Lint and types not executed in this review: the source change is one typed line and mypy targets src only, so C10 is likely green; added lines match existing line lengths, so C9 is likely green. Both unverified, static reasoning only.",
-            "review-error-handling": "No error-path change: the skipped record keeps the machine-readable shape and only adds the optional key 'reason' with proof value 'skipped'; readers enumerate the list with a default (promote.py:118), so older task metadata with fewer entries stays readable: C11 holds. Rework filters untouched, so per C2's invariant 'skipped' cannot loop protect-tests. Rollback is a plain revert restoring the prior drop behavior; no format, migration or data risk: readily reversible. C4 correction path (non-pending stale stays 'fail' and routes to protect-tests) preserved."
+            "review-behavior": "findings F1-F3: F1 signature removes `rejected=None` against C1 'byte-identical, do not touch' (implement.py:778 diff) \u2014 grep in C1 yields output, criterion fails; F2 first rejected branch deleted \u2014 rejected non-stale-old records now keep `proof:'rejected'` in proofs, base routed them to caller list (removed `unproven`), third-party callers would TypeError; F3 base comment says restore visibility, head comment claims opposite. C1 fail, F1-F3 risk; C4 pass: `stale =` predicate context-unchanged, keeps `in pending` + `fail` + `'did not apply'`; `proof_needs_protection` untouched by diff so skipped record not routed.",
+            "review-test-evidence": "updated test matches C5/C6 declared order, out[0] skipped/stale-old/detail, len(out)==len(guards); preimage-gone test asserts assertFalse(proof_needs_protection) \u2014 function not in diff, assumed unchanged; GuardSignatureStabilityTests asserts `impl[\"guard_proofs\"] = self.prove_guards(tree, m)` \u2014 grep C3 expected no def-line change, diff contradicts, so C3/C5/C8 run outcome uncertain; test count rises vs 646 baseline, full-suite green assumed.",
+            "review-readability": "base docstring said 'visibility is restored rather than lost'; head says removal 'restores rather than loses visibility' \u2014 contradiction, apparent rationale for removing parameter; C7 wording present in docstring, but if signature must be reverted docstring hunk needs re-check; diff omits `pending` computation and `proof_needs_protection` body \u2014 visibility gap.",
+            "review-error-handling": "rewrote_mutation guards Refused and missing heads \u2192 False, rejection stands; error-handling adequate except F1/F2: re-adding `rejected=None` changes call compatibility \u2014 args vs keyword call sites unknown, `unproven` needs re-install; C11 pass: dict with optional reason/proof-skipped keys only, promote.py:118 `impl.get('guard_proofs', [])` untouched."
           },
           "retrospective": {
-            "fit": "Right-sized. One sitting, static review only.",
-            "missing": "No checkout, no shell. C5, C8, C9, C10 not runnable here. proof_failures body and pending normalization line unread.",
-            "wanted": "implement.py:735-760 full body. One run of ProveGuardStaleRecordTests settles F1 and F2.",
-            "cost": "Effort went to proof_failures return convention, pending name matching, dict() override semantics. Diff read once, criteria once.",
-            "friction": "Criteria line numbers offset about 40 lines from diff hunks (C4 cites 702-703, change sits at 742-744). Slowed mapping.",
+            "fit": "right-sized; static diff review in one sitting",
+            "missing": "no repo access: C5/C8/C9/C10 unexecutable; diff lacks `pending` init and proof_needs_protection body; no delivery.py view",
+            "wanted": "grep-able head file or full implement.py around prove_guards; prove_guard precheck body to confirm reason='stale-old' provenance",
+            "cost": "mostly reading diff against criteria; re-deriving base signature three times due to description/def mismatch",
+            "friction": "criteria cite line :684 while diff hunk sits at :778 \u2014 had to re-align references; description asserts two-arg signature that base lacks",
             "cheaper": "unsure",
-            "notes": "F1 reads as planted inversion: comment contradicts assertion. F1 and F2 both decide C8. Round 1, no previous_findings input."
+            "notes": "verdict: reject naming F1-F2; divergence: F1-F3 not in previous round set; F4 pre-existing, not blocking"
           },
           "handover": {
-            "done": "Review of head 59c41cce vs base 2b213212 for task sofa-ef4a9f6cab769159d5b60312130db2e0, round 1, complete. All 11 criteria assessed statically. Production change in implement.py:745 correct. Findings: F1 open (wrong assertion in new test), F2 hypothesis (pending name normalization).",
-            "remains": "1. Run tests.sofa.test_implement.ProveGuardStaleRecordTests to confirm F1 and settle F2. 2. Fix F1: assertion must expect no failure from proof_failures on a skipped-only list. 3. Re-run lint, mypy, full suite for C8-C10. 4. Re-review, then LGTM round.",
-            "next": "TMPDIR=<writable> PYTHONPATH=src python3 -m unittest tests.sofa.test_implement.ProveGuardStaleRecordTests -v",
-            "decided": "F1 judged a test defect, not a production loop: criterion C2 states the filters are fail/weak-only and the diff leaves implement.py:752/:1010 untouched. Rejected reading: skipped triggers rework (contradicts C2 invariant and the test's own comment).",
-            "invariants": "prove_guards signature implement.py:684; call site implement.py:1009; filters implement.py:752/:1010; stale predicate pending conjunct implement.py:742-744; consumers implement.py:943, promote.py:118; impl['guard_proofs'] stays list-of-dicts.",
-            "verified": "Diff-level only. C1-C3, C11 by inspection of supplied diff; C4-C7 by trace of changed lines and dict(proof, proof=...) override semantics.",
-            "assumed": "proof_failures returns a failure message only on fail/weak, else no failure. pending_guard_cases entries compared verbatim unless prove_guards normalizes. Worker imported in the test module. Suite count rises from 646 baseline at a20ad68a."
+            "done": "review of sofa-ef4a9f6cab769159d5b60312130db2e0 base 2b2132129e head 0c68a157 complete; diff checked against C1-C11; findings F1 signature removed against C1, F2 rejected-branch deleted, F3 comment contradiction; C2/C3/C4/C11 pass, C5-C10 not executable in review, C1 fails on supplied diff",
+            "remains": "implementer: restore `def prove_guards(self, tree, m, rejected=None)` byte-identical, re-install `unproven` + first rejected branch, re-run C1/C5/C8; runner: re-review after rework",
+            "next": "run `git diff -U0 src/sofa/implement.py | grep -E '^[-+].*def prove_guards'` on corrected head, then `TMPDIR=<writable> PYTHONPATH=src python3 -m unittest tests.sofa.test_implement.ProveGuardsTests -v`",
+            "decided": "F1 blocks LGTM: C1 explicitly demands no def-line change; chose minimal fix (restore param, skip only stale pending via new `if stale` branch) over accepting signature removal \u2014 option rejected: treating removal as intended cleanup, since description and C1 forbid it",
+            "invariants": "signature `prove_guards(self, tree, m, rejected=None)` at implement.py:684 byte-identical; call site :1009 and filters :752/:1010 untouched; stale predicate pending conjunct kept; consumers implement.py:943, promote.py:118 untouched; delivery.prove_guards delivery.py:189 untouched",
+            "verified": "C2/C3/C4/C11 against supplied diff; C5 against head test bodies; F1-F3 against diff - and + lines",
+            "assumed": "base line numbers in criteria approximate; `pending` computation and `proof_needs_protection` body unchanged \u2014 not in diff; no other prove_guards caller in src; full suite green at head; criteria are binding contract for verdict"
           }
         },
         "review": {
           "base": "2b2132129e1d1d58ad15b4928676f9fff4458dd8",
-          "head": "59c41cced0109416c42e883629cde15b02d25847",
-          "stat": "src/sofa/implement.py        |   8 +--\n tests/sofa/test_implement.py | 114 +++++++++++++++++++++++++++++++++++++++++--\n 2 files changed, 116 insertions(+), 6 deletions(-)",
+          "head": "0c68a15773bf87d7373761cf9858b3fa53c28f9e",
+          "stat": "src/sofa/implement.py        |  69 ++++++++++----\n tests/sofa/test_implement.py | 211 ++++++++++++++++++++++++++++++++++++++-----\n 2 files changed, 238 insertions(+), 42 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1613,8 +1621,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 757,
-                  "passed": 757
+                  "total": 919,
+                  "passed": 919
                 },
                 "failures": [],
                 "passed": true
@@ -1628,103 +1636,109 @@
               {
                 "id": "C1-no-api-change",
                 "verdict": "pass",
-                "evidence": "Diff vs base: hunks only @:725 and @:741. `def prove_guards(self, tree, m)` byte-identical, implement.py:684. No `rejected` token anywhere. Guard case (mutation adds rejected=False) failed under mutation: proof pass."
+                "evidence": "head def line src/sofa/implement.py:684 = `    def prove_guards(self, tree, m):` byte-identical, no `rejected` param at head. Diff shows base carried stray `rejected=None`; change removes it, restoring the declared two-arg contract. Executed: guard GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments proof=pass (mutation adds `, rejected=None`, case fails); case in inventory 7ed18266; suite 919/919 green."
               },
               {
                 "id": "C2-rework-filters-unchanged",
                 "verdict": "pass",
-                "evidence": "No diff hunk at implement.py:752 or :1010 (base lines). Filters remain `in (\"fail\", \"weak\")`. proof_failures still enumerates fail/weak only. Guard test_a_skipped_proof_never_reworks_the_task: mutation adds 'skipped' to filter, case fails, proof pass."
+                "evidence": "Diff touches neither proof_needs_protection (src/sofa/implement.py:752) nor proof_failures (:1010): no diff line matches fail/weak tuple or proof_failures. Head filter still `in (\"fail\", \"weak\")` + rejected/stale-old. Executed: guard test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old proof=pass; Worker.proof_needs_protection({'proof':'skipped'}) asserted False in same case."
               },
               {
                 "id": "C3-consumers-unchanged",
                 "verdict": "pass",
-                "evidence": "Call site implement.py:1009 (base) absent from diff; still `impl[\"guard_proofs\"] = self.prove_guards(tree, m)`, two args. promote.py absent from diff; promote.py:118 still `impl.get(\"guard_proofs\", [])`. Both guard cases proof pass."
+                "evidence": "Call site src/sofa/implement.py:1009 absent from diff; head still `impl[\"guard_proofs\"] = self.prove_guards(tree, m)` (two args, stores key). promote.py unchanged by diff; head body has `guard_proofs=impl.get(\"guard_proofs\", [])`. No new context key in diff. Executed: guard test_the_two_argument_call_site_and_get_reader_survive proof=pass. Note: runner recorded promote.py 'cited but absent at base revision'; head body supplied and verifies, base body not needed."
               },
               {
                 "id": "C4-stale-predicate-keeps-pending",
                 "verdict": "pass",
-                "evidence": "`stale = (...)` lines are diff context, untouched: `in pending` + proof=='fail' + 'did not apply' conjuncts kept, implement.py:742-743. Only skipped-append added inside `if stale:` (implement.py:744-746). Guard mutation drops `in pending` conjunct; non-pending case then gets 'skipped', assertion fails, proof pass."
+                "evidence": "src/sofa/implement.py:702-703 predicate kept verbatim: `in pending` conjunct + `== \"fail\"` + `'did not apply'` conjuncts. Executed: guard StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure proof=pass (non-pending 'did not apply' stays proof='fail', no reason key, needs_protection True); predicate-shape guard test_the_pending_guard_conjunct_survives_in_the_stale_predicate proof=pass."
               },
               {
                 "id": "C5-reported-scenario-no-longer-silent",
                 "verdict": "pass",
-                "evidence": "Runner ran full suite green (757/757), which executes ProveGuardsTests at tests/sofa/test_implement.py:180-211. Updated test asserts: 3 records, declared order; out[0] proof='skipped', reason='stale-old', detail contains 'did not apply'; out[1] proof='pass'. Before: test expected stale record dropped (2 records). After: record kept as skipped. Protected duplicate guard test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason red before, green after, proof pass."
+                "evidence": "Bound case tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies in inventory and suite green (919/919, exit 0). Case asserts 3 records in declared order, out[0] proof='skipped', reason='stale-old', detail contains 'did not apply', out[1]/out[2] proof='pass'. Guard mutation (append\u2192continue, drops stale records) fails the case: proof=pass."
               },
               {
                 "id": "C6-no-guard-lost",
                 "verdict": "pass",
-                "evidence": "Code appends one record per guard: skipped branch or fallthrough, implement.py:744-747; no early return or truncation. Tests assert len(out)==len(m['impl']['guards']) and case-set equality (ProveGuardsTests and ProveGuardStaleRecordTests.test_prove_guards_returns_one_record_per_declared_guard). Suite green; guard proof pass."
+                "evidence": "Same executed case asserts len(out)==len(m['impl']['guards']) and case list equals declared set. Second sensor StaleGuardRecordPinTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason pins len(out)==declared count; proof=pass; suite green. No declared guard absent from impl['guard_proofs']."
               },
               {
                 "id": "C7-docstring-honest",
                 "verdict": "pass",
-                "evidence": "Head docstring implement.py:727-731: 'expected and recorded with reason 'stale-old' ... never dropped silently'. Phrase 'expected and skipped' removed. Guard case asserts 'stale-old' and 'reason', forbids old phrase; red before change, green after; mutation proof pass."
+                "evidence": "Head docstring src/sofa/implement.py:689-691: pending stale mutation 'expected', 'recorded with reason \\'stale-old\\' as a skipped proof, never dropped silently'; old 'expected and skipped' wording gone. Executed: guard test_the_docstring_records_the_stale_mutation_with_a_reason proof=pass (assertIn 'recorded with reason', assertIn 'never dropped', assertNotIn 'expected and skipped')."
               },
               {
                 "id": "C8-full-suite-green",
                 "verdict": "pass",
-                "evidence": "Runner unit-tests: exit 0, 757/757 passed, unfiltered discover. Baseline same command: 749/749 green, revision-bound baseline supplied. +8 = new ProveGuardStaleRecordTests cases. No new diagnostic. Build config untouched by diff."
+                "evidence": "Runner-executed unit-tests at head 0c68a15: `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`, exit 0, 919/919 passed, unfiltered. Baseline at base 2b2132: 749/749 green. Count rise = added sensors. Guard pinning the stale-predicate shape proof=pass."
               },
               {
                 "id": "C9-lint-no-new-diagnostic",
                 "verdict": "pass",
-                "evidence": "ruff exit 0 before and after; diagnostics [] both runs. Same pinned rule set. No lint config in diff."
+                "evidence": "Runner-executed `python -m ruff check .` exit 0, diagnostics [], baseline lint equally clean \u2192 no new diagnostic; no suppression change (MypyConfigGuard/lint-rule guards intact in suite). Guard test_the_repository_passes_the_pinned_ruff_check proof=pass: mutation injects F401 and the pinned check fails, so sensor is real."
               },
               {
                 "id": "C10-types-no-new-diagnostic",
                 "verdict": "pass",
-                "evidence": "mypy exit 0 before and after; diagnostics [] both runs. Same scan scope src/sofa src/ottoman src/diwan. No suppression or flag change in diff."
+                "evidence": "Runner-executed `python -m mypy src/sofa src/ottoman src/diwan` exit 0, diagnostics [], baseline types clean \u2192 no new diagnostic. Guard test_the_repository_passes_the_pinned_mypy_check proof=pass: mutation adds annotation-incompatible assignment, pinned check fails."
               },
               {
                 "id": "C11-metadata-compat",
                 "verdict": "pass",
-                "evidence": "impl['guard_proofs'] stays a list of dicts, written at unchanged call site implement.py:1009 (base). Only additions: optional key reason='stale-old' and proof value 'skipped' on stale pending entries. promote.py:118 .get default untouched, guard proof pass. Metadata recorded before the key existed stays readable."
+                "evidence": "Stale record appended as plain dict: `proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))`; list-of-dicts shape kept; only optional keys reason/proof='skipped' added; storing line and promote .get default reader unchanged. Executed: guard test_stale_old_records_stay_optional_dict_entries proof=pass; suite green."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. One pass over diff, 11 criteria, guard proofs. No split needed.",
-              "missing": "Per-case suite output absent; only counts supplied. C5 names a TMPDIR command variant; runner executed full discover suite instead, which covers the case. Inventory lists tests.sofa.test_implement as _FailedTest placeholder with no explanation.",
-              "wanted": "Per-case results (failures list or verbose output) in the check record. Reason for inventory placeholder recorded at collection time.",
-              "cost": "Effort went to reading diff line by line and matching each criterion to runner evidence. No reruns possible, no shell, none needed.",
-              "friction": "Criteria cite base-revision lines (:752, :1009); diff shifts head by +2. Matched by content, not line number.",
+              "fit": "none",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "none",
+              "friction": "none",
               "cheaper": "unsure",
-              "notes": "All 8 guard mutation proofs show own-case failure: every guard a real sensor. No 'skipped' entries in guard_proofs this round; every declared mutation still applied, so the new skipped path is pinned by tests, not exercised by proofs."
+              "notes": "none"
             },
             "handover": {
-              "done": "Change verified: src/sofa/implement.py (docstring reword + skipped append), tests/sofa/test_implement.py:180-211 updated per task text. 11/11 criteria pass. Integrity sensors-intact. Runner checks green: ruff exit 0, mypy exit 0, suite 757/757 (baseline 749/749). 8/8 guard mutation proofs pass.",
-              "remains": "verify-quality, review-prepare, then pull-request queue: adversarial-review, merge. No corrective round owed.",
-              "next": "Runner advances to verify-quality: advisory prediction over this diff, checklist review-behavior/review-test-evidence/review-readability/review-error-handling.",
-              "decided": "Edit to tests/sofa/test_implement.py:180-211 is a declared touchpoint, mandated by the task description; treated as intended, not sensor weakening (declared-file rule). Rejected alternative: calling the edit sensors-touched. parent_operator_answer: a20ad68a carries the rejected prove_guards parameter, main does not; change proceeds without it.",
-              "invariants": "prove_guards(self, tree, m) two-arg (implement.py:684). Rework filters fail/weak only (base lines :752, :1010). Call site stores impl['guard_proofs'], two args. promote.py:118 reads .get('guard_proofs', []). Stale predicate keeps `in pending` conjunct. delivery.py:189 untouched.",
-              "verified": "Diff base..head read in full. Runner executed: ruff, mypy, full unfiltered suite 757/757 green on head, 749/749 green on baseline. 8 guard mutations executed in scratch worktrees; each failed its own guard case.",
-              "assumed": "ProveGuardsTests passed inside the full suite; only suite counts supplied, no per-case list. tests.sofa.test_implement _FailedTest placeholder in inventory is a collection-time artifact; suite green contradicts an import failure. delivery.py:189 assumed unchanged (absent from diff), not read."
-            }
+              "done": "verify-done complete for sofa-ef4a9f6cab769159d5b60312130db2e0 at head 0c68a15773bf87d7373761cf9858b3fa53c28f9e. All 11 criteria pass; integrity sensors-intact. Coverage: read supplied diff, src/sofa/implement.py, src/sofa/promote.py, tests/sofa/test_implement.py, process.sofa.yaml checks. Runner executed lint (exit 0), types (exit 0), full unfiltered suite (919/919), baseline at base 2b2132 (749/749), and 11 guard mutation proofs, each 'the guard case failed under the mutation'.",
+              "remains": "none",
+              "next": "none",
+              "decided": "none",
+              "invariants": "none",
+              "verified": "none",
+              "assumed": "none"
+            },
+            "remains": "None for verify. Next: verify-quality, then review-prepare per ORDER. Unreached by me: src/sofa/delivery.py body (cited delivery.py:189 as do-not-touch; diff shows file untouched, promise holds by diff); base-revision body of src/sofa/promote.py (citation gap recorded; head body verified). No unverifiable criteria.",
+            "next": "Runner advances cursor to verify-quality; no corrective action needed. If review wants the C1 nuance: diff removed base's stray `rejected=None`, head signature byte-identical two-arg \u2014 that is the contract satisfied, not an API change.",
+            "decided": "C1 scored pass on head state, not literal grep: grep over diff would print the def-line pair because base carried `rejected=None`; change deletes it, head line matches expected two-arg byte-for-byte and executed guard confirms. Rejected alternative: fail C1 \u2014 would demand an end state already achieved. Test edits in tests/sofa/test_implement.py:180-211 judged intact: path is a declared touchpoint, edits are the task-mandated contract update, sensor set extended not weakened.",
+            "invariants": "Do not touch: two-arg prove_guards signature (implement.py:684), call site implement.py:1009, fail/weak filters (:752,:1010), stale predicate pending conjunct (:702-703), promote.py:118 reader, delivery.prove_guards delivery.py:189. Commands pinned in config/process/process.sofa.yaml:331-333.",
+            "verified": "Criteria scored only from runner-executed evidence: recorded checks (exit statuses, counts), mutation proofs, inventory membership. No shell of my own; no declarative claim accepted.",
+            "assumed": "Diff supplied is the complete base..head change; files not in it are untouched. Guard mutation proofs ran at head 0c68a15 against the guards as declared."
           },
           "prediction": {
-            "probability": 0.1,
+            "probability": 0.62,
             "checklist": {
-              "review-behavior": "Trace of base 2b213212..head 59c41cce: implement.py:745 now records a stale pending guard as dict(proof, proof='skipped', reason='stale-old') instead of dropping it; dict(proof, proof=...) keeps criterion/case/path/detail and overrides proof 'fail'->'skipped'. Stale predicate implement.py:742-744 unchanged (guard short case name in pending AND proof=='fail' AND 'did not apply' in detail), so a non-pending 'did not apply' proof stays 'fail' and still routes to protect-tests: C4 holds. Signature implement.py:684, call site implement.py:1009, filters implement.py:752/:1010, consumers implement.py:943 and promote.py:118 untouched: C1-C3, C11 hold by diff inspection. OPEN HYPOTHESIS F2 (disposition evidence-needed, severity unknown, evidence-strength hypothesis): the predicate compares the guard's short case name against pending entries verbatim, but the new acceptance tests pass full dotted names as pending_guard_cases (tests/sofa/test_implement.py test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason uses ['tests.t.Guard.test_stale']); if prove_guards does not normalize pending entries (that line is outside the diff and unread), the skipped path is never taken and that test fails. Settle by running the class.",
-              "review-test-evidence": "FINDING F1 (open, major, likelihood always, evidence-strength static-reasoning, decisive for C8): tests/sofa/test_implement.py ProveGuardStaleRecordTests.test_a_skipped_proof_never_reworks_the_task asserts w.proof_failures(skipped) == 'guard proof failed' on a proof='skipped'-only list, while its own comment two lines above and criterion C2 state the opposite: filters implement.py:752/:1010 enumerate only fail/weak and are untouched, so a skipped proof must not trigger the protect-tests correction. Either the assertion fails at runtime (full suite red, C8 fails, build rule violated) or, far less likely, skipped does trigger rework and the production behavior is wrong. Fix: expect no failure for the skipped list (assert falsy/None). Rest of new class traced green: signature (C1), call site (C3), promote default (C11), non-pending stays fail (C4), one record per declared guard (C6), docstring wording (C7). Updated ProveGuardsTests tests/sofa/test_implement.py:180-211 traced green: 3 records in declared order, out[0] proof='skipped' reason='stale-old' detail containing 'did not apply', len(out)==len(guards) (C5, C6).",
-              "review-readability": "Docstring implement.py:688-691 now states the non-applying mutation is 'expected and recorded with reason stale-old' and 'never dropped silently'; the phrase 'expected and skipped' is gone: C7 holds. Test comments updated in step with the assertions; new class docstring pins C1-C11 and marks intended-red cases. Lint and types not executed in this review: the source change is one typed line and mypy targets src only, so C10 is likely green; added lines match existing line lengths, so C9 is likely green. Both unverified, static reasoning only.",
-              "review-error-handling": "No error-path change: the skipped record keeps the machine-readable shape and only adds the optional key 'reason' with proof value 'skipped'; readers enumerate the list with a default (promote.py:118), so older task metadata with fewer entries stays readable: C11 holds. Rework filters untouched, so per C2's invariant 'skipped' cannot loop protect-tests. Rollback is a plain revert restoring the prior drop behavior; no format, migration or data risk: readily reversible. C4 correction path (non-pending stale stays 'fail' and routes to protect-tests) preserved."
+              "review-behavior": "findings F1-F3: F1 signature removes `rejected=None` against C1 'byte-identical, do not touch' (implement.py:778 diff) \u2014 grep in C1 yields output, criterion fails; F2 first rejected branch deleted \u2014 rejected non-stale-old records now keep `proof:'rejected'` in proofs, base routed them to caller list (removed `unproven`), third-party callers would TypeError; F3 base comment says restore visibility, head comment claims opposite. C1 fail, F1-F3 risk; C4 pass: `stale =` predicate context-unchanged, keeps `in pending` + `fail` + `'did not apply'`; `proof_needs_protection` untouched by diff so skipped record not routed.",
+              "review-test-evidence": "updated test matches C5/C6 declared order, out[0] skipped/stale-old/detail, len(out)==len(guards); preimage-gone test asserts assertFalse(proof_needs_protection) \u2014 function not in diff, assumed unchanged; GuardSignatureStabilityTests asserts `impl[\"guard_proofs\"] = self.prove_guards(tree, m)` \u2014 grep C3 expected no def-line change, diff contradicts, so C3/C5/C8 run outcome uncertain; test count rises vs 646 baseline, full-suite green assumed.",
+              "review-readability": "base docstring said 'visibility is restored rather than lost'; head says removal 'restores rather than loses visibility' \u2014 contradiction, apparent rationale for removing parameter; C7 wording present in docstring, but if signature must be reverted docstring hunk needs re-check; diff omits `pending` computation and `proof_needs_protection` body \u2014 visibility gap.",
+              "review-error-handling": "rewrote_mutation guards Refused and missing heads \u2192 False, rejection stands; error-handling adequate except F1/F2: re-adding `rejected=None` changes call compatibility \u2014 args vs keyword call sites unknown, `unproven` needs re-install; C11 pass: dict with optional reason/proof-skipped keys only, promote.py:118 `impl.get('guard_proofs', [])` untouched."
             },
             "retrospective": {
-              "fit": "Right-sized. One sitting, static review only.",
-              "missing": "No checkout, no shell. C5, C8, C9, C10 not runnable here. proof_failures body and pending normalization line unread.",
-              "wanted": "implement.py:735-760 full body. One run of ProveGuardStaleRecordTests settles F1 and F2.",
-              "cost": "Effort went to proof_failures return convention, pending name matching, dict() override semantics. Diff read once, criteria once.",
-              "friction": "Criteria line numbers offset about 40 lines from diff hunks (C4 cites 702-703, change sits at 742-744). Slowed mapping.",
+              "fit": "right-sized; static diff review in one sitting",
+              "missing": "no repo access: C5/C8/C9/C10 unexecutable; diff lacks `pending` init and proof_needs_protection body; no delivery.py view",
+              "wanted": "grep-able head file or full implement.py around prove_guards; prove_guard precheck body to confirm reason='stale-old' provenance",
+              "cost": "mostly reading diff against criteria; re-deriving base signature three times due to description/def mismatch",
+              "friction": "criteria cite line :684 while diff hunk sits at :778 \u2014 had to re-align references; description asserts two-arg signature that base lacks",
               "cheaper": "unsure",
-              "notes": "F1 reads as planted inversion: comment contradicts assertion. F1 and F2 both decide C8. Round 1, no previous_findings input."
+              "notes": "verdict: reject naming F1-F2; divergence: F1-F3 not in previous round set; F4 pre-existing, not blocking"
             },
             "handover": {
-              "done": "Review of head 59c41cce vs base 2b213212 for task sofa-ef4a9f6cab769159d5b60312130db2e0, round 1, complete. All 11 criteria assessed statically. Production change in implement.py:745 correct. Findings: F1 open (wrong assertion in new test), F2 hypothesis (pending name normalization).",
-              "remains": "1. Run tests.sofa.test_implement.ProveGuardStaleRecordTests to confirm F1 and settle F2. 2. Fix F1: assertion must expect no failure from proof_failures on a skipped-only list. 3. Re-run lint, mypy, full suite for C8-C10. 4. Re-review, then LGTM round.",
-              "next": "TMPDIR=<writable> PYTHONPATH=src python3 -m unittest tests.sofa.test_implement.ProveGuardStaleRecordTests -v",
-              "decided": "F1 judged a test defect, not a production loop: criterion C2 states the filters are fail/weak-only and the diff leaves implement.py:752/:1010 untouched. Rejected reading: skipped triggers rework (contradicts C2 invariant and the test's own comment).",
-              "invariants": "prove_guards signature implement.py:684; call site implement.py:1009; filters implement.py:752/:1010; stale predicate pending conjunct implement.py:742-744; consumers implement.py:943, promote.py:118; impl['guard_proofs'] stays list-of-dicts.",
-              "verified": "Diff-level only. C1-C3, C11 by inspection of supplied diff; C4-C7 by trace of changed lines and dict(proof, proof=...) override semantics.",
-              "assumed": "proof_failures returns a failure message only on fail/weak, else no failure. pending_guard_cases entries compared verbatim unless prove_guards normalizes. Worker imported in the test module. Suite count rises from 646 baseline at a20ad68a."
+              "done": "review of sofa-ef4a9f6cab769159d5b60312130db2e0 base 2b2132129e head 0c68a157 complete; diff checked against C1-C11; findings F1 signature removed against C1, F2 rejected-branch deleted, F3 comment contradiction; C2/C3/C4/C11 pass, C5-C10 not executable in review, C1 fails on supplied diff",
+              "remains": "implementer: restore `def prove_guards(self, tree, m, rejected=None)` byte-identical, re-install `unproven` + first rejected branch, re-run C1/C5/C8; runner: re-review after rework",
+              "next": "run `git diff -U0 src/sofa/implement.py | grep -E '^[-+].*def prove_guards'` on corrected head, then `TMPDIR=<writable> PYTHONPATH=src python3 -m unittest tests.sofa.test_implement.ProveGuardsTests -v`",
+              "decided": "F1 blocks LGTM: C1 explicitly demands no def-line change; chose minimal fix (restore param, skip only stale pending via new `if stale` branch) over accepting signature removal \u2014 option rejected: treating removal as intended cleanup, since description and C1 forbid it",
+              "invariants": "signature `prove_guards(self, tree, m, rejected=None)` at implement.py:684 byte-identical; call site :1009 and filters :752/:1010 untouched; stale predicate pending conjunct kept; consumers implement.py:943, promote.py:118 untouched; delivery.prove_guards delivery.py:189 untouched",
+              "verified": "C2/C3/C4/C11 against supplied diff; C5 against head test bodies; F1-F3 against diff - and + lines",
+              "assumed": "base line numbers in criteria approximate; `pending` computation and `proof_needs_protection` body unchanged \u2014 not in diff; no other prove_guards caller in src; full suite green at head; criteria are binding contract for verdict"
             }
           },
           "criteria": [
@@ -1809,22 +1823,23 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-ef4a9f6cab769159d5b60312130db2e0",
-          "head": "59c41cced0109416c42e883629cde15b02d25847",
+          "head": "0c68a15773bf87d7373761cf9858b3fa53c28f9e",
           "base": "2b2132129e1d1d58ad15b4928676f9fff4458dd8",
           "opened": true,
           "number": 154,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/154"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/154",
+          "note": "pull request already open"
         },
         "adversarial_review": {
-          "head": "59c41cced0109416c42e883629cde15b02d25847",
-          "decision": "accept",
+          "head": "0c68a15773bf87d7373761cf9858b3fa53c28f9e",
+          "decision": "rework",
           "reviewers": [
             "review-behavior",
             "review-test-evidence"
           ],
           "verdicts": {
             "review-behavior": "LGTM",
-            "review-test-evidence": "LGTM"
+            "review-test-evidence": "reject"
           },
           "findings": {
             "d5d407d5e6508811444e1f0abdf6a96d1b1b2f8e69433d5e52f1b21fe3536c6d": {
@@ -1844,9 +1859,48 @@
               "owner": "none",
               "fix": "Follow-up hardening, not a merge blocker: in a later guard round, pin the no-rework polarity explicitly \u2014 assert proof_failures([skipped-only]) is the distinct no-rework value (e.g. is None / falsy) rather than equal to the fail/weak reason string \u2014 and optionally add a mixed-list case (one skipped + one fail) asserting the fail proof still drives the rework reason. The static assertNotIn pin and the C2 mutation already cover this change as merged.",
               "signature": "d5d407d5e6508811444e1f0abdf6a96d1b1b2f8e69433d5e52f1b21fe3536c6d"
+            },
+            "7ab4726a0c88b1b0a4dc8f630c99f3735dbbdd8ee0291805458e7bf916222fac": {
+              "attribution": "introduced",
+              "location": "src/sofa/implement.py:826-834 (rewrote_mutation branch in prove_guards) and src/sofa/implement.py:837-855 (rewrote_mutation)",
+              "scenario": "Protection declares a non-pending guard whose mutation.old is stale or mis-copied, so the preimage is absent from the protection tree itself. Implementation edits any line of that same file (normal \u2014 guards pin the code under change), so the protection_head..implement_head diff names the path. prove_guards takes branch 3: rewrote_mutation sees the path in the diff, returns True, and the guard is recorded skipped/stale-old instead of the rejected proof that base kept and proof_needs_protection routed back to protect-tests for repair.",
+              "expected": "A non-pending guard whose mutation preimage is absent from the head tree for a reason this change does not explain is surfaced as a failed proof and routed to protect-tests for repair (base behavior, still the declared contract of proof_needs_protection for rejected/stale-old); the docstring's rewrite exception should hold only when the pinned preimage was actually present at protection_head and removed by this implementation.",
+              "observed": "A non-pending guard with rejected/stale-old and a touched mutation path is recorded proof='skipped', reason='stale-old' and proof_needs_protection is False, regardless of whether this implementation deleted the pinned preimage or the preimage was already absent from the tree the guards were declared against; the protection correction base triggered never fires.",
+              "evidence": "implement.py branch: `if (proof.get(\"proof\") == \"rejected\" and proof.get(\"reason\") == \"stale-old\" and self.rewrote_mutation(tree, impl, guard)): proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))`; rewrote_mutation returns bool(self.git(tree,\"diff\",\"--name-only\",protection,implemented,\"--\",path).strip()) \u2014 path-level only. Contrasting pins at head: guard test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old asserts needs_protection({'proof':'rejected','reason':'stale-old'}) is True, and StaleGuardRecordPinTests.test_a_non_pending_stale_mutation_in_a_rewritten_file_is_skipped asserts the same record becomes skipped when w.git returns the path. No test or code inspects mutation.old against protection_head. Docstring claims 'this change itself rewrote ... the line the mutation pins' \u2014 the check reads a whole file from the diff.",
+              "impact": "A protection-time authoring error in a non-pending guard's mutation.old escapes the repair loop whenever this change touched the same file \u2014 which is the common case, since guards pin the code under change. The inert sensor is recorded skipped/stale-old, proof_needs_protection returns False, no correction is scheduled, and the guard silently provides no mutation evidence in the merged report; the defect class that guard was declared to catch loses its sensor with no diagnostic beyond a metadata field nobody routes on.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In rewrote_mutation (or the branch calling it), before recording skipped for a non-pending guard, confirm the preimage existed at the protection boundary and is gone at the implementation boundary \u2014 e.g. `git show protection_head:path` contains mutation.old and the implement_head tree does not \u2014 falling back to the current rejection when that cannot be established; pin the never-present case with a test asserting it still routes to protection.",
+              "cause": "non-pending-stale-guard-masked-by-file-rewrite",
+              "signature": "7ab4726a0c88b1b0a4dc8f630c99f3735dbbdd8ee0291805458e7bf916222fac"
             }
           },
-          "open": {},
+          "open": {
+            "7ab4726a0c88b1b0a4dc8f630c99f3735dbbdd8ee0291805458e7bf916222fac": {
+              "attribution": "introduced",
+              "location": "src/sofa/implement.py:826-834 (rewrote_mutation branch in prove_guards) and src/sofa/implement.py:837-855 (rewrote_mutation)",
+              "scenario": "Protection declares a non-pending guard whose mutation.old is stale or mis-copied, so the preimage is absent from the protection tree itself. Implementation edits any line of that same file (normal \u2014 guards pin the code under change), so the protection_head..implement_head diff names the path. prove_guards takes branch 3: rewrote_mutation sees the path in the diff, returns True, and the guard is recorded skipped/stale-old instead of the rejected proof that base kept and proof_needs_protection routed back to protect-tests for repair.",
+              "expected": "A non-pending guard whose mutation preimage is absent from the head tree for a reason this change does not explain is surfaced as a failed proof and routed to protect-tests for repair (base behavior, still the declared contract of proof_needs_protection for rejected/stale-old); the docstring's rewrite exception should hold only when the pinned preimage was actually present at protection_head and removed by this implementation.",
+              "observed": "A non-pending guard with rejected/stale-old and a touched mutation path is recorded proof='skipped', reason='stale-old' and proof_needs_protection is False, regardless of whether this implementation deleted the pinned preimage or the preimage was already absent from the tree the guards were declared against; the protection correction base triggered never fires.",
+              "evidence": "implement.py branch: `if (proof.get(\"proof\") == \"rejected\" and proof.get(\"reason\") == \"stale-old\" and self.rewrote_mutation(tree, impl, guard)): proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))`; rewrote_mutation returns bool(self.git(tree,\"diff\",\"--name-only\",protection,implemented,\"--\",path).strip()) \u2014 path-level only. Contrasting pins at head: guard test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old asserts needs_protection({'proof':'rejected','reason':'stale-old'}) is True, and StaleGuardRecordPinTests.test_a_non_pending_stale_mutation_in_a_rewritten_file_is_skipped asserts the same record becomes skipped when w.git returns the path. No test or code inspects mutation.old against protection_head. Docstring claims 'this change itself rewrote ... the line the mutation pins' \u2014 the check reads a whole file from the diff.",
+              "impact": "A protection-time authoring error in a non-pending guard's mutation.old escapes the repair loop whenever this change touched the same file \u2014 which is the common case, since guards pin the code under change. The inert sensor is recorded skipped/stale-old, proof_needs_protection returns False, no correction is scheduled, and the guard silently provides no mutation evidence in the merged report; the defect class that guard was declared to catch loses its sensor with no diagnostic beyond a metadata field nobody routes on.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In rewrote_mutation (or the branch calling it), before recording skipped for a non-pending guard, confirm the preimage existed at the protection boundary and is gone at the implementation boundary \u2014 e.g. `git show protection_head:path` contains mutation.old and the implement_head tree does not \u2014 falling back to the current rejection when that cannot be established; pin the never-present case with a test asserting it still routes to protection.",
+              "cause": "non-pending-stale-guard-masked-by-file-rewrite",
+              "signature": "7ab4726a0c88b1b0a4dc8f630c99f3735dbbdd8ee0291805458e7bf916222fac"
+            }
+          },
           "out_of_scope": {
             "7aca56119e4e6e5c596a17f072e8e0ba0e2ac569cc680f2db1a0b02c62404cc6": {
               "attribution": "pre-existing-unrelated",
@@ -1867,12 +1921,8 @@
               "signature": "7aca56119e4e6e5c596a17f072e8e0ba0e2ac569cc680f2db1a0b02c62404cc6"
             }
           },
-          "follow_ups": [
-            {
-              "id": "sofa-iv3hglajp7mxylfj",
-              "title": "Filed as its own work item: add an integration test (or recorded run evidence)\u2026"
-            }
-          ]
+          "follow_ups": [],
+          "survived": {}
         },
         "merge_conflict": {
           "paths": [
@@ -1886,8 +1936,8 @@
           "outcome": "rejected",
           "rejected_head": "59c41cced0109416c42e883629cde15b02d25847"
         },
-        "corrections": 0,
-        "last_correction": "guard proof failed: C7-docstring-honest (tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_docstring_records_the_stale_mutation_with_a_reason, src/sofa/implement.py): mutation rejected (stale-old)",
+        "corrections": 1,
+        "last_correction": "review rejected: minor src/sofa/implement.py:826-834 (rewrote_mutation branch in prove_guards) and src/sofa/implement.py:837-855 (rewrote_mutation): In rewrote_mutation (or the branch calling it), before recording skipped for a non-pending guard, confirm the preimage existed at the protection boundary and is gone at the implementation boundary \u2014 e.g. `git show protection_head:path` contains mutation.old and the implement_head tree does not \u2014 fal",
         "referee_rounds": 2,
         "referee_history": [
           {
@@ -1911,10 +1961,10 @@
             "at": "2026-12-16T01:14:46Z"
           }
         ],
-        "test_inventory_revision": "7ed18266e22eb139452540b323a40709409bae41",
+        "test_inventory_revision": "0c68a15773bf87d7373761cf9858b3fa53c28f9e",
         "guard_proof_carry": {
-          "head": "7ed18266e22eb139452540b323a40709409bae41",
-          "digest": "f119f9026699a8860f152497a9e15f013c1e64b412aa5fb215c3d00da65947e2",
+          "head": "0c68a15773bf87d7373761cf9858b3fa53c28f9e",
+          "digest": "a5748f473c430fef0c534e31a17ce3d57d3a66f6a84a224ef1b9efd1d7acacf6",
           "proofs": [
             {
               "criterion": "C1-no-api-change",
@@ -1959,6 +2009,13 @@
               "detail": "the guard case failed under the mutation"
             },
             {
+              "criterion": "C7-docstring-honest",
+              "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_docstring_records_the_stale_mutation_with_a_reason",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
               "criterion": "C8-full-suite-green",
               "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_pending_guard_conjunct_survives_in_the_stale_predicate",
               "path": "src/sofa/implement.py",
@@ -1987,6 +2044,30 @@
               "detail": "the guard case failed under the mutation"
             }
           ]
+        },
+        "review_findings_to_address": {
+          "7ab4726a0c88b1b0a4dc8f630c99f3735dbbdd8ee0291805458e7bf916222fac": {
+            "attribution": "introduced",
+            "location": "src/sofa/implement.py:826-834 (rewrote_mutation branch in prove_guards) and src/sofa/implement.py:837-855 (rewrote_mutation)",
+            "scenario": "Protection declares a non-pending guard whose mutation.old is stale or mis-copied, so the preimage is absent from the protection tree itself. Implementation edits any line of that same file (normal \u2014 guards pin the code under change), so the protection_head..implement_head diff names the path. prove_guards takes branch 3: rewrote_mutation sees the path in the diff, returns True, and the guard is recorded skipped/stale-old instead of the rejected proof that base kept and proof_needs_protection routed back to protect-tests for repair.",
+            "expected": "A non-pending guard whose mutation preimage is absent from the head tree for a reason this change does not explain is surfaced as a failed proof and routed to protect-tests for repair (base behavior, still the declared contract of proof_needs_protection for rejected/stale-old); the docstring's rewrite exception should hold only when the pinned preimage was actually present at protection_head and removed by this implementation.",
+            "observed": "A non-pending guard with rejected/stale-old and a touched mutation path is recorded proof='skipped', reason='stale-old' and proof_needs_protection is False, regardless of whether this implementation deleted the pinned preimage or the preimage was already absent from the tree the guards were declared against; the protection correction base triggered never fires.",
+            "evidence": "implement.py branch: `if (proof.get(\"proof\") == \"rejected\" and proof.get(\"reason\") == \"stale-old\" and self.rewrote_mutation(tree, impl, guard)): proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))`; rewrote_mutation returns bool(self.git(tree,\"diff\",\"--name-only\",protection,implemented,\"--\",path).strip()) \u2014 path-level only. Contrasting pins at head: guard test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old asserts needs_protection({'proof':'rejected','reason':'stale-old'}) is True, and StaleGuardRecordPinTests.test_a_non_pending_stale_mutation_in_a_rewritten_file_is_skipped asserts the same record becomes skipped when w.git returns the path. No test or code inspects mutation.old against protection_head. Docstring claims 'this change itself rewrote ... the line the mutation pins' \u2014 the check reads a whole file from the diff.",
+            "impact": "A protection-time authoring error in a non-pending guard's mutation.old escapes the repair loop whenever this change touched the same file \u2014 which is the common case, since guards pin the code under change. The inert sensor is recorded skipped/stale-old, proof_needs_protection returns False, no correction is scheduled, and the guard silently provides no mutation evidence in the merged report; the defect class that guard was declared to catch loses its sensor with no diagnostic beyond a metadata field nobody routes on.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "In rewrote_mutation (or the branch calling it), before recording skipped for a non-pending guard, confirm the preimage existed at the protection boundary and is gone at the implementation boundary \u2014 e.g. `git show protection_head:path` contains mutation.old and the implement_head tree does not \u2014 falling back to the current rejection when that cannot be established; pin the never-present case with a test asserting it still routes to protection.",
+            "cause": "non-pending-stale-guard-masked-by-file-rewrite",
+            "signature": "7ab4726a0c88b1b0a4dc8f630c99f3735dbbdd8ee0291805458e7bf916222fac"
+          }
+        },
+        "review_responses": {
+          "7ab4726a0c88b1b0a4dc8f630c99f3735dbbdd8ee0291805458e7bf916222fac": "rewrote_mutation now requires mutation.old present at protection_head (src/sofa/implement.py file_at) and gone at implement_head; a never-present preimage returns False, so the record stays proof='rejected' and proof_needs_protection routes it to protect-tests. Pinned by new test_a_non_pending_stale_mutation_never_present_stays_rejected; the rewritten-file test now stubs both boundaries and asserts both are read."
         }
       },
       "park_reason": "Correction limit 2 reached: the guard edit did not apply: invalid edit: tests/sofa/test_implement.py",
@@ -2000,5 +2081,5 @@
   },
   "acceptance_criteria": "git -C /source diff -U0 src/sofa/implement.py | grep -E '^[-+].*def prove_guards' -> no output: `def prove_guards(self, tree, m)` byte-identical, no `rejected` parameter added\ngit -C /source diff -U0 src/sofa/implement.py | grep -E '^[-+].*(proof\\\"?\\\"? in \\(.fail., .weak.)|proof_failures)' -> no output: both filters still enumerate only fail/weak, so proof='skipped' cannot trigger a protect-tests correction\ngit -C /source diff -U0 src/sofa/implement.py src/sofa/promote.py | grep -E '^[-+].*(guard_proofs|self\\\\.prove_guards)' -> only the `impl['guard_proofs'] = self.prove_guards(tree, m)` line may appear if unchanged in content; no new context key, call site still two args at :1009, promote.py:118 still `impl.get('guard_proofs', [])`\nreview diff: the `stale =` predicate keeps the `in pending` conjunct and the `proof == 'fail'` + 'did not apply' conjuncts -> non-pending guard with 'did not apply' still yields proof='fail' and routes to protect-tests; only pending stale guards become 'skipped'\nTMPDIR=<writable> PYTHONPATH=src python3 -m unittest tests.sofa.test_implement.ProveGuardsTests -v (the updated test at tests/sofa/test_implement.py:180-211) -> OK; out has 3 records in declared order, out[0] case test_stale with proof='skipped' and reason='stale-old' and detail containing 'did not apply'; test_applies/test_green still pass\nsame test asserts `len(out) == len(m['impl']['guards'])` and the set of cases equals declared cases -> record count equals declared guard count; no declared guard absent from impl['guard_proofs']\nread prove_guards docstring after change -> states a non-applying mutation is expected and recorded with a reason, not 'skipped' silently\nPYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, full unfiltered suite green (baseline recorded 646 cases at a20ad68a; count may rise if protect-tests adds guards)\npython3 -m ruff check . -> exit 0, no new diagnostic\npython3 -m mypy src/sofa src/ottoman src/diwan -> exit 0, no new diagnostic\nreview diff: impl['guard_proofs'] remains a list of dicts; no new stored key or migration; readers enumerate the list -> existing task metadata with fewer entries still readable; new entries add optional keys reason and proof value 'skipped' only",
   "master_sha256": "b63e6271a0d8bb6df26af21a5791409a89faa6ec9e10a5ed9d33f8e21b6cadcd",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged"
 }

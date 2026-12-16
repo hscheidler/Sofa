@@ -1,23 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-f2fc63d444d9b268d0b7fed54f9c5084",
-  "rev": 92,
+  "rev": 94,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "d93c03f237bc385d1d580925",
-    "expires": 1797391253.8832128
+    "token": "68d9e46899b856852a2ba9d7",
+    "expires": 1797391723.0472775
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-f2fc63d444d9b268d0b7fed54f9c5084",
-    "sofa:q-pull-request",
     "sofa:deferred:validate-and-merge.adversarial-review:2",
     "sofa:deferred:validate-and-merge.merge-conflict:1",
-    "sofa:next-adversarial-review"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-16T02:23:09Z",
+  "updated": "2026-12-16T02:37:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +72,7 @@
         "src/sofa/promote.py",
         "tests/sofa/test_gates.py"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "parked",
       "released_by": "6831a3bd1b4e4be583f7894b085a7bdc",
       "approval_required": true,
       "decision": {
@@ -1170,8 +1169,8 @@
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_fired_map_stays_bounded",
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_save_merges_a_concurrent_writers_pause"
         ],
-        "corrections": 6,
-        "last_correction": "review rejected: unknown none: none",
+        "corrections": 7,
+        "last_correction": "review rejected: minor tests/sofa/test_gates.py ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate (merged into head b95c4f21); inventory revision 7b733072cb50567edd0c81ba432760c893f42135; runner check unit-tests counts {passed:869,total:869}: Re-run the unfiltered suite at head b95c4f21 and refresh the inventory so the run and inventory show 870 collected cases including tests.sofa.test_gates.ClassifyRestateParkTests.test_classify_restates_answered_question_doe",
         "guard_pending": "unit-tests: FAIL: test_gate_question_is_built_from_finding_summary_not_raw_json (tests.sofa.test_gates.GateContractTests.test_gate_question_is_built_from_finding_summary_not_raw_json) | AssertionError: 'json.dumps(in_scope)[:400]' unexpectedly found in '\"\"\"Review a task\\'s pull request and either merge it or send it back (Requirements \u00a71g).\\n\\nOne worker per step, claimed from the pull-request que",
         "pending_guard_cases": [
           "test_gate_question_is_built_from_finding_summary_not_raw_json",
@@ -1484,8 +1483,8 @@
           "note": "pull request already open"
         },
         "adversarial_review": {
-          "head": "9f9e7250dcf47ab88ed46a1f5d21ea66b1863851",
-          "decision": "accept",
+          "head": "b95c4f2115760b076f530c5d7d8823a8d91adc95",
+          "decision": "rework",
           "reviewers": [
             "review-behavior",
             "review-test-evidence",
@@ -1498,23 +1497,23 @@
           ],
           "verdicts": {
             "review-behavior": "LGTM",
-            "review-test-evidence": "LGTM",
+            "review-test-evidence": "reject",
             "review-readability": "LGTM",
             "review-error-handling": "LGTM",
             "review-component-design": "LGTM",
             "review-state-resources": "LGTM",
             "review-data-durability": "LGTM",
-            "review-architecture": "LGTM"
+            "review-architecture": "reject"
           },
           "findings": {
             "e8a88af5f0f9bcbaa4379fee69abd0cd46acdb9f972b60e8640dc4a1eeaf91dc": {
               "attribution": "introduced",
-              "location": "tests/sofa/test_gates.py guarding src/sofa/promote.py::Promoter.open_gate \u2014 the gates.raise_gate call, the need() guard, and the question construction",
-              "scenario": "A regression lands in the promote gate path \u2014 open_gate drops gated=True, the question reverts to a raw json.dumps slice, or finding_summary fails on the in_scope shape \u2014 and the full suite stays green because no case executes the path.",
-              "expected": "Criterion C4's executable check runs the live gate path and asserts the behavioural contract \u2014 exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate \u2014 turning red on any violation.",
-              "observed": "Addressed at head: the guard now imports sofa.promote and drives open_gate live, stubbing open_decision at its promote-module binding point exactly as the fix specified; the recorded mutation proof exercises the call, not just the text. Residual note, not a defect of this diff: the real decisions.open_decision title shaping is not executed by this case (source not supplied to this review); it is unchanged by the diff and covered by the green tests.sofa.test_decisions inventory cases.",
-              "evidence": "Supplied head source of tests/sofa/test_gates.py (GateRuntimeTests uses mock.patch.object(promote, 'open_decision', ...)); guard_proofs with proof 'pass'; runner checks 869/869; implementer response e8a88af5 naming the stubbed-contract caveat.",
-              "impact": "The human-decision control this task exists to protect previously shipped with no executable protection; the executed harness now closes that gap.",
+              "location": "tests/sofa/test_gates.py guarding the changed surface src/sofa/promote.py::Promoter.open_gate",
+              "scenario": "A regression lands in the promote gate path \u2014 open_gate drops gated=True, the seam loses argument order, or the need guard misfires: the live case now fails instead of the suite staying green.",
+              "expected": "Criterion C4's executable check runs the live gate path and asserts the behavioral contract \u2014 exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate \u2014 turning red on any violation.",
+              "observed": "At head the guard executes: the live case drives open_gate through the need() guard, the seam and the gated parking, and the recorded mutation reds it; the former text-only and self-referential guards are gone or demoted to extra pins.",
+              "evidence": "Head tests/sofa/test_gates.py as supplied in the diff: GateRuntimeTests imports sofa.promote and calls open_gate under mock.patch of module-level open_decision and cursor_labels; guard proof 'pass' on record. Implementer response e8a88af5: executable check now imports sofa.promote and calls open_gate, two source pins kept as extra guards, gap: decisions.open_decision source not supplied, its title/only_person contract stubbed in the fake.",
+              "impact": "The human-decision control this task exists to protect ships with no executable protection: any semantic break in the gate path lands with a green suite.",
               "likelihood": "unknown",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
@@ -1522,18 +1521,18 @@
               "disposition": "assessed",
               "status": "addressed",
               "owner": "implementer",
-              "fix": "None required; the guard executes the path and the mutation proof was re-recorded against the behavioural case.",
+              "fix": "None required here: the guard now executes the path and the mutation proof was re-recorded against it. The residual item \u2014 decisions.open_decision's real title-shaping source was not supplied, so the live title assertion rests on the stub mirroring the documented contract while the unchanged module is pinned only by the green tests.sofa.test_decisions cases \u2014 stays an assumption in the handover, not a defect of this change: the diff does not touch decisions.py.",
               "signature": "e8a88af5f0f9bcbaa4379fee69abd0cd46acdb9f972b60e8640dc4a1eeaf91dc",
               "cause": "e8a88af5f0f9bcbaa4379fee69abd0cd46acdb9f972b60e8640dc4a1eeaf91dc"
             },
             "96bbf2cad9f8993dae6fe64cfc2e31a6aefad5a6ab0a7cac539667c65ca885aa": {
               "attribution": "introduced",
-              "location": "tests/sofa/test_gates.py (former tautological assertIn against GateContractDocs.text)",
+              "location": "tests/sofa/test_gates.py (former GateBehaviourContractTests case with GateContractDocs.text)",
               "scenario": "Any state of promote.py \u2014 including every regression of the gate path \u2014 previously left this case green.",
               "expected": "A case carrying the behavioural half of C4 fails when the gate path violates the contract (wrong title prefix, empty only_person metadata, wrong next_step).",
-              "observed": "At head the assertion and the GateContractDocs holder are gone; implementer response 96bbf2ca confirms replacement by executed open_gate and finding_summary cases. The C4 behavioural contract is asserted live against the real promote path with the documented title and metadata contract mirrored in the disclosed stub.",
-              "evidence": "Head tests/sofa/test_gates.py as supplied in the diff contains neither the assertIn(expected, (__doc__ or '') + GateContractDocs.text) line nor the GateContractDocs class; runner suite green 869/869.",
-              "impact": "indirect",
+              "observed": "At head the assertion is gone; the C4 behavioural contract is asserted live by GateRuntimeTests against the real promote path with the documented title and metadata contract mirrored in the stub.",
+              "evidence": "Head tests/sofa/test_gates.py as supplied in the diff: the assertIn(expected, (__doc__ or '') + GateContractDocs.text) line and the GateContractDocs class are not present. Implementer response 96bbf2ca confirms replacement by executed open_gate and finding_summary cases.",
+              "impact": "The green run previously reported verified behavioural coverage of C4 that did not exist.",
               "likelihood": "always",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
@@ -1550,9 +1549,9 @@
               "location": "src/sofa/promote.py open_gate and class _Gates/gates.raise_gate; tests/sofa/test_gates.py",
               "scenario": "Any review that needs a human decision executes open_gate \u2192 gates.raise_gate \u2192 open_decision plus the need() guard, and parks the task with gated=True.",
               "expected": "The changed gate path is executed by at least one check that calls open_gate live and asserts the C4 contract: exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate, question built from self.finding_summary(in_scope).",
-              "observed": "At head the path is executed: the live case pins the forwarded arguments including the positional order a text pin cannot see (store, task, run, question, policy, queue, next_step), the single gate record, policy owner and gate_seconds, the human-gate result and the park write; test_gate_question_is_the_finding_summary_text executes finding_summary on a real findings mapping; the mutation proof shows the live case red under the recorded wrong change.",
-              "evidence": "Runner suite 869/869 exit 0 at head; guard_proofs record the mutation 'pass'; implementer response c81469d7 confirms the live case asserts seam argument order, one gate, gated parking and MERGE next_step.",
-              "impact": "degraded",
+              "observed": "At head the path is executed: the live case pins the forwarded arguments including the positional order a text pin cannot see, the single gate record, the policy owner and gate_seconds, the human-gate result and the park write; test_gate_question_is_the_finding_summary_text executes finding_summary on a real findings mapping. No check leaves the changed path unexecuted any more.",
+              "evidence": "Runner checks at head: suite 869/869 exit 0; guard_proofs record the live case failing under the recorded mutation and being reverted. Implementer response c81469d7: live case asserts seam argument order (store, task, run, question, policy, queue, next_step), one gate, gated parking, MERGE next_step.",
+              "impact": "The human gate is the primary control that parks a task for a person; a latent runtime defect in the path would have degraded or stalled the promote workflow and been discovered only in operation.",
               "likelihood": "regular",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
@@ -1569,8 +1568,8 @@
               "location": "tests/sofa/test_gates.py (former GateBehaviourContractTests and GateContractDocs)",
               "scenario": "A future editor weakens the real pins or breaks open_gate: at base the self-contained case still passed; at head it no longer exists.",
               "expected": "A behavioural contract case exercises the gate path or at least the promote.py source, and can fail under a wrong change to it.",
-              "observed": "No head case asserts a constant against its own copy; every remaining case either reads real promote.py source (the two GateContractTests pins) or executes real promote behaviour (the three GateRuntimeTests cases). Implementer response a3657a31 confirms the self-contained case was removed.",
-              "evidence": "Head tests/sofa/test_gates.py as supplied in the diff: no read of a self-defined expected constant anywhere in the file; runner suite green 869/869.",
+              "observed": "No head case asserts a constant against its own copy; every remaining case either reads real promote.py source or executes real promote behaviour.",
+              "evidence": "Head tests/sofa/test_gates.py as supplied in the diff contains no read of a self-defined expected constant; the two remaining GateContractTests cases read PROMOTE source, and the three GateRuntimeTests cases import and drive sofa.promote. Implementer response a3657a31: self-contained case removed, two live cases read real promote behaviour.",
               "impact": "indirect",
               "likelihood": "always",
               "evidence-strength": "confirmed-by-check",
@@ -1579,7 +1578,7 @@
               "disposition": "assessed",
               "status": "addressed",
               "owner": "implementer",
-              "fix": "None required; the self-referential case was deleted and replaced by executed cases.",
+              "fix": "None required; GateBehaviourContractTests and GateContractDocs were deleted and replaced by the executed cases.",
               "signature": "a3657a31b3fbcbe27f0f93fccae8c71968b0504cb9b2a61159bb88375de4412d",
               "cause": "a3657a31b3fbcbe27f0f93fccae8c71968b0504cb9b2a61159bb88375de4412d"
             },
@@ -1621,11 +1620,11 @@
             },
             "10c12ae653b2257ffcb3964c49d30e321956224cbe4f321f485755e674ef0326": {
               "attribution": "newly-exposed",
-              "location": "src/sofa/promote.py open_gate (gates.raise_gate call, need() guard, project_validate(gated=True)) and review() person-only question; harness gap was tests/sofa/test_promote.py loader failure (pre-existing on main)",
-              "scenario": "A person-only review escalation parks the task: Promoter.review builds the question and calls open_gate \u2192 gates.raise_gate \u2192 open_decision, then project_validate(gated=True) parks on next_step human-gate.",
-              "expected": "Per C4 and the project done-rule (executing a caller-visible surface), the changed gate path must be executed by at least one check: exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate.",
-              "observed": "At head the changed path is executed. GateRuntimeTests.test_open_gate_raises_one_person_only_gate_and_parks_on_human_gate imports sofa.promote, drives open_gate live with a person-only question, stubbing only module-level open_decision and cursor_labels, and asserts: exactly one gate record, title startswith 'Only a person can decide: ', nonempty metadata.sofa.only_person, forwarded store/task/question, run='review', queue='pull-request', next_step=MERGE, policy owner and GATE_SECONDS, result 'human-gate', and the park write (store.update adds sofa:waiting and sets metadata.sofa.next_step to human-gate). A blank-question case proves the need() guard refuses before any gate or store write. Guard mutation proof 'pass': reverting open_gate to the inline open_decision call with gated=False reds this live case (result 'parked', not 'human-gate') and the declared C4 source pin; reverted, tree unchanged. Suite green 869/869 at head (baseline 864/864); tests.sofa.test_promote now collects in the inventory, closing the harness gap the prior round recorded. Residual: the title prefix is asserted against a stub mirroring the documented open_decision contract; decisions.py is unchanged by the diff and pinned by the green tests.sofa.test_decisions cases.",
-              "evidence": "Runner checks at head: lint exit 0, types exit 0, unit-tests 869/869 exit 0; inventory revision 7b733072cb50567edd0c81ba432760c893f42135 lists all five test_gates cases and collects tests.sofa.test_promote without a _FailedTest entry; guard_proofs record the mutation 'pass'; implementer response 10c12ae6 confirms the live case and the blank-question guard.",
+              "location": "src/sofa/promote.py open_gate (gates.raise_gate call, need() guard, project_validate(gated=True)); tests/sofa/test_gates.py GateRuntimeTests",
+              "scenario": "A person-only review escalation parks the task: Promoter.review builds the question and calls open_gate \u2192 gates.raise_gate \u2192 open_decision, then project_validate(gated=True) parks the task.",
+              "expected": "Per C4 and the project done-rule, the changed gate path must be executed by at least one check: exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate.",
+              "observed": "At head the changed path is executed: the live case runs the real need() guard, the gates.raise_gate seam and the gated parking; the recorded mutation (reverting to inline open_decision with gated=False) reds the guard case (result parked, not human-gate) and was reverted with the tree unchanged. From the durability side the executed case also pins the park write: store.update adds sofa:waiting and sets metadata.sofa.next_step to human-gate after the gate record is written, so the two-step write order is now observed by a check. Previously no check executed any of this.",
+              "evidence": "Runner checks at head: lint exit 0, mypy exit 0, unit-tests 869/869 exit 0 (baseline 864/864 at 5ff6aa4). Guard mutation proof 'pass' on record for test_open_gate_raises_one_person_only_gate_and_parks_on_human_gate. Implementer response 10c12ae6: 'GateRuntimeTests executes open_gate live (fake open_decision, mock store); blank-question guard case added; test_promote.py loader repair left as its own item (outside touchpoints).'",
               "impact": "degraded",
               "likelihood": "regular",
               "evidence-strength": "confirmed-by-check",
@@ -1634,17 +1633,17 @@
               "disposition": "assessed",
               "status": "addressed",
               "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084",
-              "fix": "None required; applied \u2014 the executed live runtime case plus the blank-question refusal case were added and the source pins kept as extra guards; the recorded mutation proves the sensor senses.",
+              "fix": "None required here; the fix was applied: GateRuntimeTests.test_open_gate_raises_one_person_only_gate_and_parks_on_human_gate imports sofa.promote, drives open_gate with a person-only question against a stubbed open_decision and mock store, and asserts exactly one gate, title prefix, nonempty metadata.sofa.only_person, queue pull-request, next_step MERGE, and parking at next_step human-gate with sofa:waiting. The pre-existing tests/sofa/test_promote.py loader failure remains outside this change's touchpoints and stays a separate item.",
               "signature": "10c12ae653b2257ffcb3964c49d30e321956224cbe4f321f485755e674ef0326",
               "cause": "10c12ae653b2257ffcb3964c49d30e321956224cbe4f321f485755e674ef0326"
             },
             "5c95987bb4cff9a9ed556e0a037857822d1afd1a7c9f3f203c0db5376873e87f": {
               "attribution": "introduced",
               "location": "tests/sofa/test_gates.py (former GateBehaviourContractTests.test_contract_text_names_title_metadata_and_next_step)",
-              "scenario": "Suite discovery and inventory reading: a reader checks whether C4's behavioural contract has a sensor.",
-              "expected": "A case named 'behaviour contract' either exercises open_gate live or pins promote.py source such that the named wrong change turns it red.",
-              "observed": "The class that asserted a constant against its own concatenation is absent from the head file; the implementer response 5c95987b confirms removal. The behavioural half of C4 is now carried by the executed GateRuntimeTests cases.",
-              "evidence": "Head tests/sofa/test_gates.py as supplied in the diff contains no GateBehaviourContractTests and no GateContractDocs holder; suite green 869/869 with no case asserting a constant against its own copy.",
+              "scenario": "Suite discovery and inventory reading: a reader checks whether C4 has a behavioural sensor.",
+              "expected": "A case named behaviour contract either exercises open_gate live or pins promote.py source such that the named wrong change turns it red.",
+              "observed": "The class that asserted a constant against its own concatenation is absent from head; the suite delta is the five collected sensor cases plus the merged classify guard, and no case in the head file asserts a constant against its own copy.",
+              "evidence": "Head tests/sofa/test_gates.py as supplied in the diff: no GateBehaviourContractTests class and no GateContractDocs holder exist in the file. Implementer response 5c95987b confirms removal.",
               "impact": "indirect",
               "likelihood": "regular",
               "evidence-strength": "confirmed-by-check",
@@ -1653,7 +1652,7 @@
               "disposition": "assessed",
               "status": "addressed",
               "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084",
-              "fix": "None required; the tautological case was deleted and its behavioural half is carried by the executed GateRuntimeTests cases.",
+              "fix": "None required; the tautological case was deleted and its behavioural half is now carried by the executed GateRuntimeTests cases.",
               "signature": "5c95987bb4cff9a9ed556e0a037857822d1afd1a7c9f3f203c0db5376873e87f",
               "cause": "5c95987bb4cff9a9ed556e0a037857822d1afd1a7c9f3f203c0db5376873e87f"
             },
@@ -2937,20 +2936,20 @@
             },
             "7ca2db3ec224206c330394a8268b4915d467585a4431be7e0946682ec2bfeeed": {
               "attribution": "newly-exposed",
-              "location": "stored previous_findings record (degenerate); substantive surface src/sofa/promote.py open_gate",
-              "scenario": "Recorded as a storage artifact: the previous round's record for this cause carries only placeholder fields (observed/expected/impact/likelihood/location/owner/fix all 'none', status 'none') and embeds the round's addressed re-statements inside its evidence text.",
-              "expected": "A finding record states a problem with scenario, expected and observed content that can be matched and re-stated.",
-              "observed": "Addressed as needing no further action: the record holds no substantive claim of its own; its embedded content is the addressed re-statement of the unexecuted-path problem, which is re-stated under its original causes 10c12ae6... and c81469d7... above with status addressed. No open problem remains under this token at head.",
-              "evidence": "The previous_findings entry for 7ca2db3e in the input: all content fields 'none', status 'none'; its evidence field carries the addressed re-statements now covered under their own causes.",
-              "impact": "not-applicable",
-              "likelihood": "not-applicable",
+              "location": "src/sofa/promote.py open_gate; tests/sofa/test_gates.py GateRuntimeTests",
+              "scenario": "A person-only review escalation parks the task through open_gate -> gates.raise_gate -> open_decision and the gated parking write.",
+              "expected": "Per C4 and the project done-rule, the changed gate path must be executed by at least one check asserting exactly one gate, title startswith 'Only a person can decide: ', nonempty metadata.sofa.only_person, next_step human-gate.",
+              "observed": "Resolved at head by the same evidence as the 10c12ae6 restatement: the live GateRuntimeTests case executes the path and the guard mutation proof is 'pass'. Note: the stored previous record for this cause was malformed \u2014 it concatenated several addressed restatements (some with empty cause) into one entry and ended with status 'none' and none-filled fields, so this re-statement normalizes it to the single problem its substantive content described, now addressed.",
+              "evidence": "previous_findings entry 7ca2db3e (malformed concatenated record); head tests/sofa/test_gates.py GateRuntimeTests; guard_proofs proof 'pass'; suite 869/869 exit 0 at head.",
+              "impact": "degraded",
+              "likelihood": "regular",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
-              "severity": "unknown",
+              "severity": "major",
               "disposition": "assessed",
               "status": "addressed",
-              "owner": "runner (record hygiene); no code owner action",
-              "fix": "None for the change: no substantive defect exists under this token; the storage artifact needs no code action and does not hold this review.",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+              "fix": "None required; the executed coverage the record asked for exists at head. The malformed stored record should be cleaned up when the review ledger is next touched.",
               "signature": "7ca2db3ec224206c330394a8268b4915d467585a4431be7e0946682ec2bfeeed",
               "cause": "7ca2db3ec224206c330394a8268b4915d467585a4431be7e0946682ec2bfeeed"
             },
@@ -3155,6 +3154,44 @@
               "fix": "Follow-up item (test-only move): relocate QUESTION, assessment(), POLICY, FakeStore and ClassifyRestateParkTests from tests/sofa/test_gates.py to tests/sofa/test_planning.py (or a dedicated tests/sofa/test_planning_restate_park.py), keeping the assertions byte-identical; update the test_gates.py module docstring to stop claiming scope over them.",
               "cause": "arch-test-file-cohesion-classify-in-gates-9f9e7250",
               "signature": "b4c412ccaa3f9fbfab134d71f0933e86d3710bca27e40fec4690e027aa76d63e"
+            },
+            "664e6480faddf0be81d45ed0617bbbdea858ad8c45167d808d44b7e0edc4f408": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate (merged into head b95c4f21); inventory revision 7b733072cb50567edd0c81ba432760c893f42135; runner check unit-tests counts {passed:869,total:869}",
+              "scenario": "The promote-gate and classify-restate sides both added tests/sofa/test_gates.py; the resolution kept both halves (six cases). Discovery of the head file yields 864+6=870 cases, but every recorded green run at this change is 869 and the supplied inventory lists only the five promote-gate cases \u2014 the classify guard case appears in no inventory and no recorded count, so its live run against sofa.planning.project (mocked open_decision, FakeStore, park_reason 'classification repeated an answered question') is unattested at the review head.",
+              "expected": "Every case in the change's own new test file is collected and executed by the recorded unfiltered suite at the review head: the count over the pinned baseline reflects all six new cases and the inventory names ClassifyRestateParkTests.",
+              "observed": "Inventory (rev 7b733072) lists exactly tests.sofa.test_gates.{GateContractTests x2, GateRuntimeTests x3} \u2014 no ClassifyRestateParkTests; recorded head suite 869/869 equals baseline+5, one short of the six cases the head file declares. The green number does not attest the merged head's full test file; the sixth case is at this moment dead weight with no recorded pass.",
+              "evidence": "Arithmetic on supplied records: baseline 864 (5ff6aa4), head run 869, head file declares 6 test methods (2 GateContractTests, 3 GateRuntimeTests, 1 ClassifyRestateParkTests); inventory revision 7b733072 (the verify handover's own head) lists 5 test_gates cases; the diff adds the file at index 00000000 with the merge-resolution comment 'both kept; neither side's intent is dropped'.",
+              "impact": "degraded",
+              "likelihood": "once",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+              "fix": "Re-run the unfiltered suite at head b95c4f21 and refresh the inventory so the run and inventory show 870 collected cases including tests.sofa.test_gates.ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate passing; if the merged case is instead unwanted, delete it from the file in this change's touchpoint so the file, count and inventory agree. Either way the recorded suite must attest the reviewed head.",
+              "cause": "f0d19c33mergedclassifycaseunexecuted",
+              "signature": "664e6480faddf0be81d45ed0617bbbdea858ad8c45167d808d44b7e0edc4f408"
+            },
+            "66701a05914d759b6133970ff7a6313e75be98660b22b23eb130ddb8aa49d4f6": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate (diff hunk of new file, final block); recorded check counts 869/869 at head b95c4f21; test_inventory_revision 7b733072",
+              "scenario": "A reader of this review takes the recorded 869/869 as evidence that the entire new test file passes at the reviewed head; the merged classify restate-park half of that file has never been executed there, so any defect in it \u2014 wrong FakeStore shape, wrong park_reason prefix, wrong label expectation \u2014 ships unseen.",
+              "expected": "Every case this change adds must appear in the executed suite of the reviewed head: 864 baseline plus six new cases is 870, all green, with the inventory naming all six. The executed head must be the reviewed head b95c4f2115760b076f530c5d7d8823a8d91adc95.",
+              "observed": "The case is absent from the executed inventory and from the executed count; the recorded green run cannot be the supplied head. No result \u2014 pass or fail \u2014 exists for this case at this head, and the verifier's own delta claim counts five new cases against a six-case diff.",
+              "evidence": "Counted from the supplied head diff of tests/sofa/test_gates.py: GateContractTests two test methods, GateRuntimeTests three, ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate one \u2014 six collected-able cases in a new file. Runner test inventory at revision 7b733072cb50567edd0c81ba432760c893f42135 lists exactly five tests.sofa.test_gates.* entries and no ClassifyRestateParkTests entry. Runner check counts: unit-tests 869 passed / 869 total at head versus 864/864 baseline at 5ff6aa4 \u2014 delta +5, matching the verifier's own coverage claim 'delta +5 = exactly the five new guard cases, no existing case lost'. The diff shows no second changed file, so no existing case was removed to reconcile the counts. Verification coverage 'read' claims 'full tests/sofa/test_gates.py' while the same record's delta arithmetic accounts for only five of the file's six cases \u2014 the record is internally inconsistent with the diff it cites. The closest existing sensor, tests.sofa.test_planning.PlanningRules.test_a_repeated_classification_question_parks_instead_of_regating, pins the planning behavior but not this new case's FakeStore, _pin, park_reason prefix or label assertions.",
+              "impact": "The merge resolution that combined the two test files is shipped with no executed evidence for one of its two halves; if the sixth case fails at head, the recorded green verdict for this change is wrong and the break surfaces only after merge.",
+              "likelihood": "once",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+              "fix": "Re-run the full unfiltered suite at the actual head b95c4f2115760b076f530c5d7d8823a8d91adc95 and confirm 870/870 with ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate collected and green; if the merged classify half cannot execute green at head, repair or drop it from this change before merge. Also state which revision the recorded 869/869 run belongs to.",
+              "cause": "head-suite-does-not-cover-merged-classify-restate-park-guard",
+              "signature": "66701a05914d759b6133970ff7a6313e75be98660b22b23eb130ddb8aa49d4f6"
             }
           },
           "open": {
@@ -3283,6 +3320,44 @@
               "owner": "none",
               "fix": "none",
               "signature": "7ca2db3ec224206c330394a8268b4915d467585a4431be7e0946682ec2bfeeed"
+            },
+            "664e6480faddf0be81d45ed0617bbbdea858ad8c45167d808d44b7e0edc4f408": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate (merged into head b95c4f21); inventory revision 7b733072cb50567edd0c81ba432760c893f42135; runner check unit-tests counts {passed:869,total:869}",
+              "scenario": "The promote-gate and classify-restate sides both added tests/sofa/test_gates.py; the resolution kept both halves (six cases). Discovery of the head file yields 864+6=870 cases, but every recorded green run at this change is 869 and the supplied inventory lists only the five promote-gate cases \u2014 the classify guard case appears in no inventory and no recorded count, so its live run against sofa.planning.project (mocked open_decision, FakeStore, park_reason 'classification repeated an answered question') is unattested at the review head.",
+              "expected": "Every case in the change's own new test file is collected and executed by the recorded unfiltered suite at the review head: the count over the pinned baseline reflects all six new cases and the inventory names ClassifyRestateParkTests.",
+              "observed": "Inventory (rev 7b733072) lists exactly tests.sofa.test_gates.{GateContractTests x2, GateRuntimeTests x3} \u2014 no ClassifyRestateParkTests; recorded head suite 869/869 equals baseline+5, one short of the six cases the head file declares. The green number does not attest the merged head's full test file; the sixth case is at this moment dead weight with no recorded pass.",
+              "evidence": "Arithmetic on supplied records: baseline 864 (5ff6aa4), head run 869, head file declares 6 test methods (2 GateContractTests, 3 GateRuntimeTests, 1 ClassifyRestateParkTests); inventory revision 7b733072 (the verify handover's own head) lists 5 test_gates cases; the diff adds the file at index 00000000 with the merge-resolution comment 'both kept; neither side's intent is dropped'.",
+              "impact": "degraded",
+              "likelihood": "once",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+              "fix": "Re-run the unfiltered suite at head b95c4f21 and refresh the inventory so the run and inventory show 870 collected cases including tests.sofa.test_gates.ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate passing; if the merged case is instead unwanted, delete it from the file in this change's touchpoint so the file, count and inventory agree. Either way the recorded suite must attest the reviewed head.",
+              "cause": "f0d19c33mergedclassifycaseunexecuted",
+              "signature": "664e6480faddf0be81d45ed0617bbbdea858ad8c45167d808d44b7e0edc4f408"
+            },
+            "66701a05914d759b6133970ff7a6313e75be98660b22b23eb130ddb8aa49d4f6": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_gates.py ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate (diff hunk of new file, final block); recorded check counts 869/869 at head b95c4f21; test_inventory_revision 7b733072",
+              "scenario": "A reader of this review takes the recorded 869/869 as evidence that the entire new test file passes at the reviewed head; the merged classify restate-park half of that file has never been executed there, so any defect in it \u2014 wrong FakeStore shape, wrong park_reason prefix, wrong label expectation \u2014 ships unseen.",
+              "expected": "Every case this change adds must appear in the executed suite of the reviewed head: 864 baseline plus six new cases is 870, all green, with the inventory naming all six. The executed head must be the reviewed head b95c4f2115760b076f530c5d7d8823a8d91adc95.",
+              "observed": "The case is absent from the executed inventory and from the executed count; the recorded green run cannot be the supplied head. No result \u2014 pass or fail \u2014 exists for this case at this head, and the verifier's own delta claim counts five new cases against a six-case diff.",
+              "evidence": "Counted from the supplied head diff of tests/sofa/test_gates.py: GateContractTests two test methods, GateRuntimeTests three, ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate one \u2014 six collected-able cases in a new file. Runner test inventory at revision 7b733072cb50567edd0c81ba432760c893f42135 lists exactly five tests.sofa.test_gates.* entries and no ClassifyRestateParkTests entry. Runner check counts: unit-tests 869 passed / 869 total at head versus 864/864 baseline at 5ff6aa4 \u2014 delta +5, matching the verifier's own coverage claim 'delta +5 = exactly the five new guard cases, no existing case lost'. The diff shows no second changed file, so no existing case was removed to reconcile the counts. Verification coverage 'read' claims 'full tests/sofa/test_gates.py' while the same record's delta arithmetic accounts for only five of the file's six cases \u2014 the record is internally inconsistent with the diff it cites. The closest existing sensor, tests.sofa.test_planning.PlanningRules.test_a_repeated_classification_question_parks_instead_of_regating, pins the planning behavior but not this new case's FakeStore, _pin, park_reason prefix or label assertions.",
+              "impact": "The merge resolution that combined the two test files is shipped with no executed evidence for one of its two halves; if the sixth case fails at head, the recorded green verdict for this change is wrong and the break surfaces only after merge.",
+              "likelihood": "once",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+              "fix": "Re-run the full unfiltered suite at the actual head b95c4f2115760b076f530c5d7d8823a8d91adc95 and confirm 870/870 with ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate collected and green; if the merged classify half cannot execute green at head, repair or drop it from this change before merge. Also state which revision the recorded 869/869 run belongs to.",
+              "cause": "head-suite-does-not-cover-merged-classify-restate-park-guard",
+              "signature": "66701a05914d759b6133970ff7a6313e75be98660b22b23eb130ddb8aa49d4f6"
             }
           },
           "out_of_scope": {
@@ -3452,6 +3527,44 @@
             "owner": "none",
             "fix": "none",
             "signature": "7ca2db3ec224206c330394a8268b4915d467585a4431be7e0946682ec2bfeeed"
+          },
+          "664e6480faddf0be81d45ed0617bbbdea858ad8c45167d808d44b7e0edc4f408": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_gates.py ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate (merged into head b95c4f21); inventory revision 7b733072cb50567edd0c81ba432760c893f42135; runner check unit-tests counts {passed:869,total:869}",
+            "scenario": "The promote-gate and classify-restate sides both added tests/sofa/test_gates.py; the resolution kept both halves (six cases). Discovery of the head file yields 864+6=870 cases, but every recorded green run at this change is 869 and the supplied inventory lists only the five promote-gate cases \u2014 the classify guard case appears in no inventory and no recorded count, so its live run against sofa.planning.project (mocked open_decision, FakeStore, park_reason 'classification repeated an answered question') is unattested at the review head.",
+            "expected": "Every case in the change's own new test file is collected and executed by the recorded unfiltered suite at the review head: the count over the pinned baseline reflects all six new cases and the inventory names ClassifyRestateParkTests.",
+            "observed": "Inventory (rev 7b733072) lists exactly tests.sofa.test_gates.{GateContractTests x2, GateRuntimeTests x3} \u2014 no ClassifyRestateParkTests; recorded head suite 869/869 equals baseline+5, one short of the six cases the head file declares. The green number does not attest the merged head's full test file; the sixth case is at this moment dead weight with no recorded pass.",
+            "evidence": "Arithmetic on supplied records: baseline 864 (5ff6aa4), head run 869, head file declares 6 test methods (2 GateContractTests, 3 GateRuntimeTests, 1 ClassifyRestateParkTests); inventory revision 7b733072 (the verify handover's own head) lists 5 test_gates cases; the diff adds the file at index 00000000 with the merge-resolution comment 'both kept; neither side's intent is dropped'.",
+            "impact": "degraded",
+            "likelihood": "once",
+            "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+            "fix": "Re-run the unfiltered suite at head b95c4f21 and refresh the inventory so the run and inventory show 870 collected cases including tests.sofa.test_gates.ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate passing; if the merged case is instead unwanted, delete it from the file in this change's touchpoint so the file, count and inventory agree. Either way the recorded suite must attest the reviewed head.",
+            "cause": "f0d19c33mergedclassifycaseunexecuted",
+            "signature": "664e6480faddf0be81d45ed0617bbbdea858ad8c45167d808d44b7e0edc4f408"
+          },
+          "66701a05914d759b6133970ff7a6313e75be98660b22b23eb130ddb8aa49d4f6": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_gates.py ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate (diff hunk of new file, final block); recorded check counts 869/869 at head b95c4f21; test_inventory_revision 7b733072",
+            "scenario": "A reader of this review takes the recorded 869/869 as evidence that the entire new test file passes at the reviewed head; the merged classify restate-park half of that file has never been executed there, so any defect in it \u2014 wrong FakeStore shape, wrong park_reason prefix, wrong label expectation \u2014 ships unseen.",
+            "expected": "Every case this change adds must appear in the executed suite of the reviewed head: 864 baseline plus six new cases is 870, all green, with the inventory naming all six. The executed head must be the reviewed head b95c4f2115760b076f530c5d7d8823a8d91adc95.",
+            "observed": "The case is absent from the executed inventory and from the executed count; the recorded green run cannot be the supplied head. No result \u2014 pass or fail \u2014 exists for this case at this head, and the verifier's own delta claim counts five new cases against a six-case diff.",
+            "evidence": "Counted from the supplied head diff of tests/sofa/test_gates.py: GateContractTests two test methods, GateRuntimeTests three, ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate one \u2014 six collected-able cases in a new file. Runner test inventory at revision 7b733072cb50567edd0c81ba432760c893f42135 lists exactly five tests.sofa.test_gates.* entries and no ClassifyRestateParkTests entry. Runner check counts: unit-tests 869 passed / 869 total at head versus 864/864 baseline at 5ff6aa4 \u2014 delta +5, matching the verifier's own coverage claim 'delta +5 = exactly the five new guard cases, no existing case lost'. The diff shows no second changed file, so no existing case was removed to reconcile the counts. Verification coverage 'read' claims 'full tests/sofa/test_gates.py' while the same record's delta arithmetic accounts for only five of the file's six cases \u2014 the record is internally inconsistent with the diff it cites. The closest existing sensor, tests.sofa.test_planning.PlanningRules.test_a_repeated_classification_question_parks_instead_of_regating, pins the planning behavior but not this new case's FakeStore, _pin, park_reason prefix or label assertions.",
+            "impact": "The merge resolution that combined the two test files is shipped with no executed evidence for one of its two halves; if the sixth case fails at head, the recorded green verdict for this change is wrong and the break surfaces only after merge.",
+            "likelihood": "once",
+            "evidence-strength": "confirmed-by-check",
+            "source-trust": "confirmed-in-code",
+            "severity": "major",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer of task sofa-f2fc63d444d9b268d0b7fed54f9c5084",
+            "fix": "Re-run the full unfiltered suite at the actual head b95c4f2115760b076f530c5d7d8823a8d91adc95 and confirm 870/870 with ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate collected and green; if the merged classify half cannot execute green at head, repair or drop it from this change before merge. Also state which revision the recorded 869/869 run belongs to.",
+            "cause": "head-suite-does-not-cover-merged-classify-restate-park-guard",
+            "signature": "66701a05914d759b6133970ff7a6313e75be98660b22b23eb130ddb8aa49d4f6"
           }
         },
         "referee_rounds": 2,
@@ -3544,8 +3657,7 @@
             }
           ],
           "passed": true
-        },
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-f2fc63d444d9b268d0b7fed54f9c5084"
+        }
       },
       "remediation": {
         "actions": [
@@ -3553,7 +3665,8 @@
           "referee"
         ],
         "last": "referee"
-      }
+      },
+      "park_reason": "Correction limit 4: review rejected: minor tests/sofa/test_gates.py ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate (merged into head b95c4f21); inventory revision 7b733072cb50567edd0c81ba432760c893f42135; runner check unit-tests counts {passed:869,total:869}: Re-run the unfiltered suite at head b95c4f21 and refresh the inventory so the run and inventory show 870 collected cases including tests.sofa.test_gates.ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate passing; if the merged case is instead unwanted, delete it fro | major tests/sofa/test_gates.py ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate (diff hunk of new file, final block); recorded check counts 869/869 at head b95c4f21; test_inventory_revision 7b733072: Re-run the full unfiltered suite at the actual head b95c4f2115760b076f530c5d7d8823a8d91adc95 and confirm 870/870 with ClassifyRestateParkTests.test_classify_restates_answered_question_does_not_open_gate collected and green; if the merged classify half cannot execute green at head, repair or drop it "
     }
   },
   "acceptance_criteria": "test_person_only_question_opens_gate_with_only_person_line -> exactly one gate, title startswith 'Only a person can decide: ', metadata.sofa.only_person nonempty, next_step human-gate",
