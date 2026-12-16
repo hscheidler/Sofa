@@ -146,6 +146,27 @@ class WedgeSweepTests(unittest.TestCase):
         self.assertNotIn("step.reservation_retired", [event for event, _fields in events])
         self.assertNotIn("step.reservation_reconciled", [event for event, _fields in events])
 
+    def test_the_dead_delivery_reproduction_scenario_clears_within_ten_ticks_with_no_operator_call(self):
+        # C10 sensor (sofa-22533bdf0277f92df7664c76b794bae2): the named reproduction module
+        # tests.sofa.test_ledger_wedge_repro.DeadDeliveryLedgerWedgeRepro is absent at base and its
+        # origin branch ref is absent (operator decision sofa-a6op3rhrvr2fi2nu), so its scenario is
+        # replayed in-process: a dead delivery run left reserved with one pending request, driven by
+        # the repeated ledger_gate calls an advance() tick loop produces, must clear within ten ticks
+        # with no operator action. Carries C10; C1's single-call pin above stays separate.
+        run, _request = self.reserve_with_pending("repro-item")
+        c = self.controller()
+        allowed = False
+        events = []
+        for _tick in range(10):
+            allowed, events = self.gate(c)
+            if allowed:
+                break
+        self.assertTrue(allowed, "the reproduction scenario must clear within ten ticks")
+        self.assertIsNone(self.ledger.paused_reason())
+        self.assertEqual(self.ledger.get(run)["state"], "failed")
+        self.assertEqual(self.ledger.usage(run)[0]["state"], "interrupted")
+        self.assertIn("ledger.recovered", [event for event, _fields in events])
+
     def test_after_the_sweep_the_item_is_reclaimable_with_no_chufu_slot_occupied(self):
         # C9 ledger half: the freed slot lets the same item be admitted again.
         run, _request = self.reserve_with_pending("reclaim-item")
