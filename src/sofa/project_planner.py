@@ -39,6 +39,28 @@ def stamp_bytes(payload):
     return payload.encode()
 
 
+DECLARED_PROFILE_ENV = "SOFA_DECLARED_PROFILE"
+
+
+def declared_profile(declared):
+    '''Refuse when SOFA_DECLARED_PROFILE and the workflow's declared profile disagree.
+
+    The runner stamps the profile it launched a step for; a workflow file on disk that names another profile, or
+    none at all, is a stale descriptor. Refuse by name instead of letting a later lookup raise KeyError (or,
+    worse, run another project's graph). The comparison is against the recomputed declared name, never against
+    the profile's project: a project name and a profile name are different axes. The signature takes only the
+    declared name; the gate reads the ambient environment, so no caller injects one.
+    '''
+    launched = str(os.environ.get(DECLARED_PROFILE_ENV) or "").strip()
+    if not launched:
+        raise Refused("SOFA_DECLARED_PROFILE is unset but the workflow declares profile %r; the sofa runner "
+                      "refuses a descriptor whose declared profile it cannot confirm" % (declared,))
+    if launched != declared:
+        raise Refused("SOFA_DECLARED_PROFILE is %r but the workflow declares profile %r; the sofa runner "
+                      "refuses a descriptor from another profile" % (launched, declared))
+    return declared
+
+
 def bindings(repo, cfg, template):
     private = state_dir(repo)
     op = read_json(local_file(private, "operator.json"))
@@ -132,7 +154,11 @@ def steps(repo, cfg, template):
             desc = dict(type="task", timeout_seconds=timeout, queue=proc["in"], cursor=step,
                         process="validate-and-merge", stamp=stamp, delivery=True)
             if step in VALIDATE_MODEL:
-                desc["model"] = op.get("verifier_model") or op["model"]
+                # Only adversarial-review is a verifier turn; merge-conflict edits the branch and runs on
+                # the implementer model, matching Worker.route's VERIFY set. The controller uses this field
+                # to label the active step and to defer the model that actually timed out.
+                desc["model"] = ((op.get("verifier_model") or op["model"])
+                                 if step == "adversarial-review" else op["model"])
                 desc.update(skills[spec["skill"]])
             result["validate-and-merge." + step] = desc
     if "internal-defect" in template["processes"]:
@@ -143,7 +169,40 @@ def steps(repo, cfg, template):
             type="chore", timeout_seconds=max(4 * op["timeout"], 600), queue=proc["in"], cursor="reproduce",
             process="internal-defect", stamp=stamp, delivery=True,
             model=op.get("verifier_model") or op["model"], **skills[p["steps"]["reproduce"]["skill"]])
-    return result
+    declared = (p.get("scheduling") or {}).get("planning_order")
+    # Only an absent (or explicitly null) key means "no declared order": a present but
+    # empty or malformed list leaves every emitted step undeclared, which must be refused
+    # loudly rather than served in graph emission order.
+    return result if declared is None else ordered(result, declared)
+
+
+def ordered(result, declared):
+    """Return the emitted steps in the profile's declared `scheduling.planning_order`.
+
+    The served order is declared, not inferred: the controller reverses nothing
+    (src/sofa/controller.py ordered_steps), so the order an operator reads in the
+    profile is the order work is served in. A declared key the template did not
+    emit is dropped (the template subset filter, tests/sofa/test_profile.py), and
+    an emitted key the profile does not declare is refused at load instead of
+    being served last without anyone noticing. Every undeclared emitted key is
+    named in one message, so one config edit settles the whole list; a present but
+    empty list declares nothing, so that same message names every emitted step,
+    and a value that is not a list of step-key strings is refused by name instead
+    of admitting a string and failing later with a bare KeyError."""
+    # An empty list is a list: it declares nothing, so it must fail on the missing-key
+    # message that names every emitted step, not on a shape error naming none of them.
+    if not isinstance(declared, list) or not all(isinstance(k, str) and k for k in declared):
+        raise ValueError("scheduling.planning_order must be a list of step keys")
+    # A repeated key leaves the served position ambiguous: the position map would keep the
+    # last index silently, so the operator's first entry would never be honoured.
+    repeated = sorted({key for key in declared if declared.count(key) > 1})
+    if repeated:
+        raise ValueError("scheduling.planning_order repeats step key(s): " + ", ".join(repeated))
+    missing = [key for key in result if key not in declared]
+    if missing:
+        raise ValueError("scheduling.planning_order does not declare emitted step(s): " + ", ".join(missing))
+    position = {key: index for index, key in enumerate(declared)}
+    return dict(sorted(result.items(), key=lambda item: position[item[0]]))
 
 
 def select_model(private, op, slot):
@@ -417,6 +476,9 @@ def plan(repo, private, log, path):
     from .controller import ACTOR
     cfg, template, _ = load_workflow(repo)
     op, p, files, versions, stamp = bindings(repo, cfg, template)[:5]
+    # Before the stamp: a pin mismatch is the expected state during a drain and would otherwise mask a
+    # descriptor that belongs to another profile (dc-5/dc-6).
+    declared_profile(profile_name(template))
     if stamp != os.environ["SOFA_CONFIG_PIN"]:
         raise Refused("project settings changed; drain and relaunch")
     process, step = os.environ["SOFA_STEP"].split(".")

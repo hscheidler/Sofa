@@ -18,7 +18,6 @@ from pathlib import Path
 import yaml
 
 from . import project_config
-from .profile import load_yaml
 
 
 def _meta(issue):
@@ -40,7 +39,7 @@ TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "u
              "unexpected tools or non-text provider output",
              "incomplete handover", "unknown protection verdict", "unknown test integrity", "missing text",
              "edit would overwrite",
-             "empty response", "non-json response",
+             "empty response", "non-json response", "your last reply",
              "stopped before completion", "project settings changed", "database is locked")
 
 
@@ -64,7 +63,9 @@ OUTCOMES = (
     ("abandoned", ("abandoned",)),
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
+    ("not-a-defect", ("not-a-defect", "not a defect")),
     ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
+    ("other", ("other work class",)),
     ("superseded", ("superseded", "already present", "already implemented", "already exists", "already at",
                     "already does", "already done", "obsolete", "no longer needed", "no candidate")),
     ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
@@ -92,6 +93,15 @@ def outcome(issue):
     low = reason.lower()
     if low.startswith("duplicate"):
         return "duplicate"
+    # A work_class=other item is closed because it is not code work, not because its dedupe evidence happened to
+    # contain a superseded word ("already", "no candidate"). Older closures used the dedupe evidence as the close
+    # reason; keep them in the same category unless a real terminal close reason supersedes it.
+    if low.startswith("other work class"):
+        return "other"
+    if (meta.get("work_class") == "other" and (meta.get("dedupe") or {}).get("decision") == "unique"
+            and not low.startswith(("abandoned", "not reproduced", "not reproducible", "fixed directly",
+                                    "duplicate", "superseded"))):
+        return "other"
     for name, needles in OUTCOMES:
         if any(n in low for n in needles):
             return name
@@ -101,7 +111,13 @@ def outcome(issue):
         return "superseded"
     if low.startswith("fixed directly"):
         return "fixed-directly"
-    return reason.split(".")[0][:60]
+    # A machine-readable close reason may lead with a short code and colon
+    # ("not-a-defect: ...", "already-fixed: ..."). Report that code as the category rather than
+    # slicing a file extension or sentence fragment out of the explanation.
+    head, sep, tail = low.partition(":")
+    if sep and tail[:1].isspace() and re.fullmatch(r"[a-z][a-z0-9-]{1,39}", head):
+        return head
+    return reason.split(". ")[0][:60]
 
 
 def _active_log(log_dir):
@@ -160,18 +176,39 @@ def _has_runs_table(db):
     return found is not None
 
 
+def _table_columns(db, statement):
+    """The column names a table actually has; a missing table answers with none.
+
+    `PRAGMA table_info` returns no rows for an absent table, so one probe answers both a
+    missing `requests` table and a foreign schema that lacks a read column. Callers query
+    only when the columns they read are present, so a half-created ledger degrades to
+    empty figures instead of raising `no such table`/`no such column` out of a report.
+    """
+    return {row[1] for row in db.execute(statement)}
+
+
 def _ledger(path):
     path = Path(path)
     if not path.is_file():
         return {}
     with closing(_read_only(path)) as db:
-        if not _has_runs_table(db):
+        has_runs = _has_runs_table(db)
+        request_columns = _table_columns(db, "PRAGMA table_info(requests)")
+        if not has_runs and not request_columns:
+            # Neither half is readable: a foreign or table-less ledger keeps the empty
+            # answer build() already consumes instead of raising `no such table: runs`.
+            # One missing table is not this case, so a half-created ledger still reports
+            # the half it can read and never blanks a readable cost table.
             return {}
-        runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
-        cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
-                for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
-                                    " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2"
-                                    " ORDER BY 5 DESC")]
+        runs = {}
+        if has_runs and "state" in _table_columns(db, "PRAGMA table_info(runs)"):
+            runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
+        cost = []
+        if {"route", "input", "output", "cost"} <= request_columns:
+            cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
+                    for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
+                                        " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2"
+                                        " ORDER BY 5 DESC")]
     return dict(runs=runs, cost=cost, requests=sum(c["requests"] for c in cost),
                 spent_pico_usd=sum(c["pico_usd"] for c in cost))
 
@@ -219,29 +256,28 @@ def recent_runs(ledger_path, limit):
 def _upstream_providers():
     """Map each installed gateway model alias to the upstream provider serving it.
 
-    `project_config` reads this same catalog to validate a project's `openrouter`
-    deployments (sofa/project_config.py:163-165); the report reads it to label a
-    cost row by the provider that billed it instead of by the gateway route name.
-    One rule, one catalog. A missing or unreadable catalog yields an empty map, so
-    a broken catalog cannot raise out of a report or blank its cost table, and
-    every row keeps the provider the ledger recorded.
+    `project_config` reads this same catalog to validate a project's deployments
+    (sofa/project_config.py:model_entry); the report reads it through the same
+    `gateway_rows` view to label a cost row by the provider that billed it instead
+    of by the gateway route name. One rule, one catalog, so a local `strata` member
+    is labelled like any other, not dropped. A missing or unreadable catalog yields
+    an empty map, so a broken catalog cannot raise out of a report or blank its cost
+    table, and every row keeps the provider the ledger recorded.
 
     Pure: no caching, so a second call re-reads the catalog and agrees with it.
     """
     try:
-        catalog = load_yaml(project_config.local_file(project_config.SHARED / "config" / "gateway",
-                                                      "strata.yaml").read_text(encoding="utf-8"))
-        rows = catalog["model_list"]
+        rows = project_config.gateway_rows()
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
         return {}
     providers: dict[str, str] = {}
     for row in rows if isinstance(rows, list) else []:
-        params = row.get("litellm_params") if isinstance(row, dict) else None
         alias = row.get("model_name") if isinstance(row, dict) else None
-        model = params.get("model") if isinstance(params, dict) else None
-        if (isinstance(alias, str) and alias and isinstance(model, str)
-                and model.startswith("openrouter/")):
-            providers[alias] = "openrouter"
+        provider = project_config.model_entry(row)[0]
+        # An entry that names no provider (no field, no route to fall back to) keeps the provider the
+        # ledger recorded instead of relabelling its cost row to a blank one.
+        if isinstance(alias, str) and alias and provider:
+            providers[alias] = provider
     return providers
 
 
@@ -296,7 +332,12 @@ def build(store, ledger_path, log_dir, project):
             claimable=claimable,
             blocked=((len(queued) - queued_in_progress - claimable)
                      if claimable is not None else None),
-            human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)),
+            # A live question, not a stale label: a repair that clears `sofa:waiting` can lag the close, so the
+            # decision state decides. Count only open waiters whose decision still reads "waiting".
+            human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
+                           and (_meta(r).get("decision") or {}).get("state") == "waiting"),
+            # A close can lag the metadata, leaving next_step=reproduce on a closed entry.
+            # Closed work is reported by its outcome, not as waiting: the status decides.
             reproduce=sum(1 for r in entries
                           if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
             failed_work=len(parked),
