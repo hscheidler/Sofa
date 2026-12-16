@@ -398,10 +398,37 @@ class PlanningRules(unittest.TestCase):
         self.assertIn(
             'decide(store, high2, gate2["id"], "approved", "operator", "Approved fixture rollback")',
             conformance)
+        # The deny half must not ride a near-identical verdict: the repeat guard parks a re-asked question
+        # (A4's executed case), so the deny half uses a fresh item and the same-verdict rerun pins the park.
+        self.assertIn('feature_deny = intake(deny_line, "enhancement")', conformance)
+        self.assertIn('self.assertEqual(m3["next_step"], "parked")', conformance)
+        self.assertIn('self.assertIn("repeated an answered question", m3["park_reason"])', conformance)
+        self.assertNotIn("different-not-intended-design", conformance)
+        # One verdict literal for the whole block: a second, different verdict after the approval is exactly
+        # what the repeat guard parks, so adding one disjoints the deny half from the guard. Counting the
+        # literal catches that mutation whatever token it uses, not only the token an earlier attempt tried.
+        self.assertEqual(conformance.count('"design_verdict":'), 1)
+        # A parked projection records no resumable gate, so the block must not read m3["decision"]: a mutation
+        # that restores a deny decide on the parked item is refused as a replay of the answered gate.
+        self.assertNotIn('m3["decision"]', conformance)
         self.assertIn(
             'self.assertIn("Revise the design", (m4.get("operator_answer"), m4.get("park_reason")))',
             conformance)
+        # The deny leg and the recovery leg each import a TODO line. They must pick different lines: a second
+        # import of one line strands that leg on an existing item instead of a fresh one, so the deny half
+        # could never open its gate. Pinned here because m13_sandbox is the only runner of the block.
+        self.assertIn('if line not in (10, 11, 32, 38, 86, 145, 979, deny_line)', conformance)
         self.assertIn('prefix = (" " + named) if named else ""', planning_source)
+        # The verdict is model output on a one-line question, so the design branch bounds it before the
+        # question is built. Reverting that bound alone leaves the rest of the block intact and reds here.
+        self.assertIn("verdict = verdict[:120]", planning_source)
+        # Pin the CALL, not only the park text: the previous guard proof stayed green when the design
+        # branch's repeat check was disabled, because the park string survived as dead code. This contiguous
+        # fragment runs from the rendered question through the guard condition, so mutating that condition
+        # (if False, a dropped restates, a reworded ask) reds this case instead of passing it.
+        self.assertIn('f"it revised.")\n'
+                      '                    answered = approved_questions(m)\n'
+                      '                    if answered and restates(question, answered):\n', planning_source)
 
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates

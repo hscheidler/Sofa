@@ -976,10 +976,15 @@ def project(store, iid, run, actor, trace, pin, out):
                 # The model can return a verdict with whitespace; the gate question and the park reason are
                 # one line each, so normalize it like the title before either is built.
                 verdict = " ".join(str(raw_verdict).split()) if raw_verdict else ""
+                # A verdict is model output and the gate question is one line: bound it here so a runaway
+                # answer cannot push the question past what the operator surface renders or a tracker stores.
+                verdict = verdict[:120]
                 if verdict and m.get("work_class") == "enhancement":
                     # A tracker title can carry a newline the reporter typed; the gate question is one
-                    # sentence, so collapse its whitespace or the rendered question breaks mid-title.
-                    named = " ".join(str(item.get("title") or "").split())
+                    # sentence, so collapse its whitespace or the rendered question breaks mid-title. It is
+                    # also reporter text of unbounded length, so bound it like the verdict, or a pasted
+                    # stack-trace in the title pushes the question past what the operator surface renders.
+                    named = " ".join(str(item.get("title") or "").split())[:120]
                     # Parenthesized on purpose: an untitled item contributes no prefix at all, so the
                     # question reads "Design for <id>: ..." and never starts with a stray space.
                     prefix = (" " + named) if named else ""
