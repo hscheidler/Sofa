@@ -1,0 +1,250 @@
+{
+  "schema": 1,
+  "id": "sofa-x3m5rklnnsix2ohe",
+  "rev": 22,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending",
+    "sofa:deferred:imported-refactoring.classify-indirect:2"
+  ],
+  "updated": "2026-12-15T13:39:33Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "e91dd2dce03a019f1f3d2dae87d26580dee63f9d",
+        "entry_sha256": "5ddd30fab5d12d07f5013aa4d970f68110e3e2ee456dc0ff826b5cc4b6077713"
+      },
+      "origin": {
+        "kind": "review-finding",
+        "task": "sofa-939b655ea511de3c80b26cb67ae9ba66",
+        "pull_request": 166,
+        "signature": "c2212e727b48555bb078c1c17f19785d9af3c36d2d6da2bbd3fb7908eb75bbb9",
+        "severity": "minor",
+        "attribution": "pre-existing-unrelated",
+        "location": "config/models/models.yaml:37-39, :47-49 (duplicated from config/process/process.sofa.yaml scheduling.concurrency.per_provider and gateway limits)"
+      },
+      "work_class": "refactoring",
+      "disposition": "assessed",
+      "evidence": "Item cites config/models/models.yaml:37-39,47-49. That path is absent at revision e91dd2dce03a019f1f3d2dae87d26580dee63f9d: `git ls-files config/models` returns only planner-timing.json and static.json; `git log --all -- config/models/models.yaml` returns nothing; no local/remote task branch is present (`git branch -a` -> detached, `git rev-parse --verify origin/sofa/task-sofa-939b655...` empty). Real facts found here: config/process/process.sofa.yaml:428-433 sets scheduling.concurrency.per_provider {strata:4, copilot:1}, read by src/sofa/profile.py:215 and :221. Gateway cap lives in config/gateway/strata.yaml:15,34,56 as max_parallel_requests: 8, pinned only by tests/sofa/test_gateway_price_headroom.py:91,99. No test or code compares the gateway value to the process profile per_provider value, so the 'no guard' half of the finding is confirmed at this head. Requested change is a structural one (single source of truth or a pinning guard) with no behavior change -> refactoring, not defect. Reporter's own note agrees the duplication is inert because no consumer reads the registry.",
+      "step_runs": [
+        "291ad23e54cb4f33a2abe409a0bf1900",
+        "e8fbb099b8c44ab19785f297d412b524",
+        "726d6934b1db4109ba29ca141e1bc0a0",
+        "3d5a3ab497e74e2584fd6b4319ebe77d",
+        "efb23263b8434a9f903b2c36b269acb7",
+        "9c4506d4379b4fd0ad0fedee7187c323"
+      ],
+      "last_step_run": "2e575463aa5c45b490b5085d84f624c1",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate describes a config/models/models.yaml registry. Item cites config/models/models.yaml:37-39,47-49; `git ls-files config/models` at revision e91dd2dc returns only planner-timing.json and static.json, and `git log --all -- config/models/models.yaml` is empty, so the cited artifact does not exist at this revision. Real duplication facts exist only for gateway vs process profile: config/process/process.sofa.yaml:432 `per_provider: { strata: 4, copilot: 1 }` and config/gateway/strata.yaml max_parallel_requests: 8 pinned by tests/sofa/test_gateway_price_headroom.py:91,99; docs/design/process-definition.md:521-523 already records both and that per_provider is validated only. No open item owns a single-source-of-truth guard for those limits. Candidates rejected: sofa-lhmaqs54yto533sa (model pools by role, provider-agnostic \u2014 binds role to provider, not concurrency-limit duplication); sofa-uzqdvsdpiucixcnl (bound adversarial-review fan-out against the 8-slot verifier route \u2014 real oversubscription symptom, different fix); sofa-jntlntozpo5bjbyq / sofa-tqgwlhchavyzwnkp / sofa-ve5ec4ibu23xegn4 (max_price headroom, not parallel limits); remaining supplied candidates concern promote test loader, profile planning_order, cli metavar, init pool tests \u2014 unrelated components.",
+        "compared": [
+          "sofa-3bm3y4vv4pjzwvv5",
+          "sofa-a7zvgqni6lm7bo32",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-crjjy37g6fwqztmp",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-ma4ygejib4nl7f2i",
+          "sofa-nk2gmhtqflw5ee2l",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-qjdpdqyepkaw52f3",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-tezg377ihoffdkrf",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-uzqdvsdpiucixcnl",
+          "sofa-ve5ec4ibu23xegn4",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-xinrwos4rj77w4xv",
+          "sofa-yh7z2763rbzamj6f",
+          "sofa-yq6iprrd77agmloc",
+          "sofa-za2sby55lkc7etfb"
+        ]
+      },
+      "assessment": {
+        "basis": "Operator scope (a) binding: registry-vs-profile duplication, not strata.yaml-only cleanup. Threshold pair: no statistic named this item \u2014 review finding from PR #166 (metadata.sofa.origin.kind: review-finding). No duplication-rate, dependency-count, kill-rate or density threshold fired. Reporter hand-set severity: minor. Measured beside it: 2 config files, 4 literal limit occurrences, 0 cross-file guard tests. Read: config/process/process.sofa.yaml:432 `per_provider: { strata: 4, copilot: 1 }`. config/gateway/strata.yaml:15,34,56 `max_parallel_requests: 8` with prose match-comments at :10-14. tests/sofa/test_gateway_price_headroom.py:91,99 pin the 8 only against itself. src/sofa/gateway_admin.py:40 `installed_catalog` builds the catalog; no reader compares registry to profile. src/sofa/profile.py:215,221 validate per_provider only. Not measurable at this sandbox head e91dd2d: `git ls-files config/models` -> planner-timing.json, static.json only; `git log --all -- config/models/models.yaml` empty; `git cat-file -t b1e7b33` -> not a valid object. Operator states models.yaml:37-39,47-49 exist on origin/main. Not checked: registry test coverage, change density, defect density, kill rate. No other open item names either config file (dedupe over 23 candidates, decision unique). Runner evidence object empty, so no measurement reference citable.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none \u2014 runner evidence object empty; no measurement reference supplied",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Guard-test route: `git revert` of the test commit restores prior state. One test file, no runtime path, no data, no consumers. Recovery evidence: green build plus `python -m unittest tests.sofa.test_gateway_price_headroom`. Derive-at-resolve route would need the derive path removed and any consumer of the derived value re-pointed; no migration, no persisted data. No coordination in either route, so no rollback floor above ordinary change risk.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning \u2014 small gain. Two limit sites, prose comments only, no executable link. Later work cheaper \u2014 small gain. Guard removes one manual sync per concurrency edit. Component weight \u2014 low. per_provider validated only, src/sofa/profile.py:215,221 sole readers. Confusion cost \u2014 low but real. strata.yaml:10-14 prose claims match, editing profile gives no failure. Spread \u2014 low. Four literals, adjacent, a fifth copied by hand. Fix risk \u2014 low for guard-test route (new test case, nothing runnable broken). Higher for derive-at-resolve route."
+      },
+      "decision": {
+        "id": "sofa-k5wlv3wcw34xa76s",
+        "run": "bd2a7e3a76bb49bf9270d13622e70238",
+        "owner": "vscode",
+        "question": "Which scope? (a) item as filed \u2014 a `config/models/models.yaml` registry with copied `max_parallel_requests`; that path is absent at revision e91dd2d (`git ls-files config/models` -> only `planner-timing.json`, `static.json`; `git log --all -- config/models/models.yaml` empty; `git rev-parse --verify origin/sofa/task-sofa-939b655ea511de3c80b26cb67ae9ba66` rc=1). (b) the duplication that does exist \u2014 pin `config/gateway/strata.yaml:15,34,56 max_parallel_requests: 8` to `config/process/process.sofa.yaml:429 per_provider {strata:4, copilot:1}` with a guard test. (b) is a test-only, s-band, low-risk cleanup; (a) means re-creating a registry and deriving at resolve time, touching config resolution (a caller-visible contract change, i.e. the enhancement path). Answer picks the band, risk and priority.",
+        "deadline": "2026-12-22T12:15:22+00:00",
+        "state": "approved",
+        "queue": "refactoring",
+        "resume": "classify-indirect",
+        "actor": "vscode",
+        "answer": "Scope (a), the item as filed: current origin/main includes config/models/models.yaml (merged in PR #166 at b1e7b33), and it carries the duplicated max_parallel_requests values at lines 37-39 and 47-49 (strata 4/8, deepseek/glm 8) with doc comments only. Fix the registry-vs-process-profile duplication by deriving at resolve time or by pinning the match with a guard test; do not narrow this to the separate strata.yaml-only cleanup (b).",
+        "at": "2026-12-15T12:16:58.365487+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-k5wlv3wcw34xa76s",
+          "run": "bd2a7e3a76bb49bf9270d13622e70238",
+          "owner": "vscode",
+          "question": "Which scope? (a) item as filed \u2014 a `config/models/models.yaml` registry with copied `max_parallel_requests`; that path is absent at revision e91dd2d (`git ls-files config/models` -> only `planner-timing.json`, `static.json`; `git log --all -- config/models/models.yaml` empty; `git rev-parse --verify origin/sofa/task-sofa-939b655ea511de3c80b26cb67ae9ba66` rc=1). (b) the duplication that does exist \u2014 pin `config/gateway/strata.yaml:15,34,56 max_parallel_requests: 8` to `config/process/process.sofa.yaml:429 per_provider {strata:4, copilot:1}` with a guard test. (b) is a test-only, s-band, low-risk cleanup; (a) means re-creating a registry and deriving at resolve time, touching config resolution (a caller-visible contract change, i.e. the enhancement path). Answer picks the band, risk and priority.",
+          "deadline": "2026-12-22T12:15:22+00:00",
+          "state": "approved",
+          "queue": "refactoring",
+          "resume": "classify-indirect",
+          "actor": "vscode",
+          "answer": "Scope (a), the item as filed: current origin/main includes config/models/models.yaml (merged in PR #166 at b1e7b33), and it carries the duplicated max_parallel_requests values at lines 37-39 and 47-49 (strata 4/8, deepseek/glm 8) with doc comments only. Fix the registry-vs-process-profile duplication by deriving at resolve time or by pinning the match with a guard test; do not narrow this to the separate strata.yaml-only cleanup (b).",
+          "at": "2026-12-15T12:16:58.365487+00:00"
+        }
+      ],
+      "operator_answer": "Scope (a), the item as filed: current origin/main includes config/models/models.yaml (merged in PR #166 at b1e7b33), and it carries the duplicated max_parallel_requests values at lines 37-39 and 47-49 (strata 4/8, deepseek/glm 8) with doc comments only. Fix the registry-vs-process-profile duplication by deriving at resolve time or by pinning the match with a guard test; do not narrow this to the separate strata.yaml-only cleanup (b).",
+      "design": "Scope per approved decision sofa-k5wlv3wcw34xa76s: pin the registry-vs-profile duplicate, do not derive.\n\nRealised system at e91dd2d: config/models/models.yaml does not exist (`git ls-files config/models` -> planner-timing.json, static.json only; `git log --all -- config/models/models.yaml` empty; `git cat-file -t b1e7b33` -> not a valid object; no origin/main ref). The duplicate that IS present: config/process/process.sofa.yaml:426-428 prose claims the gateway value 8, config/gateway/strata.yaml:15,34,56 carry `max_parallel_requests: 8`, and config/process/process.sofa.yaml:432 carries `per_provider: { strata: 4, copilot: 1 }`. Nothing compares them: src/sofa/profile.py:213-216 only requires positive ints; src/sofa/gateway_admin.py:41 `installed_catalog` reads strata.yaml but never the profile.\n\nDesign: one new protected guard case, tests/sofa/test_concurrency_limit_single_source.py, that reads the installed catalog via `installed_catalog()` (gateway_admin.py:41) and the profile via `load_yaml`, and asserts the cross-file relation the comments claim: for each catalog route named in `scheduling.concurrency.per_provider`, the profile cap is a positive int and does not exceed the route's `max_parallel_requests`; strata 4 <= 8 holds today. Second assertion leg, registry half: when config/models/models.yaml exists, every recorded `max_parallel_requests` equals the catalog value for that model_name and the strata entry equals the profile per_provider strata. That leg cannot run at e91dd2d - criterion C3 is recorded pending, not conditionally skipped, so absence cannot pass green.\n\nFiles touched: tests/sofa/test_concurrency_limit_single_source.py (new); config/process/process.sofa.yaml:426-428 comment corrected to name the guard instead of asserting an unchecked match; docs/design/process-definition.md:521-523 table gains the guard reference. No runtime path, no resolver, no consumer.\n\nRejected alternative: derive the gateway value from scheduling.concurrency.per_provider at resolve time. Rejected because ownership runs the wrong way - the gateway catalog is machine-scoped operator-owned (src/sofa/gateway_admin.py:1-10) while per_provider is project-scoped, so one host would need one value per project, and gateway_admin.py build_config passes the catalog through unchanged.\nRejected alternative 2: delete the match-comments only. Cheapest, but the approved decision asks for the pin, and deleting the claim leaves the duplicate silent.\n\nBoundaries unchanged: per_provider still validated only as positive ints (src/sofa/profile.py:210-216); catalog values still pinned by tests/sofa/test_gateway_price_headroom.py:91,99; no CLI, no public function, no wire format.\n\nRisk: medium (classify). Guard-only route alone would meet low's criteria; the registry leg depends on a file outside this checkout and the operator scope keeps medium. Effects: acceptance_tests_pre_implementation false, human_gate none, verify rounds max 3.\nBuild rule for every task: `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` - full unfiltered suite, no new ruff/mypy diagnostic (config/process/process.sofa.yaml:336-343).",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_price_headroom.py:91,99",
+          "check": "python -m unittest tests.sofa.test_gateway_price_headroom",
+          "expected": "pass (green before change; regression guard for catalog values)",
+          "id": "C0",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_concurrency_limit_single_source.py (new)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_concurrency_limit_single_source",
+          "expected": "pass: strata per_provider 4 <= gateway strata max_parallel_requests 8; copilot 1 positive_int",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_concurrency_limit_single_source.py (new)",
+          "check": "mutate config/process/process.sofa.yaml per_provider.strata to 9, rerun C1",
+          "expected": "fail with per_provider-vs-catalog message; proves guard not tautological",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/models/models.yaml (absent at e91dd2d; origin b1e7b33)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_concurrency_limit_single_source on revision carrying models.yaml",
+          "expected": "each registry max_parallel_requests equals catalog value for same model; strata entry equals profile per_provider strata 4",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/profile.py:210-216",
+          "check": "python -m unittest tests.sofa.test_profile* (existing profile validation tests)",
+          "expected": "unchanged: per_provider still validated as positive ints, no new required key",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:426-428; docs/design/process-definition.md:521-523",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, full suite pass, no new diagnostic",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/models/models.yaml:37-39,47-49 (unreachable here)",
+          "check": "git cat-file -t b1e7b33 on the revision that owns models.yaml",
+          "expected": "registry file present and guard C3 runs; until then C3 stays pending, not skipped-green",
+          "id": "C6",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C4",
+            "C0"
+          ],
+          "depends_on": [],
+          "description": "New file tests/sofa/test_concurrency_limit_single_source.py. Import installed_catalog (src/sofa/gateway_admin.py:41) and load_yaml (src/sofa/profile.py:24). Read config/process/process.sofa.yaml via path, take scheduling.concurrency.per_provider. For each provider key present as a catalog model_name, assert catalog litellm_params.max_parallel_requests is positive int and profile value is positive int and <= catalog cap; assert strata 4 <= 8 and copilot 1 positive int. Failure message names profile key, profile value, catalog cap. Test must fail when per_provider.strata set to 9 (non-tautological). Copy fixture style from tests/sofa/test_gateway_price_headroom.py:21-40. No production code change.",
+          "key": "T1",
+          "title": "Add cross-file concurrency guard test",
+          "touchpoints": [
+            "tests/sofa/test_concurrency_limit_single_source.py (new)",
+            "src/sofa/gateway_admin.py:41 installed_catalog",
+            "src/sofa/profile.py:24 load_yaml",
+            "config/process/process.sofa.yaml:428-433",
+            "config/gateway/strata.yaml:15,34,56"
+          ]
+        },
+        {
+          "criteria": [
+            "C5"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "In config/process/process.sofa.yaml:425-427 replace prose claim '(gateway max_parallel_requests 8)' with a reference to the guard by file name, keeping meaning: classifier route cap 8, profile per_provider strata 4 pinned by the guard test. No YAML value change: per_provider stays { strata: 4, copilot: 1 }. Comment only, so YAML parse unchanged.",
+          "key": "T2",
+          "title": "Point profile comment at the guard",
+          "touchpoints": [
+            "config/process/process.sofa.yaml:425-427"
+          ]
+        },
+        {
+          "criteria": [
+            "C5"
+          ],
+          "depends_on": [
+            "T2"
+          ],
+          "description": "docs/design/process-definition.md:519 'max_parallel_requests' row and :521-523 prose: add guard line naming tests/sofa/test_concurrency_limit_single_source.py, state relation (profile per_provider strata 4 does not exceed catalog cap 8) and that other catalog routes carry 8, not 1 (line 519 currently says 'other deployments 1', false for deepseek/glm per strata.yaml:34,56). Keep table columns.",
+          "key": "T3",
+          "title": "Update concurrency-knob doc table",
+          "touchpoints": [
+            "docs/design/process-definition.md:516-523"
+          ]
+        },
+        {
+          "criteria": [
+            "C3",
+            "C6"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Extend tests/sofa/test_concurrency_limit_single_source.py with the registry leg: read config/models/models.yaml when it exists and assert each recorded max_parallel_requests equals the catalog litellm_params.max_parallel_requests for the same model_name, and the strata registry entry equals per_provider.strata (4). Until the file exists at a revision, the case records C3 as pending with a fixed pending marker (subTest skipped with reason naming 'models.yaml absent at <rev>'), never a silent pass; C6 stays open until a revision carrying models.yaml (origin b1e7b33) runs the leg green. Do not invent the file.",
+          "key": "T4",
+          "title": "Guard registry values against catalog and profile",
+          "touchpoints": [
+            "tests/sofa/test_concurrency_limit_single_source.py",
+            "config/models/models.yaml:37-39,47-49 (absent at e91dd2d)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-d137da9cd6ed4c589d9330c04cbf5cdd",
+        "sofa-9a02ef5f87440399b4aeac7e3974951a",
+        "sofa-864444728b2f4b5b266cde6b66570642",
+        "sofa-af10022e06ca47b12774a9a4204115b2"
+      ]
+    }
+  },
+  "master_sha256": "c8ee4adf0cdc40f5582af26921c95863691ad0290010af7d57333f074bfefb30",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
+}

@@ -7,6 +7,7 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+from .checks import _is_shell_command
 from .storage import StoreError
 from diwan import Refused, encode
 
@@ -35,9 +36,10 @@ CONTRACTS = {
     "bisect-blame": "Return decision blamed or not-determinable. When blamed, name the introducing change (id or "
                     "revision) and its attribution (introduced, newly-exposed or pre-existing-unrelated), with the "
                     "evidence; otherwise give the bounds you reached and why.",
-    "assess-finding": "Return the finding-record fields (impact, likelihood, evidence-strength, source-trust and "
-                       "disposition from the project vocabulary), the check that would decide whether this target is "
-                       "affected and where it runs, and the impact x likelihood risk read against the criteria.",
+    "assess-finding": "Return the finding-record fields impact, likelihood, evidence-strength, source-trust and "
+                       "disposition (from the project vocabulary), check (the check that would decide whether this "
+                       "target is affected and where it runs) and risk (the impact x likelihood read against the "
+                       "criteria).",
     "group-updates": "Return groups: array; each names the rule that formed it, its cost band, and tasks: array of "
                      "{title, description, criterion, check}. A task with no checkable criterion is a gap to report.",
     "generate-refactoring": "Return refactorings: array; each has the issue, its tasks (work description, criterion, "
@@ -56,7 +58,12 @@ CONTRACTS = {
     "classify-indirect": CLASSIFY + " The work_class is refactoring or ktlo, whose customer value is "
                          "indirect, so assessment.impact is indirect.",
     "define-done": "Return design (text) and criteria: a nonempty array of {id,kind,check,expected,artifact}. "
-                   "kind is executable or checklist. Include the original reproduction sensor when present.",
+                   "kind is executable or checklist. Include the original reproduction sensor when present. "
+                   "A design that adds a caller-visible subcommand needs an executable criterion that runs "
+                   "that subcommand; a checklist or --help-only criterion does not run it. "
+                   "A criterion may carry an optional revision (a 40-hex sha) recording the revision its "
+                   "check was pinned to; the pin is recorded with the criterion but not yet enforced by "
+                   "run_criteria, which still runs the check in the candidate tree.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
                   "Cover all criteria; order tasks that touch the same file. Do not redefine the criteria.",
@@ -122,6 +129,25 @@ def seq(value, field, *, empty=False):
 
 def utcnow():
     return datetime.now(timezone.utc)
+
+
+def _fresh_closed(closed_at, since):
+    """Whether a closed row's flat stamp falls inside the recency window.
+
+    A closed row can carry a missing, None, malformed or naive ``closed_at``. Parsing it unguarded raised
+    inside the dedupe pool projection, so one bad row failed the step for every item in the queue. Fail
+    closed: an unparseable, missing or naive stamp is treated as stale and kept out of the pool instead of
+    crashing the step.
+    """
+    if not closed_at:
+        return False
+    try:
+        parsed = datetime.fromisoformat(str(closed_at).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    if parsed.tzinfo is None:
+        return False
+    return parsed >= since
 
 
 @contextmanager
@@ -228,6 +254,22 @@ def shortlist(item, pool, *, limit=12, cap=1500):
     return [{"id": r["id"], "title": r["title"], "description": r["description"][:cap]} for r in best]
 
 
+# One definition of a dedupe pool row: the projection and every consumer select on these keys, so a
+# renamed or dropped key must fail in one place (tests/sofa/test_pool_row.py) instead of drifting
+# between the tracker search and the pool that backs it.
+POOL_KEYS = frozenset({'id', 'title', 'description', 'path', 'labels', 'status', 'closed_at'})
+
+
+def pool_row(record):
+    """Project one tracker record onto POOL_KEYS: path comes from metadata.sofa.source; labels come from the
+    record's top-level labels key, copied so a caller cannot mutate the stored record through the row."""
+    sofa = (record.get("metadata") or {}).get("sofa") or {}
+    source = sofa.get("source") or {}
+    return {"id": record["id"], "title": record["title"], "description": record["description"],
+            "path": source.get("path"), "labels": list(record.get("labels") or []),
+            "status": record["status"], "closed_at": record.get("closed_at")}
+
+
 def step_context(store, item, pin, observation):
     ctx = {}
     if observation is not None:
@@ -256,14 +298,9 @@ def step_context(store, item, pin, observation):
             if (r["id"] == item["id"] or
                     (sofa.get("source") or {}).get("path") != pin.get("source_path", "TODO.md") or
                     sofa.get("untrusted") or sofa.get("duplicate_of") or
-                    (r["status"] == "closed" and
-                     (not closed_at or
-                      datetime.fromisoformat(closed_at.replace("Z", "+00:00")) < since))):
+                    (r["status"] == "closed" and not _fresh_closed(closed_at, since))):
                 continue
-            pool.append({"id": r["id"], "title": r["title"], "description": r["description"],
-                         "path": (sofa.get("source") or {}).get("path"),
-                         "labels": list(r.get("labels") or []), "status": r["status"],
-                         "closed_at": closed_at})
+            pool.append(pool_row(r))
         ctx["candidates"] = shortlist(item, pool)
         ctx["window_seconds"] = pin["policy"]["recent_seconds"]
         # Not sent to the model: the pool backs its tracker search, and the IDs it has been shown are the only
@@ -346,6 +383,32 @@ def criteria(values):
     return found
 
 
+# A design adds a caller-visible subcommand by registering it: `add_parser("list")` is how this repo's
+# designs state a new surface. Only that registration signal arms the requirement. A design that merely
+# mentions an existing command in prose ("run sofa report to confirm") adds no surface, so reading every
+# `sofa <word>` occurrence as a new subcommand refused legitimate non-surface answers.
+_ADD_PARSER = re.compile(r"""add_parser\(\s*['"]([A-Za-z][\w-]*)['"]""")
+
+
+def requires_executable_surface(design, criteria):
+    """Refuse a newly registered subcommand whose criteria never run it.
+
+    A checklist criterion, or one that only asks for ``--help``, never executes the surface: the step
+    would record it as verified while nothing ever called it. The accepting check must be a shell
+    command (checks._is_shell_command) that names the subcommand, so the surface is really exercised.
+    """
+    names = {m.group(1) for m in _ADD_PARSER.finditer(design)}
+    if not names:
+        return None
+    for c in criteria.values():
+        check = c.get("check") or ""
+        if c.get("kind") != "executable" or "--help" in check or not _is_shell_command(check):
+            continue
+        if names & set(re.findall(r"[A-Za-z0-9][\w-]*", check)):
+            return None
+    raise Refused("new subcommand needs an executable criterion that runs it")
+
+
 def plan(values, defined):
     prior, covered = {}, set()
     for t in seq(values, "plan tasks"):
@@ -368,7 +431,45 @@ def plan(values, defined):
     need(covered == defined.keys(), "plan leaves a criterion uncovered")
 
 
-def checked_output(pin, item, output, ctx):
+def refuse_unresolved(tree, texts):
+    """Refuse the first citation that does not resolve against the base snapshot.
+
+    A design or plan naming a file, symbol or test case absent at base sends the implement step after
+    something it cannot find. The resolver's own message is raised, so the refusal states exactly what is
+    missing. The import is local: only the tree-bound branch needs it.
+    """
+    from .citations import resolve
+    for value in texts:
+        refusal = resolve(tree, value)
+        need(not refusal, refusal)
+
+
+def bound_tree(pin, ctx, tree):
+    """The base-revision snapshot the citation gate resolves against, or None to skip it.
+
+    The snapshot travels with the step: the caller that builds the pin already holds the base revision, so it
+    binds the tree there (``pin["tree"]``) or on the step context (``ctx["tree"]``) and the gate arms through
+    the same four-argument call that caller already makes - no second argument to thread, so a forgetful call
+    site cannot silently skip validation once the pin carries the snapshot. An explicit argument wins. None
+    everywhere means no snapshot exists here (a lite caller, a unit test), which keeps the pre-gate behaviour.
+    """
+    if tree is not None:
+        return tree
+    for holder in (pin, ctx):
+        candidate = holder.get("tree") if isinstance(holder, dict) else None
+        if candidate is not None:
+            return candidate
+    return None
+
+
+def checked_output(pin, item, output, ctx, tree=None):
+    """``tree`` is the base-revision snapshot; None skips citation resolution.
+
+    The gate arms whenever a snapshot is reachable: passed explicitly, or carried on the pin/context by the
+    caller that built them, so the production path arms without a call-site signature change. Only a caller
+    that holds no snapshot at all (a lite caller, a unit test) skips resolution.
+    """
+    tree = bound_tree(pin, ctx, tree)
     step, policy = pin["step"], pin["policy"]
     m = item["metadata"]["sofa"]
     if step == "dedupe":
@@ -387,6 +488,15 @@ def checked_output(pin, item, output, ctx):
         # Informative only: recorded for evidence and it does not route, so normalize the wording rather than
         # failing the step on a spelling the model chose.
         output["decision"] = " ".join(str(output.get("decision") or "not-determinable").split()).lower().replace(" ", "-")
+    elif step == "assess-finding":
+        # The finding-record assessment is consumed by the following classify-indirect/define-done steps as
+        # evidence, so keep its contract fields normalized instead of rejecting the step as unknown. Accept the
+        # underscore spellings a model sometimes uses for the hyphenated finding-record vocabulary.
+        for old, new in (("evidence_strength", "evidence-strength"), ("source_trust", "source-trust")):
+            if old in output and new not in output:
+                output[new] = output.pop(old)
+        for field in ("impact", "likelihood", "evidence-strength", "source-trust", "disposition", "check", "risk"):
+            output[field] = structured_text(output.get(field), "finding " + field)
     elif step == "diagnostic-coverage":
         # No diagnostic tasks is a valid outcome; an omitted list means none, not a malformed answer. Write the
         # normalized list back so the projection can iterate out["tasks"].
@@ -453,6 +563,11 @@ def checked_output(pin, item, output, ctx):
         need(plannable(m["assessment"]), "unassessed work cannot define done")
         output["design"] = structured_text(output.get("design"), "design")
         defined = criteria(output.get("criteria"))
+        if tree is not None:
+            refuse_unresolved(tree, [output["design"]])
+            refuse_unresolved(tree, [c[k] for c in defined.values()
+                                    for k in ("artifact", "check", "expected")])
+        requires_executable_surface(output["design"], defined)
         sensor = m.get("reproduction", {}).get("test_ref")
         if sensor:
             # The criterion artifact and the reproduction sensor name the same file; a model naturally appends a
@@ -463,7 +578,12 @@ def checked_output(pin, item, output, ctx):
                  "missing regression sensor")
     elif step == "plan-tasks":
         need(plannable(m["assessment"]), "unassessed work cannot be planned")
-        plan(output.get("tasks"), criteria(m["done_criteria"]))
+        defined = criteria(m["done_criteria"])
+        plan(output.get("tasks"), defined)
+        if tree is not None:
+            refuse_unresolved(tree, [c[k] for c in defined.values()
+                                    for k in ("artifact", "check", "expected")])
+            refuse_unresolved(tree, [f for t in output["tasks"] for f in (t.get("touchpoints") or [])])
     elif step == "understand-problem":
         output["problem"] = structured_text(output.get("problem"), "problem statement")
     elif step == "scope-check":
@@ -656,7 +776,6 @@ def park_failed(store, pin, actor, run, reason):
 
 
 def project(store, iid, run, actor, trace, pin, out):
-    from .decisions import open_decision
     with writer(store):
         item = store.issue(iid)
         m = item["metadata"]["sofa"]
@@ -677,8 +796,24 @@ def project(store, iid, run, actor, trace, pin, out):
                 decision = out["decision"]
                 if decision == "duplicate":
                     original = store.issue(out["original"])
-                    need(not original["metadata"]["sofa"].get("duplicate_of"), "original itself is a duplicate")
-                    if original["status"] == "closed":
+                    if original["metadata"]["sofa"].get("duplicate_of"):
+                        # A parallel sibling dedupe can mark the named candidate a duplicate after this step's
+                        # candidate list was built, so follow the stored chain to the canonical original instead
+                        # of refusing mid-projection. When the chain ends at this item, this item is the
+                        # canonical original: route it as unique rather than closing it as its own duplicate.
+                        seen = {original["id"]}
+                        while original["metadata"]["sofa"].get("duplicate_of"):
+                            target = str(original["metadata"]["sofa"]["duplicate_of"])
+                            need(resolvable(store, target), "dangling duplicate_of entry " + target)
+                            if target == iid:
+                                need(not m.get("duplicate_of"), "original itself is a duplicate")
+                                decision = "unique"
+                                m["dedupe"]["kept_for_own_duplicate"] = original["id"]
+                                break
+                            need(target not in seen, "duplicate_of cycle")
+                            seen.add(target)
+                            original = store.issue(target)
+                    if decision == "duplicate" and original["status"] == "closed":
                         # A duplicate of a *closed* issue is not a duplicate to close. The problem is either
                         # still unfixed or it recurred, so exactly one of the two must be processed: closing this
                         # one too would leave nothing to fix and no regression guard. Keep this item - route it
@@ -728,9 +863,12 @@ def project(store, iid, run, actor, trace, pin, out):
                     if q is None:
                         # The classifier returned a class the profile no longer routes (e.g. after an intake
                         # edit): close with the reason instead of crashing the projection and orphaning the item.
-                        q, reason = "closed-with-reason", f"classifier returned unrouted work class {m['work_class']!r}"
+                        q, reason = ("closed-with-reason", "Other work class: classifier returned unrouted "
+                                     f"work class {m['work_class']!r}")
                     elif q.startswith("closed-"):
-                        reason = out["evidence"]
+                        # `out["evidence"]` explains why the item is not a duplicate. The reason the item left the
+                        # backlog is its classification (e.g. work_class=other), not the dedupe search log.
+                        reason = "Other work class: " + (m.get("evidence") or out["evidence"])
                     elif q in policy["entry_steps"]:
                         nxt = policy["entry_steps"][q]
                     else:
@@ -800,7 +938,11 @@ def project(store, iid, run, actor, trace, pin, out):
             # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
             m.pop("research_carry", None)
             if question:
-                open_decision(store, item, run, question, policy, q, resume)
+                # The gate is raised only for a question the restate check above judged new: a question that
+                # repeats an approved decision parks the item instead, so a person is never asked the same thing
+                # twice. The import stays here so the restate-park path never needs the decision module.
+                from .decisions import open_decision as raise_gate
+                raise_gate(store, item, run, question, policy, q, resume)
                 nxt = "human-gate"
             if reason:
                 nxt = "closed"
