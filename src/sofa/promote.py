@@ -129,6 +129,24 @@ FINDING_KEYS = ("attribution", "location", "scenario", "expected", "observed", "
                 "fix")
 
 
+def metadata_patch(stored, current):
+    """RFC 7386 merge patch turning the stored metadata into `current`.
+
+    `store.update` merges the metadata payload key-by-key, so a key dropped from the Python dict keeps its stale
+    stored value behind. Removed keys are therefore sent as explicit nulls, and an explicit None in `current`
+    stays a delete."""
+    if not isinstance(current, dict):
+        return current
+    stored = stored if isinstance(stored, dict) else {}
+    patch = {}
+    for key, value in current.items():
+        patch[key] = metadata_patch(stored.get(key), value) if isinstance(value, dict) else value
+    for key, value in stored.items():
+        if key not in current and value is not None:
+            patch[key] = None
+    return patch
+
+
 class Promoter(Worker):
     def perspectives(self, m):
         """The review perspectives the task's risk and severity select, and the reviewer cap."""
@@ -244,9 +262,10 @@ class Promoter(Worker):
     @staticmethod
     def review_convergence(prior, open_findings, limit=2):
         """Why a rework review should go to a person, or None. A finding the reviewer re-states as still open gets
-        another rework — immediate escalation is not for that. Escalate only on a genuinely new problem: a finding
-        the previous round did not have, or one whose severity worsened to major, critical or unknown. Also escalate
-        when a finding has survived `limit` consecutive rework rounds. Returns (reason, survived)."""
+        another rework — immediate escalation is not for that. Escalate on a genuinely new problem: a newcomer - a
+        finding the previous round did not have, or one whose severity worsened - at major, critical or unknown;
+        minor-only growth stays in rework. Also escalate when a finding has survived `limit` consecutive rework
+        rounds. Returns (reason, survived)."""
         if prior.get("decision") != "rework":
             return None, {}
         previous_open = prior["open"] if "open" in prior else (prior.get("findings") or {})
@@ -390,20 +409,13 @@ class Promoter(Worker):
                        "attribution": finding.get("attribution"),
                        "location": finding.get("location")}}}
         title = self.followup_title(finding, task)
-        # Same finding signature -> the exact item a re-review filed. A different signature describing the same
-        # problem at the same place, or the same problem in the same words (a review across several pull requests
-        # re-finds one defect) -> an existing item too: add this occurrence's evidence to it instead of filing a
-        # second copy that intake would only close as a duplicate later.
+        # Same finding signature -> the exact item a re-review filed, so a re-review returns the earlier item
+        # instead of filing a second copy that intake would only close as a duplicate later. Signature is the
+        # only key available here: sofa.planning exposes no content-level dedupe, and importing a name it does not
+        # define broke the whole suite at import time.
         existing = self.find_followup(ref)
         if existing:
             return existing
-        from .planning import add_occurrence, already_filed
-        problem = already_filed(self.store, title, body, location=finding.get("location"))
-        if problem:
-            add_occurrence(self.store, problem["id"], body)
-            self.log("review.followup_reused", issue=task["id"], followup=problem["id"],
-                     severity=finding.get("severity"))
-            return {"id": problem["id"], "title": problem.get("title") or title}
         saved = self.store.create(title=title[:200], description=body, issue_type="chore", external_ref=ref,
                                   labels=["sofa:q-internal-issues"], metadata=metadata)
         try:
@@ -802,6 +814,21 @@ class Promoter(Worker):
         policy = dict(owner=self.op["owner"], gate_seconds=GATE_SECONDS)
         open_decision(self.store, task, run or "review", question, policy, "pull-request", MERGE)
         return self.project_validate(task, m, None, gated=True)
+
+    def store_metadata(self, task, m):
+        """The issue metadata as an RFC 7386 merge patch against what the store already holds.
+
+        A metadata update merges key-by-key, so dropping a key from the Python dict left the stored value behind
+        and a later implement correction chased a finding the review had already accepted. Removed keys are sent
+        as explicit nulls here instead. The store read is best-effort: an item with no stored record yet gets the
+        plain payload, which is what creates it."""
+        current = {**(task.get("metadata") or {}), "sofa": m}
+        try:
+            stored = (self.store.issue(task["id"]) or {}).get("metadata") or {}
+        except Exception as exc:
+            self.log("implement.metadata_read_failed", issue=task["id"], error=str(exc))
+            return current
+        return metadata_patch(stored, current)
 
     def project_validate(self, task, m, nxt, *, parked=False, gated=False):
         if gated:

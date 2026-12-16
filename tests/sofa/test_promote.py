@@ -1131,6 +1131,10 @@ class MergeConflictTests(unittest.TestCase):
             def git(tree, *args):
                 a = [str(x) for x in args]
                 log.setdefault("git", []).append((str(tree), a))
+                if a[0] == "rev-parse" and failing == "rev-parse":
+                    # 9681d3c6: rev-parse is read before the scratch worktree exists, so its failure is the
+                    # probe's own can't-run case and must return None, not raise out of merge().
+                    raise Refused("rev-parse refused")
                 if a[0] == "rev-parse":
                     return "OURS0" if a[-1] == "HEAD" else "THEIRS0"
                 if a[0] == "worktree" and "add" in a and failing == "worktree":
@@ -1152,7 +1156,7 @@ class MergeConflictTests(unittest.TestCase):
                 return "SHA0"
             return git
 
-        for failing in ("worktree", "fetch", "remove", "diff"):
+        for failing in ("rev-parse", "worktree", "fetch", "remove", "diff"):
             store, log = FakeStore(), {}
             p, t = self.worker(store, log)
             m = t["metadata"]["sofa"]
