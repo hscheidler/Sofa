@@ -185,7 +185,12 @@ protect-tests step.
 - `tests/sofa/test_dashboard_control_contract_guard.py` pins the control
   contract: `/api/control` documented, no read-only contradiction, the §3c
   Inspector verbs in `docs/design/requirements.md`, and the delegation targets
-  named under "Control semantics".
+  named under "Control semantics". Each delegate is also pinned as a `def` in
+  the module that must define it — `stop_controller` and `launch` in
+  `src/sofa/controller.py`, `pause`, `resume` and `paused_reason` in
+  `src/diwan/__init__.py`, `decide` in `src/sofa/decisions.py`, `build` and
+  `serve` in `src/sofa/dashboard.py` — so a rename fails a guard here rather
+  than at the T2 implementer.
 
 Each pin is a literal substring of this document; rewording a pinned element
 means updating its guard in the same change.
