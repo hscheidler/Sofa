@@ -26,8 +26,10 @@ def _settings(stall=MISSING):
 
 def _profile(step):
     """The smallest profile shape bundle_for_step reads for one delivery step."""
-    return {"processes": [{"name": "implement", "graph": step, "out": None},
-                          {"name": "internal-intake", "out_by_class": {}}],
+    return {"processes": [{"name": "implement", "in": "ready-for-implementation", "graph": step,
+                           "out": None},
+                          {"name": "internal-intake", "in": "separate-defects",
+                           "graph": "separate-defects -> dedupe -> classify", "out_by_class": {}}],
             "steps": {step: {"skill": "test-skill", "cost": "s"},
                       "verify-quality": {"checklist": []}},
             "step_defaults": {"retry": {"delays": ["1m"]}},
