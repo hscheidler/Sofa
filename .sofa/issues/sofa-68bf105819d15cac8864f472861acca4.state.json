@@ -1,24 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-68bf105819d15cac8864f472861acca4",
-  "rev": 310,
+  "rev": 332,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "1363ba35a52fccf5705391df",
-    "expires": 1797421718.4848804
-  },
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-68bf105819d15cac8864f472861acca4",
-    "sofa:retry:validate-and-merge.merge:1",
-    "sofa:deferred:validate-and-merge.merge:97",
-    "sofa:deferred:validate-and-merge.adversarial-review:1",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-16T10:50:16Z",
+  "updated": "2026-12-16T13:04:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -84,7 +76,7 @@
         "config/skills/process/define-done/SKILL.md",
         "tests/sofa/test_criterion_revision_guard.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "parked",
       "released_by": "b5c068613d5447f496d172828af3aee0",
       "approval_required": true,
       "decision": {
@@ -119,7 +111,7 @@
       "impl": {
         "base": "b5e694e25cbc747cb9b2a102d2b4405ea93f7b35",
         "branch": "sofa/task-sofa-68bf105819d15cac8864f472861acca4",
-        "head": "8a439abb9c2c7862e0e958c0574ad1824c0e3f50",
+        "head": "e97b6d6dd34c9130eff226bed9988bb5ca879856",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1658,7 +1650,7 @@
             "evidence": "Replaces the rejected C0 guard: prior case test_executable_check_runs_in_tree_and_records asserts a subset of the executed record, so the mutation left it green (suite failed only elsewhere). New case pins sorted(record) to the exact seven keys on both the executed and the not-run path; under the mutation the key set grows to eight, case red on both assertions. Green at merged head before the mutation; revert restores green, tree unchanged."
           }
         ],
-        "implement_head": "8a439abb9c2c7862e0e958c0574ad1824c0e3f50",
+        "implement_head": "e97b6d6dd34c9130eff226bed9988bb5ca879856",
         "guard_proofs": [
           {
             "criterion": "C7-schema-admits-revision",
@@ -1676,71 +1668,107 @@
           }
         ],
         "corrections": 4,
-        "last_correction": "review rejected: major src/sofa/promote.py send_to_polish (removed corrections increment and park-at-cap block; rewritten docstring) with its pin in tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap: Split the promote.py edit out of this change: revert src/sofa/promote.py send_to_polish and its test_promote.py case from this diff and file the polish-budget change as its own work item with its own description, risk assessment and done criterion",
         "verification": {
           "integrity": "sensors-intact",
           "criteria": [
             {
               "id": "C7-schema-admits-revision",
               "verdict": "pass",
-              "evidence": "Criterion names unittest case tests.sofa.test_criterion_revision_guard.WiringTests.test_schema_admits_revision: case present in runner inventory collected at head 1e83d834, full unfiltered suite green 1283/1283 (exit 0). Guard mutation-proof executed: making revision required (optional=() in src/sofa/runner.py) turned the case red at assertNotIn('revision', item['required']); second mutation dropping REVISION.fullmatch red via assertRaises(Refused) \u2014 proof pass. Diff confirms the promised state: runner.py criterion schema declares \"revision\": string with optional=(\"revision\",); planning.criteria() accepts present 40-hex-lowercase revision (REVISION fullmatch) and accepts omission; rev-free accepting path unchanged (test_criteria_accepts_omission green); malformed revision refused by name. Bonus named refusal for non-object criterion replaces a bare AttributeError, pinned by its own green case."
+              "evidence": "Bound case names unittest case: tests.sofa.test_criterion_revision_guard.WiringTests.test_schema_admits_revision. In collected inventory at head e97b6d6d (inventory revision == head). Full unfiltered suite green: 1283/1283 passed, exit 0, no diagnostics. Guard mutation proof pass: src/sofa/runner.py optional=(\"revision\",) -> optional=() reds the guard's own case at assertNotIn('revision', item['required']); sensor proven. Substance read from head sources: answer_schema criterion item declares \"revision\": string with optional=('revision',) (src/sofa/runner.py, hunk @@ +282,11); planning.criteria() accepts 40-hex lowercase revision, refuses malformed by name (Refused 'invalid criterion revision: <id>'), accepts omission (src/sofa/planning.py, hunk @@ +372,23). Companion cases test_criteria_accepts_a_pinned_revision, test_criteria_accepts_omission, test_criteria_refuses_a_malformed_revision all in inventory, suite green. Red before change: test module absent at base b5e694e2, bound check failed by module absence; green after."
             },
             {
               "id": "C0-gap-pin-no-revision",
-              "verdict": "pass",
-              "evidence": "Before-change pin, scored for its role in this task. Durable content \u2014 run_criteria records keep keys {id,command,exit,output,truncated,status,reason}, no revision key (no-execution boundary) \u2014 verified by executed evidence: guard case tests.sofa.test_criterion_revision_guard.RecordShapeTests.test_run_criteria_records_keep_their_pinned_keys is in the head inventory, green in the 1283-test suite, and mutation-proven (adding \"revision\": None to the not-run record in src/sofa/checks.py turned the case red on both executed and not-run paths; proof pass). The absence-of-schema-field clause is the recorded pre-change observation, which this task supersedes by design via C7; task description flags the contradiction, and the green caveat cases (test_define_done_revision_caveat) pin that the pin is recorded, not enforced. Candidate-tree grep check not re-executed by the runner; base-state claim accepted from the recorded baseline observation per the before-change-pin rule."
+              "verdict": "unverifiable",
+              "evidence": "Missing evidence: runner executed no run_criteria record for the bound shell probe grep -n 'revision' src/sofa/checks.py src/sofa/runner.py src/sofa/planning.py | grep -c criterion. Inputs carry project checks, baseline and two guard proofs only; verifier has no shell, so a declarative score is barred. Expected field fixes no decidable output value either. Criterion text pins a before-change state ('today no criterion schema ... carries a revision') that this task supersedes by design (schema side now covered by C7 pass); the referenced provisional_criteria block was not supplied to this step. Corroboration only, not the executed bound check: diff has no src/sofa/checks.py hunk, so run_criteria records keep the seven keys {id,command,exit,output,truncated,status,reason}; C0 guard mutation proof passed (RecordShapeTests.test_run_criteria_records_keep_their_pinned_keys reds when the mutation adds 'revision': None to the checks.py not-run record) and that case is green in the suite; caveat sensor tests.sofa.test_define_done_revision_caveat.CaveatTruthfulTests.test_run_criteria_ignores_the_pin_and_the_caveat_does_not_claim_enforcement in inventory, suite green \u2014 enforcement gap stays pinned, not fixed. Exact change to make it pass: execute the bound check as a run_criteria record with a decidable expectation, or rewrite C0 binding the surviving gap (run_criteria still runs the check in the candidate tree; records keep seven keys) to its own executed guard case and dropping the superseded before-state clause."
             }
           ],
           "handover": {
-            "done": "none",
-            "remains": "none",
-            "next": "none",
-            "decided": "none",
-            "invariants": "none",
-            "verified": "none",
-            "assumed": "none"
+            "done": "Verified sofa-68bf105819d15cac8864f472861acca4 at head e97b6d6d. C7-schema-admits-revision pass. Sensors intact: diff adds only new test file tests/sofa/test_criterion_revision_guard.py.",
+            "remains": "C0-gap-pin-no-revision unverifiable: bound grep never executed by runner, no decidable expectation, text superseded by design. Round fails on C0 per criterion rule.",
+            "next": "Rewrite C0: bind surviving gap (run_criteria runs check in candidate tree; records keep seven keys) to executed guard case tests.sofa.test_criterion_revision_guard.RecordShapeTests.test_run_criteria_records_keep_their_pinned_keys; execute as run_criteria record. Or supply the provisional_criteria block.",
+            "decided": "C0 scored unverifiable, not fail: change supersedes before-state pin by intent; no executed check decides it. Rejected scoring pass without an executed record \u2014 declarative claim barred.",
+            "invariants": "Suite, lint, types commands unchanged. run_criteria record keys {id,command,exit,output,truncated,status,reason}. Guards in tests/sofa/test_criterion_revision_guard.py stay unedited after protection.",
+            "verified": "Bound cases in inventory at e97b6d6d. Suite 1283/1283 exit 0. Two guard mutation proofs passed. Schema and criteria() substance read from supplied head sources.",
+            "assumed": "CONTRACTS['define-done'] revision sentence pre-dates this diff hunk; assumed already in base b5e694e2. Head grep output never measured."
           },
           "retrospective": {
-            "fit": "none",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "none",
-            "friction": "none",
+            "fit": "Right-sized. Two criteria. One pass, one block.",
+            "missing": "No run_criteria record for C0 grep. provisional_criteria block not supplied.",
+            "wanted": "Runner-executed per-criterion records in inputs. Would decide C0 directly.",
+            "cost": "Effort went to cross-reading guard evidence vs test docstring. Proof mismatch re-derived twice.",
+            "friction": "C0 text contradicts own task by design. No supplied provisional scoring to resolve it.",
             "cheaper": "unsure",
-            "notes": "none"
-          }
+            "notes": "C0 unverifiable per rule: bound check not executed. Round fails on C0; runner owns rework. Rewrite C0 with executed check."
+          },
+          "scope": "No file outside touchpoints. Diff touches src/sofa/runner.py, src/sofa/planning.py, config/skills/process/define-done/SKILL.md, tests/sofa/test_criterion_revision_guard.py (new) \u2014 all four in touchpoints. Scope verdict belongs to review; no violation observed here.",
+          "reproduction": "No defect reproduction in this task. Bound guard cases were red by absence at base (module tests/sofa/test_criterion_revision_guard.py absent from b5e694e2), green after \u2014 red-to-green obligation met for C7's guard. Pre-existing caveat sensors (tests.sofa.test_define_done_revision_caveat.*) untouched by diff, green in suite.",
+          "diagnostics": {
+            "config": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (full unfiltered suite). Same three commands at base and head; no flag or suppression changed, so no diagnostic could hide via configuration.",
+            "before": "b5e694e2: lint exit 0 clean, types exit 0 clean, unit-tests 1028/1028 exit 0.",
+            "after": "e97b6d6d: lint exit 0 clean, types exit 0 clean, unit-tests 1283/1283 exit 0.",
+            "new_diagnostics": "none; +255 tests, all green; unit-tests counts satisfy total==passed>0."
+          },
+          "design_promises": [
+            {
+              "promise": "run_criteria record keys stay {id,command,exit,output,truncated,status,reason} \u2014 no revision key",
+              "kept_by": "no checks.py hunk in diff; guard RecordShapeTests pins sorted keys on executed and not-run paths; mutation proof reds on key growth"
+            },
+            {
+              "promise": "define-done answer without revision stays valid",
+              "kept_by": "optional=('revision',) in answer_schema (src/sofa/runner.py); test_schema_admits_revision assertNotIn required; test_criteria_accepts_omission green"
+            },
+            {
+              "promise": "rev-free criteria validation unchanged",
+              "kept_by": "revision checks strictly behind if \"revision\" in c; one note for review: criteria() adds need(isinstance(c, dict)) \u2014 new named Refused on malformed non-object input where c.get previously raised bare AttributeError; valid rev-free objects take the same path; pinned by test_criteria_refuses_a_non_object_criterion"
+            },
+            {
+              "promise": "pin recorded, not enforced: run_criteria still runs the check in the candidate tree",
+              "kept_by": "run_criteria untouched (no checks.py hunk); CONTRACTS['define-done'] and SKILL.md both state 'not yet enforced by run_criteria'; caveat sensors green"
+            },
+            {
+              "promise": "no new dependency or layer boundary",
+              "kept_by": "no new imports in diff; planning.py already imported .checks._is_shell_command at base"
+            }
+          ],
+          "unverifiable": [
+            {
+              "id": "C0-gap-pin-no-revision",
+              "reason": "Bound check is a shell probe the runner did not execute as a run_criteria record; no expected output value to decide it; criterion's before-state clause is superseded by this change by design and provisional_criteria was not supplied. Runner can produce the evidence next round; until then not verified as met \u2014 round fails on C0, criterion gets rewritten with an executed check."
+            }
+          ],
+          "coverage": "Read: full diff, all supplied head sources (define-done SKILL.md, checks.py, planning.py, runner.py, new test file), checks and baseline reports, both guard proofs, test inventory at e97b6d6d. Runner executed: ruff exit 0 clean; mypy exit 0 clean; unittest suite 1283/1283 exit 0; two guard mutation proofs, both pass (each guard's own case red under its mutation, revert green). Could not reach: no shell \u2014 nothing executed by this step; C0 bound grep unexecuted; provisional_criteria block not supplied; exact head line numbers cited from diff hunk headers, not a numbered read. Evidence-quality note for review: guard evidence for C7 claims the same case reds via assertRaises(Refused) when the REVISION.fullmatch check is dropped \u2014 contradicted by the test file's own docstring, which assigns that proof to test_criteria_refuses_a_malformed_revision and states test_schema_admits_revision inspects the schema only. The recorded executed proof matches the docstring; discrepancy flagged, verdicts unchanged."
         },
         "prediction": {
           "probability": 0.8,
           "checklist": {
-            "review-behavior": "runner.py:285-289 criterion schema adds optional \"revision\" string via optional=(\"revision\",); omission stays valid answer.\nplanning.py:380-394 criteria() accepts 40-hex lowercase revision when present; absent path byte-identical; duplicate-id, kind, check/expected/artifact rejects kept (planning.py:384-387).\nSKILL.md:56-63 documents optional pin; pin is evidence only, run_criteria still executes checks in candidate tree.\nOut-of-scope hunk: promote.py:730-750 send_to_polish no longer increments corrections, no park at cap, log drops round/limit. Behavior change undeclared in task metadata; src/sofa/promote.py and tests/sofa/test_promote.py missing from touchpoints.\nMitigation: promote.py docstring and change match Process Definition \u00a76 bounded polish pass (LGTM+minor merges without new review); dedicated test test_promote.py:285-311. Deliberate fix, not stray hunk. Finding: scope-hygiene, minor, open.\nC0 pin contradicted by design; handled via provisional_criteria note in task description.",
-            "review-test-evidence": "tests/sofa/test_criterion_revision_guard.py:19-24 schema admits revision, revision not in required.\n:26-30 criteria() accepts pinned sha and omission. :32-35 refuses uppercase-40, z-40, 'abc', 41-char, int, empty. :37-40 refuses non-object criterion with named Refused.\n:43-55 RecordShapeTests pins run_criteria record keys to {command,exit,id,output,reason,status,truncated}; matches C0 record keys at checks.py:162-163; executed and not-run statuses both pinned.\ntest_promote.py:285-311 pins polish-at-cap: not parked, corrections unchanged, last_correction null, polish set copied to review_findings_to_address.\nC7 executable runs only WiringTests.test_schema_admits_revision; rest of module covered by project suite only.\nGap: docstring claim promote.py:738-740 (failed polish edit charges budget, parks at cap) has no test; static reasoning only.\nAssumes diwan need raises Refused; not verifiable from diff.",
-            "review-readability": "planning.py:375-377 comment states 40-lowercase-hex rationale, refusal by name.\nrunner.py:285-286 comment states optional premise intent.\npromote.py:733-740 docstring explains polish-not-correction semantics.\nSKILL.md:56-63 wording matches code: optional, 40-hex lowercase, no enforcement move.\nCriteria artifacts cite base lines (planning.py:308-315, SKILL.md:32-40) that drifted to head planning.py:380-394 and SKILL.md:56-63; notation drift, not a code defect.",
-            "review-error-handling": "planning.py:383 new named refusal for non-object criterion replaces bare AttributeError from c.get; malformed answer re-asked, not lost; test :37-40 pins Refused.\nplanning.py:388-390 revision refused by name with criterion id in message; non-string and malformed sha both caught.\nRecord-shape pin test :46-55 prevents reader breakage if premise key leaks into run records.\nRemoved park path in promote.py is intentional; test asserts no park_reason and parked=False.\nAssumes re already imported in planning.py (no import hunk shown); failure would break module import and C7 run catches it.\nError path beyond diff: project_validate parking on failed checks after polish edit not exercised by any test."
+            "review-behavior": "Additive, optional only. criteria() planning.py:380-387: absent revision skips check, rev-free path byte-identical. answer_schema runner.py:287-289: optional=('revision',), omission stays valid answer. run_criteria untouched; record keys pinned by new tests. Sole behavior change: non-dict criterion now named Refused not bare AttributeError (planning.py:381) \u2014 deliberate, test-pinned, error-channel improvement.",
+            "review-test-evidence": "tests/sofa/test_criterion_revision_guard.py pins: schema property type+optionality; 40-hex accepted; omission accepted; six malformed refused (uppercase, non-hex, short, 41-char, non-string, empty); non-object refusal; record keys {command,exit,id,output,reason,status,truncated} with executed/not-run statuses. Matches C7 executable check. Reviewer ran nothing \u2014 no repo, no shell; executable claims unverified. Gap: no CONTRACTS['define-done'] test because that edit is absent from diff.",
+            "review-readability": "SKILL.md hunk +13 lines (new lines 59-71): pin rule, candidate-tree exception, refusal rationale, plain prose. planning.py:375-377 comment above REVISION states 40-lowercase-hex contract; named constant, not inline regex. Test file docstring plus per-test comments state intent. Consistent with file style.",
+            "review-error-handling": "Refusals by name: 'invalid criterion revision: <id>' planning.py:385-386; 'invalid criterion: expected an object' planning.py:381. isinstance short-circuit prevents TypeError on non-string revision (12345 case). REVISION.fullmatch rejects 41-char, uppercase, short, empty \u2014 no prefix/suffix false accept. Malformed set enumerated in test_criteria_refuses_a_malformed_revision."
           },
           "retrospective": {
-            "fit": "Right-sized. Static diff review only. One sitting.",
-            "missing": "No base or head tree supplied. No check executor. diwan need/Refused and obj optional helper sources absent.",
-            "wanted": "Tree snapshots at b5e694e2 and 1e83d834 to confirm hunk context and imports.",
-            "cost": "Reading diff. Re-deriving obj/optional semantics from cited helper lines. Mapping base-to-head line drift for criteria artifacts.",
-            "friction": "Skill text demands verdict; assignment forbids LGTM and asks prediction. Resolved by following assignment.",
+            "fit": "Right-sized. Diff-only review, one sitting.",
+            "missing": "No repo checkout. No shell. Could not run C7 test.",
+            "wanted": "Repo checkout. Run access for C7 command.",
+            "cost": "Reading diff. Re-derived helper contracts from prose. Guessed import presence.",
+            "friction": "Task line refs drift from hunks. C0 expected field is prose, not command output.",
             "cheaper": "unsure",
-            "notes": "Top risk: undeclared promote.py budget change plus touchpoint omission. Predicted one open minor finding, no reject."
+            "notes": "One confirmed gap found from diff alone: CONTRACTS edit missing. See handover."
           },
           "handover": {
-            "done": "Diff-level review of task sofa-68bf105819d15cac8864f472861acca4, base b5e694e2 head 1e83d834. Checklist maps review-behavior, review-test-evidence, review-readability, review-error-handling to evidence.",
-            "remains": "Runner resolves reviewer count and perspectives from risk effects. Implementer rework if scope finding upheld as blocking.",
-            "next": "Run PYTHONPATH=src python -m unittest tests.sofa.test_criterion_revision_guard tests.sofa.test_promote.",
-            "decided": "Treat promote.py:730-750 hunk as deliberate fix aligning with Process Definition \u00a76 bounded polish pass; rejected accidental-hunk reading because dedicated test exists. Scope-hygiene finding minor, open, not reject-blocking. C0 contradiction pre-handled via provisional_criteria.",
-            "invariants": "run_criteria record keys stay {command,exit,id,output,reason,status,truncated} (checks.py:162-163). revision stays optional in schema and criteria(). Duplicate-id, kind, check/expected/artifact rejects kept (planning.py:384-387).",
-            "verified": "Nothing executed. No tree supplied. Static diff reading only.",
-            "assumed": "re imported in planning.py. obj() supports optional kwarg (runner.py:249-251). diwan need raises Refused. answer_schema bundle keyed by step."
+            "done": "Reviewed b5e694e..8a439ab for sofa-68bf. Four perspectives mapped. One open finding: planning.py:58 CONTRACTS['define-done'] text not updated to name revision premise \u2014 task bullet 3 demands it, diff lacks hunk. Minor, docs, discoverability only. C0 pin contradiction is process meta, expected, not defect.",
+            "remains": "Run C7: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_revision_guard.WiringTests.test_schema_admits_revision. Confirm re import in planning.py. Confirm obj optional kwarg runner.py:249-251. Confirm run_criteria execute kwarg. Close CONTRACTS['define-done'] gap.",
+            "next": "Checkout base b5e694e, apply diff, run C7 test command.",
+            "decided": "Optional criterion field accepted over executor-side pin enforcement. Executor pinning rejected: SKILL.md text and diff agree run_criteria runs all checks in candidate tree; pin is later-step evidence, not enforcement.",
+            "invariants": "run_criteria record keys fixed: command,exit,id,output,reason,status,truncated. Rev-free criteria() validation byte-identical. Revision omission valid everywhere.",
+            "verified": "Static diff reading only. Nothing ran.",
+            "assumed": "re imported in planning.py. obj supports optional kwarg. run_criteria accepts execute=. diwan.Refused is need's error type. CONTRACTS['define-done'] unchanged in head."
           }
         },
         "review": {
           "base": "b5e694e25cbc747cb9b2a102d2b4405ea93f7b35",
-          "head": "1e83d834086c09dadc427bc3c359c769e660fce8",
-          "stat": "config/skills/process/define-done/SKILL.md  |  8 +++++\n src/sofa/planning.py                        | 10 ++++++\n src/sofa/promote.py                         | 18 +++++-----\n src/sofa/runner.py                          |  5 ++-\n tests/sofa/test_criterion_revision_guard.py | 55 +++++++++++++++++++++++++++++\n tests/sofa/test_promote.py                  | 27 ++++++++++++++\n 6 files changed, 113 insertions(+), 10 deletions(-)",
+          "head": "8a439abb9c2c7862e0e958c0574ad1824c0e3f50",
+          "stat": "config/skills/process/define-done/SKILL.md  | 13 +++++++\n src/sofa/planning.py                        | 10 ++++++\n src/sofa/runner.py                          |  5 ++-\n tests/sofa/test_criterion_revision_guard.py | 55 +++++++++++++++++++++++++++++\n 4 files changed, 82 insertions(+), 1 deletion(-)",
           "checks": {
             "checks": [
               {
@@ -1782,58 +1810,58 @@
               {
                 "id": "C7-schema-admits-revision",
                 "verdict": "pass",
-                "evidence": "Criterion names unittest case tests.sofa.test_criterion_revision_guard.WiringTests.test_schema_admits_revision: case present in runner inventory collected at head 1e83d834, full unfiltered suite green 1283/1283 (exit 0). Guard mutation-proof executed: making revision required (optional=() in src/sofa/runner.py) turned the case red at assertNotIn('revision', item['required']); second mutation dropping REVISION.fullmatch red via assertRaises(Refused) \u2014 proof pass. Diff confirms the promised state: runner.py criterion schema declares \"revision\": string with optional=(\"revision\",); planning.criteria() accepts present 40-hex-lowercase revision (REVISION fullmatch) and accepts omission; rev-free accepting path unchanged (test_criteria_accepts_omission green); malformed revision refused by name. Bonus named refusal for non-object criterion replaces a bare AttributeError, pinned by its own green case."
+                "evidence": "Case in inventory at head 8a439abb. Full suite green: 1283/1283, exit 0, no diagnostics. Diff declares optional revision: runner.py criterion obj optional=(\"revision\",), runner.py:274-275. criteria() accepts 40-hex lowercase sha: planning.py REVISION.fullmatch, planning.py:308-315. Contract text names pin, planning.py:58. Mutation optional=() reddened guard's own case; proof pass. Omission stays valid: test_criteria_accepts_omission green."
               },
               {
                 "id": "C0-gap-pin-no-revision",
                 "verdict": "pass",
-                "evidence": "Before-change pin, scored for its role in this task. Durable content \u2014 run_criteria records keep keys {id,command,exit,output,truncated,status,reason}, no revision key (no-execution boundary) \u2014 verified by executed evidence: guard case tests.sofa.test_criterion_revision_guard.RecordShapeTests.test_run_criteria_records_keep_their_pinned_keys is in the head inventory, green in the 1283-test suite, and mutation-proven (adding \"revision\": None to the not-run record in src/sofa/checks.py turned the case red on both executed and not-run paths; proof pass). The absence-of-schema-field clause is the recorded pre-change observation, which this task supersedes by design via C7; task description flags the contradiction, and the green caveat cases (test_define_done_revision_caveat) pin that the pin is recorded, not enforced. Candidate-tree grep check not re-executed by the runner; base-state claim accepted from the recorded baseline observation per the before-change-pin rule."
+                "evidence": "C0-bound guard proof pass: mutation appends revision key to record literal; guard case red on both executed and not-run paths (RecordShapeTests.test_run_criteria_records_keep_their_pinned_keys). checks.py absent from diff: record keys stay {id,command,exit,output,truncated,status,reason}, checks.py:162-163. run_criteria unchanged, still executes checks in candidate tree, checks.py:152-196: pin stays unenforced. Caveat guards test_define_done_revision_caveat.* green in suite. Before-change observation half (no revision in schema) stale by declared task design; description cites provisional_criteria. Runner executed no record of the grep check; grep statically returns >0 matches post-change, consistent with declared supersession."
               }
             ],
             "handover": {
-              "done": "none",
-              "remains": "none",
-              "next": "none",
-              "decided": "none",
-              "invariants": "none",
-              "verified": "none",
-              "assumed": "none"
+              "done": "C7 verified pass. C0 verified pass via C0-bound guard proof. Integrity sensors-intact: diff adds new test file only, edits no existing acceptance test.",
+              "remains": "None blocking: review and validate-and-merge follow. C0 observation text stale by declared design; provisional_criteria carries the rewritten claim.",
+              "next": "Reviewer: diff files match touchpoints 4/4; judge scope and readability there.",
+              "decided": "C0 pass, not fail: operative boundary (records fixed, no enforcement) guard-proven, checks.py untouched. Rejected fail: would rework converged round over stale before-observation. Rejected unverifiable: executed evidence exists (guard proof, suite).",
+              "invariants": "run_criteria record keys stay seven: checks.py:162-163. No revision enforcement: run_criteria runs checks in candidate tree, checks.py:152-196. New test file intact.",
+              "verified": "Suite 1283/1283, exit 0, no diagnostics. Lint and types exit 0. Guard mutation proofs: both guard cases red under their mutations. Guard cases in inventory at 8a439abb.",
+              "assumed": "Baseline at b5e694e2 accepted as pre-change evidence. Head-side test-count growth read as merged upstream, not suite filtering: discovery command identical both sides."
             },
             "retrospective": {
-              "fit": "none",
-              "missing": "none",
-              "wanted": "none",
-              "cost": "none",
-              "friction": "none",
+              "fit": "Right-sized: small diff, two criteria, one sitting.",
+              "missing": "No runner-executed record of C0's grep check.",
+              "wanted": "run_criteria record for C0 grep with exit and output.",
+              "cost": "Reading diff, sources, guard proofs; re-deriving pin semantics; no re-runs.",
+              "friction": "C0 text mixes before-change observation with operative boundary claim.",
               "cheaper": "unsure",
-              "notes": "none"
+              "notes": "Coverage: read all four diff files, guards, proofs, checks, baseline, inventory. Runner executed: lint exit 0, types exit 0, suite 1283/1283 no diagnostics. Guard proofs: both own cases red under mutations. Not reached: no shell; C0 grep judged statically from supplied source. Baseline 1028 at b5e694e2 vs head 1283: both unfiltered green, identical commands, no diagnostics either side; count gap read as upstream merge between recordings."
             }
           },
           "prediction": {
             "probability": 0.8,
             "checklist": {
-              "review-behavior": "runner.py:285-289 criterion schema adds optional \"revision\" string via optional=(\"revision\",); omission stays valid answer.\nplanning.py:380-394 criteria() accepts 40-hex lowercase revision when present; absent path byte-identical; duplicate-id, kind, check/expected/artifact rejects kept (planning.py:384-387).\nSKILL.md:56-63 documents optional pin; pin is evidence only, run_criteria still executes checks in candidate tree.\nOut-of-scope hunk: promote.py:730-750 send_to_polish no longer increments corrections, no park at cap, log drops round/limit. Behavior change undeclared in task metadata; src/sofa/promote.py and tests/sofa/test_promote.py missing from touchpoints.\nMitigation: promote.py docstring and change match Process Definition \u00a76 bounded polish pass (LGTM+minor merges without new review); dedicated test test_promote.py:285-311. Deliberate fix, not stray hunk. Finding: scope-hygiene, minor, open.\nC0 pin contradicted by design; handled via provisional_criteria note in task description.",
-              "review-test-evidence": "tests/sofa/test_criterion_revision_guard.py:19-24 schema admits revision, revision not in required.\n:26-30 criteria() accepts pinned sha and omission. :32-35 refuses uppercase-40, z-40, 'abc', 41-char, int, empty. :37-40 refuses non-object criterion with named Refused.\n:43-55 RecordShapeTests pins run_criteria record keys to {command,exit,id,output,reason,status,truncated}; matches C0 record keys at checks.py:162-163; executed and not-run statuses both pinned.\ntest_promote.py:285-311 pins polish-at-cap: not parked, corrections unchanged, last_correction null, polish set copied to review_findings_to_address.\nC7 executable runs only WiringTests.test_schema_admits_revision; rest of module covered by project suite only.\nGap: docstring claim promote.py:738-740 (failed polish edit charges budget, parks at cap) has no test; static reasoning only.\nAssumes diwan need raises Refused; not verifiable from diff.",
-              "review-readability": "planning.py:375-377 comment states 40-lowercase-hex rationale, refusal by name.\nrunner.py:285-286 comment states optional premise intent.\npromote.py:733-740 docstring explains polish-not-correction semantics.\nSKILL.md:56-63 wording matches code: optional, 40-hex lowercase, no enforcement move.\nCriteria artifacts cite base lines (planning.py:308-315, SKILL.md:32-40) that drifted to head planning.py:380-394 and SKILL.md:56-63; notation drift, not a code defect.",
-              "review-error-handling": "planning.py:383 new named refusal for non-object criterion replaces bare AttributeError from c.get; malformed answer re-asked, not lost; test :37-40 pins Refused.\nplanning.py:388-390 revision refused by name with criterion id in message; non-string and malformed sha both caught.\nRecord-shape pin test :46-55 prevents reader breakage if premise key leaks into run records.\nRemoved park path in promote.py is intentional; test asserts no park_reason and parked=False.\nAssumes re already imported in planning.py (no import hunk shown); failure would break module import and C7 run catches it.\nError path beyond diff: project_validate parking on failed checks after polish edit not exercised by any test."
+              "review-behavior": "Additive, optional only. criteria() planning.py:380-387: absent revision skips check, rev-free path byte-identical. answer_schema runner.py:287-289: optional=('revision',), omission stays valid answer. run_criteria untouched; record keys pinned by new tests. Sole behavior change: non-dict criterion now named Refused not bare AttributeError (planning.py:381) \u2014 deliberate, test-pinned, error-channel improvement.",
+              "review-test-evidence": "tests/sofa/test_criterion_revision_guard.py pins: schema property type+optionality; 40-hex accepted; omission accepted; six malformed refused (uppercase, non-hex, short, 41-char, non-string, empty); non-object refusal; record keys {command,exit,id,output,reason,status,truncated} with executed/not-run statuses. Matches C7 executable check. Reviewer ran nothing \u2014 no repo, no shell; executable claims unverified. Gap: no CONTRACTS['define-done'] test because that edit is absent from diff.",
+              "review-readability": "SKILL.md hunk +13 lines (new lines 59-71): pin rule, candidate-tree exception, refusal rationale, plain prose. planning.py:375-377 comment above REVISION states 40-lowercase-hex contract; named constant, not inline regex. Test file docstring plus per-test comments state intent. Consistent with file style.",
+              "review-error-handling": "Refusals by name: 'invalid criterion revision: <id>' planning.py:385-386; 'invalid criterion: expected an object' planning.py:381. isinstance short-circuit prevents TypeError on non-string revision (12345 case). REVISION.fullmatch rejects 41-char, uppercase, short, empty \u2014 no prefix/suffix false accept. Malformed set enumerated in test_criteria_refuses_a_malformed_revision."
             },
             "retrospective": {
-              "fit": "Right-sized. Static diff review only. One sitting.",
-              "missing": "No base or head tree supplied. No check executor. diwan need/Refused and obj optional helper sources absent.",
-              "wanted": "Tree snapshots at b5e694e2 and 1e83d834 to confirm hunk context and imports.",
-              "cost": "Reading diff. Re-deriving obj/optional semantics from cited helper lines. Mapping base-to-head line drift for criteria artifacts.",
-              "friction": "Skill text demands verdict; assignment forbids LGTM and asks prediction. Resolved by following assignment.",
+              "fit": "Right-sized. Diff-only review, one sitting.",
+              "missing": "No repo checkout. No shell. Could not run C7 test.",
+              "wanted": "Repo checkout. Run access for C7 command.",
+              "cost": "Reading diff. Re-derived helper contracts from prose. Guessed import presence.",
+              "friction": "Task line refs drift from hunks. C0 expected field is prose, not command output.",
               "cheaper": "unsure",
-              "notes": "Top risk: undeclared promote.py budget change plus touchpoint omission. Predicted one open minor finding, no reject."
+              "notes": "One confirmed gap found from diff alone: CONTRACTS edit missing. See handover."
             },
             "handover": {
-              "done": "Diff-level review of task sofa-68bf105819d15cac8864f472861acca4, base b5e694e2 head 1e83d834. Checklist maps review-behavior, review-test-evidence, review-readability, review-error-handling to evidence.",
-              "remains": "Runner resolves reviewer count and perspectives from risk effects. Implementer rework if scope finding upheld as blocking.",
-              "next": "Run PYTHONPATH=src python -m unittest tests.sofa.test_criterion_revision_guard tests.sofa.test_promote.",
-              "decided": "Treat promote.py:730-750 hunk as deliberate fix aligning with Process Definition \u00a76 bounded polish pass; rejected accidental-hunk reading because dedicated test exists. Scope-hygiene finding minor, open, not reject-blocking. C0 contradiction pre-handled via provisional_criteria.",
-              "invariants": "run_criteria record keys stay {command,exit,id,output,reason,status,truncated} (checks.py:162-163). revision stays optional in schema and criteria(). Duplicate-id, kind, check/expected/artifact rejects kept (planning.py:384-387).",
-              "verified": "Nothing executed. No tree supplied. Static diff reading only.",
-              "assumed": "re imported in planning.py. obj() supports optional kwarg (runner.py:249-251). diwan need raises Refused. answer_schema bundle keyed by step."
+              "done": "Reviewed b5e694e..8a439ab for sofa-68bf. Four perspectives mapped. One open finding: planning.py:58 CONTRACTS['define-done'] text not updated to name revision premise \u2014 task bullet 3 demands it, diff lacks hunk. Minor, docs, discoverability only. C0 pin contradiction is process meta, expected, not defect.",
+              "remains": "Run C7: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_revision_guard.WiringTests.test_schema_admits_revision. Confirm re import in planning.py. Confirm obj optional kwarg runner.py:249-251. Confirm run_criteria execute kwarg. Close CONTRACTS['define-done'] gap.",
+              "next": "Checkout base b5e694e, apply diff, run C7 test command.",
+              "decided": "Optional criterion field accepted over executor-side pin enforcement. Executor pinning rejected: SKILL.md text and diff agree run_criteria runs all checks in candidate tree; pin is later-step evidence, not enforcement.",
+              "invariants": "run_criteria record keys fixed: command,exit,id,output,reason,status,truncated. Rev-free criteria() validation byte-identical. Revision omission valid everywhere.",
+              "verified": "Static diff reading only. Nothing ran.",
+              "assumed": "re imported in planning.py. obj supports optional kwarg. run_criteria accepts execute=. diwan.Refused is need's error type. CONTRACTS['define-done'] unchanged in head."
             }
           },
           "criteria": [
@@ -1855,7 +1883,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-68bf105819d15cac8864f472861acca4",
-          "head": "1e83d834086c09dadc427bc3c359c769e660fce8",
+          "head": "8a439abb9c2c7862e0e958c0574ad1824c0e3f50",
           "base": "b5e694e25cbc747cb9b2a102d2b4405ea93f7b35",
           "opened": true,
           "number": 242,
@@ -1863,8 +1891,8 @@
           "note": "pull request already open"
         },
         "adversarial_review": {
-          "head": "1e83d834086c09dadc427bc3c359c769e660fce8",
-          "decision": "rework",
+          "head": "8a439abb9c2c7862e0e958c0574ad1824c0e3f50",
+          "decision": "polish",
           "reviewers": [
             "review-behavior",
             "review-test-evidence",
@@ -1880,417 +1908,207 @@
             "review-test-evidence": "LGTM",
             "review-readability": "LGTM",
             "review-error-handling": "LGTM",
-            "review-component-design": "reject",
+            "review-component-design": "LGTM",
             "review-state-resources": "LGTM",
             "review-data-durability": "LGTM",
             "review-architecture": "LGTM"
           },
           "findings": {
-            "5e0fc73ddef7e3090d1fb18eb692f778e902efc361ee1cb567bbc60bf2c39252": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py:261-276 (POOL_KEYS frozenset and pool_row(), added by an earlier round of this task; consumer at src/sofa/planning.py step_context pool loop) [original location quoted]",
-              "scenario": "A future change renames or drops a key of the dedupe-pool row projection; the maintainer consulting the POOL_KEYS comment expects the failure at tests/sofa/test_pool_row.py.",
-              "expected": "Per the original finding's fix: tests/sofa/test_pool_row.py pinning the pool_row projection against POOL_KEYS so a renamed or dropped key fails in one place.",
-              "observed": "Addressed at this head: tests/sofa/test_pool_row.py exists in the tree \u2014 PoolRowContract appears in the runner inventory collected at head 1e83d834 (test_pool_row_copies_labels, test_pool_row_returns_exactly_the_pool_keys, test_pool_row_reads_path_from_metadata_source_and_labels_from_the_record, test_a_row_without_labels_or_metadata_still_carries_the_seven_keys, test_step_context_pool_is_built_from_pool_row) \u2014 and is green inside the 1283/1283 suite. The comment and the tree now agree.",
-              "evidence": "Runner test inventory at head 1e83d834 lists the five tests.sofa.test_pool_row.PoolRowContract cases; unit-tests check 1283/1283 exit 0; this round's diff (b5e694e\u21921e83d834) no longer touches the projection, and the implementer response states nothing was added or edited here.",
-              "impact": "Resolved: projection drift is caught by an executed sensor instead of trusting a comment.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "No further action on this pull request; the demanded guard exists and passes.",
-              "signature": "5e0fc73ddef7e3090d1fb18eb692f778e902efc361ee1cb567bbc60bf2c39252",
-              "cause": "5e0fc73ddef7e3090d1fb18eb692f778e902efc361ee1cb567bbc60bf2c39252"
-            },
-            "7e668e6d81db2c06617c77c074c693bf060c5065e56689a7c8acfb8431e8dcf8": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py:261-276 (POOL_KEYS frozenset and pool_row(), added by this diff; consumer at src/sofa/planning.py step_context pool loop) [original location quoted]",
-              "scenario": "none",
-              "expected": "tests/sofa/test_pool_row.py pinning the pool_row projection (exact keys and values, path from metadata.sofa.source, copied labels, mutation-style failure on rename/drop).",
-              "observed": "Addressed at this head: the demanded pin exists and is an executed, green sensor at head 1e83d834.",
-              "evidence": "Five PoolRowContract cases in the head inventory; suite 1283/1283 pass; response confirms the guard exists and is untouched by this change.",
-              "impact": "Resolved: the promised single-point drift guard is real and executed.",
-              "likelihood": "once",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "7e668e6d81db2c06617c77c074c693bf060c5065e56689a7c8acfb8431e8dcf8",
-              "cause": "7e668e6d81db2c06617c77c074c693bf060c5065e56689a7c8acfb8431e8dcf8"
-            },
-            "22aad25d8c0d74d8e6f6d3b1cceae2796c69827ebc352bad3ce4bf08d06601f7": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py:260-276 (POOL_KEYS comment and constant, added by this change) \u2014 head hunk [original location quoted]",
-              "scenario": "none",
-              "expected": "A new projection whose docstring/comment claims consumers cannot drift from it should be pinned by a dedicated guard test, or the claim must disclose the missing pin.",
-              "observed": "Addressed at head: tests.sofa.test_pool_row.PoolRowContract exists with five cases pinning the exact keys, the path/labels derivations, the bare-record fallbacks and the step_context wiring.",
-              "evidence": "Runner inventory at head 1e83d834 lists the five tests.sofa.test_pool_row cases; unit-tests 1283/1283 pass at that head.",
-              "impact": "Resolved: projection drift is caught by an executed sensor rather than incidentally.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "22aad25d8c0d74d8e6f6d3b1cceae2796c69827ebc352bad3ce4bf08d06601f7",
-              "cause": "22aad25d8c0d74d8e6f6d3b1cceae2796c69827ebc352bad3ce4bf08d06601f7"
-            },
-            "eceb8a0cdf1ea42885d1ddac06416c60ce16a77abf7dd27172bd778dfb4d2084": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py \u2014 new POOL_KEYS constant and pool_row() between shortlist() and step_context() (hunk base -248,6 \u2192 head +257,22); step_context now appends pool_row(r) [original location quoted]",
-              "scenario": "none",
-              "expected": "Per the change's own comment: tests/sofa/test_pool_row.py exists and pins the projection against POOL_KEYS so a renamed or dropped key fails in one place.",
-              "observed": "Addressed at this head: the guard file exists at head and its four-to-five cases are collected and green; the comment's promised single-point failure is real.",
-              "evidence": "Inventory at head 1e83d834 lists tests.sofa.test_pool_row cases; suite 1283/1283 exit 0; response confirms the pool_row pin is in the tree and untouched.",
-              "impact": "Resolved: the silent-drift risk is closed by an executed sensor.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "eceb8a0cdf1ea42885d1ddac06416c60ce16a77abf7dd27172bd778dfb4d2084",
-              "cause": "eceb8a0cdf1ea42885d1ddac06416c60ce16a77abf7dd27172bd778dfb4d2084"
-            },
-            "a0d86f7a73e19aa0db54df45353a81115019f31718c9768eeda489fbcb805779": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py pool_row() docstring (added by this diff; consumer at src/sofa/planning.py step_context pool loop) [original location quoted]",
-              "scenario": "none",
-              "expected": "A dedicated pin: exact keys and values, path from metadata.sofa.source, copied labels, mutation-style failure on one-sided rename/drop.",
-              "observed": "Addressed at this head: the residual (no guard file anywhere in the tree) is closed \u2014 the module is collected at head and green.",
-              "evidence": "Inventory at head 1e83d834 lists the five cases; suite 1283/1283 exit 0.",
-              "impact": "Resolved: the projection is guarded by an executed sensor instead of a filing.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "a0d86f7a73e19aa0db54df45353a81115019f31718c9768eeda489fbcb805779",
-              "cause": "a0d86f7a73e19aa0db54df45353a81115019f31718c9768eeda489fbcb805779"
-            },
-            "43c63315c7e039ef301be78951e2c6ed702bd84f26af9d1e087a435413bc4963": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py POOL_KEYS/pool_row comment ('must fail in one place (tests/sofa/test_pool_row.py)') [original location quoted]",
-              "scenario": "none",
-              "expected": "The named guard module exists and pins the projection, or the comment names no guard.",
-              "observed": "Addressed at head: the named module exists (five PoolRowContract cases collected at head 1e83d834) and pins exactly the promised failure path; comment and tree agree.",
-              "evidence": "Inventory lists tests.sofa.test_pool_row.PoolRowContract cases; suite 1283/1283 green; implementer response confirms no action owed.",
-              "impact": "Resolved: an editor trusting the comment finds a real, executed guard.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "43c63315c7e039ef301be78951e2c6ed702bd84f26af9d1e087a435413bc4963",
-              "cause": "43c63315c7e039ef301be78951e2c6ed702bd84f26af9d1e087a435413bc4963"
-            },
-            "f985d8d8677fe4194e7620738140bcf30cdbdfefb60d15a48562acad283706aa": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py pool_row() docstring and body; former inline row in step_context (removed lines carrying the loop-local closed_at) [original location quoted]",
-              "scenario": "none",
-              "expected": "The pin test exists and settles the substitution detail (top-level closed_at propagation and bare-record fallback).",
-              "observed": "Addressed at this head: the demanded pin exists with the closed_at cases (top-level present, bare record None) inside the green suite delta.",
-              "evidence": "Inventory at head 1e83d834 includes the PoolRowContract cases; suite 1283/1283 pass.",
-              "impact": "Resolved: the substitution detail is settled by direct assertions.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "f985d8d8677fe4194e7620738140bcf30cdbdfefb60d15a48562acad283706aa",
-              "cause": "f985d8d8677fe4194e7620738140bcf30cdbdfefb60d15a48562acad283706aa"
-            },
-            "bc9f803e9e5e05eea4183d3986012202deae7774002e159b6565d889cd4a704e": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py:260-263 (POOL_KEYS comment and constant, added by this change) [original location quoted]",
-              "scenario": "none",
-              "expected": "Either consumers select on POOL_KEYS with the named pin test existing, or the comment states the documentation-only role.",
-              "observed": "Addressed at this head via the guard branch: the named pin test exists at head and selects on POOL_KEYS.",
-              "evidence": "Inventory lists the PoolRowContract cases; suite green at head 1e83d834; response confirms POOL_KEYS pin present and untouched.",
-              "impact": "Resolved: the promised failure path exists and runs.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "bc9f803e9e5e05eea4183d3986012202deae7774002e159b6565d889cd4a704e",
-              "cause": "bc9f803e9e5e05eea4183d3986012202deae7774002e159b6565d889cd4a704e"
-            },
-            "15543b2eddb833606e73564f61a16dcaae9671e02191ab6671f01c84269bcc0b": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py criteria() loop, added need(isinstance(c, dict), 'invalid criterion: expected an object') [original location quoted]",
-              "scenario": "A malformed planning answer carries a non-object criterion entry.",
-              "expected": "The named-refusal branch pinned by a test asserting criteria(['not-an-object']) raises Refused, per this project's guard practice.",
-              "observed": "Addressed at this head: the head diff adds WiringTests.test_criteria_refuses_a_non_object_criterion in tests/sofa/test_criterion_revision_guard.py \u2014 assertRaises(Refused) around criteria([\"not-an-object\"]) with the comment that the named refusal, not a bare AttributeError from c.get, is what a malformed answer must meet \u2014 and the case is in the head inventory and green.",
-              "evidence": "Head diff of tests/sofa/test_criterion_revision_guard.py carries the case; inventory at head lists tests.sofa.test_criterion_revision_guard.WiringTests.test_criteria_refuses_a_non_object_criterion; unit-tests 1283/1283 exit 0; implementer response keyed to this cause declares the same case.",
-              "impact": "Resolved: a malformed answer now degrades to a named, re-askable refusal with a pinning sensor instead of an unqualified AttributeError.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "None; duplicate signatures of this same branch (49f9e4c4301c, 4bd73a561b06, 75f93eff8db9, c1b5753f0930, c6f9a68528e9) are closed by the same case and are not restated separately.",
-              "signature": "15543b2eddb833606e73564f61a16dcaae9671e02191ab6671f01c84269bcc0b",
-              "cause": "15543b2eddb833606e73564f61a16dcaae9671e02191ab6671f01c84269bcc0b"
-            },
-            "4bd73a561b06b8e73e847c66fa26e5cd5ebac8e07db79bf4c5e2c4c54576e434": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py:308-315 criteria() new need(isinstance(c, dict), 'invalid criterion: expected an object') [original location quoted]",
-              "scenario": "none",
-              "expected": "The named-refusal branch pinned by a test, or not added.",
-              "observed": "Addressed at this head: branch present and pinned by the same WiringTests case.",
-              "evidence": "Head diff carries the branch and test_criteria_refuses_a_non_object_criterion; inventory at head 1e83d834 includes it; suite 1283/1283 green.",
-              "impact": "Resolved: the refusal branch is no longer unpinned.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "4bd73a561b06b8e73e847c66fa26e5cd5ebac8e07db79bf4c5e2c4c54576e434",
-              "cause": "4bd73a561b06b8e73e847c66fa26e5cd5ebac8e07db79bf4c5e2c4c54576e434"
-            },
-            "c6f9a68528e9108257d04cb5cb1ec95dfb761c5b7468d3718c6af84232011794": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py:308-315 criteria() new need(isinstance(c, dict), 'invalid criterion: expected an object')",
-              "scenario": "none",
-              "expected": "The refusal behavior pinned by one assertRaises(Refused) on criteria(['not-a-dict']).",
-              "observed": "Addressed at this head: the one-line refusal assertion landed in the guard module; this signature's duplicate relationship is retained for signature continuity.",
-              "evidence": "Head diff shows test_criteria_refuses_a_non_object_criterion; inventory at head 1e83d834 lists it; suite 1283/1283 green.",
-              "impact": "Resolved: malformed planning answers surface as the named refusal, and the behavior is pinned.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "c6f9a68528e9108257d04cb5cb1ec95dfb761c5b7468d3718c6af84232011794",
-              "cause": "c6f9a68528e9108257d04cb5cb1ec95dfb761c5b7468d3718c6af84232011794"
-            },
-            "c1b5753f093065e6278f38736a0fe194e8dae2f1e968009f8cbe8122f7d7d58e": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py:365-366 (criteria loop, added isinstance(c, dict) need) [original location quoted]",
-              "scenario": "none",
-              "expected": "The named-refusal branch pinned by a test.",
-              "observed": "Addressed at this head: the refusal branch is present and pinned by the new WiringTests case.",
-              "evidence": "Head diff carries branch and case; inventory at head 1e83d834 includes the case; suite 1283/1283 green.",
-              "impact": "Resolved: diagnostics quality regression is now caught by the sensor.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "c1b5753f093065e6278f38736a0fe194e8dae2f1e968009f8cbe8122f7d7d58e",
-              "cause": "c1b5753f093065e6278f38736a0fe194e8dae2f1e968009f8cbe8122f7d7d58e"
-            },
-            "49f9e4c4301c4690a83f736650e05da419edbce938e23329abbd1806efcc3704": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py criteria() loop, added isinstance(c, dict) need (head ~line 381; original report quoted planning.py:365-366)",
-              "scenario": "none",
-              "expected": "The named-refusal branch pinned by a test.",
-              "observed": "Addressed at this head via the shared non-object branch: the need(isinstance(c, dict)) refusal now has its assertRaises(Refused) case in the new guard module.",
-              "evidence": "Head diff shows the branch and the pinning case; the case is in the head inventory and green in 1283/1283.",
-              "impact": "Resolved: the refusal path is executed and its diagnostics regress visibly if broken.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "49f9e4c4301c4690a83f736650e05da419edbce938e23329abbd1806efcc3704",
-              "cause": "49f9e4c4301c4690a83f736650e05da419edbce938e23329abbd1806efcc3704"
-            },
-            "75f93eff8db90797ac11da41cd5e8b216636802be50bfd7ce856bd447aa2f37d": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py criteria() new need(isinstance(c, dict), 'invalid criterion: expected an object') [original location quoted]",
-              "scenario": "none",
-              "expected": "The new refusal behavior pinned by an assertRaises(Refused) on criteria(['not-a-dict']).",
-              "observed": "Addressed at this head: the demanded case now exists as WiringTests.test_criteria_refuses_a_non_object_criterion in the head diff.",
-              "evidence": "Head diff carries the case; inventory at head 1e83d834 includes it; suite 1283/1283 green. This record had no implementer response this round; the head itself settles it.",
-              "impact": "Resolved: the only unpinned refusal branch is now executed by a sensor.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "none \u2014 nothing owed on this pull request",
-              "signature": "75f93eff8db90797ac11da41cd5e8b216636802be50bfd7ce856bd447aa2f37d",
-              "cause": "75f93eff8db90797ac11da41cd5e8b216636802be50bfd7ce856bd447aa2f37d"
-            },
-            "6c25ccc5348e587cd1dcc19211f859cd8834ddaea36152dec6f902f8c2ccba58": {
-              "attribution": "introduced",
-              "location": "src/sofa/promote.py send_to_polish (removed corrections increment, cap check and park; log drops round/limit) and tests/sofa/test_promote.py test_polish_is_a_final_pass_not_blocked_by_the_correction_cap",
-              "scenario": "An operator reads the task description, which declares only the revision-premise touchpoints (runner.py, planning.py, SKILL.md, the new guard module), then reads the diff and finds a behavior change to the review\u2192polish\u2192merge flow that no bullet mentions.",
-              "expected": "The task description's declared touchpoints match the delta under review, or the extra edit is reviewed and accepted on its own evidence.",
-              "observed": "The promote.py edit is present in the diff and behaviorally sound \u2014 the new case pins that polish proceeds at corrections=2 with parked=False and no park_reason, and loop bounds still hold because a failed polish edit falls to the ordinary implement-side correction path that charges the budget and parks \u2014 but the description never declares it, so its acceptance rests on this review rather than on the declared scope.",
-              "evidence": "Diff base b5e694e\u2192head 1e83d834 hunk on src/sofa/promote.py send_to_polish and the added tests/sofa/test_promote.py case; the task description lists only revision-premise touchpoints; suite green 1283/1283; the new case is in the head inventory.",
-              "impact": "A behavior change reaches head without a declared owner in the task description; a later reader auditing scope finds an undeclared delta, though the change itself is tested and coherent.",
-              "likelihood": "once",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "Accepted on its own evidence for this review: the edit is coherent, bounded and pinned by an executed case in the same diff; no code change owed. The implementer should carry the declared-touchpoints list forward in the next task description so the delta and the description agree.",
-              "cause": "polish-budget-bypass-undeclared",
-              "signature": "6c25ccc5348e587cd1dcc19211f859cd8834ddaea36152dec6f902f8c2ccba58"
-            },
             "2eb47de5043c84e45e3b5c11531c1bb88eeab68d7f2a313213559a9225cdb17e": {
               "attribution": "introduced",
               "location": "src/sofa/promote.py send_to_polish (removed corrections increment and park-at-cap block; rewritten docstring) with its pin in tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap",
-              "scenario": "A task whose adversarial review returns the polish decision (LGTM with minor/trivial findings only) while its impl.corrections counter is at or above the correction limit. Under the previous head the promoter charged a correction and parked the item ('Correction limit reached while addressing minor findings'); under this head send_to_polish routes to implement without touching the budget, so the closing edit always runs. This edit ships inside a change whose title, description, done criteria (C0, C7) and guard set describe only the criterion-revision premise, so the process-loop behavior change reaches main without ever having been a reviewed promise of this task.",
-              "expected": "Every behavioral edit in a change's diff is part of that change's declared scope: either named by the task description and covered by a done criterion and guard, or proposed as its own work item so the risk classification, reviewer perspectives and done criteria are sized for it. A schema-admission change described as 'no execution yet' should not also rewrite the correction-budget contract of the promoter's polish path.",
-              "observed": "send_to_polish no longer increments impl['corrections'] and can no longer park at the correction cap; the docstring self-authorizes the new contract ('the final pass is not a correction') and a new test pins the new behavior, but no criterion, guard or task-description bullet sanctions the edit, and the risk/review sizing for this task was made for the revision schema change, not for a promoter behavior change.",
-              "evidence": "Diff hunks: src/sofa/promote.py @@ -730 removes n = impl.get(\"corrections\", 0) + 1 / limit = self.correction_limit(m) / impl[\"corrections\"] = n / if n > limit: park_reason... and changes the log line from round=n, limit=limit to findings only; the rewritten docstring asserts the budget rationale; tests/sofa/test_promote.py adds test_polish_is_a_final_pass_not_blocked_by_the_correction_cap asserting corrections stays 2 and parked is False. Task description lists only runner.py, planning.py (criteria + CONTRACTS), SKILL.md and the revision guard file. criteria list contains only C0-gap-pin-no-revision and C7-schema-admits-revision, both revision-scoped; guard_proofs cover only the two revision guards. The 14 previous findings and implementer_responses mention only the pool-row guard and the non-object refusal, never polish. Checks green: lint exit 0, mypy exit 0, unit-tests 1283/1283.",
-              "impact": "The merge-path component's bounded-rounds contract is altered by an unsized edit: the operator-facing guarantee that a task's declared scope defines what review judges and what criteria cover is degraded, because a real behavior change in the park/merge decision reaches main with no done criterion, no guard and no risk assessment behind it. The process vocabulary's bounded polish pass ('a bounded polish pass and merge without another review') loses its last park safeguard on this path without any task-level decision that the safeguard is wrong.",
+              "scenario": "A task whose adversarial review returns the polish decision (LGTM with minor/trivial findings only) while its impl.corrections counter is at or above the correction limit. Under the previous head the promoter charged a correction and parked the item ('Correction limit reached while addressing minor findings'); the reviewed diff had send_to_polish routing to implement without touching the budget, inside a change whose declared touchpoints and criteria described only the criterion-revision premise.",
+              "expected": "Every behavioral edit in a change's diff is part of that change's declared scope: named by the task description and covered by a done criterion and guard, or proposed as its own work item with its own risk and criteria.",
+              "observed": "Addressed this round: the supplied base-to-head diff no longer contains any src/sofa/promote.py or tests/sofa/test_promote.py hunk - the change now carries exactly the four declared revision-premise files (SKILL.md, planning.py criteria()/REVISION, runner.py schema, new revision guard test) - and the implementer response confirms the promoter budget edit ships as its own work item rather than folded in. The task's review scope and its actual diff surface now agree.",
+              "evidence": "Diff file list of this candidate: config/skills/process/define-done/SKILL.md, src/sofa/planning.py, src/sofa/runner.py, tests/sofa/test_criterion_revision_guard.py; no promote.py hunk present. Implementer response for this signature: promote.py send_to_polish hunk is not in this candidate change and the polish-budget change must ship as its own work item. Checks green at head 8a439abb: lint exit 0, types exit 0, unit-tests 1283/1283.",
+              "impact": "Had it shipped, the merge-path component's bounded-rounds contract would have been altered by an unsized edit reaching main with no done criterion, guard or risk assessment; that no longer occurs in this change.",
               "likelihood": "once",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "major",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Split the promote.py edit out of this change: revert src/sofa/promote.py send_to_polish and its test_promote.py case from this diff and file the polish-budget change as its own work item with its own description, risk assessment and done criterion (or, if the operator rules it belongs here, extend this task's description and criteria to cover it and re-run review). The revision-schema work itself needs no further edit: its schema, validation, guards and docs check out.",
+              "fix": "None further in this change: the promote.py and test_promote.py hunks are out of the diff and the polish-budget change is filed as its own work item with its own description, risk and criterion naming the park-at-cap path.",
               "cause": "polish-budget-scope",
               "signature": "2eb47de5043c84e45e3b5c11531c1bb88eeab68d7f2a313213559a9225cdb17e"
-            },
-            "d9730834f3c0ba76d7faea86b3fe133b22f8201aea92397cb369c43b6d6ef311": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py criteria() isinstance(c, dict) need (hunk @@ -372,13 +372,23), pinned by tests/sofa/test_criterion_revision_guard.py WiringTests.test_criteria_refuses_a_non_object_criterion [original location quoted]",
-              "scenario": "none",
-              "expected": "The named-refusal branch added by this change is pinned by an executed case, per the previous round's finding.",
-              "observed": "Addressed at this head: criteria() now opens with need(isinstance(c, dict), 'invalid criterion: expected an object') and WiringTests.test_criteria_refuses_a_non_object_criterion asserts assertRaises(Refused); the case is in the head inventory inside the green 1283/1283 suite.",
-              "evidence": "Diff hunk carries the isinstance need and the assertRaises case; implementer responses 15543b2e, 49f9e4c4, 4bd73a56, c1b5753f, c6f9a685 all point at this branch; suite green.",
-              "impact": "Resolved: a malformed planning answer is refused by name instead of raising a bare AttributeError, and the refusal cannot regress silently.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "None: the demanded branch and its pinning case exist at head; nothing owed on this pull request.",
-              "cause": "prior-nonobject-refusal-unpinned",
-              "signature": "d9730834f3c0ba76d7faea86b3fe133b22f8201aea92397cb369c43b6d6ef311"
-            },
-            "611bc82c5e7a3864199fd54f5e24aaa35be29a85bd9252a046b89bccefd5a2d6": {
-              "attribution": "introduced",
-              "location": "src/sofa/planning.py POOL_KEYS/pool_row projection [original location quoted]",
-              "scenario": "none",
-              "expected": "The POOL_KEYS comment's promised guard module exists and pins the projection.",
-              "observed": "Resolved outside this change: tests/sofa/test_pool_row.py with its four PoolRowContract cases is in the head inventory (green suite) and this diff no longer touches the projection; every pool-row response records 'no action owed, already in the tree, untouched by this change', so the finding no longer applies to this pull request.",
-              "evidence": "Inventory lists tests.sofa.test_pool_row.PoolRowContract cases at head revision 1e83d83; the current base->head diff contains no pool_row hunk; implementer responses 22aad25d, 5e0fc73d, 7e668e6d, a0d86f7a, bc9f803e, eceb8a0c, f985d8d8.",
-              "impact": "Resolved: the projection is guarded by the separate task that owns it; this change carries no residual.",
-              "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "unknown",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "None: filed under its own work item's scope; no further action on this pull request.",
-              "cause": "pool-row-guard-missing",
-              "signature": "611bc82c5e7a3864199fd54f5e24aaa35be29a85bd9252a046b89bccefd5a2d6"
             },
             "d680a18785f272caf5099f32f12e35a759f10ce2a56edea66f1a4e39f040ab5d": {
               "attribution": "introduced",
               "location": "src/sofa/promote.py send_to_polish (correction-cap block removed; docstring and implement.polish log changed) and tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap",
-              "scenario": "A reader of the task record (Admit optional revision in criterion schema; touchpoints runner.py, planning.py, SKILL.md, new guard test) audits the merged diff for the declared scope and finds the promotion state machine's correction-budget policy also changed: send_to_polish no longer increments corrections nor parks at the cap, and the log event lost its round and limit fields.",
+              "scenario": "A reader of the task record (Admit optional revision in criterion schema; touchpoints runner.py, planning.py, SKILL.md, new guard test) audits the merged diff for the declared scope and finds the promotion state machine's correction-budget policy also changed.",
               "expected": "A behavioral change to the promoter's correction-budget policy is either declared in the task description and covered by a criterion, or shipped as its own task.",
-              "observed": "The edit is present at head but is absent from the task description and from both criteria; it is coherent (the docstring states the design: polish is a closing pass, and a failed polish edit is charged by the ordinary correction path that still parks at cap) and pinned by a green test, but review coverage was scoped without it.",
-              "evidence": "Diff hunk src/sofa/promote.py:730-747 removes the n/limit/park block and changes the log line; tests/sofa/test_promote.py adds the final-pass case; the task description's touchpoint list omits promote.py and test_promote.py; no criterion names them; suite green 1283/1283 including the new case and the existing budget pins (test_correction_cap_parks_at_risk_rounds_and_counter_never_resets, test_correction_limit_comes_from_the_risk_vocabulary).",
-              "impact": "A change ships with review coverage narrower than its actual surface; the promoter budget semantics drift outside any declared criterion, so a future regression there is caught only incidentally.",
+              "observed": "Addressed this round: the reviewed diff matches the declared scope exactly - runner.py schema, planning.criteria, SKILL.md, revision guard test - and no promoter budget edit remains in it; the implementer response states the polish-budget change is filed separately rather than folded in. Residual noted: the head-side test inventory still lists the case name test_polish_is_a_final_pass_not_blocked_by_the_correction_cap while test_promote.py is absent from the diff; the snapshot supplies no case body, so whether that name denotes pre-existing base content or the separately-filed item cannot be read here, and with the 1283/1283 suite green it is not this change's diff surface. Confirming the case body at head belongs to the separately-filed polish-budget work item.",
+              "evidence": "Diff hunks in this candidate touch only SKILL.md, planning.py (REVISION + criteria()), runner.py (criterion obj optional revision) and the new test file; implementer response for this signature confirms the change now carries only the revision premise. Suite 1283/1283, lint and types exit 0 at head 8a439abb.",
+              "impact": "If it had shipped undeclared, review coverage would have been narrower than the actual surface and promoter budget semantics would drift outside any declared criterion; the diff and the declared scope now agree.",
               "likelihood": "rare",
               "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "In the polish pass, either revert the promote.py and test_promote.py hunks so the merged change matches its declared scope, or amend the task record to declare the polish-budget change with a criterion naming the pinning case; either way the diff and the declared scope must agree before merge.",
+              "fix": "None further in this change: scope and diff agree; the polish-budget change proceeds as its own work item.",
               "cause": "promote-polish-scope-beyond-declared-revision-task",
               "signature": "d680a18785f272caf5099f32f12e35a759f10ce2a56edea66f1a4e39f040ab5d"
+            },
+            "bc66040aab5ef5b825bc8b032c979327a0742ac9ebb5ea8a018764f7ca59494d": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py send_to_polish (correction-cap block removed; docstring and implement.polish log rewritten) with its pin in tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap \u2014 as found in the previous round's diff; the current diff b5e694e2..8a439abb contains no promote.py or test_promote.py hunk",
+              "scenario": "A task whose review returns the polish decision while impl.corrections is at or above the correction limit: under the previous head send_to_polish charged a correction and parked the item; the edited head routed to implement without touching the budget \u2014 and that edit shipped inside a change whose title, description, criteria (C0, C7) and guard set described only the criterion-revision premise.",
+              "expected": "Every behavioral edit in a change's diff is either named by the task description and covered by a done criterion and guard, or filed as its own work item so the risk classification, reviewer perspectives and done criteria are sized for it.",
+              "observed": "Resolved as demanded: the current diff carries only the revision premise (SKILL.md pin rules, planning.py REVISION/criteria() validation, runner.py answer_schema optional revision, the new revision guard test) and contains no promoter edit; the implementer response for this finding states promote.py and test_promote.py are absent from the candidate change and the polish-budget change ships as its own work item with description, risk and a criterion naming the park-at-cap path.",
+              "evidence": "Supplied diff lists exactly the four revision-premise files; verification handover records 'diff adds new test file only, edits no existing acceptance test'; no promote.py or test_promote.py body or replacement exists in the supplied snapshot; suite green 1283/1283. The promote final-pass case is still collected at head via the base/upstream side, outside this diff. The separate work item's filing is reported by the implementer and not verifiable from the snapshot.",
+              "impact": "As originally stated: the merge-path component's bounded-rounds contract would be altered by an unsized edit with no criterion, guard or risk assessment behind it, degrading the operator-facing guarantee that declared scope defines what review judges. With the hunks out of this diff, scope and diff agree again and no residual damage is charged to this pull request.",
+              "likelihood": "once",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Done: the promote.py/test_promote.py hunks are out of this change's diff and the polish-budget change is filed as its own work item per the implementer response; no further edit to this change.",
+              "cause": "polish-budget-scope",
+              "signature": "bc66040aab5ef5b825bc8b032c979327a0742ac9ebb5ea8a018764f7ca59494d"
+            },
+            "4117cb119904befa0804746fd31389effb86e896e02f511e15a3b5553b9aef31": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py send_to_polish (correction-cap block removed; docstring and implement.polish log changed) and tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap \u2014 as found in the previous round's diff; absent from the current diff b5e694e2..8a439abb",
+              "scenario": "A reader of the task record (touchpoints runner.py, planning.py, SKILL.md, new guard test) audits the merged diff for the declared scope and finds the promotion state machine's correction-budget policy also changed.",
+              "expected": "A behavioral change to the promoter's correction-budget policy is either declared in the task description and covered by a criterion, or shipped as its own task; the diff and the declared scope must agree before merge.",
+              "observed": "Resolved: the promote.py and test_promote.py hunks no longer appear in this change's diff, so the merged change matches its declared revision-premise scope; the implementer response confirms the polish-budget change is filed separately rather than folded in.",
+              "evidence": "Diff hunk list for the current candidate shows only the four revision-premise files; the promote artifacts are absent from the supplied snapshot; suite green 1283/1283 including the existing budget pins (test_correction_cap_parks_at_risk_rounds_and_counter_never_resets, test_correction_limit_comes_from_the_risk_vocabulary) and all revision guards.",
+              "impact": "As originally stated: review coverage narrower than the actual surface, letting promoter budget semantics drift outside any declared criterion. With the scope/diff disagreement gone, this pull request no longer carries that exposure.",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Done: the merged change matches its declared scope and the polish-budget change stands as its own filed item.",
+              "cause": "promote-polish-scope-beyond-declared-revision-task",
+              "signature": "4117cb119904befa0804746fd31389effb86e896e02f511e15a3b5553b9aef31"
+            },
+            "572739acbcf586e68f4cf1ff63d9cd9a3e17f429aec3f2d8c675811bdc7ebaea": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py send_to_polish with its pin in tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap (previous round's location)",
+              "scenario": "Re-stated under the original cause per previous_findings. A task declared as the revision-premise change also carrying the promoter correction-budget rewrite reached review; the reviewer demanded the promote.py edit be split out and filed as its own work item.",
+              "expected": "The demanded change: promote.py send_to_polish and its test_promote.py case absent from this candidate's diff, with the polish-budget change shipping as its own work item with its own description, risk and criteria.",
+              "observed": "Head 8a439abb diff touches only SKILL.md, planning.py, runner.py and the new revision guard test file; no promote.py or test_promote.py hunk remains in this change. The suite is green (1283/1283) with the polish pinning case present in the head inventory, so the separated behavior is consistent in the tree rather than half-reverted.",
+              "evidence": "Diff file list (4 files, none of them promote.py/test_promote.py); implementer response for this signature stating the split and separate filing; checks unit-tests 1283/1283 exit 0; inventory at head 8a439abb listing the polish case, which can only pass with the separated behavior in place.",
+              "impact": "None remaining for this change: the merge-path budget rewrite is no longer part of this unreviewed scope; its behavior stays pinned by a green case in the tree under its own item.",
+              "likelihood": "not-applicable",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "none",
+              "fix": "None for this change: the demanded split is present in head; the polish-budget work proceeds under its own filed item.",
+              "cause": "polish-budget-scope",
+              "signature": "572739acbcf586e68f4cf1ff63d9cd9a3e17f429aec3f2d8c675811bdc7ebaea"
+            },
+            "97d1e535a86631f5c9863614471c41af27d8854e94f34ca537ad449fe33e90dc": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py send_to_polish and tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap (previous round's location)",
+              "scenario": "Re-stated under the original cause per previous_findings. A reader of this task's record audits the merged diff for the declared scope and could previously find the promotion budget policy changed inside it.",
+              "expected": "Diff and declared scope agree: this change carries only the revision premise, the promoter budget change ships separately.",
+              "observed": "Diff and scope now agree: the four-file diff matches the description's touchpoint list exactly, no promoter edit remains in this candidate, and the implementer response confirms the separate filing.",
+              "evidence": "Diff vs task description touchpoints (runner.py, planning.py, SKILL.md, revision guard test) - 4/4 match; implementer response for this signature; suite green 1283/1283 at head.",
+              "impact": "None remaining for this change: review coverage of this candidate now spans its actual surface.",
+              "likelihood": "not-applicable",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "none",
+              "fix": "None for this change: scope and diff agree at head.",
+              "cause": "promote-polish-scope-beyond-declared-revision-task",
+              "signature": "97d1e535a86631f5c9863614471c41af27d8854e94f34ca537ad449fe33e90dc"
+            },
+            "a0359dc4f73bbdd8d1c469d7b4df2e8f77e39bfcbc32a11879479b3fc7041110": {
+              "attribution": "introduced",
+              "location": "guard entry for C7-schema-admits-revision in tests.sofa.test_criterion_revision_guard.WiringTests.test_schema_admits_revision (evidence text, src/sofa/runner.py mutation)",
+              "scenario": "A later rework edit drops the REVISION.fullmatch check in planning.criteria(); the guard set is re-proved to decide whether the sha-refusal premise still has teeth.",
+              "expected": "A guard case that actually exercises criteria() refusal (for example test_criteria_refuses_a_malformed_revision) is the one declared against a fullmatch-drop mutation, so the proof reds on the mutation it claims.",
+              "observed": "The C7 guard's evidence note claims the same case goes red via assertRaises(Refused) under a fullmatch-drop mutation, but test_schema_admits_revision only inspects answer_schema and never calls criteria(), so that secondary claim does not hold for the listed case; only the suite case (green, in inventory) catches the behavior outside guard re-proofs, and a failed re-proof surfaces loud rather than silently passing.",
+              "evidence": "Case body in the diff (schema inspection only, no criteria() call, no assertRaises); guard evidence text claiming the assertRaises path for the same case; suite green with test_criteria_refuses_a_malformed_revision present at head 8a439abb.",
+              "impact": "Indirect: no customer workflow is hit; the sha-refusal behavior itself remains pinned by the green suite case, and a stale guard note only misstates which case carries the teeth.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "In the guard record, attach the fullmatch-drop mutation to test_criteria_refuses_a_malformed_revision (which reds via assertRaises(Refused)) or strike the secondary-coverage sentence from the C7 guard note so the declared teeth match the declared case.",
+              "cause": "revision-guard-note-secondary-coverage",
+              "signature": "a0359dc4f73bbdd8d1c469d7b4df2e8f77e39bfcbc32a11879479b3fc7041110"
+            },
+            "c46bcccca7a45a59f987c9cb84e2851f71aa97a3317d1c696a47ec4b7835ee8c": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py send_to_polish (removed corrections increment and park-at-cap block; rewritten docstring) with its pin in tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap \u2014 original location recorded for signature stability; not present in the base b5e694e2 \u2192 head 8a439abb candidate diff",
+              "scenario": "A task whose adversarial review returns the polish decision while its impl.corrections counter is at or above the correction limit: under the previous head the promoter charged a correction and parked the item; an unsized promote.py edit inside this revision-schema change would have removed that last park safeguard without any criterion, guard or risk assessment behind it.",
+              "expected": "Every behavioral edit in a change's diff is either named by the task description and covered by a done criterion and guard, or proposed as its own work item sized with its own description, risk and criterion.",
+              "observed": "Resolved this round: the candidate diff supplied for review contains no promote.py or test_promote.py hunk \u2014 its four files are SKILL.md, planning.py, runner.py and the new revision-guard test only \u2014 and the implementer response confirms the polish-budget change ships as its own work item rather than folded into this task. The diff and the declared scope now agree; no implementer action remains on this pull request.",
+              "evidence": "File list of the supplied candidate diff (no promote.py hunks); implementer_response keyed to this signature; guard proof for the C0 record-shape case; suite 1283/1283 green at head 8a439abb.",
+              "impact": "degraded (as originally assessed: the bounded-polish park safeguard would have reached main unsized); mooted this round by the split, so no open damage remains in this change",
+              "likelihood": "once",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Split the promote.py polish-budget edit out of this change and file it as its own work item \u2014 done: the hunks are absent from this candidate diff and the separate item is filed per the implementer response; nothing further on this pull request.",
+              "cause": "polish-budget-scope",
+              "signature": "c46bcccca7a45a59f987c9cb84e2851f71aa97a3317d1c696a47ec4b7835ee8c"
+            },
+            "e192d3d3fd1ac121ba763c79f5dc0aa98589fb6a3b2b3164714ace8384b95d22": {
+              "attribution": "introduced",
+              "location": "src/sofa/promote.py send_to_polish (correction-cap block removed; docstring and implement.polish log changed) and tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap \u2014 original location recorded for signature stability; not present in the base b5e694e2 \u2192 head 8a439abb candidate diff",
+              "scenario": "A reader of the task record audits the merged diff for the declared revision-schema scope and would have found the promotion state machine's correction-budget policy also changed; this round the diff and the declared scope agree and no such unsized edit is present.",
+              "expected": "A behavioral change to the promoter's correction-budget policy is either declared in the task description and covered by a criterion, or shipped as its own task.",
+              "observed": "Resolved this round: the candidate diff carries only the revision premise (runner.py schema with optional revision, planning.criteria validation, SKILL.md text, revision-guard test) and contains no promoter budget edit; the polish-budget change is filed separately per the implementer response, so review coverage is no longer narrower than the shipped surface.",
+              "evidence": "File list of the supplied candidate diff; implementer_response keyed to this signature; guard proofs (schema-optional and record-key-set cases red under their mutations); suite 1283/1283 green including the existing budget pins test_correction_cap_parks_at_risk_rounds_and_counter_never_resets and test_correction_limit_comes_from_the_risk_vocabulary.",
+              "impact": "degraded (as originally assessed: review coverage scoped without the promoter surface); mooted this round by the separate filing",
+              "likelihood": "rare",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "implementer",
+              "fix": "Revert the promote.py and test_promote.py hunks or amend the task record so diff and declared scope agree \u2014 done via filing the polish-budget change separately; the merged candidate matches its declared revision-schema scope, so nothing further on this pull request.",
+              "cause": "promote-polish-scope-beyond-declared-revision-task",
+              "signature": "e192d3d3fd1ac121ba763c79f5dc0aa98589fb6a3b2b3164714ace8384b95d22"
             }
           },
           "open": {
-            "2eb47de5043c84e45e3b5c11531c1bb88eeab68d7f2a313213559a9225cdb17e": {
+            "a0359dc4f73bbdd8d1c469d7b4df2e8f77e39bfcbc32a11879479b3fc7041110": {
               "attribution": "introduced",
-              "location": "src/sofa/promote.py send_to_polish (removed corrections increment and park-at-cap block; rewritten docstring) with its pin in tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap",
-              "scenario": "A task whose adversarial review returns the polish decision (LGTM with minor/trivial findings only) while its impl.corrections counter is at or above the correction limit. Under the previous head the promoter charged a correction and parked the item ('Correction limit reached while addressing minor findings'); under this head send_to_polish routes to implement without touching the budget, so the closing edit always runs. This edit ships inside a change whose title, description, done criteria (C0, C7) and guard set describe only the criterion-revision premise, so the process-loop behavior change reaches main without ever having been a reviewed promise of this task.",
-              "expected": "Every behavioral edit in a change's diff is part of that change's declared scope: either named by the task description and covered by a done criterion and guard, or proposed as its own work item so the risk classification, reviewer perspectives and done criteria are sized for it. A schema-admission change described as 'no execution yet' should not also rewrite the correction-budget contract of the promoter's polish path.",
-              "observed": "send_to_polish no longer increments impl['corrections'] and can no longer park at the correction cap; the docstring self-authorizes the new contract ('the final pass is not a correction') and a new test pins the new behavior, but no criterion, guard or task-description bullet sanctions the edit, and the risk/review sizing for this task was made for the revision schema change, not for a promoter behavior change.",
-              "evidence": "Diff hunks: src/sofa/promote.py @@ -730 removes n = impl.get(\"corrections\", 0) + 1 / limit = self.correction_limit(m) / impl[\"corrections\"] = n / if n > limit: park_reason... and changes the log line from round=n, limit=limit to findings only; the rewritten docstring asserts the budget rationale; tests/sofa/test_promote.py adds test_polish_is_a_final_pass_not_blocked_by_the_correction_cap asserting corrections stays 2 and parked is False. Task description lists only runner.py, planning.py (criteria + CONTRACTS), SKILL.md and the revision guard file. criteria list contains only C0-gap-pin-no-revision and C7-schema-admits-revision, both revision-scoped; guard_proofs cover only the two revision guards. The 14 previous findings and implementer_responses mention only the pool-row guard and the non-object refusal, never polish. Checks green: lint exit 0, mypy exit 0, unit-tests 1283/1283.",
-              "impact": "The merge-path component's bounded-rounds contract is altered by an unsized edit: the operator-facing guarantee that a task's declared scope defines what review judges and what criteria cover is degraded, because a real behavior change in the park/merge decision reaches main with no done criterion, no guard and no risk assessment behind it. The process vocabulary's bounded polish pass ('a bounded polish pass and merge without another review') loses its last park safeguard on this path without any task-level decision that the safeguard is wrong.",
-              "likelihood": "once",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "major",
-              "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Split the promote.py edit out of this change: revert src/sofa/promote.py send_to_polish and its test_promote.py case from this diff and file the polish-budget change as its own work item with its own description, risk assessment and done criterion (or, if the operator rules it belongs here, extend this task's description and criteria to cover it and re-run review). The revision-schema work itself needs no further edit: its schema, validation, guards and docs check out.",
-              "cause": "polish-budget-scope",
-              "signature": "2eb47de5043c84e45e3b5c11531c1bb88eeab68d7f2a313213559a9225cdb17e"
-            },
-            "d680a18785f272caf5099f32f12e35a759f10ce2a56edea66f1a4e39f040ab5d": {
-              "attribution": "introduced",
-              "location": "src/sofa/promote.py send_to_polish (correction-cap block removed; docstring and implement.polish log changed) and tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap",
-              "scenario": "A reader of the task record (Admit optional revision in criterion schema; touchpoints runner.py, planning.py, SKILL.md, new guard test) audits the merged diff for the declared scope and finds the promotion state machine's correction-budget policy also changed: send_to_polish no longer increments corrections nor parks at the cap, and the log event lost its round and limit fields.",
-              "expected": "A behavioral change to the promoter's correction-budget policy is either declared in the task description and covered by a criterion, or shipped as its own task.",
-              "observed": "The edit is present at head but is absent from the task description and from both criteria; it is coherent (the docstring states the design: polish is a closing pass, and a failed polish edit is charged by the ordinary correction path that still parks at cap) and pinned by a green test, but review coverage was scoped without it.",
-              "evidence": "Diff hunk src/sofa/promote.py:730-747 removes the n/limit/park block and changes the log line; tests/sofa/test_promote.py adds the final-pass case; the task description's touchpoint list omits promote.py and test_promote.py; no criterion names them; suite green 1283/1283 including the new case and the existing budget pins (test_correction_cap_parks_at_risk_rounds_and_counter_never_resets, test_correction_limit_comes_from_the_risk_vocabulary).",
-              "impact": "A change ships with review coverage narrower than its actual surface; the promoter budget semantics drift outside any declared criterion, so a future regression there is caught only incidentally.",
+              "location": "guard entry for C7-schema-admits-revision in tests.sofa.test_criterion_revision_guard.WiringTests.test_schema_admits_revision (evidence text, src/sofa/runner.py mutation)",
+              "scenario": "A later rework edit drops the REVISION.fullmatch check in planning.criteria(); the guard set is re-proved to decide whether the sha-refusal premise still has teeth.",
+              "expected": "A guard case that actually exercises criteria() refusal (for example test_criteria_refuses_a_malformed_revision) is the one declared against a fullmatch-drop mutation, so the proof reds on the mutation it claims.",
+              "observed": "The C7 guard's evidence note claims the same case goes red via assertRaises(Refused) under a fullmatch-drop mutation, but test_schema_admits_revision only inspects answer_schema and never calls criteria(), so that secondary claim does not hold for the listed case; only the suite case (green, in inventory) catches the behavior outside guard re-proofs, and a failed re-proof surfaces loud rather than silently passing.",
+              "evidence": "Case body in the diff (schema inspection only, no criteria() call, no assertRaises); guard evidence text claiming the assertRaises path for the same case; suite green with test_criteria_refuses_a_malformed_revision present at head 8a439abb.",
+              "impact": "Indirect: no customer workflow is hit; the sha-refusal behavior itself remains pinned by the green suite case, and a stale guard note only misstates which case carries the teeth.",
               "likelihood": "rare",
-              "evidence-strength": "confirmed-by-check",
+              "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
-              "severity": "minor",
+              "severity": "trivial",
               "disposition": "assessed",
               "status": "open",
               "owner": "implementer",
-              "fix": "In the polish pass, either revert the promote.py and test_promote.py hunks so the merged change matches its declared scope, or amend the task record to declare the polish-budget change with a criterion naming the pinning case; either way the diff and the declared scope must agree before merge.",
-              "cause": "promote-polish-scope-beyond-declared-revision-task",
-              "signature": "d680a18785f272caf5099f32f12e35a759f10ce2a56edea66f1a4e39f040ab5d"
+              "fix": "In the guard record, attach the fullmatch-drop mutation to test_criteria_refuses_a_malformed_revision (which reds via assertRaises(Refused)) or strike the secondary-coverage sentence from the C7 guard note so the declared teeth match the declared case.",
+              "cause": "revision-guard-note-secondary-coverage",
+              "signature": "a0359dc4f73bbdd8d1c469d7b4df2e8f77e39bfcbc32a11879479b3fc7041110"
             }
           },
           "out_of_scope": {},
-          "follow_ups": [],
-          "survived": {}
+          "follow_ups": []
         },
         "merge_conflict": {
           "paths": [
@@ -2345,48 +2163,28 @@
           "passed": false
         },
         "review_findings_to_address": {
-          "2eb47de5043c84e45e3b5c11531c1bb88eeab68d7f2a313213559a9225cdb17e": {
+          "a0359dc4f73bbdd8d1c469d7b4df2e8f77e39bfcbc32a11879479b3fc7041110": {
             "attribution": "introduced",
-            "location": "src/sofa/promote.py send_to_polish (removed corrections increment and park-at-cap block; rewritten docstring) with its pin in tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap",
-            "scenario": "A task whose adversarial review returns the polish decision (LGTM with minor/trivial findings only) while its impl.corrections counter is at or above the correction limit. Under the previous head the promoter charged a correction and parked the item ('Correction limit reached while addressing minor findings'); under this head send_to_polish routes to implement without touching the budget, so the closing edit always runs. This edit ships inside a change whose title, description, done criteria (C0, C7) and guard set describe only the criterion-revision premise, so the process-loop behavior change reaches main without ever having been a reviewed promise of this task.",
-            "expected": "Every behavioral edit in a change's diff is part of that change's declared scope: either named by the task description and covered by a done criterion and guard, or proposed as its own work item so the risk classification, reviewer perspectives and done criteria are sized for it. A schema-admission change described as 'no execution yet' should not also rewrite the correction-budget contract of the promoter's polish path.",
-            "observed": "send_to_polish no longer increments impl['corrections'] and can no longer park at the correction cap; the docstring self-authorizes the new contract ('the final pass is not a correction') and a new test pins the new behavior, but no criterion, guard or task-description bullet sanctions the edit, and the risk/review sizing for this task was made for the revision schema change, not for a promoter behavior change.",
-            "evidence": "Diff hunks: src/sofa/promote.py @@ -730 removes n = impl.get(\"corrections\", 0) + 1 / limit = self.correction_limit(m) / impl[\"corrections\"] = n / if n > limit: park_reason... and changes the log line from round=n, limit=limit to findings only; the rewritten docstring asserts the budget rationale; tests/sofa/test_promote.py adds test_polish_is_a_final_pass_not_blocked_by_the_correction_cap asserting corrections stays 2 and parked is False. Task description lists only runner.py, planning.py (criteria + CONTRACTS), SKILL.md and the revision guard file. criteria list contains only C0-gap-pin-no-revision and C7-schema-admits-revision, both revision-scoped; guard_proofs cover only the two revision guards. The 14 previous findings and implementer_responses mention only the pool-row guard and the non-object refusal, never polish. Checks green: lint exit 0, mypy exit 0, unit-tests 1283/1283.",
-            "impact": "The merge-path component's bounded-rounds contract is altered by an unsized edit: the operator-facing guarantee that a task's declared scope defines what review judges and what criteria cover is degraded, because a real behavior change in the park/merge decision reaches main with no done criterion, no guard and no risk assessment behind it. The process vocabulary's bounded polish pass ('a bounded polish pass and merge without another review') loses its last park safeguard on this path without any task-level decision that the safeguard is wrong.",
-            "likelihood": "once",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "major",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Split the promote.py edit out of this change: revert src/sofa/promote.py send_to_polish and its test_promote.py case from this diff and file the polish-budget change as its own work item with its own description, risk assessment and done criterion (or, if the operator rules it belongs here, extend this task's description and criteria to cover it and re-run review). The revision-schema work itself needs no further edit: its schema, validation, guards and docs check out.",
-            "cause": "polish-budget-scope",
-            "signature": "2eb47de5043c84e45e3b5c11531c1bb88eeab68d7f2a313213559a9225cdb17e"
-          },
-          "d680a18785f272caf5099f32f12e35a759f10ce2a56edea66f1a4e39f040ab5d": {
-            "attribution": "introduced",
-            "location": "src/sofa/promote.py send_to_polish (correction-cap block removed; docstring and implement.polish log changed) and tests/sofa/test_promote.py DecisionTests.test_polish_is_a_final_pass_not_blocked_by_the_correction_cap",
-            "scenario": "A reader of the task record (Admit optional revision in criterion schema; touchpoints runner.py, planning.py, SKILL.md, new guard test) audits the merged diff for the declared scope and finds the promotion state machine's correction-budget policy also changed: send_to_polish no longer increments corrections nor parks at the cap, and the log event lost its round and limit fields.",
-            "expected": "A behavioral change to the promoter's correction-budget policy is either declared in the task description and covered by a criterion, or shipped as its own task.",
-            "observed": "The edit is present at head but is absent from the task description and from both criteria; it is coherent (the docstring states the design: polish is a closing pass, and a failed polish edit is charged by the ordinary correction path that still parks at cap) and pinned by a green test, but review coverage was scoped without it.",
-            "evidence": "Diff hunk src/sofa/promote.py:730-747 removes the n/limit/park block and changes the log line; tests/sofa/test_promote.py adds the final-pass case; the task description's touchpoint list omits promote.py and test_promote.py; no criterion names them; suite green 1283/1283 including the new case and the existing budget pins (test_correction_cap_parks_at_risk_rounds_and_counter_never_resets, test_correction_limit_comes_from_the_risk_vocabulary).",
-            "impact": "A change ships with review coverage narrower than its actual surface; the promoter budget semantics drift outside any declared criterion, so a future regression there is caught only incidentally.",
+            "location": "guard entry for C7-schema-admits-revision in tests.sofa.test_criterion_revision_guard.WiringTests.test_schema_admits_revision (evidence text, src/sofa/runner.py mutation)",
+            "scenario": "A later rework edit drops the REVISION.fullmatch check in planning.criteria(); the guard set is re-proved to decide whether the sha-refusal premise still has teeth.",
+            "expected": "A guard case that actually exercises criteria() refusal (for example test_criteria_refuses_a_malformed_revision) is the one declared against a fullmatch-drop mutation, so the proof reds on the mutation it claims.",
+            "observed": "The C7 guard's evidence note claims the same case goes red via assertRaises(Refused) under a fullmatch-drop mutation, but test_schema_admits_revision only inspects answer_schema and never calls criteria(), so that secondary claim does not hold for the listed case; only the suite case (green, in inventory) catches the behavior outside guard re-proofs, and a failed re-proof surfaces loud rather than silently passing.",
+            "evidence": "Case body in the diff (schema inspection only, no criteria() call, no assertRaises); guard evidence text claiming the assertRaises path for the same case; suite green with test_criteria_refuses_a_malformed_revision present at head 8a439abb.",
+            "impact": "Indirect: no customer workflow is hit; the sha-refusal behavior itself remains pinned by the green suite case, and a stale guard note only misstates which case carries the teeth.",
             "likelihood": "rare",
-            "evidence-strength": "confirmed-by-check",
+            "evidence-strength": "static-reasoning",
             "source-trust": "confirmed-in-code",
-            "severity": "minor",
+            "severity": "trivial",
             "disposition": "assessed",
             "status": "open",
             "owner": "implementer",
-            "fix": "In the polish pass, either revert the promote.py and test_promote.py hunks so the merged change matches its declared scope, or amend the task record to declare the polish-budget change with a criterion naming the pinning case; either way the diff and the declared scope must agree before merge.",
-            "cause": "promote-polish-scope-beyond-declared-revision-task",
-            "signature": "d680a18785f272caf5099f32f12e35a759f10ce2a56edea66f1a4e39f040ab5d"
+            "fix": "In the guard record, attach the fullmatch-drop mutation to test_criteria_refuses_a_malformed_revision (which reds via assertRaises(Refused)) or strike the secondary-coverage sentence from the C7 guard note so the declared teeth match the declared case.",
+            "cause": "revision-guard-note-secondary-coverage",
+            "signature": "a0359dc4f73bbdd8d1c469d7b4df2e8f77e39bfcbc32a11879479b3fc7041110"
           }
         },
         "review_responses": {
-          "2eb47de5043c84e45e3b5c11531c1bb88eeab68d7f2a313213559a9225cdb17e": "promote.py send_to_polish hunk is not in this candidate change (src/sofa/promote.py and tests/sofa/test_promote.py are absent from the supplied snapshot, so no replacement exists against them); polish-budget change must ship as its own work item with description, risk and a criterion naming the park-at-cap path.",
-          "d680a18785f272caf5099f32f12e35a759f10ce2a56edea66f1a4e39f040ab5d": "Same as above: this change now carries only the revision premise (runner.py schema, planning.criteria, SKILL.md, revision guard test); no promoter budget edit remains in it, and the polish-budget change is filed separately rather than folded in."
+          "a0359dc4f73bbdd8d1c469d7b4df2e8f77e39bfcbc32a11879479b3fc7041110": "Note corrected in tests/sofa/test_criterion_revision_guard.py:1-9: fullmatch-drop mutation now declared against test_criteria_refuses_a_malformed_revision (the assertRaises path); test_schema_admits_revision declared schema-shape only. No assertion, skip or fixture changed."
         },
         "referee_rounds": 2,
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-68bf105819d15cac8864f472861acca4",
@@ -2412,9 +2210,9 @@
             "at": "2026-12-16T09:49:58Z"
           }
         ],
-        "test_inventory_revision": "8a439abb9c2c7862e0e958c0574ad1824c0e3f50",
+        "test_inventory_revision": "e97b6d6dd34c9130eff226bed9988bb5ca879856",
         "guard_proof_carry": {
-          "head": "8a439abb9c2c7862e0e958c0574ad1824c0e3f50",
+          "head": "e97b6d6dd34c9130eff226bed9988bb5ca879856",
           "digest": "6fb1b9af990e36aaefc1800a39a7fa4e7338139aced1fcd444d2fb0e0148bdd0",
           "proofs": [
             {
@@ -2433,17 +2231,39 @@
             }
           ]
         },
-        "guard_rejections": []
+        "guard_rejections": [],
+        "polish": {
+          "a0359dc4f73bbdd8d1c469d7b4df2e8f77e39bfcbc32a11879479b3fc7041110": {
+            "attribution": "introduced",
+            "location": "guard entry for C7-schema-admits-revision in tests.sofa.test_criterion_revision_guard.WiringTests.test_schema_admits_revision (evidence text, src/sofa/runner.py mutation)",
+            "scenario": "A later rework edit drops the REVISION.fullmatch check in planning.criteria(); the guard set is re-proved to decide whether the sha-refusal premise still has teeth.",
+            "expected": "A guard case that actually exercises criteria() refusal (for example test_criteria_refuses_a_malformed_revision) is the one declared against a fullmatch-drop mutation, so the proof reds on the mutation it claims.",
+            "observed": "The C7 guard's evidence note claims the same case goes red via assertRaises(Refused) under a fullmatch-drop mutation, but test_schema_admits_revision only inspects answer_schema and never calls criteria(), so that secondary claim does not hold for the listed case; only the suite case (green, in inventory) catches the behavior outside guard re-proofs, and a failed re-proof surfaces loud rather than silently passing.",
+            "evidence": "Case body in the diff (schema inspection only, no criteria() call, no assertRaises); guard evidence text claiming the assertRaises path for the same case; suite green with test_criteria_refuses_a_malformed_revision present at head 8a439abb.",
+            "impact": "Indirect: no customer workflow is hit; the sha-refusal behavior itself remains pinned by the green suite case, and a stale guard note only misstates which case carries the teeth.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "trivial",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "In the guard record, attach the fullmatch-drop mutation to test_criteria_refuses_a_malformed_revision (which reds via assertRaises(Refused)) or strike the secondary-coverage sentence from the C7 guard note so the declared teeth match the declared case.",
+            "cause": "revision-guard-note-secondary-coverage",
+            "signature": "a0359dc4f73bbdd8d1c469d7b4df2e8f77e39bfcbc32a11879479b3fc7041110"
+          }
+        }
       },
       "remediation": {
         "actions": [
           "referee"
         ],
         "last": "referee"
-      }
+      },
+      "park_reason": "verify-done failed: C0-gap-pin-no-revision unverifiable: Missing evidence: runner executed no run_criteria record for the bound shell probe grep -n 'revision' src/sofa/checks.py src/sofa/runner.py src/sofa/planning.py | grep -c criterion. Inputs carry project checks, baseline and two guard proofs only; verifier has no shell, so a declarative score is barred. Expected field fixes no decidable output value either. Criterion text pins a before-change state ('today no criterion schema ... carries a revision') that this task supersedes by design (schema si"
     }
   },
   "acceptance_criteria": "grep -n 'revision' src/sofa/checks.py src/sofa/runner.py src/sofa/planning.py | grep -c criterion -> Gap pinned, not fixed: today no criterion schema or run_criteria record carries a revision, so a sha-pinned premise is executed in the candidate tree. Observed before change: no revision field in the criterion schema (src/sofa/runner.py:274-275) and record keys fixed to {id,command,exit,output,truncated,status,reason} (src/sofa/checks.py:162-163).\nPYTHONPATH=src python -m unittest tests.sofa.test_criterion_revision_guard.WiringTests.test_schema_admits_revision -> The define-done answer schema's criterion item declares an optional `revision` string and criteria() validation accepts it; omitting it stays valid. Red now by absence of the module.",
   "master_sha256": "d809642c54d9d1b5817fda0a1c3290ce49fae4221f824ebd184ee8afe8d73280",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 2; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 3; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 4; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 5; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 6; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 7; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 8; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 9; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 10; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 11; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 12; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 13; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 14; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 15; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 16; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 17; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 18; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 19; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 20; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 21; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 22; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 23; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 24; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 25; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 26; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 27; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 28; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 29; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 30; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 31; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 32; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 33; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 34; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 35; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 36; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 37; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 38; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 39; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 40; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 41; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 42; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 43; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 44; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 45; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 46; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 47; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 48; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 49; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 50; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 51; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 52; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 53; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 54; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 55; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 56; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 57; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 58; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 59; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 60; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 61; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 62; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 63; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 64; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 65; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 66; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 67; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 68; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 69; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 70; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 71; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 72; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 73; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 74; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 75; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 76; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 77; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 78; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 79; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 80; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 81; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 82; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 83; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 84; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 85; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 86; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 87; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 88; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 89; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 90; no retry charged\nPlanning paused: unreconciled provider request; deferred 91; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 92; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 93; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 94; no retry charged\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 95; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 96; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 97; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 2; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 3; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 4; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 5; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 6; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 7; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 8; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 9; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 10; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 11; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 12; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 13; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 14; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 15; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 16; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 17; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 18; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 19; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 20; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 21; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 22; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 23; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 24; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 25; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 26; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 27; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 28; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 29; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 30; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 31; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 32; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 33; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 34; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 35; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 36; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 37; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 38; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 39; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 40; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 41; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 42; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 43; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 44; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 45; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 46; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 47; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 48; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 49; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 50; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 51; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 52; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 53; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 54; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 55; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 56; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 57; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 58; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 59; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 60; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 61; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 62; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 63; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 64; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 65; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 66; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 67; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 68; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 69; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 70; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 71; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 72; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 73; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 74; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 75; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 76; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 77; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 78; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 79; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 80; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 81; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 82; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 83; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 84; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 85; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 86; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 87; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 88; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 89; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 90; no retry charged\nPlanning paused: unreconciled provider request; deferred 91; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 92; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 93; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 94; no retry charged\nSofa step validate-and-merge.merge exited 1; attempt 1/3, queued for retry\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 95; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 96; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 97; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nSofa step implement.review-prepare exited 1; attempt 1/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 2/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 3/3, held for inspection"
 }

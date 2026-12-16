@@ -24,6 +24,7 @@ from urllib.error import HTTPError
 
 from .delivery import check_verification
 from .gateway import NotDispatched, answer_problem, local_json
+import diwan
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, resource
@@ -32,6 +33,21 @@ from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_w
                              openrouter_rates)
 from .runner import answer_schema, bundle_for_step, reserve_classes, result
 
+
+def token_estimate(byte_count):
+    """Tokens for an assembled prompt of ``byte_count`` UTF-8 bytes: about four bytes per token.
+
+    The ledger meters a request in tokens while this module assembles its prompt in bytes, so the estimate
+    must sit beside the prompt it measures. Booking the raw byte sum over-reserved the pool about four-fold
+    and made the metered ceiling meaningless, so the booking and its reader resolve this one function.
+    """
+    need(type(byte_count) is int and byte_count >= 0, "token estimate needs a non-negative byte count")
+    return max(1, (byte_count + 3) // 4)
+
+
+# diwan owns the ledger, this module owns the prompt it measures: publish the estimate on the package the
+# booking call site and the reader (`from diwan import token_estimate`) both resolve, so no second ratio.
+setattr(diwan, "token_estimate", token_estimate)
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
           "Markdown fence, no commentary, no tool calls. Every file you need is in the user message; return "
@@ -766,7 +782,10 @@ class Worker:
         request = None
         try:
             while True:
-                request = self.ledger.begin_request(run, route, bound, cap)
+                # The ledger meters tokens while the log keeps the assembled byte count, so the request is
+                # booked with the estimate of the same bytes the log names: both callers read one measure,
+                # `bound`, and only the ledger converts it (token_estimate), never the log.
+                request = self.ledger.begin_request(run, route, token_estimate(bound), cap)
                 self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
                 receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
                 self.ledger.settle(request, receipt, actual, tin, tout)
@@ -1526,6 +1545,9 @@ class Worker:
             # that the pending-guard check needs, so it is kept and the inventory is simply recollected.
             ctx["test_inventory"] = self.test_inventory(tree)
             ctx["test_inventory_revision"] = self.test_inventory_revision(tree)
+            # A refused guard record carries the head excerpt the re-declared mutation must copy; dropping it
+            # left protection re-declaring a stale preimage blind.
+            ctx["guard_rejections"] = impl.get("guard_rejections", [])
             if impl.get("review_findings_to_address"):
                 # A review finding the implementer may not resolve (it needs a protected guard strengthened)
                 # is routed here; pass the findings so the guard is extended against the actual complaint.

@@ -1,24 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-62a4wmnu46lbpkt7",
-  "rev": 36,
+  "rev": 43,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "7a595acfe55222643eaa7ce6",
-    "expires": 1797421570.3979433
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:7",
     "sofa:step-pending",
-    "sofa:q-internal-defects",
     "sofa:deferred:internal-defect.bisect-blame:1",
     "sofa:deferred:internal-defect.classify:1",
-    "sofa:next-define-done"
+    "sofa:deferred:internal-defect.plan-tasks:1"
   ],
-  "updated": "2026-12-16T10:48:06Z",
+  "updated": "2026-12-16T12:33:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -49,11 +44,13 @@
         "1f2e38e9305e443c99cdd3d7799b2f2e",
         "56292c0ce000497bafb4fae6087ff488",
         "356c63f4ef1946e9b52786c9601ecf24",
-        "fac0b0ebffab4f9a9017d9f17f4d3333"
+        "fac0b0ebffab4f9a9017d9f17f4d3333",
+        "f0063fbd0d5f4ccf88af3c3f1c2ff9eb",
+        "7ee0f6a1a4bf49168cce0b2ce4054b69"
       ],
-      "last_step_run": "a245e9a0e78c4541944bae5dba2d0e29",
+      "last_step_run": "8b47a85d6f4641e89a9b3cc079741585",
       "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
-      "next_step": "define-done",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": ":601 gateway books raw `bound` at this checkout (base: `begin_request(run, route, bound, output)`).\n:99 diwan `max_input INTEGER`, no unit/version column.\n:456 diwan ValueError text \"invalid request token bounds\" \u2014 column read as tokens.\nItem asks migration/marker for rows booked before the switch; PR #266 switch not visible here (commit absent), reporter-only.",
@@ -359,9 +356,97 @@
         "severity": "major",
         "source_trust": "confirmed-in-code",
         "value": "real"
-      }
+      },
+      "design": "Unit-truthfulness fix, no data change.\nContract at HEAD: ledger books max_input in serialized bytes.\nEvidence: src/sofa/gateway.py:601 passes raw `bound`.\nEvidence: src/sofa/gateway.py:322 says bytes; :290 says tokens. Contradiction.\nEvidence: src/diwan/__init__.py:99 max_input INTEGER, no unit column.\nEvidence: origin/sofa/task-sofa-62a4wmnu46lbpkt7 absent (git rev-parse rc=1).\nEvidence: f9543d8d object absent; no token_estimate in src or tests.\nSo item premise (head books ceil(bytes/3)) does not exist at reachable HEAD 0777bf7.\nNo writer switch happened; no boundary to migrate.\nFix: correct :290 to serialized bytes.\nFix: add MAX_INPUT_UNIT = \"bytes\" beside BYTES_PER_TOKEN (:293).\nFix: boundary note: rows carry serialized bytes; do not compare against token contract.\nFix: same note in .sofa/memory/schema-diwan.md if cheap.\nNo stub surface: no new column, no new subcommand, no API added.\nRejected: schema version column plus migration of existing rows.\nWhy rejected: raises risk to high, cost to l.\nWhy rejected: no consumer aggregates max_input across rows.\nEvidence: src/sofa/report.py:171-173 sums input+output+cost only.\nEvidence: grep max_input src: only project_gc.py:20 schema comments.\nRejected: switch writer to token_estimate(bound) at HEAD.\nWhy rejected: creates the mismatch; ends at unreachable commit f9543d8d.\nBoundaries: writer signature and value unchanged (:601).\nBoundaries: requests schema unchanged (:99).\nBoundaries: settlement semantics unchanged (src/diwan/__init__.py:523).\nBoundaries: tests/sofa/test_runner.py ledger guards keep passing.\nOut of scope, file separately: settlement compares input_tokens to byte max_input (src/diwan/__init__.py:523), loosening guard.\nOut of scope: worst-cost overstates bytes at per-token rate (:487).\nRisk kept low: one file, no API, no caller-visible change, revert commit restores.\nAcceptance tests: none new. risk low effect acceptance_tests_pre_implementation=false.\nReproduction sensor already exists; used as c4.",
+      "done_criteria": [
+        {
+          "artifact": "git diff 0777bf7 -- src/sofa/gateway.py",
+          "check": "git diff -U0 0777bf7 -- src/sofa/gateway.py | grep -E '^[+-].*begin_request\\(run, route'",
+          "expected": "empty output: writer still passes raw bound (bytes), no token conversion added",
+          "id": "c1-writer-unit-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff 0777bf7 -- src/diwan/__init__.py",
+          "check": "git diff -U0 0777bf7 -- src/diwan/__init__.py | grep -E '^[+-].*CREATE TABLE'",
+          "expected": "empty output: requests schema unchanged, no unit/version column, no migration",
+          "id": "c2-schema-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner",
+          "expected": "exit 0; ledger admit/begin_request/settle guards still green",
+          "id": "c3-ledger-guards-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_max_input_unit_boundary.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_gateway_max_input_unit_boundary",
+          "expected": "exit 0; max_input unit marked (constant) or boundary documented pairing 'serialized byte' with 'boundary'",
+          "id": "c4-repro-sensor-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": ".sofa build commands",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0; 1289 tests pass; no new compiler, analyzer or sanitizer diagnostic",
+          "id": "c5-build-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/gateway.py:290, src/diwan/__init__.py:99",
+          "check": "read: module and schema text state max_input in serialized bytes, never tokens; boundary note names the byte-unit contract",
+          "expected": "one truthful unit statement, no 'tokens too' claim left",
+          "id": "c6-unit-truthful-read",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-writer-unit-unchanged",
+            "c4-repro-sensor-green",
+            "c6-unit-truthful-read"
+          ],
+          "depends_on": [],
+          "description": "Correct the max_input unit claim in src/sofa/gateway.py. Delete 'the ledger books `max_input` as tokens too' from the comment at :290 and state max_input carries the raw serialized byte count. Add module constant MAX_INPUT_UNIT = \"bytes\" next to BYTES_PER_TOKEN (:293). Keep _window_size (:316-323) unchanged: it converts bytes to tokens for the context_tokens comparison only, already documented. Invariant: :601 still calls begin_request(run, route, bound, output) with raw bound; no token conversion. Sensor tests/sofa/test_gateway_max_input_unit_boundary.py must go green and stays unmodified.",
+          "key": "T1",
+          "title": "Correct max_input unit comment, add MAX_INPUT_UNIT",
+          "touchpoints": [
+            "src/sofa/gateway.py:290-293",
+            "src/sofa/gateway.py:316-323",
+            "src/sofa/gateway.py:601",
+            "tests/sofa/test_gateway_max_input_unit_boundary.py (protected)"
+          ]
+        },
+        {
+          "criteria": [
+            "c2-schema-unchanged",
+            "c3-ledger-guards-green",
+            "c5-build-full-suite",
+            "c6-unit-truthful-read"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Make the ledger side truthful without touching data. In src/diwan/__init__.py change the begin_request ValueError text at :456 from 'invalid request token bounds' to a unit-accurate message ('invalid request input/output bounds (max_input in serialized bytes)'). Do not change :523 settlement comparison or :493 insert. In .sofa/memory/schema-diwan.md:20 note that requests.max_input holds the request's serialized byte count, no unit or version column, and rows before and after PR #266 share that unit (the writer never switched unit in reachable history). Invariant: CREATE TABLE statements unchanged; no migration; ledger guards in tests/sofa/test_runner.py stay green.",
+          "key": "T2",
+          "title": "Document byte-unit boundary in diwan and schema note",
+          "touchpoints": [
+            "src/diwan/__init__.py:453-456",
+            "src/diwan/__init__.py:99",
+            "src/diwan/__init__.py:523",
+            ".sofa/memory/schema-diwan.md:20"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-9ac9c3c79b269b98b3c15037e254fdac",
+        "sofa-9066cc8726f28cb35a05769a8e653fd6"
+      ]
     }
   },
   "master_sha256": "11bddd2cf373371b31d238d39848607f175fbd54aa78084bd4b93eee22e39b15",
-  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 7; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 7; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

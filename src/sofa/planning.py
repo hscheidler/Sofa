@@ -796,8 +796,24 @@ def project(store, iid, run, actor, trace, pin, out):
                 decision = out["decision"]
                 if decision == "duplicate":
                     original = store.issue(out["original"])
-                    need(not original["metadata"]["sofa"].get("duplicate_of"), "original itself is a duplicate")
-                    if original["status"] == "closed":
+                    if original["metadata"]["sofa"].get("duplicate_of"):
+                        # A parallel sibling dedupe can mark the named candidate a duplicate after this step's
+                        # candidate list was built, so follow the stored chain to the canonical original instead
+                        # of refusing mid-projection. When the chain ends at this item, this item is the
+                        # canonical original: route it as unique rather than closing it as its own duplicate.
+                        seen = {original["id"]}
+                        while original["metadata"]["sofa"].get("duplicate_of"):
+                            target = str(original["metadata"]["sofa"]["duplicate_of"])
+                            need(resolvable(store, target), "dangling duplicate_of entry " + target)
+                            if target == iid:
+                                need(not m.get("duplicate_of"), "original itself is a duplicate")
+                                decision = "unique"
+                                m["dedupe"]["kept_for_own_duplicate"] = original["id"]
+                                break
+                            need(target not in seen, "duplicate_of cycle")
+                            seen.add(target)
+                            original = store.issue(target)
+                    if decision == "duplicate" and original["status"] == "closed":
                         # A duplicate of a *closed* issue is not a duplicate to close. The problem is either
                         # still unfixed or it recurred, so exactly one of the two must be processed: closing this
                         # one too would leave nothing to fix and no regression guard. Keep this item - route it
