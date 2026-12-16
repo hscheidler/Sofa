@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ef4a9f6cab769159d5b60312130db2e0",
-  "rev": 121,
+  "rev": 135,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3d6ea67f87eda1fe8e1b895b",
-    "expires": 1797406980.5803804
+    "token": "2c3dd39dd827e27d1dac93d2",
+    "expires": 1797412040.8537512
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-ef4a9f6cab769159d5b60312130db2e0",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-16T06:44:26Z",
+  "updated": "2026-12-16T08:08:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -180,7 +180,7 @@
         "src/sofa/implement.py:702-706",
         "tests/sofa/test_implement.py:180-211"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "db568153d92640698789ac27caa3fde7",
       "approval_required": false,
       "remediation": {
@@ -193,7 +193,7 @@
         "base": "04192c266ab239f85b890fa37e72468a52818913",
         "branch": "sofa/task-sofa-ef4a9f6cab769159d5b60312130db2e0",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ef4a9f6cab769159d5b60312130db2e0",
-        "head": "fa5490008c1664b98741385b4fafa9d66cc344ff",
+        "head": "e1f213366afee529c7688f8e1bba728ca3f19911",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -420,7 +420,7 @@
           ],
           "passed": true
         },
-        "protection_head": "fa5490008c1664b98741385b4fafa9d66cc344ff",
+        "protection_head": "e429a3652c2880bd5c8686a0176d5e0d26189498",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1347,141 +1347,300 @@
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_fired_map_stays_bounded",
           "tests.sofa.test_triggers.TriggersStateBoundsTests.test_save_merges_a_concurrent_writers_pause"
         ],
-        "test_inventory_revision": "fa5490008c1664b98741385b4fafa9d66cc344ff",
+        "test_inventory_revision": "e1f213366afee529c7688f8e1bba728ca3f19911",
         "guards": [
           {
-            "criterion": "C1-no-api-change",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments",
-            "wrong_change": "re-add the rejected=None parameter to prove_guards (three-arg API returns)",
+            "criterion": "C1-no-api-change",
+            "evidence": "inventory case asserts the def line equals the two-arg form byte-for-byte against the merged head; re-adding the parameter fails it",
             "mutation": {
-              "path": "src/sofa/implement.py",
+              "new": "    def prove_guards(self, tree, m, rejected=None):",
               "old": "    def prove_guards(self, tree, m):",
-              "new": "    def prove_guards(self, tree, m, rejected=None):"
+              "path": "src/sofa/implement.py"
             },
-            "evidence": "inventory case asserts the def line equals the two-arg form byte-for-byte against the merged head; re-adding the parameter fails it"
+            "path": "src/sofa/implement.py",
+            "wrong_change": "re-add the rejected=None parameter to prove_guards (three-arg API returns)"
+          },
+          {
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old",
+            "criterion": "C2-rework-filters-unchanged",
+            "evidence": "inventory case asserts the filter enumerates only fail/weak plus rejected/stale-old, asserts no 'fail, weak, skipped' literal, and checks proof_needs_protection({'proof':'skipped'}) is False",
+            "mutation": {
+              "new": "return (proof.get(\"proof\") in (\"fail\", \"weak\", \"skipped\")",
+              "old": "return (proof.get(\"proof\") in (\"fail\", \"weak\")",
+              "path": "src/sofa/implement.py"
+            },
+            "path": "src/sofa/implement.py",
+            "wrong_change": "widen proof_needs_protection to treat proof='skipped' as needing protection, looping the task back to protect-tests"
+          },
+          {
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_two_argument_call_site_and_get_reader_survive",
+            "criterion": "C3-consumers-unchanged",
+            "evidence": "inventory case pins the exact storing call site text and the promote.py impl.get('guard_proofs', []) reader against the merged head",
+            "mutation": {
+              "new": "proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m, [])",
+              "old": "proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m)",
+              "path": "src/sofa/implement.py"
+            },
+            "path": "src/sofa/implement.py",
+            "wrong_change": "call site reverts to a three-argument prove_guards(tree, m, []) call or stops storing impl['guard_proofs']"
+          },
+          {
+            "case": "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure",
+            "criterion": "C4-stale-predicate-keeps-pending",
+            "evidence": "inventory case proves a non-pending guard with the same 'did not apply' detail stays proof='fail' and proof_needs_protection stays True; dropping the pending conjunct flips it to skipped and fails the case",
+            "mutation": {
+              "new": "            stale = (proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\")))",
+              "old": "            stale = (str(guard.get(\"case\") or \"\").split(\".\")[-1] in pending\n                     and proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\")))",
+              "path": "src/sofa/implement.py"
+            },
+            "path": "src/sofa/implement.py",
+            "wrong_change": "drop the 'in pending' conjunct so a non-pending guard's unappliable mutation is also skipped instead of routing to protect-tests"
+          },
+          {
+            "case": "tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies",
+            "criterion": "C5-reported-scenario-no-longer-silent",
+            "evidence": "inventory case (tests/sofa/test_implement.py:180-211) proves test_stale with proof='skipped', reason='stale-old', 'did not apply' detail in declared order; dropping the append makes out[0] test_applies and fails the proof/reason/detail assertions",
+            "mutation": {
+              "new": "                # protect-tests (C4 keeps the `in pending` conjunct, so only pending guards skip).\n                continue",
+              "old": "                # protect-tests (C4 keeps the `in pending` conjunct, so only pending guards skip).\n                proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))\n                continue",
+              "path": "src/sofa/implement.py"
+            },
+            "path": "src/sofa/implement.py",
+            "wrong_change": "stale pending guard's record silently vanishes from guard_proofs again (base behaviour)"
+          },
+          {
+            "case": "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason",
+            "criterion": "C6-no-guard-lost",
+            "evidence": "inventory case asserts len(out)==len(m['impl']['guards']) and the exact declared case order, so a dropped stale record fails both; each declared guard keeps one record",
+            "mutation": {
+              "new": "            if stale:\n                continue",
+              "old": "            if stale:\n                # A pending guard pins pre-implementation code that implement rewrote, so an apply that no\n                # longer matches is expected. Record it as skipped with its reason instead of dropping it or\n                # calling it a rejection: the report keeps one record per declared guard, the feature passing\n                # the case is what proves the guard, and proof_needs_protection no longer routes it back to\n                # protect-tests (C4 keeps the `in pending` conjunct, so only pending guards skip).\n                proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))\n                continue",
+              "path": "src/sofa/implement.py"
+            },
+            "path": "src/sofa/implement.py",
+            "wrong_change": "a declared guard goes absent from the returned proofs list (len(out) < len(guards))"
+          },
+          {
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_docstring_records_the_stale_mutation_with_a_reason",
+            "criterion": "C7-docstring-honest",
+            "evidence": "inventory case asserts 'recorded with reason stale-old' and 'never dropped' present and 'expected and skipped' absent from the merged head text",
+            "mutation": {
+              "new": "        rewrote entirely \u2014 it is expected and skipped, dropped",
+              "old": "        rewrote entirely \u2014 it is recorded with reason 'stale-old' as a skipped proof, never dropped",
+              "path": "src/sofa/implement.py"
+            },
+            "path": "src/sofa/implement.py",
+            "wrong_change": "docstring reverts to the dishonest 'expected and skipped' wording that hides the recorded reason"
+          },
+          {
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_pending_guard_conjunct_survives_in_the_stale_predicate",
+            "criterion": "C8-full-suite-green",
+            "evidence": "inventory case pins the declared predicate shape (pending conjunct plus fail and 'did not apply' conjuncts) against the merged head; the suite-green criterion itself is the configured unit-tests command recorded green at head",
+            "mutation": {
+              "new": "                     and proof.get(\"proof\") == \"fail\")",
+              "old": "                     and proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\")))",
+              "path": "src/sofa/implement.py"
+            },
+            "path": "src/sofa/implement.py",
+            "wrong_change": "stale predicate drops the fail or 'did not apply' conjunct, changing which records the green full-suite run depends on"
+          },
+          {
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "criterion": "C9-lint-no-new-diagnostic",
+            "evidence": "inventory case runs the pinned ruff check over the repository and asserts it passes; the unused json import is a new F401 diagnostic that fails it",
+            "mutation": {
+              "new": "import hashlib\nimport json\nimport os",
+              "old": "import hashlib\nimport os",
+              "path": "src/sofa/implement.py"
+            },
+            "path": "src/sofa/implement.py",
+            "wrong_change": "introduce an unused import in the touched module (F401 diagnostic)"
+          },
+          {
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "criterion": "C10-types-no-new-diagnostic",
+            "evidence": "inventory case runs the pinned mypy check over src/sofa and asserts it passes; assigning None to the read-only subprocess.CompletedProcess.stdout attribute is a new type diagnostic that fails it",
+            "mutation": {
+              "new": "        proc = subprocess.run([\"git\", \"-C\", str(tree), \"show\", rev + \":\" + path],\n                              capture_output=True, text=True, errors=\"replace\")\n        proc.stdout = None\n        return proc.stdout if proc.returncode == 0 else None",
+              "old": "        proc = subprocess.run([\"git\", \"-C\", str(tree), \"show\", rev + \":\" + path],\n                              capture_output=True, text=True, errors=\"replace\")\n        return proc.stdout if proc.returncode == 0 else None",
+              "path": "src/sofa/implement.py"
+            },
+            "path": "src/sofa/implement.py",
+            "wrong_change": "introduce a type error in the touched module (incompatible assignment)"
+          },
+          {
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_stale_old_records_stay_optional_dict_entries",
+            "criterion": "C11-metadata-compat",
+            "evidence": "inventory case pins the dict(proof, proof='skipped', reason='stale-old') record shape; promote.py:118 reads guard_proofs with a default and enumerates dicts, so a string entry is the metadata-compat break",
+            "mutation": {
+              "new": "                # calling it a rejection: the report keeps one record per declared guard, the feature passing\n                # the case is what proves the guard, and proof_needs_protection no longer routes it back to\n                # protect-tests (C4 keeps the `in pending` conjunct, so only pending guards skip).\n                proofs.append(\"skipped\")\n                continue",
+              "old": "                # calling it a rejection: the report keeps one record per declared guard, the feature passing\n                # the case is what proves the guard, and proof_needs_protection no longer routes it back to\n                # protect-tests (C4 keeps the `in pending` conjunct, so only pending guards skip).\n                proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))\n                continue",
+              "path": "src/sofa/implement.py"
+            },
+            "path": "src/sofa/implement.py",
+            "wrong_change": "stale record stored as a non-dict entry or a new required key breaks older task metadata readers"
+          }
+        ],
+        "implement_head": "e1f213366afee529c7688f8e1bba728ca3f19911",
+        "guard_proof_carry": {
+          "head": "e1f213366afee529c7688f8e1bba728ca3f19911",
+          "digest": "0bb8d7490ebe260d58aa4fc4ba8cff2148e4f18b128d1ff7fd57b4259594cf31",
+          "proofs": [
+            {
+              "criterion": "C1-no-api-change",
+              "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C2-rework-filters-unchanged",
+              "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C3-consumers-unchanged",
+              "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_two_argument_call_site_and_get_reader_survive",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C4-stale-predicate-keeps-pending",
+              "case": "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C7-docstring-honest",
+              "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_docstring_records_the_stale_mutation_with_a_reason",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C8-full-suite-green",
+              "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_pending_guard_conjunct_survives_in_the_stale_predicate",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C9-lint-no-new-diagnostic",
+              "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "C1-no-api-change",
+            "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_prove_guards_signature_stays_two_arguments",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C2-rework-filters-unchanged",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_proof_needs_protection_enumerates_only_fail_weak_rejected_stale_old",
-            "wrong_change": "widen proof_needs_protection to treat proof='skipped' as needing protection, looping the task back to protect-tests",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "return (proof.get(\"proof\") in (\"fail\", \"weak\")",
-              "new": "return (proof.get(\"proof\") in (\"fail\", \"weak\", \"skipped\")"
-            },
-            "evidence": "inventory case asserts the filter enumerates only fail/weak plus rejected/stale-old, asserts no 'fail, weak, skipped' literal, and checks proof_needs_protection({'proof':'skipped'}) is False"
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C3-consumers-unchanged",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_two_argument_call_site_and_get_reader_survive",
-            "wrong_change": "call site reverts to a three-argument prove_guards(tree, m, []) call or stops storing impl['guard_proofs']",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m)",
-              "new": "proofs = impl[\"guard_proofs\"] = self.prove_guards(tree, m, [])"
-            },
-            "evidence": "inventory case pins the exact storing call site text and the promote.py impl.get('guard_proofs', []) reader against the merged head"
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C4-stale-predicate-keeps-pending",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_non_pending_unappliable_mutation_stays_a_failure",
-            "wrong_change": "drop the 'in pending' conjunct so a non-pending guard's unappliable mutation is also skipped instead of routing to protect-tests",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "            stale = (str(guard.get(\"case\") or \"\").split(\".\")[-1] in pending\n                     and proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\")))",
-              "new": "            stale = (proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\")))"
-            },
-            "evidence": "inventory case proves a non-pending guard with the same 'did not apply' detail stays proof='fail' and proof_needs_protection stays True; dropping the pending conjunct flips it to skipped and fails the case"
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C5-reported-scenario-no-longer-silent",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies",
-            "wrong_change": "stale pending guard's record silently vanishes from guard_proofs again (base behaviour)",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "                # protect-tests (C4 keeps the `in pending` conjunct, so only pending guards skip).\n                proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))\n                continue",
-              "new": "                # protect-tests (C4 keeps the `in pending` conjunct, so only pending guards skip).\n                continue"
-            },
-            "evidence": "inventory case (tests/sofa/test_implement.py:180-211) proves test_stale with proof='skipped', reason='stale-old', 'did not apply' detail in declared order; dropping the append makes out[0] test_applies and fails the proof/reason/detail assertions"
+            "path": "src/sofa/implement.py",
+            "proof": "rejected",
+            "reason": "stale-old",
+            "head_excerpt": "1: \"\"\"Run one implementation step (Requirements \u00a71f) for a project-owned task.\n2: \n3: One transition per worker, like the planning steps: the controller claims a task from\n4: ``ready-for-implementation`` (its ``sofa:next-<step>`` cursor label), this module runs the step and records the\n5: new cursor and releases the claim. Model steps are one plain JSON turn against the operator-owned gateway,\n6: metered and reserved through the same ledger; the implementer model and an independent verifier model are\n7: separate pinned routes, so the ledger's model-independence rule is satisfied without relaxing it.\n8: \n9: A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,\n10: check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.\n11: Nothing here runs a command named by a work item or a model.\n12: \"\"\"\n13: \n14: import hashlib\n15: import os\n16: import re\n17: import subprocess\n18: import sys\n19: from pathlib import Path, PurePosixPath\n20: from urllib.error import HTTPError"
           },
           {
             "criterion": "C6-no-guard-lost",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason",
-            "wrong_change": "a declared guard goes absent from the returned proofs list (len(out) < len(guards))",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "            if stale:\n                # A pending guard pins pre-implementation code that implement rewrote, so an apply that no\n                # longer matches is expected. Record it as skipped with its reason instead of dropping it or\n                # calling it a rejection: the report keeps one record per declared guard, the feature passing\n                # the case is what proves the guard, and proof_needs_protection no longer routes it back to\n                # protect-tests (C4 keeps the `in pending` conjunct, so only pending guards skip).\n                proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))\n                continue",
-              "new": "            if stale:\n                continue"
-            },
-            "evidence": "inventory case asserts len(out)==len(m['impl']['guards']) and the exact declared case order, so a dropped stale record fails both; each declared guard keeps one record"
+            "path": "src/sofa/implement.py",
+            "proof": "rejected",
+            "reason": "stale-old",
+            "head_excerpt": "1: \"\"\"Run one implementation step (Requirements \u00a71f) for a project-owned task.\n2: \n3: One transition per worker, like the planning steps: the controller claims a task from\n4: ``ready-for-implementation`` (its ``sofa:next-<step>`` cursor label), this module runs the step and records the\n5: new cursor and releases the claim. Model steps are one plain JSON turn against the operator-owned gateway,\n6: metered and reserved through the same ledger; the implementer model and an independent verifier model are\n7: separate pinned routes, so the ledger's model-independence rule is satisfied without relaxing it.\n8: \n9: A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,\n10: check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.\n11: Nothing here runs a command named by a work item or a model.\n12: \"\"\"\n13: \n14: import hashlib\n15: import os\n16: import re\n17: import subprocess\n18: import sys\n19: from pathlib import Path, PurePosixPath\n20: from urllib.error import HTTPError"
           },
           {
             "criterion": "C7-docstring-honest",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_docstring_records_the_stale_mutation_with_a_reason",
-            "wrong_change": "docstring reverts to the dishonest 'expected and skipped' wording that hides the recorded reason",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "        apply. For a pending guard that is expected \u2014 an apply that no longer matches, or a preimage the change\n        rewrote entirely \u2014 and it is recorded with reason 'stale-old' as a skipped proof, never dropped",
-              "new": "        apply. For a pending guard that is expected \u2014 an apply that no longer matches, or a preimage the change\n        rewrote entirely \u2014 and it is expected and skipped, dropped"
-            },
-            "evidence": "inventory case asserts 'recorded with reason stale-old' and 'never dropped' present and 'expected and skipped' absent from the merged head text"
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C8-full-suite-green",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_the_pending_guard_conjunct_survives_in_the_stale_predicate",
-            "wrong_change": "stale predicate drops the fail or 'did not apply' conjunct, changing which records the green full-suite run depends on",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "                     and proof.get(\"proof\") == \"fail\" and \"did not apply\" in str(proof.get(\"detail\")))",
-              "new": "                     and proof.get(\"proof\") == \"fail\")"
-            },
-            "evidence": "inventory case pins the declared predicate shape (pending conjunct plus fail and 'did not apply' conjuncts) against the merged head; the suite-green criterion itself is the configured unit-tests command recorded green at head"
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C9-lint-no-new-diagnostic",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "introduce an unused import in the touched module (F401 diagnostic)",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "import hashlib\nimport os",
-              "new": "import hashlib\nimport json\nimport os"
-            },
-            "evidence": "inventory case runs the pinned ruff check over the repository and asserts it passes; the unused json import is a new F401 diagnostic that fails it"
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C10-types-no-new-diagnostic",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "introduce a type error in the touched module (incompatible assignment)",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "        proc = subprocess.run([\"git\", \"-C\", str(tree), \"show\", rev + \":\" + path],\n                              capture_output=True, text=True, errors=\"replace\")\n        return proc.stdout if proc.returncode == 0 else None",
-              "new": "        proc = subprocess.run([\"git\", \"-C\", str(tree), \"show\", rev + \":\" + path],\n                              capture_output=True, text=True, errors=\"replace\")\n        proc.stdout = None\n        return proc.stdout if proc.returncode == 0 else None"
-            },
-            "evidence": "inventory case runs the pinned mypy check over src/sofa and asserts it passes; assigning None to the read-only subprocess.CompletedProcess.stdout attribute is a new type diagnostic that fails it"
+            "path": "src/sofa/implement.py",
+            "proof": "weak",
+            "detail": "the suite failed, but not on the guard's own case"
           },
           {
             "criterion": "C11-metadata-compat",
-            "path": "src/sofa/implement.py",
             "case": "tests.sofa.test_implement.GuardSignatureStabilityTests.test_stale_old_records_stay_optional_dict_entries",
-            "wrong_change": "stale record stored as a non-dict entry or a new required key breaks older task metadata readers",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "                # protect-tests (C4 keeps the `in pending` conjunct, so only pending guards skip).\n                proofs.append(dict(proof, proof=\"skipped\", reason=\"stale-old\"))\n                continue",
-              "new": "                # protect-tests (C4 keeps the `in pending` conjunct, so only pending guards skip).\n                proofs.append(\"skipped\")\n                continue"
-            },
-            "evidence": "inventory case pins the dict(proof, proof='skipped', reason='stale-old') record shape; promote.py:118 reads guard_proofs with a default and enumerates dicts, so a string entry is the metadata-compat break"
+            "path": "src/sofa/implement.py",
+            "proof": "rejected",
+            "reason": "stale-old",
+            "head_excerpt": "1: \"\"\"Run one implementation step (Requirements \u00a71f) for a project-owned task.\n2: \n3: One transition per worker, like the planning steps: the controller claims a task from\n4: ``ready-for-implementation`` (its ``sofa:next-<step>`` cursor label), this module runs the step and records the\n5: new cursor and releases the claim. Model steps are one plain JSON turn against the operator-owned gateway,\n6: metered and reserved through the same ledger; the implementer model and an independent verifier model are\n7: separate pinned routes, so the ledger's model-independence rule is satisfied without relaxing it.\n8: \n9: A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,\n10: check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.\n11: Nothing here runs a command named by a work item or a model.\n12: \"\"\"\n13: \n14: import hashlib\n15: import os\n16: import re\n17: import subprocess\n18: import sys\n19: from pathlib import Path, PurePosixPath\n20: from urllib.error import HTTPError"
           }
-        ]
+        ],
+        "corrections": 1,
+        "last_correction": "guard proof failed: C5-reported-scenario-no-longer-silent (tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies, src/sofa/implement.py): mutation rejected (stale-old) | C6-no-guard-lost (tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason, src/sofa/implement.py): mutation rejected (stale-old) | C10-types-no-new-diagnostic (tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check, src/sofa/implement.py): the suite failed, but not on the guard's own case | C11-metadata-compat (tests.sofa.test_implement.GuardSignatureStabilityTests.test_stale_old_records_stay_optional_dict_entries, src/sofa/implement.py): mutation rejected (stale-old)",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Guard mutations stale, not behavior wrong. Evidence: unit suite green 924/924, lint+types green, but proofs C5/C6/C11 record rejected (stale-old) \u2014 mutation `old` snippets pin the described minimal shape (`if stale:` + short comment + skipped append) while head implement.py:806-815 restructured to `expected_missing` + `rewrote_mutation` + `file_at`, so preimages absent. C10 weak: mutation adds `proc.stdout = None` in `file_at` (implement.py:833-835), suite fails on FileAtRealGitTests, not the mypy guard's own case. Diff also touches `def prove_guards` line (removes `rejected=None`), which C1 forbids \u2014 implement overstepped the declared scope, guards were pinned to the declared shape.",
+            "instruction": "Revert the out-of-scope restructure \u2014 restore the two-argument `def prove_guards(self, tree, m):` byte-identical, the untouched call site implement.py:1009 and fail/weak filters, drop `rewrote_mutation`/`file_at` and the rewritten docstring \u2014 then apply only the described minimal change (`if stale:` append of `dict(proof, proof='skipped', reason='stale-old')` keeping the pending conjunct, docstring honesty, tests/sofa/test_implement.py:180-211 expecting 3 records) so the declared guard mutations' preimages match head; if protect-tests re-declares mutations instead, update only the stale `old`/`new` snippets to the actual head shape without weakening any guard assertion.",
+            "allowed_paths": [],
+            "request": "Correction limit 2 reached: guard proof failed: C5-reported-scenario-no-longer-silent (tests.sofa.test_implement.ProveGuardsTests.test_a_pending_guard_is_proved_when_its_mutation_still_applies, src/sofa/implement.py): mutation rejected (stale-old) | C6-no-guard-lost (tests.sofa.test_implement.StaleGuardRecordPinTests.test_a_pending_stale_guard_is_recorded_as_skipped_with_a_reason, src/sofa/implement.py): mutation rejected (stale-old) | C10-types-no-new-diagnostic (tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check, src/sofa/implement.py): the suite failed, but not on the guard's own case | C11-metadata-compat (tests.sofa.test_implement.GuardSignatureStabilityTests.test_stale_old_records_stay_optional_dict_entries, src/sofa/implement.py): mutation rejected (stale-old)",
+            "at": "2026-12-16T08:07:20Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Guard mutations stale, not behavior wrong. Evidence: unit suite green 924/924, lint+types green, but proofs C5/C6/C11 record rejected (stale-old) \u2014 mutation `old` snippets pin the described minimal shape (`if stale:` + short comment + skipped append) while head implement.py:806-815 restructured to `expected_missing` + `rewrote_mutation` + `file_at`, so preimages absent. C10 weak: mutation adds `proc.stdout = None` in `file_at` (implement.py:833-835), suite fails on FileAtRealGitTests, not the mypy guard's own case. Diff also touches `def prove_guards` line (removes `rejected=None`), which C1 forbids \u2014 implement overstepped the declared scope, guards were pinned to the declared shape.",
+          "instruction": "Revert the out-of-scope restructure \u2014 restore the two-argument `def prove_guards(self, tree, m):` byte-identical, the untouched call site implement.py:1009 and fail/weak filters, drop `rewrote_mutation`/`file_at` and the rewritten docstring \u2014 then apply only the described minimal change (`if stale:` append of `dict(proof, proof='skipped', reason='stale-old')` keeping the pending conjunct, docstring honesty, tests/sofa/test_implement.py:180-211 expecting 3 records) so the declared guard mutations' preimages match head; if protect-tests re-declares mutations instead, update only the stale `old`/`new` snippets to the actual head shape without weakening any guard assertion.",
+          "decision": "retry",
+          "paths": []
+        }
       }
     }
   },

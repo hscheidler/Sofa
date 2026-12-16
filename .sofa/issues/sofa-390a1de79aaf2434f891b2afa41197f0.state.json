@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-390a1de79aaf2434f891b2afa41197f0",
-  "rev": 71,
-  "status": "open",
-  "assignee": null,
+  "rev": 89,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "009451e89aafe5ca7792aab5",
-    "expires": 1797405244.962767
+    "token": "068dbe45902a8df6e2ca4df4",
+    "expires": 1797412288.077568
   },
   "priority": 1,
   "labels": [
     "sofa:task-sofa-390a1de79aaf2434f891b2afa41197f0",
     "sofa:deferred:implement.protect-tests:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:1"
+    "sofa:deferred:implement.implement:2",
+    "sofa:next-verify-quality"
   ],
-  "updated": "2026-12-16T06:24:09Z",
+  "updated": "2026-12-16T08:11:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -95,7 +95,7 @@
         "tests/sofa/test_gateway_context.py:181,188,218,225,247,358",
         "tests/sofa/planning_conformance.py:34-45"
       ],
-      "next_step": "implement",
+      "next_step": "verify-quality",
       "released_by": "5f235c44fd994581946ec3cfd39ee40a",
       "approval_required": true,
       "decision": {
@@ -131,7 +131,7 @@
         "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
         "branch": "sofa/task-sofa-390a1de79aaf2434f891b2afa41197f0",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-390a1de79aaf2434f891b2afa41197f0",
-        "head": "2aa19300bf5d40abe1c6ac2048c0241dbdd77088",
+        "head": "f9543d8d6aff0d8f8db01bee4545fa758a005929",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -319,7 +319,7 @@
           "test_begin_request_books_the_token_estimate_not_raw_bytes",
           "test_token_estimate_is_the_documented_ceil_seam"
         ],
-        "protection_head": "2aa19300bf5d40abe1c6ac2048c0241dbdd77088",
+        "protection_head": "e396b01c65bf9a7e3c302ff72d6f92ff8ec1c19e",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1189,45 +1189,45 @@
         ],
         "guards": [
           {
-            "criterion": "c1-token-estimate-seam",
-            "path": "tests/sofa/test_gateway_context.py",
             "case": "TokenEstimateSeamTests.test_token_estimate_is_the_documented_ceil_seam",
-            "wrong_change": "the seam is bypassed or altered: _window_size converts with bytes // BYTES_PER_TOKEN (floor, old preimage) instead of calling token_estimate, so callers disagree with the ledger booking and the divisor can drift",
+            "criterion": "c1-token-estimate-seam",
+            "evidence": "case pins ceil at FLOOR=3 (est(4)=2, est(7)=3, est(13)=5), int, monotonic, b//4<=est<=b, and seam use via _window_size(7,9)==token_estimate(7)+9==12. Mutation makes _window_size(7,9)==10, assertEqual fails. Also est(0)==_window_size(0,0) fails (1!=0). Green at head: est(4)=2, est(7)=3, est(13)=5 verified from the merged text; est(0)=0. Wrong change named: seam reverts to bytes//4 or floor division. Floor 4 makes est(4)=1!=2, est(7)=2!=3, est(13)=4!=5: same case red. New class appended at end of tests/sofa/test_gateway_context.py: does not duplicate any inventory case (inventory holds no token seam case). Green at head and after.",
             "mutation": {
-              "path": "src/sofa/gateway.py",
+              "new": "    return size_bytes // BYTES_PER_TOKEN + (output or 0)",
               "old": "    return token_estimate(size_bytes) + (output or 0)",
-              "new": "    return size_bytes // BYTES_PER_TOKEN + (output or 0)"
+              "path": "src/sofa/gateway.py"
             },
-            "evidence": "case pins ceil at FLOOR=3 (est(4)=2, est(7)=3, est(13)=5), int, monotonic, b//4<=est<=b, and seam use via _window_size(7,9)==token_estimate(7)+9==12. Mutation makes _window_size(7,9)==10, assertEqual fails. Also est(0)==_window_size(0,0) fails (1!=0). Green at head: est(4)=2, est(7)=3, est(13)=5 verified from the merged text; est(0)=0. Wrong change named: seam reverts to bytes//4 or floor division. Floor 4 makes est(4)=1!=2, est(7)=2!=3, est(13)=4!=5: same case red. New class appended at end of tests/sofa/test_gateway_context.py: does not duplicate any inventory case (inventory holds no token seam case). Green at head and after."
+            "path": "tests/sofa/test_gateway_context.py",
+            "wrong_change": "the seam is bypassed or altered: _window_size converts with bytes // BYTES_PER_TOKEN (floor, old preimage) instead of calling token_estimate, so callers disagree with the ledger booking and the divisor can drift"
           },
           {
-            "criterion": "c2-gateway-books-tokens",
-            "path": "tests/sofa/test_gateway_context.py",
             "case": "GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes",
-            "wrong_change": "_completion books the raw serialized byte bound instead of the token estimate, so the ledger's max_input is bytes while the window compare is tokens",
+            "criterion": "c2-gateway-books-tokens",
+            "evidence": "case recomputes the raw bound of gateway.calls[0].messages plus json([INSPECT]) and asserts ledger.requests[0]['bound']==token_estimate(raw) and < raw//2; booking the raw byte count (or floor //4) makes assertEqual red. Also pins output 256. Green at head: _completion line 598 is `request = ledger.begin_request(run, route, token_estimate(bound), output)`. Under the mutation the first request's bound is ~2900 bytes versus a booked estimate of ~970 (raw//2 assertion also fails). Green at head and after.",
             "mutation": {
-              "path": "src/sofa/gateway.py",
+              "new": "        request = ledger.begin_request(run, route, bound, output)",
               "old": "        request = ledger.begin_request(run, route, token_estimate(bound), output)",
-              "new": "        request = ledger.begin_request(run, route, bound, output)"
+              "path": "src/sofa/gateway.py"
             },
-            "evidence": "case recomputes the raw bound of gateway.calls[0].messages plus json([INSPECT]) and asserts ledger.requests[0]['bound']==token_estimate(raw) and < raw//2; booking the raw byte count (or floor //4) makes assertEqual red. Also pins output 256. Green at head: _completion line 598 is `request = ledger.begin_request(run, route, token_estimate(bound), output)`. Under the mutation the first request's bound is ~2900 bytes versus a booked estimate of ~970 (raw//2 assertion also fails). Green at head and after."
+            "path": "tests/sofa/test_gateway_context.py",
+            "wrong_change": "_completion books the raw serialized byte bound instead of the token estimate, so the ledger's max_input is bytes while the window compare is tokens"
           },
           {
-            "criterion": "c3-window-guard-preserved",
-            "path": "tests/sofa/test_gateway_context.py",
             "case": "GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request",
-            "wrong_change": "compaction stops one token short of the window bound (off-by-one on the loop condition), so a fitting request is refused when the compacted size lands exactly on the threshold",
+            "criterion": "c3-window-guard-preserved",
+            "evidence": "existing case, referenced not duplicated, now pinned green. Previous mutation (loop condition <= 1+threshold) stayed green: compact_research alone drops the request far under the threshold, so the trim loop never iterates and the off-by-one never fires; that proof was wrong, this mutation replaces it. New mutation widens the undercount to divisor 4: request 3 (~4000 bytes) gets a window of ~1006+256=1262 <= context 1423, so it is sent uncompacted, but the booked token estimate (~1342)+256=1598 > context fails assertLessEqual(request[\"bound\"] + 256, context) \u2014 the exact no-request-exceeds-context promise. Margins: sent-uncompacted needs (B2+\u0394)/4 <= ceil(B2/3)+100, i.e. B2 >= ~1270 bytes (actual ~3200); failure needs \u0394/3 > 100, i.e. one round bigger than ~300 bytes (actual ~830). Both robust. c3's other five over-threshold cases keep their own slack (>=1 blurb line, shrink markers, refusal) and stay green. Head green: recorded full-suite run 865 passed on merged text. Green after: change only swaps the booked unit to tokens, so compaction volume shrinks and dropped counts rise.",
             "mutation": {
-              "path": "src/sofa/gateway.py",
-              "old": "                if _window_size(bound, output) <= threshold:",
-              "new": "                if _window_size(bound, output) <= 1 + threshold:"
+              "new": "    return size_bytes // 4 + (output or 0)",
+              "old": "    return token_estimate(size_bytes) + (output or 0)",
+              "path": "src/sofa/gateway.py"
             },
-            "evidence": "existing case, referenced not duplicated, now pinned green. Context = token bound of request 1 + 256 + 100 (fixture reads tokens). Mutation swaps loop condition to `<=`: request 2's compacted blurb message (one summary line, compaction happened: before ~3810 > after ~2900, dropped 1) matches `<= 1`, assertion fails while all 4 requests still fit and settle (compaction ran to completion). Only this case is red: fixture is self-relative (context from the same run), so other over-threshold cases keep >= 1 line (test_compacted_run... drops 3) or refuse via drop_oldest exhaustion (test_protected_prompt...: no blurb lines ever). C5, shrink and instructions cases untouched. Head green: recorded full-suite run 864 passed on merged text. Green after: change only swaps the booked unit to tokens, so compaction volume shrinks and dropped counts rise. Checks c3's no-refusal promise and the c2 invariant (window and booking same unit)."
+            "path": "tests/sofa/test_gateway_context.py",
+            "wrong_change": "the window compare undercounts by raising the divisor above the named floor (the exact failure mode the seam comment warns about), so an over-window request looks admissible and is sent over context_tokens"
           }
         ],
-        "implement_head": "5c9d1838851355ea9c986dfd666e5c82451a907b",
-        "corrections": 1,
-        "last_correction": "the guard case(s) are not registered tests in the inventory; GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes did not collect: the test module failed to import or was never discovered; the task's permitted files are src/sofa/gateway.py, tests/sofa/planning_conformance.py, tests/sofa/test_gateway_context.py; use a supplied case name or add the test in edits",
+        "implement_head": "f9543d8d6aff0d8f8db01bee4545fa758a005929",
+        "corrections": 3,
+        "last_correction": "guard proof failed: c3-window-guard-preserved (GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request, src/sofa/gateway.py): the guard stayed green under the mutation",
         "guard_proofs": [
           {
             "criterion": "c1-token-estimate-seam",
@@ -1240,18 +1240,18 @@
             "criterion": "c2-gateway-books-tokens",
             "case": "GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes",
             "path": "src/sofa/gateway.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "c3-window-guard-preserved",
             "case": "GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request",
             "path": "src/sofa/gateway.py",
-            "proof": "fail",
-            "detail": "the guard stayed green under the mutation"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           }
         ],
-        "guard_failure": "lint: F821 Undefined name `compacted` | --> tests/sofa/test_gateway_context.py:358:24 | |",
+        "guard_failure": "lint: F401 [*] `sofa.gateway.token_estimate` imported but unused | --> tests/sofa/test_gateway_context.py:22:57 | |",
         "referee_rounds": 1,
         "referee_history": [
           {
@@ -1265,7 +1265,94 @@
             "at": "2026-12-15T22:06:47Z"
           }
         ],
-        "test_inventory_revision": "2aa19300bf5d40abe1c6ac2048c0241dbdd77088"
+        "test_inventory_revision": "f9543d8d6aff0d8f8db01bee4545fa758a005929",
+        "guard_proof_carry": {
+          "head": "f9543d8d6aff0d8f8db01bee4545fa758a005929",
+          "digest": "964ac0ba200eb4f6fd9586c1b86800733eec0596a11f1ac7c4b1a65d700a23d1",
+          "proofs": [
+            {
+              "criterion": "c1-token-estimate-seam",
+              "case": "TokenEstimateSeamTests.test_token_estimate_is_the_documented_ceil_seam",
+              "path": "src/sofa/gateway.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "c2-gateway-books-tokens",
+              "case": "GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes",
+              "path": "src/sofa/gateway.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "c3-window-guard-preserved",
+              "case": "GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request",
+              "path": "src/sofa/gateway.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "integrity_evidence": "Implement diff touches 3 files, all named touchpoints. No acceptance test deleted, renamed, skipped, or relaxed. Existing-case edits confined to declared fixture lines (tests/sofa/test_gateway_context.py :22 import, :181, :188, :218, :225, :247, :358): context computations and bound assertions re-expressed from bytes to the booked token unit \u2014 same invariant, now stronger via added pins (token_estimate(raw) == booked, raw > context). Stub in tests/sofa/planning_conformance.py:41-45 adapted to booked token unit; no assertion removed. New cases added, not edited. All 3 guard proofs pass at head f9543d8d.",
+          "criteria": [
+            {
+              "id": "c1-token-estimate-seam",
+              "verdict": "pass",
+              "evidence": "Case in head inventory: tests.sofa.test_gateway_context.TokenEstimateSeamTests.test_token_estimate_is_the_documented_ceil_seam. Head suite green: 865/865 exit 0 (PYTHONPATH=src python -m unittest discover). Guard proof pass: mutation 'return size_bytes // BYTES_PER_TOKEN + (output or 0)' in _window_size made the case fail. Diff pins: token_estimate = -(-b // BYTES_PER_TOKEN_FLOOR), FLOOR=3 (src/sofa/gateway.py:294-306); est(4)=2, est(7)=3, est(13)=5; int, monotonic, b//4<=est<=b. Seam used by window compare (_window_size) and booking (begin_request call). One constant: BYTES_PER_TOKEN = BYTES_PER_TOKEN_FLOOR alias, equality pinned by the case; no second divisor in src callers."
+            },
+            {
+              "id": "c2-gateway-books-tokens",
+              "verdict": "pass",
+              "evidence": "Case in head inventory: tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes. Head suite green 865/865. Guard proof pass: mutation 'begin_request(run, route, bound, output)' (raw bytes) made the case fail. Diff: _completion books 'ledger.begin_request(run, route, token_estimate(bound), output)' (src/sofa/gateway.py, near cited :598, drifted to ~:613 by inserted seam lines). Case recomputes raw bound from gateway.calls[0] messages plus json([INSPECT]); asserts booked == token_estimate(raw), booked < raw//2, output 256. Red before change (booking was raw bytes); green after."
+            },
+            {
+              "id": "c3-window-guard-preserved",
+              "verdict": "pass",
+              "evidence": "Baseline green 862/862; head green 865/865; full unfiltered discovery includes tests.sofa.test_gateway_context. All 14 pre-existing case names present unchanged in head inventory; fixtures read token value back ('context = ledger.requests[1][\"bound\"] + 256 + 100'; 'assertLessEqual(request[\"bound\"] + 256, context)'). Module now 17 cases: 14 kept, same names, + 3 new (c1/c2 cases and exact-threshold case) \u2014 growth is the criteria's own additions. 'No request exceeds context_tokens' asserted per request in over-threshold cases; pinned exactly by new test_compaction_stops_at_the_window_threshold (threshold-landing request sent and settled). Guard proof pass: divisor-4 mutation made test_over_threshold_research_is_compacted_before_the_request fail (booked estimate + 256 = 1598 > context 1423)."
+            }
+          ],
+          "reproduction": {
+            "before": "No separate reproduction-test criterion supplied. New c1/c2 cases red before change by construction: seam absent (ImportError), booking was raw bytes (assertEqual and raw//2 assertions fail). Baseline suite green 862/862 \u2014 no already-green test used as fix evidence.",
+            "after": "All new cases green at head within 865/865. c3 guard fails under its own mutation only (divisor undercount), not from unrelated breakage."
+          },
+          "diagnostics": {
+            "before": "Base 0777bf7f: ruff 0 diagnostics exit 0; mypy 0 exit 0; unittest 862/862 exit 0.",
+            "after": "Head f9543d8d: ruff 0 exit 0; mypy 0 exit 0; unittest 865/865 exit 0.",
+            "comparison": "Same three commands, same scopes. Diff touches no config or suppression. +3 cases = exactly the three new cases; no case lost. No new diagnostic."
+          },
+          "design_promises": [
+            "No second bytes/token constant in callers: kept \u2014 src callers call token_estimate; legacy BYTES_PER_TOKEN alias equals FLOOR, equality pinned; no divisor literal in src besides FLOOR.",
+            "Window refuses nothing that fits: kept \u2014 compaction stops at threshold; exact-threshold request sent and settled (new case green); ceiling division never overcounts.",
+            "Public API unchanged: additive only \u2014 token_estimate new function; BYTES_PER_TOKEN retained as alias; no removal or signature change in diff."
+          ],
+          "scope_note": "3 changed files: src/sofa/gateway.py, tests/sofa/planning_conformance.py, tests/sofa/test_gateway_context.py \u2014 all named touchpoints. Scope owned by review; no violation seen.",
+          "unverifiable": [],
+          "coverage": {
+            "read": "Supplied sources: src/sofa/gateway.py, tests/sofa/test_gateway_context.py, tests/sofa/planning_conformance.py; full base->head diff; criteria, guard proofs, head inventory, both check results.",
+            "runner_checks_seen": "ruff, mypy, full unfiltered unittest discovery, executed at base and head with exit statuses and counts.",
+            "not_reached": "No shell: nothing executed by me; module-scoped 'unittest tests.sofa.test_gateway_context -v' not run standalone \u2014 covered by discovery run. Not read: diwan begin_request body, sofa.research body, rest of tree. Baseline per-module inventory not supplied: suite composition compared by count delta (+3, all named) and diff (no method deletions), not case-by-case. Criterion artifact line refs drifted from inserted seam lines; content matched."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Evidence pre-assembled: diff, proofs, inventories, both check runs.",
+            "missing": "Baseline per-module test inventory. Count delta and diff had to carry composition comparison alone.",
+            "wanted": "Baseline inventory snapshot alongside head inventory. Would make composition check case-by-case, not inferential.",
+            "cost": "Mostly reading: cross-referencing guard proofs against diff hunks and inventory names. One re-derive: whether fixture-line edits count as sensor tampering.",
+            "friction": "Criterion line refs cite pre-change numbers; content matched only after locating drifted lines.",
+            "cheaper": "unsure",
+            "notes": "Integrity call hinged on distinguishing declared unit-adaptation of fixtures from guard weakening; plan text settled it."
+          },
+          "handover": {
+            "done": "Verified sofa-390a1de79aaf2434f891b2afa41197f0 'Gateway token-estimate seam' at head f9543d8d6aff0d8f8db01bee4545fa758a005929 vs base 0777bf7f9ea4153f0be02ca813470878e5a61318. All 3 criteria pass. Integrity sensors-intact. Suite 865/865, ruff and mypy clean, no new diagnostic.",
+            "remains": "Runner owns next routing: review per process profile. No open criterion.",
+            "next": "Runner: hand this result plus guard proofs to review step.",
+            "decided": "Fixture edits at test_gateway_context.py :181, :188, :218, :225, :247, :358 judged intact: declared touchpoints, names kept, assertions re-expressed to token unit and strengthened. Rejected alternative: sensors-touched \u2014 would hard-fail a plan-mandated adaptation.",
+            "invariants": "Protected: 14 pre-existing gateway-context case names; BYTES_PER_TOKEN alias equals BYTES_PER_TOKEN_FLOOR; token_estimate is the only bytes-to-tokens seam; full unfiltered suite must stay green with no new diagnostic.",
+            "verified": "Cross-checked case names against head inventory; guard mutations against diff lines; counts 862->865 = 3 added cases; command lists identical at both revisions. All from supplied executed evidence, no own runs.",
+            "assumed": "diwan begin_request books third argument as max_input; planning_conformance stub edit required for settlement. Both read from supplied comments and guard evidence, not from diwan source."
+          }
+        }
       },
       "park_reason": "Correction limit 4 reached: guard proof failed: c2-gateway-books-tokens (GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes, src/sofa/gateway.py): the suite failed, but not on the guard's own case | c3-window-guard-preserved (GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request, src/sofa/gateway.py): the guard stayed green under the mutation",
       "remediation": {
@@ -1278,5 +1365,5 @@
   },
   "acceptance_criteria": "new test: token_estimate(b) returns int, monotonic, b//4 <= est(b) <= b; single seam used by window compare and begin_request -> one helper, no second bytes/token constant in callers\nnew test in tests/sofa/test_gateway_context.py: LedgerStub records begin_request max_input == token_estimate(raw bound) and < raw bound // 2 -> gateway books token estimate, not bytes\nPYTHONPATH=src python -m unittest tests.sofa.test_gateway_context -v (14 tests, fixtures read token value back, same names) -> all green before and after; no request exceeds context_tokens",
   "master_sha256": "81576cf7ad65e09300047d9327a23acd8b19a229d73b7cc87c9f4fabef661619",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged"
 }

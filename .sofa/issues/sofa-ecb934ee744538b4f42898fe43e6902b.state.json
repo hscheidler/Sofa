@@ -1,24 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-ecb934ee744538b4f42898fe43e6902b",
-  "rev": 93,
-  "status": "open",
-  "assignee": null,
+  "rev": 104,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "e645d0d3b4e09d0e0a0dd498",
-    "expires": 1797407902.6369948
+    "token": "07768d91cb91e9dccebc52ac",
+    "expires": 1797411098.066738
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-ecb934ee744538b4f42898fe43e6902b",
     "sofa:retry:implement.protect-tests:2",
     "sofa:deferred:implement.verify-done:1",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:10"
+    "sofa:deferred:implement.implement:10",
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-16T07:08:31Z",
+  "updated": "2026-12-16T07:51:38Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -117,7 +117,7 @@
         "tests/sofa/test_diff_git_guard.py",
         "tests/sofa/test_diff_render.py"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "1b606565653944a6b5534313ecca4f5e",
       "approval_required": true,
       "decision": {
@@ -153,7 +153,7 @@
         "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
         "branch": "sofa/task-sofa-ecb934ee744538b4f42898fe43e6902b",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-ecb934ee744538b4f42898fe43e6902b",
-        "head": "7a12697080c46a4e5fc93d12be56da08b554bf88",
+        "head": "3c8d090496f35afd4b6460d3ef112b02f213a52d",
         "candidate_ids": [
           "sofa-0d5e36a7a258fbe2d7fb54c3abd688d5",
           "sofa-109855f97936e074ecc0e1e80b10e0e6",
@@ -1186,7 +1186,7 @@
             "wrong_change": "render_diff retypes or drops the -U flag when handing the context window to git, so the window the caller asks for is no longer the window git renders, invisible to the acceptance suite because git accepts both spellings"
           }
         ],
-        "implement_head": "7a12697080c46a4e5fc93d12be56da08b554bf88",
+        "implement_head": "3c8d090496f35afd4b6460d3ef112b02f213a52d",
         "guard_proofs": [
           {
             "criterion": "C1",
@@ -1206,8 +1206,8 @@
             "criterion": "C3",
             "case": "tests.sofa.test_diff_render.C3Tests.test_c3_added_line_carries_head_number",
             "path": "src/sofa/diff.py",
-            "proof": "weak",
-            "detail": "the suite failed, but not on the guard's own case"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C6",
@@ -1220,20 +1220,19 @@
             "criterion": "C7",
             "case": "tests.sofa.test_diff_render.C7Tests.test_c7_controls_stripped_tab_kept",
             "path": "src/sofa/diff.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Numbered unified-diff rendering with a bounded, deterministic window.\n2: \n3: A review citation is a lookup only when the number printed beside a line is the\n4: head line number, so added and kept lines are numbered from the hunk header and\n5: a deleted line keeps a blank gutter. git is reached through\n6: ``candidate_checks.git``: the fixed argv, the explicit work tree and the decoded\n7: output stay in one place instead of being duplicated here.\n8: \"\"\"\n9: \n10: import re\n11: \n12: from . import candidate_checks\n13: \n14: DIFF_CONTEXT_LINES = 12\n15: DIFF_CHAR_LIMIT = 200_000\n16: DIFF_NOTE = \"cut at the character limit\"\n17: \n18: HUNK = re.compile(r\"^@@ -\\d+(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@\")\n19: ELIDED = \"diff-elided: %s (%d hunks)\\n\"\n20: "
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
-            "criterion": "render-argv-fixed (plan promise: render_diff calls candidate_checks.git with the fixed argv; referee exception f99b8401/7aa62e48 route)",
-            "case": "test_render_diff_calls_git_with_the_fixed_diff_argv",
+            "criterion": "render-argv-fixed (plan promise: render_diff calls candidate_checks.git with the fixed argv; referee allow_exception f99b8401/7aa62e48 route)",
+            "case": "tests.sofa.test_diff_git_guard.GitContractGuard.test_render_diff_calls_git_with_the_fixed_diff_argv",
             "path": "src/sofa/diff.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "render-argv-context (plan promise: the context window reaches git as -U<context> through candidate_checks.git; referee allow_exception)",
-            "case": "test_render_diff_flows_the_context_into_the_U_flag",
+            "case": "tests.sofa.test_diff_git_guard.GitContractGuard.test_render_diff_flows_the_context_into_the_U_flag",
             "path": "src/sofa/diff.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
@@ -1245,181 +1244,88 @@
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "Bound case tests.sofa.test_diff_render.C1Tests.test_c1_number_diff_is_byte_exact green in executed suite 767/767. Formats match spec: '%6d| ' src/sofa/diff.py:51, '%6d|+' :54, blank gutter '      |-' :57; headers verbatim :43. Mutation '%6d|'->'%6d ' made this case fail; guard proof pass. Sensor valid."
+              "evidence": "Bound check executed: case tests.sofa.test_diff_render.C1Tests.test_c1_number_diff_is_byte_exact in head inventory (rev 3c8d0904); suite 771/771 green. Guard mutation '%6d|+%s'\u2192'%6d|%s' (src/sofa/diff.py:70) failed this exact case; proof pass. Case asserts byte-exact fixture: verbatim diff/index/---/+++ plus '      |-old', '     1|+new', '     2| keep'."
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "Bound case C2Tests.test_c2_context_window_at_head green. DIFF_CONTEXT_LINES=12 src/sofa/diff.py:14; git argv carries -U12 src/sofa/diff.py:73-74. Case pins head 38..62 numbered, 37/63 absent, exactly 24 unchanged lines, '    50|+line 50 changed'. Mutation 12->11 failed case; guard proof pass. Sensor valid."
+              "evidence": "Case tests.sofa.test_diff_render.C2Tests.test_c2_context_window_at_head in head inventory; suite green. Mutation DIFF_CONTEXT_LINES 12\u219211 (src/sofa/diff.py:14) failed the case; proof pass. Case pins head lines 38..62 numbered, 37/63 absent, exactly 24 numbered context lines, '    50|+line 50 changed', '      |-line 50'."
             },
             {
               "id": "C3",
               "verdict": "pass",
-              "evidence": "Bound case C3Tests.test_c3_added_line_carries_head_number green. Head start parsed from @@ +c src/sofa/diff.py:39, advanced +1 per added/kept line :52,55; deleted lines never advance. Case pins '     2|+b', '     3| c' for insert at head 2. Mutation head+=1->head+=2 failed case; guard proof pass. Citation is lookup, guard pins no drift."
+              "evidence": "Case tests.sofa.test_diff_render.C3Tests.test_c3_added_line_carries_head_number in head inventory; suite green. Mutation drops head advance after added line (src/sofa/diff.py:70-71); kept line then renders '     2| c' and assertIn('     3| c') fails; proof pass. Number comes from hunk header parse, not arithmetic."
             },
             {
               "id": "C6",
               "verdict": "pass",
-              "evidence": "Bound case C6Tests.test_c6_elide_truncate_binary_empty green. Degrade ladder: full render, re-render context=3 src/sofa/diff.py:66, then _bounded keeps whole sorted files, cuts one file at line break, markers 'diff-elided' :19,:84ff and 'diff-truncated'. Case asserts both markers, whole-line grammar (no mid-text cut), empty diff returns '', binary header verbatim. Mutation 'diff-elided'->'diff-eluded' failed case; guard proof pass."
+              "evidence": "Case tests.sofa.test_diff_render.C6Tests.test_c6_elide_truncate_binary_empty in head inventory; suite green. Mutation 'diff-elided'\u2192'diff-eluded' (src/sofa/diff.py:19) failed the case; proof pass. Case pins 'diff-truncated', 'diff-elided: c_big.txt (' marker, whole-line cut grammar, binary header verbatim, empty diff returns ''."
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "Bound case C7Tests.test_c7_controls_stripped_tab_kept green. strip_controls keeps tab/newline/printable, drops CR ESC NUL DEL C0/C1 src/sofa/diff.py:22-27; applied to every line :36; --no-color in git argv :73. Case asserts no control byte 0-31 except tab/newline, no 0x7f, no U+0085, tab preserved. Mutation strip_controls->strip_controls_dead failed case; guard proof pass."
+              "evidence": "Case tests.sofa.test_diff_render.C7Tests.test_c7_controls_stripped_tab_kept in head inventory; suite green. Mutation disconnects strip_controls call (src/sofa/diff.py:38); CR/ESC/NUL/BEL/VT/FF/U+0085 leak and assertNotIn scan fails; proof pass. Tab preserved ('     1| a\\tb'), --no-color honoured end to end through pinned git argv."
             }
           ],
-          "unverified": [],
-          "coverage": "Read full: src/sofa/diff.py, tests/sofa/test_diff_render.py, tests/sofa/test_diff_git_guard.py, implement diff. Runner executed: lint exit 0, 0 diagnostics; mypy exit 0, 0 diagnostics; unit suite unfiltered 767/767. Baseline same commands, 761/761, 0 diagnostics; no new diagnostic, build config unchanged. Guard proofs 5/5: each case failed under its mutation. Not reached: rest of src/sofa modules, not touched by diff. tests/sofa/test_diff_git_guard.py green in suite but carries no mutation proof; not criterion-bound, noted only. test_inventory lists new test modules as _FailedTest: pre-implementation inventory, diff.py absent then; suite now green confirms import. Scope: new guard file not in touchpoints list; review owns scope, not graded here.",
-          "design_promises": "Plan promise 'nothing else changes, context[\"diff\"] and sources untouched': diff adds three new files only, no existing file edited. candidate_checks.git contract pinned by tests/sofa/test_diff_git_guard.py, green. Public API: only new module; no existing API changed.",
+          "coverage": [
+            "Read: src/sofa/diff.py, tests/sofa/test_diff_render.py, tests/sofa/test_diff_git_guard.py, src/sofa/candidate_checks.py, full implement diff.",
+            "Runner checks head 3c8d0904: lint 0 diagnostics, mypy 0 diagnostics, unittest 771/771 unfiltered. Baseline b3cda375: same three commands, 761/761, zero diagnostics. No new diagnostic; no flag or suppression change; counts differ only by 10 added cases.",
+            "Guard proofs: 7 of 7 pass; each mutation failed its own case; all mutations target src/sofa/diff.py.",
+            "Scope: diff adds only the three new files, all inside touchpoints; touchpoint src/sofa/candidate_checks.py unreached (untouched in diff). Scope verdict not graded here; review judges.",
+            "No defect reproduction criterion supplied (C1-C7 all executable enhancements checks); reproduction red/green check not applicable.",
+            "Unverifiable criteria: none.",
+            "Not read: rest of codebase outside the diff; no supplied criterion requires it."
+          ],
           "retrospective": {
-            "fit": "Right-sized. One module, five criteria, evidence supplied.",
-            "missing": "No mutation proof for tests/sofa/test_diff_git_guard.py.",
-            "wanted": "Runner to supply mutation proof for every guard, not only criterion-bound ones.",
-            "cost": "Most effort: line-by-line match of test expectations to implementation.",
-            "friction": "None.",
+            "fit": "Right-sized. One change, five executable criteria, evidence supplied.",
+            "missing": "Checks block lacks inventory/selection rows; inventory arrived as separate block; manual cross-reference needed.",
+            "wanted": "Inventory and selection field embedded in checks block.",
+            "cost": "Effort went to reading diff and matching case ids to inventory; low.",
+            "friction": "Touchpoints supplied to verify though scope is judged by review; noted only.",
             "cheaper": "yes",
-            "notes": "Suite delta 761->767 equals exactly six new cases; confirms no existing case moved."
+            "notes": "Both plan-promise guards (render-argv-fixed, render-argv-context) also proved pass; recorded as design-promise evidence."
           },
           "handover": {
-            "done": "Verified task sofa-ecb934ee744538b4f42898fe43e6902b, head 40828c5b. C1 C2 C3 C6 C7 all pass. Integrity sensors-intact.",
-            "remains": "Review step next: scope call incl. new guard file tests/sofa/test_diff_git_guard.py; then merge per pipeline.",
-            "next": "Reviewer: diff head 40828c5b against base b3cda375; judge scope of tests/sofa/test_diff_git_guard.py against plan touchpoints.",
-            "decided": "Scored all criteria from executed suite 767/767 plus 5/5 guard proofs. Rejected: raising scope failure here; scope belongs to review.",
-            "invariants": "Keep tests/sofa/test_diff_render.py unmodified. candidate_checks.git contract pinned by tests/sofa/test_diff_git_guard.py. Suite runs unfiltered.",
-            "verified": "Full suite 767/767 exit 0; lint and mypy 0 diagnostics; baseline 761/761 same commands. Guard proofs 5/5 fail-under-mutation.",
-            "assumed": "test_inventory is pre-implementation capture; new test modules appear there as loader failures. Suite result covers the gap."
+            "done": "Verify step for task sofa-ecb934ee complete. src/sofa/diff.py added. tests/sofa/test_diff_render.py (5 cases) and tests/sofa/test_diff_git_guard.py (5 cases) added. C1,C2,C3,C6,C7 all pass. Suite 771/771; lint and mypy clean; 7/7 guard mutation proofs pass.",
+            "remains": "Review step next; then promote/merge per runner flow. No verify rework requested.",
+            "next": "Runner routes this result to review; reviewer judges scope against touchpoints src/sofa/diff.py, src/sofa/candidate_checks.py, tests/sofa/test_diff_render.py, tests/sofa/test_diff_git_guard.py.",
+            "decided": "sensors-intact: implement diff adds only new files, no existing acceptance test edited or deleted; new test files count as intact. Diagnostics: identical commands baseline vs head, zero diagnostics both, 761\u2192771 cases. No reproduction criterion in this task, so red/green step skipped.",
+            "invariants": "Protected sensors tests/sofa/test_diff_render.py and tests/sofa/test_diff_git_guard.py stay unweakened. candidate_checks.git fixed argv contract (-c flags, -C dir, decoded output) pinned by GitContractGuard. DIFF_CONTEXT_LINES=12, DIFF_CHAR_LIMIT=200_000 pinned.",
+            "verified": "Read all four supplied sources and the implement diff. Compared checks blocks baseline vs head. Cross-checked the 10 new case ids against head inventory (rev 3c8d0904). Read all 7 guard proofs; each names mutation, case, result.",
+            "assumed": "Runner-executed results trusted; this step has no shell. candidate_checks.py unchanged (absent from implement diff)."
           }
         },
         "prediction": {
-          "probability": 0.8,
+          "probability": 0.85,
           "checklist": {
-            "review-behavior": "Three new files only; no edits to existing sources; context[\"diff\"] untouched. number_diff traces C1 byte-exact (src/sofa/diff.py:50-57), C3 head numbers parsed from @@ +c (src/sofa/diff.py:37-43), C2 window 38..62 via header-suffix truncation (src/sofa/diff.py:41-43). Degrade chain 12->3->_bounded traced (src/sofa/diff.py:65-71). _bounded can overshoot limit by ~22 chars only when cut chunk emits zero lines (reserve uses elided length, marker longer; src/sofa/diff.py:108,113-116) \u2014 dismissed, no criterion pins strict limit. Risk low: additive, unwired, rollback = revert three files.",
-            "review-test-evidence": "C1,C2,C3,C6,C7 sensors present, traced green statically; C6 sizing: context-3 render ~2.1k chars > 400 so _bounded runs, a_small kept, b_mid cut whole-line, c_big elided, ends newline. Guard test pins candidate_checks.git argv+kwargs (tests/sofa/test_diff_git_guard.py:24-31) \u2014 unverified against base source, missing evidence. Gaps: no sensor pins render_diff argv flags; C7 --no-color not discriminating (F2); no rename fixture for --no-renames.",
-            "review-readability": "Module 125 lines, named constants (src/sofa/diff.py:14-16), docstrings state contracts, del context documented (src/sofa/diff.py:32). Guard docstring stale: says renderer 'does not exist yet' while head adds it (tests/sofa/test_diff_git_guard.py:2-7). _chunks tuple-rebuild dense but correct (src/sofa/diff.py:91-96).",
-            "review-error-handling": "strip_controls drops CR/ESC/NUL/C0/C1, keeps tab and non-ASCII (src/sofa/diff.py:22-27): C7 green, terminal-escape injection blocked. Binary and empty diffs passthrough (src/sofa/diff.py:45-48). Edge defect F1: U+2028/U+2029 survive strip_controls, str.splitlines (src/sofa/diff.py:36) breaks there, numbering drifts after. git failure propagates uncaught (src/sofa/diff.py:74-79) \u2014 acceptable, surfaces to caller."
-          },
-          "findings": [
-            {
-              "id": "F1",
-              "signature": "diff-numbering-u2028-splitlines",
-              "location": "src/sofa/diff.py:24-26,36",
-              "attribution": "review-error-handling",
-              "scenario": "A diffed line contains U+2028 or U+2029.",
-              "expected": "The line is numbered as one line and the head counter advances once.",
-              "observed": "strip_controls keeps both characters (ord > 0x9F) but str.splitlines treats each as a line break, so numbering drifts for every following line in the hunk.",
-              "evidence": "Static trace of strip_controls and the splitlines call in number_diff.",
-              "impact": "Citations printed after such a separator carry wrong head line numbers in the review text.",
-              "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "follow-up",
-              "owner": "implementer",
-              "fix": "Split on \\n only, or drop U+2028/U+2029 in strip_controls."
-            },
-            {
-              "id": "F2",
-              "signature": "c7-no-color-not-discriminating",
-              "location": "tests/sofa/test_diff_render.py (C7); src/sofa/diff.py:24-26,75",
-              "attribution": "review-test-evidence",
-              "scenario": "The --no-color flag is dropped from render_diff's argv.",
-              "expected": "The C7 sensor fails and flags the regression.",
-              "observed": "strip_controls removes ESC bytes regardless of git color output, so C7 still passes; no sensor pins render_diff's fixed argv.",
-              "evidence": "Static trace of C7 assertions against strip_controls.",
-              "impact": "None for the customer; weaker regression net on the renderer's git invocation.",
-              "likelihood": "unknown",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "trivial",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "None for this change; an argv-pinning sensor would close it later."
-            },
-            {
-              "id": "F3",
-              "signature": "chunks-spaced-path-name",
-              "location": "src/sofa/diff.py:85-87",
-              "attribution": "review-behavior",
-              "scenario": "A changed path contains a space.",
-              "expected": "Elide and truncate markers name the full path and sorting uses it.",
-              "observed": "fields[-1][2:] takes only the last whitespace-delimited token, so the chunk name is truncated and sort order can be wrong for such files.",
-              "evidence": "Static trace of _chunks name parsing.",
-              "impact": "Diagnostics markers show a wrong path; sort order of kept files can be off in that case.",
-              "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "trivial",
-              "disposition": "assessed",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "None for this change."
-            },
-            {
-              "id": "F4",
-              "signature": "guard-test-outside-description",
-              "location": "tests/sofa/test_diff_git_guard.py:2-7",
-              "attribution": "review-change-coordinator",
-              "scenario": "The description lists only src/sofa/diff.py and tests/sofa/test_diff_render.py and says nothing else changes.",
-              "expected": "Head matches the described file set.",
-              "observed": "An extra guard test was added; its docstring also says the renderer 'does not exist yet' although head adds it.",
-              "evidence": "Supplied diff versus description text.",
-              "impact": "None; the addition is tests-only and pins the boundary the renderer consumes.",
-              "likelihood": "not-applicable",
-              "evidence-strength": "confirmed-by-check",
-              "source-trust": "confirmed-in-code",
-              "severity": "trivial",
-              "disposition": "context-only",
-              "status": "addressed",
-              "owner": "none",
-              "fix": "None; accepted."
-            }
-          ],
-          "conclusion": {
-            "round": 1,
-            "converged": true,
-            "perspectives_reviewed": [
-              "review-behavior",
-              "review-test-evidence",
-              "review-readability",
-              "review-error-handling"
-            ],
-            "checks_run": "None executed; no repo or runner supplied. Static line-by-line trace of all five assigned criteria against the implementation: C1 byte-exact, C2 window 38..62 with 24 numbered context lines, C3 head numbers 1/2/3, C6 elide+truncate+binary+empty, C7 controls stripped and tab kept \u2014 all green by trace. Guard argv pins consistent with the call shape at src/sofa/diff.py:74-79.",
-            "missing_evidence": [
-              "src/sofa/candidate_checks.py source \u2014 guard pins of argv and kwargs unverified",
-              "no executed pytest at head 40828c5",
-              "git funcname-suffix behavior on the C2 content unconfirmed (mitigated by header truncation)"
-            ],
-            "unreviewed_areas": [
-              "src/sofa/candidate_checks.py implementation (not supplied)",
-              "render_diff behavior once wired into context[\"diff\"]",
-              "runtime diffs involving renames and \\\\ No-newline markers"
-            ]
+            "review-behavior": "head number from @@ +c token. src/sofa/diff.py:49.\nadded, kept share counter; head += 1. diff.py:63-68.\ndeleted: blank gutter, no advance. diff.py:70.\npre-hunk headers verbatim. diff.py:56-60.\nper-file reset at diff --git. diff.py:41-46.\nhunk function-context trimmed. diff.py:49-53.\nnumbering independent of context arg. diff.py:34.\nC1 fixture traced byte-exact. test_diff_render.py:72.\nC3 insert a,b,c numbered 1,2,3. test_diff_render.py:115.\nC2 window 38..62 via -U12; 24 context lines. test_diff_render.py:97.\nno existing path changed; sources untouched.",
+            "review-test-evidence": "C1 test present. test_diff_render.py:72.\nC2 :97, C3 :115, C6 :129, C7 :174.\nRepo fixture drives only through candidate_checks.git. test_diff_render.py:44-66.\ngit contract pinned. test_diff_git_guard.py:19-30.\nfixed diff argv pinned. :32-37.\nU flag flows from context. :39-46.\nbody-vs-header kind guard. :48-64.\nU+2028 one-line guard. :65-75.\ngap: later-file ---/+++ verbatim bytes unasserted; C6 shape check tolerates misclassified gutters. reset exists diff.py:41-46.\nrunner must execute both test files; not run here.",
+            "review-readability": "docstring states citation rationale. diff.py:1-8.\nnamed constants. diff.py:14-16.\ncomments at non-obvious points: reset, header trim, newline, budget reserve. diff.py:42,51,90,142.\nhelpers named clearly: _render, _chunks, _bounded, _diff_name.\ntest docstrings map criteria C1-C7.\n%6d format matches contract emitter.",
+            "review-error-handling": "strip_controls drops CR ESC NUL C0/C1 DEL 0x85 U+2028/29. diff.py:22-29.\nterminal-injection guard tested. test_diff_render.py:174-193.\ndegrade path bounds every append to limit. diff.py:74-82,138-166.\nempty diff returns empty string. test_diff_render.py:165-168.\nbinary header verbatim. test_diff_render.py:158-164.\n_diff_name fallback blocks C-quoted fragments in markers. diff.py:104-110.\ngit reached only via candidate_checks.git; hooks disabled. test_diff_git_guard.py:19-30.\nunknown: decode codec, trailing-newline drop. candidate_checks.py unseen; guard pins argv only."
           },
           "retrospective": {
-            "fit": "Right-sized. One module, three test files, hand-trace doable.",
-            "missing": "No repo checkout. No test runner. candidate_checks.py source absent. Could not execute C1-C7.",
-            "wanted": "Repo at head 40828c5. One pytest run. candidate_checks.py text for the guard pin.",
-            "cost": "Effort went to hunk-numbering trace. C6 limit sizing re-derived twice. Guard contract inferred from test only.",
-            "friction": "Criteria marked executable. Execution impossible here. Static trace substituted.",
+            "fit": "right-sized. one module, five criteria, one sitting.",
+            "missing": "candidate_checks.py source absent. git() codec and newline contract unverifiable from source.",
+            "wanted": "candidate_checks.py source included in revision-bound inputs.",
+            "cost": "hand-traced byte fixtures against diff.py. no test runner supplied; static trace only.",
+            "friction": "criteria skip C4 C5. numbering gap only, no effect.",
             "cheaper": "unsure",
-            "notes": "Round 1, converged. No previous_findings input, nothing restated. F1-F4 all non-blocking."
+            "notes": "C1 C2 C3 C6 C7 traced green by hand. residual: multi-file header reset unasserted directly. guard pins argv, not codec."
           },
           "handover": {
-            "done": "Reviewed task sofa-ecb934ee, base b3cda37, head 40828c5. Criteria C1,C2,C3,C6,C7 traced green statically. Four findings, none blocking: F1 follow-up, F2-F4 no action.",
-            "remains": "1) Run pytest tests/sofa/test_diff_render.py tests/sofa/test_diff_git_guard.py at head 40828c5. 2) Check candidate_checks.git argv/kwargs against guard pins (tests/sofa/test_diff_git_guard.py:24-31). 3) File F1 follow-up item for U+2028/U+2029 numbering drift.",
-            "next": "Run pytest tests/sofa/test_diff_render.py at head 40828c5.",
-            "decided": "No rework demanded: five assigned criteria trace green, blocking set empty. F1 (U+2028/U+2029 split, src/sofa/diff.py:24-26,36) follow-up, not rework \u2014 module unwired at head, rare encoding. F2 (C7 --no-color not discriminating), F3 (spaced-path elide names, src/sofa/diff.py:85-87), F4 (guard test outside described file set) \u2014 no action. Rejected: blocking on F1 \u2014 no wired caller exists at head.",
-            "invariants": "candidate_checks.git contract as pinned: argv prefix git -c core.hooksPath=/dev/null -c commit.gpgSign=false -C <dir>, kwarg input=None, decoded output, trailing newline stripped (tests/sofa/test_diff_git_guard.py:24-31). render_diff fixed argv: diff --no-ext-diff --no-color --no-renames -U<context> base head (src/sofa/diff.py:74-79). C1 fixture byte-exact. No changes to context[\"diff\"] or existing sources.",
-            "verified": "Nothing executed; no repo or runner supplied. Substitute: line-by-line trace of number_diff, render_diff and _bounded against C1,C2,C3,C6,C7 fixtures, plus C6 limit sizing (~393 <= 400).",
-            "assumed": "candidate_checks.git behaves exactly as the guard pins. git appends funcname context to @@ headers (per C2 comment). Tests would pass when run. Real diffs lack U+2028/U+2029 short-term."
+            "done": "reviewed base b3cda37..head 3c8d090, task sofa-ecb934ee. traced diff.py:32-71 against C1 C3 fixtures. traced C2 window, C6 degrade, C7 controls. four perspectives applied.",
+            "remains": "runner executes tests/sofa/test_diff_render.py and tests/sofa/test_diff_git_guard.py. confirm candidate_checks.git codec is UTF-8, drops final newline. verdict step routes on findings.",
+            "next": "run pytest tests/sofa/test_diff_render.py tests/sofa/test_diff_git_guard.py.",
+            "decided": "static trace as review basis; all five executable criteria hand-traced green. rejected waiting for execution: no runner in inputs. rejected assuming git() keeps trailing newline: diff.py:89-90 compensates either way.",
+            "invariants": "sources untouched, context['diff'] untouched. fixed argv: diff --no-ext-diff --no-color --no-renames -U<context> base head, guard test. strip_controls keeps tab and newline only below 0x20.",
+            "verified": "traced number_diff, strip_controls, render_diff, _bounded, _diff_name line by line against supplied fixtures. no execution available.",
+            "assumed": "candidate_checks.git decodes UTF-8, drops final newline, passes input=None. git two-rev diff emits standard @@ headers and b/ paths. Repo fixture commits succeed with --allow-empty."
           }
         },
         "review": {
           "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
-          "head": "40828c5b4ca25c6a86843396d5002a32731b50df",
-          "stat": "src/sofa/diff.py                  | 125 ++++++++++++++++++++++++\n tests/sofa/test_diff_git_guard.py |  32 ++++++\n tests/sofa/test_diff_render.py    | 199 ++++++++++++++++++++++++++++++++++++++\n 3 files changed, 356 insertions(+)",
+          "head": "3c8d090496f35afd4b6460d3ef112b02f213a52d",
+          "stat": "src/sofa/diff.py                  | 166 +++++++++++++++++++++++++++++++\n tests/sofa/test_diff_git_guard.py |  90 +++++++++++++++++\n tests/sofa/test_diff_render.py    | 199 ++++++++++++++++++++++++++++++++++++++\n 3 files changed, 455 insertions(+)",
           "checks": {
             "checks": [
               {
@@ -1446,8 +1352,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 767,
-                  "passed": 767
+                  "total": 771,
+                  "passed": 771
                 },
                 "failures": [],
                 "passed": true
@@ -1461,175 +1367,82 @@
               {
                 "id": "C1",
                 "verdict": "pass",
-                "evidence": "Bound case tests.sofa.test_diff_render.C1Tests.test_c1_number_diff_is_byte_exact green in executed suite 767/767. Formats match spec: '%6d| ' src/sofa/diff.py:51, '%6d|+' :54, blank gutter '      |-' :57; headers verbatim :43. Mutation '%6d|'->'%6d ' made this case fail; guard proof pass. Sensor valid."
+                "evidence": "Bound check executed: case tests.sofa.test_diff_render.C1Tests.test_c1_number_diff_is_byte_exact in head inventory (rev 3c8d0904); suite 771/771 green. Guard mutation '%6d|+%s'\u2192'%6d|%s' (src/sofa/diff.py:70) failed this exact case; proof pass. Case asserts byte-exact fixture: verbatim diff/index/---/+++ plus '      |-old', '     1|+new', '     2| keep'."
               },
               {
                 "id": "C2",
                 "verdict": "pass",
-                "evidence": "Bound case C2Tests.test_c2_context_window_at_head green. DIFF_CONTEXT_LINES=12 src/sofa/diff.py:14; git argv carries -U12 src/sofa/diff.py:73-74. Case pins head 38..62 numbered, 37/63 absent, exactly 24 unchanged lines, '    50|+line 50 changed'. Mutation 12->11 failed case; guard proof pass. Sensor valid."
+                "evidence": "Case tests.sofa.test_diff_render.C2Tests.test_c2_context_window_at_head in head inventory; suite green. Mutation DIFF_CONTEXT_LINES 12\u219211 (src/sofa/diff.py:14) failed the case; proof pass. Case pins head lines 38..62 numbered, 37/63 absent, exactly 24 numbered context lines, '    50|+line 50 changed', '      |-line 50'."
               },
               {
                 "id": "C3",
                 "verdict": "pass",
-                "evidence": "Bound case C3Tests.test_c3_added_line_carries_head_number green. Head start parsed from @@ +c src/sofa/diff.py:39, advanced +1 per added/kept line :52,55; deleted lines never advance. Case pins '     2|+b', '     3| c' for insert at head 2. Mutation head+=1->head+=2 failed case; guard proof pass. Citation is lookup, guard pins no drift."
+                "evidence": "Case tests.sofa.test_diff_render.C3Tests.test_c3_added_line_carries_head_number in head inventory; suite green. Mutation drops head advance after added line (src/sofa/diff.py:70-71); kept line then renders '     2| c' and assertIn('     3| c') fails; proof pass. Number comes from hunk header parse, not arithmetic."
               },
               {
                 "id": "C6",
                 "verdict": "pass",
-                "evidence": "Bound case C6Tests.test_c6_elide_truncate_binary_empty green. Degrade ladder: full render, re-render context=3 src/sofa/diff.py:66, then _bounded keeps whole sorted files, cuts one file at line break, markers 'diff-elided' :19,:84ff and 'diff-truncated'. Case asserts both markers, whole-line grammar (no mid-text cut), empty diff returns '', binary header verbatim. Mutation 'diff-elided'->'diff-eluded' failed case; guard proof pass."
+                "evidence": "Case tests.sofa.test_diff_render.C6Tests.test_c6_elide_truncate_binary_empty in head inventory; suite green. Mutation 'diff-elided'\u2192'diff-eluded' (src/sofa/diff.py:19) failed the case; proof pass. Case pins 'diff-truncated', 'diff-elided: c_big.txt (' marker, whole-line cut grammar, binary header verbatim, empty diff returns ''."
               },
               {
                 "id": "C7",
                 "verdict": "pass",
-                "evidence": "Bound case C7Tests.test_c7_controls_stripped_tab_kept green. strip_controls keeps tab/newline/printable, drops CR ESC NUL DEL C0/C1 src/sofa/diff.py:22-27; applied to every line :36; --no-color in git argv :73. Case asserts no control byte 0-31 except tab/newline, no 0x7f, no U+0085, tab preserved. Mutation strip_controls->strip_controls_dead failed case; guard proof pass."
+                "evidence": "Case tests.sofa.test_diff_render.C7Tests.test_c7_controls_stripped_tab_kept in head inventory; suite green. Mutation disconnects strip_controls call (src/sofa/diff.py:38); CR/ESC/NUL/BEL/VT/FF/U+0085 leak and assertNotIn scan fails; proof pass. Tab preserved ('     1| a\\tb'), --no-color honoured end to end through pinned git argv."
               }
             ],
-            "unverified": [],
-            "coverage": "Read full: src/sofa/diff.py, tests/sofa/test_diff_render.py, tests/sofa/test_diff_git_guard.py, implement diff. Runner executed: lint exit 0, 0 diagnostics; mypy exit 0, 0 diagnostics; unit suite unfiltered 767/767. Baseline same commands, 761/761, 0 diagnostics; no new diagnostic, build config unchanged. Guard proofs 5/5: each case failed under its mutation. Not reached: rest of src/sofa modules, not touched by diff. tests/sofa/test_diff_git_guard.py green in suite but carries no mutation proof; not criterion-bound, noted only. test_inventory lists new test modules as _FailedTest: pre-implementation inventory, diff.py absent then; suite now green confirms import. Scope: new guard file not in touchpoints list; review owns scope, not graded here.",
-            "design_promises": "Plan promise 'nothing else changes, context[\"diff\"] and sources untouched': diff adds three new files only, no existing file edited. candidate_checks.git contract pinned by tests/sofa/test_diff_git_guard.py, green. Public API: only new module; no existing API changed.",
+            "coverage": [
+              "Read: src/sofa/diff.py, tests/sofa/test_diff_render.py, tests/sofa/test_diff_git_guard.py, src/sofa/candidate_checks.py, full implement diff.",
+              "Runner checks head 3c8d0904: lint 0 diagnostics, mypy 0 diagnostics, unittest 771/771 unfiltered. Baseline b3cda375: same three commands, 761/761, zero diagnostics. No new diagnostic; no flag or suppression change; counts differ only by 10 added cases.",
+              "Guard proofs: 7 of 7 pass; each mutation failed its own case; all mutations target src/sofa/diff.py.",
+              "Scope: diff adds only the three new files, all inside touchpoints; touchpoint src/sofa/candidate_checks.py unreached (untouched in diff). Scope verdict not graded here; review judges.",
+              "No defect reproduction criterion supplied (C1-C7 all executable enhancements checks); reproduction red/green check not applicable.",
+              "Unverifiable criteria: none.",
+              "Not read: rest of codebase outside the diff; no supplied criterion requires it."
+            ],
             "retrospective": {
-              "fit": "Right-sized. One module, five criteria, evidence supplied.",
-              "missing": "No mutation proof for tests/sofa/test_diff_git_guard.py.",
-              "wanted": "Runner to supply mutation proof for every guard, not only criterion-bound ones.",
-              "cost": "Most effort: line-by-line match of test expectations to implementation.",
-              "friction": "None.",
+              "fit": "Right-sized. One change, five executable criteria, evidence supplied.",
+              "missing": "Checks block lacks inventory/selection rows; inventory arrived as separate block; manual cross-reference needed.",
+              "wanted": "Inventory and selection field embedded in checks block.",
+              "cost": "Effort went to reading diff and matching case ids to inventory; low.",
+              "friction": "Touchpoints supplied to verify though scope is judged by review; noted only.",
               "cheaper": "yes",
-              "notes": "Suite delta 761->767 equals exactly six new cases; confirms no existing case moved."
+              "notes": "Both plan-promise guards (render-argv-fixed, render-argv-context) also proved pass; recorded as design-promise evidence."
             },
             "handover": {
-              "done": "Verified task sofa-ecb934ee744538b4f42898fe43e6902b, head 40828c5b. C1 C2 C3 C6 C7 all pass. Integrity sensors-intact.",
-              "remains": "Review step next: scope call incl. new guard file tests/sofa/test_diff_git_guard.py; then merge per pipeline.",
-              "next": "Reviewer: diff head 40828c5b against base b3cda375; judge scope of tests/sofa/test_diff_git_guard.py against plan touchpoints.",
-              "decided": "Scored all criteria from executed suite 767/767 plus 5/5 guard proofs. Rejected: raising scope failure here; scope belongs to review.",
-              "invariants": "Keep tests/sofa/test_diff_render.py unmodified. candidate_checks.git contract pinned by tests/sofa/test_diff_git_guard.py. Suite runs unfiltered.",
-              "verified": "Full suite 767/767 exit 0; lint and mypy 0 diagnostics; baseline 761/761 same commands. Guard proofs 5/5 fail-under-mutation.",
-              "assumed": "test_inventory is pre-implementation capture; new test modules appear there as loader failures. Suite result covers the gap."
+              "done": "Verify step for task sofa-ecb934ee complete. src/sofa/diff.py added. tests/sofa/test_diff_render.py (5 cases) and tests/sofa/test_diff_git_guard.py (5 cases) added. C1,C2,C3,C6,C7 all pass. Suite 771/771; lint and mypy clean; 7/7 guard mutation proofs pass.",
+              "remains": "Review step next; then promote/merge per runner flow. No verify rework requested.",
+              "next": "Runner routes this result to review; reviewer judges scope against touchpoints src/sofa/diff.py, src/sofa/candidate_checks.py, tests/sofa/test_diff_render.py, tests/sofa/test_diff_git_guard.py.",
+              "decided": "sensors-intact: implement diff adds only new files, no existing acceptance test edited or deleted; new test files count as intact. Diagnostics: identical commands baseline vs head, zero diagnostics both, 761\u2192771 cases. No reproduction criterion in this task, so red/green step skipped.",
+              "invariants": "Protected sensors tests/sofa/test_diff_render.py and tests/sofa/test_diff_git_guard.py stay unweakened. candidate_checks.git fixed argv contract (-c flags, -C dir, decoded output) pinned by GitContractGuard. DIFF_CONTEXT_LINES=12, DIFF_CHAR_LIMIT=200_000 pinned.",
+              "verified": "Read all four supplied sources and the implement diff. Compared checks blocks baseline vs head. Cross-checked the 10 new case ids against head inventory (rev 3c8d0904). Read all 7 guard proofs; each names mutation, case, result.",
+              "assumed": "Runner-executed results trusted; this step has no shell. candidate_checks.py unchanged (absent from implement diff)."
             }
           },
           "prediction": {
-            "probability": 0.8,
+            "probability": 0.85,
             "checklist": {
-              "review-behavior": "Three new files only; no edits to existing sources; context[\"diff\"] untouched. number_diff traces C1 byte-exact (src/sofa/diff.py:50-57), C3 head numbers parsed from @@ +c (src/sofa/diff.py:37-43), C2 window 38..62 via header-suffix truncation (src/sofa/diff.py:41-43). Degrade chain 12->3->_bounded traced (src/sofa/diff.py:65-71). _bounded can overshoot limit by ~22 chars only when cut chunk emits zero lines (reserve uses elided length, marker longer; src/sofa/diff.py:108,113-116) \u2014 dismissed, no criterion pins strict limit. Risk low: additive, unwired, rollback = revert three files.",
-              "review-test-evidence": "C1,C2,C3,C6,C7 sensors present, traced green statically; C6 sizing: context-3 render ~2.1k chars > 400 so _bounded runs, a_small kept, b_mid cut whole-line, c_big elided, ends newline. Guard test pins candidate_checks.git argv+kwargs (tests/sofa/test_diff_git_guard.py:24-31) \u2014 unverified against base source, missing evidence. Gaps: no sensor pins render_diff argv flags; C7 --no-color not discriminating (F2); no rename fixture for --no-renames.",
-              "review-readability": "Module 125 lines, named constants (src/sofa/diff.py:14-16), docstrings state contracts, del context documented (src/sofa/diff.py:32). Guard docstring stale: says renderer 'does not exist yet' while head adds it (tests/sofa/test_diff_git_guard.py:2-7). _chunks tuple-rebuild dense but correct (src/sofa/diff.py:91-96).",
-              "review-error-handling": "strip_controls drops CR/ESC/NUL/C0/C1, keeps tab and non-ASCII (src/sofa/diff.py:22-27): C7 green, terminal-escape injection blocked. Binary and empty diffs passthrough (src/sofa/diff.py:45-48). Edge defect F1: U+2028/U+2029 survive strip_controls, str.splitlines (src/sofa/diff.py:36) breaks there, numbering drifts after. git failure propagates uncaught (src/sofa/diff.py:74-79) \u2014 acceptable, surfaces to caller."
-            },
-            "findings": [
-              {
-                "id": "F1",
-                "signature": "diff-numbering-u2028-splitlines",
-                "location": "src/sofa/diff.py:24-26,36",
-                "attribution": "review-error-handling",
-                "scenario": "A diffed line contains U+2028 or U+2029.",
-                "expected": "The line is numbered as one line and the head counter advances once.",
-                "observed": "strip_controls keeps both characters (ord > 0x9F) but str.splitlines treats each as a line break, so numbering drifts for every following line in the hunk.",
-                "evidence": "Static trace of strip_controls and the splitlines call in number_diff.",
-                "impact": "Citations printed after such a separator carry wrong head line numbers in the review text.",
-                "likelihood": "rare",
-                "evidence-strength": "static-reasoning",
-                "source-trust": "confirmed-in-code",
-                "severity": "minor",
-                "disposition": "assessed",
-                "status": "follow-up",
-                "owner": "implementer",
-                "fix": "Split on \\n only, or drop U+2028/U+2029 in strip_controls."
-              },
-              {
-                "id": "F2",
-                "signature": "c7-no-color-not-discriminating",
-                "location": "tests/sofa/test_diff_render.py (C7); src/sofa/diff.py:24-26,75",
-                "attribution": "review-test-evidence",
-                "scenario": "The --no-color flag is dropped from render_diff's argv.",
-                "expected": "The C7 sensor fails and flags the regression.",
-                "observed": "strip_controls removes ESC bytes regardless of git color output, so C7 still passes; no sensor pins render_diff's fixed argv.",
-                "evidence": "Static trace of C7 assertions against strip_controls.",
-                "impact": "None for the customer; weaker regression net on the renderer's git invocation.",
-                "likelihood": "unknown",
-                "evidence-strength": "static-reasoning",
-                "source-trust": "confirmed-in-code",
-                "severity": "trivial",
-                "disposition": "assessed",
-                "status": "addressed",
-                "owner": "none",
-                "fix": "None for this change; an argv-pinning sensor would close it later."
-              },
-              {
-                "id": "F3",
-                "signature": "chunks-spaced-path-name",
-                "location": "src/sofa/diff.py:85-87",
-                "attribution": "review-behavior",
-                "scenario": "A changed path contains a space.",
-                "expected": "Elide and truncate markers name the full path and sorting uses it.",
-                "observed": "fields[-1][2:] takes only the last whitespace-delimited token, so the chunk name is truncated and sort order can be wrong for such files.",
-                "evidence": "Static trace of _chunks name parsing.",
-                "impact": "Diagnostics markers show a wrong path; sort order of kept files can be off in that case.",
-                "likelihood": "rare",
-                "evidence-strength": "static-reasoning",
-                "source-trust": "confirmed-in-code",
-                "severity": "trivial",
-                "disposition": "assessed",
-                "status": "addressed",
-                "owner": "none",
-                "fix": "None for this change."
-              },
-              {
-                "id": "F4",
-                "signature": "guard-test-outside-description",
-                "location": "tests/sofa/test_diff_git_guard.py:2-7",
-                "attribution": "review-change-coordinator",
-                "scenario": "The description lists only src/sofa/diff.py and tests/sofa/test_diff_render.py and says nothing else changes.",
-                "expected": "Head matches the described file set.",
-                "observed": "An extra guard test was added; its docstring also says the renderer 'does not exist yet' although head adds it.",
-                "evidence": "Supplied diff versus description text.",
-                "impact": "None; the addition is tests-only and pins the boundary the renderer consumes.",
-                "likelihood": "not-applicable",
-                "evidence-strength": "confirmed-by-check",
-                "source-trust": "confirmed-in-code",
-                "severity": "trivial",
-                "disposition": "context-only",
-                "status": "addressed",
-                "owner": "none",
-                "fix": "None; accepted."
-              }
-            ],
-            "conclusion": {
-              "round": 1,
-              "converged": true,
-              "perspectives_reviewed": [
-                "review-behavior",
-                "review-test-evidence",
-                "review-readability",
-                "review-error-handling"
-              ],
-              "checks_run": "None executed; no repo or runner supplied. Static line-by-line trace of all five assigned criteria against the implementation: C1 byte-exact, C2 window 38..62 with 24 numbered context lines, C3 head numbers 1/2/3, C6 elide+truncate+binary+empty, C7 controls stripped and tab kept \u2014 all green by trace. Guard argv pins consistent with the call shape at src/sofa/diff.py:74-79.",
-              "missing_evidence": [
-                "src/sofa/candidate_checks.py source \u2014 guard pins of argv and kwargs unverified",
-                "no executed pytest at head 40828c5",
-                "git funcname-suffix behavior on the C2 content unconfirmed (mitigated by header truncation)"
-              ],
-              "unreviewed_areas": [
-                "src/sofa/candidate_checks.py implementation (not supplied)",
-                "render_diff behavior once wired into context[\"diff\"]",
-                "runtime diffs involving renames and \\\\ No-newline markers"
-              ]
+              "review-behavior": "head number from @@ +c token. src/sofa/diff.py:49.\nadded, kept share counter; head += 1. diff.py:63-68.\ndeleted: blank gutter, no advance. diff.py:70.\npre-hunk headers verbatim. diff.py:56-60.\nper-file reset at diff --git. diff.py:41-46.\nhunk function-context trimmed. diff.py:49-53.\nnumbering independent of context arg. diff.py:34.\nC1 fixture traced byte-exact. test_diff_render.py:72.\nC3 insert a,b,c numbered 1,2,3. test_diff_render.py:115.\nC2 window 38..62 via -U12; 24 context lines. test_diff_render.py:97.\nno existing path changed; sources untouched.",
+              "review-test-evidence": "C1 test present. test_diff_render.py:72.\nC2 :97, C3 :115, C6 :129, C7 :174.\nRepo fixture drives only through candidate_checks.git. test_diff_render.py:44-66.\ngit contract pinned. test_diff_git_guard.py:19-30.\nfixed diff argv pinned. :32-37.\nU flag flows from context. :39-46.\nbody-vs-header kind guard. :48-64.\nU+2028 one-line guard. :65-75.\ngap: later-file ---/+++ verbatim bytes unasserted; C6 shape check tolerates misclassified gutters. reset exists diff.py:41-46.\nrunner must execute both test files; not run here.",
+              "review-readability": "docstring states citation rationale. diff.py:1-8.\nnamed constants. diff.py:14-16.\ncomments at non-obvious points: reset, header trim, newline, budget reserve. diff.py:42,51,90,142.\nhelpers named clearly: _render, _chunks, _bounded, _diff_name.\ntest docstrings map criteria C1-C7.\n%6d format matches contract emitter.",
+              "review-error-handling": "strip_controls drops CR ESC NUL C0/C1 DEL 0x85 U+2028/29. diff.py:22-29.\nterminal-injection guard tested. test_diff_render.py:174-193.\ndegrade path bounds every append to limit. diff.py:74-82,138-166.\nempty diff returns empty string. test_diff_render.py:165-168.\nbinary header verbatim. test_diff_render.py:158-164.\n_diff_name fallback blocks C-quoted fragments in markers. diff.py:104-110.\ngit reached only via candidate_checks.git; hooks disabled. test_diff_git_guard.py:19-30.\nunknown: decode codec, trailing-newline drop. candidate_checks.py unseen; guard pins argv only."
             },
             "retrospective": {
-              "fit": "Right-sized. One module, three test files, hand-trace doable.",
-              "missing": "No repo checkout. No test runner. candidate_checks.py source absent. Could not execute C1-C7.",
-              "wanted": "Repo at head 40828c5. One pytest run. candidate_checks.py text for the guard pin.",
-              "cost": "Effort went to hunk-numbering trace. C6 limit sizing re-derived twice. Guard contract inferred from test only.",
-              "friction": "Criteria marked executable. Execution impossible here. Static trace substituted.",
+              "fit": "right-sized. one module, five criteria, one sitting.",
+              "missing": "candidate_checks.py source absent. git() codec and newline contract unverifiable from source.",
+              "wanted": "candidate_checks.py source included in revision-bound inputs.",
+              "cost": "hand-traced byte fixtures against diff.py. no test runner supplied; static trace only.",
+              "friction": "criteria skip C4 C5. numbering gap only, no effect.",
               "cheaper": "unsure",
-              "notes": "Round 1, converged. No previous_findings input, nothing restated. F1-F4 all non-blocking."
+              "notes": "C1 C2 C3 C6 C7 traced green by hand. residual: multi-file header reset unasserted directly. guard pins argv, not codec."
             },
             "handover": {
-              "done": "Reviewed task sofa-ecb934ee, base b3cda37, head 40828c5. Criteria C1,C2,C3,C6,C7 traced green statically. Four findings, none blocking: F1 follow-up, F2-F4 no action.",
-              "remains": "1) Run pytest tests/sofa/test_diff_render.py tests/sofa/test_diff_git_guard.py at head 40828c5. 2) Check candidate_checks.git argv/kwargs against guard pins (tests/sofa/test_diff_git_guard.py:24-31). 3) File F1 follow-up item for U+2028/U+2029 numbering drift.",
-              "next": "Run pytest tests/sofa/test_diff_render.py at head 40828c5.",
-              "decided": "No rework demanded: five assigned criteria trace green, blocking set empty. F1 (U+2028/U+2029 split, src/sofa/diff.py:24-26,36) follow-up, not rework \u2014 module unwired at head, rare encoding. F2 (C7 --no-color not discriminating), F3 (spaced-path elide names, src/sofa/diff.py:85-87), F4 (guard test outside described file set) \u2014 no action. Rejected: blocking on F1 \u2014 no wired caller exists at head.",
-              "invariants": "candidate_checks.git contract as pinned: argv prefix git -c core.hooksPath=/dev/null -c commit.gpgSign=false -C <dir>, kwarg input=None, decoded output, trailing newline stripped (tests/sofa/test_diff_git_guard.py:24-31). render_diff fixed argv: diff --no-ext-diff --no-color --no-renames -U<context> base head (src/sofa/diff.py:74-79). C1 fixture byte-exact. No changes to context[\"diff\"] or existing sources.",
-              "verified": "Nothing executed; no repo or runner supplied. Substitute: line-by-line trace of number_diff, render_diff and _bounded against C1,C2,C3,C6,C7 fixtures, plus C6 limit sizing (~393 <= 400).",
-              "assumed": "candidate_checks.git behaves exactly as the guard pins. git appends funcname context to @@ headers (per C2 comment). Tests would pass when run. Real diffs lack U+2028/U+2029 short-term."
+              "done": "reviewed base b3cda37..head 3c8d090, task sofa-ecb934ee. traced diff.py:32-71 against C1 C3 fixtures. traced C2 window, C6 degrade, C7 controls. four perspectives applied.",
+              "remains": "runner executes tests/sofa/test_diff_render.py and tests/sofa/test_diff_git_guard.py. confirm candidate_checks.git codec is UTF-8, drops final newline. verdict step routes on findings.",
+              "next": "run pytest tests/sofa/test_diff_render.py tests/sofa/test_diff_git_guard.py.",
+              "decided": "static trace as review basis; all five executable criteria hand-traced green. rejected waiting for execution: no runner in inputs. rejected assuming git() keeps trailing newline: diff.py:89-90 compensates either way.",
+              "invariants": "sources untouched, context['diff'] untouched. fixed argv: diff --no-ext-diff --no-color --no-renames -U<context> base head, guard test. strip_controls keeps tab and newline only below 0x20.",
+              "verified": "traced number_diff, strip_controls, render_diff, _bounded, _diff_name line by line against supplied fixtures. no execution available.",
+              "assumed": "candidate_checks.git decodes UTF-8, drops final newline, passes input=None. git two-rev diff emits standard @@ headers and b/ paths. Repo fixture commits succeed with --allow-empty."
             }
           },
           "criteria": [
@@ -1672,11 +1485,12 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-ecb934ee744538b4f42898fe43e6902b",
-          "head": "40828c5b4ca25c6a86843396d5002a32731b50df",
+          "head": "3c8d090496f35afd4b6460d3ef112b02f213a52d",
           "base": "b3cda375f23275beb2450f05008e44f0ff2690ce",
           "opened": true,
           "number": 159,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/159"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/159",
+          "note": "pull request already open"
         },
         "adversarial_review": {
           "head": "40828c5b4ca25c6a86843396d5002a32731b50df",
@@ -2366,21 +2180,20 @@
             "at": "2026-12-16T03:12:58Z"
           }
         ],
-        "test_inventory_revision": "7a12697080c46a4e5fc93d12be56da08b554bf88",
+        "test_inventory_revision": "3c8d090496f35afd4b6460d3ef112b02f213a52d",
         "review_responses": {
-          "2a955b55fdf7efe4d870430d3366e0d22bcd7aa935ce07ccabb5e6731d2db7cf": "Header-prefix clause gone from the body gate; body lines classify by kind only (src/sofa/diff.py:46-57). Guard expectation corrected: raw '--- c' is a deletion of '-- c' and renders '      |--- c'.",
-          "36963b2326bdce3cba694be2887161bc578763b6ee7a430c2b5a70bf201b2e6b": "_diff_name strips the b/ prefix from the right and unquotes C-quoted names (src/sofa/diff.py:84-91); marker names stay clean.",
-          "745ff367f19d3d2a4af55546376d6303f0322d7147c140ced74e1bb6ddef2f3a": "number_diff splits on '\\n' only; strip_controls also drops U+2028/U+2029 (src/sofa/diff.py:22-36). Guard case test_line_separator_content_stays_on_one_line pins it.",
-          "7aa62e48e2c4a39dcc842f0e461e0a858e9cd74e4c932b6d046d45adcbc2a942": "diff-truncated marker appended only when used+len(marker) <= limit (src/sofa/diff.py:118-121); bound holds for tiny limits.",
-          "a0f6816a0e1290da17d3102d31a790e3f0a93d78507f71cab372040be9695d60": "Spaced path parsed with rsplit(' b/') so 'my notes.txt' survives intact (src/sofa/diff.py:87-89).",
-          "a459771317bb3166b41569405c051c20b4c2f80929a6e413a41a1f0a295ef917": "Comment at the gate states the diff --git reset keeps later files' headers verbatim (src/sofa/diff.py:48-52).",
-          "afe5d7774fb8cd1cbb33725ab19b09507bc665776b1692c1bf21f88ad4177e17": "startswith('--- ','+++ ') disjunct removed; inside is reset by 'diff --git ' (src/sofa/diff.py:39-48). In-hunk '+++ d' now numbers as '%6d|+++ d' and advances head.",
-          "bdba7214f33797d574c5cd45f11bcb822a9b829a81494469bf52bb737053a419": "Same fix: in-hunk header-like body lines keep the gutter; deleted '-- c' renders '      |--- c', additions keep their head number.",
-          "f99b84013121ce87bf1ba07342db1da873510df93c4144eeb900cec02204c56e": "Guard docstring reworded; no claim that the renderer module is absent (tests/sofa/test_diff_git_guard.py:1-6)."
+          "2a955b55fdf7efe4d870430d3366e0d22bcd7aa935ce07ccabb5e6731d2db7cf": "Resolved: gate at src/sofa/diff.py:46 is kind-character only, no `--- `/`+++ ` disjunct, so `--- c` renders `      |--- c`; pinned by tests/sofa/test_diff_git_guard.py:60-75.",
+          "36963b2326bdce3cba694be2887161bc578763b6ee7a430c2b5a70bf201b2e6b": "Addressed by the same _diff_name change: fallback strips a//b/ prefix and quotes instead of `fields[-1][2:]`, so markers and sort key carry the real path. Finding disposition was `none`.",
+          "745ff367f19d3d2a4af55546376d6303f0322d7147c140ced74e1bb6ddef2f3a": "Resolved: strip_controls drops U+2028/U+2029 src/sofa/diff.py:24-29 and split is on `\\n` only :36; pinned by tests/sofa/test_diff_git_guard.py:77-90.",
+          "7aa62e48e2c4a39dcc842f0e461e0a858e9cd74e4c932b6d046d45adcbc2a942": "Resolved: marker appended only when `used + len(marker) <= limit` src/sofa/diff.py:120-126; later elided markers dropped when they would overflow, so output stays inside `limit`.",
+          "a0f6816a0e1290da17d3102d31a790e3f0a93d78507f71cab372040be9695d60": "Resolved: _diff_name takes the ` b/` trailer for unquoted spaced paths and the ` \"b/` branch for quoted ones src/sofa/diff.py:82-86.",
+          "a459771317bb3166b41569405c051c20b4c2f80929a6e413a41a1f0a295ef917": "Resolved this round: comment at src/sofa/diff.py:47-51 names the kind-char rule, the multi-file `--- `/`+++ ` header case and the `--- c` body case.",
+          "bdba7214f33797d574c5cd45f11bcb822a9b829a81494469bf52bb737053a419": "Same defect as 2a955b55; same fix. Header prefixes reach the verbatim branch only while `inside` is False, between `diff --git ` and the first `@@ `.",
+          "f99b84013121ce87bf1ba07342db1da873510df93c4144eeb900cec02204c56e": "Resolved: tests/sofa/test_diff_git_guard.py:1-6 docstring states the boundary the guard pins; the false 'module does not exist yet' sentence is gone."
         },
         "guard_proof_carry": {
-          "head": "7a12697080c46a4e5fc93d12be56da08b554bf88",
-          "digest": "5cf918f50d7013003ee7f9663b932d65e226a6889711371cd435c3011790bff1",
+          "head": "3c8d090496f35afd4b6460d3ef112b02f213a52d",
+          "digest": "85f1363980deb85b03fd9838ebb093ab5e8f07a19b5d9fa14aa1e5bfd87436fe",
           "proofs": [
             {
               "criterion": "C1",
@@ -2397,6 +2210,13 @@
               "detail": "the guard case failed under the mutation"
             },
             {
+              "criterion": "C3",
+              "case": "tests.sofa.test_diff_render.C3Tests.test_c3_added_line_carries_head_number",
+              "path": "src/sofa/diff.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
               "criterion": "C6",
               "case": "tests.sofa.test_diff_render.C6Tests.test_c6_elide_truncate_binary_empty",
               "path": "src/sofa/diff.py",
@@ -2404,15 +2224,22 @@
               "detail": "the guard case failed under the mutation"
             },
             {
-              "criterion": "render-argv-fixed (plan promise: render_diff calls candidate_checks.git with the fixed argv; referee exception f99b8401/7aa62e48 route)",
-              "case": "test_render_diff_calls_git_with_the_fixed_diff_argv",
+              "criterion": "C7",
+              "case": "tests.sofa.test_diff_render.C7Tests.test_c7_controls_stripped_tab_kept",
+              "path": "src/sofa/diff.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "render-argv-fixed (plan promise: render_diff calls candidate_checks.git with the fixed argv; referee allow_exception f99b8401/7aa62e48 route)",
+              "case": "tests.sofa.test_diff_git_guard.GitContractGuard.test_render_diff_calls_git_with_the_fixed_diff_argv",
               "path": "src/sofa/diff.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation"
             },
             {
               "criterion": "render-argv-context (plan promise: the context window reaches git as -U<context> through candidate_checks.git; referee allow_exception)",
-              "case": "test_render_diff_flows_the_context_into_the_U_flag",
+              "case": "tests.sofa.test_diff_git_guard.GitContractGuard.test_render_diff_flows_the_context_into_the_U_flag",
               "path": "src/sofa/diff.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation"

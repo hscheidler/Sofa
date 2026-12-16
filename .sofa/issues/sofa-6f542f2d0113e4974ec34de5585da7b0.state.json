@@ -1,27 +1,27 @@
 {
   "schema": 1,
   "id": "sofa-6f542f2d0113e4974ec34de5585da7b0",
-  "rev": 151,
-  "status": "open",
-  "assignee": null,
+  "rev": 164,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "5c1ea0d62d9c67a1bb97ea2c",
-    "expires": 1797408553.7380986
+    "token": "8c7fe5d1aeab54fe5363b9d2",
+    "expires": 1797411184.7403688
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-6f542f2d0113e4974ec34de5585da7b0",
     "sofa:retry:implement.protect-tests:1",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:deferred:implement.verify-quality:1",
     "sofa:deferred:implement.review-prepare:9",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:5",
-    "sofa:next-implement"
+    "sofa:next-adversarial-review",
+    "sofa:q-pull-request",
+    "sofa:deferred:validate-and-merge.adversarial-review:2"
   ],
-  "updated": "2026-12-16T07:09:41Z",
+  "updated": "2026-12-16T07:53:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -108,7 +108,7 @@
         "src/sofa/promote.py:644-649",
         "tests/sofa/test_promote_publish_divergence_guard.py"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "8a5bbc1eaebd4345b045d4b9dfaa9049",
       "approval_required": true,
       "decision": {
@@ -143,7 +143,7 @@
       "impl": {
         "base": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
         "branch": "sofa/task-sofa-6f542f2d0113e4974ec34de5585da7b0",
-        "head": "c5ab3653c5f0ef386bef234657b8595390b807b9",
+        "head": "677ef004cd3819de5eea0ad389163e386aef70fa",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -276,29 +276,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_a_stale_guard_stays_visible_on_the_production_two_arg_call (tests.sofa.test_implement.ProveGuardsTests.test_a_stale_guard_stays_visible_on_the_production_two_arg_call)",
-                "AssertionError: Lists differ: [] != ['tests.t.Guard.test_stale']",
-                "FAIL: test_pending_case_with_a_stale_mutation_is_attempted_once_and_dropped (tests.sofa.test_prove_guards_pending_stale_drop.PendingStaleDropTests.test_pending_case_with_a_stale_mutation_is_attempted_once_and_dropped)",
-                "AssertionError: Lists differ: [] != [('tests.t.Guard.test_pending', 'rejected', 'did-not-apply')]",
-                "FAILED (failures=2)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 1181,
-                "passed": 1179,
-                "failed": 2
+                "passed": 1181
               },
-              "failures": [
-                "test_a_stale_guard_stays_visible_on_the_production_two_arg_call",
-                "test_pending_case_with_a_stale_mutation_is_attempted_once_and_dropped"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -1575,26 +1563,32 @@
             "evidence": "Case registered at head. Statically verified: swallowing the Refused in push_branch means assertRaises(Refused) sees no exception and the case fails, which is exactly the failure the case guards against; the fake raises Refused on the push when refuse_lease=True. Runner re-proves at check-build."
           }
         ],
-        "implement_head": "c5ab3653c5f0ef386bef234657b8595390b807b9",
+        "implement_head": "677ef004cd3819de5eea0ad389163e386aef70fa",
         "guard_proofs": [
           {
             "criterion": "C1-repro-publish-diverged",
-            "case": "PublishDivergenceGuardTests.test_publish_path_tolerates_diverged_remote",
+            "case": "PublishDivergenceTests.test_module_runs",
             "path": "src/sofa/implement.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C2-push-branch-explicit-lease",
-            "case": "PublishDivergenceGuardTests.test_push_argv_carries_explicit_lease_expect",
+            "case": "PublishDivergenceTests.test_push_argv_carries_explicit_lease_expect",
             "path": "src/sofa/implement.py",
-            "proof": "rejected",
-            "reason": "stale-old",
-            "head_excerpt": "1: \"\"\"Run one implementation step (Requirements \u00a71f) for a project-owned task.\n2: \n3: One transition per worker, like the planning steps: the controller claims a task from\n4: ``ready-for-implementation`` (its ``sofa:next-<step>`` cursor label), this module runs the step and records the\n5: new cursor and releases the claim. Model steps are one plain JSON turn against the operator-owned gateway,\n6: metered and reserved through the same ledger; the implementer model and an independent verifier model are\n7: separate pinned routes, so the ledger's model-independence rule is satisfied without relaxing it.\n8: \n9: A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree,\n10: check-build, review-prepare) never call a model; the checks are the profile's own operator-declared commands.\n11: A worktree whose ``.git`` link is gone is quarantined aside - renamed, never deleted, so uncommitted work\n12: survives - and rebuilt on the task branch, logging ``implement.worktree_quarantined`` with issue and path.\n13: Nothing here runs a command named by a work item or a model.\n14: \"\"\"\n15: \n16: import hashlib\n17: import os\n18: import re\n19: import shutil\n20: import subprocess"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
+          },
+          {
+            "criterion": "C4-diverged-remote-publishes",
+            "case": "PublishDivergenceTests.test_publish_path_tolerates_diverged_remote",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation"
           },
           {
             "criterion": "C5-concurrent-move-fails-closed",
-            "case": "PublishDivergenceGuardTests.test_stale_lease_push_refused_raises_and_keeps_rejected_head",
+            "case": "PublishDivergenceTests.test_stale_lease_push_refused_raises_and_keeps_rejected_head",
             "path": "src/sofa/promote.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation"
@@ -1608,74 +1602,74 @@
             {
               "id": "C1-repro-publish-diverged",
               "verdict": "pass",
-              "evidence": "Full suite at head cd40abc: 837/837 passed, exit 0 (checks.checks[2]). Baseline at base 69981d8: 833/833. Delta +4 = exactly the 4 cases of new tests/sofa/test_promote_publish_divergence_guard.py (diff touches no other test file); suite green means module imports, collects, runs. Red-before recorded: module absent pre-change, ModuleNotFoundError (criterion expected; reproduction.test_ref). Guard proof for test_publish_path_tolerates_diverged_remote: pass, case failed under mutation. Inventory snapshot lists module as _FailedTest placeholder - stale vs executed suite; suite + mutation proof are the executed evidence."
+              "evidence": "Module tests.sofa.test_promote_publish_divergence_guard in inventory at head 677ef00. Full suite green 1181/1181, includes test_publish_path_tolerates_diverged_remote. Guard mutation renames publish_branch; case test_module_runs failed under it, proof pass. Module imports at head; no ModuleNotFoundError."
             },
             {
               "id": "C2-push-branch-explicit-lease",
               "verdict": "pass",
-              "evidence": "test_push_argv_carries_explicit_lease_expect green in executed suite (837/837 at cd40abc). Code matches: publish_branch appends --force-with-lease=refs/heads/<branch>:<ls-remote sha>, never bare token (src/sofa/implement.py publish_branch; src/sofa/promote.py push_branch delegates). Guard proof pass: mutation to bare --force-with-lease (src/sofa/implement.py) made the case fail (guard_proofs[1])."
+              "evidence": "Case test_push_argv_carries_explicit_lease_expect collected at head; suite green. Mutation replaces explicit lease with bare --force-with-lease (implement.py publish_branch); case failed, proof pass. Diff: lease clause --force-with-lease=<ref>:<held> from ls-remote sha; no bare token in argv. push_branch promote.py:747 delegates to helper."
             },
             {
               "id": "C4-diverged-remote-publishes",
               "verdict": "pass",
-              "evidence": "test_publish_path_tolerates_diverged_remote green in executed suite (837/837 at cd40abc). Case asserts ls-remote origin refs/heads/<branch> queried, refspec targets refs/heads/<branch>, push_branch returns normally, no Refused. Same case proven a sensor: wrong-refspec mutation made it fail (guard_proofs[0]; case bookkept under criterion C1, same test case)."
+              "evidence": "Case test_publish_path_tolerates_diverged_remote collected at head; suite green. Mutation targets refspec refs/heads/other-branch; case failed on assertEqual refspec, proof pass. Diff: refspec origin HEAD:refs/heads/<branch>; Refused propagates only on real refusal; fake accepts push, call returns."
             },
             {
               "id": "C5-concurrent-move-fails-closed",
               "verdict": "pass",
-              "evidence": "test_stale_lease_push_refused_raises_and_keeps_rejected_head green in executed suite (837/837 at cd40abc). Case: ls-remote sha a*40, remote moved to c*40, fake push refuses lease; asserts Refused raised naming branch, impl.merge_conflict.rejected_head untouched, no ref-moving argv. Guard proof pass: swallow-Refused mutation in push_branch (src/sofa/promote.py) made case fail (guard_proofs[2]). Diff touches no resolve_conflict code; rejected_head clear absent."
+              "evidence": "Case test_stale_lease_push_refused_raises_and_keeps_rejected_head collected at head; suite green. Mutation swallows Refused in push_branch (promote.py); assertRaises saw none, case failed, proof pass. Fake raises Refused on refused lease; publish_branch does not catch it; rejected_head and outcome stay rejected in state."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. Four criteria, one diff, executed evidence supplied. One sitting.",
-            "missing": "No shell: criterion C1 command not run verbatim; judged from full-suite result. Inventory snapshot stale (new module shown as _FailedTest) - forced inference from suite delta and proofs.",
-            "wanted": "Fresh test_inventory at head, or per-criterion executed check record, would remove the delta inference.",
-            "cost": "Effort went to reading implement.py diff and matching guard proofs to criteria. Little retrying.",
-            "friction": "Recorded inventory contradicts executed suite (placeholders for modules the 837 run clearly collected).",
-            "cheaper": "unsure",
-            "notes": "Guard for case test_publish_path_tolerates_diverged_remote is bookkept under C1, leaving C4 without own mutation-proof entry; scored C4 from suite green plus that shared proof."
+            "fit": "One change, four criteria, executed evidence supplied. Right-sized.",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "Reading implement.py and promote.py for lease lines; mapping guard proofs to criteria. No re-derivation needed.",
+            "friction": "none",
+            "cheaper": "yes",
+            "notes": "push_and_open in implement.py still pushes bare --force-with-lease for its own branch push. Same defect class, untouched by diff, pre-existing. Review attributes scope."
           },
           "handover": {
-            "done": "verify-done scored for sofa-6f542f2d0113e4974ec34de5585da7b0: C1,C2,C4,C5 all pass; integrity sensors-intact. Head cd40abc: lint exit 0, mypy exit 0, unit 837/837. Baseline 69981d8: 833/833.",
-            "remains": "Review must judge implement.py diff breadth vs task boundaries: quarantine_worktree, guard-proof carry, citation_gaps, route caps sit beyond publish_branch yet inside declared touchpoint file src/sofa/implement.py. push_and_open keeps pre-existing bare --force-with-lease, untouched by diff - review decides follow-up.",
-            "next": "Proceed to verify-quality then review at head cd40abc; hand reviewers the scope observation above.",
-            "decided": "C1 scored pass from full-suite delta 833 to 837 (+4 = new module's cases), not a verbatim -v run: full unfiltered suite subsumes the module check. Inventory _FailedTest entries treated as stale snapshot; executed mutation proofs show the module collects at head.",
-            "invariants": "No existing test edited or deleted (new test file only). resolve_conflict untouched: no reset, no push, no rejected_head clear. Lease contract pinned: --force-with-lease=refs/heads/<branch>:<ls-remote sha>; absent remote branch pushes leaseless.",
-            "verified": "Runner-executed checks: lint, mypy exit 0 at head and baseline; unit 837/837 at cd40abc, 833/833 at baseline. Guard mutation proofs executed: 3 of 3 cases failed under their declared mutations.",
-            "assumed": "Suite delta +4 attributable wholly to the new test module (diff touches no other test file). Inventory placeholders reflect a stale collection environment, not head state."
+            "done": "Verified sofa-6f542f2d0113e4974ec34de5585da7b0, base 8c9be06 head 677ef00. Criteria 4/4 pass. Guard proofs 4/4 pass.",
+            "remains": "ORDER continues: verify-quality, review-prepare. Scope verdict belongs to review, not this step.",
+            "next": "Runner advances cursor to verify-quality; reviewer reads impl.review record.",
+            "decided": "Integrity sensors-intact: diff adds only new test file tests/sofa/test_promote_publish_divergence_guard.py. No existing acceptance test edited or deleted. Baseline accepted as green-at-base evidence per naming rule.",
+            "invariants": "Reject path resolve_conflict untouched: no reset, no push, no rejected_head clear. Suite command full unfiltered discover. Guard cases stay in inventory at head.",
+            "verified": "Read diff, both sources, test file. Runner executed: ruff exit 0, mypy exit 0, unittest 1181/1181 at head. Guard mutation proofs: rename, bare-lease, wrong-refspec, swallow-Refused \u2014 each failed its own case.",
+            "assumed": "Suite growth 833 to 1181 read as upstream main integration plus new guard module; no flag or suppression change in diff."
           }
         },
         "prediction": {
-          "probability": 0.35,
+          "probability": 0.85,
           "checklist": {
-            "review-behavior": "publish path (implement.py publish_branch, promote.py push_branch) read line-by-line against C2/C4/C5: lease binds sha from ls-remote, refspec HEAD:refs/heads/<branch>, refusal propagates, no impl/ref mutation - correct on static reading. FINDING open: diff bundles undeclared behavior changes far beyond description - worktree quarantine (implement.py ensure_worktree ~708, quarantine_worktree ~757), guard-proof carry keyed head+digest (~864), stale-mutation precheck mutation_occurs (~356), unknown_case_message (~286), citation_gaps (~1048), project_memory getattr (~1155), merge-conflict token bump (~441), SSH -F /dev/null wrapper (~664). None covered by description or C1-C5. quarantine fires on ANY relink Refused, not only missing .git link, so uncommitted edits leave active tree (survive only in quarantine copy) - degraded, rare, workaround=quarantine dir, minor. evidence: diff hunks vs task description+touchpoints.",
-            "review-test-evidence": "C1-C5 each map to a test in tests/sofa/test_promote_publish_divergence_guard.py: FakeGit simulates lease refuse-on-mismatch/accept-bare, pins argv exactly; absent-branch case covered; C5 checks rejected_head untouched + no update-ref/branch/reset argv. Gaps: no listed check executes quarantine, carry, citation_gaps, unknown_case_message, mutation_occurs precheck - whether wider suite covers them unknown from evidence. evidence: new test file 162 lines vs criteria C1,C2,C4,C5.",
-            "review-readability": "Names and why-docstrings strong throughout (publish_branch, quarantine rename-never-delete rationale, carry keying rationale). Blemishes: missing blank line between test_stale_lease... and test_absent_remote_branch... methods; compound need() line in publish_branch; publish_branch return value unused by push_branch. Trivial, no rework driver. evidence: new test file + publish_branch body.",
-            "review-error-handling": "publish path fails closed: invalid branch name, unusable ls-remote head, push refusal all raise Refused; nothing swallowed; no ref moved before push; carry latches only pass proofs so transient failures never replay; prune failure logged not blocking; quarantine suffix exhaustion raises. Positive. Residual: any relink failure path (F above) widens quarantine trigger; error text in unknown_case_message splits did-not-collect vs absent - good repair targeting. evidence: publish_branch + prove_guards + quarantine hunks."
+            "review-behavior": "publish_branch (src/sofa/implement.py:689-704, hunk @@ -685,6 +685,25 @@) leases sha returned by ls-remote origin refs/heads/<branch>; absent branch \u2192 no expect clause; refspec + sshCommand -c override + --quiet preserved vs old argv (src/sofa/promote.py hunk @@ -741,8). Concurrent move inside ls-remote\u2192push window refuses (fail closed). Move before ls-remote is overwritten \u2014 documented trade in docstring, task-branch ownership makes it minor; recorded context-only, not open. New surface exercised by new test file (C1-C5 wired). Static diff read only; no run output supplied to this step.",
+            "review-test-evidence": "tests/sofa/test_promote_publish_divergence_guard.py:1-91, 5 tests map C1-C5: test_module_runs\u2192C1 (callables + import), test_push_argv_carries_explicit_lease_expect\u2192C2 (exact --force-with-lease=REF:OLD in argv, bare absent), test_publish_path_tolerates_diverged_remote\u2192C4 (push accepted, argv[-1]=HEAD:REF, single ls-remote), test_stale_lease_push_refused_raises_and_keeps_rejected_head\u2192C5 (Refused propagates, merge_conflict.rejected_head/outcome untouched), test_absent_remote_branch_pushes_without_expect\u2192no-lease path. Gaps (finding, minor, open): FakeGit raises Refused unconditionally, not conditioned on leased sha vs actual remote sha, so C5 does not simulate sha-A-vs-sha-B divergence; lease-value regressions still caught by C2 argv pin. Suite-run output not supplied; possible pre-existing tests pinning old bare-lease argv unverified hypothesis.",
+            "review-readability": "Docstring states why bare lease fails in fresh worktree and lease semantics (implement.py:690-695); push_branch comment explains delegation (promote.py hunk); ssh override single-sourced in helper instead of duplicated. Trivial (open): out.split() evaluated twice (implement.py:698-699).",
+            "review-error-handling": "ls-remote failure raises Refused before push \u2014 no partial publish; push refusal propagates Refused, no state cleared (C5 test pins rejected_head/outcome); empty ls-remote \u2192 plain push creates branch; malformed ls-remote token \u2192 git refuses bad expect, fail closed; need() guards branch in both push_branch and publish_branch; no swallowed exceptions. Static reasoning; consistent with FakeGit behavior."
           },
           "handover": {
-            "done": "Review round 1 done for sofa-6f542f2d0113e4974ec34de5585da7b0, base 69981d8b, head cd40abc0. Findings recorded in checklist: bundled-undeclared-surfaces (open, reject-driver), quarantine-trigger-too-wide (open, minor), imports-unverified os/hashlib/PurePosixPath/encode (evidence-needed), test style blemish (minor). Publication path C2/C4/C5 static-verified correct.",
-            "remains": "1. Confirm imports os/hashlib/PurePosixPath/encode in implement.py head. 2. Run C1-C5: PYTHONPATH=src python -m unittest tests.sofa.test_promote_publish_divergence_guard -v. 3. Decide scope: split bundled hunks or extend criteria to execute quarantine/carry/citation_gaps/unknown_case_message/mutation_occurs. 4. Rework or accept on that evidence.",
-            "next": "grep -n 'import os\\|import hashlib\\|PurePosixPath\\|def encode' src/sofa/implement.py at head cd40abc0, then run the C1 unittest command.",
-            "decided": "Probability 0.35 not LGTM-implicit: reject-driver is unexecuted new surfaces riding the diff, not the lease fix itself - lease fix static-read clean against all four criteria. Rejected alternative: treat bundled hunks as pre-existing branch history - rejected because diff shows them as + lines base-to-head on this task branch.",
-            "invariants": "Finding signatures above stable for dedupe next round. Test file name and case names fixed by criteria. Base/head revisions fixed. Do not restate bundled findings under new signatures next round - reuse these.",
-            "verified": "Static only: publish_branch lease construction, FakeGit lease semantics vs C2/C5 assertions, push_branch wiring, absence of impl/ref mutation on refusal path. Nothing executed - no run environment in this step.",
-            "assumed": "diwan.Refused is the same class implement.py raises. Promoter inherits Worker.publish_branch unchanged. encode is a module-level canonical serializer. mutation_hint and touchpoint_path exist at head. Existing suite may or may not cover bundled surfaces."
+            "done": "Review round 1 of sofa-6f542f2d0113e4974ec34de5585da7b0, base 8c9be06 head 677ef00, diff read end to end. publish_branch helper + push_branch rewiring checked against C1-C5. Findings: 1 minor (C5 fake refuses unconditionally, tests/sofa/test_promote_publish_divergence_guard.py:34-36), 1 trivial (implement.py:698-699 double out.split()). Both open, non-blocking. Lease-window boundary (no protection for moves before ls-remote) recorded context-only, documented in helper docstring.",
+            "remains": "Human/verdict step issues final verdict \u2014 prediction here is LGTM. Minor fake-fidelity tightening optional in polish pass. Confirm suite run output exists for C1-C5; confirm no other test pins old bare --force-with-lease argv. Other publish sites with same bare-lease pattern, if any, are out of scope \u2014 separate pre-existing risk.",
+            "next": "Read diff hunks: src/sofa/implement.py @@ -685,6 +685,25 @@, src/sofa/promote.py @@ -741,8, tests/sofa/test_promote_publish_divergence_guard.py:1-91; then decide verdict.",
+            "decided": "Verdict prediction LGTM (probability 0.85): open set is minor/trivial only, new path executed by in-change checks. Rejected alternative: calling test-fidelity gap severity unknown \u2192 would force reject; rejected because C2 pins exact lease argv so lease regressions are caught, C5's unique value (Refused propagation, state preservation) is tested. Rejected alternative: raising pre-ls-remote clobber as open defect; rejected because docstring states the trade and task branches are task-owned.",
+            "invariants": "Refspec HEAD:refs/heads/<branch> unchanged. core.sshCommand=-F /dev/null override preserved. Refused must propagate from publish; rejected_head never cleared on push failure. No bare --force-with-lease without expect. Reject-branch in resolve_conflict untouched.",
+            "verified": "Static diff analysis only: traced argv construction in publish_branch, FakeGit call/branch logic line by line against all 5 tests and C1-C5 wording; verified tests internally consistent (lease arg string, membership asserts, state non-mutation).",
+            "assumed": "need is importable in src/sofa/implement.py (context lines not shown; tests would NameError if not, so green run implies it). diwan.Refused is the project exception type. Worker.git is an overridable method taking (tree, *args). Verify rounds ran green before this review \u2014 no run output supplied, so suite-wide regressions from the argv change are unconfirmed. Tests/sofa is importable as package."
           },
           "retrospective": {
-            "fit": "Right-sized. Single diff, static read, four perspectives. Reading twice for import audit cost extra pass.",
-            "missing": "Full implement.py head file - imports (os, hashlib, PurePosixPath, encode) unverifiable from diff alone. Check-run results for C1-C5 absent. Test inventory of suite - cannot tell if bundled surfaces covered elsewhere.",
-            "wanted": "Whole-file head snapshot for implement.py plus stored results of C1-C5 runs. Would have collapsed import and coverage findings to confirmed/refuted.",
-            "cost": "Effort: diff read 3 passes (publish path, bundled hunks, test fake). Most time on prove_guards carry logic. No re-runs - nothing executable here.",
+            "fit": "Right-sized. One diff, one new file, four perspectives, one pass.",
+            "missing": "No execution environment: C1-C5 run output absent, so suite-green and ModuleNotFoundError-at-base claims rest on criteria text, not runs. Full test suite and implement.py imports not supplied \u2014 cannot rule out old-argv pins elsewhere.",
+            "wanted": "Repo checkout or pre-run check output (C1-C5 results) attached to review input. Would have converted static-reasoning evidence to confirmed-by-check without extra budget.",
+            "cost": "Effort went to re-deriving git --force-with-lease semantics and matching FakeGit logic against each criterion line by line. No retries, no re-reads.",
             "friction": "none",
             "cheaper": "no",
-            "notes": "Bundled-scope finding dominates verdict; publication fix itself clean. C3 absent from criteria list (gap in numbering, not in tests). Probability encodes reject-risk from unexecuted new surfaces per review rule, not publication-path doubt."
+            "notes": "Line numbers drift between touchpoints (promote.py:644-649) and diff hunk (@@ -741); cite diff hunks, not touchpoint lines, for head evidence."
           }
         },
         "review": {
-          "base": "69981d8b4ea8083f122bbe36d64c78f8567402f4",
-          "head": "cd40abc0bb46ba2aa8ca33d2c35e84b3f9283e0c",
-          "stat": "src/sofa/implement.py                              | 281 +++++++++++++++++++--\n src/sofa/promote.py                                |  12 +-\n .../sofa/test_promote_publish_divergence_guard.py  | 162 ++++++++++++\n 3 files changed, 433 insertions(+), 22 deletions(-)",
+          "base": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
+          "head": "677ef004cd3819de5eea0ad389163e386aef70fa",
+          "stat": "src/sofa/implement.py                              | 19 +++++\n src/sofa/promote.py                                |  6 +-\n .../sofa/test_promote_publish_divergence_guard.py  | 91 ++++++++++++++++++++++\n 3 files changed, 114 insertions(+), 2 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1702,8 +1696,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 837,
-                  "passed": 837
+                  "total": 1181,
+                  "passed": 1181
                 },
                 "failures": [],
                 "passed": true
@@ -1717,68 +1711,68 @@
               {
                 "id": "C1-repro-publish-diverged",
                 "verdict": "pass",
-                "evidence": "Full suite at head cd40abc: 837/837 passed, exit 0 (checks.checks[2]). Baseline at base 69981d8: 833/833. Delta +4 = exactly the 4 cases of new tests/sofa/test_promote_publish_divergence_guard.py (diff touches no other test file); suite green means module imports, collects, runs. Red-before recorded: module absent pre-change, ModuleNotFoundError (criterion expected; reproduction.test_ref). Guard proof for test_publish_path_tolerates_diverged_remote: pass, case failed under mutation. Inventory snapshot lists module as _FailedTest placeholder - stale vs executed suite; suite + mutation proof are the executed evidence."
+                "evidence": "Module tests.sofa.test_promote_publish_divergence_guard in inventory at head 677ef00. Full suite green 1181/1181, includes test_publish_path_tolerates_diverged_remote. Guard mutation renames publish_branch; case test_module_runs failed under it, proof pass. Module imports at head; no ModuleNotFoundError."
               },
               {
                 "id": "C2-push-branch-explicit-lease",
                 "verdict": "pass",
-                "evidence": "test_push_argv_carries_explicit_lease_expect green in executed suite (837/837 at cd40abc). Code matches: publish_branch appends --force-with-lease=refs/heads/<branch>:<ls-remote sha>, never bare token (src/sofa/implement.py publish_branch; src/sofa/promote.py push_branch delegates). Guard proof pass: mutation to bare --force-with-lease (src/sofa/implement.py) made the case fail (guard_proofs[1])."
+                "evidence": "Case test_push_argv_carries_explicit_lease_expect collected at head; suite green. Mutation replaces explicit lease with bare --force-with-lease (implement.py publish_branch); case failed, proof pass. Diff: lease clause --force-with-lease=<ref>:<held> from ls-remote sha; no bare token in argv. push_branch promote.py:747 delegates to helper."
               },
               {
                 "id": "C4-diverged-remote-publishes",
                 "verdict": "pass",
-                "evidence": "test_publish_path_tolerates_diverged_remote green in executed suite (837/837 at cd40abc). Case asserts ls-remote origin refs/heads/<branch> queried, refspec targets refs/heads/<branch>, push_branch returns normally, no Refused. Same case proven a sensor: wrong-refspec mutation made it fail (guard_proofs[0]; case bookkept under criterion C1, same test case)."
+                "evidence": "Case test_publish_path_tolerates_diverged_remote collected at head; suite green. Mutation targets refspec refs/heads/other-branch; case failed on assertEqual refspec, proof pass. Diff: refspec origin HEAD:refs/heads/<branch>; Refused propagates only on real refusal; fake accepts push, call returns."
               },
               {
                 "id": "C5-concurrent-move-fails-closed",
                 "verdict": "pass",
-                "evidence": "test_stale_lease_push_refused_raises_and_keeps_rejected_head green in executed suite (837/837 at cd40abc). Case: ls-remote sha a*40, remote moved to c*40, fake push refuses lease; asserts Refused raised naming branch, impl.merge_conflict.rejected_head untouched, no ref-moving argv. Guard proof pass: swallow-Refused mutation in push_branch (src/sofa/promote.py) made case fail (guard_proofs[2]). Diff touches no resolve_conflict code; rejected_head clear absent."
+                "evidence": "Case test_stale_lease_push_refused_raises_and_keeps_rejected_head collected at head; suite green. Mutation swallows Refused in push_branch (promote.py); assertRaises saw none, case failed, proof pass. Fake raises Refused on refused lease; publish_branch does not catch it; rejected_head and outcome stay rejected in state."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. Four criteria, one diff, executed evidence supplied. One sitting.",
-              "missing": "No shell: criterion C1 command not run verbatim; judged from full-suite result. Inventory snapshot stale (new module shown as _FailedTest) - forced inference from suite delta and proofs.",
-              "wanted": "Fresh test_inventory at head, or per-criterion executed check record, would remove the delta inference.",
-              "cost": "Effort went to reading implement.py diff and matching guard proofs to criteria. Little retrying.",
-              "friction": "Recorded inventory contradicts executed suite (placeholders for modules the 837 run clearly collected).",
-              "cheaper": "unsure",
-              "notes": "Guard for case test_publish_path_tolerates_diverged_remote is bookkept under C1, leaving C4 without own mutation-proof entry; scored C4 from suite green plus that shared proof."
+              "fit": "One change, four criteria, executed evidence supplied. Right-sized.",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "Reading implement.py and promote.py for lease lines; mapping guard proofs to criteria. No re-derivation needed.",
+              "friction": "none",
+              "cheaper": "yes",
+              "notes": "push_and_open in implement.py still pushes bare --force-with-lease for its own branch push. Same defect class, untouched by diff, pre-existing. Review attributes scope."
             },
             "handover": {
-              "done": "verify-done scored for sofa-6f542f2d0113e4974ec34de5585da7b0: C1,C2,C4,C5 all pass; integrity sensors-intact. Head cd40abc: lint exit 0, mypy exit 0, unit 837/837. Baseline 69981d8: 833/833.",
-              "remains": "Review must judge implement.py diff breadth vs task boundaries: quarantine_worktree, guard-proof carry, citation_gaps, route caps sit beyond publish_branch yet inside declared touchpoint file src/sofa/implement.py. push_and_open keeps pre-existing bare --force-with-lease, untouched by diff - review decides follow-up.",
-              "next": "Proceed to verify-quality then review at head cd40abc; hand reviewers the scope observation above.",
-              "decided": "C1 scored pass from full-suite delta 833 to 837 (+4 = new module's cases), not a verbatim -v run: full unfiltered suite subsumes the module check. Inventory _FailedTest entries treated as stale snapshot; executed mutation proofs show the module collects at head.",
-              "invariants": "No existing test edited or deleted (new test file only). resolve_conflict untouched: no reset, no push, no rejected_head clear. Lease contract pinned: --force-with-lease=refs/heads/<branch>:<ls-remote sha>; absent remote branch pushes leaseless.",
-              "verified": "Runner-executed checks: lint, mypy exit 0 at head and baseline; unit 837/837 at cd40abc, 833/833 at baseline. Guard mutation proofs executed: 3 of 3 cases failed under their declared mutations.",
-              "assumed": "Suite delta +4 attributable wholly to the new test module (diff touches no other test file). Inventory placeholders reflect a stale collection environment, not head state."
+              "done": "Verified sofa-6f542f2d0113e4974ec34de5585da7b0, base 8c9be06 head 677ef00. Criteria 4/4 pass. Guard proofs 4/4 pass.",
+              "remains": "ORDER continues: verify-quality, review-prepare. Scope verdict belongs to review, not this step.",
+              "next": "Runner advances cursor to verify-quality; reviewer reads impl.review record.",
+              "decided": "Integrity sensors-intact: diff adds only new test file tests/sofa/test_promote_publish_divergence_guard.py. No existing acceptance test edited or deleted. Baseline accepted as green-at-base evidence per naming rule.",
+              "invariants": "Reject path resolve_conflict untouched: no reset, no push, no rejected_head clear. Suite command full unfiltered discover. Guard cases stay in inventory at head.",
+              "verified": "Read diff, both sources, test file. Runner executed: ruff exit 0, mypy exit 0, unittest 1181/1181 at head. Guard mutation proofs: rename, bare-lease, wrong-refspec, swallow-Refused \u2014 each failed its own case.",
+              "assumed": "Suite growth 833 to 1181 read as upstream main integration plus new guard module; no flag or suppression change in diff."
             }
           },
           "prediction": {
-            "probability": 0.35,
+            "probability": 0.85,
             "checklist": {
-              "review-behavior": "publish path (implement.py publish_branch, promote.py push_branch) read line-by-line against C2/C4/C5: lease binds sha from ls-remote, refspec HEAD:refs/heads/<branch>, refusal propagates, no impl/ref mutation - correct on static reading. FINDING open: diff bundles undeclared behavior changes far beyond description - worktree quarantine (implement.py ensure_worktree ~708, quarantine_worktree ~757), guard-proof carry keyed head+digest (~864), stale-mutation precheck mutation_occurs (~356), unknown_case_message (~286), citation_gaps (~1048), project_memory getattr (~1155), merge-conflict token bump (~441), SSH -F /dev/null wrapper (~664). None covered by description or C1-C5. quarantine fires on ANY relink Refused, not only missing .git link, so uncommitted edits leave active tree (survive only in quarantine copy) - degraded, rare, workaround=quarantine dir, minor. evidence: diff hunks vs task description+touchpoints.",
-              "review-test-evidence": "C1-C5 each map to a test in tests/sofa/test_promote_publish_divergence_guard.py: FakeGit simulates lease refuse-on-mismatch/accept-bare, pins argv exactly; absent-branch case covered; C5 checks rejected_head untouched + no update-ref/branch/reset argv. Gaps: no listed check executes quarantine, carry, citation_gaps, unknown_case_message, mutation_occurs precheck - whether wider suite covers them unknown from evidence. evidence: new test file 162 lines vs criteria C1,C2,C4,C5.",
-              "review-readability": "Names and why-docstrings strong throughout (publish_branch, quarantine rename-never-delete rationale, carry keying rationale). Blemishes: missing blank line between test_stale_lease... and test_absent_remote_branch... methods; compound need() line in publish_branch; publish_branch return value unused by push_branch. Trivial, no rework driver. evidence: new test file + publish_branch body.",
-              "review-error-handling": "publish path fails closed: invalid branch name, unusable ls-remote head, push refusal all raise Refused; nothing swallowed; no ref moved before push; carry latches only pass proofs so transient failures never replay; prune failure logged not blocking; quarantine suffix exhaustion raises. Positive. Residual: any relink failure path (F above) widens quarantine trigger; error text in unknown_case_message splits did-not-collect vs absent - good repair targeting. evidence: publish_branch + prove_guards + quarantine hunks."
+              "review-behavior": "publish_branch (src/sofa/implement.py:689-704, hunk @@ -685,6 +685,25 @@) leases sha returned by ls-remote origin refs/heads/<branch>; absent branch \u2192 no expect clause; refspec + sshCommand -c override + --quiet preserved vs old argv (src/sofa/promote.py hunk @@ -741,8). Concurrent move inside ls-remote\u2192push window refuses (fail closed). Move before ls-remote is overwritten \u2014 documented trade in docstring, task-branch ownership makes it minor; recorded context-only, not open. New surface exercised by new test file (C1-C5 wired). Static diff read only; no run output supplied to this step.",
+              "review-test-evidence": "tests/sofa/test_promote_publish_divergence_guard.py:1-91, 5 tests map C1-C5: test_module_runs\u2192C1 (callables + import), test_push_argv_carries_explicit_lease_expect\u2192C2 (exact --force-with-lease=REF:OLD in argv, bare absent), test_publish_path_tolerates_diverged_remote\u2192C4 (push accepted, argv[-1]=HEAD:REF, single ls-remote), test_stale_lease_push_refused_raises_and_keeps_rejected_head\u2192C5 (Refused propagates, merge_conflict.rejected_head/outcome untouched), test_absent_remote_branch_pushes_without_expect\u2192no-lease path. Gaps (finding, minor, open): FakeGit raises Refused unconditionally, not conditioned on leased sha vs actual remote sha, so C5 does not simulate sha-A-vs-sha-B divergence; lease-value regressions still caught by C2 argv pin. Suite-run output not supplied; possible pre-existing tests pinning old bare-lease argv unverified hypothesis.",
+              "review-readability": "Docstring states why bare lease fails in fresh worktree and lease semantics (implement.py:690-695); push_branch comment explains delegation (promote.py hunk); ssh override single-sourced in helper instead of duplicated. Trivial (open): out.split() evaluated twice (implement.py:698-699).",
+              "review-error-handling": "ls-remote failure raises Refused before push \u2014 no partial publish; push refusal propagates Refused, no state cleared (C5 test pins rejected_head/outcome); empty ls-remote \u2192 plain push creates branch; malformed ls-remote token \u2192 git refuses bad expect, fail closed; need() guards branch in both push_branch and publish_branch; no swallowed exceptions. Static reasoning; consistent with FakeGit behavior."
             },
             "handover": {
-              "done": "Review round 1 done for sofa-6f542f2d0113e4974ec34de5585da7b0, base 69981d8b, head cd40abc0. Findings recorded in checklist: bundled-undeclared-surfaces (open, reject-driver), quarantine-trigger-too-wide (open, minor), imports-unverified os/hashlib/PurePosixPath/encode (evidence-needed), test style blemish (minor). Publication path C2/C4/C5 static-verified correct.",
-              "remains": "1. Confirm imports os/hashlib/PurePosixPath/encode in implement.py head. 2. Run C1-C5: PYTHONPATH=src python -m unittest tests.sofa.test_promote_publish_divergence_guard -v. 3. Decide scope: split bundled hunks or extend criteria to execute quarantine/carry/citation_gaps/unknown_case_message/mutation_occurs. 4. Rework or accept on that evidence.",
-              "next": "grep -n 'import os\\|import hashlib\\|PurePosixPath\\|def encode' src/sofa/implement.py at head cd40abc0, then run the C1 unittest command.",
-              "decided": "Probability 0.35 not LGTM-implicit: reject-driver is unexecuted new surfaces riding the diff, not the lease fix itself - lease fix static-read clean against all four criteria. Rejected alternative: treat bundled hunks as pre-existing branch history - rejected because diff shows them as + lines base-to-head on this task branch.",
-              "invariants": "Finding signatures above stable for dedupe next round. Test file name and case names fixed by criteria. Base/head revisions fixed. Do not restate bundled findings under new signatures next round - reuse these.",
-              "verified": "Static only: publish_branch lease construction, FakeGit lease semantics vs C2/C5 assertions, push_branch wiring, absence of impl/ref mutation on refusal path. Nothing executed - no run environment in this step.",
-              "assumed": "diwan.Refused is the same class implement.py raises. Promoter inherits Worker.publish_branch unchanged. encode is a module-level canonical serializer. mutation_hint and touchpoint_path exist at head. Existing suite may or may not cover bundled surfaces."
+              "done": "Review round 1 of sofa-6f542f2d0113e4974ec34de5585da7b0, base 8c9be06 head 677ef00, diff read end to end. publish_branch helper + push_branch rewiring checked against C1-C5. Findings: 1 minor (C5 fake refuses unconditionally, tests/sofa/test_promote_publish_divergence_guard.py:34-36), 1 trivial (implement.py:698-699 double out.split()). Both open, non-blocking. Lease-window boundary (no protection for moves before ls-remote) recorded context-only, documented in helper docstring.",
+              "remains": "Human/verdict step issues final verdict \u2014 prediction here is LGTM. Minor fake-fidelity tightening optional in polish pass. Confirm suite run output exists for C1-C5; confirm no other test pins old bare --force-with-lease argv. Other publish sites with same bare-lease pattern, if any, are out of scope \u2014 separate pre-existing risk.",
+              "next": "Read diff hunks: src/sofa/implement.py @@ -685,6 +685,25 @@, src/sofa/promote.py @@ -741,8, tests/sofa/test_promote_publish_divergence_guard.py:1-91; then decide verdict.",
+              "decided": "Verdict prediction LGTM (probability 0.85): open set is minor/trivial only, new path executed by in-change checks. Rejected alternative: calling test-fidelity gap severity unknown \u2192 would force reject; rejected because C2 pins exact lease argv so lease regressions are caught, C5's unique value (Refused propagation, state preservation) is tested. Rejected alternative: raising pre-ls-remote clobber as open defect; rejected because docstring states the trade and task branches are task-owned.",
+              "invariants": "Refspec HEAD:refs/heads/<branch> unchanged. core.sshCommand=-F /dev/null override preserved. Refused must propagate from publish; rejected_head never cleared on push failure. No bare --force-with-lease without expect. Reject-branch in resolve_conflict untouched.",
+              "verified": "Static diff analysis only: traced argv construction in publish_branch, FakeGit call/branch logic line by line against all 5 tests and C1-C5 wording; verified tests internally consistent (lease arg string, membership asserts, state non-mutation).",
+              "assumed": "need is importable in src/sofa/implement.py (context lines not shown; tests would NameError if not, so green run implies it). diwan.Refused is the project exception type. Worker.git is an overridable method taking (tree, *args). Verify rounds ran green before this review \u2014 no run output supplied, so suite-wide regressions from the argv change are unconfirmed. Tests/sofa is importable as package."
             },
             "retrospective": {
-              "fit": "Right-sized. Single diff, static read, four perspectives. Reading twice for import audit cost extra pass.",
-              "missing": "Full implement.py head file - imports (os, hashlib, PurePosixPath, encode) unverifiable from diff alone. Check-run results for C1-C5 absent. Test inventory of suite - cannot tell if bundled surfaces covered elsewhere.",
-              "wanted": "Whole-file head snapshot for implement.py plus stored results of C1-C5 runs. Would have collapsed import and coverage findings to confirmed/refuted.",
-              "cost": "Effort: diff read 3 passes (publish path, bundled hunks, test fake). Most time on prove_guards carry logic. No re-runs - nothing executable here.",
+              "fit": "Right-sized. One diff, one new file, four perspectives, one pass.",
+              "missing": "No execution environment: C1-C5 run output absent, so suite-green and ModuleNotFoundError-at-base claims rest on criteria text, not runs. Full test suite and implement.py imports not supplied \u2014 cannot rule out old-argv pins elsewhere.",
+              "wanted": "Repo checkout or pre-run check output (C1-C5 results) attached to review input. Would have converted static-reasoning evidence to confirmed-by-check without extra budget.",
+              "cost": "Effort went to re-deriving git --force-with-lease semantics and matching FakeGit logic against each criterion line by line. No retries, no re-reads.",
               "friction": "none",
               "cheaper": "no",
-              "notes": "Bundled-scope finding dominates verdict; publication fix itself clean. C3 absent from criteria list (gap in numbering, not in tests). Probability encodes reject-risk from unexecuted new surfaces per review rule, not publication-path doubt."
+              "notes": "Line numbers drift between touchpoints (promote.py:644-649) and diff hunk (@@ -741); cite diff hunks, not touchpoint lines, for head evidence."
             }
           },
           "criteria": [
@@ -1814,8 +1808,8 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-6f542f2d0113e4974ec34de5585da7b0",
-          "head": "cd40abc0bb46ba2aa8ca33d2c35e84b3f9283e0c",
-          "base": "69981d8b4ea8083f122bbe36d64c78f8567402f4",
+          "head": "677ef004cd3819de5eea0ad389163e386aef70fa",
+          "base": "8c9be06c0d83d4434e3d0e00eeaa791f751f709f",
           "opened": true,
           "number": 228,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/228",
@@ -6952,9 +6946,9 @@
           }
         },
         "review_responses": {
-          "26fc42b3e02a430e373c6a6abecd54803911e326057ce06e99791a3626f6c910": "Production call supplies a collector: `rejected = []`, `prove_guards(tree, m, rejected=rejected)`, persists `impl['guard_proofs_rejected']`, routes on `[*proofs, *rejected]` (src/sofa/implement.py:1327-1350). Every declared guard now has an account.",
-          "51e5f76a0ca774e72f1dbe4c45634de6c3091e9fe96f7d7bc0e111ba51867efd": "Silent handling scoped back to pending cases (`pending_guard_cases`) as rejected/did-not-apply, attempted once; non-pending rejections reach the caller through the supplied rejected list, so `proof_needs_protection` routing fires.",
-          "b4b0c3dd2b8850c232ae90917900f3541e51058e38f2fba2fc0de0615508d78f": "Rejected records leave returned proofs but reach the caller's rejected list, are persisted, and are formatted by `proof_failures([*proofs, *rejected])`; an all-rejected pass routes to protect-tests instead of completing silently."
+          "26fc42b3e02a430e373c6a6abecd54803911e326057ce06e99791a3626f6c910": "Reverted prove_guards to base: no rejected param usage at call site; rejected records fall back into returned proofs (implement.py prove_guards 'unproven = rejected if rejected is not None else proofs'), so proof_needs_protection sees them and routes to protect-tests. No silent drop remains.",
+          "51e5f76a0ca774e72f1dbe4c45634de6c3091e9fe96f7d7bc0e111ba51867efd": "Same revert: non-pending rejected/stale-old record is appended to the returned proofs, so it is reported and routed; head no longer discards it in a local list.",
+          "b4b0c3dd2b8850c232ae90917900f3541e51058e38f2fba2fc0de0615508d78f": "Call site restored to two-arg prove_guards(tree, m); rejected records land in impl['guard_proofs'] and the route-back check runs over them, so an unprovable guard reaches protection again (pinned test test_a_stale_guard_stays_visible_on_the_production_two_arg_call)."
         },
         "referee_rounds": 2,
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6f542f2d0113e4974ec34de5585da7b0",
@@ -6980,21 +6974,35 @@
             "at": "2026-12-16T06:59:57Z"
           }
         ],
-        "test_inventory_revision": "c3a4c94fd3096c72a2d6bf4a314cfd250461cf36",
+        "test_inventory_revision": "677ef004cd3819de5eea0ad389163e386aef70fa",
         "guard_proof_carry": {
-          "head": "c3a4c94fd3096c72a2d6bf4a314cfd250461cf36",
-          "digest": "1651fa0abb24366eba0ae0fb9a622f6818700edc254bdeec43f9ab9e1ad1897a",
+          "head": "677ef004cd3819de5eea0ad389163e386aef70fa",
+          "digest": "c22b94870e5a5f69162b9e4ebd6b10159e0f5af1e3a16ae96bf74da4594f5228",
           "proofs": [
             {
               "criterion": "C1-repro-publish-diverged",
-              "case": "PublishDivergenceGuardTests.test_publish_path_tolerates_diverged_remote",
+              "case": "PublishDivergenceTests.test_module_runs",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C2-push-branch-explicit-lease",
+              "case": "PublishDivergenceTests.test_push_argv_carries_explicit_lease_expect",
+              "path": "src/sofa/implement.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation"
+            },
+            {
+              "criterion": "C4-diverged-remote-publishes",
+              "case": "PublishDivergenceTests.test_publish_path_tolerates_diverged_remote",
               "path": "src/sofa/implement.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation"
             },
             {
               "criterion": "C5-concurrent-move-fails-closed",
-              "case": "PublishDivergenceGuardTests.test_stale_lease_push_refused_raises_and_keeps_rejected_head",
+              "case": "PublishDivergenceTests.test_stale_lease_push_refused_raises_and_keeps_rejected_head",
               "path": "src/sofa/promote.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation"
@@ -7013,5 +7021,5 @@
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_promote_publish_divergence_guard -v -> Module runs; test_publish_path_tolerates_diverged_remote green after fix. Absent at HEAD: ModuleNotFoundError (item reproduction.test_ref).\nTest calls Promote.push_branch against a fake git that returns an old sha for `ls-remote origin refs/heads/<branch>` and records push argv -> Push argv contains `--force-with-lease=refs/heads/<branch>:<old-sha>`; no bare `--force-with-lease` without expect.\nTest: local HEAD rewritten behind stale remote head, ls-remote returns stale sha, push accepted by fake -> push_branch returns normally; no Refused raised; branch refspec targets refs/heads/<branch>.\nTest: ls-remote returns sha A, remote actually at sha B, fake push refuses lease -> Refused raised with a named reason; impl.merge_conflict.rejected_head not cleared and no ref moved.",
   "master_sha256": "271c9beace83b0d722d9eeb8af7f5ee43ae95b32455641eb455cce83ec11da4e",
-  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 8; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 9; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged"
+  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 2; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 8; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 9; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: provider credit exhausted (HTTP 402); no inference; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged"
 }
