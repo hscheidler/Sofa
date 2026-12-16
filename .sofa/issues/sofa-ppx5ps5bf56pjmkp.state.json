@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "id": "sofa-ppx5ps5bf56pjmkp",
+  "rev": 33,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:6",
+    "sofa:step-pending",
+    "sofa:deferred:enhancement.classify:1"
+  ],
+  "updated": "2026-12-15T12:17:02Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "cefe5def8d5834f35ddcdee7d29686b35671c476",
+        "entry_sha256": "c5dce7cd9826d910a8c00ee293ce5fb37a799c81710f9ee6bb10c3af30868930"
+      },
+      "work_class": "enhancement",
+      "disposition": "assessed",
+      "evidence": "Requirement cited by item exists: docs/design/requirements.md:457 \"If a step has to be restarted, the previous run counts as waste. If the rerun picks up where the previous run was interrupted, it does not.\" Current ledger read has no progress awareness: src/sofa/report.py:173-184 `_ledger` groups all runs by state only (`SELECT state, COUNT(*) FROM runs GROUP BY state`); no `progress` reference anywhere in src/sofa/report.py (grep). The column exists in the ledger schema and migration: src/diwan/__init__.py:96 (`progress INTEGER` in CREATE TABLE runs) and src/diwan/__init__.py:126-135 (ALTER TABLE adds error/error_class/progress to older ledgers), written by `retire_local_attempt(..., progress=...)` src/diwan/__init__.py:371-433. So the capability is new behavior, not a regression against a shipped contract: enhancement, not defect. Abandoned branch is in this sandbox: `git rev-parse --verify --quiet origin/sofa/task-sofa-ce7875cda876c609913812441462918e` -> e8474787bc8f83ba05eb80dac836430c325521d5. `git diff HEAD...origin/<that>` = src/sofa/report.py + tests/sofa/test_report.py only (40 + 95 lines). The still-missing hunk is the PRAGMA-guarded filter `WHERE state != 'failed' OR COALESCE(progress, 0) = 0` plus a legacy no-progress-column branch; tests cover failed/progress=0 counted, failed/progress=1 excluded, and legacy ledger without progress column. Not-run: no tests were executed. Reporter's claim that most of PR #77 already landed matches main: `outcome()`/OUTCOMES changes at src/sofa/report.py:63-90 and `_has_runs_table` at src/sofa/report.py:161-168 are already present.",
+      "step_runs": [
+        "4b4d27ec00f341e5a02425af8d92a800",
+        "b1f533168d9e4714840d1bb54bace478",
+        "77981f8bed6347f8b9bd28e16a35795b",
+        "a3320f78445746a386e1b01f12025e63",
+        "d413cecf668a42848a630b6227708ce5",
+        "ea30c3702b554c8298c70410fa75e9b0",
+        "138847f1f6df4a60b69b88c1b385ab84",
+        "f95da74252bf43f88ecac8e1580ee549"
+      ],
+      "last_step_run": "84379c7ee5ac4b06b1c7a1080105b5e0",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "> `src/sofa/report.py:180` counts all states; no `progress` in report.py (grep).\n> Column exists: `src/diwan/__init__.py:96` (`progress INTEGER`); `retire_local_attempt` writes it `src/diwan/__init__.py:371-433`.\n> Branch ref verified: `origin/sofa/task-sofa-ce7875cda876c609913812441462918e` = e8474787; diff = report.py 40 + test_report.py 95 lines only.\n> Branch hunk = PRAGMA guard + `WHERE state != 'failed' OR COALESCE(progress,0)=0`; absent from HEAD.\n> Nothing on HEAD implements it: only `progress` hits in report.py are unrelated status counters (`src/sofa/report.py:284,307,313,361`).\n> Candidate sofa-54lguil6sz54jkaz also cites requirement 457, but owns Coordinator failure policy (456/458/465), not `report._ledger`.\n> Different component, different fix: rejected as duplicate, related only.\n> Candidates sofa-zgtxf6ehhft772zt, sofa-wrtn4bvemhq7qhqx, sofa-xbbsuk4zkbkhew3h, sofa-laip7hjwm4kkoin2 touch `_ledger` but about table probes, corrupt ledger, relative paths: not this work.\n> sofa-nhnzsa3tucem5fgt, sofa-zf22fou3j2acqw6h (same PR family, review/rework plumbing): rejected.\n> sofa-fhenw7y652ek6pgs (report CLI all-time): rejected, different scope.\n> sofa-z3jmvabws5to4qsi (error_class on failed-run writers): rejected, writer side not report read.\n> sofa-4wtrq7katbadttn2, sofa-pg75axy7v37mht2v, sofa-co5m7v7pdqeqwmwv: rejected, wording overlap only.\n> Search: issue search `progress-aware waste accounting report ledger failed runs` (8 hits) and `sofa-ce7875cda... PR #77` (8 hits); source grep of `src/sofa/report.py` and `src/diwan/__init__.py`; branch diff. Window 30 days.\n> Unknown: sandbox search returns top 8 per query; full tracker not enumerated.",
+        "compared": [
+          "sofa-3hkeqgpie6afulid",
+          "sofa-4wtrq7katbadttn2",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-nhnzsa3tucem5fgt",
+          "sofa-pg75axy7v37mht2v",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-zf22fou3j2acqw6h",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "problem": "Goal: report waste excludes resumed reruns. Observed: `report._ledger` returns `{state: COUNT(*) FROM runs GROUP BY state}` (src/sofa/report.py:180) so STEP RUNS at src/sofa/report.py:377 prints failed = all failed runs, resumed or not. Expected: failed runs with ledger `runs.progress > 0` excluded from the failed/waste figure. Gap: a resumed rerun shows as waste while requirement 457 (docs/design/requirements.md:457) says it must not.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Work changes behaviour project owns: report waste figure. Requirement text exists in project docs (docs/design/requirements.md Reliability bullets, read at lines 450-460). Current read path src/sofa/report.py:173-184 lacks progress awareness; src/sofa/report.py:377 prints failed total. No other project or product owns `report._ledger`."
+      },
+      "design": "Adopt the abandoned branch hunk (origin/sofa/task-sofa-ce7875cda876c609913812441462918e, e8474787) for `_ledger` only. In src/sofa/report.py:173-184, probe `PRAGMA table_info(runs)`; when `progress` present, query `SELECT state, COUNT(*) FROM runs WHERE state != 'failed' OR COALESCE(progress, 0) = 0 GROUP BY state`; when absent, keep the existing unfiltered GROUP BY. `_has_runs_table` (src/sofa/report.py:161-168) is already on main and stays. NULL progress counts as waste: src/diwan/__init__.py:126-135 says an older ledger stays readable \"without inventing a value\", so a run with no recorded progress cannot show a resume. Rejected alternative: unconditional `COALESCE(progress,0)` without the PRAGMA guard \u2014 report opens the ledger read-only (src/sofa/report.py:155-157) and never runs the ALTER migration, so a legacy ledger raises `no such column: progress`. Also rejected: filtering on error_class (writer-side classification, different contract). Boundaries: `_ledger` return shape unchanged; `recent_runs` (src/sofa/report.py:207+) and STEP RUNS rendering (src/sofa/report.py:375-378) untouched; done/other state counts unchanged; no ledger writes, no schema change. Risk medium (one component, internal read-path behavior change, no existing test pins progress-aware waste; rollback = revert one hunk, no data or consumer state). Cost m. Level effect acceptance_tests_pre_implementation=false, so no tests written in this step; criteria below are the tests the implementation step must add and run.",
+      "assessment": {
+        "basis": "Read src/sofa/report.py:173-184 `_ledger`: `SELECT state, COUNT(*) FROM runs GROUP BY state`. No progress filter. src/sofa/report.py:377 prints `failed` total straight from that map. Requirement text confirmed docs/design/requirements.md:457: restarted run = waste, resumed rerun = not waste. Column exists src/diwan/__init__.py:96 `progress INTEGER`. Migration src/diwan/__init__.py:126-135 ALTERs add progress to older ledgers. Writer src/diwan/__init__.py:371-433 `retire_local_attempt(..., progress=...)`, writes `progress=COALESCE(?,progress)` at :432. Grep: only progress hits in report.py are unrelated status counters (:284,:307,:313,:361). Branch ref present: `git rev-parse --verify --quiet origin/sofa/task-sofa-ce7875cda876c609913812441462918e` -> e8474787bc8f83ba05eb80dac836430c325521d5. `git diff --stat HEAD...origin/<that>`: src/sofa/report.py 40 lines, tests/sofa/test_report.py 95 lines, 2 files, 132 insertions. Class: enhancement, not defect. Capability never on main, no shipped contract broken. Not-run checks: no test execution. Frequency of resumed reruns not measured, so likelihood stays unknown. Severity unknown follows: wrong-result plus unknown frequency. Boundary noted: wrong results never minor, so no minor downgrade. Risk medium: one component, internal read-path change, but no existing test pins progress-aware waste, so low boundary fails. Rollback floor does not raise it: no data, no schema, no consumer state.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "unknown",
+        "measurement": "none. Runner evidence block empty {}",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "How often do resumed reruns occur in real ledgers? Frequency decides severity. Query: count runs where state='failed' and progress>0.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert report.py hunk. Report is read-only: no ledger rows written. No migration. No consumer state to restore. Prior figure returns immediately.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Report waste figure matches requirement 457. Operators stop seeing resumed reruns as waste. One read path, tests pin it."
+      },
+      "done_criteria": [
+        {
+          "artifact": "PYTHONPATH=src python -m unittest tests.sofa.test_report -v",
+          "check": "Run existing 15 tests at HEAD",
+          "expected": "15 passed, 0 failed (observed pre-change run: OK, 15 tests)",
+          "id": "c1-baseline-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py (new test, e.g. WasteAccountingTests.test_a_ledger_without_a_progress_column_still_reads)",
+          "check": "Build runs table with only state column; rows failed,done; call report._ledger",
+          "expected": "runs.failed==1 and runs.done==1; no OperationalError",
+          "id": "c2-legacy-no-progress-column",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py (new test, e.g. ReportTests.test_failed_run_with_progress_is_not_waste)",
+          "check": "runs table state+progress rows (failed,1),(failed,0),(done,1); call report._ledger",
+          "expected": "runs.failed==1, runs.done==1; resumed run (progress=1) excluded",
+          "id": "c3-progress-excluded",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py (new test, e.g. ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste)",
+          "check": "runs rows (failed,0),(done,1) only; call report._ledger",
+          "expected": "runs.failed==1 \u2014 inverted filter cannot pass",
+          "id": "c4-progress-zero-counted",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py:ReportTests.test_render_structures_queues_and_cost / test_render_shows_parked_items_and_blocked_ready_work",
+          "check": "Existing render tests stay green; STEP RUNS line reads ledger['runs'] map (src/sofa/report.py:377)",
+          "expected": "render output unchanged in shape; done/failed keys present",
+          "id": "c5-render-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "check": "Full unfiltered suite (config/process/process.sofa.yaml:341)",
+          "expected": "exit 0, no failures",
+          "id": "c6-full-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan (config/process/process.sofa.yaml:339-340)",
+          "check": "Lint and type checks",
+          "expected": "exit 0 each, no new diagnostic",
+          "id": "c7-lint-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "git diff vs base, src/sofa/report.py",
+          "check": "Diff property: only SELECT/PRAGMA reads added in _ledger",
+          "expected": "no INSERT/UPDATE/DELETE, no schema change, no writer change in src/diwan",
+          "id": "c8-read-only",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-baseline-green",
+            "c2-legacy-no-progress-column",
+            "c3-progress-excluded",
+            "c4-progress-zero-counted",
+            "c5-render-unchanged",
+            "c6-full-suite",
+            "c7-lint-types",
+            "c8-read-only"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/report.py `_ledger` (:173-184) probe `PRAGMA table_info(runs)` on the existing read-only connection; when `progress` present query `SELECT state, COUNT(*) FROM runs WHERE state != 'failed' OR COALESCE(progress, 0) = 0 GROUP BY state`; when absent keep unfiltered `GROUP BY state`. Return shape unchanged (runs/cost/requests/spent_pico_usd at :185). Add to tests/sofa/test_report.py: `ReportTests.test_failed_run_with_progress_is_not_waste` (rows failed/0, failed/1, done/1 \u2192 failed==1, done==1), `ReportTests.test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste` (rows failed/0, done/1 \u2192 failed==1), `WasteAccountingTests.test_a_ledger_without_a_progress_column_still_reads` (table state only, failed+done \u2192 failed==1, done==1). Tests build runs+requests tables under tempdir, call report._ledger. Invariants: no INSERT/UPDATE/DELETE, no schema change, ERROR path unchanged (missing table still `{}` via _has_runs_table, locked/malformed still raises), render at :377 needs no change.",
+          "key": "t1-progress-aware-ledger-and-tests",
+          "title": "Progress-aware waste count in report._ledger with three tests",
+          "touchpoints": [
+            "src/sofa/report.py:173-184 _ledger",
+            "src/sofa/report.py:160-170 _has_runs_table (reused, unchanged)",
+            "tests/sofa/test_report.py:ReportTests",
+            "tests/sofa/test_report.py:WasteAccountingTests (new class)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-1a6cf739b96720e72d12e6f9e32a050c"
+      ]
+    }
+  },
+  "master_sha256": "46ed36c64d5f8929945e650feeca3e9ed38ba5463c8294bc4c2c028ae5a928e3",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 504; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 6; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

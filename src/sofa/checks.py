@@ -7,7 +7,9 @@ model; run_criteria() runs only the `check` strings of kind=executable done crit
 under `timeout` and the wall `budget`, and never an empty or prose check (see _is_shell_command).
 """
 
+import os
 import re
+import signal
 import subprocess
 import time
 
@@ -26,6 +28,22 @@ DIAGNOSTIC = re.compile(
 
 def _clean(text):
     return ANSI.sub("", text)
+
+
+def _partial(exc):
+    """The stdout and stderr a killed child wrote before its timeout, decoded and cleaned.
+
+    `subprocess.TimeoutExpired` always carries `.output` and `.stderr`; they are text when the call decoded and
+    bytes otherwise, and both are None when the child wrote nothing (or the runner supplied no captured
+    payload). Returning "" for that case keeps the old record instead of raising AttributeError/TypeError.
+    """
+    parts = []
+    for value in (exc.output, exc.stderr):
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", "replace")
+        if value:
+            parts.append(value)
+    return _clean("".join(parts))
 
 
 def counts(text):
@@ -64,19 +82,44 @@ def failures(text):
 
 
 def _subprocess(tree, command, timeout):
-    p = subprocess.run(command, cwd=tree, shell=True, capture_output=True, text=True, errors="replace",
-                       timeout=timeout)
-    return p.returncode, p.stdout + p.stderr
+    # start_new_session makes the shell a session and process-group leader, so everything it forks (a compiler,
+    # a test runner, a backgrounded helper) can be killed together. A bare subprocess.run timeout kills the
+    # direct child only: the grandchildren keep running, hold the captured pipes and outlive the check.
+    with subprocess.Popen(command, cwd=tree, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, errors="replace", start_new_session=True) as p:
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except BaseException:
+            # Every exit path cleans up, not just the timeout. subprocess.run killed the direct child on any
+            # exception escaping communicate; a handler for TimeoutExpired alone would leave the session leader
+            # and everything it forked running detached (start_new_session puts them outside the terminal's
+            # group), unreaped and holding the captured pipes, so an aborted check leaks the failure mode this
+            # change exists to close. The group signal is best effort: a group that already exited has nothing
+            # left to kill, and the Popen context manager reaps and closes the pipes on the way out.
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                p.communicate()   # reap the leader and drain the pipes so the caller is never left waiting
+            except (OSError, ValueError):
+                pass   # the pipes are already gone; the context manager still reaps the child below
+            raise
+        return p.returncode, (out or "") + (err or "")
 
 
 def run(tree, commands, *, timeout=1800, execute=_subprocess):
     """Run each configured command in order in `tree`; stop at the first failure and return the report."""
     report = {"checks": [], "passed": False}
     for c in commands:
+        timed_out = False
         try:
             exit_code, output = execute(tree, c["cmd"], timeout)
-        except subprocess.TimeoutExpired:
-            exit_code, output = 124, "timed out"
+        except subprocess.TimeoutExpired as exc:
+            # Keep what the check wrote before it was killed, then the reason last: a reader diagnosing the
+            # hang needs the evidence, and a payload-less timeout still reduces to the old "timed out".
+            timed_out = True
+            exit_code, output = 124, _partial(exc) + "timed out"
         found, diags = counts(output), diagnostics(output)
         if exit_code != 0 and not diags:
             # A non-zero check with no recognised diagnostic line must still hand the model the output: ruff's
@@ -87,8 +130,13 @@ def run(tree, commands, *, timeout=1800, execute=_subprocess):
         full = c.get("expect") == "full-unfiltered-suite-passed"
         passed = exit_code == 0 and not diags and (
             not full or bool(found and found["total"] > 0 and found["total"] == found["passed"]))
-        report["checks"].append(dict(name=c["name"], command=c["cmd"], exit=exit_code, diagnostics=diags,
-                                     counts=found, failures=failures(output), passed=passed))
+        record = dict(name=c["name"], command=c["cmd"], exit=exit_code, diagnostics=diags,
+                      counts=found, failures=failures(output), passed=passed)
+        if timed_out:
+            # Only a timeout record grows an `output` key: every consumer of a normal record keeps the shape it
+            # already reads, while a hang is diagnosable from the partial output the check produced.
+            record["output"] = _capped(output)[0]
+        report["checks"].append(record)
         if not passed:
             break
     report["passed"] = bool(report["checks"]) and len(report["checks"]) == len(commands) and all(
@@ -175,8 +223,9 @@ def run_criteria(tree, criteria, *, timeout=1800, budget=1800, execute=_subproce
         limit = min(timeout, remaining)
         try:
             exit_code, output = execute(tree, command, limit)
-        except subprocess.TimeoutExpired:
-            record.update(exit=124, reason="timeout after %ss: the check did not finish" % limit)
+        except subprocess.TimeoutExpired as exc:
+            record.update(exit=124, reason="timeout after %ss: the check did not finish" % limit,
+                          output=_capped(_partial(exc))[0])
             records.append(record)
             continue
         except OSError as exc:

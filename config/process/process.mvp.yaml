@@ -137,6 +137,9 @@ steps:
   implement:           { mechanism: model, role: work, skill: implement-chufu,
                          requires: [task.work_description, task.done_criteria, workspace, base_revision, project_vocabulary.risk, project_checks.chufu, project_facts.agents_md],
                          cost: l }
+  referee:             { mechanism: model, role: route, skill: referee,
+                         requires: [task.done_criteria, task.work_description, workspace, project_checks.chufu],
+                         cost: s }
   check-build:         { mechanism: compute, role: sensor, commands_ref: project_checks.chufu,   # all checks enabled, every task at every level
                          requires: [workspace, project_checks.chufu],
                          signals: [pass, fail, inconclusive] }
@@ -246,7 +249,7 @@ processes:
   - name: implement                    # 1f
     in: [ready-for-implementation, operations, rework]
     graph: worktree -> related-tasks -> protect-tests -> implement -> check-build
-           -> verify-done -> verify-quality -> review-prepare
+           -> verify-done -> verify-quality -> review-prepare -> referee
     out: pull-request
     resume_at: { rework: implement }    # same task, workspace, evidence and counters
     model_rule: implement must differ from define-done and all model verification and review steps, including on fallback
@@ -371,6 +374,37 @@ budgets:
 # --- Scheduling --------------------------------------------------------
 scheduling:
   selection: { eligible: unblocked and within budget and resource limits, order: [priority, oldest-first-within-priority] }
+  # Served step order: exact reverse of project_planner emission. Keep in sync;
+  # test_planning_order_equals_the_served_step_reversal pins this order.
+  planning_order:
+    - internal-defect.reproduce
+    - validate-and-merge.merge
+    - validate-and-merge.adversarial-review
+    - implement.referee
+    - implement.review-prepare
+    - implement.verify-quality
+    - implement.verify-done
+    - implement.check-build
+    - implement.implement
+    - implement.protect-tests
+    - implement.related-tasks
+    - implement.worktree
+    - imported-ktlo.plan-tasks
+    - imported-ktlo.define-done
+    - imported-ktlo.classify-indirect
+    - imported-refactoring.plan-tasks
+    - imported-refactoring.define-done
+    - imported-refactoring.classify-indirect
+    - enhancement.plan-tasks
+    - enhancement.define-done
+    - enhancement.classify
+    - unreproducible.diagnostic-coverage
+    - internal-defect.plan-tasks
+    - internal-defect.define-done
+    - internal-defect.classify
+    - internal-defect.diagnostic-coverage
+    - internal-intake.dedupe
+    - internal-intake.separate-defects
   concurrency:
     per_project: 1
     per_queue: 1

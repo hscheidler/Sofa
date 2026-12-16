@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-yiipr3aci5tdtxmz",
-  "rev": 2,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-14T04:26:50Z",
-  "closed": null,
+  "updated": "2026-12-14T13:53:43Z",
+  "closed": {
+    "at": "2026-12-14T13:53:43Z",
+    "reason": "Duplicate of sofa-i2vdj32sxgmb2fos: - Same root: unguarded datetime.fromisoformat at src/sofa/planning.py:227 for closed rows in dedupe pool.\n- Both items: malformed closed_at -> ValueError -> step_context fails until row repaired.\n- Both cite PR #121 review, same signature family, same location planning.py dedupe predicate.\n- One fix (guard parse / treat stale) resolves both items.\n- Candidate additionally asks storage.py write path; that is a sub-check of same fix, not separate work.\n- Item's claim of a head `not closed_at` stale branch does not match revision 0b0c935 (planning.py:227 still indexes r[\"closed_at\"]); root problem unaffected.\n- No test feeds malformed closed_at: grep closed_at/fromisoformat shows only well-formed values (tests/sofa/test_storage.py:36-48)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -26,8 +29,51 @@
         "signature": "8bf9b24da26b09166a48ba55754d25ca20e1b0bb211fee742c729a69c8471e9c",
         "severity": "minor",
         "attribution": "pre-existing-unrelated"
-      }
+      },
+      "work_class": "defect",
+      "disposition": "assessed",
+      "evidence": "- src/sofa/planning.py:220-228 dedupe branch: pool predicate calls datetime.fromisoformat(r[\"closed_at\"].replace(\"Z\",\"+00:00\")) at planning.py:227, unguarded, for every r[\"status\"] == \"closed\".\n- fromisoformat on a malformed string raises ValueError; no try/except around it in step_context, so pool build fails before shortlist (planning.py:228).\n- src/sofa/storage.py:35-40 _shape maps ottoman closed.at to flat closed_at, defaulting to None; a closed row without closed.at therefore yields None.replace -> AttributeError, not KeyError. Reporter's \"KeyError removed, staleness guard added\" does not match this revision.\n- Reporter's head state not present: line 227 at revision 0b0c935 still indexes r[\"closed_at\"] with no `not closed_at` stale branch; git rev-parse origin/sofa/task-sofa-590839329aba838d02504f2dbd4b497a -> fatal: Needed a single revision (no PR #121 branch in checkout).\n- Tests: tests/sofa/test_storage.py:36-48 covers flat closed_at shape only; grep fromisoformat over tests matches only tests/sofa/planning_conformance.py:177 (decision deadline). No test feeds a malformed closed_at, so no coverage of the crash.\n- Precedent for tolerant parse: src/sofa/alarm.py:88-97 returns None on ValueError instead of raising.\n- Reporter observations (crash until data repaired) are their claim; my verified part is the unguarded parse and missing coverage.",
+      "step_runs": [
+        "50de05f8f7424cb0ad499ca58ee63181",
+        "17ff2bb523844f769a2d8c3eb871b634"
+      ],
+      "last_step_run": "38bd63bbefd1494599519279a92ed701",
+      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "- Same root: unguarded datetime.fromisoformat at src/sofa/planning.py:227 for closed rows in dedupe pool.\n- Both items: malformed closed_at -> ValueError -> step_context fails until row repaired.\n- Both cite PR #121 review, same signature family, same location planning.py dedupe predicate.\n- One fix (guard parse / treat stale) resolves both items.\n- Candidate additionally asks storage.py write path; that is a sub-check of same fix, not separate work.\n- Item's claim of a head `not closed_at` stale branch does not match revision 0b0c935 (planning.py:227 still indexes r[\"closed_at\"]); root problem unaffected.\n- No test feeds malformed closed_at: grep closed_at/fromisoformat shows only well-formed values (tests/sofa/test_storage.py:36-48).",
+        "compared": [
+          "sofa-2tbc2zgnxrwglqaz",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3lugueggkehl3rh6",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-bzdbcy376tc46kms",
+          "sofa-co5m7v7pdqeqwmwv",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-i2vdj32sxgmb2fos",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-laip7hjwm4kkoin2",
+          "sofa-lfjry7uphwe36mra",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-pwxavnpwkbmhlbfz",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-qlepp77dop25ytjw",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-uzki6545icvlhump",
+          "sofa-wbnrefr2htopa3iu",
+          "sofa-wvy2a2dztikesnva",
+          "sofa-zzwrup3sazkfkpm3"
+        ]
+      },
+      "duplicate_of": "sofa-i2vdj32sxgmb2fos"
     }
   },
-  "master_sha256": "76ec2c9efb7d031a5bd1225ac8e60ecc731cf2c6fb58134fd6754a502b10a818"
+  "master_sha256": "366e25edbb778b05c29390a041a5d65de540d6b1abdf8bd70127500445219b52"
 }

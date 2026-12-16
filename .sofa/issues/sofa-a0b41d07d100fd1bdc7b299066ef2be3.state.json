@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "id": "sofa-a0b41d07d100fd1bdc7b299066ef2be3",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-a0b41d07d100fd1bdc7b299066ef2be3",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-15T08:34:36Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "bccd01678fd64f28ba83be0cf44d92d2",
+      "parent": "sofa-yq6iprrd77agmloc",
+      "base": "e91dd2dce03a019f1f3d2dae87d26580dee63f9d",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "- Operator answer binding: choose derivation, route enhancement assessed.\n- Check: `grep -rn planning_order src config tests` at e91dd2d -> zero hits. Key already gone.\n- Check: src/sofa/project_planner.py:81,96-97 derives order by splitting `proc[\"graph\"]` on `->`.\n- Check: config/process/process.sofa.yaml:308 graph `merge-conflict -> adversarial-review -> merge`.\n- Reporter claim: profile.py:258-270 validates key. Not reproduced here. Reported-only.\n- Reporter incident: task sofa-876882f29bee5d112c0b57ccdcece77e held after six step failures.\n- Residual same-class drift: src/sofa/implement.py:41 ORDER, :56 VALIDATE_MODEL, :60 VALIDATE_STEPS mirror graph by hand.\n- Not checked: tests/sofa/test_merge_conflict_contract_guard.py content, git history (unreadable blobs).",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "once",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert commit. No persistent format touched. - Emitted task order restores with code. - In-flight tasks keep own cursor/stamp (project_planner.py:110-120).",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Kill drift class. One graph edit cannot strand task again."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_derived_step_order.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_derived_step_order",
+          "expected": "derived implement order equals implement graph (config/process/process.sofa.yaml:288); derived validate set equals graph at :308; next of each equals graph successor, last equals out",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_merge_conflict_contract_guard.py:47-54",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_merge_conflict_contract_guard",
+          "expected": "unchanged guard green; VALIDATE_STEPS == {REVIEW, MERGE, CONFLICT}",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py:8 imports ORDER",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement",
+          "expected": "green; ORDER name still importable (derived alias, values unchanged). State at base not run this pass.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py:41,56,60",
+          "check": "grep -n \"^ORDER\\|^VALIDATE_MODEL\\|^VALIDATE_STEPS\" src/sofa/implement.py",
+          "expected": "definitions are derived expressions over the profile graph, not literal step tuples/sets",
+          "id": "C6",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:337-343",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "ruff exit-zero, mypy exit-zero, full unfiltered suite passed, no new diagnostic. Unrun this pass.",
+          "id": "C7",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-yq6iprrd77agmloc",
+          "parent-child"
+        ],
+        [
+          "sofa-973e5fb46b18f1df288b789008258de7",
+          "validates"
+        ],
+        [
+          "sofa-8219f7d8eb9f40c0c668a233ef7cb5a9",
+          "validates"
+        ],
+        [
+          "sofa-6f01c071929b400b4ace5090d28e8013",
+          "validates"
+        ],
+        [
+          "sofa-8dfe02cbd94f769ec00374b94f7e474e",
+          "validates"
+        ],
+        [
+          "sofa-b4eda3d2dbd77237bedace08b04c15fc",
+          "validates"
+        ],
+        [
+          "sofa-6926a0f18c9b160895e3a4ba59fb1194",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/implement.py:41,43,56,60,78-79,991,1548,1552",
+        "src/sofa/project_planner.py:110-134",
+        "tests/sofa/test_derived_step_order.py",
+        "tests/sofa/test_merge_conflict_contract_guard.py:36-53 (unchanged)"
+      ],
+      "next_step": "worktree",
+      "released_by": "bccd01678fd64f28ba83be0cf44d92d2",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_derived_step_order -> derived implement order equals implement graph (config/process/process.sofa.yaml:288); derived validate set equals graph at :308; next of each equals graph successor, last equals out\nPYTHONPATH=src python -m unittest tests.sofa.test_merge_conflict_contract_guard -> unchanged guard green; VALIDATE_STEPS == {REVIEW, MERGE, CONFLICT}\nPYTHONPATH=src python -m unittest tests.sofa.test_implement -> green; ORDER name still importable (derived alias, values unchanged). State at base not run this pass.\ngrep -n \"^ORDER\\|^VALIDATE_MODEL\\|^VALIDATE_STEPS\" src/sofa/implement.py -> definitions are derived expressions over the profile graph, not literal step tuples/sets\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> ruff exit-zero, mypy exit-zero, full unfiltered suite passed, no new diagnostic. Unrun this pass.",
+  "master_sha256": "b9f3b52686de61715f4488ad70da01a693e5988522a9831a19ebbe59bfcf098a"
+}

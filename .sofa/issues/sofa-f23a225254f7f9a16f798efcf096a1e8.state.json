@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "id": "sofa-f23a225254f7f9a16f798efcf096a1e8",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-f23a225254f7f9a16f798efcf096a1e8",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-15T19:02:36Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "8a588d8b7fd64562a44c6e7f290e622a",
+      "parent": "sofa-wop32zb54sngsuhs",
+      "base": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Helper read at ab8c54b: `Worker.git` src/sofa/implement.py:660-667, `subprocess.run` at :663 with no try/except, no timeout.\n- Refused raised only for empty argv :661-662 and nonzero returncode :665-666.\n- So OSError from missing git escapes helper uncaught. Reporter hypothesis holds that half.\n- SubprocessError half unconfirmed: no timeout passed, hung git blocks instead of raising.\n- Siblings degrade on Refused only: changed_test_modules :1014, diff_base :1053.\n- Contrast test_inventory :955-975 degrades on (OSError, subprocess.SubprocessError) :975.\n- Target method `test_inventory_revision` absent at ab8c54b: grep over src and tests returned nothing.\n- Ref `origin/sofa/task-sofa-wop32zb54sngsuhs` absent: rev-parse --verify exit 1.\n- Narrow catch therefore reported-only here; reproduce step's red sensor is their run, runner evidence block empty.\n- Severity minor: rare degraded-env failure, no wrong result, no data loss; boundary 'workaround covers, rare, localized' matched.\n- Clarification-needed: two scopes priced differently, helper-wide vs caller-local catch.\n- Helper-wide fix touches ~16 `except Refused` sites, so change_risk and cost stay unknown.\n- scope_changes_cost true for the same reason.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Code-only revert. Catch widening or helper wrap restores prior state. No data or consumer migration. Not executed at ab8c54b, target method absent.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Degraded-env stamp collector should degrade, not raise."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/implement.py:660-668",
+          "check": "Worker.git success path returns stdout.strip(); argv unchanged; test_worker_git_guard.py::test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
+          "expected": "same argv list, same 'git <sub> exited <rc>: ...' message, same return value",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_worker_git_guard.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v",
+          "expected": "both guards green (verified green at ab8c54b: Ran 2 tests OK)",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml ruff select E4,E9,F; mypy files src/sofa src/ottoman src/diwan",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "all exit 0, full suite green, no new diagnostic",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py:660-668",
+          "check": "read helper body: Refused raised only for empty argv (:661-662) and nonzero returncode (:665-666); subprocess.run at :663-664 has no try/except and no timeout",
+          "expected": "recorded fact: missing git (OSError) escapes today; hung git blocks because no timeout is passed, so TimeoutExpired is not produced on this path",
+          "id": "C8",
+          "kind": "checklist"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-wop32zb54sngsuhs",
+          "parent-child"
+        ],
+        [
+          "sofa-6af0cb89594b38383b93760cfac44d82",
+          "validates"
+        ],
+        [
+          "sofa-ef2869461f9027f9d24a1d46686a2132",
+          "validates"
+        ],
+        [
+          "sofa-2f6addf80956c5802f0789df0aa4989b",
+          "validates"
+        ],
+        [
+          "sofa-348f9edeca5def19801b68a1080be44f",
+          "validates"
+        ],
+        [
+          "sofa-8dcd6917a0e5955eebdd573542062d13",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_worker_git_guard.py",
+        "src/sofa/implement.py:660-668",
+        "pyproject.toml"
+      ],
+      "next_step": "worktree",
+      "released_by": "8a588d8b7fd64562a44c6e7f290e622a",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Worker.git success path returns stdout.strip(); argv unchanged; test_worker_git_guard.py::test_nonempty_args_keep_the_git_argv_and_rc_refusal_format -> same argv list, same 'git <sub> exited <rc>: ...' message, same return value\nPYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v -> both guards green (verified green at ab8c54b: Ran 2 tests OK)\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> all exit 0, full suite green, no new diagnostic\nread helper body: Refused raised only for empty argv (:661-662) and nonzero returncode (:665-666); subprocess.run at :663-664 has no try/except and no timeout -> recorded fact: missing git (OSError) escapes today; hung git blocks because no timeout is passed, so TimeoutExpired is not produced on this path",
+  "master_sha256": "6e986adbd4cd49963fa59660b2427e320fe7e8b8f439d788ce74cd45d98f8449"
+}
