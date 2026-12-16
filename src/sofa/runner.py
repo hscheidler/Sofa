@@ -741,14 +741,16 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
                                      session=pin["session"], model=alias, base_url=url, prompt=prompt,
                                      max_output_tokens=cap, timeout=timeout)
+                    # Resolve the answer while the snapshot is still mounted: the tree exists only
+                    # inside this block, so a check after the exit reads every cited path as absent.
+                    output = result(text, bundle)
+                    if planning:
+                        from .planning import checked_output
+                        # Same rule as validate_step: hand the snapshot tree over only when the run opened one.
+                        output = (checked_output(pin, item, output, context) if answer_tree is None
+                                  else checked_output(pin, item, output, context, tree=answer_tree))
                 if not turn["charged"]:
                     raise Refused("assistant output without a settled request")
-                output = result(text, bundle)
-                if planning:
-                    from .planning import checked_output
-                    # Same rule as validate_step: hand the snapshot tree over only when the run opened one.
-                    output = (checked_output(pin, item, output, context) if answer_tree is None
-                              else checked_output(pin, item, output, context, tree=answer_tree))
                 ledger.complete(run, output)
                 break
             except BudgetExceeded:
