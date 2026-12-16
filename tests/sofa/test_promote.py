@@ -525,6 +525,8 @@ class MergeConflictTests(unittest.TestCase):
             if "--abort" in a:
                 return ""
             if a[0] == "merge" or (a[0] == "-c" and "merge" in a[1:]):
+                if log.get("committed_resolution"):
+                    return ""                                # main merges cleanly after the resolution commit
                 raise Refused("CONFLICT (content): Merge conflict in src/sofa/x.py")
             if a[0].startswith("diff"):
                 if "--diff-filter=U" in a:
@@ -540,6 +542,7 @@ class MergeConflictTests(unittest.TestCase):
             if a[0] == "merge-base":
                 return "BASE0"
             if "commit" in a:
+                log["committed_resolution"] = True
                 return "RESOLVED1"
             return "SHA0"
         return git
@@ -599,6 +602,10 @@ class MergeConflictTests(unittest.TestCase):
         self.assertEqual(len(writes[0]), 2)
         self.assertEqual([e["path"] for e in writes[0][1]], ["src/sofa/x.py"])
         self.assertTrue(any("commit" in a for a in log["git"]))      # ...and committed
+        # The real merge with main is completed after the resolution commit so checks/review see main's
+        # non-conflicting files instead of failing on modules main introduced.
+        merges = [a for a in log["git"] if "merge" in a]
+        self.assertGreaterEqual(len(merges), 2)
         self.assertEqual(len(checks), 1)                             # the project checks re-ran
         self.assertEqual(pushed, ["sofa/task-sofa-1"])               # HEAD:refs/heads/sofa/task-sofa-1
         self.assertEqual(closed, [])                                 # never closed, never forge-merged:

@@ -638,6 +638,15 @@ class Promoter(Worker):
             if edited:
                 self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost", "commit", "-m",
                          "Resolve the conflict with main in " + ", ".join(edited))
+                # Actually merge main now so the checks and review run on the complete merged tree. Committing
+                # the resolution on top of the branch without main's non-conflicting changes made checks fail
+                # on modules/files main introduced (and re-conflicted later). Restore the resolved paths over
+                # any remaining conflict hunks, then commit the merge.
+                try:
+                    self.merge_main_after_resolution(tree, paths)
+                except Refused as exc:
+                    self.log("implement.merge_after_resolution_failed", issue=task["id"], error=str(exc)[:200])
+                    return self.send_to_rework(task, m, "merge with main failed after resolution: " + str(exc)[:400])
             else:
                 # No edit landed on a recorded conflicted path: an empty commit would hide that, so the round
                 # cap in merge() is what stops a resolver that keeps changing nothing.
@@ -668,6 +677,32 @@ class Promoter(Worker):
             self.log("implement.merge_conflict_approved_gate", issue=task["id"], gate=decision.get("id"))
             return self.project_validate(task, m, MERGE)
         return self.project_validate(task, m, REVIEW)
+
+    def merge_main_after_resolution(self, tree, paths):
+        """Complete the real merge with origin/main after the resolver committed its resolution.
+
+        The conflict handle carries three-way diffs; the resolver edits the conflicted paths on top of the
+        branch. The rest of main's changes (including new modules and tests) still belong in the merged tree,
+        so merge main, restore the resolver's resolved files over any remaining conflict hunks, and commit
+        a merge commit whose second parent is origin/main.
+        """
+        self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "fetch", "--quiet", "origin", "main")
+        try:
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "merge", "--no-edit", "origin/main")
+        except Refused:
+            unmerged = set(self.git(tree, "diff", "--name-only", "--diff-filter=U").splitlines())
+            if not unmerged or not unmerged <= set(paths):
+                try:
+                    self.git(tree, "merge", "--abort")
+                except Refused:
+                    pass
+                raise Refused("unexpected conflict outside resolved paths: " + ", ".join(sorted(unmerged)))
+            self.git(tree, "checkout", "HEAD", "--", *sorted(unmerged))
+            self.git(tree, "add", "--", *sorted(unmerged))
+            self.git(tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
+                     "commit", "-m", "Merge main into branch resolving " + ", ".join(sorted(unmerged)))
+        return self.git(tree, "rev-parse", "HEAD")
 
     def apply_resolution(self, tree, paths, edits):
         """Write the resolver's edits, confined to the recorded conflicted paths, and stage exactly those files.
