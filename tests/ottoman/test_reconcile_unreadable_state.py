@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ottoman.store import Tracker
+from ottoman.store import Tracker  # store exposes Tracker, not Store
 
 
 class ReconcileUnreadableStateTest(unittest.TestCase):
@@ -88,3 +88,19 @@ class ReconcileUnreadableStateTest(unittest.TestCase):
             self.assertEqual(len(problems), 2)
             for iid in ids:
                 self.assertIn(f"unreadable state: {iid}.state.json", problems)
+
+    def test_reconcile_continues_past_a_corrupt_state_to_a_later_problem(self):
+        """One damaged state must not hide a problem the sweep finds afterwards.
+
+        The memory-note sweep runs after the issue sweep, so a named dangling
+        link in the same scan is proof that the corrupt state did not abort it.
+        """
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            iid = tracker.create(title="a")["id"]
+            (Path(root) / "issues" / f"{iid}.state.json").write_bytes(b"{")
+            (tracker.memory_dir / "dangling.md").write_text(
+                "---\nkey: dangling\nlinks:\n  - missing\n---\n\nbody\n", encoding="utf-8")
+            problems = tracker.reconcile()
+            self.assertIn(f"unreadable state: {iid}.state.json", problems)
+            self.assertIn("memory/dangling.md links missing target missing", problems)
