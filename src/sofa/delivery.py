@@ -206,6 +206,35 @@ def check_verification(output, defined, records=None):
             and all(r["verdict"] == "pass" and r["id"] not in contradicted for r in rows))
 
 
+def criterion_failures(output):
+    """Each non-pass criterion with its own evidence, so a corrective round or a park names what is missing.
+
+    A fixed "unmet criterion" sentence gave the implementer nothing to act on; the verifier's own evidence is
+    what the next turn or the operator needs (implement.Worker.verification_failures keeps the same shape).
+    """
+    parts = []
+    integrity = output.get("integrity")
+    if integrity and integrity != "sensors-intact":
+        parts.append("test integrity is " + str(integrity) + ": do not edit the acceptance tests")
+    for row in output.get("criteria") or []:
+        if isinstance(row, dict) and row.get("verdict") != "pass":
+            parts.append("%s %s: %s" % (row.get("id"), row.get("verdict"),
+                                        " ".join(str(row.get("evidence") or "").split())[:400]))
+    return " | ".join(parts) or "no criterion verdict"
+
+
+def verification_unverifiable(output):
+    """True when verify-done did not pass but nothing failed — only evidence was missing.
+
+    The implementer cannot produce evidence no step can gather, so that reply parks for a person instead of
+    spending a corrective round (implement.py:1242 applies the same rule on the other path).
+    """
+    rows = [r for r in output.get("criteria") or [] if isinstance(r, dict)]
+    return (output.get("integrity") == "sensors-intact" and bool(rows)
+            and all(r.get("verdict") != "fail" for r in rows)
+            and any(r.get("verdict") == "unverifiable" for r in rows))
+
+
 def inventory(report):
     return {c.findtext("Name") for c in ET.parse(Path(report["directory"]) / "unit-inventory.xml").getroot()}
 
@@ -629,13 +658,33 @@ class Delivery:
                           "failed build or incomplete unit inventory: " + result["directory"])
                 self.correct(task, step, reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
+            # The configured checks passed, so the executable criteria are run at this same revision: their
+            # records let verify-done's gate catch a verdict that contradicts what actually ran, and are bound
+            # to the head that ran them. A criterion that cannot run is recorded not-run, never a pass, and no
+            # criterion is run at all when the checks failed above.
+            from .checks import run_criteria
+            executable = [c for c in m["done_criteria"] if isinstance(c, dict)]
+            rows = run_criteria(tree, executable, timeout=self.bundles["implement"]["timeout"])
+            d["criterion_records"] = {"head": head, "records": {r["id"]: r for r in rows}}
             nxt = "verify-done"
         elif step == "verify-done":
-            context.update(checks=d["precheck"], guards=d["guards"])
+            # The records check-build stored are the run behind each verdict: a pass (or unverifiable) over an
+            # executed record with a nonzero exit is contradicted, never accepted as done.
+            records = (d.get("criterion_records") or {}).get("records")
+            context.update(checks=d["precheck"], guards=d["guards"], criterion_records=records)
             out = invoke(step)
             d["verification"] = dict(out, head=head)
-            if not check_verification(out, defined):
-                self.correct(task, step, "unmet criterion or test integrity")
+            if not check_verification(out, defined, records=records):
+                reason = criterion_failures(out)
+                if verification_unverifiable(out):
+                    # Nothing failed; the verifier could not obtain evidence. That is not a change the
+                    # implementer can make, so it parks for a person instead of a blind corrective round —
+                    # and it is never a Refused, which would fail the step instead of the criterion.
+                    m.update(next_step="parked", park_reason="verify-done unverifiable: " + reason)
+                    persist(self.store, task, actor=self.actor, remove=cursor_labels(task),
+                            add=["sofa:q-failed-work"])
+                    return "parked"
+                self.correct(task, step, "unmet criterion or test integrity: " + reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
             nxt = "verify-quality"
         elif step == "verify-quality":
